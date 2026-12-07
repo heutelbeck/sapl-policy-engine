@@ -25,6 +25,7 @@ import static java.util.Objects.requireNonNull;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.Serial;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,9 +52,8 @@ import java.util.function.UnaryOperator;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import org.jspecify.annotations.Nullable;
-
 import com.nimbusds.jose.jwk.OctetKeyPair;
+import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
@@ -71,9 +71,7 @@ import io.sapl.secrets.Keyring;
 import io.sapl.secrets.SecretSealing;
 import io.sapl.secrets.SecretSealingException;
 import io.sapl.secrets.ValueSealer;
-
 import lombok.val;
-
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -1532,6 +1530,7 @@ public class BundleCommand {
      */
     private static final class CommandFailedException extends Exception {
 
+        @Serial
         private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         @Nullable

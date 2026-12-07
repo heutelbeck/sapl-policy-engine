@@ -17,6 +17,13 @@
  */
 package io.sapl.extensions.attributerepository.postgres;
 
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
 import java.io.Serial;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -47,29 +54,23 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.api.model.Value;
-import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation.Put;
-import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
-import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.ContractRecorder;
+import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.SneakyThrows;
 import lombok.val;
-
-import static io.sapl.attributes.repository.AttributeValue.ABSENT;
-import static io.sapl.attributes.repository.PublishResult.APPLIED;
-import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @DisplayName("Persistent attribute repository on PostgreSQL")
@@ -646,7 +647,7 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
     private static final class SwitchableDataSource extends PGSimpleDataSource {
 
         @Serial
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         private final transient AtomicBoolean reachable = new AtomicBoolean(true);
 

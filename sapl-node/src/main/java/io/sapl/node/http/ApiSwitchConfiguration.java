@@ -31,6 +31,7 @@ import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import io.sapl.api.SaplVersion;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import jakarta.servlet.FilterChain;
@@ -125,7 +126,7 @@ class ApiSwitchConfiguration {
     static final class DisabledApiFilter extends HttpFilter {
 
         @Serial
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         @Override
         protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

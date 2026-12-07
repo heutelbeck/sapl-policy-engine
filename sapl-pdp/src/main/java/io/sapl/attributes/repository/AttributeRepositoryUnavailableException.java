@@ -19,29 +19,18 @@ package io.sapl.attributes.repository;
 
 import java.io.Serial;
 
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
+
 /**
  * Thrown by an {@link AttributeRepositoryReader} that cannot read, for example
  * because the repository is closed or its database cannot be reached.
  *
  * @since 5.0.0
  */
+@StandardException
 public class AttributeRepositoryUnavailableException extends RuntimeException {
 
     @Serial
-    private static final long serialVersionUID = 1L;
-
-    /**
-     * @param message why the repository cannot read
-     */
-    public AttributeRepositoryUnavailableException(String message) {
-        super(message);
-    }
-
-    /**
-     * @param message why the repository cannot read
-     * @param cause the failure that kept the repository from reading
-     */
-    public AttributeRepositoryUnavailableException(String message, Throwable cause) {
-        super(message, cause);
-    }
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 }

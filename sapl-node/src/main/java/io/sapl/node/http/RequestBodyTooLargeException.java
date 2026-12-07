@@ -22,6 +22,9 @@ import java.io.Serial;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
+
 /**
  * Signals that a request body exceeded the configured size limit while it was
  * being read. Extending {@link IOException} lets it surface through the
@@ -31,19 +34,11 @@ import org.jspecify.annotations.Nullable;
  * a Spring MVC {@code ResponseStatusException} escape unhandled to the
  * container and surface as a generic {@code 500}.
  */
+@StandardException
 public final class RequestBodyTooLargeException extends IOException {
 
     @Serial
-    private static final long serialVersionUID = 1L;
-
-    /**
-     * Creates the exception with a message describing the configured limit.
-     *
-     * @param message the detail message
-     */
-    public RequestBodyTooLargeException(String message) {
-        super(message);
-    }
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     /**
      * Reports whether the given throwable was caused by a request-body overflow.

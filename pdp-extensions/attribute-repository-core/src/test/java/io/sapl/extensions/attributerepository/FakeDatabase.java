@@ -216,16 +216,16 @@ final class FakeDatabase {
     /** The store of one application. */
     final class Store implements RepositoryStore {
 
-        final AtomicBoolean                   unreachable    = new AtomicBoolean();
-        final AtomicBoolean                   loseNextAnswer = new AtomicBoolean();
-        final AtomicBoolean                   refuseNext     = new AtomicBoolean();
-        final AtomicInteger                   commits        = new AtomicInteger();
-        final AtomicBoolean                   closed         = new AtomicBoolean();
-        final CountDownLatch                  commitEntered  = new CountDownLatch(1);
-        final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
-        final AtomicReference<Error>          commitError    = new AtomicReference<>();
-        final AtomicBoolean                   endingDelayed  = new AtomicBoolean();
-        final AtomicReference<Runnable>       afterRead      = new AtomicReference<>(() -> {});
+        final AtomicBoolean                   unreachable     = new AtomicBoolean();
+        final AtomicBoolean                   loseNextAnswer  = new AtomicBoolean();
+        final AtomicBoolean                   refuseNext      = new AtomicBoolean();
+        final AtomicInteger                   commitsReceived = new AtomicInteger();
+        final AtomicBoolean                   closed          = new AtomicBoolean();
+        final CountDownLatch                  commitEntered   = new CountDownLatch(1);
+        final AtomicReference<CountDownLatch> commitGate      = new AtomicReference<>();
+        final AtomicReference<Error>          commitError     = new AtomicReference<>();
+        final AtomicBoolean                   endingDelayed   = new AtomicBoolean();
+        final AtomicReference<Runnable>       afterRead       = new AtomicReference<>(() -> {});
 
         @Override
         public void watch(Events events) {
@@ -235,7 +235,7 @@ final class FakeDatabase {
         @Override
         public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
             requireReachable();
-            commits.incrementAndGet();
+            commitsReceived.incrementAndGet();
             commitEntered.countDown();
             awaitGate();
             val error = commitError.getAndSet(null);

@@ -20,6 +20,8 @@ package io.sapl.spring.pdp.embedded;
 import java.io.Serial;
 
 import io.sapl.api.SaplVersion;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /**
  * Thrown when the PDP is configured for BUNDLES or REMOTE_BUNDLES mode but no
@@ -27,20 +29,18 @@ import io.sapl.api.SaplVersion;
  * for context-aware error reporting via
  * {@link BundleSecurityFailureAnalyzer}.
  */
+@Getter(AccessLevel.PACKAGE)
 class BundleSecurityNotConfiguredException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
+    static final String ERROR_BUNDLE_SECURITY_NOT_CONFIGURED = "Bundle security is not configured.";
+
     private final String policiesPath;
 
     BundleSecurityNotConfiguredException(String policiesPath) {
-        super("Bundle security not configured");
+        super(ERROR_BUNDLE_SECURITY_NOT_CONFIGURED);
         this.policiesPath = policiesPath;
     }
-
-    String getPoliciesPath() {
-        return policiesPath;
-    }
-
 }

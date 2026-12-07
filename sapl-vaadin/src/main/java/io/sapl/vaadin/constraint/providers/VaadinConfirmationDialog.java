@@ -17,6 +17,8 @@
  */
 package io.sapl.vaadin.constraint.providers;
 
+import java.io.Serial;
+
 import com.vaadin.flow.component.Text;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -26,13 +28,16 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 
+import io.sapl.api.SaplVersion;
+
 /**
  * This is the ConfirmationDialog for
  * {@link VaadinConfirmationDialogConstraintHandlerProvider}.
  */
 class VaadinConfirmationDialog extends Dialog {
 
-    private static final long serialVersionUID = -1392716296697354919L;
+    @Serial
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     public VaadinConfirmationDialog(String header,
             String text,

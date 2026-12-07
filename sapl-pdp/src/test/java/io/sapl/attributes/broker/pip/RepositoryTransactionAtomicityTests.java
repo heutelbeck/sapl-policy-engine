@@ -17,6 +17,11 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import static java.lang.invoke.MethodHandles.lookup;
+import static java.lang.invoke.MethodHandles.privateLookupIn;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
 import java.io.Serial;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -25,17 +30,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
@@ -48,17 +54,12 @@ import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.Transaction;
-import io.sapl.attributes.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.repository.AttributeAddress;
 import lombok.val;
-
-import static java.lang.invoke.MethodHandles.lookup;
-import static java.lang.invoke.MethodHandles.privateLookupIn;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
 @DisplayName("Atomic capture while a repository transaction is applied")
@@ -156,7 +157,7 @@ class RepositoryTransactionAtomicityTests {
 
     private static final class LookupNumber extends BigDecimal {
         @Serial
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         private final transient BindingBarrier barrier;
 

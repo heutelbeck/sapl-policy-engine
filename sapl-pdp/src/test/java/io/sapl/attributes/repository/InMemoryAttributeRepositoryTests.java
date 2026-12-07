@@ -17,7 +17,32 @@
  */
 package io.sapl.attributes.repository;
 
+import static io.sapl.attributes.repository.AttributeFilter.ALL;
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static io.sapl.attributes.repository.RecordingListener.failingOn;
+import static io.sapl.attributes.repository.RecordingListener.holdingOn;
+import static io.sapl.attributes.repository.RecordingListener.recording;
+import static io.sapl.attributes.repository.RepositoryTestSupport.A;
+import static io.sapl.attributes.repository.RepositoryTestSupport.B;
+import static io.sapl.attributes.repository.RepositoryTestSupport.C;
+import static io.sapl.attributes.repository.RepositoryTestSupport.HELD;
+import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
+import static io.sapl.attributes.repository.RepositoryTestSupport.address;
+import static io.sapl.attributes.repository.RepositoryTestSupport.present;
+import static io.sapl.attributes.repository.RepositoryTestSupport.publishAndWait;
+import static io.sapl.attributes.repository.RepositoryTestSupport.putAndWait;
+import static io.sapl.attributes.repository.RepositoryTestSupport.subscribeAndWait;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
 import java.io.IOException;
+import java.io.Serial;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +67,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -52,30 +78,6 @@ import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import lombok.SneakyThrows;
 import lombok.val;
-
-import static io.sapl.attributes.repository.AttributeValue.ABSENT;
-import static io.sapl.attributes.repository.PublishResult.APPLIED;
-import static io.sapl.attributes.repository.AttributeFilter.ALL;
-import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
-import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
-import static io.sapl.attributes.repository.RecordingListener.failingOn;
-import static io.sapl.attributes.repository.RecordingListener.holdingOn;
-import static io.sapl.attributes.repository.RecordingListener.recording;
-import static io.sapl.attributes.repository.RepositoryTestSupport.A;
-import static io.sapl.attributes.repository.RepositoryTestSupport.B;
-import static io.sapl.attributes.repository.RepositoryTestSupport.C;
-import static io.sapl.attributes.repository.RepositoryTestSupport.HELD;
-import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
-import static io.sapl.attributes.repository.RepositoryTestSupport.address;
-import static io.sapl.attributes.repository.RepositoryTestSupport.present;
-import static io.sapl.attributes.repository.RepositoryTestSupport.publishAndWait;
-import static io.sapl.attributes.repository.RepositoryTestSupport.putAndWait;
-import static io.sapl.attributes.repository.RepositoryTestSupport.subscribeAndWait;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The guarantees of the in-memory attribute repository, one group per concern.
@@ -401,7 +403,8 @@ class InMemoryAttributeRepositoryTests {
      * without reading the message.
      */
     private static final class MessageFailingException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         @Override
         public String getMessage() {

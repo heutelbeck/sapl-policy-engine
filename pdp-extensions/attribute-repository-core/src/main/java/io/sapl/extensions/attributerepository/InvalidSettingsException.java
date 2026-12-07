@@ -19,21 +19,18 @@ package io.sapl.extensions.attributerepository;
 
 import java.io.Serial;
 
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
+
 /**
  * Settings of an attribute repository that are missing or invalid. Its
  * message names the setting and what is wrong with it, but never a value
  * that could be a credential. So it can be logged, unlike a failure of a
  * database driver, whose message may contain a credential.
  */
+@StandardException
 public class InvalidSettingsException extends IllegalArgumentException {
 
     @Serial
-    private static final long serialVersionUID = 1L;
-
-    /**
-     * @param message a message that names no credential
-     */
-    public InvalidSettingsException(String message) {
-        super(message);
-    }
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 }

@@ -17,24 +17,17 @@
  */
 package io.sapl.test.verification;
 
-import io.sapl.api.SaplVersion;
-
 import java.io.Serial;
+
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
 
 /**
  * Exception thrown when mock invocation verification fails.
  */
+@StandardException
 public class MockVerificationError extends AssertionError {
 
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
-
-    /**
-     * Creates a new verification exception.
-     *
-     * @param message the failure message
-     */
-    public MockVerificationError(String message) {
-        super(message);
-    }
 }

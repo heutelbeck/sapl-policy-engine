@@ -19,19 +19,16 @@ package io.sapl.attributeapi.attributes.service;
 
 import java.io.Serial;
 
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
+
 /**
  * The database of the attribute repository refuses a change for its data.
  * Sending it again does not help.
  */
+@StandardException
 public class TransactionRefusedException extends RuntimeException {
 
     @Serial
-    private static final long serialVersionUID = 1L;
-
-    /**
-     * @param message why the change was refused
-     */
-    public TransactionRefusedException(String message) {
-        super(message);
-    }
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 }

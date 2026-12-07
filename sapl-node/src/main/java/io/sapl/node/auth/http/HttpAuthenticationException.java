@@ -20,6 +20,7 @@ package io.sapl.node.auth.http;
 import java.io.Serial;
 
 import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
 
 /**
  * Thrown by {@link HttpAuthHandler} when authentication is required and fails
@@ -27,25 +28,11 @@ import io.sapl.api.SaplVersion;
  * mechanism is mandatory). The bypass-Spring servlets translate this into an
  * HTTP 401 response.
  */
+@StandardException
 public class HttpAuthenticationException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     public static final String ERROR_AUTHENTICATION_FAILED = "Authentication failed.";
-
-    /**
-     * @param message why the authentication failed
-     */
-    public HttpAuthenticationException(String message) {
-        super(message);
-    }
-
-    /**
-     * @param message why the authentication failed
-     * @param cause the failure that made the authentication fail
-     */
-    public HttpAuthenticationException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }

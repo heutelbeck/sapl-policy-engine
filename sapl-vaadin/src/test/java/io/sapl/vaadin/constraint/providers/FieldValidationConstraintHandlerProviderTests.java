@@ -27,30 +27,31 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.Serial;
 import java.lang.reflect.Field;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Locale;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.springframework.security.access.AccessDeniedException;
-
-import tools.jackson.databind.json.JsonMapper;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.timepicker.TimePicker;
 import com.vaadin.flow.data.binder.Binder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.spring.pep.constraints.ConstraintHandler;
 import io.sapl.vaadin.constraint.VaadinSignals;
 import lombok.Data;
 import lombok.Getter;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("Field validation constraint handler provider")
 class FieldValidationConstraintHandlerProviderTests {
@@ -342,7 +343,8 @@ class FieldValidationConstraintHandlerProviderTests {
 
     @Getter
     static class TestForm extends VerticalLayout {
-        private static final long serialVersionUID = 6075150831882767199L;
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
         private IntegerField      integerField;
         private DateTimePicker    dateTimeField;
         private TimePicker        timeField;

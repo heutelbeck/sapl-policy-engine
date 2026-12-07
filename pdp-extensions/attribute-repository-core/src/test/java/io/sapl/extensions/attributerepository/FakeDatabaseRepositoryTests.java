@@ -285,7 +285,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         assertThat(result).succeedsWithin(WAIT).isEqualTo(new Rejected(TIMED_OUT));
         store.unreachable.set(false);
         assertThat(application.publish(new Put(B, Value.of(2)))).isEqualTo(APPLIED);
-        assertThat(store.commits).hasValue(2);
+        assertThat(store.commitsReceived).hasValue(2);
     }
 
     @Test

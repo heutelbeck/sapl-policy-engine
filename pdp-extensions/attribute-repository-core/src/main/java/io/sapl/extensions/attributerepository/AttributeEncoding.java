@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.io.Serial;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -26,6 +27,7 @@ import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.NullValue;
@@ -36,9 +38,9 @@ import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
-import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
+import io.sapl.attributes.repository.AttributeValue;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import tools.jackson.core.JacksonException;
@@ -470,7 +472,8 @@ public class AttributeEncoding {
     /** The text is not written as this class writes it. */
     private static final class MalformedText extends RuntimeException {
 
-        private static final long serialVersionUID = 1L;
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         MalformedText() {
             super(null, null, false, false);

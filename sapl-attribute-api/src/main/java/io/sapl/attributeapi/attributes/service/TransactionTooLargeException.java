@@ -19,19 +19,16 @@ package io.sapl.attributeapi.attributes.service;
 
 import java.io.Serial;
 
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
+
 /**
  * The attribute repository can never store a change, because it is too large.
  * Sending it again does not help.
  */
+@StandardException
 public class TransactionTooLargeException extends RuntimeException {
 
     @Serial
-    private static final long serialVersionUID = 1L;
-
-    /**
-     * @param message what was too large
-     */
-    public TransactionTooLargeException(String message) {
-        super(message);
-    }
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 }

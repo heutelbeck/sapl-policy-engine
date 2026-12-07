@@ -438,11 +438,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     /**
-     * Runs work on the connection of the worker. A failure gives up the
-     * connection and is reported by its SQL state only, since the message of
-     * the database may quote attribute values.
-     */
-    /**
      * Tells whether the database refuses the data of a statement, so that
      * running it again never succeeds: a data exception (class 22) or a
      * program limit (class 54), such as an index row that is too large.
@@ -452,6 +447,11 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         return state != null && (state.startsWith("22") || state.startsWith("54"));
     }
 
+    /**
+     * Runs work on the connection of the worker. A failure gives up the
+     * connection and is reported by its SQL state only, since the message of
+     * the database may quote attribute values.
+     */
     private <T> T withConnection(SqlWork<T> work) {
         try {
             return work.perform(connection());

@@ -35,10 +35,13 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
+import lombok.AccessLevel;
+import lombok.experimental.StandardException;
 import lombok.val;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
@@ -163,14 +166,11 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * or failed its TLS handshake. The message names the node, the cause says
      * why.
      */
+    @StandardException(access = AccessLevel.PACKAGE)
     static final class NodeUnreachableException extends RuntimeException {
 
         @Serial
-        private static final long serialVersionUID = 1L;
-
-        NodeUnreachableException(String message, Throwable cause) {
-            super(message, cause);
-        }
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
     }
 
     /**
@@ -178,14 +178,11 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * connection broke off, or the output failed. The message names the node,
      * the cause says why.
      */
+    @StandardException(access = AccessLevel.PACKAGE)
     static final class IncompleteAnswerException extends RuntimeException {
 
         @Serial
-        private static final long serialVersionUID = 1L;
-
-        IncompleteAnswerException(String message, Throwable cause) {
-            super(message, cause);
-        }
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
     }
 
     /**

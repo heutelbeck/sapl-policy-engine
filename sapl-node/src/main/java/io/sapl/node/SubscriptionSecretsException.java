@@ -17,21 +17,19 @@
  */
 package io.sapl.node;
 
+import java.io.Serial;
+
 import io.sapl.api.SaplVersion;
+import lombok.AccessLevel;
+import lombok.experimental.StandardException;
 
 /**
  * The secrets of an authorization subscription that the node refuses. The
  * message tells the client why and never contains a secret.
  */
+@StandardException(access = AccessLevel.PACKAGE)
 public class SubscriptionSecretsException extends Exception {
 
+    @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
-
-    SubscriptionSecretsException(String message) {
-        super(message);
-    }
-
-    SubscriptionSecretsException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }

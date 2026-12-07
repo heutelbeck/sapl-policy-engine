@@ -17,12 +17,13 @@
  */
 package io.sapl.functions.libraries;
 
-import lombok.val;
-
-import tools.jackson.core.JacksonException;
-
 import java.io.IOException;
+import java.io.Serial;
 import java.io.Writer;
+
+import io.sapl.api.SaplVersion;
+import lombok.val;
+import tools.jackson.core.JacksonException;
 
 /**
  * Shared write-boundary limit for text-format serializers.
@@ -56,7 +57,8 @@ final class TextOutputLimits {
 
     static final class OutputLimitExceededException extends IOException {
 
-        private static final long serialVersionUID = 1L;
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         OutputLimitExceededException(int maxOutputChars) {
             super(ERROR_OUTPUT_TOO_LARGE.formatted(maxOutputChars));

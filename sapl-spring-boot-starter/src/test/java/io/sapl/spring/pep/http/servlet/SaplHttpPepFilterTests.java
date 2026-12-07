@@ -20,6 +20,7 @@ package io.sapl.spring.pep.http.servlet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.Serial;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +35,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
@@ -343,6 +345,7 @@ class SaplHttpPepFilterTests {
     }
 
     private static final class NoopServlet extends HttpServlet {
-        private static final long serialVersionUID = 1L;
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
     }
 }

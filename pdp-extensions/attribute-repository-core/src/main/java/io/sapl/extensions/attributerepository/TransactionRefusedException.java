@@ -19,20 +19,17 @@ package io.sapl.extensions.attributerepository;
 
 import java.io.Serial;
 
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
+
 /**
  * The database refuses a transaction for its data, so trying it again never
  * succeeds. The database can still be reached. Its message names no attribute
  * value, so it can be logged.
  */
+@StandardException
 public class TransactionRefusedException extends RuntimeException {
 
     @Serial
-    private static final long serialVersionUID = 1L;
-
-    /**
-     * @param message a message that names no attribute value
-     */
-    public TransactionRefusedException(String message) {
-        super(message);
-    }
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 }

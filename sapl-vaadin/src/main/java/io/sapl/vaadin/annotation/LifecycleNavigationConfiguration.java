@@ -17,13 +17,18 @@
  */
 package io.sapl.vaadin.annotation;
 
+import java.io.Serial;
+
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.server.ServiceInitEvent;
 import com.vaadin.flow.server.VaadinServiceInitListener;
 
+import io.sapl.api.SaplVersion;
+
 public class LifecycleNavigationConfiguration implements VaadinServiceInitListener {
 
-    private static final long serialVersionUID = 2723967835464547701L;
+    @Serial
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     private final transient VaadinNavigationPepService vaadinNavigationPepService;
 

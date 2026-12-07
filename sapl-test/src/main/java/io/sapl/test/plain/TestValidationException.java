@@ -20,6 +20,7 @@ package io.sapl.test.plain;
 import java.io.Serial;
 
 import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
 
 /**
  * Exception thrown when a test definition contains invalid configuration.
@@ -31,27 +32,9 @@ import io.sapl.api.SaplVersion;
  * <li>Registering duplicate mock patterns</li>
  * </ul>
  */
+@StandardException
 public class TestValidationException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
-
-    /**
-     * Creates a new validation exception with the specified message.
-     *
-     * @param message the validation error message
-     */
-    public TestValidationException(String message) {
-        super(message);
-    }
-
-    /**
-     * Creates a new validation exception with the specified message and cause.
-     *
-     * @param message the validation error message
-     * @param cause the underlying cause
-     */
-    public TestValidationException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }
