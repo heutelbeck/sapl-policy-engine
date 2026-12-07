@@ -148,19 +148,8 @@ io.sapl.pdp.embedded:
 # https://docs.spring.io/spring-boot/docs/current/reference/html/howto.html#howto.properties-and-configuration
 # https://spring.io/blog/2023/06/07/securing-spring-boot-applications-with-ssl/
 #
-# The demo configuration below uses a simple self-signed certificate for TLS on localhost.
-#
-# SSL is activated by default and the server will fail to start up when no certificate information is provided, 
-# or TLS is explicitly deactivated.
-#
 server:
    address: localhost
-   ssl:
-      key-store-type: PKCS12
-      key-store: classpath:keystore.p12
-      key-store-password: changeme
-      key-password: changeme
-      key-alias: netty
 
 # Interval in seconds between keep-alive frames on idle SSE streaming connections. Prevents proxies and firewalls from
 # dropping inactive connections and lets the server detect clients that drop without closing. Always on; default 15

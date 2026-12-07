@@ -111,7 +111,7 @@ class DirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).withUnsecureSSL().build();
+                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                         .thenCancel().verify();
@@ -130,7 +130,7 @@ class DirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(BASIC_USERNAME, "wrongPassword").withUnsecureSSL().build();
+                        .basicAuth(BASIC_USERNAME, "wrongPassword").secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(AuthorizationDecision.INDETERMINATE)
                         .thenCancel().verify();
@@ -155,7 +155,7 @@ class DirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container)).apiKey(API_KEY)
-                        .withUnsecureSSL().build();
+                        .secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                         .thenCancel().verify();
@@ -179,7 +179,7 @@ class DirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).withUnsecureSSL().build();
+                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).secure(trustingNode()).build();
 
                 val decision = pdp.decide(PERMIT_SUBSCRIPTION).blockFirst();
 
@@ -199,7 +199,7 @@ class DirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).withUnsecureSSL().build();
+                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                         .thenCancel().verify();

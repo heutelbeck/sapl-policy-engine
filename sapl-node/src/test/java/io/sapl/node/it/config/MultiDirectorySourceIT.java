@@ -75,7 +75,7 @@ class MultiDirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(PROD_USERNAME, PROD_SECRET).withUnsecureSSL().build();
+                        .basicAuth(PROD_USERNAME, PROD_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.DENY).thenCancel()
                         .verify();
@@ -94,7 +94,7 @@ class MultiDirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(STAGING_USERNAME, STAGING_SECRET).withUnsecureSSL().build();
+                        .basicAuth(STAGING_USERNAME, STAGING_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT).thenCancel()
                         .verify();
@@ -118,10 +118,10 @@ class MultiDirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val prodPdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(PROD_USERNAME, PROD_SECRET).withUnsecureSSL().build();
+                        .basicAuth(PROD_USERNAME, PROD_SECRET).secure(trustingNode()).build();
 
                 val stagingPdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(STAGING_USERNAME, STAGING_SECRET).withUnsecureSSL().build();
+                        .basicAuth(STAGING_USERNAME, STAGING_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(prodPdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.DENY)
                         .thenCancel().verify();
@@ -150,7 +150,7 @@ class MultiDirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(PROD_USERNAME, PROD_SECRET).withUnsecureSSL().build();
+                        .basicAuth(PROD_USERNAME, PROD_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNextMatches(decision -> {
                     // Production tenant should get DENY (from strict policy)

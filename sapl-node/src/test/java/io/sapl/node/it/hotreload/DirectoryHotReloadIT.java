@@ -94,22 +94,18 @@ class DirectoryHotReloadIT extends BaseIntegrationTest {
             Files.createDirectories(policiesDir);
             Files.writeString(policiesDir.resolve("pdp.json"), PDP_JSON);
             Files.writeString(policiesDir.resolve("policy.sapl"), DENY_POLICY);
-            copyKeystoreToDirectory(policiesDir);
 
-            try (val container = createSaplNodeContainer()
+            try (val container = withNodeTls(createSaplNodeContainer()
                     .withFileSystemBind(policiesDir.toString(), "/pdp/data/", BindMode.READ_WRITE)
-                    .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data").withEnv("SERVER_SSL_ENABLED", "true")
-                    .withEnv("SERVER_SSL_KEYSTORETYPE", "PKCS12")
-                    .withEnv("SERVER_SSL_KEYSTORE", "/pdp/data/keystore.p12")
-                    .withEnv("SERVER_SSL_KEYSTOREPASSWORD", "changeme").withEnv("SERVER_SSL_KEYPASSWORD", "changeme")
-                    .withEnv("SERVER_SSL_KEYALIAS", "netty").withEnv("IO_SAPL_NODE_ALLOWBASICAUTH", "true")
-                    .withEnv("IO_SAPL_NODE_USERS_0_ID", "test-client").withEnv("IO_SAPL_NODE_USERS_0_PDPID", "default")
+                    .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data"))
+                    .withEnv("IO_SAPL_NODE_ALLOWBASICAUTH", "true").withEnv("IO_SAPL_NODE_USERS_0_ID", "test-client")
+                    .withEnv("IO_SAPL_NODE_USERS_0_PDPID", "default")
                     .withEnv("IO_SAPL_NODE_USERS_0_BASIC_USERNAME", BASIC_USERNAME)
                     .withEnv("IO_SAPL_NODE_USERS_0_BASIC_SECRET", BASIC_SECRET_ENCODED)) {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).withUnsecureSSL().build();
+                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.DENY).thenCancel()
                         .verify(Duration.ofSeconds(30));
@@ -138,22 +134,18 @@ class DirectoryHotReloadIT extends BaseIntegrationTest {
             Files.createDirectories(policiesDir);
             Files.writeString(policiesDir.resolve("pdp.json"), PDP_JSON);
             Files.writeString(policiesDir.resolve("policy.sapl"), DENY_POLICY);
-            copyKeystoreToDirectory(policiesDir);
 
-            try (val container = createSaplNodeContainer()
+            try (val container = withNodeTls(createSaplNodeContainer()
                     .withFileSystemBind(policiesDir.toString(), "/pdp/data/", BindMode.READ_WRITE)
-                    .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data").withEnv("SERVER_SSL_ENABLED", "true")
-                    .withEnv("SERVER_SSL_KEYSTORETYPE", "PKCS12")
-                    .withEnv("SERVER_SSL_KEYSTORE", "/pdp/data/keystore.p12")
-                    .withEnv("SERVER_SSL_KEYSTOREPASSWORD", "changeme").withEnv("SERVER_SSL_KEYPASSWORD", "changeme")
-                    .withEnv("SERVER_SSL_KEYALIAS", "netty").withEnv("IO_SAPL_NODE_ALLOWBASICAUTH", "true")
-                    .withEnv("IO_SAPL_NODE_USERS_0_ID", "test-client").withEnv("IO_SAPL_NODE_USERS_0_PDPID", "default")
+                    .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data"))
+                    .withEnv("IO_SAPL_NODE_ALLOWBASICAUTH", "true").withEnv("IO_SAPL_NODE_USERS_0_ID", "test-client")
+                    .withEnv("IO_SAPL_NODE_USERS_0_PDPID", "default")
                     .withEnv("IO_SAPL_NODE_USERS_0_BASIC_USERNAME", BASIC_USERNAME)
                     .withEnv("IO_SAPL_NODE_USERS_0_BASIC_SECRET", BASIC_SECRET_ENCODED)) {
                 container.start();
 
                 val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpsBaseUrl(container))
-                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).withUnsecureSSL().build();
+                        .basicAuth(BASIC_USERNAME, BASIC_SECRET).secure(trustingNode()).build();
 
                 StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.DENY)
                         .then(() -> container.copyFileToContainer(
@@ -164,11 +156,6 @@ class DirectoryHotReloadIT extends BaseIntegrationTest {
             }
         }
 
-    }
-
-    private void copyKeystoreToDirectory(Path targetDir) throws IOException {
-        val keystorePath = Path.of("src/test/resources/keystore.p12");
-        Files.copy(keystorePath, targetDir.resolve("keystore.p12"));
     }
 
 }

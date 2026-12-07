@@ -91,7 +91,7 @@ class RemotePDPSslBundleTests {
                     }))
                 .bind(TcpServerTransport.create(
                         TcpServer.create().host("localhost").port(0).secure(spec -> spec.sslContext(sslContext))))
-                .block(PATIENCE);
+                .blockOptional(PATIENCE).orElseThrow();
         httpNode    = HttpServer.create().host("localhost").port(0).secure(spec -> spec.sslContext(sslContext))
                 .route(routes -> routes.post("/api/pdp/decide-once", (request, response) -> response
                         .header("Content-Type", "application/json").sendString(Mono.just(PERMIT_JSON))))

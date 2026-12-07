@@ -36,6 +36,8 @@ import java.util.Base64;
 import java.util.Date;
 
 import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
@@ -134,6 +136,43 @@ public record TestTlsMaterial(Path keyStoreFile, Path certificateFile, KeyStore 
             val factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             factory.init(keyStore, PASSWORD.toCharArray());
             return factory;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(ERROR_GENERATION_FAILED.formatted(e.getMessage()), e);
+        }
+    }
+
+    /**
+     * Returns trust managers for a client that trusts this certificate and no
+     * other, as a client trusts a server whose certificate it was given.
+     *
+     * @return the trust manager factory
+     * @throws IllegalStateException if the trust managers cannot be created
+     */
+    public TrustManagerFactory trustManagerFactory() {
+        try {
+            val trustStore = KeyStore.getInstance("PKCS12");
+            trustStore.load(null, null);
+            trustStore.setCertificateEntry(ALIAS, certificate);
+            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            factory.init(trustStore);
+            return factory;
+        } catch (GeneralSecurityException | IOException e) {
+            throw new IllegalStateException(ERROR_GENERATION_FAILED.formatted(e.getMessage()), e);
+        }
+    }
+
+    /**
+     * Returns an SSL context for a JDK client, such as {@code java.net.http}, that
+     * trusts this certificate and no other.
+     *
+     * @return the SSL context
+     * @throws IllegalStateException if the context cannot be created
+     */
+    public SSLContext clientSslContext() {
+        try {
+            val context = SSLContext.getInstance("TLS");
+            context.init(null, trustManagerFactory().getTrustManagers(), null);
+            return context;
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(ERROR_GENERATION_FAILED.formatted(e.getMessage()), e);
         }

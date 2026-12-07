@@ -78,7 +78,8 @@ class RSocketRemoteBuilderTimingTests {
                 payload.release();
                 return Mono.never();
             }
-        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
+        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0)))
+                .blockOptional(Duration.ofSeconds(5)).orElseThrow();
         val pdp = track(RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").port(node.address().getPort())
                 .timeout(SHORT_TIMEOUT).build());
 

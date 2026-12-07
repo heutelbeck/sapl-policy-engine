@@ -22,7 +22,12 @@ import static org.awaitility.Awaitility.await;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
+import io.netty.handler.ssl.SslContext;
+import io.netty.handler.ssl.SslContextBuilder;
+import io.sapl.api.test.tls.TestTlsMaterial;
 import lombok.val;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -41,20 +46,18 @@ import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
 import org.testcontainers.images.ImagePullPolicy;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.cert.X509Certificate;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.concurrent.TimeUnit;
@@ -78,10 +81,26 @@ class RemoteHttpDecisionPointServerIT {
     private static final String          OAUTH2_SCOPE      = "sapl";
     private static final JsonMapper      JSON_MAPPER       = JsonMapper.builder().build();
 
+    private static final String NODE_KEY_STORE = "/pdp/tls/keystore.p12";
+
+    @TempDir
+    static Path tlsDirectory;
+
+    private static TestTlsMaterial nodeTls;
+
     final AuthorizationSubscription permittedSubscription = AuthorizationSubscription.of("Willi", "eat", "apple");
 
     @SpringBootConfiguration
     static class TestConfiguration {
+    }
+
+    @BeforeAll
+    static void createNodeTls() {
+        nodeTls = TestTlsMaterial.generate(tlsDirectory);
+    }
+
+    private static SslContext trustingNode() throws SSLException {
+        return SslContextBuilder.forClient().trustManager(nodeTls.trustManagerFactory()).build();
     }
 
     private void requestDecision(ReactivePolicyDecisionPoint pdp) {
@@ -90,23 +109,6 @@ class RemoteHttpDecisionPointServerIT {
     }
 
     private static final String WARMUP_BODY = "{\"subject\":\"_\",\"action\":\"_\",\"resource\":\"_\"}";
-
-    private static final X509TrustManager TRUST_ALL = new X509TrustManager() {
-        @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType) {
-            // Test-only trust-all manager. Every client certificate is accepted.
-        }
-
-        @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType) {
-            // Test-only trust-all manager. The node's self-signed certificate is accepted.
-        }
-
-        @Override
-        public X509Certificate[] getAcceptedIssuers() {
-            return new X509Certificate[0];
-        }
-    };
 
     /**
      * Issues one raw decision request with a generous timeout to absorb the node's
@@ -127,9 +129,8 @@ class RemoteHttpDecisionPointServerIT {
 
     private void sendWarmUpRequest(String baseUrl, String authorizationHeader, boolean requireSuccess) {
         try {
-            val sslContext = SSLContext.getInstance("TLS");
-            sslContext.init(null, new TrustManager[] { TRUST_ALL }, null);
-            val client  = HttpClient.newBuilder().sslContext(sslContext).connectTimeout(Duration.ofSeconds(30)).build();
+            val client  = HttpClient.newBuilder().sslContext(nodeTls.clientSslContext())
+                    .connectTimeout(Duration.ofSeconds(30)).build();
             val request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/pdp/decide-once"))
                     .timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(WARMUP_BODY));
@@ -261,7 +262,7 @@ class RemoteHttpDecisionPointServerIT {
             container.start();
             val baseUrl = "https://" + container.getHost() + ":" + container.getMappedPort(SAPL_SERVER_PORT);
             warmUpServer(baseUrl, null);
-            val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).withUnsecureSSL().build();
+            val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).secure(trustingNode()).build();
             requestDecision(pdp);
             container.stop();
         }
@@ -281,10 +282,11 @@ class RemoteHttpDecisionPointServerIT {
                 .withEnv("SERVER_ADDRESS", "0.0.0.0")
                 .withEnv("SERVER_SSL_ENABLED", "true")
                 .withEnv("SERVER_SSL_KEYSTORETYPE", "PKCS12")
-                .withEnv("SERVER_SSL_KEYSTORE", "/pdp/data/keystore.p12")
-                .withEnv("SERVER_SSL_KEYSTOREPASSWORD", "changeme")
-                .withEnv("SERVER_SSL_KEYPASSWORD", "changeme")
-                .withEnv("SERVER_SSL_KEYALIAS", "netty");
+                .withCopyFileToContainer(MountableFile.forHostPath(nodeTls.keyStoreFile()), NODE_KEY_STORE)
+                .withEnv("SERVER_SSL_KEYSTORE", NODE_KEY_STORE)
+                .withEnv("SERVER_SSL_KEYSTOREPASSWORD", TestTlsMaterial.PASSWORD)
+                .withEnv("SERVER_SSL_KEYPASSWORD", TestTlsMaterial.PASSWORD)
+                .withEnv("SERVER_SSL_KEYALIAS", TestTlsMaterial.ALIAS);
         // @formatter:on
     }
 
@@ -305,7 +307,7 @@ class RemoteHttpDecisionPointServerIT {
             val baseUrl = "https://" + container.getHost() + ":" + container.getMappedPort(SAPL_SERVER_PORT);
             warmUpServer(baseUrl, basicAuthHeader(username, secret));
             val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).basicAuth(username, secret)
-                    .withUnsecureSSL().build();
+                    .secure(trustingNode()).build();
             requestDecision(pdp);
             container.stop();
         }
@@ -329,7 +331,7 @@ class RemoteHttpDecisionPointServerIT {
             val baseUrl = "https://" + container.getHost() + ":" + container.getMappedPort(SAPL_SERVER_PORT);
             warmUpServer(baseUrl, basicAuthHeader(username, secret));
             val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).basicAuth(username, secret)
-                    .withUnsecureSSL().build();
+                    .secure(trustingNode()).build();
             StepVerifier.create(pdp.decide(permittedSubscription)).expectNext(AuthorizationDecision.INDETERMINATE)
                     .thenCancel().verify(Duration.ofSeconds(30));
             container.stop();
@@ -350,7 +352,7 @@ class RemoteHttpDecisionPointServerIT {
             container.start();
             val baseUrl = "https://" + container.getHost() + ":" + container.getMappedPort(SAPL_SERVER_PORT);
             warmUpServer(baseUrl, "Bearer " + apiKey);
-            val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).apiKey(apiKey).withUnsecureSSL()
+            val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).apiKey(apiKey).secure(trustingNode())
                     .build();
             requestDecision(pdp);
             container.stop();
@@ -385,7 +387,7 @@ class RemoteHttpDecisionPointServerIT {
                                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope(OAUTH2_SCOPE)
                                 .build());
                 val                                  pdp                          = RemotePolicyDecisionPoint.builder()
-                        .http().baseUrl(baseUrl).withUnsecureSSL().oauth2(clientRegistrationRepository, "saplPdp")
+                        .http().baseUrl(baseUrl).secure(trustingNode()).oauth2(clientRegistrationRepository, "saplPdp")
                         .build();
                 requestDecision(pdp);
                 oauth2Container.stop();

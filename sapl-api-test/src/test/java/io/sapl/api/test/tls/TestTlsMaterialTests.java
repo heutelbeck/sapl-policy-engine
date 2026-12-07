@@ -64,6 +64,18 @@ class TestTlsMaterialTests {
 
     @Test
     @Timeout(10)
+    @DisplayName("A client with the trust managers of the material talks to its server and not to another")
+    void whenClientUsesTrustManagersThenOnlyItsServerIsTrusted(@TempDir Path otherDirectory) throws Exception {
+        val material = TestTlsMaterial.generate(directory);
+        val other    = TestTlsMaterial.generate(otherDirectory);
+        val trust    = material.trustManagerFactory();
+
+        assertThat(handshake(material, "localhost", trust)).isTrue();
+        assertThatThrownBy(() -> handshake(other, "localhost", trust)).isInstanceOf(SSLHandshakeException.class);
+    }
+
+    @Test
+    @Timeout(10)
     @DisplayName("A client that trusts the certificate of other material does not talk to the server")
     void whenClientTrustsOtherCertificateThenHandshakeFails(@TempDir Path otherDirectory) throws Exception {
         val material = TestTlsMaterial.generate(directory);
