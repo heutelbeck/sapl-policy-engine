@@ -78,10 +78,11 @@ class SubscriptionSecretsSealingTests {
     private static final ObjectValue  SECRETS = ObjectValue.builder().put("apiKey", Value.of("x"))
             .put("nested", ObjectValue.builder().put("port", Value.of(1)).build()).build();
     private static final Duration     WAIT    = Duration.ofSeconds(5);
+    private static final List<Client> CLIENTS = List.of(new Client("HTTP", HttpTransport::new),
+            new Client("RSocket", RSocketTransport::new));
 
     static Stream<Arguments> transports() {
-        return Stream.of(arguments("HTTP", (Function<@Nullable OctetKeyPair, Transport>) HttpTransport::new),
-                arguments("RSocket", (Function<@Nullable OctetKeyPair, Transport>) RSocketTransport::new));
+        return CLIENTS.stream().map(client -> arguments(client.name(), client.open()));
     }
 
     @MethodSource("transports")
@@ -141,14 +142,13 @@ class SubscriptionSecretsSealingTests {
         val unsealable = subscription(
                 ObjectValue.builder().put("apiKey", Value.of("x")).put("missing", Value.UNDEFINED).build());
         val multi      = new MultiAuthorizationSubscription().addSubscription("a", unsealable);
-        val requests   = List.of(arguments("decide", (Consumer<Transport>) t -> t.pdp().decide(unsealable)),
-                arguments("decideOnce", (Consumer<Transport>) t -> t.pdp().decideOnce(unsealable)),
-                arguments("decide multi", (Consumer<Transport>) t -> t.pdp().decide(multi)),
-                arguments("decideAll", (Consumer<Transport>) t -> t.pdp().decideAll(multi)),
-                arguments("decideAllOnce", (Consumer<Transport>) t -> t.requestAllOnce(multi)));
-        return transports().flatMap(
-                transport -> requests.stream().map(request -> arguments(transport.get()[0] + ", " + request.get()[0],
-                        transport.get()[1], request.get()[1])));
+        val requests   = List.of(new Request("decide", t -> t.pdp().decide(unsealable)),
+                new Request("decideOnce", t -> t.pdp().decideOnce(unsealable)),
+                new Request("decide multi", t -> t.pdp().decide(multi)),
+                new Request("decideAll", t -> t.pdp().decideAll(multi)),
+                new Request("decideAllOnce", t -> t.requestAllOnce(multi)));
+        return CLIENTS.stream().flatMap(client -> requests.stream()
+                .map(request -> arguments(client.name() + ", " + request.name(), client.open(), request.send())));
     }
 
     @MethodSource("transports")
@@ -204,6 +204,10 @@ class SubscriptionSecretsSealingTests {
         return new AuthorizationSubscription(Value.of("subject"), Value.of("action"), Value.of("resource"), Value.NULL,
                 secrets);
     }
+
+    private record Client(String name, Function<@Nullable OctetKeyPair, Transport> open) {}
+
+    private record Request(String name, Consumer<Transport> send) {}
 
     interface Transport extends AutoCloseable {
 
