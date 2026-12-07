@@ -19,8 +19,6 @@ package io.sapl.attributeapi.attributes.service;
 
 import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.attributeapi.attributes.service.AttributeApiService.ERROR_NOT_READABLE;
-import static io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome.APPLIED;
-import static io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome.PENDING;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ARGUMENTS_LIMIT;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ARGUMENT_POSITION;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ENTITY_AND_ENVIRONMENT;
@@ -86,10 +84,18 @@ import tools.jackson.databind.JsonNode;
 @DisplayName("AttributeApiService")
 class AttributeApiServiceTests {
 
-    private static final String   PDP_ID      = "tenant";
-    private static final Duration SHORT_WAIT  = Duration.ofMillis(100);
-    private static final Duration TEST_WAIT   = Duration.ofSeconds(10);
-    private static final int      CUSTOM_MOST = 25;
+    private static final String   PDP_ID         = "tenant";
+    private static final Duration SHORT_WAIT     = Duration.ofMillis(100);
+    private static final Request  WRITE_REQUEST  = (service, pdpId, body) -> {
+                                                     service.write(pdpId, body);
+                                                     return null;
+                                                 };
+    private static final Request  DELETE_REQUEST = (service, pdpId, body) -> {
+                                                     service.delete(pdpId, body);
+                                                     return null;
+                                                 };
+    private static final Duration TEST_WAIT      = Duration.ofSeconds(10);
+    private static final int      CUSTOM_MOST    = 25;
 
     private static final String ADDRESS = """
             {"name":"sapl.attribute"}""";
@@ -140,10 +146,8 @@ class AttributeApiServiceTests {
         }
 
         static Stream<Arguments> requests() {
-            return Stream.of(arguments("read", (Request) AttributeApiService::read),
-                    arguments("write", (Request) AttributeApiService::write),
-                    arguments("delete", (Request) AttributeApiService::delete),
-                    arguments("list", (Request) AttributeApiService::list),
+            return Stream.of(arguments("read", (Request) AttributeApiService::read), arguments("write", WRITE_REQUEST),
+                    arguments("delete", DELETE_REQUEST), arguments("list", (Request) AttributeApiService::list),
                     arguments("count", (Request) AttributeApiService::count));
         }
 
@@ -271,14 +275,14 @@ class AttributeApiServiceTests {
 
         static Stream<Arguments> invalidCollections() {
             return Stream.of(
-                    arguments("write without operations", (Request) AttributeApiService::write, "{}",
+                    arguments("write without operations", WRITE_REQUEST, "{}",
                             ERROR_MISSING_MEMBER.formatted("operations")),
-                    arguments("write with operations that are no array", (Request) AttributeApiService::write,
-                            "{\"operations\": {}}", ERROR_NOT_AN_ARRAY.formatted("operations")),
-                    arguments("delete without addresses", (Request) AttributeApiService::delete, "{}",
+                    arguments("write with operations that are no array", WRITE_REQUEST, "{\"operations\": {}}",
+                            ERROR_NOT_AN_ARRAY.formatted("operations")),
+                    arguments("delete without addresses", DELETE_REQUEST, "{}",
                             ERROR_MISSING_MEMBER.formatted("addresses")),
-                    arguments("delete with an address that is no object", (Request) AttributeApiService::delete,
-                            "{\"addresses\": [42]}", ERROR_NOT_AN_OBJECT.formatted(RequestReader.ADDRESS_OBJECT)));
+                    arguments("delete with an address that is no object", DELETE_REQUEST, "{\"addresses\": [42]}",
+                            ERROR_NOT_AN_OBJECT.formatted(RequestReader.ADDRESS_OBJECT)));
         }
 
         @MethodSource("invalidPages")
@@ -339,9 +343,8 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("a value written is in the repository, under the default PDP id when the caller has none")
         void whenWrittenWithoutPdpIdThenUnderTheDefault() {
-            assertThat(service.write(null, """
-                    {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"}]}"""))
-                    .isEqualTo(APPLIED);
+            service.write(null, """
+                    {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"}]}""");
 
             val address = new AttributeAddress(Value.of("alice"), "sapl.attribute", List.of(Value.of(42)),
                     properties.getDefaultPdpId());
@@ -388,9 +391,9 @@ class AttributeApiServiceTests {
         void whenWriteWritesAndDeletesThenAllApplied() {
             service.write(PDP_ID, "{\"operations\":[{\"name\":\"sapl.other\",\"value\":1}]}");
 
-            assertThat(service.write(PDP_ID, """
+            service.write(PDP_ID, """
                     {"operations":[{"op":"write","name":"sapl.attribute","value":"x"},
-                                   {"op":"delete","name":"sapl.other"}]}""")).isEqualTo(APPLIED);
+                                   {"op":"delete","name":"sapl.other"}]}""");
             assertThat(service.read(PDP_ID, ADDRESS)).hasToString("\"x\"");
             assertThatExceptionOfType(NoSuchElementException.class)
                     .isThrownBy(() -> service.read(PDP_ID, "{\"name\":\"sapl.other\"}"));
@@ -402,22 +405,22 @@ class AttributeApiServiceTests {
             service.write(PDP_ID, """
                     {"operations":[{"name":"sapl.attribute","value":1},{"name":"sapl.other","value":2}]}""");
 
-            assertThat(service.delete(PDP_ID, """
-                    {"addresses":[{"name":"sapl.attribute"},{"name":"sapl.other"},{"name":"sapl.none"}]}"""))
-                    .isEqualTo(APPLIED);
+            service.delete(PDP_ID, """
+                    {"addresses":[{"name":"sapl.attribute"},{"name":"sapl.other"},{"name":"sapl.none"}]}""");
             assertThat(service.count(PDP_ID, null)).isZero();
         }
 
         @Test
-        @DisplayName("a change whose result does not arrive in time is pending")
-        void whenResultDoesNotArriveInTimeThenPending() {
+        @DisplayName("a change whose result does not arrive in time is unavailable, never pending")
+        void whenResultDoesNotArriveInTimeThenUnavailable() {
             val silent = new AttributeApiService(new AnsweringRepository(null), properties, SHORT_WAIT);
 
-            assertThat(silent.write(PDP_ID, WRITE)).isEqualTo(PENDING);
+            assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                    .isThrownBy(() -> silent.write(PDP_ID, WRITE)).withMessage(AttributeApiService.ERROR_NO_RESULT);
         }
 
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = Reason.class, names = { "QUEUE_FULL", "CLOSED" })
+        @EnumSource(value = Reason.class, names = { "QUEUE_FULL", "TIMED_OUT", "CLOSED" })
         @DisplayName("a change the repository cannot take now is unavailable")
         void whenRejectedForNowThenUnavailable(Reason reason) {
             val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(reason)), properties);

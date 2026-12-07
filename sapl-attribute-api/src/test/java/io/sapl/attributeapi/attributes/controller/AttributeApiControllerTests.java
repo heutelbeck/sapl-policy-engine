@@ -20,10 +20,10 @@ package io.sapl.attributeapi.attributes.controller;
 import static io.sapl.attributeapi.attributes.controller.AttributeApiController.ERROR_BODY_UNREADABLE;
 import static io.sapl.attributeapi.attributes.controller.AttributeApiController.ERROR_UNEXPECTED;
 import static io.sapl.attributeapi.attributes.controller.AttributeApiController.RETRY_AFTER;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -32,13 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -50,7 +47,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import io.sapl.attributeapi.attributes.service.AttributeApiService;
-import io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome;
 import io.sapl.attributeapi.attributes.service.TransactionRefusedException;
 import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
@@ -81,22 +77,15 @@ class AttributeApiControllerTests {
     @MockitoBean
     private BlockingTenantResolver tenantResolver;
 
-    @MethodSource("outcomes")
-    @ParameterizedTest(name = "{0} answers {1} when the change is {0}")
-    @DisplayName("a write and a delete answer 204 once they took effect and 202 while they wait for the database")
-    void whenChangeThenStatusOfItsOutcome(Outcome outcome, int status) throws Exception {
+    @Test
+    @DisplayName("a write and a delete answer 204 once they took effect")
+    void whenChangeTookEffectThenNoContent() throws Exception {
         when(tenantResolver.resolve()).thenReturn(PDP_ID);
-        when(service.write(PDP_ID, BODY)).thenReturn(outcome);
-        when(service.delete(PDP_ID, BODY)).thenReturn(outcome);
 
         for (val path : List.of("/api/attributes/write", "/api/attributes/delete")) {
             mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(BODY))
-                    .andExpect(status().is(status));
+                    .andExpect(status().isNoContent());
         }
-    }
-
-    static Stream<Arguments> outcomes() {
-        return Stream.of(arguments(Outcome.APPLIED, 204), arguments(Outcome.PENDING, 202));
     }
 
     @Test
@@ -125,8 +114,8 @@ class AttributeApiControllerTests {
     @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     void whenRequestInvalidThenBadRequestWithReason(String operation) throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
-        when(service.write(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
-        when(service.delete(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+        doThrow(new IllegalArgumentException(INVALID)).when(service).write(any(), eq(BODY));
+        doThrow(new IllegalArgumentException(INVALID)).when(service).delete(any(), eq(BODY));
         when(service.list(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
         when(service.count(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
 
@@ -155,7 +144,7 @@ class AttributeApiControllerTests {
     @Test
     @DisplayName("a change the database refuses for its data answers 422, so that the caller does not try again")
     void whenRefusedThenUnprocessableContent() throws Exception {
-        when(service.write(any(), eq(BODY))).thenThrow(new TransactionRefusedException(REFUSED));
+        doThrow(new TransactionRefusedException(REFUSED)).when(service).write(any(), eq(BODY));
 
         mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnprocessableContent()).andExpect(content().string(REFUSED));
@@ -164,7 +153,7 @@ class AttributeApiControllerTests {
     @Test
     @DisplayName("a change too large to ever be stored answers 413, so that the caller does not try again")
     void whenTooLargeThenContentTooLarge() throws Exception {
-        when(service.write(any(), eq(BODY))).thenThrow(new TransactionTooLargeException(TOO_LARGE));
+        doThrow(new TransactionTooLargeException(TOO_LARGE)).when(service).write(any(), eq(BODY));
 
         mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isContentTooLarge()).andExpect(content().string(TOO_LARGE));

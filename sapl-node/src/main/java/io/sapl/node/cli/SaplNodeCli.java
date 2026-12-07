@@ -137,13 +137,6 @@ public class SaplNodeCli implements Callable<Integer> {
     }
 
     /**
-     * @return {@code true} when {@code -q}/{@code --quiet} was supplied
-     */
-    public boolean isQuiet() {
-        return verbosity != null && verbosity.quiet;
-    }
-
-    /**
      * @return {@code true} when {@code -v}/{@code --verbose} was supplied
      */
     public boolean isVerbose() {

@@ -64,6 +64,14 @@ public sealed interface PublishResult {
          */
         REFUSED,
         /**
+         * The transaction did not take effect within the time the repository
+         * gives it, as when its database could not be reached. It never takes
+         * effect later, so trying again is safe. Only if the repository had
+         * sent it to its database when the connection broke can it have taken
+         * effect before.
+         */
+        TIMED_OUT,
+        /**
          * The repository is closed. Trying again at this repository never
          * succeeds. A transaction that waited for the database of the repository
          * when it closed may have taken effect. Put and remove are idempotent, so

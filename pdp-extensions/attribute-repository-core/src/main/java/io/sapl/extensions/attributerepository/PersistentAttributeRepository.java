@@ -71,6 +71,7 @@ import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TIMED_OUT;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
@@ -114,7 +115,9 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * If the database cannot be reached, the repository reports every subscribed
  * address unavailable and answers subscriptions so. It holds the published
  * transactions and performs them in order once the database can be reached
- * again. Then it reads the attribute values of all subscribed addresses and
+ * again, each only within its transaction timeout. A transaction whose time
+ * has passed is rejected and never performed later, also not if its commit
+ * was sent before the database became unreachable. Then it reads the attribute values of all subscribed addresses and
  * reports what changed. Changes in between are not reported one by one. The
  * same happens if the database no longer holds records the repository would
  * need. On close it tries the held transactions once more.
@@ -161,11 +164,18 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     /** How long the repository waits at most before it tries the database again. */
     public static final Duration DEFAULT_MAX_RETRY_DELAY = Duration.ofSeconds(30);
 
+    /**
+     * How long a transaction may wait for its database by default. A caller
+     * that waits for the result learns it within this time.
+     */
+    public static final Duration DEFAULT_TRANSACTION_TIMEOUT = Duration.ofSeconds(10);
+
     private static final Duration      DUE_AGAIN_DELAY    = Duration.ofMillis(50);
     private static final Duration      LONGEST_WAIT       = Duration.ofDays(365);
     private static final int           PAGES_PER_JOB      = 4;
     private static final PublishResult REJECTED_CLOSED    = new Rejected(CLOSED);
     private static final PublishResult REJECTED_REFUSED   = new Rejected(REFUSED);
+    private static final PublishResult REJECTED_TIMED_OUT = new Rejected(TIMED_OUT);
     private static final PublishResult REJECTED_TOO_LARGE = new Rejected(TOO_LARGE);
     private static final Unavailable   CLOSED_VALUE       = new Unavailable(Value.error(ERROR_CLOSED));
     private static final Unavailable   UNREACHABLE        = new Unavailable(Value.error(ERROR_DATABASE_UNREACHABLE));
@@ -174,6 +184,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private final long                pollInterval;
     private final long                firstRetryDelay;
     private final long                maxRetryDelay;
+    private final long                transactionTimeout;
     private final RepositoryJobs<Job> jobs;
     private final RepositoryCallbacks callbacks          = new RepositoryCallbacks(log);
     private final Set<String>         hintedPdpIds       = ConcurrentHashMap.newKeySet();
@@ -228,18 +239,44 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             @NonNull Duration pollInterval,
             @NonNull Duration firstRetryDelay,
             @NonNull Duration maxRetryDelay) {
+        this(store, capacity, pollInterval, firstRetryDelay, maxRetryDelay, DEFAULT_TRANSACTION_TIMEOUT);
+    }
+
+    /**
+     * @param store the database. The repository closes it when it is closed
+     * @param capacity how many waiting transactions the repository accepts
+     * @param pollInterval how often the repository looks for new transactions
+     * without a hint of the database
+     * @param firstRetryDelay how long the repository waits before it tries an
+     * unreachable database again, at first. The wait doubles with each failure
+     * @param maxRetryDelay the longest wait before the next try. A duration
+     * longer than a year counts as a year
+     * @param transactionTimeout how long a transaction may wait for its
+     * database. After it, the transaction is rejected and never takes effect
+     * @throws IllegalArgumentException if the capacity is less than one, a
+     * duration is not longer than zero, or the first retry delay is longer
+     * than the longest
+     */
+    public PersistentAttributeRepository(@NonNull RepositoryStore store,
+            int capacity,
+            @NonNull Duration pollInterval,
+            @NonNull Duration firstRetryDelay,
+            @NonNull Duration maxRetryDelay,
+            @NonNull Duration transactionTimeout) {
         this.jobs = new RepositoryJobs<>(capacity);
         requirePositive(pollInterval, "poll interval");
+        requirePositive(transactionTimeout, "transaction timeout");
         requirePositive(firstRetryDelay, "first retry delay");
         requirePositive(maxRetryDelay, "longest retry delay");
         if (firstRetryDelay.compareTo(maxRetryDelay) > 0) {
             throw new IllegalArgumentException(ERROR_RETRY_DELAYS_UNORDERED);
         }
-        this.store           = store;
-        this.pollInterval    = cappedNanos(pollInterval);
-        this.firstRetryDelay = cappedNanos(firstRetryDelay);
-        this.maxRetryDelay   = cappedNanos(maxRetryDelay);
-        this.nextPoll        = System.nanoTime() + this.pollInterval;
+        this.store              = store;
+        this.pollInterval       = cappedNanos(pollInterval);
+        this.firstRetryDelay    = cappedNanos(firstRetryDelay);
+        this.maxRetryDelay      = cappedNanos(maxRetryDelay);
+        this.transactionTimeout = cappedNanos(transactionTimeout);
+        this.nextPoll           = System.nanoTime() + this.pollInterval;
         store.watch(hints);
         Thread.ofVirtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false).start(this::work);
     }
@@ -261,7 +298,8 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             callbacks.tellOnCaller(callback, REJECTED_TOO_LARGE);
             return;
         }
-        val rejection = jobs.handOverTransaction(new Apply(UUID.randomUUID(), transaction, callback));
+        val rejection = jobs.handOverTransaction(
+                new Apply(UUID.randomUUID(), transaction, callback, System.nanoTime() + transactionTimeout));
         if (rejection != null) {
             callbacks.tellOnCaller(callback, rejection);
         }
@@ -411,6 +449,9 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private long nanosUntilNextTimer() {
         val now  = System.nanoTime();
         var next = reachable ? nextPoll : nextRetry;
+        if (!reachable && !held.isEmpty() && held.getFirst().answerBy() - next < 0) {
+            next = held.getFirst().answerBy();
+        }
         if (reachable && !deadlineOrder.isEmpty() && deadlineOrder.first().at() - next < 0) {
             next = deadlineOrder.first().at();
         }
@@ -420,6 +461,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private void runDueTimers() {
         val now = System.nanoTime();
         if (!reachable) {
+            rejectOverdue(now);
             if (now - nextRetry >= 0) {
                 recover();
             }
@@ -443,6 +485,10 @@ public final class PersistentAttributeRepository implements AttributeRepository,
      * it is answered, or holds it until the database can be reached.
      */
     private void apply(Apply apply) {
+        if (apply.overdue(System.nanoTime())) {
+            answer(apply, REJECTED_TIMED_OUT);
+            return;
+        }
         held.addLast(apply);
         if (!reachable) {
             return;
@@ -815,10 +861,34 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         }
     }
 
+    /**
+     * Rejects the held transactions whose time has passed. They were held in
+     * the order of their publication, so these are the first ones.
+     */
+    private void rejectOverdue(long now) {
+        while (!held.isEmpty() && held.getFirst().overdue(now)) {
+            rejectFirstHeld();
+        }
+    }
+
+    /**
+     * Rejects the first held transaction, which is never committed again, also
+     * if its commit was sent before the database became unreachable.
+     */
+    private void rejectFirstHeld() {
+        val apply = held.removeFirst();
+        attempted.remove(apply.id());
+        answer(apply, REJECTED_TIMED_OUT);
+    }
+
     /** Commits the held transactions in order until one fails, which stays held. */
     private void commitHeld(List<Apply> committed) {
         while (!held.isEmpty()) {
             val apply = held.getFirst();
+            if (apply.overdue(System.nanoTime())) {
+                rejectFirstHeld();
+                continue;
+            }
             if (apply.transaction().operations().isEmpty()) {
                 held.removeFirst();
             } else {
@@ -982,7 +1052,14 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private sealed interface Job permits Apply, Subscribe, Unsubscribe, Recorded, Read, Close {
     }
 
-    private record Apply(UUID id, Transaction transaction, Consumer<PublishResult> callback) implements Job {}
+    /** A transaction to apply, which never takes effect after {@code answerBy}, a time of {@link System#nanoTime()}. */
+    private record Apply(UUID id, Transaction transaction, Consumer<PublishResult> callback, long answerBy)
+            implements Job {
+
+        boolean overdue(long now) {
+            return now - answerBy >= 0;
+        }
+    }
 
     private record Subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer)
             implements Job {}

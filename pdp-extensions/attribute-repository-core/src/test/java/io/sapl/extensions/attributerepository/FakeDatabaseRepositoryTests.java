@@ -45,6 +45,7 @@ import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TIMED_OUT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -52,6 +53,9 @@ import static org.awaitility.Awaitility.await;
 
 @DisplayName("Persistent attribute repository on a database in memory")
 class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
+
+    private static final Duration NO_POLLING    = Duration.ofHours(1);
+    private static final Duration SHORT_TIMEOUT = Duration.ofMillis(300);
 
     private final FakeDatabase database = new FakeDatabase();
 
@@ -250,6 +254,38 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(application(ContractRecorder.recording()).subscribe(A, B))
                 .isEqualTo(Map.of(A, ABSENT, B, present(2)));
+    }
+
+    @Test
+    @DisplayName("A transaction that waits for an unreachable database longer than its timeout is rejected and never takes effect")
+    void whenOutageOutlastsTimeoutThenTimedOutAndNeverApplied() {
+        val application = application(ContractRecorder.recording(), USUAL_CAPACITY, NO_POLLING, SHORT_TIMEOUT);
+        val store       = (FakeDatabase.Store) application.store();
+        application.subscribe(B);
+        store.unreachable.set(true);
+        val result = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+
+        assertThat(result).succeedsWithin(WAIT).isEqualTo(new Rejected(TIMED_OUT));
+        store.unreachable.set(false);
+        assertThat(application.publish(new Put(B, Value.of(2)))).isEqualTo(APPLIED);
+        assertThat(application(ContractRecorder.recording()).subscribe(A)).isEqualTo(Map.of(A, ABSENT));
+    }
+
+    @Test
+    @DisplayName("A transaction whose commit answer was lost is not committed again once its timeout has passed")
+    void whenCommitAnswerLostAndTimeoutPassedThenNotCommittedAgain() {
+        val application = application(ContractRecorder.recording(), USUAL_CAPACITY, NO_POLLING, SHORT_TIMEOUT);
+        val store       = (FakeDatabase.Store) application.store();
+        application.subscribe(B);
+        store.loseNextAnswer.set(true);
+        val result = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+
+        assertThat(result).succeedsWithin(WAIT).isEqualTo(new Rejected(TIMED_OUT));
+        store.unreachable.set(false);
+        assertThat(application.publish(new Put(B, Value.of(2)))).isEqualTo(APPLIED);
+        assertThat(store.commits).hasValue(2);
     }
 
     @Test

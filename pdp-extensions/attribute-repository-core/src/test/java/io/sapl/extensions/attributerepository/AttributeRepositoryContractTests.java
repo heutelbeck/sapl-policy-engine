@@ -206,8 +206,14 @@ public abstract class AttributeRepositoryContractTests {
     }
 
     protected Application application(ContractRecorder recorder, int capacity, Duration pollInterval) {
+        return application(recorder, capacity, pollInterval, PersistentAttributeRepository.DEFAULT_TRANSACTION_TIMEOUT);
+    }
+
+    protected Application application(ContractRecorder recorder, int capacity, Duration pollInterval,
+            Duration transactionTimeout) {
         val store      = newStore();
-        val repository = new PersistentAttributeRepository(store, capacity, pollInterval, FIRST_RETRY, MAX_RETRY);
+        val repository = new PersistentAttributeRepository(store, capacity, pollInterval, FIRST_RETRY, MAX_RETRY,
+                transactionTimeout);
         repository.registerListener(recorder);
         applications.add(repository);
         return new Application(repository, store, recorder, callbacks);

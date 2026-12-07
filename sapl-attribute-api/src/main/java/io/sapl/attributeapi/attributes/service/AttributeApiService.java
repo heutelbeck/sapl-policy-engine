@@ -45,14 +45,11 @@ import io.sapl.attributes.repository.AttributeValue.Absent;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
-import io.sapl.attributes.repository.PublishResult.Applied;
+import io.sapl.attributes.repository.PublishResult.Reason;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
-
-import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
-import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 
 /**
  * The layer between the HTTP controller and the attribute repository. Checks
@@ -64,6 +61,7 @@ import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 @ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
 public class AttributeApiService {
 
+    static final String ERROR_NO_RESULT      = "The attribute repository did not tell the result of the change in time. The change may still take effect.";
     static final String ERROR_NOT_READABLE   = "The attribute repository cannot be read.";
     static final String ERROR_PUBLISH_FAILED = "The attribute repository failed to tell the result of a change.";
     static final String ERROR_REFUSED        = "The database of the attribute repository refuses the change for its data.";
@@ -71,10 +69,11 @@ public class AttributeApiService {
     static final String ERROR_TOO_LARGE      = "The change is too large for the attribute repository to store.";
 
     /**
-     * How long a request waits for a change to take effect before it answers
-     * that the change is pending.
+     * How long a request waits at most for the result of a change. A
+     * repository tells the result within its transaction timeout, which is
+     * shorter, so this only guards against a repository that never answers.
      */
-    static final Duration PUBLISH_WAIT = Duration.ofSeconds(10);
+    static final Duration PUBLISH_WAIT = Duration.ofSeconds(30);
 
     private static final String NAME_FIELD      = "name";
     private static final String ENTITY_FIELD    = "entity";
@@ -95,7 +94,8 @@ public class AttributeApiService {
     }
 
     /**
-     * @param publishWait how long a request waits for a change to take effect
+     * @param publishWait how long a request waits at most for the result of a
+     * change
      */
     AttributeApiService(AttributeRepository repository,
             AttributeApiSecurityProperties properties,
@@ -103,14 +103,6 @@ public class AttributeApiService {
         this.repository  = repository;
         this.properties  = properties;
         this.publishWait = publishWait;
-    }
-
-    /** Whether a change took effect, or is accepted and still waits. */
-    public enum Outcome {
-        /** The change took effect. */
-        APPLIED,
-        /** The change is accepted and takes effect once the database can be reached. */
-        PENDING
     }
 
     /**
@@ -140,15 +132,14 @@ public class AttributeApiService {
      * @param pdpId the PDP id of the caller, or {@code null} for the default
      * @param body the {@code operations}, each an address with a {@code value}
      * and an optional {@code ttl} in seconds, or with {@code "op":"delete"}
-     * @return whether the operations took effect or are pending
      * @throws IllegalArgumentException if the request is invalid
      * @throws TransactionTooLargeException if the repository can never store
      * the operations
      * @throws AttributeRepositoryUnavailableException if the repository does
      * not accept the operations now
      */
-    public Outcome write(@Nullable String pdpId, String body) {
-        return publish(requestReader(pdpId).operations(body));
+    public void write(@Nullable String pdpId, String body) {
+        publish(requestReader(pdpId).operations(body));
     }
 
     /**
@@ -157,15 +148,14 @@ public class AttributeApiService {
      *
      * @param pdpId the PDP id of the caller, or {@code null} for the default
      * @param body the {@code addresses}
-     * @return whether the removals took effect or are pending
      * @throws IllegalArgumentException if the request is invalid
      * @throws TransactionTooLargeException if the repository can never store
      * the removals
      * @throws AttributeRepositoryUnavailableException if the repository does
      * not accept the removals now
      */
-    public Outcome delete(@Nullable String pdpId, String body) {
-        return publish(requestReader(pdpId).removes(body));
+    public void delete(@Nullable String pdpId, String body) {
+        publish(requestReader(pdpId).removes(body));
     }
 
     /**
@@ -204,36 +194,39 @@ public class AttributeApiService {
     }
 
     /**
-     * Publishes a transaction and waits a bounded time for its result.
+     * Publishes a transaction and waits for its result.
      *
-     * @return applied, or pending if the result did not arrive in time
      * @throws TransactionTooLargeException if the repository can never store
      * the transaction
      * @throws TransactionRefusedException if the database refuses the
      * transaction for its data
      * @throws AttributeRepositoryUnavailableException if the repository
-     * rejects the transaction for now
+     * rejects the transaction for now or does not tell its result in time
      */
-    private Outcome publish(List<AttributeOperation> operations) {
+    private void publish(List<AttributeOperation> operations) {
         val result = new CompletableFuture<PublishResult>();
         repository.publish(new Transaction(operations), result::complete);
         final PublishResult told;
         try {
             told = result.get(publishWait.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            return Outcome.PENDING;
+            throw new AttributeRepositoryUnavailableException(ERROR_NO_RESULT, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Outcome.PENDING;
+            throw new AttributeRepositoryUnavailableException(ERROR_NO_RESULT, e);
         } catch (ExecutionException e) {
             throw new IllegalStateException(ERROR_PUBLISH_FAILED, e);
         }
-        return switch (told) {
-        case Applied ignored                               -> Outcome.APPLIED;
-        case Rejected(var reason) when reason == TOO_LARGE -> throw new TransactionTooLargeException(ERROR_TOO_LARGE);
-        case Rejected(var reason) when reason == REFUSED   -> throw new TransactionRefusedException(ERROR_REFUSED);
-        case Rejected(var reason)                          ->
-            throw new AttributeRepositoryUnavailableException(ERROR_REJECTED.formatted(reason));
+        if (told instanceof Rejected(var reason)) {
+            throw rejection(reason);
+        }
+    }
+
+    private static RuntimeException rejection(Reason reason) {
+        return switch (reason) {
+        case TOO_LARGE -> new TransactionTooLargeException(ERROR_TOO_LARGE);
+        case REFUSED   -> new TransactionRefusedException(ERROR_REFUSED);
+        default        -> new AttributeRepositoryUnavailableException(ERROR_REJECTED.formatted(reason));
         };
     }
 

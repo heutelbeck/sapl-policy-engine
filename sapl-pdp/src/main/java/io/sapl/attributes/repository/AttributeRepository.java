@@ -59,8 +59,10 @@ public interface AttributeRepository extends AutoCloseable {
      * includes it. It is a {@link PublishResult.Rejected rejection} if the
      * repository holds as many waiting transactions as it accepts, if the
      * transaction is larger than it can store, if its database refuses the data
-     * of the transaction, or if it is closed. A transaction rejected for its
-     * size, its data or a full queue changes nothing. One rejected because
+     * of the transaction, if it could not take effect within the time the
+     * repository gives it, or if it is closed. A transaction rejected for its
+     * size, its data or a full queue changes nothing. One rejected for its time
+     * never takes effect later. One rejected because
      * the repository closed while the transaction waited for its database may
      * have taken effect. Put and remove are idempotent, so publishing such a
      * transaction again to the next repository is safe.

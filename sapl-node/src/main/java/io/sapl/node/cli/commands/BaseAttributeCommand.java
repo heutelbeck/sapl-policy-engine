@@ -19,7 +19,6 @@ package io.sapl.node.cli.commands;
 
 import java.io.IOException;
 import java.io.Serial;
-import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -38,7 +37,6 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.node.cli.SaplNodeCli;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
 import lombok.val;
@@ -66,7 +64,6 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     static final String ERROR_NO_VALUE          = "The address has no value.";
     static final String ERROR_REJECTED          = "The Attribute API answered %d: %s";
     static final String ERROR_UNREACHABLE       = "The node at %s cannot be reached. Run with -v for the cause.";
-    static final String WARN_PENDING            = "Warning: The database of the attribute repository cannot be reached. The change takes effect once it is back.";
 
     // How many parts of an answer may arrive before the output takes them.
     private static final int PARTS_IN_FLIGHT = 8;
@@ -141,9 +138,6 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
         if (!response.statusCode().is2xxSuccessful()) {
             return response.bodyToMono(String.class).defaultIfEmpty("").map(reason -> rejected(status, reason));
         }
-        if (status == HttpURLConnection.HTTP_ACCEPTED && !quiet()) {
-            spec.commandLine().getErr().println(WARN_PENDING);
-        }
         if (output == null) {
             return response.releaseBody().thenReturn(0);
         }
@@ -162,10 +156,6 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
         } catch (IOException | RuntimeException e) {
             throw new IncompleteAnswerException(ERROR_ANSWER_INCOMPLETE.formatted(nodeUrl), e);
         }
-    }
-
-    private boolean quiet() {
-        return spec.root().userObject() instanceof SaplNodeCli cli && cli.isQuiet();
     }
 
     /**

@@ -219,6 +219,7 @@ final class FakeDatabase {
         final AtomicBoolean                   unreachable    = new AtomicBoolean();
         final AtomicBoolean                   loseNextAnswer = new AtomicBoolean();
         final AtomicBoolean                   refuseNext     = new AtomicBoolean();
+        final AtomicInteger                   commits        = new AtomicInteger();
         final AtomicBoolean                   closed         = new AtomicBoolean();
         final CountDownLatch                  commitEntered  = new CountDownLatch(1);
         final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
@@ -234,6 +235,7 @@ final class FakeDatabase {
         @Override
         public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
             requireReachable();
+            commits.incrementAndGet();
             commitEntered.countDown();
             awaitGate();
             val error = commitError.getAndSet(null);

@@ -36,7 +36,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.sapl.attributeapi.attributes.service.AttributeApiService;
-import io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome;
 import io.sapl.attributeapi.attributes.service.TransactionRefusedException;
 import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
@@ -79,7 +78,6 @@ public class AttributeApiController {
 
     private static final String NO_PDP_ID = "";
 
-    private static final String DESC_HTTP_202 = "The change is accepted and takes effect once the database can be reached.";
     private static final String DESC_HTTP_204 = "The change took effect.";
     private static final String DESC_HTTP_400 = "The request is invalid. The body tells why.";
     private static final String DESC_HTTP_413 = "The change is too large for the attribute repository to ever store.";
@@ -121,19 +119,18 @@ public class AttributeApiController {
      * effect, or none.
      *
      * @param body the operations
-     * @return {@code HTTP 204} once the operations took effect, {@code HTTP 202}
-     * if they are accepted and still wait for the database
+     * @return {@code HTTP 204} once the operations took effect
      */
     @Operation(summary = "Write and delete values in one transaction. An operation without op writes. A ttl is in seconds.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_WRITE))), responses = {
             @ApiResponse(responseCode = "204", description = DESC_HTTP_204, content = @Content),
-            @ApiResponse(responseCode = "202", description = DESC_HTTP_202, content = @Content),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
     @PostMapping("/write")
     public ResponseEntity<Void> write(@RequestBody String body) {
-        return answer(service.write(currentPdpId(), body));
+        service.write(currentPdpId(), body);
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -141,19 +138,18 @@ public class AttributeApiController {
      * is no value is no error.
      *
      * @param body the addresses
-     * @return {@code HTTP 204} once the values are removed, {@code HTTP 202}
-     * if the removal is accepted and still waits for the database
+     * @return {@code HTTP 204} once the values are removed
      */
     @Operation(summary = "Delete the values at addresses in one transaction.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_DELETE))), responses = {
             @ApiResponse(responseCode = "204", description = DESC_HTTP_204, content = @Content),
-            @ApiResponse(responseCode = "202", description = DESC_HTTP_202, content = @Content),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
     @PostMapping("/delete")
     public ResponseEntity<Void> delete(@RequestBody String body) {
-        return answer(service.delete(currentPdpId(), body));
+        service.delete(currentPdpId(), body);
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -261,13 +257,6 @@ public class AttributeApiController {
     public ResponseEntity<String> handleUnexpected(Exception e) {
         log.error(ERROR_UNEXPECTED, e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ERROR_UNEXPECTED);
-    }
-
-    private static ResponseEntity<Void> answer(Outcome outcome) {
-        return switch (outcome) {
-        case APPLIED -> ResponseEntity.noContent().build();
-        case PENDING -> ResponseEntity.accepted().build();
-        };
     }
 
     private String currentPdpId() {

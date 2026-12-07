@@ -92,7 +92,6 @@ All conditions of a filter must hold:
 | Request | Status | Meaning |
 |---------|--------|---------|
 | `write`, `delete` | `204` | The change took effect. A `delete` where there was no value also answers `204`. |
-| `write`, `delete` | `202` | The repository accepted the change, but its database could not be reached within 10 seconds. The change takes effect once the database is back. |
 | `write`, `delete` | `413` | The change is too large for the database of the repository to ever store. Nothing took effect. |
 | `write`, `delete` | `422` | The database of the repository refuses the change for its data. Nothing took effect, and sending it again does not help. |
 | `read`, `list`, `count` | `200` | The value, the page or the number. |
@@ -100,7 +99,7 @@ All conditions of a filter must hold:
 | any | `400` | The request is invalid: a body that is no JSON object, an unknown or missing member, a name that is not fully qualified, more arguments than `max-arguments`, a `ttl`, `limit` or `offset` out of its range, or conditions of a filter that contradict each other. The body says which. Nothing took effect. |
 | any | `401` | The authentication failed. |
 | any | `404` | The Attribute API is turned off. |
-| any | `503` | The repository cannot read, or it does not accept the change, for example because its queue is full or it is closed. Retry after the seconds in the `Retry-After` header. |
+| any | `503` | The repository cannot read, or the change did not take effect, for example because its queue is full, it is closed, or its database could not be reached within 10 seconds. The change never takes effect later, unless it was on its way to the database when the connection broke. Sending it again is safe. Retry after the seconds in the `Retry-After` header. |
 | any | `500` | An unexpected error. The body names no internals. |
 
 ## Command line
