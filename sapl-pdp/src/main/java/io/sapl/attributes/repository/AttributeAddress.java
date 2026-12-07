@@ -21,6 +21,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 import lombok.val;
@@ -103,6 +104,26 @@ public record AttributeAddress(
     public static AttributeAddress fromInvocation(@NonNull AttributeFinderInvocation invocation) {
         return new AttributeAddress(invocation.entity(), invocation.attributeName().full(), invocation.arguments(),
                 invocation.pdpId());
+    }
+
+    /**
+     * Tells whether the entity or an argument holds the character U+0000 in a
+     * text or in the name of a member. PostgreSQL stores no such address.
+     *
+     * @return whether the address holds the character U+0000
+     */
+    boolean holdsNul() {
+        return (entity != null && holdsNul(entity)) || arguments.stream().anyMatch(AttributeAddress::holdsNul);
+    }
+
+    private static boolean holdsNul(Value value) {
+        return switch (value) {
+        case TextValue(var text) -> text.indexOf('\0') >= 0;
+        case ArrayValue array    -> array.stream().anyMatch(AttributeAddress::holdsNul);
+        case ObjectValue object  -> object.entrySet().stream()
+                .anyMatch(member -> member.getKey().indexOf('\0') >= 0 || holdsNul(member.getValue()));
+        default                  -> false;
+        };
     }
 
     /**

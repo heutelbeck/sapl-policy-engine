@@ -94,4 +94,31 @@ class TransactionTests {
         return Stream.of(arguments("value", A, error),
                 arguments("member of the value", A, ObjectValue.builder().put("broken", error).build()));
     }
+
+    @MethodSource("addressesWithNul")
+    @ParameterizedTest(name = "the character U+0000 in {0}")
+    @DisplayName("a put to an address with the character U+0000 is rejected, since not every database stores it")
+    void whenPutAddressHoldsNulThenRejected(String where, AttributeAddress address) {
+        val value = Value.of(1);
+
+        assertThatThrownBy(() -> new Put(address, value)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(Put.ERROR_NUL_IN_ADDRESS);
+    }
+
+    static Stream<Arguments> addressesWithNul() {
+        val nul = Value.of("a\u0000b");
+        return Stream.of(arguments("the entity", new AttributeAddress(nul, "test.a", List.of())),
+                arguments("an argument", new AttributeAddress(null, "test.a", List.of(Value.of(1), nul))),
+                arguments("a text in the entity", new AttributeAddress(Value.ofArray(nul), "test.a", List.of())),
+                arguments("the name of a member of an argument", new AttributeAddress(null, "test.a",
+                        List.of(ObjectValue.builder().put("a\u0000b", Value.of(1)).build()))));
+    }
+
+    @Test
+    @DisplayName("a remove of an address with the character U+0000 is allowed, since it stores nothing")
+    void whenRemoveAddressHoldsNulThenAllowed() {
+        val address = new AttributeAddress(Value.of("a\u0000b"), "test.a", List.of());
+
+        assertThat(Transaction.of(new Remove(address)).operations()).containsExactly(new Remove(address));
+    }
 }

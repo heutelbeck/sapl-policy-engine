@@ -5,6 +5,7 @@
 - Attribute values of a PDP id can live in PostgreSQL, MongoDB or Redis, also a Redis Cluster, named in its `ext-attributerepository.json`. Without the file they stay in memory.
 - The Attribute API of SAPL Node writes, reads, deletes, lists and counts the attribute values of the PDP id of the client. It is on by default, `sapl server --no-attribute-api` turns it off.
 - `sapl attributes read`, `write`, `delete`, `list` and `count` call the Attribute API.
+- An attribute value is not written to an address whose entity or arguments hold the character U+0000, which PostgreSQL cannot store. The Attribute API refuses such a write with `400`.
 - `sapl server --no-pdp-api` turns off the PDP APIs, so a node only administers attribute values.
 - Secrets in PDP configurations can be sealed as JWE tokens and are unsealed when the configuration loads.
 - The secrets of an authorization subscription can be sealed for SAPL Node with `sapl secrets seal`. The node unseals them before the PDP decides.

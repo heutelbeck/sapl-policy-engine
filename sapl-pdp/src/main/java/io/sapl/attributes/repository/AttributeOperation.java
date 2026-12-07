@@ -49,6 +49,7 @@ public sealed interface AttributeOperation {
             implements AttributeOperation {
 
         static final String ERROR_ERROR_VALUE = "An error is no attribute value, so it can be neither the value of a put nor be held in one.";
+        static final String ERROR_NUL_IN_ADDRESS = "The address of a put must hold no text with the character U+0000.";
 
         /**
          * Checks that the put holds no error.
@@ -58,6 +59,9 @@ public sealed interface AttributeOperation {
         public Put {
             if (AttributeAddress.holdsError(value)) {
                 throw new IllegalArgumentException(ERROR_ERROR_VALUE);
+            }
+            if (address.holdsNul()) {
+                throw new IllegalArgumentException(ERROR_NUL_IN_ADDRESS);
             }
         }
 

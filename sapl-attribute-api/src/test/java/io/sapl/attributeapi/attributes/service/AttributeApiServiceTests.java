@@ -219,6 +219,18 @@ class AttributeApiServiceTests {
                     .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
         }
 
+        @Test
+        @DisplayName("rejects a write to an entity with the character U+0000 and applies none of its operations")
+        void whenWriteHasEntityWithNulThenNoneApplied() {
+            val body = """
+                    {"operations": [{"name": "sapl.first", "value": 1},
+                                    {"name": "sapl.second", "entity": "a\\u0000b", "value": 1}]}""";
+
+            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, body));
+            assertThatExceptionOfType(NoSuchElementException.class)
+                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
+        }
+
         static Stream<Arguments> invalidWrites() {
             val most = Limited.MAX.toSeconds();
             val ttl  = ERROR_NOT_A_WHOLE_NUMBER.formatted("ttl", 1, most);
