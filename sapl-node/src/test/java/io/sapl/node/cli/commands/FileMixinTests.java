@@ -17,80 +17,97 @@
  */
 package io.sapl.node.cli.commands;
 
-import lombok.val;
-
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintWriter;
+import java.io.SequenceInputStream;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.junit.jupiter.api.AfterEach;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import lombok.val;
 import picocli.CommandLine;
 
+@DisplayName("output of the attribute commands")
 class FileMixinTests {
-    @Nested
-    @DisplayName("when the file options are used for the attributes command")
-    class WhenAttributeApiResponds {
-        private final FileMixin mixin = new FileMixin();
 
-        @TempDir
-        Path dir;
+    private static final String ANSWER = "{\"value\":\"café\"}";
 
-        private final StringWriter out = new StringWriter();
-        private final CommandLine  cmd = new CommandLine(new ReadAttributeCommand());
-        private AttributeApiStub   apiServer;
+    private final StringWriter out   = new StringWriter();
+    private final FileMixin    mixin = new FileMixin();
 
-        @BeforeEach
-        void setUp() throws IOException {
-            apiServer = new AttributeApiStub();
-            cmd.setOut(new PrintWriter(out));
-        }
+    @TempDir
+    Path dir;
 
-        @AfterEach
-        void tearDown() {
-            apiServer.close();
-        }
+    @BeforeEach
+    void setUp() {
+        val cli = new CommandLine(new ReadAttributeCommand());
+        cli.setOut(new PrintWriter(out));
+        mixin.spec = cli.getCommandSpec();
+    }
 
-        @Test
-        @DisplayName("then the results are displayed and the content written into the file")
-        void thenResultsAreWrittenAndFileIsWritten() throws Exception {
-            mixin.file = dir.resolve("test.txt");
+    private static InputStream answer(String text) {
+        return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+    }
 
-            val result = mixin.run(() -> {
-                mixin.getFileWriter().println("testcontent");
-                return 0;
-            });
+    // Gives the start of the answer, then fails as a connection does that breaks off.
+    private static InputStream brokenOffAnswer() {
+        return new SequenceInputStream(answer(ANSWER), new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("Broken off.");
+            }
+        });
+    }
 
-            assertThat(result).isZero();
-            assertThat(Files.readString(mixin.file)).contains("testcontent");
-        }
+    @Test
+    @DisplayName("without a file the answer and a line break go to the console")
+    void whenNoFileThenAnswerGoesToConsole() throws IOException {
+        mixin.write(answer(ANSWER), StandardCharsets.UTF_8);
 
-        @Test
-        @DisplayName("then a repeated file calls returns the same writer")
-        void thenRepeatedCallReturnsSameWriter() throws Exception {
-            mixin.file = dir.resolve("test.txt");
+        assertThat(out).hasToString(ANSWER + System.lineSeparator());
+    }
 
-            val firstWriter  = mixin.getFileWriter();
-            val secondWriter = mixin.getFileWriter();
+    @Test
+    @DisplayName("with a file the answer and a line break replace what it held")
+    void whenFileThenAnswerReplacesItsContent() throws IOException {
+        mixin.file = Files.writeString(dir.resolve("answer.json"), "earlier answer that was longer");
 
-            assertThat(secondWriter).isSameAs(firstWriter);
-            mixin.close();
-        }
+        mixin.write(answer(ANSWER), StandardCharsets.UTF_8);
 
-        @Test
-        @DisplayName("then the command line writer is used")
-        void thenCommandlineOutputWriterIsUsed() throws Exception {
-            cmd.setOut(new PrintWriter(new StringWriter()));
-            mixin.spec = cmd.getCommandSpec();
-            assertThat(mixin.getFileWriter()).isSameAs(cmd.getOut());
-        }
+        assertThat(mixin.file).hasContent(ANSWER + System.lineSeparator());
+        assertThat(out.toString()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an answer that breaks off keeps the file as it was and leaves nothing behind")
+    void whenAnswerBreaksOffThenFileUnchanged() throws IOException {
+        val file = Files.writeString(dir.resolve("answer.json"), "earlier answer");
+        mixin.file = file;
+        val broken = brokenOffAnswer();
+
+        assertThatThrownBy(() -> mixin.write(broken, StandardCharsets.UTF_8)).isInstanceOf(IOException.class);
+        assertThat(file).hasContent("earlier answer");
+        assertThat(dir).isDirectoryNotContaining(path -> !path.equals(file));
+    }
+
+    @Test
+    @DisplayName("an answer that breaks off creates no file that did not exist")
+    void whenAnswerBreaksOffThenNoFileCreated() {
+        mixin.file = dir.resolve("answer.json");
+        val broken = brokenOffAnswer();
+
+        assertThatThrownBy(() -> mixin.write(broken, StandardCharsets.UTF_8)).isInstanceOf(IOException.class);
+        assertThat(dir).isEmptyDirectory();
     }
 }

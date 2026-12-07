@@ -17,6 +17,7 @@
  */
 package io.sapl.node.cli.commands;
 
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_ANSWER_INCOMPLETE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_UNREACHABLE;
@@ -245,6 +246,85 @@ class AttributeCommandsTests {
 
             run(new CountAttributeCommand(), "--filter", "{\"name\":\"user.role\"}");
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{\"filter\":{\"name\":\"user.role\"}}"));
+        }
+    }
+
+    @Nested
+    @DisplayName("answers larger than a buffer")
+    class LargeAnswers {
+
+        // Larger than the 256 KiB a WebClient buffers by default, with characters of
+        // two and three bytes in UTF-8 that parts of the answer may cut apart.
+        private static final String LARGE_ANSWER = "\"" + "a\u00e4\u20ac".repeat(100 * 1024) + "\"";
+
+        static Stream<Arguments> printingCommands() {
+            return Stream.of(
+                    arguments("read", (Supplier<Callable<Integer>>) ReadAttributeCommand::new,
+                            List.of("--name", "user.role")),
+                    arguments("list", (Supplier<Callable<Integer>>) ListAttributeCommand::new, List.<String>of()),
+                    arguments("count", (Supplier<Callable<Integer>>) CountAttributeCommand::new, List.<String>of()));
+        }
+
+        @MethodSource("printingCommands")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a large answer is printed whole")
+        void whenAnswerIsLargeThenItIsPrintedWhole(String description, Supplier<Callable<Integer>> command,
+                List<String> arguments) {
+            api.respondWith(200, LARGE_ANSWER);
+
+            assertThat(run(command.get(), arguments.toArray(String[]::new))).isZero();
+            assertThat(out.toString().strip()).isEqualTo(LARGE_ANSWER);
+        }
+
+        @MethodSource("printingCommands")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a large answer is written whole to the output file")
+        void whenAnswerIsLargeThenItIsWrittenWholeToTheFile(String description, Supplier<Callable<Integer>> command,
+                List<String> arguments, @TempDir Path dir) throws IOException {
+            api.respondWith(200, LARGE_ANSWER);
+            val file = dir.resolve("answer.json");
+
+            assertThat(run(command.get(), withOutput(arguments, file))).isZero();
+            assertThat(Files.readString(file).strip()).isEqualTo(LARGE_ANSWER);
+        }
+
+        @MethodSource("printingCommands")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("an answer the node breaks off is an error")
+        void whenAnswerIsBrokenOffThenError(String description, Supplier<Callable<Integer>> command,
+                List<String> arguments) {
+            api.respondWithBrokenOffBody(200, LARGE_ANSWER);
+            val url = api.url();
+
+            assertThat(run(command.get(), arguments.toArray(String[]::new))).isEqualTo(ERROR);
+            assertThat(err.toString()).contains(ERROR_ANSWER_INCOMPLETE.formatted(url));
+        }
+
+        @MethodSource("printingCommands")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("an answer the node breaks off keeps the output file as it was and leaves nothing behind")
+        void whenAnswerIsBrokenOffThenOutputFileUnchanged(String description, Supplier<Callable<Integer>> command,
+                List<String> arguments, @TempDir Path dir) throws IOException {
+            api.respondWithBrokenOffBody(200, LARGE_ANSWER);
+            val file = Files.writeString(dir.resolve("answer.json"), "earlier answer");
+
+            assertThat(run(command.get(), withOutput(arguments, file))).isEqualTo(ERROR);
+            assertThat(file).hasContent("earlier answer");
+            assertThat(dir).isDirectoryNotContaining(path -> !path.equals(file));
+        }
+
+        @Test
+        @DisplayName("a large answer to a change is not needed and does not fail the change")
+        void whenChangeAnswerIsLargeThenChangeSucceeds() {
+            api.respondWith(200, LARGE_ANSWER);
+
+            assertThat(run(new WriteAttributeCommand(), "--name", "user.role", "--value", "1")).isZero();
+        }
+
+        private static String[] withOutput(List<String> arguments, Path file) {
+            val all = new ArrayList<>(arguments);
+            all.addAll(List.of("--output", file.toString()));
+            return all.toArray(String[]::new);
         }
     }
 

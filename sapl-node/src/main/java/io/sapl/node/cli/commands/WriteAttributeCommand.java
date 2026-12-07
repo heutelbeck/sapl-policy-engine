@@ -78,7 +78,7 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
             throw new ParameterException(spec.commandLine(), ERROR_FILE_AND_VALUE);
         }
         if (file != null) {
-            return outcome(send("write", operationsOf(file)), answer -> {});
+            return send("write", operationsOf(file), null);
         }
         if (single == null) {
             throw new ParameterException(spec.commandLine(), ERROR_NOTHING_TO_WRITE);
@@ -88,7 +88,7 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
             operation.put("ttl", Value.of(single.ttl));
         }
         val body = ObjectValue.builder().put("operations", Value.ofArray(operation.build())).build();
-        return outcome(send("write", body), answer -> {});
+        return send("write", body, null);
     }
 
     /**

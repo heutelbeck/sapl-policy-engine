@@ -19,17 +19,20 @@ package io.sapl.node.cli.commands;
 
 import java.io.IOException;
 import java.io.Serial;
-import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
@@ -44,6 +47,8 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 
@@ -56,11 +61,15 @@ import reactor.netty.http.client.HttpClient;
         "2:The command line is invalid." })
 public abstract class BaseAttributeCommand implements Callable<Integer> {
 
-    static final String ERROR_LINE        = "Error: %s";
-    static final String ERROR_NO_VALUE    = "The address has no value.";
-    static final String ERROR_REJECTED    = "The Attribute API answered %d: %s";
-    static final String ERROR_UNREACHABLE = "The node at %s cannot be reached. Run with -v for the cause.";
-    static final String WARN_PENDING      = "Warning: The database of the attribute repository cannot be reached. The change takes effect once it is back.";
+    static final String ERROR_ANSWER_INCOMPLETE = "The answer of the node at %s did not arrive whole. Run with -v for the cause.";
+    static final String ERROR_LINE              = "Error: %s";
+    static final String ERROR_NO_VALUE          = "The address has no value.";
+    static final String ERROR_REJECTED          = "The Attribute API answered %d: %s";
+    static final String ERROR_UNREACHABLE       = "The node at %s cannot be reached. Run with -v for the cause.";
+    static final String WARN_PENDING            = "Warning: The database of the attribute repository cannot be reached. The change takes effect once it is back.";
+
+    // How many parts of an answer may arrive before the output takes them.
+    private static final int PARTS_IN_FLIGHT = 8;
 
     private static final String DEFAULT_URL = "http://localhost:8080";
 
@@ -79,18 +88,24 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
             .clientConnector(new ReactorClientHttpConnector(HttpClient.create().protocol(HttpProtocol.HTTP11))).build();
 
     /**
-     * Sends a request and tells the outcome.
+     * Sends a request and tells the outcome. The body of a successful answer
+     * goes to the output as it arrives, so its size is not limited. Without an
+     * output it is not read. A change the repository accepted but still holds
+     * for its database is a success with a warning, which {@code -q} leaves
+     * out. The reason of a rejected request goes to {@link #rejected}.
      *
      * @param operation the operation, such as {@code read}
      * @param body the body of the request
-     * @return the answer of the Attribute API
+     * @param output where the body of a successful answer goes, or
+     * {@code null} if it is not needed
+     * @return 0 on success, else what {@link #rejected} returns
      */
-    ResponseEntity<String> send(String operation, String body) {
+    int send(String operation, String body, @Nullable FileMixin output) {
         val nodeUrl = resolvedURL();
         try {
             return Objects.requireNonNull(webClient.post().uri(nodeUrl + "/api/attributes/" + operation)
                     .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
-                    .exchangeToMono(response -> response.toEntity(String.class)).block());
+                    .exchangeToMono(response -> outcome(nodeUrl, response, output)).block());
         } catch (WebClientRequestException e) {
             throw new NodeUnreachableException(ERROR_UNREACHABLE.formatted(nodeUrl), e);
         }
@@ -101,33 +116,52 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      *
      * @param operation the operation, such as {@code read}
      * @param body the body of the request
-     * @return the answer of the Attribute API
+     * @param output where the body of a successful answer goes, or
+     * {@code null} if it is not needed
+     * @return 0 on success, else what {@link #rejected} returns
      */
-    ResponseEntity<String> send(String operation, ObjectValue body) {
-        return send(operation, ValueJsonMarshaller.toJsonString(body));
+    int send(String operation, ObjectValue body, @Nullable FileMixin output) {
+        return send(operation, ValueJsonMarshaller.toJsonString(body), output);
     }
 
     /**
-     * Tells the outcome of an answer: its body on success, the reason the API
-     * gives otherwise. A change the repository accepted but still holds for its
-     * database is a success with a warning, which {@code -q} leaves out.
+     * Tells a request the Attribute API rejected: prints the reason it gives.
      *
-     * @param response the answer of the Attribute API
-     * @param success what to do with the body of a successful answer
-     * @return 0 on success, 1 otherwise
+     * @param status the HTTP status of the answer
+     * @param reason the body of the answer
+     * @return 1
      */
-    int outcome(ResponseEntity<String> response, Consumer<String> success) {
-        val body = Objects.requireNonNullElse(response.getBody(), "");
-        if (response.getStatusCode().is2xxSuccessful()) {
-            if (response.getStatusCode().value() == HttpURLConnection.HTTP_ACCEPTED && !quiet()) {
-                spec.commandLine().getErr().println(WARN_PENDING);
-            }
-            success.accept(body);
-            return 0;
-        }
-        spec.commandLine().getErr()
-                .println(ERROR_LINE.formatted(ERROR_REJECTED.formatted(response.getStatusCode().value(), body)));
+    int rejected(int status, String reason) {
+        spec.commandLine().getErr().println(ERROR_LINE.formatted(ERROR_REJECTED.formatted(status, reason)));
         return 1;
+    }
+
+    private Mono<Integer> outcome(String nodeUrl, ClientResponse response, @Nullable FileMixin output) {
+        val status = response.statusCode().value();
+        if (!response.statusCode().is2xxSuccessful()) {
+            return response.bodyToMono(String.class).defaultIfEmpty("").map(reason -> rejected(status, reason));
+        }
+        if (status == HttpURLConnection.HTTP_ACCEPTED && !quiet()) {
+            spec.commandLine().getErr().println(WARN_PENDING);
+        }
+        if (output == null) {
+            return response.releaseBody().thenReturn(0);
+        }
+        // Writing blocks, so it runs off the thread that receives the answer.
+        return Mono.fromCallable(() -> {
+            write(nodeUrl, response, output);
+            return 0;
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static void write(String nodeUrl, ClientResponse response, FileMixin output) {
+        val charset = response.headers().contentType().map(MediaType::getCharset).orElse(StandardCharsets.UTF_8);
+        try (val answer = DataBufferUtils.subscriberInputStream(response.bodyToFlux(DataBuffer.class),
+                PARTS_IN_FLIGHT)) {
+            output.write(answer, charset);
+        } catch (IOException | RuntimeException e) {
+            throw new IncompleteAnswerException(ERROR_ANSWER_INCOMPLETE.formatted(nodeUrl), e);
+        }
     }
 
     private boolean quiet() {
@@ -150,16 +184,17 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     }
 
     /**
-     * Prints the body of an answer to the output of the command.
-     *
-     * @param output where the command writes
-     * @param answer the body of the answer
+     * The answer of the node did not arrive whole or could not be written: the
+     * connection broke off, or the output failed. The message names the node,
+     * the cause says why.
      */
-    static void print(FileMixin output, String answer) {
-        try {
-            output.getFileWriter().println(answer);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    static final class IncompleteAnswerException extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        IncompleteAnswerException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 

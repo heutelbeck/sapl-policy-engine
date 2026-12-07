@@ -39,11 +39,11 @@ public class CountAttributeCommand extends BaseAttributeCommand {
     FileMixin output;
 
     @Override
-    public Integer call() throws Exception {
+    public Integer call() {
         val body = ObjectValue.builder();
         if (filter != null) {
             body.put("filter", filter);
         }
-        return output.run(() -> outcome(send("count", body.build()), answer -> print(output, answer)));
+        return send("count", body.build(), output);
     }
 }

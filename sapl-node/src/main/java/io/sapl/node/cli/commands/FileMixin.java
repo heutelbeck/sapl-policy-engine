@@ -17,59 +17,62 @@
  */
 package io.sapl.node.cli.commands;
 
-import picocli.CommandLine.Option;
-import picocli.CommandLine.Spec;
-import picocli.CommandLine.Model.CommandSpec;
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.Callable;
+
+import lombok.val;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 /**
  * Picocli mixin for the additional {@code --output} option for the attribute
  * commands. Commands write their result into the given file. Otherwise they
  * write it directly into the console.
  */
-public class FileMixin implements AutoCloseable {
+public class FileMixin {
     @Spec
     CommandSpec spec;
 
     @Option(names = "--output", paramLabel = "<file>", description = "Writes the answer to this file instead of the console.")
     Path file;
 
-    private PrintWriter writer;
-
     /**
-     * Returns the writer for the command output. Created at first use and reused afterwards.
+     * Writes an answer and a line break to the output as it arrives. A file
+     * gets the answer only once it arrived whole, so an answer that breaks off
+     * keeps the file as it was.
      *
-     * @return a writer for the {@code --output} file.
-     * @throws IOException if the output cannot be opened.
+     * @param answer the body of the answer
+     * @param charset the charset of the answer
+     * @throws IOException if the answer breaks off or the output cannot be
+     * written
      */
-    public PrintWriter getFileWriter() throws IOException {
-        if (writer == null) {
-            writer = file != null ? new PrintWriter(Files.newBufferedWriter(file)) : spec.commandLine().getOut();
+    void write(InputStream answer, Charset charset) throws IOException {
+        val text = new InputStreamReader(answer, charset);
+        if (file == null) {
+            val console = spec.commandLine().getOut();
+            text.transferTo(console);
+            console.println();
+            console.flush();
+            return;
         }
-        return writer;
-    }
-
-    /**
-     * Runs the command and closes the output file afterwards.
-     *
-     * @param action the command to run.
-     * @return the exit code of the command.
-     * @throws Exception if the command fails.
-     */
-    public Integer run(Callable<Integer> action) throws Exception {
-        try (this) {
-            return action.call();
-        }
-    }
-
-    @Override
-    public void close() {
-        if (file != null && writer != null) {
-            writer.close();
+        val target = file.toAbsolutePath();
+        val part   = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".part");
+        try {
+            try (val written = Files.newBufferedWriter(part)) {
+                text.transferTo(written);
+                written.newLine();
+            }
+            Files.move(part, target, REPLACE_EXISTING, ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(part);
         }
     }
 }

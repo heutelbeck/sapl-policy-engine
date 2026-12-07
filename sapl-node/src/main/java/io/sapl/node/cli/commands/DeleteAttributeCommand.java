@@ -36,6 +36,6 @@ public class DeleteAttributeCommand extends BaseAttributeCommand {
     @Override
     public Integer call() {
         val body = ObjectValue.builder().put("addresses", Value.ofArray(address.toObject().build())).build();
-        return outcome(send("delete", body), answer -> {});
+        return send("delete", body, null);
     }
 }

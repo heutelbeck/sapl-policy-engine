@@ -35,6 +35,7 @@ final class AttributeApiStub implements AutoCloseable {
     private final List<ApiRequest> requests     = new CopyOnWriteArrayList<>();
     private volatile int           status       = 200;
     private volatile String        responseBody = "";
+    private volatile boolean       brokenOff;
 
     AttributeApiStub() throws IOException {
         apiServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -44,6 +45,13 @@ final class AttributeApiStub implements AutoCloseable {
                     httpContext.getRequestHeaders(), body));
 
             val bytes = responseBody.getBytes(StandardCharsets.UTF_8);
+            if (brokenOff) {
+                // Announces twice the length it sends, so the client sees the connection end early.
+                httpContext.sendResponseHeaders(status, bytes.length * 2L);
+                httpContext.getResponseBody().write(bytes);
+                httpContext.close();
+                return;
+            }
             httpContext.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
 
             if (bytes.length > 0) {
@@ -61,6 +69,15 @@ final class AttributeApiStub implements AutoCloseable {
     void respondWith(int status, String body) {
         this.status       = status;
         this.responseBody = body;
+    }
+
+    /**
+     * Answers with the start of the body and then ends the connection, as a node
+     * does that goes down while it answers.
+     */
+    void respondWithBrokenOffBody(int status, String bodyStart) {
+        respondWith(status, bodyStart);
+        this.brokenOff = true;
     }
 
     ApiRequest lastRequest() {

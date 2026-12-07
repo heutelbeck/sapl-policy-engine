@@ -48,7 +48,7 @@ public class ListAttributeCommand extends BaseAttributeCommand {
     FileMixin output;
 
     @Override
-    public Integer call() throws Exception {
+    public Integer call() {
         val body = ObjectValue.builder();
         if (filter != null) {
             body.put("filter", filter);
@@ -59,6 +59,6 @@ public class ListAttributeCommand extends BaseAttributeCommand {
         if (offset != null) {
             body.put("offset", Value.of(offset));
         }
-        return output.run(() -> outcome(send("list", body.build()), answer -> print(output, answer)));
+        return send("list", body.build(), output);
     }
 }
