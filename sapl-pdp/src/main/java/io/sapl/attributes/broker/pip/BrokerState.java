@@ -251,8 +251,6 @@ final class BrokerState {
         @Nullable
         private SequencedBinding binding;
         private long             bindingSequences;
-        // The binding stems from the source before this one and is kept until this one delivers.
-        private boolean retained;
         // How many attribute dependencies of each subscriber this serves.
         private final Map<Long, Integer> subscribers = new LinkedHashMap<>();
         // Holds the error of a dependency cycle and never gets a source.
@@ -271,8 +269,7 @@ final class BrokerState {
 
         void bind(Value value, Instant timestamp) {
             bindingSequences++;
-            binding  = new SequencedBinding(new AttributeBinding(value, timestamp), bindingSequences);
-            retained = false;
+            binding = new SequencedBinding(new AttributeBinding(value, timestamp), bindingSequences);
         }
     }
 
@@ -766,15 +763,15 @@ final class BrokerState {
         attributeSubscription.generation++;
         if (desired != null) {
             val running = new Running();
-            attributeSubscription.source   = new Source.Pip(desired);
-            attributeSubscription.running  = running;
-            attributeSubscription.retained = attributeSubscription.binding != null;
+            // The binding stems from the source before this one and is kept until this one delivers.
+            val retained = attributeSubscription.binding != null;
+            attributeSubscription.source  = new Source.Pip(desired);
+            attributeSubscription.running = running;
             effects.start.add(new SourceStart(id, attributeSubscription.generation, desired,
-                    attributeSubscription.invocation, attributeSubscription.retained, running));
+                    attributeSubscription.invocation, retained, running));
         } else if (hasRepository) {
             val address = AttributeAddress.fromInvocation(attributeSubscription.invocation);
-            attributeSubscription.source   = new Source.Repository(address);
-            attributeSubscription.retained = false;
+            attributeSubscription.source = new Source.Repository(address);
             val subscribed = subscribedAddresses.computeIfAbsent(address, absent -> subscribe(absent, effects));
             subscribed.attributeSubscriptions.add(id);
             if (subscribed.value != null) {
