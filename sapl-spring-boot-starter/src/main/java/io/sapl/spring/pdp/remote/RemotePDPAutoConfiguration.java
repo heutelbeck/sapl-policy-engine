@@ -28,6 +28,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -35,6 +36,8 @@ import org.springframework.security.oauth2.client.registration.ReactiveClientReg
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
 
+import io.netty.handler.ssl.SslContext;
+import io.netty.handler.ssl.SslContextBuilder;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
@@ -64,6 +67,7 @@ public class RemotePDPAutoConfiguration {
             Add spring-boot-starter-oauth2-client to your dependencies and declare \
             the client registration via spring.security.oauth2.client.registration.%s.*""";
     static final String ERROR_SEAL_TO_UNREADABLE                     = "The key file %s in io.sapl.pdp.remote.seal-to cannot be read: %s";
+    static final String ERROR_SSL_BUNDLES_MISSING                    = "The ssl-bundle %s is configured in io.sapl.pdp.remote.ssl-bundle, but no SslBundles bean is available.";
     static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s.";
 
     static final String WARN_INSECURE_CREDENTIAL_TRANSPORT = "Sending remote PDP credentials over an unencrypted channel because 'allowInsecureHttp' is enabled. A network attacker on this hop can capture the credential and observe or forge authorization decisions. Do not use in production.";
@@ -74,6 +78,8 @@ public class RemotePDPAutoConfiguration {
     private final RemotePDPProperties configuration;
 
     private final ObjectProvider<ReactiveClientRegistrationRepository> clientRegistrationRepositoryProvider;
+
+    private final ObjectProvider<SslBundles> sslBundlesProvider;
 
     @Bean
     @ConditionalOnMissingBean
@@ -106,7 +112,25 @@ public class RemotePDPAutoConfiguration {
         if (!configuration.getSealTo().isEmpty()) {
             builder.sealSecretsWith(sealingKey());
         }
-        return builder.build();
+        val pdp = builder.build();
+        if (configuration.getFirstBackoff() != null) {
+            pdp.setFirstBackoffMillis((int) configuration.getFirstBackoff().toMillis());
+            pdp.setMaxBackOffMillis((int) configuration.getMaxBackoff().toMillis());
+        }
+        if (configuration.getTimeout() != null) {
+            pdp.setTimeoutMillis((int) configuration.getTimeout().toMillis());
+        }
+        return pdp;
+    }
+
+    private SslContext sslBundleContext() throws SSLException {
+        val bundleName = configuration.getSslBundle();
+        val bundles    = sslBundlesProvider.getIfAvailable();
+        if (bundles == null) {
+            throw new IllegalStateException(ERROR_SSL_BUNDLES_MISSING.formatted(bundleName));
+        }
+        val trustManagerFactory = bundles.getBundle(bundleName).getManagers().getTrustManagerFactory();
+        return SslContextBuilder.forClient().trustManager(trustManagerFactory).build();
     }
 
     private OctetKeyPair sealingKey() {
@@ -121,6 +145,8 @@ public class RemotePDPAutoConfiguration {
     private void applyHttpTls(RemoteHttpPolicyDecisionPointBuilder builder) throws SSLException {
         if (configuration.isIgnoreCertificates()) {
             builder.withUnsecureSSL();
+        } else if (!configuration.getSslBundle().isEmpty()) {
+            builder.secure(sslBundleContext());
         }
     }
 
@@ -152,6 +178,12 @@ public class RemotePDPAutoConfiguration {
         }
         builder.keepAlive(configuration.getKeepAlive(), configuration.getMaxLifeTime());
         builder.connections(configuration.getConnections());
+        if (configuration.getFirstBackoff() != null) {
+            builder.backoff(configuration.getFirstBackoff(), configuration.getMaxBackoff());
+        }
+        if (configuration.getTimeout() != null) {
+            builder.timeout(configuration.getTimeout());
+        }
         if (RemotePDPProperties.FORMAT_BINARY.equals(configuration.getFormat())) {
             builder.binaryFormat();
         } else if (RemotePDPProperties.FORMAT_PROTOBUF.equals(configuration.getFormat())) {
@@ -160,15 +192,16 @@ public class RemotePDPAutoConfiguration {
         applyRSocketAuthentication(builder);
         // A unix domain socket is local IPC with no network hop, so it counts as a
         // secure channel.
-        val channelEncrypted = configuration.isTls() || configuration.isIgnoreCertificates()
-                || !configuration.getSocketPath().isEmpty();
+        val tlsConfigured    = configuration.isTls() || configuration.isIgnoreCertificates()
+                || !configuration.getSslBundle().isEmpty();
+        val channelEncrypted = tlsConfigured || !configuration.getSocketPath().isEmpty();
         enforceCredentialTransportSecurity(channelEncrypted);
         applyRSocketTls(builder);
-        // applyRSocketTls marks the builder secure only for tls/ignoreCertificates.
+        // applyRSocketTls marks the builder secure only when TLS is configured.
         // For a plaintext or unix-socket channel carrying credentials, forward the
         // transport decision already vetted by enforceCredentialTransportSecurity, so
         // the builder's own fail-closed guard is satisfied rather than throwing.
-        if (hasCredentials() && !configuration.isTls() && !configuration.isIgnoreCertificates()) {
+        if (hasCredentials() && !tlsConfigured) {
             builder.allowInsecureTransport();
         }
         if (!configuration.getSealTo().isEmpty()) {
@@ -197,6 +230,8 @@ public class RemotePDPAutoConfiguration {
     private void applyRSocketTls(RSocketRemotePolicyDecisionPoint.Builder builder) throws SSLException {
         if (configuration.isIgnoreCertificates()) {
             builder.withUnsecureSSL();
+        } else if (!configuration.getSslBundle().isEmpty()) {
+            builder.secure(sslBundleContext());
         } else if (configuration.isTls()) {
             builder.secure();
         }

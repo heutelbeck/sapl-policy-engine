@@ -1058,21 +1058,21 @@ io.sapl.pdp.remote.enabled=true
 io.sapl.pdp.remote.type=http
 io.sapl.pdp.remote.host=https://pdp.example.org:8443
 
-# Basic authentication
-io.sapl.pdp.remote.key=myapp
-io.sapl.pdp.remote.secret=secret123
-
-# Or bearer token authentication (SAPL API key or static JWT)
+# Bearer token authentication (SAPL API key or static JWT)
 io.sapl.pdp.remote.bearer-token=your-token
 
 # Or OAuth2 client_credentials grant (Spring mints and refreshes the JWT)
 io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp
 
-# Or token relay (forward the caller's bearer token; HTTP only)
+# Or token relay (forward the caller's bearer token, HTTP only)
 io.sapl.pdp.remote.token-relay=true
+
+# Or basic authentication, the weakest option
+io.sapl.pdp.remote.key=myapp
+io.sapl.pdp.remote.secret=secret123
 ```
 
-For the RSocket transport, configure the hostname and port directly. TLS is opt-in via the `tls` property (or `ignore-certificates` for development with self-signed certificates). The payloads are in the SAPL binary format, with a fallback to protobuf for a server that does not speak it. The `format` property pins the client to one format, and `connections` sets the size of its connection pool.
+For the RSocket transport, configure the hostname and port directly. TLS is opt-in via the `tls` property. The payloads are in the SAPL binary format, with a fallback to protobuf for a server that does not speak it. The `format` property pins the client to one format, and `connections` sets the size of its connection pool.
 
 ```properties
 io.sapl.pdp.remote.enabled=true
@@ -1088,15 +1088,37 @@ io.sapl.pdp.remote.tls=true
 io.sapl.pdp.remote.socket-path=/var/run/sapl-pdp.sock
 ```
 
+#### Trusting the server certificate
+
+By default the client trusts the certificates the JVM trusts. A server whose certificate comes from a private CA, or is self-signed, is trusted through a Spring SSL bundle. The bundle applies to both transports and turns on TLS for RSocket:
+
+```yaml
+io.sapl.pdp.remote:
+  enabled: true
+  type: http
+  host: https://pdp.internal:8443
+  bearer-token: your-token
+  ssl-bundle: sapl-pdp
+
+spring.ssl.bundle.pem.sapl-pdp:
+  truststore.certificate: file:/etc/myapp/sapl-pdp-ca.pem
+```
+
+`ignore-certificates` switches the certificate check off and is meant for local development only. It cannot be combined with `ssl-bundle`.
+
+#### Retries and timeouts
+
+When the server cannot be reached, the client waits before it tries again. The wait starts at `first-backoff` and grows with each further failure up to `max-backoff`. A connection that does not open, or a first decision that does not arrive, within `timeout` yields `INDETERMINATE`. Unset values keep the defaults of the transport: HTTP waits 1 s to 60 s, RSocket 500 ms to 60 s, and both time out after 5 s.
+
 #### Authentication methods
 
 | Method | HTTP | RSocket | Properties |
 |---|---|---|---|
 | No auth | yes | yes | omit all credential properties |
-| Basic | yes | yes | `key` + `secret` |
 | Bearer token (SAPL API key or static JWT) | yes | yes | `bearer-token` |
-| Token relay (forward caller's JWT per request) | yes | no (by design) | `token-relay=true` |
 | OAuth2 `client_credentials` (managed JWT lifecycle) | yes | yes | `oauth2.client-registration-id` |
+| Token relay (forward caller's JWT per request) | yes | no (by design) | `token-relay=true` |
+| Basic (weakest, the secret travels with every request) | yes | yes | `key` + `secret` |
 
 OAuth2 `client_credentials` requires `spring-boot-starter-security-oauth2-client` on the classpath and a Spring Security OAuth2 client registration. The starter resolves the registration through Spring's `ReactiveClientRegistrationRepository`, so consumers configure both blocks in tandem:
 
@@ -1142,7 +1164,11 @@ The token is cached and refreshed by Spring's `OAuth2AuthorizedClientManager`. O
 | `io.sapl.pdp.remote.token-relay` | `false` | Forward the caller's JWT on each PDP request. Mutually exclusive with `key`/`secret`, `bearer-token`, and `oauth2.client-registration-id`. Supported only on the HTTP transport. RSocket authenticates once at connection setup and cannot relay per-request user credentials. |
 | `io.sapl.pdp.remote.oauth2.client-registration-id` | empty | Spring Security OAuth2 client registration ID. Enables the `client_credentials` grant on both transports. Mutually exclusive with `key`/`secret`, `bearer-token`, and `token-relay`. |
 | `io.sapl.pdp.remote.oauth2.principal-name` | empty (defaults to `client-registration-id`) | Principal name used as cache key in Spring's `OAuth2AuthorizedClientManager`. Override only when you need distinct cached clients for the same registration. |
-| `io.sapl.pdp.remote.ignore-certificates` | `false` | Skip TLS certificate validation. Not for production. |
+| `io.sapl.pdp.remote.ignore-certificates` | `false` | Skip TLS certificate validation. Not for production. Cannot be combined with `ssl-bundle`. |
+| `io.sapl.pdp.remote.ssl-bundle` | empty | Name of a Spring SSL bundle (`spring.ssl.bundle.*`) whose trust material verifies the server certificate. Applies to both transports and turns on TLS for RSocket. The HTTP transport needs an `https://` host. An unknown bundle fails the start. |
+| `io.sapl.pdp.remote.first-backoff` | transport default | Wait before the first retry after a failure. Set together with `max-backoff`. |
+| `io.sapl.pdp.remote.max-backoff` | transport default | Longest wait between retries. At least `first-backoff`. |
+| `io.sapl.pdp.remote.timeout` | `5s` | How long the client waits for a connection and the first decision before it decides `INDETERMINATE`. |
 | `io.sapl.pdp.remote.seal-to` | empty | JWK file with the X25519 public key of the PDP. When set, the secrets of each subscription are sealed to this key before they are sent, so only the PDP can read them. Secrets that are already sealed and subscriptions without secrets are sent as given. A file that cannot be read fails the start. |
 
 You must configure exactly one authentication mechanism. Token relay is useful when each request to the PDP should carry the caller's identity, so the PDP can apply its own user-aware policies. The RSocket transport authenticates once at connection setup, so a single connection is bound to a single identity for its lifetime. Use `oauth2.client-registration-id` for managed service-account JWTs over RSocket.

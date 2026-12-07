@@ -50,6 +50,8 @@ public class RemotePDPProperties implements Validator {
     static final String FORMAT_PROTOBUF = "protobuf";
 
     static final String ERROR_AUTHENTICATION_REQUIRED       = "At least one authentication mechanism is needed: \"key\" and \"secret\", \"bearer-token\", \"token-relay\", or \"oauth2.client-registration-id\".";
+    static final String ERROR_BACKOFF_INCOMPLETE            = "The first-backoff and the max-backoff must be set together.";
+    static final String ERROR_BACKOFF_INVALID               = "The first-backoff must be at least 1 ms, and the max-backoff must be at least the first-backoff and at most %d ms.";
     static final String ERROR_CONNECTIONS_INVALID           = "The number of connections must be at least 1 for the rsocket transport.";
     static final String ERROR_FORMAT_INVALID                = "Invalid format specified, valid values are \"auto\", \"binary\" and \"protobuf\".";
     static final String ERROR_HOST_INVALID                  = "The host is not a valid URL.";
@@ -61,6 +63,9 @@ public class RemotePDPProperties implements Validator {
     static final String ERROR_OAUTH2_WITH_TOKEN_RELAY       = "The oauth2.client-registration-id cannot be combined with token-relay authentication.";
     static final String ERROR_PORT_INVALID                  = "The port must be between 1 and 65535 for the rsocket transport.";
     static final String ERROR_SECRET_EMPTY                  = "The \"secret\" must not be empty.";
+    static final String ERROR_SSL_BUNDLE_PLAINTEXT_HOST     = "The ssl-bundle needs an https host for the http transport.";
+    static final String ERROR_SSL_BUNDLE_WITH_IGNORE        = "The ssl-bundle cannot be combined with ignore-certificates.";
+    static final String ERROR_TIMEOUT_INVALID               = "The timeout must be between 1 ms and %d ms.";
     static final String ERROR_TOKEN_RELAY_CONFLICT          = "The token-relay cannot be combined with key/secret or bearer-token authentication.";
     static final String ERROR_TOKEN_RELAY_RSOCKET           = "The tokenRelay is not supported on the rsocket transport. RSocket authenticates once at connection setup. Use type=http if per-request user credential forwarding is required, or oauth2.client-registration-id for service-account JWTs over RSocket.";
     static final String ERROR_TYPE_INVALID                  = "Invalid type specified, valid values are \"http\" and \"rsocket\".";
@@ -78,6 +83,20 @@ public class RemotePDPProperties implements Validator {
     private String socketPath = "";
 
     private boolean tls = false;
+
+    // The name of a Spring SSL bundle (spring.ssl.bundle.*) whose trust material
+    // verifies the certificate of the PDP server. Applies to both transports and
+    // turns on TLS for rsocket.
+    private String sslBundle = "";
+
+    // How long the client waits before it tries again after a failure, growing from
+    // the first to the max backoff. Both or neither. The client default when unset.
+    private Duration firstBackoff;
+    private Duration maxBackoff;
+
+    // How long the client waits for a connection and the first decision before it
+    // decides INDETERMINATE. The client default when unset.
+    private Duration timeout;
 
     // How many connections the rsocket transport keeps to the PDP server.
     private int connections = 1;
@@ -139,6 +158,43 @@ public class RemotePDPProperties implements Validator {
         }
         validateAuthentication(properties, errors);
         validateCredentialTransportSecurity(properties, errors);
+        validateSslBundle(properties, errors);
+        validateTiming(properties, errors);
+    }
+
+    private void validateSslBundle(RemotePDPProperties properties, Errors errors) {
+        if (properties.sslBundle.isEmpty()) {
+            return;
+        }
+        if (properties.ignoreCertificates) {
+            errors.rejectValue("sslBundle", "ssl-bundle-with-ignore", ERROR_SSL_BUNDLE_WITH_IGNORE);
+        }
+        if (TYPE_HTTP.equals(properties.type) && !isHttpsHost(properties)) {
+            errors.rejectValue("sslBundle", "ssl-bundle-plaintext-host", ERROR_SSL_BUNDLE_PLAINTEXT_HOST);
+        }
+    }
+
+    private void validateTiming(RemotePDPProperties properties, Errors errors) {
+        if ((properties.firstBackoff == null) != (properties.maxBackoff == null)) {
+            errors.rejectValue("firstBackoff", "backoff-incomplete", ERROR_BACKOFF_INCOMPLETE);
+        } else if (properties.firstBackoff != null
+                && (!isUsableMillis(properties.firstBackoff) || !isUsableMillis(properties.maxBackoff)
+                        || properties.maxBackoff.compareTo(properties.firstBackoff) < 0)) {
+            errors.rejectValue("firstBackoff", "backoff-invalid", ERROR_BACKOFF_INVALID.formatted(Integer.MAX_VALUE));
+        }
+        if (properties.timeout != null && !isUsableMillis(properties.timeout)) {
+            errors.rejectValue("timeout", "timeout-invalid", ERROR_TIMEOUT_INVALID.formatted(Integer.MAX_VALUE));
+        }
+    }
+
+    // Both clients count in int milliseconds and need a positive value.
+    private static boolean isUsableMillis(Duration duration) {
+        return duration.compareTo(Duration.ofMillis(1)) >= 0
+                && duration.compareTo(Duration.ofMillis(Integer.MAX_VALUE)) <= 0;
+    }
+
+    private static boolean isHttpsHost(RemotePDPProperties properties) {
+        return properties.host.regionMatches(true, 0, "https://", 0, "https://".length());
     }
 
     private void validateCredentialTransportSecurity(RemotePDPProperties properties, Errors errors) {
@@ -155,11 +211,12 @@ public class RemotePDPProperties implements Validator {
 
     private boolean isChannelEncrypted(RemotePDPProperties properties) {
         if (TYPE_HTTP.equals(properties.type)) {
-            return properties.host.regionMatches(true, 0, "https://", 0, "https://".length());
+            return isHttpsHost(properties);
         }
         // A unix domain socket is local IPC with no network hop, so it counts as a
         // secure channel.
-        return properties.tls || properties.ignoreCertificates || !properties.socketPath.isEmpty();
+        return properties.tls || properties.ignoreCertificates || !properties.sslBundle.isEmpty()
+                || !properties.socketPath.isEmpty();
     }
 
     private void validateHttpHost(String hostValue, Errors errors) {

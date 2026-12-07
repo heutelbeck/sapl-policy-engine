@@ -31,6 +31,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import lombok.val;
+
 class RemotePDPPropertiesValidationTests {
 
     private static final String HTTP           = "io.sapl.pdp.remote.type=http";
@@ -130,6 +132,59 @@ class RemotePDPPropertiesValidationTests {
     @DisplayName("the rsocket transport refuses an unknown payload format and a pool without connections")
     void whenRSocketFormatOrPoolIsInvalidThenConfigurationFails(String property) {
         rsocket(property).run(context -> assertThat(context).hasFailed());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { HTTP, RSOCKET })
+    @DisplayName("a backoff set in both bounds and a timeout are accepted on either transport")
+    void whenBackoffAndTimeoutAreValidThenConfigurationIsAccepted(String transport) {
+        contextRunner
+                .withPropertyValues(transport, HTTPS_HOST, BEARER_TOKEN, TLS, "io.sapl.pdp.remote.first-backoff=1ms",
+                        "io.sapl.pdp.remote.max-backoff=1ms", "io.sapl.pdp.remote.timeout=1ms")
+                .run(context -> assertThat(context).hasNotFailed());
+    }
+
+    static Stream<Arguments> invalidTimings() {
+        return Stream.of(arguments("first backoff without maximum", new String[] { "first-backoff=1s" }),
+                arguments("maximum backoff without first", new String[] { "max-backoff=1s" }),
+                arguments("zero first backoff", new String[] { "first-backoff=0ms", "max-backoff=1s" }),
+                arguments("negative first backoff", new String[] { "first-backoff=-1ms", "max-backoff=1s" }),
+                arguments("maximum below first backoff", new String[] { "first-backoff=2s", "max-backoff=1s" }),
+                arguments("maximum backoff beyond the range", new String[] { "first-backoff=1s", "max-backoff=30d" }),
+                arguments("zero timeout", new String[] { "timeout=0ms" }),
+                arguments("negative timeout", new String[] { "timeout=-1ms" }),
+                arguments("timeout beyond the range", new String[] { "timeout=30d" }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTimings")
+    @DisplayName("a backoff or timeout the client cannot use stops the configuration")
+    void whenBackoffOrTimeoutIsInvalidThenConfigurationFails(String description, String[] timings) {
+        val properties = Stream.of(timings).map(timing -> "io.sapl.pdp.remote." + timing).toArray(String[]::new);
+        rsocket(properties).run(context -> assertThat(context).hasFailed());
+    }
+
+    static Stream<Arguments> invalidSslBundles() {
+        return Stream.of(
+                arguments("ssl bundle with ignored certificates",
+                        new String[] { HTTP, HTTPS_HOST, BEARER_TOKEN, "io.sapl.pdp.remote.ssl-bundle=node",
+                                "io.sapl.pdp.remote.ignore-certificates=true" }),
+                arguments("ssl bundle with a plaintext http host", new String[] { HTTP, PLAIN_HOST, BEARER_TOKEN,
+                        ALLOW_INSECURE, "io.sapl.pdp.remote.ssl-bundle=node" }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidSslBundles")
+    @DisplayName("an ssl bundle that cannot take effect stops the configuration")
+    void whenSslBundleCannotTakeEffectThenConfigurationFails(String description, String[] properties) {
+        contextRunner.withPropertyValues(properties).run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    @DisplayName("an ssl bundle secures rsocket credentials without the tls flag")
+    void whenRSocketHasSslBundleThenCredentialsNeedNoInsecureOptIn() {
+        contextRunner.withPropertyValues(RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN,
+                "io.sapl.pdp.remote.ssl-bundle=node").run(context -> assertThat(context).hasNotFailed());
     }
 
     private ApplicationContextRunner rsocket(String... properties) {

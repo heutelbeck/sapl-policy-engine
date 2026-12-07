@@ -37,6 +37,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint;
+import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
 class RemotePDPAutoConfigurationTests {
@@ -111,6 +112,26 @@ class RemotePDPAutoConfigurationTests {
                 ? runner.withUserConfiguration(StubClientRegistrationRepositoryConfiguration.class)
                 : runner;
         configuredRunner.run(context -> assertThat(context).hasNotFailed().hasSingleBean(expectedPdp));
+    }
+
+    static Stream<Arguments> transports() {
+        return Stream.of(
+                arguments("http",
+                        new String[] { HTTP, ENABLED, HTTPS_HOST, "io.sapl.pdp.remote.bearerToken=anApiKey" }),
+                arguments("rsocket", new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
+                        "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.tls=true" }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("transports")
+    @DisplayName("the configured backoff and timeout are the ones the remote pdp uses")
+    void whenBackoffAndTimeoutAreConfiguredThenTheRemotePdpUsesThem(String transport, String[] properties) {
+        contextRunner.withPropertyValues(properties)
+                .withPropertyValues("io.sapl.pdp.remote.first-backoff=250ms", "io.sapl.pdp.remote.max-backoff=30s",
+                        "io.sapl.pdp.remote.timeout=2s")
+                .run(context -> assertThat(context.getBean(ReactivePolicyDecisionPoint.class))
+                        .extracting("firstBackoffMillis", "maxBackOffMillis", "timeoutMillis")
+                        .containsExactly(250, 30_000, 2_000));
     }
 
     static Stream<Arguments> rejectedConfigurations() {
