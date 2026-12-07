@@ -27,7 +27,6 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
-      - "github-actions"
     open-pull-requests-limit: 10
     groups:
       github-actions:
