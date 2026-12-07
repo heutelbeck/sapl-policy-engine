@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.UUID;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -55,11 +56,13 @@ class AttributeSecurityConfigurationTests {
         appender             = new ListAppender<>();
         appender.start();
         securityConfigLogger.addAppender(appender);
+        securityConfigLogger.setLevel(Level.INFO);
     }
 
     @AfterEach
     void tearDown() {
         securityConfigLogger.detachAppender(appender);
+        securityConfigLogger.setLevel(null);
     }
 
     private static Logger loggerFor(Class<?> append) {
