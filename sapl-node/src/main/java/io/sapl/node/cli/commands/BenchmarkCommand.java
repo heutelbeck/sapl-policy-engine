@@ -172,7 +172,7 @@ public class BenchmarkCommand implements Callable<Integer> {
             return null;
         }
         val policyPath = resolved.path().toString();
-        val subsJson   = loadSubscriptionsJson(policyPath);
+        val subsJson   = loadSubscriptionsJson(policyPath, err);
         return new BenchmarkContext(subJson, subsJson, policyPath, resolved.kind().name());
     }
 
@@ -190,7 +190,7 @@ public class BenchmarkCommand implements Callable<Integer> {
         return allResults;
     }
 
-    private static String loadSubscriptionsJson(String policyPath) {
+    private static String loadSubscriptionsJson(String policyPath, PrintWriter err) {
         if (policyPath == null) {
             return null;
         }
@@ -201,7 +201,7 @@ public class BenchmarkCommand implements Callable<Integer> {
         try {
             return Files.readString(subscriptionsFile);
         } catch (IOException e) {
-            System.err.println(WARN_SUBSCRIPTIONS_UNREADABLE.formatted(subscriptionsFile, e.getMessage()));
+            err.println(WARN_SUBSCRIPTIONS_UNREADABLE.formatted(subscriptionsFile, e.getMessage()));
             return null;
         }
     }

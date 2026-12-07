@@ -18,10 +18,13 @@
 package io.sapl.node.cli.commands;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -141,6 +145,20 @@ class BenchmarkCommandTests {
             assertThat(cmd.execute("--dir", "/nonexistent/path", "-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\""))
                     .isEqualTo(1);
             assertThat(err.toString()).contains("not found");
+        }
+
+        @Test
+        @DisplayName("unreadable subscriptions are reported on the error output of the command")
+        void whenSubscriptionsUnreadableThenWarningOnErrorOutput(@TempDir Path dir) throws IOException {
+            val policies   = Files.createDirectory(dir.resolve("policies"));
+            val unreadable = Files.createDirectory(policies.resolve("subscriptions.json"));
+            val noFolder   = Files.createFile(dir.resolve("occupied")).resolve("results");
+            val cause      = catchThrowableOfType(IOException.class, () -> Files.readString(unreadable));
+
+            assertThat(cmd.execute("--dir", policies.toString(), "-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"",
+                    "-o", noFolder.toString())).isEqualTo(1);
+            assertThat(err.toString())
+                    .contains(BenchmarkCommand.WARN_SUBSCRIPTIONS_UNREADABLE.formatted(unreadable, cause.getMessage()));
         }
 
     }
