@@ -74,7 +74,6 @@ class RemotePDPSslBundleTests {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RemotePDPAutoConfiguration.class, SslAutoConfiguration.class))
             .withPropertyValues("io.sapl.pdp.remote.enabled=true", "io.sapl.pdp.remote.bearer-token=anApiKey",
-                    "io.sapl.pdp.remote.timeout=1s",
                     "spring.ssl.bundle.pem.node.truststore.certificate=file:" + nodeTls.certificateFile());
 
     @BeforeAll
@@ -132,6 +131,7 @@ class RemotePDPSslBundleTests {
     void whenNothingTrustsNodeThenDecisionIsIndeterminate(String transport, IntFunction<String[]> endpoint,
             boolean rsocket) {
         contextRunner.withPropertyValues(endpoint.apply(port(rsocket)))
+                .withPropertyValues("io.sapl.pdp.remote.timeout=1s")
                 .run(context -> assertThat(
                         context.getBean(ReactivePolicyDecisionPoint.class).decideOnce(SUBSCRIPTION).block(PATIENCE))
                         .isEqualTo(AuthorizationDecision.INDETERMINATE));
