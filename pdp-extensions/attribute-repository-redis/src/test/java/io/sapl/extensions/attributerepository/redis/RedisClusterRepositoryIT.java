@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -206,7 +207,7 @@ class RedisClusterRepositoryIT {
     private static List<Integer> freePorts() throws IOException {
         val ports = new ArrayList<Integer>();
         while (ports.size() < MASTERS) {
-            try (val socket = new ServerSocket(0)) {
+            try (val socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
                 val port = socket.getLocalPort();
                 if (port + 10_000 <= 65_535 && !ports.contains(port)) {
                     ports.add(port);
