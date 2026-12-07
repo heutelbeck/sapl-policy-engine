@@ -38,6 +38,8 @@ import picocli.CommandLine.Spec;
  * write it directly into the console.
  */
 public class FileMixin {
+    static final String ERROR_OUTPUT_NAMES_NO_FILE = "The output '%s' names no file.";
+
     @Spec
     CommandSpec spec;
 
@@ -64,7 +66,12 @@ public class FileMixin {
             return;
         }
         val target = file.toAbsolutePath();
-        val part   = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".part");
+        val folder = target.getParent();
+        val name   = target.getFileName();
+        if (folder == null || name == null) {
+            throw new IOException(ERROR_OUTPUT_NAMES_NO_FILE.formatted(target));
+        }
+        val part = Files.createTempFile(folder, name.toString(), ".part");
         try {
             try (val written = Files.newBufferedWriter(part)) {
                 text.transferTo(written);

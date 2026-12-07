@@ -110,4 +110,15 @@ class FileMixinTests {
         assertThatThrownBy(() -> mixin.write(broken, StandardCharsets.UTF_8)).isInstanceOf(IOException.class);
         assertThat(dir).isEmptyDirectory();
     }
+
+    @Test
+    @DisplayName("an output that names no file, as the root of the file system, is refused")
+    void whenOutputNamesNoFileThenRefused() {
+        val root = dir.getRoot();
+        mixin.file = root;
+        val whole = answer(ANSWER);
+
+        assertThatThrownBy(() -> mixin.write(whole, StandardCharsets.UTF_8)).isInstanceOf(IOException.class)
+                .hasMessage(FileMixin.ERROR_OUTPUT_NAMES_NO_FILE.formatted(root));
+    }
 }
