@@ -30,7 +30,7 @@
 [![SonarCloud Status][sonarcloud-status-shield]][sonarcloud-status-url]
 [![Security Rating][security-rating-shield]][security-rating-url]
 [![Maven Central][maven-central-shield]][maven-central-url]
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/heutelbeck/sapl-policy-engine/badge)](https://securityscorecards.dev/viewer/?uri=github.com/heutelbeck/sapl-policy-engine)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/heutelbeck/sapl-policy-engine/badge)](https://scorecard.dev/viewer/?uri=github.com/heutelbeck/sapl-policy-engine)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/8298/badge?cache-control=no-cache)](https://www.bestpractices.dev/projects/8298)
 
 </p>
