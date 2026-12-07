@@ -24,6 +24,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -55,8 +56,10 @@ import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
+import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import io.sapl.secrets.SecretSealing;
 import io.sapl.secrets.ValueSealer;
 import lombok.val;
@@ -123,16 +126,29 @@ class SubscriptionSecretsSealingTests {
         }
     }
 
-    @MethodSource("transports")
+    @MethodSource("unsealableRequests")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("Secrets that cannot be sealed are never sent and the decision is INDETERMINATE")
-    void whenSecretsCannotBeSealedThenNothingSentAndIndeterminate(String name,
-            Function<@Nullable OctetKeyPair, Transport> open) throws Exception {
-        val unsealable = ObjectValue.builder().put("apiKey", Value.of("x")).put("missing", Value.UNDEFINED).build();
+    @DisplayName("Secrets that cannot be sealed reject the request before anything is sent")
+    void whenSecretsCannotBeSealedThenRejectedAndNothingSent(String name,
+            Function<@Nullable OctetKeyPair, Transport> open, Consumer<Transport> request) throws Exception {
         try (val transport = open.apply(KEY.toPublicJWK())) {
-            assertThat(transport.decision(subscription(unsealable))).isEqualTo(AuthorizationDecision.INDETERMINATE);
+            assertThatThrownBy(() -> request.accept(transport)).isInstanceOf(IllegalArgumentException.class);
             assertThat(transport.sentAnything()).isFalse();
         }
+    }
+
+    static Stream<Arguments> unsealableRequests() {
+        val unsealable = subscription(
+                ObjectValue.builder().put("apiKey", Value.of("x")).put("missing", Value.UNDEFINED).build());
+        val multi      = new MultiAuthorizationSubscription().addSubscription("a", unsealable);
+        val requests   = List.of(arguments("decide", (Consumer<Transport>) t -> t.pdp().decide(unsealable)),
+                arguments("decideOnce", (Consumer<Transport>) t -> t.pdp().decideOnce(unsealable)),
+                arguments("decide multi", (Consumer<Transport>) t -> t.pdp().decide(multi)),
+                arguments("decideAll", (Consumer<Transport>) t -> t.pdp().decideAll(multi)),
+                arguments("decideAllOnce", (Consumer<Transport>) t -> t.requestAllOnce(multi)));
+        return transports().flatMap(
+                transport -> requests.stream().map(request -> arguments(transport.get()[0] + ", " + request.get()[0],
+                        transport.get()[1], request.get()[1])));
     }
 
     @MethodSource("transports")
@@ -195,8 +211,9 @@ class SubscriptionSecretsSealingTests {
 
         MultiAuthorizationSubscription decideAllOnce(MultiAuthorizationSubscription subscriptions) throws Exception;
 
-        @Nullable
-        AuthorizationDecision decision(AuthorizationSubscription subscription);
+        ReactivePolicyDecisionPoint pdp();
+
+        Mono<MultiAuthorizationDecision> requestAllOnce(MultiAuthorizationSubscription subscriptions);
 
         boolean sentAnything() throws InterruptedException;
     }
@@ -240,8 +257,13 @@ class SubscriptionSecretsSealingTests {
         }
 
         @Override
-        public @Nullable AuthorizationDecision decision(AuthorizationSubscription subscription) {
-            return pdp.decideOnce(subscription).block(WAIT);
+        public ReactivePolicyDecisionPoint pdp() {
+            return pdp;
+        }
+
+        @Override
+        public Mono<MultiAuthorizationDecision> requestAllOnce(MultiAuthorizationSubscription subscriptions) {
+            return pdp.decideAllOnce(subscriptions);
         }
 
         @Override
@@ -261,6 +283,8 @@ class SubscriptionSecretsSealingTests {
 
     private static final class RSocketTransport implements Transport {
 
+        private static final String MULTI_DECIDE_ALL_ONCE = "multi-decide-all-once";
+
         private final AtomicReference<byte[]>          received = new AtomicReference<>();
         private final CloseableChannel                 server;
         private final RSocketRemotePolicyDecisionPoint pdp;
@@ -273,9 +297,11 @@ class SubscriptionSecretsSealingTests {
                     val bytes = new byte[data.remaining()];
                     data.get(bytes);
                     received.set(bytes);
+                    val multi = MULTI_DECIDE_ALL_ONCE.equals(payload.getMetadataUtf8());
                     payload.release();
-                    return Mono.fromCallable(() -> DefaultPayload
-                            .create(SaplProtobufCodec.writeAuthorizationDecision(AuthorizationDecision.PERMIT)));
+                    return Mono.fromCallable(() -> DefaultPayload.create(
+                            multi ? SaplProtobufCodec.writeMultiAuthorizationDecision(new MultiAuthorizationDecision())
+                                    : SaplProtobufCodec.writeAuthorizationDecision(AuthorizationDecision.PERMIT)));
                 }
             })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(WAIT));
             val builder = RemotePolicyDecisionPoint.builder().rsocket().host("127.0.0.1")
@@ -300,8 +326,13 @@ class SubscriptionSecretsSealingTests {
         }
 
         @Override
-        public @Nullable AuthorizationDecision decision(AuthorizationSubscription subscription) {
-            return pdp.decideOnce(subscription).block(WAIT);
+        public ReactivePolicyDecisionPoint pdp() {
+            return pdp;
+        }
+
+        @Override
+        public Mono<MultiAuthorizationDecision> requestAllOnce(MultiAuthorizationSubscription subscriptions) {
+            return pdp.decideAllOnce(subscriptions);
         }
 
         @Override

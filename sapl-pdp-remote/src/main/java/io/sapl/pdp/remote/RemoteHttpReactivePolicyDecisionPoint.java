@@ -101,8 +101,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String ERROR_AUTH_METHOD_ALREADY_DEFINED   = "Authentication method already defined.";
     static final String ERROR_HTTP_STATUS                   = "PDP returned HTTP {} ({}).";
     static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_REQUEST_FAILED                = "Request to the PDP failed: {}";
     static final String ERROR_STREAM_ENDED                  = "PDP decision stream ended.";
-    static final String ERROR_STREAM_FAILED                 = "PDP streaming communication error: {}";
     static final String WARN_INSECURE_CREDENTIAL_TRANSPORT  = "Sending remote PDP credentials over a plaintext http connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
     static final int    RETRY_ESCALATION_THRESHOLD          = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
@@ -222,12 +222,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed              = sealing.seal(authzSubscription);
         val consecutiveFailures = new AtomicLong();
         val type                = new ParameterizedTypeReference<ServerSentEvent<AuthorizationDecision>>() {};
         return Flux
-                .defer(() -> streamSse(DECIDE, type, sealing.seal(authzSubscription))
-                        .doOnNext(d -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
-                        .concatWith(Flux.error(new StreamEndedException())))
+                .defer(() -> streamSse(DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
+                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> Flux.concat(Flux.just(AuthorizationDecision.INDETERMINATE), Flux.error(error)))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
@@ -238,12 +238,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
-        val type = new ParameterizedTypeReference<AuthorizationDecision>() {};
-        return Mono.fromCallable(() -> sealing.seal(authzSubscription))
-                .flatMap(sealed -> client.post().uri(DECIDE_ONCE).accept(MediaType.APPLICATION_JSON)
-                        .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type))
-                .timeout(Duration.ofMillis(timeoutMillis)).doOnError(this::logStreamError)
-                .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
+        val sealed = sealing.seal(authzSubscription);
+        val type   = new ParameterizedTypeReference<AuthorizationDecision>() {};
+        return client.post().uri(DECIDE_ONCE).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(sealed).retrieve().bodyToMono(type).timeout(Duration.ofMillis(timeoutMillis))
+                .doOnError(this::logStreamError).onErrorReturn(AuthorizationDecision.INDETERMINATE)
+                .defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
@@ -253,12 +253,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed              = sealing.seal(multiAuthzSubscription);
         val consecutiveFailures = new AtomicLong();
         val type                = new ParameterizedTypeReference<ServerSentEvent<IdentifiableAuthorizationDecision>>() {};
         return Flux
-                .defer(() -> streamSse(MULTI_DECIDE, type, sealing.seal(multiAuthzSubscription))
-                        .doOnNext(d -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
-                        .concatWith(Flux.error(new StreamEndedException())))
+                .defer(() -> streamSse(MULTI_DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
+                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> Flux.concat(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE),
                         Flux.error(error)))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
@@ -271,12 +271,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed              = sealing.seal(multiAuthzSubscription);
         val consecutiveFailures = new AtomicLong();
         val type                = new ParameterizedTypeReference<ServerSentEvent<MultiAuthorizationDecision>>() {};
         return Flux
-                .defer(() -> streamSse(MULTI_DECIDE_ALL, type, sealing.seal(multiAuthzSubscription))
-                        .doOnNext(d -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
-                        .concatWith(Flux.error(new StreamEndedException())))
+                .defer(() -> streamSse(MULTI_DECIDE_ALL, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
+                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(
                         error -> Flux.concat(Flux.just(MultiAuthorizationDecision.indeterminate()), Flux.error(error)))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
@@ -291,12 +291,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      *
      * @param multiAuthzSubscription the multi-subscription to evaluate
      * @return the bundled authorization decisions
+     * @throws IllegalArgumentException if the client seals secrets and the secrets
+     * of a subscription cannot be sealed
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
-        val type = new ParameterizedTypeReference<MultiAuthorizationDecision>() {};
-        return Mono.fromCallable(() -> sealing.seal(multiAuthzSubscription))
-                .flatMap(sealed -> client.post().uri(MULTI_DECIDE_ALL_ONCE).accept(MediaType.APPLICATION_JSON)
-                        .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type))
+        val sealed = sealing.seal(multiAuthzSubscription);
+        val type   = new ParameterizedTypeReference<MultiAuthorizationDecision>() {};
+        return client.post().uri(MULTI_DECIDE_ALL_ONCE).accept(MediaType.APPLICATION_JSON)
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type)
                 .timeout(Duration.ofMillis(timeoutMillis)).doOnError(this::logStreamError)
                 .onErrorReturn(MultiAuthorizationDecision.indeterminate())
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
@@ -329,7 +331,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 log.error(ERROR_AUTH_FAILED, statusCode);
             }
         } else {
-            log.error(ERROR_STREAM_FAILED, error.getMessage());
+            log.error(ERROR_REQUEST_FAILED, error.getMessage());
         }
     }
 

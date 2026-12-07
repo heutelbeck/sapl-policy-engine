@@ -48,7 +48,6 @@ import javax.net.ssl.SSLException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import com.nimbusds.jose.jwk.OctetKeyPair;
-import io.sapl.secrets.SecretSealingException;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -175,14 +174,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed              = sealing.seal(authzSubscription);
         val consecutiveFailures = new AtomicLong();
         return pool.stream(connection -> {
             try {
-                val payload = createPayload(ROUTE_DECIDE, connection.format().write(sealing.seal(authzSubscription)));
+                val payload = createPayload(ROUTE_DECIDE, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
-            } catch (IOException | SecretSealingException e) {
+            } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
                 return Flux.just(AuthorizationDecision.INDETERMINATE);
             }
@@ -202,13 +202,13 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed = sealing.seal(authzSubscription);
         return pool.request(connection -> {
             try {
-                val payload = createPayload(ROUTE_DECIDE_ONCE,
-                        connection.format().write(sealing.seal(authzSubscription)));
+                val payload = createPayload(ROUTE_DECIDE_ONCE, connection.format().write(sealed));
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer));
-            } catch (IOException | SecretSealingException e) {
+            } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
                 return Mono.just(AuthorizationDecision.INDETERMINATE);
             }
@@ -229,15 +229,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed              = sealing.seal(multiAuthzSubscription);
         val consecutiveFailures = new AtomicLong();
         return pool.stream(connection -> {
             try {
-                val payload = createPayload(ROUTE_MULTI_DECIDE,
-                        connection.format().write(sealing.seal(multiAuthzSubscription)));
+                val payload = createPayload(ROUTE_MULTI_DECIDE, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
                         .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
-            } catch (IOException | SecretSealingException e) {
+            } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
                 return Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE);
             }
@@ -258,15 +258,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         // derives the tenant from the access token (JWT claim, API-key user
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
+        val sealed              = sealing.seal(multiAuthzSubscription);
         val consecutiveFailures = new AtomicLong();
         return pool.stream(connection -> {
             try {
-                val payload = createPayload(ROUTE_MULTI_DECIDE_ALL,
-                        connection.format().write(sealing.seal(multiAuthzSubscription)));
+                val payload = createPayload(ROUTE_MULTI_DECIDE_ALL, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
-            } catch (IOException | SecretSealingException e) {
+            } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
                 return Flux.just(MultiAuthorizationDecision.indeterminate());
             }
@@ -290,15 +290,17 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      *
      * @param multiAuthzSubscription the multi-subscription to evaluate
      * @return the bundled authorization decisions
+     * @throws IllegalArgumentException if the client seals secrets and the secrets
+     * of a subscription cannot be sealed
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
+        val sealed = sealing.seal(multiAuthzSubscription);
         return pool.request(connection -> {
             try {
-                val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE,
-                        connection.format().write(sealing.seal(multiAuthzSubscription)));
+                val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE, connection.format().write(sealed));
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
-            } catch (IOException | SecretSealingException e) {
+            } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
                 return Mono.just(MultiAuthorizationDecision.indeterminate());
             }

@@ -24,6 +24,7 @@ import com.nimbusds.jose.jwk.OctetKeyPair;
 
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.secrets.SecretSealingException;
 import io.sapl.secrets.ValueSealer;
 import lombok.val;
 
@@ -35,9 +36,10 @@ import lombok.val;
  */
 final class SubscriptionSealing {
 
-    static final String ERROR_KEY_NOT_X25519 = "The key that seals the secrets of subscriptions must be an X25519 key.";
-    static final String ERROR_KEY_NULL       = "The key that seals the secrets of subscriptions must not be null.";
-    static final String ERROR_KEY_WITHOUT_ID = "The key that seals the secrets of subscriptions must name a key id, so the PDP finds its private key.";
+    static final String ERROR_KEY_NOT_X25519       = "The key that seals the secrets of subscriptions must be an X25519 key.";
+    static final String ERROR_KEY_NULL             = "The key that seals the secrets of subscriptions must not be null.";
+    static final String ERROR_KEY_WITHOUT_ID       = "The key that seals the secrets of subscriptions must name a key id, so the PDP finds its private key.";
+    static final String ERROR_SECRETS_NOT_SEALABLE = "The secrets of the subscription cannot be sealed, so it is not sent: %s";
 
     static final SubscriptionSealing NONE = new SubscriptionSealing(null);
 
@@ -69,15 +71,36 @@ final class SubscriptionSealing {
         return new SubscriptionSealing(recipientKey.toPublicJWK());
     }
 
+    /**
+     * Seals the secrets of a subscription. Called before the request is sent, so
+     * secrets that cannot be sealed fail the call itself and never reach the
+     * connection or its retries.
+     *
+     * @param subscription the subscription
+     * @return the subscription with sealed secrets
+     * @throws IllegalArgumentException if the secrets cannot be sealed
+     */
     AuthorizationSubscription seal(AuthorizationSubscription subscription) {
         val secrets = subscription.secrets().expose();
         if (recipientPublicKey == null || secrets.isEmpty() || ValueSealer.recipientKeyIdOf(secrets).isPresent()) {
             return subscription;
         }
-        return new AuthorizationSubscription(subscription.subject(), subscription.action(), subscription.resource(),
-                subscription.environment(), ValueSealer.seal(recipientPublicKey, secrets));
+        try {
+            return new AuthorizationSubscription(subscription.subject(), subscription.action(), subscription.resource(),
+                    subscription.environment(), ValueSealer.seal(recipientPublicKey, secrets));
+        } catch (SecretSealingException e) {
+            throw new IllegalArgumentException(ERROR_SECRETS_NOT_SEALABLE.formatted(e.getMessage()), e);
+        }
     }
 
+    /**
+     * Seals the secrets of every subscription of a multi-subscription.
+     *
+     * @param subscriptions the multi-subscription
+     * @return the multi-subscription with sealed secrets
+     * @throws IllegalArgumentException if the secrets of a subscription cannot be
+     * sealed
+     */
     MultiAuthorizationSubscription seal(MultiAuthorizationSubscription subscriptions) {
         if (recipientPublicKey == null) {
             return subscriptions;
