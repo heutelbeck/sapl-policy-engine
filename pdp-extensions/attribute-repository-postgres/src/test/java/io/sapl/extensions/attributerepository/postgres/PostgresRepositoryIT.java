@@ -52,6 +52,7 @@ import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.TimeToLive.Limited;
@@ -65,6 +66,7 @@ import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -286,6 +288,26 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
         setReachable(application.store(), true);
         await().atMost(WAIT).until(() -> application.publish(new Put(B, Value.of(2))) == APPLIED);
         assertThat(application.subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(2)));
+    }
+
+    @Test
+    @DisplayName("A transaction the database refuses for its data is rejected and does not hold up the next one")
+    void whenDatabaseRefusesTransactionThenRejectedAndNextApplied() {
+        val application = application(ContractRecorder.recording());
+        application.subscribe(B);
+        execute("""
+                CREATE FUNCTION {p}_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.address LIKE '%sapl.refused%' THEN
+                        RAISE EXCEPTION 'Refused.' USING ERRCODE = '22023';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER {p}_refuse BEFORE INSERT ON {p}_values FOR EACH ROW EXECUTE FUNCTION {p}_refuse();
+                """);
+
+        assertThat(application.publish(new Put(address("sapl.refused"), Value.of(1)))).isEqualTo(new Rejected(REFUSED));
+        assertThat(application.publish(new Put(B, Value.of(2)))).isEqualTo(APPLIED);
     }
 
     @ParameterizedTest(name = "{0} microseconds")

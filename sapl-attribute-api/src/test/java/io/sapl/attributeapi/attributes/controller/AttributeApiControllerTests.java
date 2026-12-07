@@ -51,6 +51,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import io.sapl.attributeapi.attributes.service.AttributeApiService;
 import io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome;
+import io.sapl.attributeapi.attributes.service.TransactionRefusedException;
 import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
@@ -67,6 +68,7 @@ class AttributeApiControllerTests {
     private static final String BODY        = """
             {"name": "sapl.test"}""";
     private static final String INVALID     = "The member 'surplus' is unknown here.";
+    private static final String REFUSED     = "The database refuses the change.";
     private static final String TOO_LARGE   = "The change is too large for the attribute repository to store.";
     private static final String UNAVAILABLE = "The attribute repository is closed.";
 
@@ -148,6 +150,15 @@ class AttributeApiControllerTests {
 
         mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("a change the database refuses for its data answers 422, so that the caller does not try again")
+    void whenRefusedThenUnprocessableContent() throws Exception {
+        when(service.write(any(), eq(BODY))).thenThrow(new TransactionRefusedException(REFUSED));
+
+        mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnprocessableContent()).andExpect(content().string(REFUSED));
     }
 
     @Test

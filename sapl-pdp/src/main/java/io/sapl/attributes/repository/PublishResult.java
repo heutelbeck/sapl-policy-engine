@@ -37,8 +37,9 @@ public sealed interface PublishResult {
     record Applied() implements PublishResult {}
 
     /**
-     * The transaction was rejected. For {@link Reason#QUEUE_FULL} and
-     * {@link Reason#TOO_LARGE} none of its operations took effect. For
+     * The transaction was rejected. For {@link Reason#QUEUE_FULL},
+     * {@link Reason#TOO_LARGE} and {@link Reason#REFUSED} none of its
+     * operations took effect. For
      * {@link Reason#CLOSED} its outcome may be unknown, see there.
      *
      * @param reason why it was rejected
@@ -57,6 +58,11 @@ public sealed interface PublishResult {
          * never succeeds.
          */
         TOO_LARGE,
+        /**
+         * The database refuses the transaction for its data. None of its
+         * operations took effect. Trying again never succeeds.
+         */
+        REFUSED,
         /**
          * The repository is closed. Trying again at this repository never
          * succeeds. A transaction that waited for the database of the repository

@@ -70,6 +70,7 @@ import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
+import io.sapl.extensions.attributerepository.TransactionRefusedException;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -106,10 +107,18 @@ import lombok.val;
 @Slf4j
 public final class MongoRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_COUNTER_UNREADABLE = "The counter of the sequence numbers in MongoDB cannot be read.";
-    static final String ERROR_DATABASE_FAILED    = "The MongoDB database of the attribute repository failed with error code %d.";
-    static final String ERROR_TRIM_FAILED        = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
-    static final String ERROR_WATCHING_FAILED    = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
+    static final String ERROR_COUNTER_UNREADABLE  = "The counter of the sequence numbers in MongoDB cannot be read.";
+    static final String ERROR_DATABASE_FAILED     = "The MongoDB database of the attribute repository failed with error code %d.";
+    static final String ERROR_TRANSACTION_REFUSED = "The MongoDB database refuses the transaction with error code %d.";
+    static final String ERROR_TRIM_FAILED         = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
+    static final String ERROR_WATCHING_FAILED     = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
+
+    /**
+     * Error codes with which MongoDB refuses the data of a write, so that
+     * running it again never succeeds: BadValue, DocumentValidationFailure and
+     * BSONObjectTooLarge.
+     */
+    private static final Set<Integer> REFUSED_DATA = Set.of(2, 121, 10334);
 
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
@@ -515,7 +524,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
     /**
      * Runs the work in one transaction. A transient conflict the database
      * answered, such as a write conflict with another application, is tried
-     * again for a short time. Any other failure, above all a database that
+     * again for a short time. Data the database refuses rejects the work and
+     * keeps the client. Any other failure, above all a database that
      * cannot be reached, fails at once, so that the repository reports the
      * outage within seconds and reconnects by itself.
      */
@@ -525,6 +535,9 @@ public final class MongoRepositoryStore implements RepositoryStore {
             try {
                 return once(options, work);
             } catch (MongoServerException e) {
+                if (REFUSED_DATA.contains(e.getCode())) {
+                    throw new TransactionRefusedException(ERROR_TRANSACTION_REFUSED.formatted(e.getCode()));
+                }
                 if (!e.hasErrorLabel(MongoException.TRANSIENT_TRANSACTION_ERROR_LABEL)
                         || System.nanoTime() - retryUntil >= 0) {
                     throw failed(e);

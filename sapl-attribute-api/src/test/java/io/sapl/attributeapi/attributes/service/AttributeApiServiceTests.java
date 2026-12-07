@@ -33,6 +33,7 @@ import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_A_
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_A_WHOLE_NUMBER;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_UNKNOWN_MEMBER;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_UNKNOWN_OPERATION;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -432,6 +433,15 @@ class AttributeApiServiceTests {
 
             assertThatExceptionOfType(TransactionTooLargeException.class)
                     .isThrownBy(() -> rejecting.write(PDP_ID, WRITE));
+        }
+
+        @Test
+        @DisplayName("a change the database refuses for its data is refused, so that the caller does not try again")
+        void whenRejectedAsRefusedThenRefused() {
+            val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(REFUSED)), properties);
+
+            assertThatExceptionOfType(TransactionRefusedException.class)
+                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE)).withMessage(AttributeApiService.ERROR_REFUSED);
         }
     }
 

@@ -49,7 +49,7 @@ curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: app
 curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: application/json" -d '{"addresses": [{"entity": "alice", "name": "user.role"}, {"name": "site.mode", "arguments": [42]}]}' http://localhost:8080/api/attributes/delete
 ```
 
-A transaction the database of the repository can never store, such as a MongoDB document beyond 16 MB, is rejected with `413` at once.
+A transaction the database of the repository can never store, such as a MongoDB document beyond 16 MB, is rejected with `413` at once. A transaction the database refuses for its data, such as a value a constraint of the database forbids, is rejected with `422` at once and holds up no later change.
 
 ### Read a value
 
@@ -94,6 +94,7 @@ All conditions of a filter must hold:
 | `write`, `delete` | `204` | The change took effect. A `delete` where there was no value also answers `204`. |
 | `write`, `delete` | `202` | The repository accepted the change, but its database could not be reached within 10 seconds. The change takes effect once the database is back. |
 | `write`, `delete` | `413` | The change is too large for the database of the repository to ever store. Nothing took effect. |
+| `write`, `delete` | `422` | The database of the repository refuses the change for its data. Nothing took effect, and sending it again does not help. |
 | `read`, `list`, `count` | `200` | The value, the page or the number. |
 | `read` | `404` | There is no value at the address. |
 | any | `400` | The request is invalid: a body that is no JSON object, an unknown or missing member, a name that is not fully qualified, more arguments than `max-arguments`, a `ttl`, `limit` or `offset` out of its range, or conditions of a filter that contradict each other. The body says which. Nothing took effect. |

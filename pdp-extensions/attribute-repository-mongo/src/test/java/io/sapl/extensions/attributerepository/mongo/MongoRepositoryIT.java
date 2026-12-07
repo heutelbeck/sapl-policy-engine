@@ -65,6 +65,7 @@ import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -124,6 +125,22 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
     @Override
     protected void setReachable(RepositoryStore store, boolean reachable) {
         clients.get(store).setReachable(reachable);
+    }
+
+    @Test
+    @DisplayName("A transaction the database refuses for its data is rejected and does not hold up the next one")
+    void whenDatabaseRefusesTransactionThenRejectedAndNextApplied() {
+        val application = application(ContractRecorder.recording());
+        application.subscribe(B);
+        try (val client = MongoClients.create(MONGO.getConnectionString())) {
+            client.getDatabase(DATABASE)
+                    .runCommand(new Document("collMod", prefix + "_values")
+                            .append("validator", new Document("name", new Document("$ne", "sapl.refused")))
+                            .append("validationLevel", "strict"));
+        }
+
+        assertThat(application.publish(new Put(address("sapl.refused"), Value.of(1)))).isEqualTo(new Rejected(REFUSED));
+        assertThat(application.publish(new Put(B, Value.of(2)))).isEqualTo(APPLIED);
     }
 
     @Test

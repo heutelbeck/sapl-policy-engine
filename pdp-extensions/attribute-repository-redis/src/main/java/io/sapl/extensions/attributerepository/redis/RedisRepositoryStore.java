@@ -223,6 +223,12 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 .inheritInheritableThreadLocals(false).start(() -> subscribe(events));
     }
 
+    /**
+     * Commits in one script. Redis refuses no data of a transaction: the
+     * script reads the operations before it writes, and every text stays
+     * within the limits of Redis. A denied command or a lack of memory is a
+     * matter of the setup of Redis and counts as an outage.
+     */
     @Override
     public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
         val keys   = keysOf(pdpId, transactionId);

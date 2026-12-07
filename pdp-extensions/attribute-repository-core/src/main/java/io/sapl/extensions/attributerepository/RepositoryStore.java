@@ -85,6 +85,8 @@ public interface RepositoryStore extends AutoCloseable {
      * @param pdpId the PDP id all addresses belong to
      * @param operations at most one operation per address
      * @return the sequence number of the transaction
+     * @throws TransactionRefusedException if the database refuses the
+     * transaction for its data, so that trying it again never succeeds
      */
     long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations);
 

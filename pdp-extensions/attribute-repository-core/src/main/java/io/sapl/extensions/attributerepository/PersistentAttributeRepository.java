@@ -70,6 +70,7 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
@@ -146,6 +147,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     static final String ERROR_STORE_CLOSE_FAILED     = "The database of the attribute repository failed to close.";
     static final String ERROR_WORKER_INTERRUPTED     = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
     static final String WARN_RECORDS_MISSING         = "The database no longer holds transactions of PDP id {} the attribute repository has not seen, or cannot read one. It reports the current attribute values instead.";
+    static final String WARN_TRANSACTION_REFUSED     = "The database of the attribute repository refuses a transaction for its data and rejects it: {}";
 
     /** The number of waiting transactions a repository accepts by default. */
     public static final int DEFAULT_CAPACITY = 1024;
@@ -163,6 +165,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private static final Duration      LONGEST_WAIT       = Duration.ofDays(365);
     private static final int           PAGES_PER_JOB      = 4;
     private static final PublishResult REJECTED_CLOSED    = new Rejected(CLOSED);
+    private static final PublishResult REJECTED_REFUSED   = new Rejected(REFUSED);
     private static final PublishResult REJECTED_TOO_LARGE = new Rejected(TOO_LARGE);
     private static final Unavailable   CLOSED_VALUE       = new Unavailable(Value.error(ERROR_CLOSED));
     private static final Unavailable   UNREACHABLE        = new Unavailable(Value.error(ERROR_DATABASE_UNREACHABLE));
@@ -180,6 +183,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private final RateLimitedLogger   interruptLog       = callbacks.rateLimited();
     private final RateLimitedLogger   databaseFailureLog = callbacks.rateLimited();
     private final RateLimitedLogger   missingRecordsLog  = callbacks.rateLimited();
+    private final RateLimitedLogger   refusalLog         = callbacks.rateLimited();
 
     /** Changed by the worker only. */
     private final Map<AttributeAddress, Integer>        subscriptionCounts = new HashMap<>();
@@ -448,7 +452,10 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             final long sequenceNumber;
             try {
                 sequenceNumber = commitHead();
-            } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
+            } catch (TransactionRefusedException e) {
+                refused(apply, e);
+                return;
+            } catch (Throwable e) { // Every other failure of the store is an outage, an Error included.
                 becomeUnreachable(e);
                 return;
             }
@@ -476,10 +483,23 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         val apply      = held.getFirst();
         val operations = apply.transaction().operations();
         attempted.add(apply.id());
-        val sequenceNumber = store.commit(apply.id(), pdpIdOf(operations), lastOperationPerAddress(operations));
+        final long sequenceNumber;
+        try {
+            sequenceNumber = store.commit(apply.id(), pdpIdOf(operations), lastOperationPerAddress(operations));
+        } catch (TransactionRefusedException e) {
+            attempted.remove(apply.id());
+            held.removeFirst();
+            throw e;
+        }
         attempted.remove(apply.id());
         held.removeFirst();
         return sequenceNumber;
+    }
+
+    /** Answers a transaction the database refused, which no longer holds up the ones after it. */
+    private void refused(Apply apply, TransactionRefusedException refusal) {
+        refusalLog.warn(WARN_TRANSACTION_REFUSED, refusal.getMessage());
+        answer(apply, REJECTED_REFUSED);
     }
 
     /** Answers a transaction, which then no longer waits. */
@@ -802,7 +822,12 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             if (apply.transaction().operations().isEmpty()) {
                 held.removeFirst();
             } else {
-                commitHead();
+                try {
+                    commitHead();
+                } catch (TransactionRefusedException e) {
+                    refused(apply, e);
+                    continue;
+                }
             }
             committed.add(apply);
         }

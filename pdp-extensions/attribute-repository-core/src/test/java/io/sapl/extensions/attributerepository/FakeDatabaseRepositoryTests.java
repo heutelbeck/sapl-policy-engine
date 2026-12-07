@@ -44,6 +44,7 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -215,6 +216,40 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(application(ContractRecorder.recording()).subscribe(A, B))
                 .isEqualTo(Map.of(A, present(1), B, present(2)));
+    }
+
+    @Test
+    @DisplayName("A transaction the database refuses is rejected at once and the database stays available")
+    void whenDatabaseRefusesTransactionThenRejectedAndStillAvailable() {
+        val application = application(ContractRecorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        application.subscribe(B);
+        store.refuseNext.set(true);
+
+        assertThat(application.publish(new Put(A, Value.of(1)))).isEqualTo(new Rejected(REFUSED));
+        assertThat(application.publish(new Put(B, Value.of(2)))).isEqualTo(APPLIED);
+        assertThat(application.recorder().changesOf(B)).containsExactly(present(2));
+    }
+
+    @Test
+    @DisplayName("A held transaction the database refuses after an outage is rejected and the ones after it take effect")
+    void whenHeldTransactionRefusedAfterOutageThenRejectedAndLaterOnesApplied() {
+        val application = application(ContractRecorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        application.subscribe(B);
+        store.unreachable.set(true);
+        val first  = new CompletableFuture<PublishResult>();
+        val second = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
+        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
+        store.refuseNext.set(true);
+        store.unreachable.set(false);
+
+        assertThat(first).succeedsWithin(WAIT).isEqualTo(new Rejected(REFUSED));
+        assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(application(ContractRecorder.recording()).subscribe(A, B))
+                .isEqualTo(Map.of(A, ABSENT, B, present(2)));
     }
 
     @Test

@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.sapl.attributeapi.attributes.service.AttributeApiService;
 import io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome;
+import io.sapl.attributeapi.attributes.service.TransactionRefusedException;
 import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
@@ -82,6 +83,7 @@ public class AttributeApiController {
     private static final String DESC_HTTP_204 = "The change took effect.";
     private static final String DESC_HTTP_400 = "The request is invalid. The body tells why.";
     private static final String DESC_HTTP_413 = "The change is too large for the attribute repository to ever store.";
+    private static final String DESC_HTTP_422 = "The database of the attribute repository refuses the change for its data. Sending it again does not help.";
     private static final String DESC_HTTP_503 = "The attribute repository is unavailable. Try again after the time in the Retry-After header.";
 
     private static final String EXAMPLE_ADDRESS = """
@@ -127,6 +129,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "202", description = DESC_HTTP_202, content = @Content),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
+            @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
     @PostMapping("/write")
     public ResponseEntity<Void> write(@RequestBody String body) {
@@ -146,6 +149,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "202", description = DESC_HTTP_202, content = @Content),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
+            @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
     @PostMapping("/delete")
     public ResponseEntity<Void> delete(@RequestBody String body) {
@@ -211,6 +215,15 @@ public class AttributeApiController {
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<Void> handleNotFound(NoSuchElementException e) {
         return ResponseEntity.notFound().build();
+    }
+
+    /**
+     * @param e the database refuses the change for its data
+     * @return {@code HTTP 422} with the reason
+     */
+    @ExceptionHandler(TransactionRefusedException.class)
+    public ResponseEntity<String> handleRefused(TransactionRefusedException e) {
+        return ResponseEntity.unprocessableContent().body(e.getMessage());
     }
 
     /**

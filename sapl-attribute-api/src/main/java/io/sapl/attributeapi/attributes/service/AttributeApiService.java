@@ -51,6 +51,7 @@ import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 
 /**
@@ -65,6 +66,7 @@ public class AttributeApiService {
 
     static final String ERROR_NOT_READABLE   = "The attribute repository cannot be read.";
     static final String ERROR_PUBLISH_FAILED = "The attribute repository failed to tell the result of a change.";
+    static final String ERROR_REFUSED        = "The database of the attribute repository refuses the change for its data.";
     static final String ERROR_REJECTED       = "The attribute repository did not accept the change, because of %s.";
     static final String ERROR_TOO_LARGE      = "The change is too large for the attribute repository to store.";
 
@@ -207,6 +209,8 @@ public class AttributeApiService {
      * @return applied, or pending if the result did not arrive in time
      * @throws TransactionTooLargeException if the repository can never store
      * the transaction
+     * @throws TransactionRefusedException if the database refuses the
+     * transaction for its data
      * @throws AttributeRepositoryUnavailableException if the repository
      * rejects the transaction for now
      */
@@ -227,6 +231,7 @@ public class AttributeApiService {
         return switch (told) {
         case Applied ignored                               -> Outcome.APPLIED;
         case Rejected(var reason) when reason == TOO_LARGE -> throw new TransactionTooLargeException(ERROR_TOO_LARGE);
+        case Rejected(var reason) when reason == REFUSED   -> throw new TransactionRefusedException(ERROR_REFUSED);
         case Rejected(var reason)                          ->
             throw new AttributeRepositoryUnavailableException(ERROR_REJECTED.formatted(reason));
         };

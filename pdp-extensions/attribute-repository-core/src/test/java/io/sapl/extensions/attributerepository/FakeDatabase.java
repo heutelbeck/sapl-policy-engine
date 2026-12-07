@@ -218,6 +218,7 @@ final class FakeDatabase {
 
         final AtomicBoolean                   unreachable    = new AtomicBoolean();
         final AtomicBoolean                   loseNextAnswer = new AtomicBoolean();
+        final AtomicBoolean                   refuseNext     = new AtomicBoolean();
         final AtomicBoolean                   closed         = new AtomicBoolean();
         final CountDownLatch                  commitEntered  = new CountDownLatch(1);
         final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
@@ -238,6 +239,9 @@ final class FakeDatabase {
             val error = commitError.getAndSet(null);
             if (error != null) {
                 throw error;
+            }
+            if (refuseNext.getAndSet(false)) {
+                throw new TransactionRefusedException("The test refused the transaction.");
             }
             synchronized (FakeDatabase.this) {
                 val sequenceNumber = FakeDatabase.this.commit(transactionId, pdpId, operations, true);

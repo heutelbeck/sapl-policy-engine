@@ -50,6 +50,7 @@ import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
+import io.sapl.extensions.attributerepository.TransactionRefusedException;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -75,10 +76,11 @@ import lombok.val;
 @Slf4j
 public final class PostgresRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED  = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
-    static final String ERROR_LISTENING_FAILED = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
-    static final String ERROR_SCHEMA_NEWER     = "The tables of the attribute repository are of version %d. This version of the repository uses version %d and does not change them.";
-    static final String ERROR_TRIM_FAILED      = "The attribute repository failed to delete old records in PostgreSQL with SQL state {} and tries again later.";
+    static final String ERROR_DATABASE_FAILED     = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
+    static final String ERROR_LISTENING_FAILED    = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
+    static final String ERROR_SCHEMA_NEWER        = "The tables of the attribute repository are of version %d. This version of the repository uses version %d and does not change them.";
+    static final String ERROR_TRANSACTION_REFUSED = "The PostgreSQL database refuses the transaction with SQL state %s.";
+    static final String ERROR_TRIM_FAILED         = "The attribute repository failed to delete old records in PostgreSQL with SQL state {} and tries again later.";
 
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
@@ -180,6 +182,11 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                     result.next();
                     sequenceNumber = result.getLong(1);
                 }
+            } catch (SQLException e) {
+                if (refusesData(e)) {
+                    throw new TransactionRefusedException(ERROR_TRANSACTION_REFUSED.formatted(e.getSQLState()));
+                }
+                throw e;
             }
             trimIfDue(connection);
             return sequenceNumber;
@@ -435,6 +442,16 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      * connection and is reported by its SQL state only, since the message of
      * the database may quote attribute values.
      */
+    /**
+     * Tells whether the database refuses the data of a statement, so that
+     * running it again never succeeds: a data exception (class 22) or a
+     * program limit (class 54), such as an index row that is too large.
+     */
+    private static boolean refusesData(SQLException e) {
+        val state = e.getSQLState();
+        return state != null && (state.startsWith("22") || state.startsWith("54"));
+    }
+
     private <T> T withConnection(SqlWork<T> work) {
         try {
             return work.perform(connection());
