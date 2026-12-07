@@ -94,6 +94,22 @@
 		</dependency>
 	</dependencies>
 
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<systemPropertyVariables>
+						<!-- Hibernate Validator logs through JBoss Logging, which does not detect
+						     slf4j-test and would otherwise write to the console via java.util.logging. -->
+						<org.jboss.logging.provider>slf4j</org.jboss.logging.provider>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
 	<profiles>
 		<!-- Packs the contract suite, which the repository modules run against their stores,
 		     into a test jar. Only the contract classes go in. The jar exists only in builds that
