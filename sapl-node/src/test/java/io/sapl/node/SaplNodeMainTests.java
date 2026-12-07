@@ -26,8 +26,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
-import lombok.val;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +37,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
+
+import ch.qos.logback.core.joran.spi.JoranException;
+
+import lombok.val;
 
 @DisplayName("SAPL Node entry point")
 @ResourceLock(value = SYSTEM_OUT, mode = ResourceAccessMode.READ_WRITE)
@@ -53,8 +55,9 @@ class SaplNodeMainTests {
     }
 
     @AfterEach
-    void restoreOutput() {
+    void restoreOutput() throws JoranException {
         System.setOut(originalOut);
+        AbstractCliIntegrationTests.restoreTestLogging();
     }
 
     @ValueSource(strings = { "apikey", "basic" })

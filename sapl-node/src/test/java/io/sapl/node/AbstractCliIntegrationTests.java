@@ -23,6 +23,13 @@ import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.util.ContextInitializer;
+import ch.qos.logback.core.joran.spi.JoranException;
+
+import lombok.val;
 
 abstract class AbstractCliIntegrationTests {
 
@@ -42,9 +49,20 @@ abstract class AbstractCliIntegrationTests {
     }
 
     @AfterEach
-    void restoreStdout() {
+    void restoreStdout() throws JoranException {
         System.setOut(originalOut);
         System.setErr(originalErr);
+        restoreTestLogging();
+    }
+
+    /**
+     * The command line entry point replaces the logging configuration with its
+     * console output. Reloading the test configuration keeps later tests silent.
+     */
+    static void restoreTestLogging() throws JoranException {
+        val context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.reset();
+        new ContextInitializer(context).autoConfig();
     }
 
     String capturedOutput() {
