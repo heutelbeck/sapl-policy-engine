@@ -345,8 +345,8 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A commit succeeds while another session holds an old record that is due for deletion")
     void whenOldRecordLockedThenCommitStillSucceeds() throws SQLException {
-        val store = new PostgresRepositoryStore(dataSourceFor(), prefix, PostgresRepositoryStore.DEFAULT_RETENTION);
-        try {
+        try (val store = new PostgresRepositoryStore(dataSourceFor(), prefix,
+                PostgresRepositoryStore.DEFAULT_RETENTION)) {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
             try (val holding = adminConnection()) {
                 holding.setAutoCommit(false);
@@ -355,19 +355,14 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
                             .isTrue();
                 }
                 await().pollDelay(Duration.ofMillis(20)).atMost(WAIT).until(() -> true);
-                val fresh = new PostgresRepositoryStore(dataSourceFor(), prefix, Duration.ofMillis(1));
-                try {
+                try (val fresh = new PostgresRepositoryStore(dataSourceFor(), prefix, Duration.ofMillis(1))) {
                     val started = System.nanoTime();
                     assertThat(fresh.commit(UUID.randomUUID(), OTHER_PDP_ID, List.of(new Put(B, Value.of(2)))))
                             .isEqualTo(1);
                     assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
-                } finally {
-                    fresh.close();
                 }
                 holding.rollback();
             }
-        } finally {
-            store.close();
         }
     }
 

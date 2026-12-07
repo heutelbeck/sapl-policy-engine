@@ -100,7 +100,10 @@ class RedisClusterRepositoryIT {
             try {
                 return cluster.execInContainer("redis-cli", "-p", String.valueOf(port), "cluster", "info").getStdout()
                         .contains("cluster_state:ok");
-            } catch (Exception e) {
+            } catch (IOException e) {
+                return false;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return false;
             }
         }));
