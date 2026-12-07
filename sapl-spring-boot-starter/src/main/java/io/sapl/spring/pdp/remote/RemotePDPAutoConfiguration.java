@@ -201,7 +201,7 @@ public class RemotePDPAutoConfiguration {
         // For a plaintext or unix-socket channel carrying credentials, forward the
         // transport decision already vetted by enforceCredentialTransportSecurity, so
         // the builder's own fail-closed guard is satisfied rather than throwing.
-        if (hasCredentials() && !tlsConfigured) {
+        if (!tlsConfigured && hasCredentials()) {
             builder.allowInsecureTransport();
         }
         if (!configuration.getSealTo().isEmpty()) {
