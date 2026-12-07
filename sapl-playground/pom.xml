@@ -268,12 +268,12 @@
                                 </exclude>
                             </excludes>
                             <image>
-                                <builder>paketobuildpacks/builder-jammy-base:latest@sha256:0ade7fc68caad21a863a7b1be454f4858c6a7d56282688dc1b241880f524b630</builder>
+                                <builder>paketobuildpacks/builder-noble-java-tiny:latest@sha256:e0e5ea6841d8f4a6a042907935f6dec41da4594f98e3af01211b2d239250abef</builder>
+                                <buildpacks>
+                                    <buildpack>urn:cnb:builder:paketo-buildpacks/java</buildpack>
+                                </buildpacks>
                                 <name>${docker-registry-url}/${project.artifactId}:${project.version}</name>
                                 <createdDate>now</createdDate>
-                                <env>
-                                    <BP_JVM_VERSION>21</BP_JVM_VERSION>
-                                </env>
                                 <tags>
                                     <tag>${docker-registry-url}/${project.artifactId}:${project.version}</tag>
                                 </tags>
