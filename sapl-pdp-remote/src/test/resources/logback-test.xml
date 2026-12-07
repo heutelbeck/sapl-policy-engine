@@ -7,14 +7,23 @@
         </encoder>
     </appender>
 
+    <!-- Takes the events of loggers kept off the console, which tests capture with a ListAppender. -->
+    <appender name="DISCARD" class="ch.qos.logback.core.helpers.NOPAppender"/>
+
     <!-- Tests deliberately drive these into error/retry paths and assert on
          captured events via a ListAppender. Kept off the console. -->
-    <logger name="io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint" level="WARN" additivity="false"/>
-    <logger name="io.sapl.pdp.remote.RemotePdpRetry" level="WARN" additivity="false"/>
+    <logger name="io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint" level="WARN" additivity="false">
+        <appender-ref ref="DISCARD"/>
+    </logger>
+    <logger name="io.sapl.pdp.remote.RemotePdpRetry" level="WARN" additivity="false">
+        <appender-ref ref="DISCARD"/>
+    </logger>
 
     <!-- Tests deliberately make the PDP refuse the SAPL binary format and assert
          on the fallback warning captured via a ListAppender. Kept off the console. -->
-    <logger name="io.sapl.pdp.remote.RSocketPool" level="WARN" additivity="false"/>
+    <logger name="io.sapl.pdp.remote.RSocketPool" level="WARN" additivity="false">
+        <appender-ref ref="DISCARD"/>
+    </logger>
 
     <!-- A test deliberately presents an untrusted self-signed certificate to a
          strict-trust client and asserts it fails closed. The expected handshake
