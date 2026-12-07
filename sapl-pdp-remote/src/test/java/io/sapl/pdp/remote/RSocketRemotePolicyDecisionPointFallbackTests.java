@@ -108,6 +108,7 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
     void capturePoolLog() {
         poolLog.start();
         poolLogger.addAppender(poolLog);
+        poolLogger.setLevel(Level.WARN);
     }
 
     @AfterEach
@@ -115,6 +116,7 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
         clients.forEach(RSocketRemotePolicyDecisionPoint::dispose);
         nodes.forEach(FormatNode::stop);
         poolLogger.detachAppender(poolLog);
+        poolLogger.setLevel(null);
         poolLog.stop();
     }
 

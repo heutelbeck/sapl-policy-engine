@@ -47,6 +47,7 @@ class RSocketRemoteBuilderSecurityTests {
     void capturePdpLog() {
         pdpLog.start();
         pdpLogger.addAppender(pdpLog);
+        pdpLogger.setLevel(Level.WARN);
         pdpLogger.setAdditive(false);
     }
 
@@ -56,6 +57,7 @@ class RSocketRemoteBuilderSecurityTests {
             remotePdp.dispose();
         }
         pdpLogger.setAdditive(true);
+        pdpLogger.setLevel(null);
         pdpLogger.detachAppender(pdpLog);
         pdpLog.stop();
     }

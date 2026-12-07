@@ -66,14 +66,18 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
         logAppender.start();
         pdpLogger = (Logger) LoggerFactory.getLogger(RemoteHttpReactivePolicyDecisionPoint.class);
         pdpLogger.addAppender(logAppender);
+        pdpLogger.setLevel(Level.WARN);
         retryLogger = (Logger) LoggerFactory.getLogger(RemotePdpRetry.class);
         retryLogger.addAppender(logAppender);
+        retryLogger.setLevel(Level.WARN);
     }
 
     @AfterEach
     void tearDown() throws IOException {
         pdpLogger.detachAppender(logAppender);
+        pdpLogger.setLevel(null);
         retryLogger.detachAppender(logAppender);
+        retryLogger.setLevel(null);
         logAppender.stop();
         server.shutdown();
     }
