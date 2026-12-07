@@ -46,9 +46,6 @@ jobs:
           java-version: '25'
           cache: 'maven'
 
-      - name: Install rustregex4j when Maven Central does not have it
-        uses: ./.github/actions/install-rustregex4j
-
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

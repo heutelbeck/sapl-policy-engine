@@ -55,9 +55,6 @@ jobs:
           distribution: temurin
           cache: 'maven'
 
-      - name: Install rustregex4j when Maven Central does not have it
-        uses: ./.github/actions/install-rustregex4j
-
       - name: Get version
         id: get-version
         run: |
