@@ -15,22 +15,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.attributes.service;
+package io.sapl.node.http.attributes;
 
 import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
-import static io.sapl.attributeapi.attributes.service.AttributeApiService.ERROR_NOT_READABLE;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ARGUMENTS_LIMIT;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ARGUMENT_POSITION;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ENTITY_AND_ENVIRONMENT;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NAME_AND_LIBRARY;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_MISSING_MEMBER;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_AN_ARRAY;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_AN_OBJECT;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_A_BOOLEAN;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_A_TEXT;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_A_WHOLE_NUMBER;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_UNKNOWN_MEMBER;
-import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_UNKNOWN_OPERATION;
+import static io.sapl.node.http.attributes.AttributeApiService.ERROR_NOT_READABLE;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_ARGUMENTS_LIMIT;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_ARGUMENT_POSITION;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_ENTITY_AND_ENVIRONMENT;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_NAME_AND_LIBRARY;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_MISSING_MEMBER;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_NOT_AN_ARRAY;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_NOT_AN_OBJECT;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_NOT_A_BOOLEAN;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_NOT_A_TEXT;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_NOT_A_WHOLE_NUMBER;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_UNKNOWN_MEMBER;
+import static io.sapl.node.http.attributes.RequestReader.ERROR_UNKNOWN_OPERATION;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,7 +65,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.attributeapi.auth.AttributeApiSecurityProperties;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
@@ -78,6 +77,7 @@ import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.RepositoryListener;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.attributes.repository.Transaction;
+import io.sapl.node.SaplNodeProperties;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 
@@ -102,14 +102,14 @@ class AttributeApiServiceTests {
     private static final String WRITE   = """
             {"operations":[{"name":"sapl.attribute","value":"x"}]}""";
 
-    private InMemoryAttributeRepository    repository;
-    private AttributeApiSecurityProperties properties;
-    private AttributeApiService            service;
+    private InMemoryAttributeRepository repository;
+    private SaplNodeProperties          properties;
+    private AttributeApiService         service;
 
     @BeforeEach
     void setUp() {
         repository = new InMemoryAttributeRepository();
-        properties = new AttributeApiSecurityProperties();
+        properties = new SaplNodeProperties();
         service    = new AttributeApiService(repository, properties);
     }
 
@@ -155,7 +155,7 @@ class AttributeApiServiceTests {
         @MethodSource("addressRequests")
         @DisplayName("rejects more arguments than the configured most, and accepts as many")
         void whenMoreArgumentsThanTheMostThenRejected(String request, AddressRequest call) {
-            properties.setMaxArguments(CUSTOM_MOST);
+            properties.getAttributeApi().setMaxArguments(CUSTOM_MOST);
 
             assertThatIllegalArgumentException().isThrownBy(() -> call.send(service, withArguments(CUSTOM_MOST + 1)))
                     .withMessage(ERROR_ARGUMENTS_LIMIT.formatted(CUSTOM_MOST));
@@ -293,7 +293,7 @@ class AttributeApiServiceTests {
         }
 
         static Stream<Arguments> invalidPages() {
-            val most   = new AttributeApiSecurityProperties().getMaxLimit();
+            val most   = new SaplNodeProperties().getAttributeApi().getMaxLimit();
             val limit  = ERROR_NOT_A_WHOLE_NUMBER.formatted("limit", 1, most);
             val offset = ERROR_NOT_A_WHOLE_NUMBER.formatted("offset", 0, Integer.MAX_VALUE);
             return Stream.of(arguments("{\"limit\": 0}", limit), arguments("{\"limit\": -1}", limit),

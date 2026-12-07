@@ -72,7 +72,7 @@ public class SaplNodeApplication {
     /** Flags of the server command and the properties they stand for. */
     static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allow-no-auth=true",
             "--no-pdp-api", "--io.sapl.node.pdp-api.enabled=false", "--no-attribute-api",
-            "--io.sapl.attribute-api.enabled=false");
+            "--io.sapl.node.attribute-api.enabled=false");
 
     private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
 

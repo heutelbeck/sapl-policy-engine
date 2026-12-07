@@ -192,6 +192,17 @@ io.sapl:
     #     max-streams-per-connection: 10000
     #     requests-per-second: 50000
 
+    # --- Attribute API ---
+    #
+    # The Attribute API at /api/attributes changes and reads the attribute
+    # values of the attribute repository. It uses the authentication of the
+    # node. Turn it off with sapl server --no-attribute-api.
+    #
+    # attribute-api:
+    #   enabled: true
+    #   max-arguments: 50
+    #   max-limit: 1000
+
   # --- PDP Policy Source ---
   #
   # pdp-config-type options:
@@ -200,12 +211,6 @@ io.sapl:
   #   RESOURCES        - Load from classpath (fixed, no runtime updates)
   #   BUNDLES          - Monitor directory for .saplbundle files
   #   REMOTE_BUNDLES   - Fetch .saplbundle files from HTTP server
-
-  # The Attribute API at /api/attributes changes and reads the attribute
-  # values of the attribute repository. It uses the authentication of the
-  # node. Turn it off with sapl server --no-attribute-api.
-  # attribute-api:
-  #   enabled: true
 
   pdp.embedded:
     enabled: true

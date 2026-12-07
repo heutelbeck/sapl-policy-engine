@@ -30,7 +30,7 @@ import io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle;
 
 @DirtiesContext
 @DisplayName("A node without the Attribute API")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.attribute-api.enabled=false")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.attribute-api.enabled=false")
 class AttributeApiDisabledTests extends ApiSwitchTestSupport {
 
     @Autowired

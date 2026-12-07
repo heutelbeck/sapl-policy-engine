@@ -55,6 +55,9 @@ class SaplNodeSettingsBindingTests {
         return Stream.of(setting("io.sapl.node.pdp-api.enabled", "false", p -> p.getPdpApi().isEnabled(), false),
                 setting("io.sapl.node.openid-authz-api.enabled", "false", p -> p.getOpenidAuthzApi().isEnabled(),
                         false),
+                setting("io.sapl.node.attribute-api.enabled", "false", p -> p.getAttributeApi().isEnabled(), false),
+                setting("io.sapl.node.attribute-api.max-arguments", "5", p -> p.getAttributeApi().getMaxArguments(), 5),
+                setting("io.sapl.node.attribute-api.max-limit", "10", p -> p.getAttributeApi().getMaxLimit(), 10),
                 setting("io.sapl.node.keep-alive", "30", SaplNodeProperties::getKeepAlive, 30L),
                 setting("io.sapl.node.max-multi-subscription-count", "8",
                         SaplNodeProperties::getMaxMultiSubscriptionCount, 8),
@@ -101,7 +104,7 @@ class SaplNodeSettingsBindingTests {
     @DisplayName("default to both APIs on, RSocket on loopback, and no admission limit")
     void whenNothingIsConfiguredThenDocumentedDefaultsApply() {
         contextRunner.run(context -> assertThat(context.getBean(SaplNodeProperties.class)).satisfies(properties -> {
-            assertThat(NodeApis.of(properties, true)).isEqualTo(new NodeApis(true, true, true, true));
+            assertThat(NodeApis.of(properties)).isEqualTo(new NodeApis(true, true, true, true));
             assertThat(properties.getRsocket()).returns("127.0.0.1", SaplNodeProperties.RSocket::getAddress)
                     .returns(7000, SaplNodeProperties.RSocket::getPort)
                     .returns(false, SaplNodeProperties.RSocket::usesUnixSocket)

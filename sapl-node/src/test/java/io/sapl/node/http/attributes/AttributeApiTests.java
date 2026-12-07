@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.integration;
+package io.sapl.node.http.attributes;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,10 +36,14 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -46,7 +51,6 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.attributeapi.AttributeApiTestApplication;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -56,14 +60,27 @@ import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
 /**
- * The Attribute API over HTTP on the attribute repository of the application.
+ * The Attribute API over HTTP on the attribute repository of a node without
+ * authentication.
  * The repositories on databases are checked by their own contract tests.
  */
-@SpringBootTest(classes = AttributeApiTestApplication.class, properties = { "io.sapl.attribute-api.enabled=true",
-        "io.sapl.attribute-api.allow-no-auth=true", "io.sapl.attribute-api.allow-basic-auth=false",
-        "io.sapl.attribute-api.allow-api-key-auth=false", "io.sapl.attribute-api.allow-oauth2-auth=false" })
+@DirtiesContext
+@SpringBootTest
 @AutoConfigureMockMvc
+@DisplayName("The Attribute API of a node without authentication")
 class AttributeApiTests {
+
+    @TempDir
+    static Path pdpDirectory;
+
+    @DynamicPropertySource
+    static void node(DynamicPropertyRegistry registry) {
+        registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
+        registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
+        registry.add("io.sapl.node.allow-no-auth", () -> "true");
+        registry.add("io.sapl.node.rsocket.port", () -> "0");
+        registry.add("server.ssl.enabled", () -> "false");
+    }
 
     private static final String DEFAULT_PDP_ID = "default";
 

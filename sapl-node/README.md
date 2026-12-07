@@ -238,7 +238,7 @@ The server offers two APIs, both on by default:
 | API | Paths | Turn off |
 |-----|-------|----------|
 | PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
-| Attribute API: writes, reads, deletes, lists and counts the attribute values of the PDP ids | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
+| Attribute API: writes, reads, deletes, lists and counts the attribute values of the PDP ids | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.node.attribute-api.enabled=false` |
 
 The OpenID Authorization API alone is turned off with `io.sapl.node.openid-authz-api.enabled=false`. The SAPL HTTP API and RSocket stay on.
 
@@ -248,7 +248,7 @@ A turned off API answers `404` and is left out of the API reference at `/scalar`
 sapl server --no-pdp-api
 ```
 
-Such a node warns at start that a PDP id without a database in `ext-attributerepository.json` keeps its values in the memory of this node, where no client gets a decision from them. See the README of `sapl-attribute-api` for the requests.
+Such a node warns at start that a PDP id without a database in `ext-attributerepository.json` keeps its values in the memory of this node, where no client gets a decision from them. See [ATTRIBUTE-API.md](ATTRIBUTE-API.md) for the requests.
 
 With `allow-no-auth`, the node warns at start for each transport bound to an address other than loopback. The warning names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both, depending on the APIs that are on.
 
@@ -380,7 +380,7 @@ Options of every command:
   --output       File for the answer of read, list and count
 ```
 
-`write -f` takes a body of `/api/attributes/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and with `2` if the command line is invalid. A change that waits for the database of the repository prints a warning on stderr, which `sapl -q attributes ...` leaves out. The README of `sapl-attribute-api` describes the filter and every answer.
+`write -f` takes a body of `/api/attributes/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and with `2` if the command line is invalid. [ATTRIBUTE-API.md](ATTRIBUTE-API.md) describes the filter and every answer.
 
 ```shell
 sapl attributes write --entity '"alice"' --name user.role --value '"admin"' --ttl 60

@@ -51,7 +51,7 @@
     "description": "Answers authorization subscriptions over the SAPL HTTP API, the OpenID Authorization API and RSocket. When false, all three are off and their paths answer 404."
   },
   {
-    "name": "io.sapl.attribute-api.enabled",
+    "name": "io.sapl.node.attribute-api.enabled",
     "type": "java.lang.Boolean",
     "defaultValue": true,
     "description": "Changes and reads the attribute values of the attribute repository at /api/attributes. When false, the path answers 404."

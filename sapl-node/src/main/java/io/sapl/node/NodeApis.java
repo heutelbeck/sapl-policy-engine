@@ -33,13 +33,11 @@ public record NodeApis(boolean pdp, boolean openIdAuthz, boolean rsocket, boolea
 
     /**
      * @param properties the settings of the node
-     * @param attributeApiEnabled the switch of the Attribute API, which is a
-     * setting of the Attribute API and not of the node
      * @return the APIs the settings turn on
      */
-    public static NodeApis of(SaplNodeProperties properties, boolean attributeApiEnabled) {
+    public static NodeApis of(SaplNodeProperties properties) {
         val pdp = properties.getPdpApi().isEnabled();
         return new NodeApis(pdp, pdp && properties.getOpenidAuthzApi().isEnabled(),
-                pdp && properties.getRsocket().isEnabled(), attributeApiEnabled);
+                pdp && properties.getRsocket().isEnabled(), properties.getAttributeApi().isEnabled());
     }
 }

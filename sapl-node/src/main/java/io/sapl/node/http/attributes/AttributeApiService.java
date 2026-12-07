@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.attributes.service;
+package io.sapl.node.http.attributes;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -28,14 +28,11 @@ import java.util.concurrent.TimeoutException;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.attributeapi.auth.AttributeApiSecurityProperties;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeRepository;
@@ -48,6 +45,7 @@ import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Reason;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.Transaction;
+import io.sapl.node.SaplNodeProperties;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 
@@ -57,9 +55,7 @@ import tools.jackson.databind.JsonNode;
  * and reads through the reader of the repository.
  */
 @Service
-@EnableConfigurationProperties(AttributeApiSecurityProperties.class)
-@ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
-public class AttributeApiService {
+class AttributeApiService {
 
     static final String ERROR_NO_RESULT      = "The attribute repository did not tell the result of the change in time. The change may still take effect.";
     static final String ERROR_NOT_READABLE   = "The attribute repository cannot be read.";
@@ -80,16 +76,16 @@ public class AttributeApiService {
     private static final String ARGUMENTS_FIELD = "arguments";
     private static final String VALUE_FIELD     = "value";
 
-    private final AttributeRepository            repository;
-    private final AttributeApiSecurityProperties properties;
-    private final Duration                       publishWait;
+    private final AttributeRepository repository;
+    private final SaplNodeProperties  properties;
+    private final Duration            publishWait;
 
     /**
-     * @param repository the attribute repository of the application
+     * @param repository the attribute repository of the node
      * @param properties the limits of a request and the default PDP id
      */
     @Autowired
-    public AttributeApiService(AttributeRepository repository, AttributeApiSecurityProperties properties) {
+    AttributeApiService(AttributeRepository repository, SaplNodeProperties properties) {
         this(repository, properties, PUBLISH_WAIT);
     }
 
@@ -97,9 +93,7 @@ public class AttributeApiService {
      * @param publishWait how long a request waits at most for the result of a
      * change
      */
-    AttributeApiService(AttributeRepository repository,
-            AttributeApiSecurityProperties properties,
-            Duration publishWait) {
+    AttributeApiService(AttributeRepository repository, SaplNodeProperties properties, Duration publishWait) {
         this.repository  = repository;
         this.properties  = properties;
         this.publishWait = publishWait;
@@ -172,7 +166,7 @@ public class AttributeApiService {
      * be read
      */
     public List<JsonNode> list(@Nullable String pdpId, @Nullable String body) {
-        val page   = requestReader(pdpId).page(body, properties.getMaxLimit());
+        val page   = requestReader(pdpId).page(body, properties.getAttributeApi().getMaxLimit());
         val listed = new ArrayList<JsonNode>();
         reader().list(resolvePdpId(pdpId), page.filter(), page.offset(), page.limit())
                 .forEach((address, value) -> listed.add(toJsonNode(address, value)));
@@ -238,7 +232,7 @@ public class AttributeApiService {
     }
 
     private RequestReader requestReader(@Nullable String pdpId) {
-        return new RequestReader(resolvePdpId(pdpId), properties.getMaxArguments());
+        return new RequestReader(resolvePdpId(pdpId), properties.getAttributeApi().getMaxArguments());
     }
 
     private String resolvePdpId(@Nullable String pdpId) {

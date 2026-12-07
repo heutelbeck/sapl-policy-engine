@@ -61,7 +61,7 @@ import java.util.concurrent.Callable;
                               and RSocket
                               (alias for --io.sapl.node.pdp-api.enabled=false)
           --no-attribute-api  turn off the Attribute API at /api/attributes
-                              (alias for --io.sapl.attribute-api.enabled=false)
+                              (alias for --io.sapl.node.attribute-api.enabled=false)
 
         Both APIs are on by default. The configuration of the PDPs is loaded
         in any case, so a node with only the Attribute API is administered

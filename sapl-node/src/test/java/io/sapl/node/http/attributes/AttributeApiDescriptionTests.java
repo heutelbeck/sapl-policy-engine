@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.attributes.controller;
+package io.sapl.node.http.attributes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatObject;
@@ -37,19 +37,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import io.sapl.attributeapi.attributes.service.AttributeApiService;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@WebMvcTest(AttributeApiController.class)
+@WebMvcTest(controllers = AttributeApiController.class)
+@ContextConfiguration(classes = AttributeApiController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@TestPropertySource(properties = "io.sapl.attribute-api.enabled=true")
 @ImportAutoConfiguration({ SpringDocConfiguration.class, SpringDocConfigProperties.class,
         SpringDocWebMvcConfiguration.class })
 @DisplayName("Attribute API description")

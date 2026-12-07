@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.attributes.controller;
+package io.sapl.node.http.attributes;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.http.MediaType.TEXT_PLAIN_VALUE;
@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +34,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.sapl.attributeapi.attributes.service.AttributeApiService;
-import io.sapl.attributeapi.attributes.service.TransactionRefusedException;
-import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import io.swagger.v3.oas.annotations.Operation;
@@ -62,7 +58,6 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/attributes")
-@ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
 @Tag(name = "Attribute API", description = """
         Reads, writes, deletes, lists and counts the attribute values of the PDP id of the caller. \
         An address is an object with the attribute name, and the entity and the arguments if it has them. \

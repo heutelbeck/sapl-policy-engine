@@ -28,7 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.sapl.attributeapi.attributes.controller.AttributeApiController;
+import io.sapl.node.http.attributes.AttributeApiController;
 import io.sapl.node.NodeApis;
 import io.sapl.node.http.openidauthz.OpenIdAuthorizationApiController;
 

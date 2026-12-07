@@ -84,7 +84,7 @@ class SaplNodeMainTests {
 
     @ParameterizedTest(name = "{0} sets {1} to {2}")
     @CsvSource({ "--no-auth, io.sapl.node.allow-no-auth, true", "--no-pdp-api, io.sapl.node.pdp-api.enabled, false",
-            "--no-attribute-api, io.sapl.attribute-api.enabled, false" })
+            "--no-attribute-api, io.sapl.node.attribute-api.enabled, false" })
     void whenShortcutGivenThenServerGetsItsProperty(String flag, String property, String value) {
         val arguments = SaplNodeApplication.expandShortcuts(new String[] { "--server.port=9000", flag });
 

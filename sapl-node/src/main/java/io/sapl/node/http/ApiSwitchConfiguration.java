@@ -20,7 +20,6 @@ package io.sapl.node.http;
 import java.util.HashSet;
 import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,9 +28,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import lombok.val;
 
-import io.sapl.attributeapi.attributes.controller.AttributeApiController;
 import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
+import io.sapl.node.http.attributes.AttributeApiController;
 import io.sapl.node.http.openidauthz.OpenIdAuthorizationApiController;
 
 /**
@@ -48,9 +47,8 @@ import io.sapl.node.http.openidauthz.OpenIdAuthorizationApiController;
 class ApiSwitchConfiguration {
 
     @Bean
-    NodeApis nodeApis(SaplNodeProperties properties,
-            @Value("${io.sapl.attribute-api.enabled:true}") boolean attributeApiEnabled) {
-        return NodeApis.of(properties, attributeApiEnabled);
+    NodeApis nodeApis(SaplNodeProperties properties) {
+        return NodeApis.of(properties);
     }
 
     /**

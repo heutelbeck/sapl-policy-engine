@@ -90,12 +90,13 @@ class AnonymousAccessStartupWarningTests {
         val properties = new SaplNodeProperties();
         properties.setAllowNoAuth(allowNoAuth);
         properties.getPdpApi().setEnabled(pdpApi);
+        properties.getAttributeApi().setEnabled(attributeApi);
         properties.getRsocket().setEnabled(rsocketEnabled);
         properties.getRsocket().setAddress(rsocketAddress);
         properties.getRsocket().setSocketPath(rsocketSocketPath);
         val server = new ServerProperties();
         server.setAddress(InetAddress.getByName(httpAddress));
-        return new AnonymousAccessStartupWarning(properties, NodeApis.of(properties, attributeApi), server);
+        return new AnonymousAccessStartupWarning(properties, NodeApis.of(properties), server);
     }
 
     @Nested

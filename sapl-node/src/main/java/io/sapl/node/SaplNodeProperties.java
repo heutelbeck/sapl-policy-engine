@@ -118,6 +118,8 @@ public class SaplNodeProperties implements InitializingBean {
     private ApiSwitch pdpApi         = new ApiSwitch();
     private ApiSwitch openidAuthzApi = new ApiSwitch();
 
+    private AttributeApi attributeApi = new AttributeApi();
+
     // Seconds between the keep-alive comments of a decision stream over HTTP.
     private long keepAlive = 15;
 
@@ -259,6 +261,20 @@ public class SaplNodeProperties implements InitializingBean {
     @Data
     public static class ApiSwitch {
         private boolean enabled = true;
+    }
+
+    /**
+     * Settings of the Attribute API, which changes and reads the attribute
+     * values of the PDP id of the client.
+     */
+    @Data
+    public static class AttributeApi {
+        private boolean enabled = true;
+        // The most arguments of one attribute address.
+        private int maxArguments = 50;
+        // The most values of one page of a list, and the size of a page
+        // without a limit.
+        private int maxLimit = 1000;
     }
 
     /**

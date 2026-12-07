@@ -42,8 +42,9 @@ class NodeApisTests {
         properties.getPdpApi().setEnabled(pdpApi);
         properties.getOpenidAuthzApi().setEnabled(openIdAuthzApi);
         properties.getRsocket().setEnabled(rsocket);
+        properties.getAttributeApi().setEnabled(attributeApi);
 
-        assertThat(NodeApis.of(properties, attributeApi)).isEqualTo(expected);
+        assertThat(NodeApis.of(properties)).isEqualTo(expected);
     }
 
     static Stream<Arguments> switches() {
@@ -58,6 +59,6 @@ class NodeApisTests {
     @Test
     @DisplayName("are all on in a node without settings")
     void whenNoSettingsThenEveryApiIsOffered() {
-        assertThat(NodeApis.of(new SaplNodeProperties(), true)).isEqualTo(new NodeApis(true, true, true, true));
+        assertThat(NodeApis.of(new SaplNodeProperties())).isEqualTo(new NodeApis(true, true, true, true));
     }
 }

@@ -1,21 +1,20 @@
 # SAPL Attribute API
 
-The Attribute API changes and reads the attribute values of the attribute repository of an application with a PDP. Policies read these values like any other attribute. A value is written with an optional time to live, read or deleted, and the values are listed and counted with a filter. Several changes take effect together in one transaction.
+The Attribute API of SAPL Node changes and reads the attribute values of the attribute repository of the node. Policies read these values like any other attribute. A value is written with an optional time to live, read or deleted, and the values are listed and counted with a filter. Several changes take effect together in one transaction.
 
 ## Where it runs
 
 - **SAPL Node:** the API is on by default at `/api/attributes`. It uses the authentication of the node, and the PDP id of a request is the PDP id of the authenticated client. Turn it off with `sapl server --no-attribute-api`.
 - **A node that only administers attribute values:** `sapl server --no-pdp-api` turns off the SAPL HTTP API, the OpenID Authorization API and RSocket. The node still loads the configuration of its PDPs, bundles and extensions included, so it is administered like a node that decides.
-- **Another Spring Boot application with an embedded PDP:** add this module as a dependency and set `io.sapl.attribute-api.enabled=true`. The API then brings its own authentication, see [Configuration](#configuration).
 
-Both switches of the node are checked at runtime, so they also work in its native image.
+Both switches are read when the node starts, so they also work in its native image.
 
 ## Where the values are stored
 
 The API publishes every change to the attribute repository of the PDP id of the request and reads from it. Which repository that is, the configuration of the PDP decides:
 
 - A PDP id with an `ext-attributerepository.json` uses the database it names: PostgreSQL, MongoDB or Redis. See the READMEs of `pdp-extensions/attribute-repository-core`, `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis`.
-- A PDP id without it keeps its values in the memory of the application. They are lost on restart, and only the PDPs of the same application read them. A node with the Attribute API but without the PDP API warns about this at start.
+- A PDP id without it keeps its values in the memory of the node. They are lost on restart, and only the PDPs of the same node read them. A node with the Attribute API but without the PDP API warns about this at start.
 
 ## Requests
 
@@ -31,7 +30,7 @@ An address names one attribute value with three members:
 |--------|----------|-------------|
 | `name` | yes | The fully qualified attribute name: a library and a name, separated by one dot, for example `user.role`. |
 | `entity` | no | Any JSON value, for example `"alice"` or `{"id": 7}`. Without it, the address is an environment attribute. |
-| `arguments` | no | A JSON array of at most `io.sapl.attribute-api.max-arguments` values. Without it, the attribute has no arguments. |
+| `arguments` | no | A JSON array of at most `io.sapl.node.attribute-api.max-arguments` values. Without it, the attribute has no arguments. |
 
 The PDP id of an address is the PDP id of the request. Two addresses are the same if their values are equal as SAPL values, so `42` and `42.0` address the same argument.
 
@@ -62,7 +61,7 @@ curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: app
 
 ### List and count values
 
-`list` answers with one page of values, each with its address. `count` answers with their number. Both take an optional `filter`. Without a filter or without a body, they take every value of the PDP id. `list` also takes `limit`, from 1 to `io.sapl.attribute-api.max-limit`, which is also the default, and `offset`, which defaults to 0:
+`list` answers with one page of values, each with its address. `count` answers with their number. Both take an optional `filter`. Without a filter or without a body, they take every value of the PDP id. `list` also takes `limit`, from 1 to `io.sapl.node.attribute-api.max-limit`, which is also the default, and `offset`, which defaults to 0:
 
 ```bash
 curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: application/json" -d '{"filter": {"library": "user"}, "limit": 2, "offset": 0}' http://localhost:8080/api/attributes/list
@@ -123,40 +122,18 @@ sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --
 
 `read`, `list` and `count` print the answer of the API, or write it to the file of `--output`. `--url` defaults to the environment variable `SAPL_URL`, else to `http://localhost:8080`. `--basic-auth user:password` authenticates with HTTP Basic instead of a token. Without either, the environment variables `SAPL_BASIC_AUTH` and `SAPL_BEARER_TOKEN` apply.
 
-A command exits with `0` on success. If the API answers `202`, the change waits for the database of the repository, and the command prints a warning on stderr, which `sapl -q attributes ...` leaves out. A command exits with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and prints the reason. It exits with `2` if the command line is invalid, for example a JSON option that is no JSON, or `write` with both `-f` and `--value`. `sapl attributes <command> --help` shows the options of a command and examples.
+A command exits with `0` on success. A command exits with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and prints the reason. It exits with `2` if the command line is invalid, for example a JSON option that is no JSON, or `write` with both `-f` and `--value`. `sapl attributes <command> --help` shows the options of a command and examples.
 
 ## Configuration
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `io.sapl.attribute-api.enabled` | `true` in the node, `false` elsewhere | Turns the API on. |
-| `io.sapl.attribute-api.default-pdp-id` | `default` | The PDP id of a request whose authentication names none. |
-| `io.sapl.attribute-api.max-arguments` | `50` | The most arguments of one address. More are rejected with `400`. |
-| `io.sapl.attribute-api.max-limit` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
-| `io.sapl.node.pdp-api.enabled` | `true` | Node only. Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
+| `io.sapl.node.attribute-api.enabled` | `true` | Turns the API on or off. |
+| `io.sapl.node.attribute-api.max-arguments` | `50` | The most arguments of one address. More are rejected with `400`. |
+| `io.sapl.node.attribute-api.max-limit` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
+| `io.sapl.node.default-pdp-id` | `default` | The PDP id of a request whose authentication names none. |
+| `io.sapl.node.pdp-api.enabled` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
 
 How many changes may wait for a database is set with `io.sapl.pdp.embedded.attribute-repository.capacity`.
 
-### Authentication outside the node
-
-In the node, the authentication of the node applies, see the README of `sapl-node`. In another application the API secures `/api/attributes/*` itself. At least one mode must be on, otherwise the application does not start:
-
-| Property | Description |
-|----------|-------------|
-| `io.sapl.attribute-api.allow-no-auth` | Accepts requests without authentication. They all use the default PDP id. |
-| `io.sapl.attribute-api.allow-basic-auth` | HTTP Basic with the users below. |
-| `io.sapl.attribute-api.allow-api-key-auth` | Bearer API keys `sapl_<api-key-id>_<secret>` with the users below. |
-| `io.sapl.attribute-api.allow-oauth2-auth` | OAuth2 JWTs from `spring.security.oauth2.resourceserver.jwt.issuer-uri`. The claim named by `io.sapl.attribute-api.oauth2.oidc-pdp-id-claim` (default `pdp_id`) holds the PDP id. |
-
-Users are listed under `io.sapl.attribute-api.users`. Each has an `id` and a `pdp-id`, and for Basic a `username` and a `secret`, for API keys an `api-key-id` and an `api-key`. Secrets and keys are Argon2 hashes, which `sapl generate basic` and `sapl generate apikey` create:
-
-```yaml
-io.sapl.attribute-api:
-  enabled: true
-  allow-api-key-auth: true
-  users:
-    - id: "attribute-admin"
-      pdp-id: "default"
-      api-key-id: "a1b2c3"
-      api-key: "$argon2id$v=19$m=16384,t=2,p=1$..."
-```
+The authentication of the node applies to the API, see the [README](README.md) of the node.

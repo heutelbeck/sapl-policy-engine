@@ -15,11 +15,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.attributes.controller;
+package io.sapl.node.http.attributes;
 
-import static io.sapl.attributeapi.attributes.controller.AttributeApiController.ERROR_BODY_UNREADABLE;
-import static io.sapl.attributeapi.attributes.controller.AttributeApiController.ERROR_UNEXPECTED;
-import static io.sapl.attributeapi.attributes.controller.AttributeApiController.RETRY_AFTER;
+import static io.sapl.node.http.attributes.AttributeApiController.ERROR_BODY_UNREADABLE;
+import static io.sapl.node.http.attributes.AttributeApiController.ERROR_UNEXPECTED;
+import static io.sapl.node.http.attributes.AttributeApiController.RETRY_AFTER;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -42,22 +42,19 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import io.sapl.attributeapi.attributes.service.AttributeApiService;
-import io.sapl.attributeapi.attributes.service.TransactionRefusedException;
-import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import lombok.val;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @DisplayName("AttributeApiController")
-@WebMvcTest(AttributeApiController.class)
+@WebMvcTest(controllers = AttributeApiController.class)
+@ContextConfiguration(classes = AttributeApiController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@TestPropertySource(properties = "io.sapl.attribute-api.enabled=true")
 class AttributeApiControllerTests {
 
     private static final String PDP_ID      = "tenant";
