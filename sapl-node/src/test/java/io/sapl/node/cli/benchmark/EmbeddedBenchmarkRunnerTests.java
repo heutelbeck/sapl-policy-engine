@@ -148,8 +148,10 @@ class EmbeddedBenchmarkRunnerTests {
         @DisplayName("returns non-empty result list")
         void whenMachineReadableThenResultsReturned() {
             val output = runBenchmark(createContext(), machineReadableConfig(List.of("decideOnceBlocking"), false));
-            assertThat(output.results()).hasSize(1);
-            assertThat(output.results().getFirst().mean()).isPositive();
+            assertThat(output).satisfies(actual -> {
+                assertThat(actual.results()).hasSize(1);
+                assertThat(actual.results().getFirst().mean()).isPositive();
+            });
         }
 
         @Test

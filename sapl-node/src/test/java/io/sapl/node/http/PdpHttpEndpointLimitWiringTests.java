@@ -48,10 +48,12 @@ class PdpHttpEndpointLimitWiringTests {
     @Test
     @DisplayName("unconfigured limits produce non-null no-op initializers so the servlet bootstrap accepts them")
     void whenLimitsUnconfiguredThenNoOpInitializersReturned() {
-        assertThat(sut.sseStreamLimitFilter(new SaplNodeProperties(), meterRegistry)).isNotNull()
-                .isNotInstanceOf(FilterRegistrationBean.class);
-        assertThat(sut.requestRateLimitFilter(new SaplNodeProperties(), meterRegistry)).isNotNull()
-                .isNotInstanceOf(FilterRegistrationBean.class);
+        assertThat(sut).satisfies(actual -> {
+            assertThat(actual.sseStreamLimitFilter(new SaplNodeProperties(), meterRegistry)).isNotNull()
+                    .isNotInstanceOf(FilterRegistrationBean.class);
+            assertThat(actual.requestRateLimitFilter(new SaplNodeProperties(), meterRegistry)).isNotNull()
+                    .isNotInstanceOf(FilterRegistrationBean.class);
+        });
     }
 
     @Test

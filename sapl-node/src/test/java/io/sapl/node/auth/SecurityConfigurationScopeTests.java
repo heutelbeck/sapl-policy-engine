@@ -93,8 +93,10 @@ class SecurityConfigurationScopeTests {
         val onlyAudience  = baseJwt().audience(List.of("sapl-pdp")).claim("scope", "openid").build();
         val onlyScope     = baseJwt().audience(List.of("other-api")).claim("scope", "sapl:pdp").build();
         val bothSatisfied = baseJwt().audience(List.of("sapl-pdp")).claim("scope", "sapl:pdp").build();
-        assertThat(validator.validate(onlyAudience).hasErrors()).isTrue();
-        assertThat(validator.validate(onlyScope).hasErrors()).isTrue();
-        assertThat(validator.validate(bothSatisfied).hasErrors()).isFalse();
+        assertThat(validator).satisfies(actual -> {
+            assertThat(actual.validate(onlyAudience).hasErrors()).isTrue();
+            assertThat(actual.validate(onlyScope).hasErrors()).isTrue();
+            assertThat(actual.validate(bothSatisfied).hasErrors()).isFalse();
+        });
     }
 }

@@ -62,8 +62,8 @@ class PdpMetricsCollectorTests {
     @DisplayName("decision counting")
     class DecisionCounting {
 
-        @ParameterizedTest(name = "counts {0} decisions")
         @MethodSource("allDecisions")
+        @ParameterizedTest(name = "counts {0} decisions")
         @DisplayName("increments counter for each decision type")
         void whenDecisionEmittedThenCounterIncrements(Decision decision) {
             val vote = voteWithDecision(decision);
@@ -124,8 +124,7 @@ class PdpMetricsCollectorTests {
                     SUBSCRIPTION);
 
             val timer = meterRegistry.find(METRIC_FIRST_DECISION_LATENCY).timer();
-            assertThat(timer).isNotNull();
-            assertThat(timer.count()).isEqualTo(1);
+            assertThat(timer).isNotNull().satisfies(actual -> assertThat(actual.count()).isEqualTo(1));
         }
 
         @Test
@@ -137,8 +136,7 @@ class PdpMetricsCollectorTests {
             interceptor.onUnsubscribe("sub-1");
 
             val timer = meterRegistry.find(METRIC_SUBSCRIPTION_DURATION).timer();
-            assertThat(timer).isNotNull();
-            assertThat(timer.count()).isEqualTo(1);
+            assertThat(timer).isNotNull().satisfies(actual -> assertThat(actual.count()).isEqualTo(1));
         }
 
     }
@@ -161,8 +159,7 @@ class PdpMetricsCollectorTests {
             interceptor.onUnsubscribe("sub-1");
 
             val firstDecisionTimer = meterRegistry.find(METRIC_FIRST_DECISION_LATENCY).timer();
-            assertThat(firstDecisionTimer).isNotNull();
-            assertThat(firstDecisionTimer.count()).isEqualTo(2);
+            assertThat(firstDecisionTimer).isNotNull().satisfies(actual -> assertThat(actual.count()).isEqualTo(2));
         }
 
         @Test

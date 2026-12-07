@@ -19,6 +19,7 @@ package io.sapl.node;
 
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,6 +45,7 @@ class SaplNodeApplicationTests {
     }
 
     @Test
+    @DisplayName("the application context loads")
     void contextLoads(ApplicationContext context) {
         assertThat(context).isNotNull();
     }

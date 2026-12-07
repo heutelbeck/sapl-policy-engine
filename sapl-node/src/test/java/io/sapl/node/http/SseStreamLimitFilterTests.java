@@ -22,7 +22,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -52,8 +51,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.val;
 
-@DisplayName("SseStreamLimitFilter")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("SseStreamLimitFilter")
 class SseStreamLimitFilterTests {
 
     private static final String POST = "POST";
@@ -61,6 +60,15 @@ class SseStreamLimitFilterTests {
 
     @Mock
     private FilterChain chain;
+
+    @Mock
+    private AsyncEvent asyncEvent;
+
+    @Mock
+    private AsyncContext asyncContext;
+
+    @Mock
+    private HttpServletRequest originalRequest;
 
     private ConcurrencyLimit     limit;
     private SseStreamLimitFilter filter;
@@ -78,9 +86,11 @@ class SseStreamLimitFilterTests {
         assertThat(blocker).isNotNull();
         val response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(POST, PATH), response, chain);
-        assertThat(response.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        assertThat(response.getHeader(SseStreamLimitFilter.HEADER_RETRY_AFTER))
-                .isEqualTo(SseStreamLimitFilter.RETRY_AFTER_SECONDS);
+        assertThat(response).satisfies(actual -> {
+            assertThat(actual.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+            assertThat(actual.getHeader(SseStreamLimitFilter.HEADER_RETRY_AFTER))
+                    .isEqualTo(SseStreamLimitFilter.RETRY_AFTER_SECONDS);
+        });
         verify(chain, never()).doFilter(any(), any());
     }
 
@@ -99,10 +109,12 @@ class SseStreamLimitFilterTests {
             throws Exception {
         val capturedListener = startAsyncThroughFilter(HttpServletRequest::startAsync);
 
-        assertThat(limit.active()).as("slot held while the stream is open").isEqualTo(1);
-        assertThat(limit.tryAcquire()).isNull();
+        assertThat(limit).satisfies(actual -> {
+            assertThat(actual.active()).as("slot held while the stream is open").isEqualTo(1);
+            assertThat(actual.tryAcquire()).isNull();
+        });
 
-        terminalEvent.fire(capturedListener);
+        terminalEvent.fire(capturedListener, asyncEvent);
         assertThat(limit.active()).as("slot released on %s", eventName).isZero();
     }
 
@@ -112,20 +124,19 @@ class SseStreamLimitFilterTests {
         val capturedListener = startAsyncThroughFilter(request -> request.startAsync(request, null));
 
         assertThat(limit.active()).isEqualTo(1);
-        capturedListener.onComplete(mock(AsyncEvent.class));
+        capturedListener.onComplete(asyncEvent);
         assertThat(limit.active()).isZero();
     }
 
     static Stream<Arguments> terminalAsyncEvents() {
-        return Stream.of(
-                arguments("onComplete", (TerminalEvent) listener -> listener.onComplete(mock(AsyncEvent.class))),
-                arguments("onError", (TerminalEvent) listener -> listener.onError(mock(AsyncEvent.class))),
-                arguments("onTimeout", (TerminalEvent) listener -> listener.onTimeout(mock(AsyncEvent.class))));
+        return Stream.of(arguments("onComplete", (TerminalEvent) AsyncListener::onComplete),
+                arguments("onError", (TerminalEvent) AsyncListener::onError),
+                arguments("onTimeout", (TerminalEvent) AsyncListener::onTimeout));
     }
 
     @FunctionalInterface
     interface TerminalEvent {
-        void fire(AsyncListener listener) throws Exception;
+        void fire(AsyncListener listener, AsyncEvent event) throws Exception;
     }
 
     @FunctionalInterface
@@ -139,8 +150,6 @@ class SseStreamLimitFilterTests {
      * pump, and returns the listener the filter registered on the async context.
      */
     private AsyncListener startAsyncThroughFilter(AsyncStart asyncStart) throws Exception {
-        val asyncContext     = mock(AsyncContext.class);
-        val originalRequest  = mock(HttpServletRequest.class);
         val capturedListener = new AtomicReference<AsyncListener>();
         lenient().when(originalRequest.startAsync()).thenReturn(asyncContext);
         lenient().when(originalRequest.startAsync(any(), any())).thenReturn(asyncContext);

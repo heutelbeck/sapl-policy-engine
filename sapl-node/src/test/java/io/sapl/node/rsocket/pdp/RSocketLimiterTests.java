@@ -20,7 +20,6 @@ package io.sapl.node.rsocket.pdp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +56,12 @@ class RSocketLimiterTests {
     @Mock
     private RSocket handler;
 
+    @Mock
+    private RSocket sending;
+
+    @Mock
+    private ConnectionSetupPayload setup;
+
     @Test
     @DisplayName("no configured limit means no limiter, so the raw acceptor is bound unchanged")
     void whenAllLimitsUnboundedThenNoLimiterCreated() {
@@ -74,11 +79,9 @@ class RSocketLimiterTests {
             val limiter  = RSocketLimiter.of(1, 0, 0, null);
             val acceptor = limiter.wrap(delegate);
             val onClose  = Sinks.<Void>empty();
-            val sending  = mock(RSocket.class);
             lenient().when(sending.onClose()).thenReturn(onClose.asMono());
             when(delegate.accept(any(), any())).thenReturn(Mono.just(handler));
 
-            val setup = mock(ConnectionSetupPayload.class);
             StepVerifier.create(acceptor.accept(setup, sending)).expectNextCount(1).verifyComplete();
             StepVerifier.create(acceptor.accept(setup, sending)).expectError(RejectedSetupException.class)
                     .verify(VERIFY_TIMEOUT);
@@ -93,12 +96,10 @@ class RSocketLimiterTests {
             val limiter  = RSocketLimiter.of(1, 0, 0, null);
             val acceptor = limiter.wrap(delegate);
             val onClose  = Sinks.<Void>empty();
-            val sending  = mock(RSocket.class);
             lenient().when(sending.onClose()).thenReturn(onClose.asMono());
             when(delegate.accept(any(), any())).thenReturn(Mono.error(new RejectedSetupException("auth failed")))
                     .thenReturn(Mono.just(handler));
 
-            val setup = mock(ConnectionSetupPayload.class);
             StepVerifier.create(acceptor.accept(setup, sending)).expectError(RejectedSetupException.class)
                     .verify(VERIFY_TIMEOUT);
             StepVerifier.create(acceptor.accept(setup, sending)).expectNextCount(1).verifyComplete();
@@ -151,9 +152,8 @@ class RSocketLimiterTests {
 
     private RSocket acceptWithLimits(int maxConnections, int maxStreamsPerConnection, int requestsPerSecond) {
         val limiter = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond, null);
-        val sending = mock(RSocket.class);
         lenient().when(sending.onClose()).thenReturn(Sinks.<Void>empty().asMono());
         when(delegate.accept(any(), any())).thenReturn(Mono.just(handler));
-        return limiter.wrap(delegate).accept(mock(ConnectionSetupPayload.class), sending).block();
+        return limiter.wrap(delegate).accept(setup, sending).block();
     }
 }

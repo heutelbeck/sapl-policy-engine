@@ -153,8 +153,10 @@ class RSocketPdpAcceptorTests {
 
         acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
 
-        assertThat(authThread.get()).isNotNull();
-        assertThat(authThread.get().isVirtual()).isTrue();
+        assertThat(authThread).satisfies(actual -> {
+            assertThat(actual.get()).isNotNull();
+            assertThat(actual.get().isVirtual()).isTrue();
+        });
     }
 
     @Test

@@ -32,8 +32,8 @@ import static org.assertj.core.api.InstanceOfAssertFactories.list;
 class PdpHttpOpenApiContractTests {
 
     @Test
-    @DisplayName("AuthorizationDecision marks only the decision field as required, matching omit-when-empty serialization")
     @SuppressWarnings("unchecked")
+    @DisplayName("AuthorizationDecision marks only the decision field as required, matching omit-when-empty serialization")
     void whenInspectingAuthorizationDecisionSchemaThenOnlyDecisionIsRequired() {
         final Map<String, Object> schema = authorizationDecisionSchema();
 

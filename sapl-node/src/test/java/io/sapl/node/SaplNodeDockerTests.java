@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -47,6 +48,7 @@ class SaplNodeDockerTests {
     }
 
     @Test
+    @DisplayName("the application context loads with the Docker profile")
     void contextLoads(ApplicationContext context) {
         assertThat(context).isNotNull();
     }

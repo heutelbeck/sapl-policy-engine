@@ -74,6 +74,7 @@ public class OpenIdAuthorizationApiController {
      * @param requestId optional X-Request-ID header to echo in the response
      * @return the access evaluation response wrapped in a {@link ResponseEntity}
      */
+    @PostMapping(value = "/evaluation", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Evaluate an access request", description = """
             Returns a boolean access decision per OpenID Authorization API 1.0.
 
@@ -94,7 +95,6 @@ public class OpenIdAuthorizationApiController {
             for the full decision.
 
             The `X-Request-ID` request header is echoed in the response when present.""")
-    @PostMapping(value = "/evaluation", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<OpenIdEvaluationResponse> evaluate(@Valid @RequestBody OpenIdEvaluationRequest request,
             @RequestHeader(value = X_REQUEST_ID, required = false) String requestId) {
         val                   subscription = toSubscription(request);

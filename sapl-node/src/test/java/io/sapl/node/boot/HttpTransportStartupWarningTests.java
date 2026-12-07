@@ -52,8 +52,8 @@ import static io.sapl.node.boot.HttpTransportStartupWarning.WARN_HTTP_WITHOUT_TL
  * visible without grepping the YAML file. When TLS is enabled, the
  * warning must be silent so the boot log does not carry false alarms.
  */
-@DisplayName("HttpTransportStartupWarning")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("HttpTransportStartupWarning")
 class HttpTransportStartupWarningTests {
 
     @Mock

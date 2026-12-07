@@ -25,7 +25,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -76,8 +75,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
 
-@ExtendWith(MockitoExtension.class)
 @DisplayName("SseStreamServlet")
+@ExtendWith(MockitoExtension.class)
 class SseStreamServletTests {
 
     @Mock
@@ -97,6 +96,15 @@ class SseStreamServletTests {
 
     @Mock
     private AsyncContext asyncContext;
+
+    @Mock
+    private HttpServletResponse streamResponse;
+
+    @Mock
+    private ScheduledFuture<?> scheduledFuture;
+
+    @Mock
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
 
     private final JsonMapper mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
@@ -148,8 +156,7 @@ class SseStreamServletTests {
         val body = "{\"subject\":\"u\",\"action\":\"r\",\"resource\":\"d\"}".getBytes(UTF_8);
         when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
         when(request.startAsync()).thenReturn(asyncContext);
-        val scheduledExpiry = mock(ScheduledFuture.class);
-        doReturn(scheduledExpiry).when(keepAliveScheduler).schedule(any(Runnable.class), anyLong(),
+        doReturn(scheduledFuture).when(keepAliveScheduler).schedule(any(Runnable.class), anyLong(),
                 any(TimeUnit.class));
         val expiryTask = ArgumentCaptor.forClass(Runnable.class);
         val delay      = ArgumentCaptor.forClass(Long.class);
@@ -190,14 +197,13 @@ class SseStreamServletTests {
         val streamClosed = new CountDownLatch(1);
         stream.onClose(streamClosed::countDown);
         try (stream) {
-            val response = mock(HttpServletResponse.class);
             // the writer is fetched lazily on the first frame write, which may not happen
             // here
             // getWriter and getResponse are both on the lazy first-frame-write path,
             // which the expiry-driven teardown may reach only after the invariant below
             // is already observed. Both are conditional stubs, so both are lenient.
-            lenient().when(response.getWriter()).thenReturn(new PrintWriter(Writer.nullWriter()));
-            lenient().when(asyncContext.getResponse()).thenReturn(response);
+            lenient().when(streamResponse.getWriter()).thenReturn(new PrintWriter(Writer.nullWriter()));
+            lenient().when(asyncContext.getResponse()).thenReturn(streamResponse);
             // exp 300ms out, keep-alive 30s, so only the expiry timer closes the stream in
             // the await window
             when(authHandler.authenticate(any()))
@@ -230,7 +236,7 @@ class SseStreamServletTests {
                 }
             };
 
-            servlet.handlePost(request, response);
+            servlet.handlePost(request, streamResponse);
 
             assertThat(streamClosed.await(10, TimeUnit.SECONDS)).isTrue();
             verify(asyncContext, timeout(10_000)).complete();
@@ -270,7 +276,6 @@ class SseStreamServletTests {
     @Test
     @DisplayName("a streaming multi-subscription above the configured entry limit is rejected before the stream is opened")
     void whenStreamingMultiSubscriptionCountExceedsLimitThenBadRequestAndNoStreamOpened() throws Exception {
-        val pdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
         val body = """
                 {
@@ -317,25 +322,24 @@ class SseStreamServletTests {
         val keepAliveWritten    = new CountDownLatch(1);
         try {
             val recordingWriter = new PrintWriter(new Writer() {
-                                    @Override
-                                    public void write(char[] cbuf, int off, int len) {
-                                        writeThreadName.compareAndSet(null, Thread.currentThread().getName());
-                                        keepAliveWritten.countDown();
-                                    }
+                @Override
+                public void write(char[] cbuf, int off, int len) {
+                    writeThreadName.compareAndSet(null, Thread.currentThread().getName());
+                    keepAliveWritten.countDown();
+                }
 
-                                    @Override
-                                    public void flush() {
-                                        // no-op
-                                    }
+                @Override
+                public void flush() {
+                    // no-op
+                }
 
-                                    @Override
-                                    public void close() {
-                                        // no-op
-                                    }
-                                });
-            val response        = mock(HttpServletResponse.class);
-            when(response.getWriter()).thenReturn(recordingWriter);
-            when(asyncContext.getResponse()).thenReturn(response);
+                @Override
+                public void close() {
+                    // no-op
+                }
+            });
+            when(streamResponse.getWriter()).thenReturn(recordingWriter);
+            when(asyncContext.getResponse()).thenReturn(streamResponse);
             when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
             val body = "{\"subject\":\"u\",\"action\":\"r\",\"resource\":\"d\"}".getBytes(UTF_8);
             when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
@@ -365,7 +369,7 @@ class SseStreamServletTests {
                 }
             };
 
-            servlet.handlePost(request, response);
+            servlet.handlePost(request, streamResponse);
 
             assertThat(keepAliveWritten.await(10, TimeUnit.SECONDS)).isTrue();
             assertThat(writeThreadName.get()).isNotNull().isNotEqualTo(schedulerThreadName);
@@ -426,30 +430,29 @@ class SseStreamServletTests {
         when(keepAliveScheduler.scheduleAtFixedRate(any(Runnable.class), anyLong(), anyLong(), any()))
                 .thenAnswer(invocation -> {
                     invocation.<Runnable>getArgument(0).run();
-                    return mock(ScheduledFuture.class);
+                    return scheduledFuture;
                 });
 
         val recordingWriter = new PrintWriter(new Writer() {
-                                @Override
-                                public void write(char[] cbuf, int off, int len) {
-                                    if (writerClosed.get()) {
-                                        wroteAfterClose.set(true);
-                                    }
-                                }
+            @Override
+            public void write(char[] cbuf, int off, int len) {
+                if (writerClosed.get()) {
+                    wroteAfterClose.set(true);
+                }
+            }
 
-                                @Override
-                                public void flush() {
-                                    // no-op
-                                }
+            @Override
+            public void flush() {
+                // no-op
+            }
 
-                                @Override
-                                public void close() {
-                                    writerClosed.set(true);
-                                }
-                            });
-        val response        = mock(HttpServletResponse.class);
-        when(response.getWriter()).thenReturn(recordingWriter);
-        when(asyncContext.getResponse()).thenReturn(response);
+            @Override
+            public void close() {
+                writerClosed.set(true);
+            }
+        });
+        when(streamResponse.getWriter()).thenReturn(recordingWriter);
+        when(asyncContext.getResponse()).thenReturn(streamResponse);
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
         val body = "{\"subject\":\"u\",\"action\":\"r\",\"resource\":\"d\"}".getBytes(UTF_8);
         when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
@@ -482,7 +485,7 @@ class SseStreamServletTests {
             }
         };
 
-        servlet.handlePost(request, response);
+        servlet.handlePost(request, streamResponse);
 
         assertThat(writerClosed).isTrue();
         deferredKeepAlives.forEach(Runnable::run);
@@ -499,24 +502,23 @@ class SseStreamServletTests {
         val stream    = new LatestSlotStream<AuthorizationDecision>(); // never fed, pump parks in awaitNext()
         try {
             val brokenPipe = new PrintWriter(new Writer() {
-                               @Override
-                               public void write(char[] cbuf, int off, int len) throws IOException {
-                                   throw new IOException("broken pipe");
-                               }
+                @Override
+                public void write(char[] cbuf, int off, int len) throws IOException {
+                    throw new IOException("broken pipe");
+                }
 
-                               @Override
-                               public void flush() throws IOException {
-                                   throw new IOException("broken pipe");
-                               }
+                @Override
+                public void flush() throws IOException {
+                    throw new IOException("broken pipe");
+                }
 
-                               @Override
-                               public void close() {
-                                   // no-op
-                               }
-                           });
-            val response   = mock(HttpServletResponse.class);
-            when(response.getWriter()).thenReturn(brokenPipe);
-            when(asyncContext.getResponse()).thenReturn(response);
+                @Override
+                public void close() {
+                    // no-op
+                }
+            });
+            when(streamResponse.getWriter()).thenReturn(brokenPipe);
+            when(asyncContext.getResponse()).thenReturn(streamResponse);
             when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
             val body = "{\"subject\":\"u\",\"action\":\"r\",\"resource\":\"d\"}".getBytes(UTF_8);
             when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
@@ -546,7 +548,7 @@ class SseStreamServletTests {
                 }
             };
 
-            servlet.handlePost(request, response);
+            servlet.handlePost(request, streamResponse);
 
             verify(connectionRegistry, timeout(10000)).unregister(any(SseConnection.class));
             verify(asyncContext, timeout(10000)).complete();

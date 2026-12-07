@@ -45,8 +45,8 @@ import reactor.test.StepVerifier;
  * methods.
  */
 @Testcontainers
-@DisplayName("Directory Configuration Source Integration Tests")
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
+@DisplayName("Directory Configuration Source Integration Tests")
 class DirectorySourceIT extends BaseIntegrationTest {
 
     private static final String POLICIES_PATH = "it/policies/single-pdp/";
@@ -183,8 +183,8 @@ class DirectorySourceIT extends BaseIntegrationTest {
 
                 val decision = pdp.decide(PERMIT_SUBSCRIPTION).blockFirst();
 
-                assertThat(decision).isNotNull();
-                assertThat(decision.decision()).isEqualTo(AuthorizationDecision.PERMIT.decision());
+                assertThat(decision).isNotNull().satisfies(
+                        actual -> assertThat(actual.decision()).isEqualTo(AuthorizationDecision.PERMIT.decision()));
             }
         }
 

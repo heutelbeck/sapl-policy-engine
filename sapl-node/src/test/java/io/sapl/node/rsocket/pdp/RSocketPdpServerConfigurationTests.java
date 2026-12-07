@@ -71,8 +71,8 @@ import lombok.val;
  * unknown bundle name fails loudly, and a present bundle produces a
  * lifecycle with TLS wired in.
  */
-@DisplayName("RSocketPdpServerConfiguration")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("RSocketPdpServerConfiguration")
 class RSocketPdpServerConfigurationTests {
 
     private static final NodeApis ALL_APIS    = new NodeApis(true, true, true, true);

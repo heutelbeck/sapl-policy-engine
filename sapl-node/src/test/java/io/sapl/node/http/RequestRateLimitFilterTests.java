@@ -63,9 +63,11 @@ class RequestRateLimitFilterTests {
         val response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(POST, PATH), response, chain);
 
-        assertThat(response.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
-        assertThat(response.getHeader(RequestRateLimitFilter.HEADER_RETRY_AFTER))
-                .isEqualTo(RequestRateLimitFilter.RETRY_AFTER_SECONDS);
+        assertThat(response).satisfies(actual -> {
+            assertThat(actual.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+            assertThat(actual.getHeader(RequestRateLimitFilter.HEADER_RETRY_AFTER))
+                    .isEqualTo(RequestRateLimitFilter.RETRY_AFTER_SECONDS);
+        });
         verify(chain, times(1)).doFilter(any(), any());
     }
 }

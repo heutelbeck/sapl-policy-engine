@@ -144,10 +144,10 @@ class BenchmarkReportWriterTests {
                     BenchmarkResult.fromIterations("decideOnceReactive", 1, SAMPLE_DATA));
             val csv     = BenchmarkReportWriter.buildCsv(results);
             val lines   = csv.split("\n");
-            assertThat(lines).hasSize(3);
-            assertThat(lines[0]).contains("method,threads,mean_ops_s,ci95,median_ops_s,stddev,cv_pct");
-            assertThat(lines[1]).startsWith("decideOnceBlocking,1,");
-            assertThat(lines[2]).startsWith("decideOnceReactive,1,");
+            assertThat(lines).satisfiesExactly(
+                    header -> assertThat(header).contains("method,threads,mean_ops_s,ci95,median_ops_s,stddev,cv_pct"),
+                    blocking -> assertThat(blocking).startsWith("decideOnceBlocking,1,"),
+                    reactive -> assertThat(reactive).startsWith("decideOnceReactive,1,"));
         }
 
         @Test

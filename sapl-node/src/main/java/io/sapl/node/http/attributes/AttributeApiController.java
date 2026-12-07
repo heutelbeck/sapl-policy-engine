@@ -99,12 +99,12 @@ public class AttributeApiController {
      * @return {@code HTTP 200} with the bare value, {@code HTTP 404} if the
      * address has none
      */
+    @PostMapping("/read")
     @Operation(summary = "Read the value at an address.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_ADDRESS))), responses = {
             @ApiResponse(responseCode = "200", description = "The bare value.", content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(description = "Any JSON value."))),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "404", description = "The address has no value.", content = @Content),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
-    @PostMapping("/read")
     public ResponseEntity<JsonNode> read(@RequestBody String body) {
         return ResponseEntity.ok(service.read(currentPdpId(), body));
     }
@@ -116,13 +116,13 @@ public class AttributeApiController {
      * @param body the operations
      * @return {@code HTTP 204} once the operations took effect
      */
+    @PostMapping("/write")
     @Operation(summary = "Write and delete values in one transaction. An operation without op writes. A ttl is in seconds.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_WRITE))), responses = {
             @ApiResponse(responseCode = "204", description = DESC_HTTP_204, content = @Content),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
-    @PostMapping("/write")
     public ResponseEntity<Void> write(@RequestBody String body) {
         service.write(currentPdpId(), body);
         return ResponseEntity.noContent().build();
@@ -135,13 +135,13 @@ public class AttributeApiController {
      * @param body the addresses
      * @return {@code HTTP 204} once the values are removed
      */
+    @PostMapping("/delete")
     @Operation(summary = "Delete the values at addresses in one transaction.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_DELETE))), responses = {
             @ApiResponse(responseCode = "204", description = DESC_HTTP_204, content = @Content),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
-    @PostMapping("/delete")
     public ResponseEntity<Void> delete(@RequestBody String body) {
         service.delete(currentPdpId(), body);
         return ResponseEntity.noContent().build();
@@ -155,12 +155,12 @@ public class AttributeApiController {
      * @return {@code HTTP 200} with the address and the value of each listed
      * attribute
      */
+    @PostMapping("/list")
     @Operation(summary = "List one page of the values a filter selects. All conditions of a filter must hold. Without a body or a filter all values are listed.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, content = @Content(examples = @ExampleObject(EXAMPLE_LIST))), responses = {
             @ApiResponse(responseCode = "200", description = "The listed attributes.", content = @Content(mediaType = APPLICATION_JSON_VALUE, array = @ArraySchema(schema = @Schema(type = "object", description = "The address and the value of an attribute.")), examples = @ExampleObject("""
                     [{"entity": "alice", "name": "user.role", "arguments": ["admin"], "value": true}]"""))),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
-    @PostMapping("/list")
     public ResponseEntity<List<JsonNode>> list(@RequestBody(required = false) String body) {
         return ResponseEntity.ok(service.list(currentPdpId(), body));
     }
@@ -171,12 +171,12 @@ public class AttributeApiController {
      * @param body the filter, optional
      * @return {@code HTTP 200} with the number of values
      */
+    @PostMapping("/count")
     @Operation(summary = "Count the values a filter selects. Without a body or a filter all values are counted.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, content = @Content(examples = @ExampleObject("""
             {"filter": {"name": "user.role", "environment": true}}"""))), responses = {
             @ApiResponse(responseCode = "200", description = "The number of values.", content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(type = "integer", format = "int64"))),
             @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = TEXT_PLAIN_VALUE, schema = @Schema(type = "string"))) })
-    @PostMapping("/count")
     public ResponseEntity<Long> count(@RequestBody(required = false) String body) {
         return ResponseEntity.ok(service.count(currentPdpId(), body));
     }

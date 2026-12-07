@@ -57,8 +57,8 @@ import io.sapl.node.auth.http.HttpAuthHandler.HttpAuthResult;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.val;
 
-@DisplayName("CachingHttpAuthHandler")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("CachingHttpAuthHandler")
 class CachingHttpAuthHandlerTests {
 
     @Mock
@@ -490,8 +490,8 @@ class CachingHttpAuthHandlerTests {
     @DisplayName("constructor")
     class ConstructorTests {
 
-        @ParameterizedTest
         @ValueSource(longs = { 0L, -1L })
+        @ParameterizedTest(name = "maxSize {0}")
         @DisplayName("rejects non-positive maxSize")
         void whenMaxSizeNotPositiveThenThrows(long maxSize) {
             val positiveTtl = Duration.ofMinutes(5);

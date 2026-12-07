@@ -371,8 +371,11 @@ class AttributeApiServiceTests {
                     {"operations":[{"name":"sapl.attribute","value":"environment"},
                                    {"entity":null,"name":"sapl.attribute","value":"null"}]}""");
 
-            assertThat(service.read(PDP_ID, ADDRESS)).hasToString("\"environment\"");
-            assertThat(service.read(PDP_ID, "{\"entity\":null,\"name\":\"sapl.attribute\"}")).hasToString("\"null\"");
+            assertThat(service).satisfies(actual -> {
+                assertThat(actual.read(PDP_ID, ADDRESS)).hasToString("\"environment\"");
+                assertThat(actual.read(PDP_ID, "{\"entity\":null,\"name\":\"sapl.attribute\"}"))
+                        .hasToString("\"null\"");
+            });
         }
 
         @Test
@@ -420,8 +423,8 @@ class AttributeApiServiceTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = Reason.class, names = { "QUEUE_FULL", "TIMED_OUT", "CLOSED" })
         @DisplayName("a change the repository cannot take now is unavailable")
+        @EnumSource(value = Reason.class, names = { "QUEUE_FULL", "TIMED_OUT", "CLOSED" })
         void whenRejectedForNowThenUnavailable(Reason reason) {
             val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(reason)), properties);
 

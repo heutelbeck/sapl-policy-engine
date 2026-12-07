@@ -18,6 +18,7 @@
 package io.sapl.node.auth.apikey;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,8 +51,8 @@ import lombok.val;
  * and it must always invoke the rest of the chain so requests without a
  * SAPL API key fall through to other authentication mechanisms.
  */
-@DisplayName("ApiKeyAuthenticationFilter")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("ApiKeyAuthenticationFilter")
 class ApiKeyAuthenticationFilterTests {
 
     @Mock
@@ -106,7 +107,7 @@ class ApiKeyAuthenticationFilterTests {
             filter.doFilter(request, response, chain);
 
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-            verify(authenticationManager, never()).authenticate(org.mockito.ArgumentMatchers.any());
+            verify(authenticationManager, never()).authenticate(any());
             verify(chain, times(1)).doFilter(request, response);
         }
     }

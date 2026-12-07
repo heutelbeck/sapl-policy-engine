@@ -76,8 +76,8 @@ import reactor.test.StepVerifier;
  * browser, and check that the resulting token is accepted by the node.
  */
 @Testcontainers
-@DisplayName("Keycloak OAuth2 Example Smoke Tests")
 @Timeout(value = 10, unit = TimeUnit.MINUTES)
+@DisplayName("Keycloak OAuth2 Example Smoke Tests")
 class KeycloakOAuth2ExampleIT extends BaseIntegrationTest {
 
     private static final Path   POLICIES_DIR   = Path.of("examples/docker/with-keycloak/policies").toAbsolutePath();

@@ -45,8 +45,8 @@ import reactor.test.StepVerifier;
  * tenant-b has a permissive policy (permit true).
  */
 @Testcontainers
-@DisplayName("Docker Multi-Tenant Example Smoke Tests")
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
+@DisplayName("Docker Multi-Tenant Example Smoke Tests")
 class DockerMultiTenantExampleIT extends BaseIntegrationTest {
 
     private static final Path POLICIES_DIR = Path.of("examples/docker/multi-tenant/policies").toAbsolutePath();

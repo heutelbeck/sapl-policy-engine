@@ -19,7 +19,6 @@ package io.sapl.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -54,8 +53,8 @@ import io.sapl.node.auth.SaplUser;
 import io.sapl.node.auth.UserLookupService;
 import lombok.val;
 
-@DisplayName("SAPL Node Authentication")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("SAPL Node Authentication")
 @MockitoSettings(strictness = Strictness.LENIENT)
 class SaplNodeAuthenticationTests {
 
@@ -78,6 +77,9 @@ class SaplNodeAuthenticationTests {
 
     @Mock
     private Cache.ValueWrapper cacheEntry;
+
+    @Mock
+    private UserLookupService unusedLookupService;
 
     private UserLookupService userLookupService;
 
@@ -150,15 +152,14 @@ class SaplNodeAuthenticationTests {
         @Test
         @DisplayName("returns cached SaplUser without consulting the lookup service when API key is in cache")
         void whenApiKeyInCacheThenReturnsCachedSaplUserWithoutLookup() {
-            val cachedUser        = new SaplUser(USER_ID, PDP_ID);
-            val lookupServiceMock = mock(UserLookupService.class);
+            val cachedUser = new SaplUser(USER_ID, PDP_ID);
 
             when(cacheManager.getCache("ApiKeyCache")).thenReturn(cache);
             when(cache.get(sha256Hex(API_KEY))).thenReturn(cacheEntry);
             when(cacheEntry.get()).thenReturn(cachedUser);
 
             val request       = requestWithBearer(API_KEY);
-            val apiKeyService = new ApiKeyService(lookupServiceMock, cacheManager);
+            val apiKeyService = new ApiKeyService(unusedLookupService, cacheManager);
             val result        = apiKeyService.getHttpApiKeyAuthenticationConverter().convert(request);
 
             assertThat(result).isNotNull().isInstanceOf(SaplAuthenticationToken.class).satisfies(auth -> {
@@ -166,7 +167,7 @@ class SaplNodeAuthenticationTests {
                 assertThat(((SaplAuthenticationToken) auth).getPrincipal()).isSameAs(cachedUser);
                 assertThat(((SaplAuthenticationToken) auth).getPdpId()).isEqualTo(PDP_ID);
             });
-            verifyNoInteractions(lookupServiceMock);
+            verifyNoInteractions(unusedLookupService);
         }
 
         @Test

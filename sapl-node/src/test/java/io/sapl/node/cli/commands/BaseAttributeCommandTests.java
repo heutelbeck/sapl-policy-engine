@@ -62,9 +62,11 @@ class BaseAttributeCommandTests {
         @DisplayName("then basic auth credentials are sent as basic auth header")
         void thenBasicAuthCredentialsAreSentAsBasicAuthorizationHeader() {
             cmd.execute("--url", apiServer.url(), "--name", NAME, "--basic-auth", "user:pw");
-            assertThat(apiServer.lastRequest().headers().getFirst("Authorization")).isEqualTo(
-                    "Basic " + Base64.getEncoder().encodeToString("user:pw".getBytes(StandardCharsets.UTF_8)));
-            assertThat(apiServer.lastRequest().headers().getFirst("X-SAPL-Client")).isEqualTo("cli");
+            assertThat(apiServer).satisfies(actual -> {
+                assertThat(actual.lastRequest().headers().getFirst("Authorization")).isEqualTo(
+                        "Basic " + Base64.getEncoder().encodeToString("user:pw".getBytes(StandardCharsets.UTF_8)));
+                assertThat(actual.lastRequest().headers().getFirst("X-SAPL-Client")).isEqualTo("cli");
+            });
         }
 
         @Test

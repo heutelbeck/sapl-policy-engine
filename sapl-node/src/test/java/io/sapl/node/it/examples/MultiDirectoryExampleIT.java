@@ -46,8 +46,8 @@ import reactor.test.StepVerifier;
  * (permit-false with PRIORITY_PERMIT, default DENY).
  */
 @Testcontainers
-@DisplayName("Multi-Directory Example Smoke Tests")
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
+@DisplayName("Multi-Directory Example Smoke Tests")
 class MultiDirectoryExampleIT extends BaseIntegrationTest {
 
     private static final Path TENANTS_DIR = Path.of("examples/local/multidirectory/tenants").toAbsolutePath();

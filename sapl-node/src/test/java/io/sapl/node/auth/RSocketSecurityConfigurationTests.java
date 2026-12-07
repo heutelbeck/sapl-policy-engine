@@ -17,6 +17,7 @@
  */
 package io.sapl.node.auth;
 
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.rsocket.ConnectionSetupPayload;
@@ -41,7 +42,6 @@ import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Optional;
 
-import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -54,13 +54,15 @@ class RSocketSecurityConfigurationTests {
     @Mock
     private UserLookupService userLookupService;
 
+    @Mock
+    private ConnectionSetupPayload setup;
+
     private RSocketConnectionAuthenticator authenticatorFor(SaplNodeProperties properties) {
         return new RSocketSecurityConfiguration(properties, userLookupService, null)
                 .rsocketConnectionAuthenticator(new NodeApis(true, true, true, true));
     }
 
-    private static ConnectionSetupPayload setupWith(io.netty.buffer.ByteBuf metadata) {
-        val setup = mock(ConnectionSetupPayload.class);
+    private ConnectionSetupPayload setupWith(ByteBuf metadata) {
         when(setup.metadata()).thenReturn(metadata);
         return setup;
     }

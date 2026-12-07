@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.DisplayName;
@@ -164,12 +165,16 @@ class LatencyCollectorTests {
             assertThat(collector.count()).isEqualTo(2);
 
             collector.reset();
-            assertThat(collector.count()).isZero();
-            assertThat(collector.toLatency()).isNull();
+            assertThat(collector).satisfies(actual -> {
+                assertThat(actual.count()).isZero();
+                assertThat(actual.toLatency()).isNull();
+            });
 
             collector.addSample(5000);
-            assertThat(collector.count()).isEqualTo(1);
-            assertThat(collector.toLatency()).isNotNull();
+            assertThat(collector).satisfies(actual -> {
+                assertThat(actual.count()).isEqualTo(1);
+                assertThat(actual.toLatency()).isNotNull();
+            });
         }
     }
 
@@ -202,7 +207,7 @@ class LatencyCollectorTests {
                 });
             }
 
-            assertThat(latch.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
 
             // Expected aggregate over all distinct written values. Any dropped
             // sample (slot left at 0) or clobbered slot would break these.

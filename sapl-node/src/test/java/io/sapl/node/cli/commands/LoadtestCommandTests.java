@@ -118,8 +118,10 @@ class LoadtestCommandTests {
             val cmd = new LoadtestCommand();
             new CommandLine(cmd).parseArgs("--warmup-seconds", "10", "--measurement-seconds", "30", "-s", "\"alice\"",
                     "-a", "\"read\"", "-r", "\"doc\"");
-            assertThat(cmd.warmupSeconds).isEqualTo(10);
-            assertThat(cmd.measureSeconds).isEqualTo(30);
+            assertThat(cmd).satisfies(actual -> {
+                assertThat(actual.warmupSeconds).isEqualTo(10);
+                assertThat(actual.measureSeconds).isEqualTo(30);
+            });
         }
 
         @Test

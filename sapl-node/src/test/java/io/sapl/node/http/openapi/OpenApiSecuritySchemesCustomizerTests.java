@@ -144,8 +144,10 @@ class OpenApiSecuritySchemesCustomizerTests {
 
             oauthContext().run(context -> {
                 val openApi = customize(context.getBean(OpenApiCustomizer.class));
-                assertThat(openApi.getComponents().getSecuritySchemes()).isNullOrEmpty();
-                assertThat(openApi.getSecurity()).isEmpty();
+                assertThat(openApi).satisfies(actual -> {
+                    assertThat(actual.getComponents().getSecuritySchemes()).isNullOrEmpty();
+                    assertThat(actual.getSecurity()).isEmpty();
+                });
             });
         }
 

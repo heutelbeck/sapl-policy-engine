@@ -65,8 +65,8 @@ import reactor.test.StepVerifier;
  * a connection: protobuf under its two names, the SAPL binary format under its
  * own, and nothing else.
  */
-@DisplayName("RSocket data MIME type")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("RSocket data MIME type")
 class WireFormatSelectionTests {
 
     private static final Duration PATIENCE = Duration.ofSeconds(10);

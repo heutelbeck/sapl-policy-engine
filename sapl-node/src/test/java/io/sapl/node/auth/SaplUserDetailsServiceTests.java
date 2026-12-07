@@ -36,8 +36,8 @@ import io.sapl.node.SaplNodeProperties.BasicCredentials;
 import io.sapl.node.SaplNodeProperties.UserEntry;
 import lombok.val;
 
-@DisplayName("SaplUserDetailsService")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("SaplUserDetailsService")
 class SaplUserDetailsServiceTests {
 
     @Mock
@@ -69,10 +69,12 @@ class SaplUserDetailsServiceTests {
             when(userLookupService.findByBasicUsername("admin")).thenReturn(Optional.of(userEntry));
 
             val userDetails = service.loadUserByUsername("admin");
-            assertThat(userDetails.getUsername()).isEqualTo("admin");
-            assertThat(userDetails.getPassword()).isEqualTo("encoded-secret");
-            assertThat(userDetails.getAuthorities()).extracting(auth -> auth.getAuthority())
-                    .containsExactly("ROLE_PDP_CLIENT");
+            assertThat(userDetails).satisfies(actual -> {
+                assertThat(actual.getUsername()).isEqualTo("admin");
+                assertThat(actual.getPassword()).isEqualTo("encoded-secret");
+                assertThat(actual.getAuthorities()).extracting(auth -> auth.getAuthority())
+                        .containsExactly("ROLE_PDP_CLIENT");
+            });
         }
 
         @Test

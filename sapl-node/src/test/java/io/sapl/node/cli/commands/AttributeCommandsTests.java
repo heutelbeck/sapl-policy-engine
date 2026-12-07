@@ -86,8 +86,10 @@ class AttributeCommandsTests {
 
             assertThat(run(new ReadAttributeCommand(), "--entity", "{\"id\":0.10000000000000000000001}", "--name",
                     "user.role", "--arguments", "[42, \"eu\"]")).isZero();
-            assertThat(api.lastRequest().method()).isEqualTo("POST");
-            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/read");
+            assertThat(api).satisfies(actual -> {
+                assertThat(actual.lastRequest().method()).isEqualTo("POST");
+                assertThat(actual.lastRequest().uri()).hasToString("/api/attributes/read");
+            });
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
                     {"entity":{"id":0.10000000000000000000001},"name":"user.role","arguments":[42,"eu"]}"""));
             assertThat(out.toString().strip()).isEqualTo("{\"level\":3}");
@@ -264,8 +266,8 @@ class AttributeCommandsTests {
                     arguments("count", (Supplier<Callable<Integer>>) CountAttributeCommand::new, List.<String>of()));
         }
 
-        @MethodSource("printingCommands")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("printingCommands")
         @DisplayName("a large answer is printed whole")
         void whenAnswerIsLargeThenItIsPrintedWhole(String description, Supplier<Callable<Integer>> command,
                 List<String> arguments) {
@@ -275,8 +277,8 @@ class AttributeCommandsTests {
             assertThat(out.toString().strip()).isEqualTo(LARGE_ANSWER);
         }
 
-        @MethodSource("printingCommands")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("printingCommands")
         @DisplayName("a large answer is written whole to the output file")
         void whenAnswerIsLargeThenItIsWrittenWholeToTheFile(String description, Supplier<Callable<Integer>> command,
                 List<String> arguments, @TempDir Path dir) throws IOException {
@@ -287,8 +289,8 @@ class AttributeCommandsTests {
             assertThat(Files.readString(file).strip()).isEqualTo(LARGE_ANSWER);
         }
 
-        @MethodSource("printingCommands")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("printingCommands")
         @DisplayName("an answer the node breaks off is an error")
         void whenAnswerIsBrokenOffThenError(String description, Supplier<Callable<Integer>> command,
                 List<String> arguments) {
@@ -299,8 +301,8 @@ class AttributeCommandsTests {
             assertThat(err.toString()).contains(ERROR_ANSWER_INCOMPLETE.formatted(url));
         }
 
-        @MethodSource("printingCommands")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("printingCommands")
         @DisplayName("an answer the node breaks off keeps the output file as it was and leaves nothing behind")
         void whenAnswerIsBrokenOffThenOutputFileUnchanged(String description, Supplier<Callable<Integer>> command,
                 List<String> arguments, @TempDir Path dir) throws IOException {

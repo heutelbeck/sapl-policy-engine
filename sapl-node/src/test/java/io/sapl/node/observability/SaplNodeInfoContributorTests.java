@@ -33,16 +33,16 @@ import io.sapl.spring.pdp.embedded.EmbeddedPDPProperties;
 import io.sapl.spring.pdp.embedded.EmbeddedPDPProperties.PDPDataSource;
 import lombok.val;
 
-@DisplayName("SaplNodeInfoContributor")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("SaplNodeInfoContributor")
 class SaplNodeInfoContributorTests {
 
     @Mock
     EmbeddedPDPProperties pdpProperties;
 
     @Test
-    @DisplayName("contributes PDP configuration details to info endpoint")
     @SuppressWarnings("unchecked")
+    @DisplayName("contributes PDP configuration details to info endpoint")
     void whenContributeThenAddsSaplDetails() {
         when(pdpProperties.getPdpConfigType()).thenReturn(PDPDataSource.DIRECTORY);
         when(pdpProperties.getConfigPath()).thenReturn("/pdp/data");

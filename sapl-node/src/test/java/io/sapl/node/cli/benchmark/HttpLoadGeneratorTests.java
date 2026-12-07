@@ -53,8 +53,10 @@ class HttpLoadGeneratorTests {
             val outcome = HttpLoadGenerator.run(baseUrl, "{}".getBytes(UTF_8), 1, 0, 1, 0, false, out);
             out.flush();
 
-            assertThat(outcome.result()).isNotNull();
-            assertThat(outcome.failures()).isPositive();
+            assertThat(outcome).satisfies(actual -> {
+                assertThat(actual.result()).isNotNull();
+                assertThat(actual.failures()).isPositive();
+            });
             assertThat(sw.toString()).contains("failed");
         } finally {
             server.stop(0);

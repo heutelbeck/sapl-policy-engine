@@ -46,8 +46,8 @@ import reactor.test.StepVerifier;
  * WILLI/foo). Algorithm: PRIORITY_DENY, default DENY.
  */
 @Testcontainers
-@DisplayName("Single Directory Example Smoke Tests")
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
+@DisplayName("Single Directory Example Smoke Tests")
 class SingleDirectoryExampleIT extends BaseIntegrationTest {
 
     private static final Path EXAMPLE_DIR = Path.of("examples/local/singledirectory").toAbsolutePath();

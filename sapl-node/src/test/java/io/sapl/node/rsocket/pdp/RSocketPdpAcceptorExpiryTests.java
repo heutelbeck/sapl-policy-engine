@@ -36,7 +36,6 @@ import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
@@ -50,44 +49,45 @@ class RSocketPdpAcceptorExpiryTests {
     @Mock
     private ReactivePolicyDecisionPoint pdp;
 
+    @Mock
+    private RSocket sendingSocket;
+
     private final Sinks.Empty<Void> connectionClosed = Sinks.empty();
 
-    private RSocket accept(Instant expiresAt) {
+    private void accept(Instant expiresAt) {
         RSocketConnectionAuthenticator authenticator = setup -> Mono
                 .just(new AuthenticationResult("tenant", expiresAt));
         val                            acceptor      = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS,
                 authenticator);
-        val                            sendingSocket = mock(RSocket.class);
         lenient().when(sendingSocket.onClose()).thenReturn(connectionClosed.asMono());
         acceptor.accept(protobufSetup(), sendingSocket).block();
-        return sendingSocket;
     }
 
     @Test
     @DisplayName("connection is disposed shortly after the token expiry passes")
     void whenTokenExpiresThenConnectionDisposed() {
-        val sendingSocket = accept(Instant.now().plusMillis(200));
+        accept(Instant.now().plusMillis(200));
         verify(sendingSocket, timeout(3000)).dispose();
     }
 
     @Test
     @DisplayName("an already-expired token disposes the connection immediately")
     void whenTokenAlreadyExpiredThenConnectionDisposedImmediately() {
-        val sendingSocket = accept(Instant.now().minusSeconds(1));
+        accept(Instant.now().minusSeconds(1));
         verify(sendingSocket, timeout(3000)).dispose();
     }
 
     @Test
     @DisplayName("a non-expiring credential leaves the connection open")
     void whenNoExpiryThenConnectionNotDisposed() {
-        val sendingSocket = accept(null);
+        accept(null);
         verify(sendingSocket, after(500).never()).dispose();
     }
 
     @Test
     @DisplayName("closing the connection before expiry cancels the expiry timer so it never fires")
     void whenConnectionClosesBeforeExpiryThenExpiryTimerDoesNotDispose() {
-        val sendingSocket = accept(Instant.now().plusMillis(300));
+        accept(Instant.now().plusMillis(300));
         connectionClosed.tryEmitEmpty();
         verify(sendingSocket, after(1500).never()).dispose();
     }

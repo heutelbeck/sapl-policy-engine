@@ -75,14 +75,14 @@ public record PdpSetup(
 
     static final String DEFAULT_HTTP_URL = "http://localhost:8080";
 
-    public static final String ERROR_BASIC_AUTH_FORMAT = "Error: --basic-auth must be in format 'user:password'.";
+    static final String ERROR_BASIC_AUTH_FORMAT = "Error: --basic-auth must be in format 'user:password'.";
     static final String ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED = "Refusing to load bundles with signature verification disabled without an explicit opt-in.";
     public static final String ERROR_EVALUATION_FAILED = "Error: Evaluation failed: %s";
     static final String ERROR_KEY_UNREADABLE = "Error: Cannot read the key %s: %s";
     public static final String ERROR_REMOTE_CONNECTION = "Error: Failed to connect to remote PDP: %s";
-    public static final String ERROR_REMOTE_WITH_LOCAL = "Error: --remote cannot be used with --dir or --bundle.";
+    static final String ERROR_REMOTE_WITH_LOCAL = "Error: --remote cannot be used with --dir or --bundle.";
     static final String ERROR_REMOTE_WITH_SECRETS_KEY = "Error: --remote cannot be used with --secrets-key.";
-    public static final String ERROR_REMOTE_WITH_VERIFICATION = "Error: --remote cannot be used with --public-key or --no-verify.";
+    static final String ERROR_REMOTE_WITH_VERIFICATION = "Error: --remote cannot be used with --public-key or --no-verify.";
 
     /**
      * Opens a PDP session based on the CLI options. Returns {@code null} if

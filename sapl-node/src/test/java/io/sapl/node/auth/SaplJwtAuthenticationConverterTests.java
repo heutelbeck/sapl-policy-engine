@@ -40,8 +40,8 @@ import io.sapl.node.SaplNodeProperties;
 import io.sapl.node.SaplNodeProperties.OAuthConfig;
 import lombok.val;
 
-@DisplayName("SaplJwtAuthenticationConverter")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("SaplJwtAuthenticationConverter")
 @MockitoSettings(strictness = Strictness.LENIENT)
 class SaplJwtAuthenticationConverterTests {
 
@@ -76,8 +76,10 @@ class SaplJwtAuthenticationConverterTests {
             val auth = converter.convert(jwt);
             assertThat(auth).isInstanceOf(SaplJwtAuthenticationToken.class);
             val saplAuth = (SaplJwtAuthenticationToken) auth;
-            assertThat(saplAuth.getName()).isEqualTo("user-1");
-            assertThat(saplAuth.getPdpId()).isEqualTo("production");
+            assertThat(saplAuth).satisfies(actual -> {
+                assertThat(actual.getName()).isEqualTo("user-1");
+                assertThat(actual.getPdpId()).isEqualTo("production");
+            });
         }
 
         @Test

@@ -19,6 +19,7 @@ package io.sapl.node.it.config;
 
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
@@ -62,8 +63,8 @@ import reactor.test.StepVerifier;
  * RSocket client.
  */
 @Testcontainers
-@DisplayName("RSocket Transport Integration Tests")
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
+@DisplayName("RSocket Transport Integration Tests")
 class RSocketTransportIT extends BaseIntegrationTest {
 
     private static final int    RSOCKET_PORT  = 7000;
@@ -217,7 +218,7 @@ class RSocketTransportIT extends BaseIntegrationTest {
         private static final String KEYCLOAK_IMAGE     = "quay.io/keycloak/keycloak:25.0";
 
         private static Path requireExists(Path path) {
-            if (!java.nio.file.Files.exists(path)) {
+            if (!Files.exists(path)) {
                 throw new IllegalStateException("RSocketTransportIT requires the sapl-node module's working directory; "
                         + "expected to find " + path + ". Run from the sapl-node module root, e.g. "
                         + "'mvn -pl sapl-node test' from the engine repo root.");

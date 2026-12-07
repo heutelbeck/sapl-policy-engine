@@ -46,9 +46,9 @@ import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+@AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(controllers = AttributeApiController.class)
 @ContextConfiguration(classes = AttributeApiController.class)
-@AutoConfigureMockMvc(addFilters = false)
 @ImportAutoConfiguration({ SpringDocConfiguration.class, SpringDocConfigProperties.class,
         SpringDocWebMvcConfiguration.class })
 @DisplayName("Attribute API description")

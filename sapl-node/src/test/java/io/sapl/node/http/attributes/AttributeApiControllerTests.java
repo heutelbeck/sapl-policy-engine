@@ -52,9 +52,9 @@ import lombok.val;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @DisplayName("AttributeApiController")
+@AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(controllers = AttributeApiController.class)
 @ContextConfiguration(classes = AttributeApiController.class)
-@AutoConfigureMockMvc(addFilters = false)
 class AttributeApiControllerTests {
 
     private static final String PDP_ID      = "tenant";

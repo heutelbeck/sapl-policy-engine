@@ -96,8 +96,8 @@ class ApiKeyServiceTests {
             assertThat(ApiKeyService.getApiKeyToken(request)).contains(VALID_KEY);
         }
 
-        @ParameterizedTest(name = "[{index}] {0}")
         @MethodSource("nonApiKeyHeaders")
+        @ParameterizedTest(name = "[{index}] {0}")
         @DisplayName("non-SAPL credentials are not recognised as an API key")
         void whenHeaderIsNotSaplApiKeyThenEmpty(String label, String headerValue) {
             when(request.getHeader(AUTHORIZATION)).thenReturn(headerValue);

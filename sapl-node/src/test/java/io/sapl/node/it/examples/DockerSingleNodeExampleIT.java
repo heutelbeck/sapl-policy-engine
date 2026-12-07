@@ -44,8 +44,8 @@ import reactor.test.StepVerifier;
  * resource==document). Algorithm: PRIORITY_PERMIT, default DENY.
  */
 @Testcontainers
-@DisplayName("Docker Single-Node Example Smoke Tests")
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
+@DisplayName("Docker Single-Node Example Smoke Tests")
 class DockerSingleNodeExampleIT extends BaseIntegrationTest {
 
     private static final Path POLICIES_DIR = Path.of("examples/docker/single-node/policies").toAbsolutePath();

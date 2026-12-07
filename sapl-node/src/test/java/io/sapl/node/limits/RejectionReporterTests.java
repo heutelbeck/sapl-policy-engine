@@ -96,8 +96,10 @@ class RejectionReporterTests {
 
         clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
         reporter.onRejection();
-        assertThat(appender.list).as("next interval warns again").hasSize(2);
-        assertThat(appender.list.get(1).getFormattedMessage()).as("the new warning reports the suppressed count")
-                .contains("test-surface").contains("Suppressed 2");
+        assertThat(appender).satisfies(actual -> {
+            assertThat(actual.list).as("next interval warns again").hasSize(2);
+            assertThat(actual.list.get(1).getFormattedMessage()).as("the new warning reports the suppressed count")
+                    .contains("test-surface").contains("Suppressed 2");
+        });
     }
 }

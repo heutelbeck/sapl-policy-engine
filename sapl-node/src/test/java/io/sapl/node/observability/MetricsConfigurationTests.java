@@ -70,9 +70,11 @@ class MetricsConfigurationTests {
                         "sub-1", SUBSCRIPTION);
                 interceptor.onUnsubscribe("sub-1");
 
-                assertThat(registry.find(METRIC_DECISIONS).counter()).isNotNull()
-                        .satisfies(counter -> assertThat(counter.count()).isEqualTo(1.0));
-                assertThat(registry.find(METRIC_SUBSCRIPTIONS_ACTIVE).gauge()).isNotNull();
+                assertThat(registry).satisfies(actual -> {
+                    assertThat(actual.find(METRIC_DECISIONS).counter()).isNotNull()
+                            .satisfies(counter -> assertThat(counter.count()).isEqualTo(1.0));
+                    assertThat(actual.find(METRIC_SUBSCRIPTIONS_ACTIVE).gauge()).isNotNull();
+                });
             });
         }
 

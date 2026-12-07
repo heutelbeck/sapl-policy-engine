@@ -126,8 +126,10 @@ class SubscriptionSecretsOverHttpTests {
 
         val response = post(route, body(SECRETS, route.multi()));
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(response.getErrorMessage()).isNotBlank().doesNotContain(TOKEN);
+        assertThat(response).satisfies(actual -> {
+            assertThat(actual.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(actual.getErrorMessage()).isNotBlank().doesNotContain(TOKEN);
+        });
         verifyNoInteractions(pdp, pumpExecutor, connectionRegistry);
     }
 

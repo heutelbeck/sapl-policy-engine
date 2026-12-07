@@ -118,8 +118,8 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     static final String ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED     = "Failed to parse multi-subscription: {}";
     static final String ERROR_PARSE_SUBSCRIPTION_FAILED           = "Failed to parse subscription: {}";
     static final String ERROR_SECRETS_REFUSED                     = "Refused the secrets of a subscription: {}";
-    static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route: {}";
-    static final String ERROR_UNSUPPORTED_SETUP                   = "RSocket setup names an unsupported data MIME type: {}";
+    static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route '{}'.";
+    static final String ERROR_UNSUPPORTED_SETUP                   = "RSocket setup names the unsupported data MIME type '{}'.";
     static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry. Disposing the connection now.";
     static final String WARN_MULTI_DECIDE_ALL_ONCE_NULL           = "decideAll for pdpId={} produced no value before stream completion. Returning INDETERMINATE for the entire batch. This indicates a server-side defect.";
 

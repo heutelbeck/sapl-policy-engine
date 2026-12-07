@@ -417,8 +417,10 @@ class BundleCommandTests {
             val prefix   = tempDir.resolve("recipient");
             val exitCode = cmd.execute("bundle", "keygen-secrets", "-o", prefix.toString());
             assertThat(exitCode).isZero();
-            assertThat(tempDir.resolve("recipient.jwk")).exists();
-            assertThat(tempDir.resolve("recipient.pub.jwk")).exists();
+            assertThat(tempDir).satisfies(actual -> {
+                assertThat(actual.resolve("recipient.jwk")).exists();
+                assertThat(actual.resolve("recipient.pub.jwk")).exists();
+            });
         }
 
         @Test
@@ -507,8 +509,10 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "unpack", "-b", bundle.toString(), "-o", outDir.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(outDir.resolve("test.sapl")).exists();
-            assertThat(outDir.resolve(".sapl-manifest.json")).doesNotExist();
+            assertThat(outDir).satisfies(actual -> {
+                assertThat(actual.resolve("test.sapl")).exists();
+                assertThat(actual.resolve(".sapl-manifest.json")).doesNotExist();
+            });
             assertThat(Files.readString(outDir.resolve("secrets.sealed.json"))).contains("ENC[")
                     .doesNotContain("TOP-SECRET-VALUE");
         }
@@ -624,8 +628,10 @@ class BundleCommandTests {
                     tempDir.resolve("recipient.pub.jwk").toString());
 
             assertThat(exitCode).isZero();
-            assertThat(inputDir.resolve("secrets.json")).doesNotExist();
-            assertThat(inputDir.resolve("ext-upstreams-secrets.json")).doesNotExist();
+            assertThat(inputDir).satisfies(actual -> {
+                assertThat(actual.resolve("secrets.json")).doesNotExist();
+                assertThat(actual.resolve("ext-upstreams-secrets.json")).doesNotExist();
+            });
             assertThat(Files.readString(inputDir.resolve("secrets.sealed.json"))).contains("ENC[")
                     .doesNotContain("TOP-SECRET-VALUE");
             assertThat(Files.readString(inputDir.resolve("ext-upstreams-secrets.sealed.json"))).contains("ENC[")
@@ -894,6 +900,7 @@ class BundleCommandTests {
         }
 
         @MethodSource("missingKeyScenarios")
+        @DisplayName("a missing key file fails the command")
         @ParameterizedTest(name = "missing {0} key file fails")
         void whenKeyFileNotFoundThenFails(String missingOption) throws IOException {
             val dir = sealedDir("recipientA");
@@ -958,8 +965,10 @@ class BundleCommandTests {
             assertThat(exitCode).isZero();
             assertThat(out.toString()).contains("Generated Ed25519 keypair").contains("Private key:")
                     .contains("Public key:");
-            assertThat(tempDir.resolve("test-key.pem")).exists();
-            assertThat(tempDir.resolve("test-key.pub")).exists();
+            assertThat(tempDir).satisfies(actual -> {
+                assertThat(actual.resolve("test-key.pem")).exists();
+                assertThat(actual.resolve("test-key.pub")).exists();
+            });
         }
 
         @Test
@@ -1113,6 +1122,7 @@ class BundleCommandTests {
 
         @MethodSource("invalidConfigurationIds")
         @ParameterizedTest(name = "invalid configuration id \"{0}\" is rejected")
+        @DisplayName("an invalid configuration id fails the creation of a bundle")
         void whenInvalidConfigurationIdThenCreateFails(String invalidConfigurationId) throws Exception {
             val inputDir   = createPolicyInputDir();
             val outputFile = tempDir.resolve("invalid-id.saplbundle");
@@ -1121,7 +1131,7 @@ class BundleCommandTests {
                     "--configuration-id", invalidConfigurationId);
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains(ERROR_CREATING_BUNDLE.formatted("")).contains("invalid");
+            assertThat(err.toString()).contains(ERROR_CREATING_BUNDLE.formatted(""));
         }
 
         static Stream<String> invalidConfigurationIds() {

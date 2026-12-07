@@ -322,8 +322,10 @@ class UserLookupServiceTests {
 
             val result = service.toSaplUser(userEntry);
 
-            assertThat(result.id()).isEqualTo("user-1");
-            assertThat(result.pdpId()).isEqualTo("production");
+            assertThat(result).satisfies(actual -> {
+                assertThat(actual.id()).isEqualTo("user-1");
+                assertThat(actual.pdpId()).isEqualTo("production");
+            });
         }
 
         @Test

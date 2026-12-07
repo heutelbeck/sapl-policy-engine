@@ -41,9 +41,11 @@ class SaplAuthenticationTokenTests {
             val credentials = "secret";
             val token       = new SaplAuthenticationToken(TEST_USER, credentials);
 
-            assertThat(token.getPrincipal()).isEqualTo(TEST_USER);
-            assertThat(token.getCredentials()).isEqualTo(credentials);
-            assertThat(token.isAuthenticated()).isTrue();
+            assertThat(token).satisfies(actual -> {
+                assertThat(actual.getPrincipal()).isEqualTo(TEST_USER);
+                assertThat(actual.getCredentials()).isEqualTo(credentials);
+                assertThat(actual.isAuthenticated()).isTrue();
+            });
         }
 
         @Test
@@ -51,8 +53,10 @@ class SaplAuthenticationTokenTests {
         void whenUserOnlyThenCreatesTokenWithNullCredentials() {
             val token = new SaplAuthenticationToken(TEST_USER);
 
-            assertThat(token.getPrincipal()).isEqualTo(TEST_USER);
-            assertThat(token.getCredentials()).isNull();
+            assertThat(token).satisfies(actual -> {
+                assertThat(actual.getPrincipal()).isEqualTo(TEST_USER);
+                assertThat(actual.getCredentials()).isNull();
+            });
         }
 
         @Test

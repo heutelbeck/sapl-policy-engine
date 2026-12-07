@@ -42,8 +42,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
 
-@ExtendWith(MockitoExtension.class)
 @DisplayName("DecideOnceServlet")
+@ExtendWith(MockitoExtension.class)
 class DecideOnceServletTests {
 
     @Mock
@@ -108,7 +108,9 @@ class DecideOnceServletTests {
 
         new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentAsString()).contains("INDETERMINATE");
+        assertThat(response).satisfies(actual -> {
+            assertThat(actual.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(actual.getContentAsString()).contains("INDETERMINATE");
+        });
     }
 }

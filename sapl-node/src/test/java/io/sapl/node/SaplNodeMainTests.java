@@ -61,6 +61,7 @@ class SaplNodeMainTests {
     }
 
     @ValueSource(strings = { "apikey", "basic" })
+    @DisplayName("generating credentials exits with zero")
     @ParameterizedTest(name = "generate {0} exits with zero")
     void whenGenerateCommandThenReturnsZero(String credentialType) {
         val exitCode = SaplNodeApplication.run(new String[] { "generate", credentialType });
@@ -78,6 +79,7 @@ class SaplNodeMainTests {
 
     @MethodSource("serverModeCases")
     @ParameterizedTest(name = "{0} gives server mode {2}")
+    @DisplayName("the arguments decide whether the node runs as a server")
     void whenArgumentsGivenThenServerModeIsDecided(String description, String[] arguments, boolean serverMode) {
         assertThat(SaplNodeApplication.isServerMode(arguments)).isEqualTo(serverMode);
     }
@@ -85,6 +87,7 @@ class SaplNodeMainTests {
     @ParameterizedTest(name = "{0} sets {1} to {2}")
     @CsvSource({ "--no-auth, io.sapl.node.allow-no-auth, true", "--no-pdp-api, io.sapl.node.pdp-api.enabled, false",
             "--no-attribute-api, io.sapl.node.attribute-api.enabled, false" })
+    @DisplayName("a shortcut flag sets its property for the server")
     void whenShortcutGivenThenServerGetsItsProperty(String flag, String property, String value) {
         val arguments = SaplNodeApplication.expandShortcuts(new String[] { "--server.port=9000", flag });
 

@@ -57,8 +57,10 @@ class ConcurrencyLimitTests {
         assertThat(held).isNotNull();
         assertThat(limit.tryAcquire()).isNull();
         held.close();
-        assertThat(limit.active()).isZero();
-        assertThat(limit.tryAcquire()).isNotNull();
+        assertThat(limit).satisfies(actual -> {
+            assertThat(actual.active()).isZero();
+            assertThat(actual.tryAcquire()).isNotNull();
+        });
     }
 
     @Test

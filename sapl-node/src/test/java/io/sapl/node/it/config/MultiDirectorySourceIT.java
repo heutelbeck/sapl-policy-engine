@@ -41,8 +41,8 @@ import reactor.test.StepVerifier;
  * tenant with its own policies.
  */
 @Testcontainers
-@DisplayName("MultiDirectory Configuration Source Integration Tests")
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
+@DisplayName("MultiDirectory Configuration Source Integration Tests")
 class MultiDirectorySourceIT extends BaseIntegrationTest {
 
     private static final String MULTI_TENANT_POLICIES_PATH = "it/policies/multi-tenant/";

@@ -46,9 +46,11 @@ class CliLoggingTests {
         val context = (LoggerContext) LoggerFactory.getILoggerFactory();
         val root    = context.getLogger(Logger.ROOT_LOGGER_NAME);
 
-        assertThat(root.getLevel()).isEqualTo(Level.ERROR);
-        assertThat(root.iteratorForAppenders()).toIterable().hasSize(1).first().isInstanceOfSatisfying(
-                ConsoleAppender.class, appender -> assertThat(appender.getTarget()).isEqualTo("System.err"));
+        assertThat(root).satisfies(actual -> {
+            assertThat(actual.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(actual.iteratorForAppenders()).toIterable().hasSize(1).first().isInstanceOfSatisfying(
+                    ConsoleAppender.class, appender -> assertThat(appender.getTarget()).isEqualTo("System.err"));
+        });
     }
 
 }

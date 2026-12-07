@@ -31,7 +31,6 @@ import java.io.Writer;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,13 +42,18 @@ class SseConnectionTests {
     @Mock
     AsyncContext asyncContext;
 
+    @Mock
+    HttpServletResponse response;
+
     @Test
     @DisplayName("only one keep-alive may be in flight, so a stalled client cannot pile up dispatches")
     void whenKeepAliveInFlightThenFurtherReservationsAreRefusedUntilReleased() {
         val connection = new SseConnection(asyncContext);
 
-        assertThat(connection.tryBeginKeepAlive()).isTrue();
-        assertThat(connection.tryBeginKeepAlive()).isFalse();
+        assertThat(connection).satisfies(actual -> {
+            assertThat(actual.tryBeginKeepAlive()).isTrue();
+            assertThat(actual.tryBeginKeepAlive()).isFalse();
+        });
 
         connection.endKeepAlive();
 
@@ -61,7 +65,6 @@ class SseConnectionTests {
     void whenWriteFlushStalledThenCompleteReturnsPromptly() throws Exception {
         val flushEntered = new CountDownLatch(1);
         val releaseFlush = new CountDownLatch(1);
-        val response     = mock(HttpServletResponse.class);
         val writer       = new PrintWriter(new Writer() {
                              @Override
                              public void write(char[] cbuf, int off, int len) {

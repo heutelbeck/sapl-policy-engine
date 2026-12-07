@@ -20,6 +20,7 @@ package io.sapl.node.cli.benchmark;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 
 /**
  * Generates a standardized benchmark policy corpus for performance testing.
@@ -232,7 +233,7 @@ class BenchmarkPolicyGenerator {
                     }
                     first = false;
                     permissions.append("        \"%s\" : [\n".formatted(roleName));
-                    var perms     = new java.util.ArrayList<String>();
+                    var perms     = new ArrayList<String>();
                     var maxAction = switch (seniority) {
                                   case "junior"   -> 1;
                                   case "senior"   -> 2;

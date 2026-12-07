@@ -54,8 +54,10 @@ class RateLimitTests {
         }
         assertThat(limit.tryAcquire()).isFalse();
         clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(200));
-        assertThat(limit.tryAcquire()).as("one emission interval later").isTrue();
-        assertThat(limit.tryAcquire()).as("still within the same interval").isFalse();
+        assertThat(limit).satisfies(actual -> {
+            assertThat(actual.tryAcquire()).as("one emission interval later").isTrue();
+            assertThat(actual.tryAcquire()).as("still within the same interval").isFalse();
+        });
     }
 
     @Test
@@ -63,12 +65,16 @@ class RateLimitTests {
     void whenLongIdleThenBurstIsCappedAtOneSecond() {
         val clock = new AtomicLong(1_000_000L);
         val limit = new RateLimit(2, clock::get);
-        assertThat(limit.tryAcquire()).isTrue();
-        assertThat(limit.tryAcquire()).isTrue();
+        assertThat(limit).satisfies(actual -> {
+            assertThat(actual.tryAcquire()).isTrue();
+            assertThat(actual.tryAcquire()).isTrue();
+        });
         clock.addAndGet(TimeUnit.SECONDS.toNanos(60));
-        assertThat(limit.tryAcquire()).isTrue();
-        assertThat(limit.tryAcquire()).isTrue();
-        assertThat(limit.tryAcquire()).as("beyond the restored burst").isFalse();
+        assertThat(limit).satisfies(actual -> {
+            assertThat(actual.tryAcquire()).isTrue();
+            assertThat(actual.tryAcquire()).isTrue();
+            assertThat(actual.tryAcquire()).as("beyond the restored burst").isFalse();
+        });
     }
 
     @ValueSource(ints = { 0, -1 })

@@ -39,8 +39,10 @@ class SaplUserTests {
         void whenValidIdAndPdpIdThenCreatesUser() {
             var user = new SaplUser("user-1", "production");
 
-            assertThat(user.id()).isEqualTo("user-1");
-            assertThat(user.pdpId()).isEqualTo("production");
+            assertThat(user).satisfies(actual -> {
+                assertThat(actual.id()).isEqualTo("user-1");
+                assertThat(actual.pdpId()).isEqualTo("production");
+            });
         }
 
         @NullAndEmptySource
@@ -73,8 +75,10 @@ class SaplUserTests {
         void whenCalledThenCreatesUserWithDefaultPdpId() {
             var user = SaplUser.withDefaultPdpId("user-1");
 
-            assertThat(user.id()).isEqualTo("user-1");
-            assertThat(user.pdpId()).isEqualTo("default");
+            assertThat(user).satisfies(actual -> {
+                assertThat(actual.id()).isEqualTo("user-1");
+                assertThat(actual.pdpId()).isEqualTo("default");
+            });
         }
 
     }

@@ -62,8 +62,8 @@ class PdpSourceValidationTests {
     @DisplayName("when a supported type is configured")
     class SupportedTypes {
 
-        @ParameterizedTest(name = "{0} is accepted")
         @MethodSource("supportedConfigTypes")
+        @ParameterizedTest(name = "{0} is accepted")
         @DisplayName("accepts supported PDP config types")
         void whenSupportedTypeConfiguredThenNoValidationError(String configType) {
             contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=" + configType)

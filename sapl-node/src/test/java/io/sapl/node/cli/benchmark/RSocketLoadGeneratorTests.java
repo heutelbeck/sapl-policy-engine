@@ -73,8 +73,10 @@ class RSocketLoadGeneratorTests {
         val outcome = RSocketLoadGenerator.run("127.0.0.1", port, null, null, new byte[] { 1 }, 1, 1, 0, 1, 0, out);
         out.flush();
 
-        assertThat(outcome.result()).isNull();
-        assertThat(outcome.failures()).isZero();
+        assertThat(outcome).satisfies(actual -> {
+            assertThat(actual.result()).isNull();
+            assertThat(actual.failures()).isZero();
+        });
         assertThat(sw.toString())
                 .contains(RSocketLoadGenerator.ERROR_CONNECT_FAILED.formatted("rsocket://127.0.0.1:" + port))
                 .doesNotContain("Exception");
@@ -97,8 +99,10 @@ class RSocketLoadGeneratorTests {
         val outcome = RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, null, new byte[] { 1 }, 8,
                 2, 0, 1, 0, new PrintWriter(output));
 
-        assertThat(outcome.result()).isNotNull().satisfies(result -> assertThat(result.mean()).isPositive());
-        assertThat(outcome.failures()).isZero();
+        assertThat(outcome).satisfies(actual -> {
+            assertThat(actual.result()).isNotNull().satisfies(result -> assertThat(result.mean()).isPositive());
+            assertThat(actual.failures()).isZero();
+        });
     }
 
     static Stream<Arguments> refusedFormats() {

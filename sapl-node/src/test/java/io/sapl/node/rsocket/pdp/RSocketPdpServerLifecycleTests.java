@@ -51,8 +51,8 @@ import lombok.val;
  * stop must be safe to call without a prior successful start. Live
  * port-bind paths are exercised by {@code RSocketTransportIT}.
  */
-@DisplayName("RSocketPdpServerLifecycle")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("RSocketPdpServerLifecycle")
 class RSocketPdpServerLifecycleTests {
 
     private static final String BIND_ADDRESS            = "127.0.0.1";

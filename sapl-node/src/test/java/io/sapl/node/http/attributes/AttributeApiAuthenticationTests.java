@@ -62,8 +62,8 @@ class AttributeApiAuthenticationTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     @DisplayName("refuses a request without credentials")
+    @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     void whenNoCredentialsThenUnauthorized(String operation) throws Exception {
         mockMvc.perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnauthorized());

@@ -39,8 +39,8 @@ import lombok.val;
  * operator-facing message instead of silently rejecting every token at
  * runtime.
  */
-@DisplayName("SecurityConfiguration OAuth validation")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("SecurityConfiguration OAuth validation")
 class SecurityConfigurationOauthValidationTests {
 
     @Mock

@@ -18,6 +18,7 @@
 package io.sapl.node.http.openidauthz;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,9 +71,11 @@ class OpenIdAuthorizationApiDescriptionTests {
     void whenDescribedThenFreeFormAttributesAreFreeFormObjects(String schema, String property) throws Exception {
         val described = schemas().path(schema).path("properties").path(property);
 
-        assertThat(described.path("type").asString()).isEqualTo("object");
-        assertThat(described.path("additionalProperties")).isEqualTo(JSON.createObjectNode());
-        assertThat(described.propertyNames()).containsExactlyInAnyOrder("type", "additionalProperties", "description");
+        assertThatObject(described).satisfies(actual -> {
+            assertThat(actual.path("type").asString()).isEqualTo("object");
+            assertThat(actual.path("additionalProperties")).isEqualTo(JSON.createObjectNode());
+            assertThat(actual.propertyNames()).containsExactlyInAnyOrder("type", "additionalProperties", "description");
+        });
     }
 
     static Stream<Arguments> whenDescribedThenFreeFormAttributesAreFreeFormObjects() {

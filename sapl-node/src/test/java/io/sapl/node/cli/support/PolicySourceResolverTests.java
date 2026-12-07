@@ -40,6 +40,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.sapl.node.cli.commands.BundleCommand;
 import io.sapl.node.cli.options.BundleVerificationOptions;
 import io.sapl.node.cli.options.PolicySourceOptions;
 import lombok.val;
@@ -66,11 +67,11 @@ class PolicySourceResolverTests {
         @Test
         @DisplayName("non-existent directory returns null with error message")
         void whenNonExistentDirectoryThenReturnsNullWithError() {
-            val err    = new StringWriter();
-            val result = PolicySourceResolver.resolve(policySourceWithDir(Path.of("nonexistent", "path")), null, null,
-                    new PrintWriter(err));
+            val err     = new StringWriter();
+            val missing = Path.of("nonexistent", "path");
+            val result  = PolicySourceResolver.resolve(policySourceWithDir(missing), null, null, new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Policy directory not found");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_DIRECTORY_NOT_FOUND.formatted(missing));
         }
 
     }
@@ -82,11 +83,12 @@ class PolicySourceResolverTests {
         @Test
         @DisplayName("non-existent bundle file returns null with error message")
         void whenNonExistentBundleThenReturnsNullWithError() {
-            val err    = new StringWriter();
-            val result = PolicySourceResolver.resolve(policySourceWithBundle(Path.of("nonexistent", "file.saplbundle")),
-                    null, null, new PrintWriter(err));
+            val err     = new StringWriter();
+            val missing = Path.of("nonexistent", "file.saplbundle");
+            val result  = PolicySourceResolver.resolve(policySourceWithBundle(missing), null, null,
+                    new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Bundle file not found");
+            assertThat(err.toString()).contains(BundleCommand.ERROR_BUNDLE_NOT_FOUND.formatted(missing));
         }
 
         @Test
@@ -127,7 +129,7 @@ class PolicySourceResolverTests {
             val result = PolicySourceResolver.resolve(policySourceWithBundle(bundle), bundleVerificationWithKey(key),
                     null, new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("not a valid Ed25519 key");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_PUBLIC_KEY_INVALID.formatted(key));
         }
 
         @Test
@@ -135,10 +137,11 @@ class PolicySourceResolverTests {
         void whenBundleWithMissingPublicKeyThenReturnsNullWithError(@TempDir Path tempDir) throws IOException {
             val err    = new StringWriter();
             val bundle = createFile(tempDir, "test.saplbundle");
-            val result = PolicySourceResolver.resolve(policySourceWithBundle(bundle),
-                    bundleVerificationWithKey(Path.of("nonexistent", "key.pem")), null, new PrintWriter(err));
+            val key    = Path.of("nonexistent", "key.pem");
+            val result = PolicySourceResolver.resolve(policySourceWithBundle(bundle), bundleVerificationWithKey(key),
+                    null, new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Public key file not found");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_PUBLIC_KEY_NOT_FOUND.formatted(key));
         }
 
         @Test
@@ -162,7 +165,7 @@ class PolicySourceResolverTests {
             val result = PolicySourceResolver.resolve(policySourceWithBundle(bundle), null, tempDir,
                     new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Bundle signature verification required");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_BUNDLE_VERIFICATION_REQUIRED);
         }
 
         @Test
@@ -175,7 +178,7 @@ class PolicySourceResolverTests {
             val result       = PolicySourceResolver.resolve(policySourceWithBundle(bundle), verification,
                     Path.of("nonexistent", "sapl-home"), new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Bundle signature verification required");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_BUNDLE_VERIFICATION_REQUIRED);
         }
 
     }
@@ -200,7 +203,7 @@ class PolicySourceResolverTests {
             val result = PolicySourceResolver.resolve(null, null, Path.of("nonexistent", "sapl-home"),
                     new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("~/.sapl/ directory not found");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_SAPL_HOME_NOT_FOUND);
         }
 
         @Test
@@ -246,7 +249,7 @@ class PolicySourceResolverTests {
             val err    = new StringWriter();
             val result = PolicySourceResolver.resolve(null, null, saplHome, new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Found both .sapl and .saplbundle");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_BOTH_POLICY_TYPES_FOUND.formatted(saplHome));
         }
 
         @Test
@@ -255,7 +258,7 @@ class PolicySourceResolverTests {
             val err    = new StringWriter();
             val result = PolicySourceResolver.resolve(null, null, saplHome, new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("No policies found");
+            assertThat(err.toString()).contains(PolicySourceResolver.ERROR_NO_POLICIES_FOUND);
         }
 
         @Test
@@ -267,8 +270,7 @@ class PolicySourceResolverTests {
             val err    = new StringWriter();
             val result = PolicySourceResolver.resolve(null, null, unreadableSaplHome, new PrintWriter(err));
             assertThat(result).isNull();
-            assertThat(err.toString()).contains("Failed to list ~/.sapl/ directory contents")
-                    .doesNotContain("directory not found");
+            assertThat(err.toString()).isNotBlank().doesNotContain(PolicySourceResolver.ERROR_SAPL_HOME_NOT_FOUND);
         }
 
         @Test

@@ -110,8 +110,10 @@ class JsonOptionsTests {
         val probe = new Probe();
 
         assertThat(new CommandLine(probe).execute("--array", "[1]", "--object", "{\"a\":1}")).isZero();
-        assertThat(probe.array).isEqualTo(Value.ofArray(Value.of(1)));
-        assertThat(probe.object).isEqualTo(ObjectValue.builder().put("a", Value.of(1)).build());
+        assertThat(probe).satisfies(actual -> {
+            assertThat(actual.array).isEqualTo(Value.ofArray(Value.of(1)));
+            assertThat(actual.object).isEqualTo(ObjectValue.builder().put("a", Value.of(1)).build());
+        });
     }
 
     @Command

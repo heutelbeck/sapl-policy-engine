@@ -18,7 +18,6 @@
 package io.sapl.node.http.pdp;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +30,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.ContextClosedEvent;
 
@@ -38,8 +40,18 @@ import jakarta.servlet.AsyncContext;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 
+@ExtendWith(MockitoExtension.class)
 @DisplayName("SseConnectionRegistry")
 class SseConnectionRegistryTests {
+
+    @Mock
+    private HttpServletResponse response;
+
+    @Mock
+    private AsyncContext context;
+
+    @Mock
+    private ApplicationContext applicationContext;
 
     @Test
     @DisplayName("the shutdown drain does not block behind a stalled client's in-flight write; it skips the frame and still completes")
@@ -79,9 +91,7 @@ class SseConnectionRegistryTests {
             }
         });
 
-        val response = mock(HttpServletResponse.class);
         when(response.getWriter()).thenReturn(recordingWriter);
-        val context = mock(AsyncContext.class);
         when(context.getResponse()).thenReturn(response);
 
         val connection = new SseConnection(context);
@@ -93,8 +103,7 @@ class SseConnectionRegistryTests {
         competitor.start();
         competitorEntered.await();
 
-        val shutdown = new Thread(
-                () -> registry.onContextClosed(new ContextClosedEvent(mock(ApplicationContext.class))));
+        val shutdown = new Thread(() -> registry.onContextClosed(new ContextClosedEvent(applicationContext)));
         shutdown.start();
 
         // The drain must not block behind the stalled write: it skips the frame
@@ -115,7 +124,7 @@ class SseConnectionRegistryTests {
 
         // Shutdown begins with no connections yet open, so the terminal scan finds
         // nothing to drain.
-        registry.onContextClosed(new ContextClosedEvent(mock(ApplicationContext.class)));
+        registry.onContextClosed(new ContextClosedEvent(applicationContext));
 
         val shutdownFrameWritten = new AtomicBoolean(false);
         val lateWriter           = new PrintWriter(new Writer() {
@@ -135,26 +144,22 @@ class SseConnectionRegistryTests {
                                      }
                                  });
 
-        val response = mock(HttpServletResponse.class);
         when(response.getWriter()).thenReturn(lateWriter);
-        val lateContext = mock(AsyncContext.class);
-        when(lateContext.getResponse()).thenReturn(response);
+        when(context.getResponse()).thenReturn(response);
 
         // A client connects after draining started. It must receive the shutdown
         // signal and be completed rather than linger as a leaked open connection.
-        registry.register(new SseConnection(lateContext));
+        registry.register(new SseConnection(context));
 
         assertThat(shutdownFrameWritten).isTrue();
-        verify(lateContext).complete();
+        verify(context).complete();
     }
 
     @Test
     @DisplayName("a connection finished by both the pump teardown and the shutdown drain completes the async context exactly once")
     void whenTeardownAndDrainBothFinishConnectionThenAsyncContextCompletedOnce() throws Exception {
         val registry = new SseConnectionRegistry();
-        val response = mock(HttpServletResponse.class);
         when(response.getWriter()).thenReturn(new PrintWriter(Writer.nullWriter()));
-        val context = mock(AsyncContext.class);
         when(context.getResponse()).thenReturn(response);
 
         val connection = new SseConnection(context);
@@ -166,7 +171,7 @@ class SseConnectionRegistryTests {
 
         // Shutdown then drains the same connection. It must not complete a second
         // time.
-        registry.onContextClosed(new ContextClosedEvent(mock(ApplicationContext.class)));
+        registry.onContextClosed(new ContextClosedEvent(applicationContext));
 
         verify(context, times(1)).complete();
     }
