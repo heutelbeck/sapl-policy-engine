@@ -17,13 +17,18 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import java.util.List;
+
 import javax.net.ssl.SSLException;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
+import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslBundles;
+import org.springframework.boot.web.server.Ssl;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -116,8 +121,11 @@ public class RSocketPdpServerConfiguration {
             @Value("${io.sapl.node.limits.rsocket.requests-per-second:0}") int requestsPerSecond,
             MultiplexingBlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp,
             SubscriptionSecretsUnsealing secretsUnsealing, ObjectProvider<RSocketConnectionAuthenticator> authenticator,
-            ObjectProvider<SslBundles> sslBundles, ObjectProvider<MeterRegistry> meterRegistry) {
-        val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable());
+            ObjectProvider<SslBundles> sslBundles, ObjectProvider<ServerProperties> serverProperties,
+            ObjectProvider<MeterRegistry> meterRegistry) {
+        val https      = serverProperties.getIfAvailable();
+        val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable(),
+                https == null ? null : https.getSsl());
         val limiter    = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond,
                 meterRegistry.getIfAvailable());
         return new RSocketPdpServerLifecycle(enabled && pdpApiEnabled, bindAddress, port, socketPath,
@@ -125,8 +133,8 @@ public class RSocketPdpServerConfiguration {
                 authenticator.getIfAvailable(), limiter, sslContext);
     }
 
-    private static @Nullable SslContext resolveSslContext(@Nullable String bundleName,
-            @Nullable SslBundles sslBundles) {
+    private static @Nullable SslContext resolveSslContext(@Nullable String bundleName, @Nullable SslBundles sslBundles,
+            @Nullable Ssl httpsSettings) {
         if (bundleName == null || bundleName.isBlank()) {
             return null;
         }
@@ -135,8 +143,7 @@ public class RSocketPdpServerConfiguration {
                     ACTION_BUNDLE_NO_REGISTRY);
         }
         try {
-            val bundle = sslBundles.getBundle(bundleName);
-            return SslContextBuilder.forServer(bundle.getManagers().getKeyManagerFactory()).build();
+            return serverSslContext(sslBundles.getBundle(bundleName), httpsSettings);
         } catch (NoSuchSslBundleException e) {
             val ex = new SaplStartupConfigurationException(ERROR_BUNDLE_NOT_FOUND.formatted(bundleName),
                     ACTION_BUNDLE_NOT_FOUND);
@@ -148,6 +155,39 @@ public class RSocketPdpServerConfiguration {
             ex.initCause(e);
             throw ex;
         }
+    }
+
+    /**
+     * Builds the TLS context of the RSocket server from an SSL bundle. Ciphers
+     * and protocols the bundle does not set are taken from the HTTPS settings,
+     * so both transports of the node offer the same TLS by default.
+     *
+     * @param bundle the SSL bundle named in {@code sapl.pdp.rsocket.ssl.bundle}
+     * @param httpsSettings the {@code server.ssl} settings of the HTTP server, or
+     * null if there are none
+     * @return the TLS context
+     * @throws SSLException if the context cannot be built
+     */
+    static SslContext serverSslContext(SslBundle bundle, @Nullable Ssl httpsSettings) throws SSLException {
+        val options   = bundle.getOptions();
+        val ciphers   = firstSet(options.getCiphers(), httpsSettings == null ? null : httpsSettings.getCiphers());
+        val protocols = firstSet(options.getEnabledProtocols(),
+                httpsSettings == null ? null : httpsSettings.getEnabledProtocols());
+        val builder   = SslContextBuilder.forServer(bundle.getManagers().getKeyManagerFactory());
+        if (ciphers != null) {
+            builder.ciphers(List.of(ciphers));
+        }
+        if (protocols != null) {
+            builder.protocols(protocols);
+        }
+        return builder.build();
+    }
+
+    private static String @Nullable [] firstSet(String @Nullable [] own, String @Nullable [] fallback) {
+        if (own != null) {
+            return own;
+        }
+        return fallback;
     }
 
 }

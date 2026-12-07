@@ -64,29 +64,20 @@ server:
     #
     # The cipher list and protocol settings below are inactive while
     # ssl.enabled is false. They are kept here so that flipping
-    # ssl.enabled to true yields a known-good baseline.
-    # The cipher set originates from a Qualys SSL Labs audit of a
-    # running SAPL Node and is more than two years old at the time of
-    # writing. Re-audit before relying on it in a fresh deployment.
+    # ssl.enabled to true yields a known-good baseline. The RSocket
+    # server uses them as well, unless its SSL bundle sets options.
+    # 256-bit AEAD ciphers with forward secrecy only. Audited in December
+    # 2026 with testssl.sh 3.2.5 on Java 25: grade A+ with score 100 under
+    # the SSL Labs rating guide. Of the clients testssl.sh simulates, only
+    # Internet Explorer 8 and Java 7 cannot connect. Re-audit after a JDK or
+    # Jetty upgrade.
     ciphers:
-      - TLS_AES_128_GCM_SHA256
       - TLS_AES_256_GCM_SHA384
+      - TLS_CHACHA20_POLY1305_SHA256
       - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
-      - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
       - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
-      - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-      - TLS_DHE_RSA_WITH_AES_256_GCM_SHA384
-      - TLS_DHE_RSA_WITH_AES_128_GCM_SHA256
-      - TLS_DHE_DSS_WITH_AES_256_GCM_SHA384
-      - TLS_DHE_DSS_WITH_AES_128_GCM_SHA256
-      - TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384
-      - TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256
-      - TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384
-      - TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256
-      - TLS_DHE_RSA_WITH_AES_256_CBC_SHA256
-      - TLS_DHE_RSA_WITH_AES_128_CBC_SHA256
-      - TLS_DHE_DSS_WITH_AES_256_CBC_SHA256
-      - TLS_DHE_DSS_WITH_AES_128_CBC_SHA256
+      - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
+      - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
     enabled-protocols:
       - TLSv1.3
       - TLSv1.2

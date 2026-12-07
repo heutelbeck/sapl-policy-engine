@@ -214,27 +214,17 @@ server:
       - TLSv1.2
     protocol: TLSv1.3
     ciphers:
-      - TLS_AES_128_GCM_SHA256
       - TLS_AES_256_GCM_SHA384
+      - TLS_CHACHA20_POLY1305_SHA256
       - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
-      - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
       - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
-      - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-      - TLS_DHE_RSA_WITH_AES_256_GCM_SHA384
-      - TLS_DHE_RSA_WITH_AES_128_GCM_SHA256
-      - TLS_DHE_DSS_WITH_AES_256_GCM_SHA384
-      - TLS_DHE_DSS_WITH_AES_128_GCM_SHA256
-      - TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384
-      - TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256
-      - TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384
-      - TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256
-      - TLS_DHE_RSA_WITH_AES_256_CBC_SHA256
-      - TLS_DHE_RSA_WITH_AES_128_CBC_SHA256
-      - TLS_DHE_DSS_WITH_AES_256_CBC_SHA256
-      - TLS_DHE_DSS_WITH_AES_128_CBC_SHA256
+      - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
+      - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
 ```
 
-TLSv1.3 is preferred. TLSv1.2 is included for compatibility with older clients. All listed cipher suites use AES with GCM or CBC mode and require forward secrecy via ECDHE or DHE key exchange.
+TLSv1.3 is preferred. TLSv1.2 is included for compatibility with older clients. All listed cipher suites are 256-bit AEAD ciphers (AES-256-GCM or ChaCha20-Poly1305) with forward secrecy via ECDHE. A client that only supports AES-128, which is rare outside minimal embedded TLS stacks, needs `server.ssl.ciphers` set accordingly. The RSocket server offers the same cipher suites and protocols, unless its SSL bundle sets its own under `spring.ssl.bundle.<jks|pem>.<name>.options`.
+
+The node also sets three TLS properties of the JDK at startup. It rejects renegotiation started by a client, it offers the key exchange groups `X25519MLKEM768`, `x25519`, `secp256r1` and `secp384r1`, with the post-quantum hybrid first, and it signs handshakes with SHA-256 or stronger only. Clients that support `X25519MLKEM768` use it. To choose otherwise, pass `-Djdk.tls.rejectClientInitiatedRenegotiation`, `-Djdk.tls.namedGroups` or `-Djdk.tls.server.SignatureSchemes` to the JVM. The native binary has these values built in.
 
 ### Interface Binding
 

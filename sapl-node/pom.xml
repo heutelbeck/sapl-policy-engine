@@ -352,6 +352,11 @@
 							<buildArg>--initialize-at-run-time=com.scalar.maven.core.ScalarHtmlRenderer</buildArg>
 							<!-- NIO installs this ClassGraph provider into the image heap at build time. -->
 							<buildArg>--initialize-at-build-time=io.github.classgraph.vfs.VfsFileSystemProvider</buildArg>
+							<!-- The TLS classes of the JDK read these properties while the image is
+							     built, too late for JvmTlsDefaults at startup. Same values as there. -->
+							<buildArg>-Djdk.tls.rejectClientInitiatedRenegotiation=true</buildArg>
+							<buildArg>-Djdk.tls.namedGroups=X25519MLKEM768,x25519,secp256r1,secp384r1</buildArg>
+							<buildArg>-Djdk.tls.server.SignatureSchemes=ecdsa_secp256r1_sha256,ecdsa_secp384r1_sha384,ecdsa_secp521r1_sha512,ed25519,ed448,rsa_pss_rsae_sha256,rsa_pss_rsae_sha384,rsa_pss_rsae_sha512,rsa_pss_pss_sha256,rsa_pss_pss_sha384,rsa_pss_pss_sha512,rsa_pkcs1_sha256,rsa_pkcs1_sha384,rsa_pkcs1_sha512</buildArg>
 						</buildArgs>
 					</configuration>
 					<executions>
@@ -394,7 +399,7 @@
 						</exclude>
 					</excludes>
 					<image>
-						<builder>paketobuildpacks/builder-jammy-tiny:latest@sha256:13e4dcca1d17a5e13eb0966cba03dea94c225436d3c15ff566cbef3b7eacd250</builder>
+						<builder>paketobuildpacks/builder-noble-java-tiny:latest@sha256:e0e5ea6841d8f4a6a042907935f6dec41da4594f98e3af01211b2d239250abef</builder>
 						<buildpacks>
 							<buildpack>urn:cnb:builder:paketo-buildpacks/java</buildpack>
 						</buildpacks>
@@ -427,7 +432,9 @@
 							<BPE_LOADER_PATH>file:/pdp/data/lib/</BPE_LOADER_PATH>
 							<BPE_JAVA_SECURITY_EGD>file:/dev/./urandom/</BPE_JAVA_SECURITY_EGD>
 							<BPE_DELIM_JAVA_TOOL_OPTIONS xml:space="preserve"> </BPE_DELIM_JAVA_TOOL_OPTIONS>
-							<BPE_APPEND_JAVA_TOOL_OPTIONS>${jvm.access.args} -XX:+UseZGC</BPE_APPEND_JAVA_TOOL_OPTIONS>
+							<!-- Netty serves RSocket from direct memory. The 10 MB the memory calculator
+							     of the buildpack leaves for it run out under a burst of TLS handshakes. -->
+							<BPE_APPEND_JAVA_TOOL_OPTIONS>${jvm.access.args} -XX:+UseZGC -XX:MaxDirectMemorySize=64M</BPE_APPEND_JAVA_TOOL_OPTIONS>
 						</env>
 					</image>
 				</configuration>

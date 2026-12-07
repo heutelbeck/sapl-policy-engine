@@ -85,6 +85,7 @@ public class SaplNodeApplication {
     public static void main(String[] args) {
         // Numbers in messages and reports look the same on every host.
         Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT);
+        JvmTlsDefaults.applyTo(System.getProperties());
         val exitCode = run(args);
         if (exitCode != 0 || !isServerMode(args)) {
             System.exit(exitCode);

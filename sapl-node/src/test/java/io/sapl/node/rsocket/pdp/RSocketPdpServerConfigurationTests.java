@@ -24,23 +24,35 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Path;
 import java.security.KeyStore;
+import java.util.List;
 
 import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
 import org.springframework.boot.ssl.SslBundle;
+import org.springframework.boot.ssl.SslBundleKey;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.ssl.SslManagerBundle;
+import org.springframework.boot.ssl.SslOptions;
+import org.springframework.boot.ssl.SslStoreBundle;
+import org.springframework.boot.web.server.Ssl;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.netty.buffer.ByteBufAllocator;
+import io.netty.handler.ssl.SslContext;
+import io.sapl.api.test.tls.TestTlsMaterial;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
@@ -79,6 +91,9 @@ class RSocketPdpServerConfigurationTests {
     private ObjectProvider<SslBundles> sslBundlesProvider;
 
     @Mock
+    private ObjectProvider<ServerProperties> serverPropertiesProvider;
+
+    @Mock
     private ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     private final RSocketPdpServerConfiguration sut = new RSocketPdpServerConfiguration();
@@ -92,7 +107,7 @@ class RSocketPdpServerConfigurationTests {
         void whenNoBundleNameThenLifecycleBuiltWithoutSsl() {
             val lifecycle = sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, null, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, meterRegistryProvider);
+                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull().satisfies(l -> assertThat(l.isAutoStartup()).isTrue());
         }
@@ -102,7 +117,7 @@ class RSocketPdpServerConfigurationTests {
         void whenBlankBundleNameThenLifecycleBuiltWithoutSsl() {
             val lifecycle = sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, "   ", 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, meterRegistryProvider);
+                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull();
         }
@@ -114,7 +129,8 @@ class RSocketPdpServerConfigurationTests {
 
             assertThatThrownBy(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider))
+                    .isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
         }
 
@@ -127,7 +143,8 @@ class RSocketPdpServerConfigurationTests {
 
             assertThatThrownBy(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider))
+                    .isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
                     .hasCauseInstanceOf(NoSuchSslBundleException.class);
         }
@@ -143,11 +160,62 @@ class RSocketPdpServerConfigurationTests {
             lenient().when(sslBundlesProvider.getIfAvailable()).thenReturn(registry);
             lenient().when(registry.getBundle(BUNDLE_NAME)).thenReturn(bundle);
             lenient().when(bundle.getManagers()).thenReturn(managers);
+            lenient().when(bundle.getOptions()).thenReturn(SslOptions.NONE);
             lenient().when(managers.getKeyManagerFactory()).thenReturn(keyManagerFactory);
 
             assertThatCode(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, meterRegistryProvider)).doesNotThrowAnyException();
+                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("TLS settings of the RSocket server")
+    class TlsSettings {
+
+        private static final String[] BUNDLE_CIPHERS   = { "TLS_AES_256_GCM_SHA384",
+                "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384" };
+        private static final String[] BUNDLE_PROTOCOLS = { "TLSv1.3" };
+        private static final String[] HTTPS_CIPHERS    = { "TLS_AES_128_GCM_SHA256",
+                "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256" };
+        private static final String[] HTTPS_PROTOCOLS  = { "TLSv1.3", "TLSv1.2" };
+
+        @TempDir
+        Path tlsDirectory;
+
+        @Test
+        @DisplayName("ciphers and protocols set on the bundle are the ones the RSocket server offers")
+        void whenBundleSetsOptionsThenServerOffersThem() throws SSLException {
+            val context = RSocketPdpServerConfiguration
+                    .serverSslContext(bundle(SslOptions.of(BUNDLE_CIPHERS, BUNDLE_PROTOCOLS)), https());
+
+            assertThat(offered(context)).isEqualTo(List.of(List.of(BUNDLE_CIPHERS), List.of(BUNDLE_PROTOCOLS)));
+        }
+
+        @Test
+        @DisplayName("without options on the bundle the RSocket server offers the ciphers and protocols of HTTPS")
+        void whenBundleSetsNoOptionsThenServerOffersThoseOfHttps() throws SSLException {
+            val context = RSocketPdpServerConfiguration.serverSslContext(bundle(SslOptions.NONE), https());
+
+            assertThat(offered(context)).isEqualTo(List.of(List.of(HTTPS_CIPHERS), List.of(HTTPS_PROTOCOLS)));
+        }
+
+        private SslBundle bundle(SslOptions options) {
+            val material = TestTlsMaterial.generate(tlsDirectory);
+            return SslBundle.of(SslStoreBundle.of(material.keyStore(), TestTlsMaterial.PASSWORD, null),
+                    SslBundleKey.of(TestTlsMaterial.PASSWORD, TestTlsMaterial.ALIAS), options);
+        }
+
+        private static Ssl https() {
+            val ssl = new Ssl();
+            ssl.setCiphers(HTTPS_CIPHERS);
+            ssl.setEnabledProtocols(HTTPS_PROTOCOLS);
+            return ssl;
+        }
+
+        private static List<List<String>> offered(SslContext context) {
+            val engine = context.newEngine(ByteBufAllocator.DEFAULT);
+            return List.of(List.of(engine.getEnabledCipherSuites()), List.of(engine.getEnabledProtocols()));
         }
     }
 }
