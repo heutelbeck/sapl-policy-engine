@@ -68,6 +68,13 @@ server:
    port: 8080
    ssl:
       enabled: false
+      # To try TLS, set enabled to true. The key pair in config/keystore.p12 is a
+      # self-signed development key for localhost and 127.0.0.1. Clients trust it
+      # through config/node-certificate.pem. Never use it beyond experiments.
+      key-store-type: PKCS12
+      key-store: file:config/keystore.p12
+      key-store-password: changeme
+      key-alias: sapl-node
 
 
 logging.level:

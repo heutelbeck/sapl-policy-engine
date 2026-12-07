@@ -55,6 +55,23 @@ curl -s http://localhost:8080/api/pdp/decide \
   -d '{"subject":"alice","action":"read","resource":"bar"}' | jq .
 ```
 
+**TLS:**
+
+`config/keystore.p12` holds a self-signed development key for `localhost` and
+`127.0.0.1`, and `config/node-certificate.pem` is its certificate. Set
+`server.ssl.enabled` to `true` in `config/application.yml`, then let the client
+trust the certificate instead of switching the check off:
+
+```bash
+curl -s https://localhost:8080/api/pdp/decide \
+  --cacert config/node-certificate.pem \
+  -H "Content-Type: application/json" \
+  -d '{"subject":"alice","action":"read","resource":"bar"}' | jq .
+```
+
+The key is published with the examples, so it protects nothing. Use it for
+experiments only.
+
 
 ## 2. Multi-Directory (`multidirectory/`)
 
