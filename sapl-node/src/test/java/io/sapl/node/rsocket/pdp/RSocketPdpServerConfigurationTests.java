@@ -31,6 +31,7 @@ import java.util.List;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLException;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.handler.ssl.SslContext;
 import io.sapl.api.test.tls.TestTlsMaterial;
+import io.sapl.node.NodeApis;
+import io.sapl.node.SaplNodeProperties;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
@@ -61,7 +64,7 @@ import lombok.val;
  * Specifications for {@link RSocketPdpServerConfiguration}.
  * <p>
  * The configuration's job beyond plain wiring is to translate the
- * {@code sapl.pdp.rsocket.ssl.bundle} property into a Netty
+ * {@code io.sapl.node.rsocket.ssl.bundle} property into a Netty
  * {@code SslContext} using a Spring Boot {@link SslBundles} registry.
  * The tests pin the four operator-visible outcomes of that resolution:
  * absent property leaves TLS off, missing registry fails loudly,
@@ -72,11 +75,8 @@ import lombok.val;
 @ExtendWith(MockitoExtension.class)
 class RSocketPdpServerConfigurationTests {
 
-    private static final String BIND_ADDRESS            = "127.0.0.1";
-    private static final String BUNDLE_NAME             = "rsocket-tls";
-    private static final int    MAX_MULTI_SUBSCRIPTIONS = 256;
-    private static final int    PAYLOAD_SIZE            = 65_536;
-    private static final int    PORT                    = 7000;
+    private static final NodeApis ALL_APIS    = new NodeApis(true, true, true, true);
+    private static final String   BUNDLE_NAME = "rsocket-tls";
 
     @Mock
     private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
@@ -98,6 +98,12 @@ class RSocketPdpServerConfigurationTests {
 
     private final RSocketPdpServerConfiguration sut = new RSocketPdpServerConfiguration();
 
+    private static SaplNodeProperties nodeWithBundle(@Nullable String bundleName) {
+        val properties = new SaplNodeProperties();
+        properties.getRsocket().getSsl().setBundle(bundleName);
+        return properties;
+    }
+
     @Nested
     @DisplayName("SSL bundle resolution")
     class SslBundleResolution {
@@ -105,9 +111,8 @@ class RSocketPdpServerConfigurationTests {
         @Test
         @DisplayName("no bundle name configured leaves TLS off and the lifecycle starts in plain TCP mode")
         void whenNoBundleNameThenLifecycleBuiltWithoutSsl() {
-            val lifecycle = sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, null, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider);
+            val lifecycle = sut.rsocketPdpServer(nodeWithBundle(null), ALL_APIS, blockingPdp, pdp, NODE_WITHOUT_KEYS,
+                    authenticators, sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull().satisfies(l -> assertThat(l.isAutoStartup()).isTrue());
         }
@@ -115,9 +120,8 @@ class RSocketPdpServerConfigurationTests {
         @Test
         @DisplayName("blank bundle name is treated as not configured (operator-friendly default)")
         void whenBlankBundleNameThenLifecycleBuiltWithoutSsl() {
-            val lifecycle = sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, "   ", 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider);
+            val lifecycle = sut.rsocketPdpServer(nodeWithBundle("   "), ALL_APIS, blockingPdp, pdp, NODE_WITHOUT_KEYS,
+                    authenticators, sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull();
         }
@@ -127,10 +131,9 @@ class RSocketPdpServerConfigurationTests {
         void whenBundleNameSetButRegistryAbsentThenThrows() {
             when(sslBundlesProvider.getIfAvailable()).thenReturn(null);
 
-            assertThatThrownBy(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider))
-                    .isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> sut.rsocketPdpServer(nodeWithBundle(BUNDLE_NAME), ALL_APIS, blockingPdp, pdp,
+                    NODE_WITHOUT_KEYS, authenticators, sslBundlesProvider, serverPropertiesProvider,
+                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
         }
 
@@ -141,10 +144,9 @@ class RSocketPdpServerConfigurationTests {
             when(registry.getBundle(BUNDLE_NAME))
                     .thenThrow(new NoSuchSslBundleException(BUNDLE_NAME, "not configured"));
 
-            assertThatThrownBy(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider))
-                    .isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> sut.rsocketPdpServer(nodeWithBundle(BUNDLE_NAME), ALL_APIS, blockingPdp, pdp,
+                    NODE_WITHOUT_KEYS, authenticators, sslBundlesProvider, serverPropertiesProvider,
+                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
                     .hasCauseInstanceOf(NoSuchSslBundleException.class);
         }
@@ -163,9 +165,9 @@ class RSocketPdpServerConfigurationTests {
             lenient().when(bundle.getOptions()).thenReturn(SslOptions.NONE);
             lenient().when(managers.getKeyManagerFactory()).thenReturn(keyManagerFactory);
 
-            assertThatCode(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
-                    sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider)).doesNotThrowAnyException();
+            assertThatCode(() -> sut.rsocketPdpServer(nodeWithBundle(BUNDLE_NAME), ALL_APIS, blockingPdp, pdp,
+                    NODE_WITHOUT_KEYS, authenticators, sslBundlesProvider, serverPropertiesProvider,
+                    meterRegistryProvider)).doesNotThrowAnyException();
         }
     }
 

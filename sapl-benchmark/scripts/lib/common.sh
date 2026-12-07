@@ -234,7 +234,7 @@ start_sapl_server() {
 
     local rsocket_args=""
     if [ "$enable_rsocket" = true ]; then
-        rsocket_args="--sapl.pdp.rsocket.enabled=true --sapl.pdp.rsocket.port=7000"
+        rsocket_args="--io.sapl.node.rsocket.enabled=true --io.sapl.node.rsocket.port=7000"
     fi
 
     $cmd server \

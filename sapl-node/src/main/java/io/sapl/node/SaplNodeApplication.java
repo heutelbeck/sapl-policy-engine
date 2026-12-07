@@ -53,7 +53,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @EnableCaching
-@ComponentScan({ "io.sapl.node", "io.sapl.server" })
+@ComponentScan("io.sapl.node")
 @EnableConfigurationProperties(SaplNodeProperties.class)
 @ImportRuntimeHints(SaplNodeApplication.NativeResourceHints.class)
 // Transaction + persistence autoconfigure classes live in transitive Spring Boot

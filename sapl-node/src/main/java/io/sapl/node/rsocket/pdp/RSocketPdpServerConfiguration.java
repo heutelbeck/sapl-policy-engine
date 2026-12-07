@@ -23,7 +23,6 @@ import javax.net.ssl.SSLException;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslBundles;
@@ -35,6 +34,8 @@ import org.springframework.context.annotation.Configuration;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
+import io.sapl.node.NodeApis;
+import io.sapl.node.SaplNodeProperties;
 import io.sapl.node.boot.SaplStartupConfigurationException;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -45,8 +46,8 @@ import lombok.val;
  * Configuration for the RSocket PDP server.
  * <p>
  * Enabled by default on port 7000. Set
- * {@code sapl.pdp.rsocket.enabled=false} to disable, or
- * {@code sapl.pdp.rsocket.port} to override the port.
+ * {@code io.sapl.node.rsocket.enabled=false} to disable, or
+ * {@code io.sapl.node.rsocket.port} to override the port.
  * <p>
  * Connection lifetime is soft. JWT credentials are validated at the next
  * decision call. Expired tokens are then rejected and clients reconnect with
@@ -57,7 +58,7 @@ import lombok.val;
  * are authenticated via the RSocket setup frame. Otherwise, all connections
  * are accepted without authentication.
  * <p>
- * TLS is opt-in via {@code sapl.pdp.rsocket.ssl.bundle=<name>}, which
+ * TLS is opt-in via {@code io.sapl.node.rsocket.ssl.bundle=<name>}, which
  * resolves a Spring Boot {@link SslBundles SSL bundle} configured under
  * {@code spring.ssl.bundle.*}. The same bundle definition can be shared
  * with the HTTP server, so a single keystore covers both transports.
@@ -81,7 +82,7 @@ public class RSocketPdpServerConfiguration {
             Cross check the spring.ssl.bundle.<jks|pem>.<name>.* properties
             against the file on disk.""";
 
-    static final String         ERROR_BUNDLE_NOT_FOUND  = "SAPL Node refused to start. The SSL bundle '%s' referenced by sapl.pdp.rsocket.ssl.bundle is not configured.";
+    static final String         ERROR_BUNDLE_NOT_FOUND  = "SAPL Node refused to start. The SSL bundle '%s' referenced by io.sapl.node.rsocket.ssl.bundle is not configured.";
     private static final String ACTION_BUNDLE_NOT_FOUND = """
             Define the bundle under spring.ssl.bundle, for example:
 
@@ -98,39 +99,31 @@ public class RSocketPdpServerConfiguration {
                           password: changeit
                           type: PKCS12
 
-            then reference it from sapl.pdp.rsocket.ssl.bundle and (if you
+            then reference it from io.sapl.node.rsocket.ssl.bundle and (if you
             also want HTTPS) from server.ssl.bundle.""";
 
-    static final String         ERROR_BUNDLE_NO_REGISTRY  = "SAPL Node refused to start. sapl.pdp.rsocket.ssl.bundle='%s' is set but no SslBundles bean is available.";
+    static final String         ERROR_BUNDLE_NO_REGISTRY  = "SAPL Node refused to start. io.sapl.node.rsocket.ssl.bundle='%s' is set but no SslBundles bean is available.";
     private static final String ACTION_BUNDLE_NO_REGISTRY = """
             Either define the bundle under spring.ssl.bundle.<jks|pem>.* in
-            application.yml, or unset sapl.pdp.rsocket.ssl.bundle if you do
+            application.yml, or unset io.sapl.node.rsocket.ssl.bundle if you do
             not want TLS on the RSocket transport.""";
 
     @Bean
-    RSocketPdpServerLifecycle rsocketPdpServer(@Value("${sapl.pdp.rsocket.enabled:true}") boolean enabled,
-            @Value("${io.sapl.node.pdp-api.enabled:true}") boolean pdpApiEnabled,
-            @Value("${sapl.pdp.rsocket.address:127.0.0.1}") String bindAddress,
-            @Value("${sapl.pdp.rsocket.port:7000}") int port,
-            @Value("${sapl.pdp.rsocket.socket-path:#{null}}") @Nullable String socketPath,
-            @Value("${sapl.pdp.rsocket.max-inbound-payload-size:16777215}") int maxInboundPayloadSize,
-            @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount,
-            @Value("${sapl.pdp.rsocket.ssl.bundle:#{null}}") @Nullable String sslBundleName,
-            @Value("${io.sapl.node.limits.rsocket.max-connections:0}") int maxConnections,
-            @Value("${io.sapl.node.limits.rsocket.max-streams-per-connection:0}") int maxStreamsPerConnection,
-            @Value("${io.sapl.node.limits.rsocket.requests-per-second:0}") int requestsPerSecond,
+    RSocketPdpServerLifecycle rsocketPdpServer(SaplNodeProperties properties, NodeApis apis,
             MultiplexingBlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp,
             SubscriptionSecretsUnsealing secretsUnsealing, ObjectProvider<RSocketConnectionAuthenticator> authenticator,
             ObjectProvider<SslBundles> sslBundles, ObjectProvider<ServerProperties> serverProperties,
             ObjectProvider<MeterRegistry> meterRegistry) {
+        val rsocket    = properties.getRsocket();
+        val limits     = properties.getLimits().getRsocket();
         val https      = serverProperties.getIfAvailable();
-        val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable(),
+        val sslContext = resolveSslContext(rsocket.getSsl().getBundle(), sslBundles.getIfAvailable(),
                 https == null ? null : https.getSsl());
-        val limiter    = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond,
-                meterRegistry.getIfAvailable());
-        return new RSocketPdpServerLifecycle(enabled && pdpApiEnabled, bindAddress, port, socketPath,
-                maxInboundPayloadSize, maxMultiSubscriptionCount, blockingPdp, pdp, secretsUnsealing,
-                authenticator.getIfAvailable(), limiter, sslContext);
+        val limiter    = RSocketLimiter.of(limits.getMaxConnections(), limits.getMaxStreamsPerConnection(),
+                limits.getRequestsPerSecond(), meterRegistry.getIfAvailable());
+        return new RSocketPdpServerLifecycle(apis.rsocket(), rsocket.getAddress(), rsocket.getPort(),
+                rsocket.getSocketPath(), rsocket.getMaxInboundPayloadSize(), properties.getMaxMultiSubscriptionCount(),
+                blockingPdp, pdp, secretsUnsealing, authenticator.getIfAvailable(), limiter, sslContext);
     }
 
     private static @Nullable SslContext resolveSslContext(@Nullable String bundleName, @Nullable SslBundles sslBundles,
@@ -162,7 +155,7 @@ public class RSocketPdpServerConfiguration {
      * and protocols the bundle does not set are taken from the HTTPS settings,
      * so both transports of the node offer the same TLS by default.
      *
-     * @param bundle the SSL bundle named in {@code sapl.pdp.rsocket.ssl.bundle}
+     * @param bundle the SSL bundle named in {@code io.sapl.node.rsocket.ssl.bundle}
      * @param httpsSettings the {@code server.ssl} settings of the HTTP server, or
      * null if there are none
      * @return the TLS context

@@ -20,8 +20,6 @@ package io.sapl.node.boot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import java.lang.reflect.Field;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +29,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.web.server.Ssl;
 import org.springframework.boot.web.server.WebServer;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent;
 
@@ -40,6 +40,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import lombok.val;
+
+import static io.sapl.node.boot.HttpTransportStartupWarning.WARN_HTTP_WITHOUT_TLS;
 
 /**
  * Specifications for {@link HttpTransportStartupWarning}.
@@ -60,6 +62,8 @@ class HttpTransportStartupWarningTests {
     @Mock
     private ServletWebServerApplicationContext applicationContext;
 
+    private final ServerProperties server = new ServerProperties();
+
     private HttpTransportStartupWarning sut;
     private ListAppender<ILoggingEvent> appender;
     private Logger                      logger;
@@ -68,7 +72,7 @@ class HttpTransportStartupWarningTests {
 
     @BeforeEach
     void setUp() {
-        sut           = new HttpTransportStartupWarning();
+        sut           = new HttpTransportStartupWarning(server);
         logger        = (Logger) LoggerFactory.getLogger(HttpTransportStartupWarning.class);
         originalLevel = logger.getLevel();
         logger.setLevel(Level.WARN);
@@ -83,10 +87,10 @@ class HttpTransportStartupWarningTests {
         logger.setLevel(originalLevel);
     }
 
-    private void setSslEnabled(boolean enabled) throws ReflectiveOperationException {
-        Field field = HttpTransportStartupWarning.class.getDeclaredField("sslEnabled");
-        field.setAccessible(true);
-        field.setBoolean(sut, enabled);
+    private void setSslEnabled(boolean enabled) {
+        val ssl = new Ssl();
+        ssl.setEnabled(enabled);
+        server.setSsl(ssl);
     }
 
     @Nested
@@ -101,12 +105,22 @@ class HttpTransportStartupWarningTests {
 
             sut.onWebServerInitialized(new ServletWebServerInitializedEvent(webServer, applicationContext));
 
-            assertThat(appender.list).hasSize(1).first().satisfies(event -> {
+            assertThat(appender.list).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                val message = event.getFormattedMessage();
-                assertThat(message).contains("8080").contains("without TLS").contains("cleartext")
-                        .contains("server.ssl.bundle");
+                assertThat(event.getMessage()).isEqualTo(WARN_HTTP_WITHOUT_TLS);
+                assertThat(event.getArgumentArray()).containsExactly(8080);
             });
+        }
+
+        @Test
+        @DisplayName("warns as well when no TLS setting is present at all")
+        void whenNoSslSettingsThenWarn() {
+            when(webServer.getPort()).thenReturn(8080);
+
+            sut.onWebServerInitialized(new ServletWebServerInitializedEvent(webServer, applicationContext));
+
+            assertThat(appender.list).singleElement()
+                    .satisfies(event -> assertThat(event.getMessage()).isEqualTo(WARN_HTTP_WITHOUT_TLS));
         }
     }
 

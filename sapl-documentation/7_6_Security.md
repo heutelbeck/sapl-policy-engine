@@ -194,12 +194,11 @@ server:
     enabled: true
     bundle: sapl-bundle
 
-sapl:
-  pdp:
-    rsocket:
-      enabled: true
-      ssl:
-        bundle: sapl-bundle
+io.sapl.node:
+  rsocket:
+    enabled: true
+    ssl:
+      bundle: sapl-bundle
 ```
 
 CLI clients connect with `--rsocket --rsocket-tls`. The `--insecure` flag skips certificate verification against self-signed development certificates. See [Configuration](../7_2_Configuration/#rsocket-properties) for the full RSocket property reference.
@@ -231,7 +230,7 @@ The node also sets three TLS properties of the JDK at startup. It rejects renego
 The node exposes two transports, and each binds to a network interface independently.
 
 - HTTP is controlled by `server.address`.
-- RSocket is controlled by `sapl.pdp.rsocket.address`.
+- RSocket is controlled by `io.sapl.node.rsocket.address`.
 
 Both default to `127.0.0.1` (loopback only), so out of the box neither transport is reachable from the network. This is appropriate for local development and for a node that serves only processes on the same host.
 
@@ -240,15 +239,14 @@ Exposing a transport to the network is a deliberate, per-transport step. Binding
 ```yaml
 server:
   address: 0.0.0.0
-sapl:
-  pdp:
-    rsocket:
-      address: 0.0.0.0
+io.sapl.node:
+  rsocket:
+    address: 0.0.0.0
 ```
 
-For container deployments both transports must reach beyond loopback so Docker port mapping works. The `docker` Spring profile sets both addresses to `0.0.0.0`. You can also override them individually with the `SERVER_ADDRESS` and `SAPL_PDP_RSOCKET_ADDRESS` environment variables.
+For container deployments both transports must reach beyond loopback so Docker port mapping works. The `docker` Spring profile sets both addresses to `0.0.0.0`. You can also override them individually with the `SERVER_ADDRESS` and `IO_SAPL_NODE_RSOCKET_ADDRESS` environment variables.
 
-On a non-loopback address, credentials and decisions travel over the network, so this is the natural point to add TLS and an authentication mode, or to place the node behind a gateway, service mesh, or reverse proxy that terminates both. If `allow-no-auth` is enabled while either transport is bound to a non-loopback address, the node logs a startup warning naming the transport and the address. It still starts, since anonymous access behind an outer trust boundary is a legitimate setup. The warning just makes the exposure visible so it stays a deliberate choice. If you do not use RSocket, `sapl.pdp.rsocket.enabled: false` keeps it off.
+On a non-loopback address, credentials and decisions travel over the network, so this is the natural point to add TLS and an authentication mode, or to place the node behind a gateway, service mesh, or reverse proxy that terminates both. If `allow-no-auth` is enabled while either transport is bound to a non-loopback address, the node logs a startup warning naming the transport and the address. It still starts, since anonymous access behind an outer trust boundary is a legitimate setup. The warning just makes the exposure visible so it stays a deliberate choice. If you do not use RSocket, `io.sapl.node.rsocket.enabled: false` keeps it off.
 
 ### Hardened Configuration Example
 

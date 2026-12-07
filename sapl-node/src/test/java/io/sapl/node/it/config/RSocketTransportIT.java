@@ -85,8 +85,8 @@ class RSocketTransportIT extends BaseIntegrationTest {
 
     private GenericContainer<?> createRSocketContainer(String policiesPath) {
         return createSaplNodeContainerWithoutTls(policiesPath).withExposedPorts(SAPL_SERVER_PORT, RSOCKET_PORT)
-                .withEnv("SAPL_PDP_RSOCKET_ENABLED", "true")
-                .withEnv("SAPL_PDP_RSOCKET_PORT", String.valueOf(RSOCKET_PORT));
+                .withEnv("IO_SAPL_NODE_RSOCKET_ENABLED", "true")
+                .withEnv("IO_SAPL_NODE_RSOCKET_PORT", String.valueOf(RSOCKET_PORT));
     }
 
     private GenericContainer<?> withNoAuth(GenericContainer<?> container) {
@@ -272,8 +272,8 @@ class RSocketTransportIT extends BaseIntegrationTest {
                     .withEnv("IO_SAPL_NODE_DEFAULTPDPID", "default")
                     .withEnv("SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI",
                             "http://keycloak:8080/realms/sapl-demo")
-                    .withEnv("SERVER_SSL_ENABLED", "false").withEnv("SAPL_PDP_RSOCKET_ENABLED", "true")
-                    .withEnv("SAPL_PDP_RSOCKET_PORT", String.valueOf(RSOCKET_PORT));
+                    .withEnv("SERVER_SSL_ENABLED", "false").withEnv("IO_SAPL_NODE_RSOCKET_ENABLED", "true")
+                    .withEnv("IO_SAPL_NODE_RSOCKET_PORT", String.valueOf(RSOCKET_PORT));
         }
 
         private String acquireToken(KeycloakContainer keycloak, String username, String password) {
@@ -311,8 +311,8 @@ class RSocketTransportIT extends BaseIntegrationTest {
                     .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data")
                     .withEnv("IO_SAPL_PDP_EMBEDDED_PDPCONFIGTYPE", "MULTI_DIRECTORY")
                     .withEnv("SERVER_SSL_ENABLED", "false").withExposedPorts(SAPL_SERVER_PORT, RSOCKET_PORT)
-                    .withEnv("SAPL_PDP_RSOCKET_ENABLED", "true")
-                    .withEnv("SAPL_PDP_RSOCKET_PORT", String.valueOf(RSOCKET_PORT))
+                    .withEnv("IO_SAPL_NODE_RSOCKET_ENABLED", "true")
+                    .withEnv("IO_SAPL_NODE_RSOCKET_PORT", String.valueOf(RSOCKET_PORT))
                     .withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "false").withEnv("IO_SAPL_NODE_ALLOWBASICAUTH", "true")
                     .withEnv("IO_SAPL_NODE_USERS_0_ID", "prod-client")
                     .withEnv("IO_SAPL_NODE_USERS_0_PDPID", "production")
@@ -339,9 +339,10 @@ class RSocketTransportIT extends BaseIntegrationTest {
 
         private GenericContainer<?> createRSocketTlsContainer() {
             return withNodeSslBundle(createSaplNodeContainerWithoutTls(POLICIES_PATH)
-                    .withExposedPorts(SAPL_SERVER_PORT, RSOCKET_PORT).withEnv("SAPL_PDP_RSOCKET_ENABLED", "true")
-                    .withEnv("SAPL_PDP_RSOCKET_PORT", String.valueOf(RSOCKET_PORT)))
-                    .withEnv("SAPL_PDP_RSOCKET_SSL_BUNDLE", "saplbundle").withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "true");
+                    .withExposedPorts(SAPL_SERVER_PORT, RSOCKET_PORT).withEnv("IO_SAPL_NODE_RSOCKET_ENABLED", "true")
+                    .withEnv("IO_SAPL_NODE_RSOCKET_PORT", String.valueOf(RSOCKET_PORT)))
+                    .withEnv("IO_SAPL_NODE_RSOCKET_SSL_BUNDLE", "saplbundle")
+                    .withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "true");
         }
 
         private ReactivePolicyDecisionPoint connectRsocketTls(GenericContainer<?> container) {

@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import com.sun.net.httpserver.HttpServer;
@@ -203,11 +204,13 @@ class OpenApiSecuritySchemesCustomizerTests {
     }
 
     private static ApplicationContextRunner oauthContext(String issuerUri) {
-        val properties = new SaplNodeProperties();
-        properties.setAllowOauth2Auth(true);
-        return new ApplicationContextRunner().withUserConfiguration(OpenApiSecuritySchemesCustomizer.class)
-                .withBean(SaplNodeProperties.class, () -> properties)
-                .withPropertyValues(ISSUER_PROPERTY + "=" + issuerUri);
+        return new ApplicationContextRunner()
+                .withUserConfiguration(OpenApiSecuritySchemesCustomizer.class, NodeSettings.class)
+                .withPropertyValues("io.sapl.node.allow-oauth2-auth=true", ISSUER_PROPERTY + "=" + issuerUri);
+    }
+
+    @EnableConfigurationProperties(SaplNodeProperties.class)
+    static class NodeSettings {
     }
 
     private static void assertAuthorizationCodeFlow(ApplicationContextRunner runner, Consumer<OAuthFlow> requirements) {

@@ -1,6 +1,6 @@
 # Docker profile defaults. Activated via SPRING_PROFILES_ACTIVE=docker.
 #
-# server.address and sapl.pdp.rsocket.address are set to 0.0.0.0 so the
+# server.address and io.sapl.node.rsocket.address are set to 0.0.0.0 so the
 # container is reachable from outside on both the HTTP and RSocket transports
 # (the base profile defaults to 127.0.0.1 for safer local runs).
 #
@@ -17,10 +17,9 @@
 server:
   address: 0.0.0.0
 
-sapl:
-  pdp:
-    rsocket:
-      address: 0.0.0.0
+io.sapl.node:
+  rsocket:
+    address: 0.0.0.0
 
 io.sapl:
   pdp.embedded:

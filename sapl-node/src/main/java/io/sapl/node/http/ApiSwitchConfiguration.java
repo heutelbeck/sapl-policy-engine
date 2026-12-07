@@ -17,121 +17,71 @@
  */
 package io.sapl.node.http;
 
-import java.io.IOException;
-import java.io.Serial;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Objects;
+import java.util.Set;
 
-import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
-import org.springframework.boot.web.servlet.ServletContextInitializer;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.ClassUtils;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-import io.sapl.api.SaplVersion;
-import io.swagger.v3.oas.models.OpenAPI;
-import io.swagger.v3.oas.models.Operation;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.http.HttpFilter;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 
+import io.sapl.attributeapi.attributes.controller.AttributeApiController;
+import io.sapl.node.NodeApis;
+import io.sapl.node.SaplNodeProperties;
+import io.sapl.node.http.openidauthz.OpenIdAuthorizationApiController;
+
 /**
- * Switches the APIs of the node on and off at runtime. The PDP API answers
- * authorization subscriptions over the SAPL HTTP API, the OpenID Authorization
- * API and RSocket. The Attribute API changes and reads the attribute values of
- * the attribute repository. The OpenID Authorization API can be switched off
- * on its own. Loading the configuration of the PDPs runs in any case.
+ * Switches the APIs of the node on and off. An API that is off is not
+ * registered when the node starts, so it answers {@code 404} like any path
+ * that does not exist and is left out of the OpenAPI document. Loading the
+ * configuration of the PDPs runs in any case.
  * <p>
- * A disabled API answers {@code 404} and is left out of the OpenAPI document.
- * The switches are checked at runtime instead of with {@code @Conditional}, so
- * they also work in a native image, whose conditions are fixed when it is
- * built.
+ * The switches are read when the node starts instead of with
+ * {@code @Conditional}, so they also work in a native image, whose conditions
+ * are fixed when it is built.
  */
 @Configuration(proxyBeanMethods = false)
 class ApiSwitchConfiguration {
 
-    static final String ATTRIBUTE_API_ENABLED    = "${io.sapl.attribute-api.enabled:true}";
-    static final String OPENID_AUTHZ_API_ENABLED = "${io.sapl.node.openid-authz-api.enabled:true}";
-    static final String PDP_API_ENABLED          = "${io.sapl.node.pdp-api.enabled:true}";
-
-    static final String ATTRIBUTE_API_PATH    = "/api/attributes/*";
-    static final String OPENID_AUTHZ_API_PATH = "/access/v1/*";
-    static final String SAPL_HTTP_API_PATH    = "/api/pdp/*";
-
     @Bean
-    ServletContextInitializer disabledApiFilter(@Value(PDP_API_ENABLED) boolean pdpApiEnabled,
-            @Value(OPENID_AUTHZ_API_ENABLED) boolean openIdAuthzApiEnabled,
-            @Value(ATTRIBUTE_API_ENABLED) boolean attributeApiEnabled) {
-        val disabledPaths = disabledPaths(pdpApiEnabled, openIdAuthzApiEnabled, attributeApiEnabled);
-        if (disabledPaths.isEmpty()) {
-            return servletContext -> {};
-        }
-        val registration = new FilterRegistrationBean<>(new DisabledApiFilter());
-        registration.setUrlPatterns(disabledPaths);
-        registration.setName("disabledApiFilter");
-        return registration;
+    NodeApis nodeApis(SaplNodeProperties properties,
+            @Value("${io.sapl.attribute-api.enabled:true}") boolean attributeApiEnabled) {
+        return NodeApis.of(properties, attributeApiEnabled);
     }
 
     /**
-     * Removes the paths springdoc found on controllers of a disabled API. The
-     * paths of the PDP HTTP API come from a static document that is merged in
-     * only while the PDP API is on.
+     * Keeps the controllers of an API that is off out of the request mappings.
+     * The servlets of the SAPL HTTP API are not registered by their own
+     * registrations.
      */
     @Bean
-    OpenApiCustomizer disabledApiDocumentation(@Value(PDP_API_ENABLED) boolean pdpApiEnabled,
-            @Value(OPENID_AUTHZ_API_ENABLED) boolean openIdAuthzApiEnabled,
-            @Value(ATTRIBUTE_API_ENABLED) boolean attributeApiEnabled) {
-        val prefixes = disabledPaths(pdpApiEnabled, openIdAuthzApiEnabled, attributeApiEnabled).stream()
-                .map(pattern -> pattern.substring(0, pattern.length() - 2)).toList();
-        return openApi -> removePaths(openApi, prefixes);
+    WebMvcRegistrations controllersOfEnabledApis(NodeApis apis) {
+        val disabled = disabledControllers(apis);
+        return new WebMvcRegistrations() {
+            @Override
+            public RequestMappingHandlerMapping getRequestMappingHandlerMapping() {
+                return new RequestMappingHandlerMapping() {
+                    @Override
+                    protected boolean isHandler(Class<?> beanType) {
+                        return super.isHandler(beanType) && !disabled.contains(ClassUtils.getUserClass(beanType));
+                    }
+                };
+            }
+        };
     }
 
-    static List<String> disabledPaths(boolean pdpApiEnabled, boolean openIdAuthzApiEnabled,
-            boolean attributeApiEnabled) {
-        val paths = new ArrayList<String>();
-        if (!pdpApiEnabled) {
-            paths.add(SAPL_HTTP_API_PATH);
+    static Set<Class<?>> disabledControllers(NodeApis apis) {
+        val disabled = new HashSet<Class<?>>();
+        if (!apis.openIdAuthz()) {
+            disabled.add(OpenIdAuthorizationApiController.class);
         }
-        if (!pdpApiEnabled || !openIdAuthzApiEnabled) {
-            paths.add(OPENID_AUTHZ_API_PATH);
+        if (!apis.attributes()) {
+            disabled.add(AttributeApiController.class);
         }
-        if (!attributeApiEnabled) {
-            paths.add(ATTRIBUTE_API_PATH);
-        }
-        return paths;
-    }
-
-    /** Removes the paths under the prefixes and the tags no operation uses anymore. */
-    private static void removePaths(OpenAPI openApi, List<String> prefixes) {
-        if (prefixes.isEmpty() || openApi.getPaths() == null) {
-            return;
-        }
-        openApi.getPaths().keySet().removeIf(
-                path -> prefixes.stream().anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/")));
-        if (openApi.getTags() == null) {
-            return;
-        }
-        val usedTags = new HashSet<String>();
-        openApi.getPaths().values().forEach(item -> item.readOperations().stream().map(Operation::getTags)
-                .filter(Objects::nonNull).forEach(usedTags::addAll));
-        openApi.getTags().removeIf(tag -> !usedTags.contains(tag.getName()));
-    }
-
-    /** Answers every request with {@code 404}, as if the API did not exist. */
-    static final class DisabledApiFilter extends HttpFilter {
-
-        @Serial
-        private static final long serialVersionUID = SaplVersion.VERSION_UID;
-
-        @Override
-        protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-                throws IOException {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        }
+        return disabled;
     }
 }

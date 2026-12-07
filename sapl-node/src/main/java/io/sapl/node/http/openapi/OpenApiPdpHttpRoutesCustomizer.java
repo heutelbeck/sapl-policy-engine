@@ -23,11 +23,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 
+import io.sapl.node.NodeApis;
 import io.swagger.v3.core.util.Yaml31;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -57,12 +57,12 @@ class OpenApiPdpHttpRoutesCustomizer {
     private static final String PDP_HTTP_SPEC      = "static/openapi/pdp-http.yaml";
 
     /**
-     * @param pdpApiEnabled whether the node answers authorization subscriptions.
-     * Without the PDP API, the routes are not documented.
+     * @param apis the APIs the node offers. Without the PDP API, the routes are
+     * not documented.
      */
     @Bean
-    OpenApiCustomizer pdpHttpRoutesCustomizer(@Value("${io.sapl.node.pdp-api.enabled:true}") boolean pdpApiEnabled) {
-        if (!pdpApiEnabled) {
+    OpenApiCustomizer pdpHttpRoutesCustomizer(NodeApis apis) {
+        if (!apis.pdp()) {
             return openApi -> {};
         }
         val pdpHttpApi = loadPdpHttpSpec();

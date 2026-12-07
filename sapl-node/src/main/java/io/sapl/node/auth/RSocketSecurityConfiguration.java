@@ -22,7 +22,6 @@ import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
 import java.nio.charset.StandardCharsets;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -34,6 +33,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.metadata.AuthMetadataCodec;
+import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
 import io.sapl.node.auth.UserLookupService;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator;
@@ -57,7 +57,7 @@ import reactor.core.publisher.Mono;
  * result, enabling the server to dispose the connection when the token expires.
  * <p>
  * The authenticator bean is only created when
- * {@code sapl.pdp.rsocket.enabled=true}. If {@code io.sapl.node.allow-no-auth}
+ * {@code io.sapl.node.rsocket.enabled=true}. If {@code io.sapl.node.allow-no-auth}
  * is true, all connections are accepted with the default PDP ID.
  */
 @Slf4j
@@ -82,9 +82,8 @@ public class RSocketSecurityConfiguration {
 
     @Bean
     @Nullable
-    RSocketConnectionAuthenticator rsocketConnectionAuthenticator(
-            @Value("${sapl.pdp.rsocket.enabled:true}") boolean rsocketEnabled) {
-        if (!rsocketEnabled) {
+    RSocketConnectionAuthenticator rsocketConnectionAuthenticator(NodeApis apis) {
+        if (!apis.rsocket()) {
             return null;
         }
         val allowNoAuth = properties.isAllowNoAuth();

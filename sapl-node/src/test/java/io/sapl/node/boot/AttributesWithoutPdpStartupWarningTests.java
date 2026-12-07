@@ -36,6 +36,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
+import io.sapl.node.NodeApis;
+
 @DisplayName("AttributesWithoutPdpStartupWarning")
 class AttributesWithoutPdpStartupWarningTests {
 
@@ -63,7 +65,9 @@ class AttributesWithoutPdpStartupWarningTests {
     @ParameterizedTest(name = "PDP API {0}, Attribute API {1}: warns {2}")
     @DisplayName("warns only when attribute values can be changed but no client gets a decision from them")
     void whenAttributeApiWithoutPdpApiThenWarn(boolean pdpApiEnabled, boolean attributeApiEnabled, boolean warns) {
-        new AttributesWithoutPdpStartupWarning(pdpApiEnabled, attributeApiEnabled).warnIfAttributesInMemoryWithoutPdp();
+        new AttributesWithoutPdpStartupWarning(
+                new NodeApis(pdpApiEnabled, pdpApiEnabled, pdpApiEnabled, attributeApiEnabled))
+                .warnIfAttributesInMemoryWithoutPdp();
 
         if (warns) {
             assertThat(appender.list).singleElement()

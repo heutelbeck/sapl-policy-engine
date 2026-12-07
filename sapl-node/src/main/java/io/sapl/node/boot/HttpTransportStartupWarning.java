@@ -17,11 +17,13 @@
  */
 package io.sapl.node.boot;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.server.Ssl;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -31,19 +33,21 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 class HttpTransportStartupWarning {
 
-    @Value("${server.ssl.enabled:false}")
-    private boolean sslEnabled;
+    static final String WARN_HTTP_WITHOUT_TLS = """
+            HTTP server bound on port {} without TLS. Credentials (basic auth, API key, JWT) and \
+            authorization decisions traverse the network in cleartext. Configure server.ssl.bundle, \
+            or terminate TLS at an upstream load balancer.""";
+
+    private final ServerProperties server;
 
     @EventListener
     void onWebServerInitialized(WebServerInitializedEvent event) {
-        if (sslEnabled) {
-            return;
+        if (!Ssl.isEnabled(server.getSsl())) {
+            log.warn(WARN_HTTP_WITHOUT_TLS, event.getWebServer().getPort());
         }
-        log.warn("HTTP server bound on port {} without TLS. Credentials (basic auth, API key, JWT) and "
-                + "authorization decisions traverse the network in cleartext. Configure server.ssl.bundle, "
-                + "or terminate TLS at an upstream load balancer.", event.getWebServer().getPort());
     }
 
 }

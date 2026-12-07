@@ -246,10 +246,10 @@ for runtime in "${RUNTIMES[@]}"; do
                 # RSocket binds EITHER a TCP port OR a Unix domain socket, never both,
                 # so the uds transport needs the server started on the socket path the
                 # client dials. Without this the uds runs connect to nothing.
-                rsocket_bind="--sapl.pdp.rsocket.port=7000"
+                rsocket_bind="--io.sapl.node.rsocket.port=7000"
                 if [ "$protocol" = "rsocket-uds" ]; then
                     rm -f "$UDS_SOCKET"
-                    rsocket_bind="--sapl.pdp.rsocket.socket-path=$UDS_SOCKET"
+                    rsocket_bind="--io.sapl.node.rsocket.socket-path=$UDS_SOCKET"
                 fi
 
                 taskset -c "$cpu_range" $server_cmd server \
@@ -258,7 +258,7 @@ for runtime in "${RUNTIMES[@]}"; do
                     --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/$scenario" \
                     --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/$scenario" \
                     --logging.level.root=WARN \
-                    --sapl.pdp.rsocket.enabled=true \
+                    --io.sapl.node.rsocket.enabled=true \
                     $rsocket_bind \
                     >/dev/null 2>&1 &
                 SERVER_PID=$!

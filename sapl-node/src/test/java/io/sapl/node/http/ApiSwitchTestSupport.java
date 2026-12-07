@@ -62,7 +62,7 @@ abstract class ApiSwitchTestSupport {
         registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
         registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
         registry.add("io.sapl.node.allow-no-auth", () -> "true");
-        registry.add("sapl.pdp.rsocket.port", () -> "0");
+        registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
     }
 

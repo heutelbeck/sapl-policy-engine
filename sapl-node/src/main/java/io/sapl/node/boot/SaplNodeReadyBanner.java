@@ -20,13 +20,15 @@ package io.sapl.node.boot;
 import java.time.Duration;
 import java.util.ArrayList;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.web.server.Ssl;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,27 +53,8 @@ class SaplNodeReadyBanner {
     private static final String DISABLED       = "disabled";
 
     private final SaplNodeProperties properties;
-
-    @Value("${server.ssl.enabled:false}")
-    private boolean httpSslEnabled;
-
-    @Value("${sapl.pdp.rsocket.enabled:true}")
-    private boolean rsocketEnabled;
-
-    @Value("${io.sapl.node.pdp-api.enabled:true}")
-    private boolean pdpApiEnabled;
-
-    @Value("${io.sapl.attribute-api.enabled:true}")
-    private boolean attributeApiEnabled;
-
-    @Value("${sapl.pdp.rsocket.port:7000}")
-    private int rsocketPort;
-
-    @Value("${sapl.pdp.rsocket.socket-path:#{null}}")
-    private String rsocketSocketPath;
-
-    @Value("${sapl.pdp.rsocket.ssl.bundle:#{null}}")
-    private String rsocketSslBundle;
+    private final NodeApis           apis;
+    private final ServerProperties   server;
 
     private volatile int  httpPort     = -1;
     private volatile long readyAtNanos = 0L;
@@ -115,27 +98,28 @@ class SaplNodeReadyBanner {
     }
 
     private String httpEndpoint() {
-        val scheme = httpSslEnabled ? "https" : "http";
+        val scheme = Ssl.isEnabled(server.getSsl()) ? "https" : "http";
         return "%s://localhost:%d  (Scalar UI: %s://localhost:%d/scalar)".formatted(scheme, httpPort, scheme, httpPort);
     }
 
     private String rsocketEndpoint() {
-        if (!rsocketEnabled || !pdpApiEnabled) {
+        if (!apis.rsocket()) {
             return DISABLED;
         }
-        val tls = rsocketSslBundle != null && !rsocketSslBundle.isBlank() ? "tls" : "tcp";
-        if (rsocketSocketPath != null && !rsocketSocketPath.isBlank()) {
-            return "unix:%s  (%s)".formatted(rsocketSocketPath, tls);
+        val rsocket = properties.getRsocket();
+        val tls     = rsocket.usesTls() ? "tls" : "tcp";
+        if (rsocket.usesUnixSocket()) {
+            return "unix:%s  (%s)".formatted(rsocket.getSocketPath(), tls);
         }
-        return "%s://localhost:%d".formatted(tls, rsocketPort);
+        return "%s://localhost:%d".formatted(tls, rsocket.getPort());
     }
 
     private String apis() {
         val active = new ArrayList<String>();
-        if (pdpApiEnabled) {
+        if (apis.pdp()) {
             active.add(API_PDP);
         }
-        if (attributeApiEnabled) {
+        if (apis.attributes()) {
             active.add(API_ATTRIBUTES);
         }
         return active.isEmpty() ? DISABLED : String.join(SEPARATOR, active);

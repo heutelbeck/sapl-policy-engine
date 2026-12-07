@@ -99,8 +99,8 @@ class RemotePDPRSocketIT {
                 .withEnv("IO_SAPL_PDP_EMBEDDED_PDPCONFIGTYPE", "DIRECTORY")
                 .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data")
                 .withClasspathResourceMapping(POLICIES_PATH, "/pdp/data/", BindMode.READ_ONLY)
-                .withEnv("SAPL_PDP_RSOCKET_ENABLED", "true")
-                .withEnv("SAPL_PDP_RSOCKET_PORT", String.valueOf(RSOCKET_PORT))
+                .withEnv("IO_SAPL_NODE_RSOCKET_ENABLED", "true")
+                .withEnv("IO_SAPL_NODE_RSOCKET_PORT", String.valueOf(RSOCKET_PORT))
                 .withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "false").withEnv("IO_SAPL_NODE_ALLOWAPIKEYAUTH", "true")
                 .withEnv("IO_SAPL_NODE_USERS_0_ID", "test-apikey-client")
                 .withEnv("IO_SAPL_NODE_USERS_0_PDPID", "default").withEnv("IO_SAPL_NODE_USERS_0_APIKEYID", "7A7ByyQd6U")
@@ -115,7 +115,7 @@ class RemotePDPRSocketIT {
                 .withEnv("SPRING_SSL_BUNDLE_JKS_SAPLBUNDLE_KEYSTORE_LOCATION", "file:" + NODE_KEY_STORE)
                 .withEnv("SPRING_SSL_BUNDLE_JKS_SAPLBUNDLE_KEYSTORE_PASSWORD", TestTlsMaterial.PASSWORD)
                 .withEnv("SPRING_SSL_BUNDLE_JKS_SAPLBUNDLE_KEYSTORE_TYPE", "PKCS12")
-                .withEnv("SAPL_PDP_RSOCKET_SSL_BUNDLE", "saplbundle");
+                .withEnv("IO_SAPL_NODE_RSOCKET_SSL_BUNDLE", "saplbundle");
     }
 
     private void runWithPdp(String[] properties, AuthorizationDecision expected) {

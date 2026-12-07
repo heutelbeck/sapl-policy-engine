@@ -17,12 +17,14 @@
  */
 package io.sapl.node.boot;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import io.sapl.node.NodeApis;
 
 /**
  * Warns when the node offers the Attribute API but no PDP API. A PDP id whose
@@ -32,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 class AttributesWithoutPdpStartupWarning {
 
     static final String WARN_ATTRIBUTES_IN_MEMORY_WITHOUT_PDP = """
@@ -41,14 +44,7 @@ class AttributesWithoutPdpStartupWarning {
             Name a database in ext-attributerepository.json for each PDP id, so \
             other nodes read the values.""";
 
-    private final boolean pdpApiEnabled;
-    private final boolean attributeApiEnabled;
-
-    AttributesWithoutPdpStartupWarning(@Value("${io.sapl.node.pdp-api.enabled:true}") boolean pdpApiEnabled,
-            @Value("${io.sapl.attribute-api.enabled:true}") boolean attributeApiEnabled) {
-        this.pdpApiEnabled       = pdpApiEnabled;
-        this.attributeApiEnabled = attributeApiEnabled;
-    }
+    private final NodeApis apis;
 
     @EventListener
     void onReady(ApplicationReadyEvent event) {
@@ -56,7 +52,7 @@ class AttributesWithoutPdpStartupWarning {
     }
 
     void warnIfAttributesInMemoryWithoutPdp() {
-        if (attributeApiEnabled && !pdpApiEnabled) {
+        if (apis.attributes() && !apis.pdp()) {
             log.warn(WARN_ATTRIBUTES_IN_MEMORY_WITHOUT_PDP);
         }
     }

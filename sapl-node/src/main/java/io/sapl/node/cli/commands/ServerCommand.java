@@ -41,7 +41,7 @@ import java.util.concurrent.Callable;
 
         A high-performance RSocket endpoint with binary payloads is
         enabled by default on port 7000 for lower-latency authorization.
-        Disable it explicitly with --sapl.pdp.rsocket.enabled=false when
+        Disable it explicitly with --io.sapl.node.rsocket.enabled=false when
         only the HTTP transport is needed.
 
         The server is configured via application.yml. Place it in a config/
@@ -50,8 +50,8 @@ import java.util.concurrent.Callable;
 
         Any Spring Boot property can be overridden on the command line:
           --server.port=9090
-          --sapl.pdp.rsocket.enabled=false
-          --sapl.pdp.rsocket.port=7000
+          --io.sapl.node.rsocket.enabled=false
+          --io.sapl.node.rsocket.port=7000
 
         Shortcuts:
           --no-auth           accept unauthenticated requests

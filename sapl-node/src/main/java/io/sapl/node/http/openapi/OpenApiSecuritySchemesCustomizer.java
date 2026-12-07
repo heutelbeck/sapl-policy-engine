@@ -101,13 +101,6 @@ class OpenApiSecuritySchemesCustomizer {
     @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:#{null}}")
     private String jwtIssuerUri;
 
-    @Nullable
-    @Value("${io.sapl.node.scalar.oauth-client-id:#{null}}")
-    private String scalarOauthClientId;
-
-    @Value("${io.sapl.node.scalar.oauth-redirect-uri:/scalar}")
-    private String scalarOauthRedirectUri;
-
     private final AtomicReference<SecurityScheme> cachedOauth2Scheme = new AtomicReference<>();
 
     @Bean
@@ -149,7 +142,8 @@ class OpenApiSecuritySchemesCustomizer {
         if (cached != null) {
             return cached;
         }
-        val resolved = oauth2Scheme(jwtIssuerUri, scalarOauthClientId, scalarOauthRedirectUri);
+        val scalar   = saplNodeProperties.getScalar();
+        val resolved = oauth2Scheme(jwtIssuerUri, scalar.getOauthClientId(), scalar.getOauthRedirectUri());
         if (resolved != null) {
             cachedOauth2Scheme.compareAndSet(null, resolved);
         }

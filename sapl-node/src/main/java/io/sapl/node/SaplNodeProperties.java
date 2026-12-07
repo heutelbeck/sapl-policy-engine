@@ -17,12 +17,14 @@
  */
 package io.sapl.node;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -33,7 +35,9 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
- * Configuration properties for SAPL Node authentication and user management.
+ * The settings of SAPL Node under {@code io.sapl.node}: authentication and
+ * users, the APIs the node offers, and the settings and limits of its
+ * transports. Every default of the node is set here.
  */
 @Data
 @Slf4j
@@ -107,6 +111,23 @@ public class SaplNodeProperties implements InitializingBean {
 
     // OAuth2 configuration
     private OAuthConfig oauth = new OAuthConfig();
+
+    // The PDP API answers authorization subscriptions over the SAPL HTTP API,
+    // the OpenID Authorization API and RSocket. The OpenID Authorization API
+    // can be turned off on its own.
+    private ApiSwitch pdpApi         = new ApiSwitch();
+    private ApiSwitch openidAuthzApi = new ApiSwitch();
+
+    // Seconds between the keep-alive comments of a decision stream over HTTP.
+    private long keepAlive = 15;
+
+    // The most subscriptions one multi-subscription may hold, on every transport.
+    private int maxMultiSubscriptionCount = 256;
+
+    private Http    http    = new Http();
+    private Limits  limits  = new Limits();
+    private RSocket rsocket = new RSocket();
+    private Scalar  scalar  = new Scalar();
 
     /**
      * Returns an unmodifiable view of the user entries.
@@ -230,6 +251,129 @@ public class SaplNodeProperties implements InitializingBean {
     public static class BasicCredentials {
         private String username;
         private String secret;
+    }
+
+    /**
+     * Turns an API of the node on or off.
+     */
+    @Data
+    public static class ApiSwitch {
+        private boolean enabled = true;
+    }
+
+    /**
+     * Settings of the HTTP transport of the PDP API.
+     */
+    @Data
+    public static class Http {
+        // The largest request body the PDP API reads.
+        private long      maxRequestBodyBytes = 65536;
+        private Sse       sse                 = new Sse();
+        private AuthCache authCache           = new AuthCache();
+    }
+
+    /**
+     * Settings of decision streams over server-sent events.
+     */
+    @Data
+    public static class Sse {
+        // Threads that send keep-alive comments. Zero sizes the pool by the
+        // processors of the host.
+        private int keepAlivePoolSize = 0;
+    }
+
+    /**
+     * How long the PDP HTTP API remembers the outcome of an authentication.
+     * The positive time is how long revoked credentials keep working.
+     */
+    @Data
+    public static class AuthCache {
+        private Duration positiveTtl = Duration.ofMinutes(5);
+        private Duration negativeTtl = Duration.ofSeconds(5);
+        private long     maxSize     = 10000;
+    }
+
+    /**
+     * Admission limits of the transports. Zero means unlimited.
+     */
+    @Data
+    public static class Limits {
+        private HttpLimits    http    = new HttpLimits();
+        private RSocketLimits rsocket = new RSocketLimits();
+    }
+
+    /**
+     * Admission limits of the PDP HTTP API. Zero means unlimited.
+     */
+    @Data
+    public static class HttpLimits {
+        private int       requestsPerSecond = 0;
+        private SseLimits sse               = new SseLimits();
+    }
+
+    /**
+     * Admission limits of decision streams over HTTP. Zero means unlimited.
+     */
+    @Data
+    public static class SseLimits {
+        private int maxConcurrentStreams = 0;
+    }
+
+    /**
+     * Admission limits of the RSocket transport. Zero means unlimited.
+     */
+    @Data
+    public static class RSocketLimits {
+        private int maxConnections          = 0;
+        private int maxStreamsPerConnection = 0;
+        private int requestsPerSecond       = 0;
+    }
+
+    /**
+     * Settings of the RSocket transport of the PDP API.
+     */
+    @Data
+    public static class RSocket {
+        private boolean enabled = true;
+        private String  address = "127.0.0.1";
+        private int     port    = 7000;
+        // A Unix domain socket to listen on instead of the address and port.
+        private @Nullable String socketPath;
+        private int              maxInboundPayloadSize = 16777215;
+        private RSocketSsl       ssl                   = new RSocketSsl();
+
+        /**
+         * @return whether the transport listens on a Unix domain socket instead
+         * of the address and port
+         */
+        public boolean usesUnixSocket() {
+            return socketPath != null && !socketPath.isBlank();
+        }
+
+        /**
+         * @return whether the transport is encrypted
+         */
+        public boolean usesTls() {
+            return ssl.getBundle() != null && !ssl.getBundle().isBlank();
+        }
+    }
+
+    /**
+     * TLS of the RSocket transport.
+     */
+    @Data
+    public static class RSocketSsl {
+        // The name of a Spring SSL bundle. Without it the transport is not encrypted.
+        private @Nullable String bundle;
+    }
+
+    /**
+     * Settings of the Scalar API reference for trying out OAuth2.
+     */
+    @Data
+    public static class Scalar {
+        private @Nullable String oauthClientId;
+        private String           oauthRedirectUri = "/scalar";
     }
 
     /**

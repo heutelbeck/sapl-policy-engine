@@ -79,6 +79,8 @@
 - The `configurationId` of a bundle manifest must be a string.
 - The Docker image of SAPL Node has no Spring Cloud Bindings.
 - The FlatBuffers codec is removed.
+- The RSocket settings of SAPL Node are `io.sapl.node.rsocket.*` instead of `sapl.pdp.rsocket.*`, and the environment variables `IO_SAPL_NODE_RSOCKET_*` instead of `SAPL_PDP_RSOCKET_*`.
+- SAPL Node no longer contains bucket4j, and a `bucket4j` block in its configuration has no effect. Requests are limited with `io.sapl.node.limits`.
 - `sapl --version` shows the commit time in a `Commit:` line instead of the build time in a `Built:` line.
 - SAPL Node refuses the secrets of a subscription in clear text, over HTTP with `400` and over RSocket with `REJECTED`, unless `io.sapl.node.allow-unsealed-subscription-secrets` is on. Partly sealed secrets and secrets the node cannot unseal are always refused.
 - The default TLS settings of SAPL Node offer only AES-256-GCM and ChaCha20-Poly1305 with ECDHE. AES-128, CBC, DHE and DSS cipher suites and SHA-224 signatures are gone. RSocket offers the same as HTTPS unless its SSL bundle sets options. The node rejects renegotiation started by a client and prefers the post-quantum key exchange `X25519MLKEM768`. The Docker image is based on Ubuntu 24.04.

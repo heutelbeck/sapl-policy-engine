@@ -63,9 +63,9 @@ services:
       - SERVER_SSL_BUNDLE=sapl-bundle
 
       # RSocket TLS on 7000 using the same bundle
-      - SAPL_PDP_RSOCKET_ENABLED=true
-      - SAPL_PDP_RSOCKET_PORT=7000
-      - SAPL_PDP_RSOCKET_SSL_BUNDLE=sapl-bundle
+      - IO_SAPL_NODE_RSOCKET_ENABLED=true
+      - IO_SAPL_NODE_RSOCKET_PORT=7000
+      - IO_SAPL_NODE_RSOCKET_SSL_BUNDLE=sapl-bundle
 
       # Bind to 0.0.0.0 so the docker port mapping works
       - SERVER_ADDRESS=0.0.0.0

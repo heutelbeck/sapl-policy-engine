@@ -79,6 +79,7 @@ import io.sapl.node.auth.SaplUser;
 import io.sapl.node.auth.SaplUserDetailsService;
 import io.sapl.node.auth.UserLookupService;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
+import io.sapl.node.http.PdpHttpPaths;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -199,7 +200,7 @@ public class SecurityConfiguration {
      */
     @Bean
     WebSecurityCustomizer pdpEndpointSecurityBypass() {
-        return web -> web.ignoring().requestMatchers("/api/pdp/**");
+        return web -> web.ignoring().requestMatchers(PdpHttpPaths.ROOT + "/**");
     }
 
     @Bean
@@ -209,7 +210,7 @@ public class SecurityConfiguration {
         return new HttpFirewall() {
             @Override
             public FirewalledRequest getFirewalledRequest(HttpServletRequest request) {
-                if (request.getRequestURI().startsWith("/api/pdp/")) {
+                if (request.getRequestURI().startsWith(PdpHttpPaths.ROOT + "/")) {
                     return pass.getFirewalledRequest(request);
                 }
                 return strict.getFirewalledRequest(request);

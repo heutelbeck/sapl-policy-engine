@@ -338,11 +338,11 @@ scalar:
 #
 # Like server.address, the RSocket transport binds to 127.0.0.1 by default so
 # the cleartext RSocket endpoint is not reachable from other hosts out of the
-# box. To accept remote connections, set sapl.pdp.rsocket.address to 0.0.0.0 (or
-# a specific interface) and enable TLS via sapl.pdp.rsocket.ssl.bundle. The
+# box. To accept remote connections, set io.sapl.node.rsocket.address to 0.0.0.0 (or
+# a specific interface) and enable TLS via io.sapl.node.rsocket.ssl.bundle. The
 # docker profile sets the address to 0.0.0.0 so the container is reachable.
 #
-# sapl.pdp.rsocket:
+# io.sapl.node.rsocket:
 #   enabled: false
 #   address: 127.0.0.1
 #   port: 7000

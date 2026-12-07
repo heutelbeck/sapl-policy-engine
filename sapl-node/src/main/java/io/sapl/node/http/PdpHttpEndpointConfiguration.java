@@ -21,7 +21,6 @@ import java.time.Duration;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
@@ -32,6 +31,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import jakarta.servlet.Servlet;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
 import io.sapl.node.auth.UserLookupService;
 import io.sapl.node.auth.http.CachingHttpAuthHandler;
@@ -65,30 +65,30 @@ class PdpHttpEndpointConfiguration {
     private static final String LIMIT_STREAMS  = "concurrent SSE decision streams limited to %d";
 
     @Bean
-    SseExecutors sseExecutors(@Value("${io.sapl.node.http.sse.keep-alive-pool-size:0}") int keepAlivePoolSize) {
-        return new SseExecutors(keepAlivePoolSize);
+    SseExecutors sseExecutors(SaplNodeProperties properties) {
+        return new SseExecutors(properties.getHttp().getSse().getKeepAlivePoolSize());
     }
 
     @Bean
-    FilterRegistrationBean<RequestBodySizeLimitFilter> requestBodySizeLimitFilter(
-            @Value("${io.sapl.node.http.max-request-body-bytes:65536}") long maxRequestBodyBytes) {
+    FilterRegistrationBean<RequestBodySizeLimitFilter> requestBodySizeLimitFilter(SaplNodeProperties properties) {
         // Global cap against oversized POST bodies on the SAPL HTTP surface.
         // 64 KiB default is generous for typical authorization subscriptions
         // (subject + action + resource + small context). Operators with very
         // large multi-decide payloads or rich environment maps can raise it.
         // This cap is HTTP only. The RSocket transport is bounded by its protocol
-        // frame ceiling via sapl.pdp.rsocket.max-inbound-payload-size, which cannot
-        // be set below 16 MiB.
-        val registration = new FilterRegistrationBean<>(new RequestBodySizeLimitFilter(maxRequestBodyBytes));
-        registration.addUrlPatterns("/api/pdp/*", "/access/v1/*");
+        // frame ceiling via io.sapl.node.rsocket.max-inbound-payload-size, which
+        // cannot be set below 16 MiB.
+        val registration = new FilterRegistrationBean<>(
+                new RequestBodySizeLimitFilter(properties.getHttp().getMaxRequestBodyBytes()));
+        registration.addUrlPatterns(PdpHttpPaths.ALL, "/access/v1/*");
         registration.setName("requestBodySizeLimitFilter");
         return registration;
     }
 
     @Bean
-    ServletContextInitializer sseStreamLimitFilter(
-            @Value("${io.sapl.node.limits.http.sse.max-concurrent-streams:0}") int maxConcurrentStreams,
+    ServletContextInitializer sseStreamLimitFilter(SaplNodeProperties properties,
             ObjectProvider<MeterRegistry> meterRegistry) {
+        val maxConcurrentStreams = properties.getLimits().getHttp().getSse().getMaxConcurrentStreams();
         // Non-positive means unbounded. The no-op initializer registers no
         // filter, so an unlimited node runs the request path without any
         // admission check. A runtime check instead of @Conditional keeps this correct in
@@ -101,15 +101,15 @@ class PdpHttpEndpointConfiguration {
                 meterRegistry.getIfAvailable());
         val registration = new FilterRegistrationBean<>(
                 new SseStreamLimitFilter(new ConcurrencyLimit(maxConcurrentStreams), reporter));
-        registration.addUrlPatterns("/api/pdp/decide", "/api/pdp/multi-decide", "/api/pdp/multi-decide-all");
+        registration.addUrlPatterns(PdpHttpPaths.DECIDE, PdpHttpPaths.MULTI_DECIDE, PdpHttpPaths.MULTI_DECIDE_ALL);
         registration.setName("sseStreamLimitFilter");
         return registration;
     }
 
     @Bean
-    ServletContextInitializer requestRateLimitFilter(
-            @Value("${io.sapl.node.limits.http.requests-per-second:0}") int requestsPerSecond,
+    ServletContextInitializer requestRateLimitFilter(SaplNodeProperties properties,
             ObjectProvider<MeterRegistry> meterRegistry) {
+        val requestsPerSecond = properties.getLimits().getHttp().getRequestsPerSecond();
         // Non-positive means unbounded, same no-op pattern as the SSE cap.
         if (requestsPerSecond <= 0) {
             return servletContext -> {};
@@ -118,84 +118,86 @@ class PdpHttpEndpointConfiguration {
                 meterRegistry.getIfAvailable());
         val registration = new FilterRegistrationBean<>(
                 new RequestRateLimitFilter(new RateLimit(requestsPerSecond), reporter));
-        registration.addUrlPatterns("/api/pdp/decide-once", "/api/pdp/multi-decide-all-once");
+        registration.addUrlPatterns(PdpHttpPaths.DECIDE_ONCE, PdpHttpPaths.MULTI_DECIDE_ALL_ONCE);
         registration.setName("requestRateLimitFilter");
         return registration;
     }
 
     @Bean
     HttpAuthHandler httpAuthHandler(SaplNodeProperties properties, UserLookupService userLookupService,
-            @Nullable JwtDecoder jwtDecoder,
-            @Value("${io.sapl.node.http.auth-cache.positive-ttl:5m}") Duration positiveTtl,
-            @Value("${io.sapl.node.http.auth-cache.negative-ttl:5s}") Duration negativeTtl,
-            @Value("${io.sapl.node.http.auth-cache.max-size:10000}") long maxSize) {
-        return new CachingHttpAuthHandler(properties, userLookupService, jwtDecoder, positiveTtl, negativeTtl, maxSize);
+            @Nullable JwtDecoder jwtDecoder) {
+        val cache = properties.getHttp().getAuthCache();
+        return new CachingHttpAuthHandler(properties, userLookupService, jwtDecoder, cache.getPositiveTtl(),
+                cache.getNegativeTtl(), cache.getMaxSize());
     }
 
     @Bean
     ServletRegistrationBean<DecideOnceServlet> decideOnceServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
-            SubscriptionSecretsUnsealing secretsUnsealing) {
-        return register(new DecideOnceServlet(pdp, authHandler, mapper, secretsUnsealing), "/api/pdp/decide-once",
-                "saplDecideOnceServlet", false);
+            SubscriptionSecretsUnsealing secretsUnsealing, NodeApis apis) {
+        return register(new DecideOnceServlet(pdp, authHandler, mapper, secretsUnsealing), PdpHttpPaths.DECIDE_ONCE,
+                "saplDecideOnceServlet", false, apis);
     }
 
     @Bean
     ServletRegistrationBean<MultiDecideAllOnceServlet> multiDecideAllOnceServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
-            SubscriptionSecretsUnsealing secretsUnsealing,
-            @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount) {
+            SubscriptionSecretsUnsealing secretsUnsealing, SaplNodeProperties properties, NodeApis apis) {
         return register(
-                new MultiDecideAllOnceServlet(pdp, authHandler, mapper, secretsUnsealing, maxMultiSubscriptionCount),
-                "/api/pdp/multi-decide-all-once", "saplMultiDecideAllOnceServlet", false);
+                new MultiDecideAllOnceServlet(pdp, authHandler, mapper, secretsUnsealing,
+                        properties.getMaxMultiSubscriptionCount()),
+                PdpHttpPaths.MULTI_DECIDE_ALL_ONCE, "saplMultiDecideAllOnceServlet", false, apis);
     }
 
     @Bean
     ServletRegistrationBean<DecideStreamServlet> decideStreamServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
             SubscriptionSecretsUnsealing secretsUnsealing, SseExecutors sseExecutors,
-            SseConnectionRegistry sseConnectionRegistry,
-            @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds) {
+            SseConnectionRegistry sseConnectionRegistry, SaplNodeProperties properties, NodeApis apis) {
         return register(
-                new DecideStreamServlet(pdp, authHandler, mapper, secretsUnsealing,
-                        Duration.ofSeconds(keepAliveSeconds), sseExecutors.keepAliveScheduler(),
-                        sseExecutors.streamPumpExecutor(), sseConnectionRegistry),
-                "/api/pdp/decide", "saplDecideStreamServlet", true);
+                new DecideStreamServlet(pdp, authHandler, mapper, secretsUnsealing, keepAlive(properties),
+                        sseExecutors.keepAliveScheduler(), sseExecutors.streamPumpExecutor(), sseConnectionRegistry),
+                PdpHttpPaths.DECIDE, "saplDecideStreamServlet", true, apis);
     }
 
     @Bean
     ServletRegistrationBean<MultiDecideServlet> multiDecideServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
             SubscriptionSecretsUnsealing secretsUnsealing, SseExecutors sseExecutors,
-            SseConnectionRegistry sseConnectionRegistry, @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds,
-            @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount) {
-        return register(new MultiDecideServlet(pdp, authHandler, mapper, secretsUnsealing,
-                Duration.ofSeconds(keepAliveSeconds), sseExecutors.keepAliveScheduler(),
-                sseExecutors.streamPumpExecutor(), sseConnectionRegistry, maxMultiSubscriptionCount),
-                "/api/pdp/multi-decide", "saplMultiDecideServlet", true);
+            SseConnectionRegistry sseConnectionRegistry, SaplNodeProperties properties, NodeApis apis) {
+        return register(
+                new MultiDecideServlet(pdp, authHandler, mapper, secretsUnsealing, keepAlive(properties),
+                        sseExecutors.keepAliveScheduler(), sseExecutors.streamPumpExecutor(), sseConnectionRegistry,
+                        properties.getMaxMultiSubscriptionCount()),
+                PdpHttpPaths.MULTI_DECIDE, "saplMultiDecideServlet", true, apis);
     }
 
     @Bean
     ServletRegistrationBean<MultiDecideAllServlet> multiDecideAllServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
             SubscriptionSecretsUnsealing secretsUnsealing, SseExecutors sseExecutors,
-            SseConnectionRegistry sseConnectionRegistry, @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds,
-            @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount) {
+            SseConnectionRegistry sseConnectionRegistry, SaplNodeProperties properties, NodeApis apis) {
         return register(
-                new MultiDecideAllServlet(pdp, authHandler, mapper, secretsUnsealing,
-                        Duration.ofSeconds(keepAliveSeconds), sseExecutors.keepAliveScheduler(),
-                        sseExecutors.streamPumpExecutor(), sseConnectionRegistry, maxMultiSubscriptionCount),
-                "/api/pdp/multi-decide-all", "saplMultiDecideAllServlet", true);
+                new MultiDecideAllServlet(pdp, authHandler, mapper, secretsUnsealing, keepAlive(properties),
+                        sseExecutors.keepAliveScheduler(), sseExecutors.streamPumpExecutor(), sseConnectionRegistry,
+                        properties.getMaxMultiSubscriptionCount()),
+                PdpHttpPaths.MULTI_DECIDE_ALL, "saplMultiDecideAllServlet", true, apis);
     }
 
+    private static Duration keepAlive(SaplNodeProperties properties) {
+        return Duration.ofSeconds(properties.getKeepAlive());
+    }
+
+    /** Registers a servlet of the SAPL HTTP API, unless the PDP API is off. */
     private static <T extends Servlet> ServletRegistrationBean<T> register(T servlet, String urlPattern,
-            String beanName, boolean asyncSupported) {
+            String beanName, boolean asyncSupported, NodeApis apis) {
         val registration = new ServletRegistrationBean<>(servlet, urlPattern);
         registration.setName(beanName);
         registration.setLoadOnStartup(1);
         if (asyncSupported) {
             registration.setAsyncSupported(true);
         }
+        registration.setEnabled(apis.pdp());
         return registration;
     }
 }

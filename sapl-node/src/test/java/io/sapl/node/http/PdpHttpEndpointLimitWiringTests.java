@@ -28,6 +28,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.sapl.node.SaplNodeProperties;
 import lombok.val;
 
 /**
@@ -47,16 +48,18 @@ class PdpHttpEndpointLimitWiringTests {
     @Test
     @DisplayName("unconfigured limits produce non-null no-op initializers so the servlet bootstrap accepts them")
     void whenLimitsUnconfiguredThenNoOpInitializersReturned() {
-        assertThat(sut.sseStreamLimitFilter(0, meterRegistry)).isNotNull()
+        assertThat(sut.sseStreamLimitFilter(new SaplNodeProperties(), meterRegistry)).isNotNull()
                 .isNotInstanceOf(FilterRegistrationBean.class);
-        assertThat(sut.requestRateLimitFilter(0, meterRegistry)).isNotNull()
+        assertThat(sut.requestRateLimitFilter(new SaplNodeProperties(), meterRegistry)).isNotNull()
                 .isNotInstanceOf(FilterRegistrationBean.class);
     }
 
     @Test
     @DisplayName("a configured SSE stream cap registers the filter on the streaming routes only")
     void whenSseCapConfiguredThenFilterOnStreamingRoutes() {
-        val registration = sut.sseStreamLimitFilter(100, meterRegistry);
+        val properties = new SaplNodeProperties();
+        properties.getLimits().getHttp().getSse().setMaxConcurrentStreams(100);
+        val registration = sut.sseStreamLimitFilter(properties, meterRegistry);
         assertThat(registration).isInstanceOf(FilterRegistrationBean.class)
                 .satisfies(r -> assertThat(((FilterRegistrationBean<?>) r).getUrlPatterns()).containsExactlyInAnyOrder(
                         "/api/pdp/decide", "/api/pdp/multi-decide", "/api/pdp/multi-decide-all"));
@@ -65,7 +68,9 @@ class PdpHttpEndpointLimitWiringTests {
     @Test
     @DisplayName("a configured request rate registers the filter on the unary routes only")
     void whenRateConfiguredThenFilterOnUnaryRoutes() {
-        val registration = sut.requestRateLimitFilter(100, meterRegistry);
+        val properties = new SaplNodeProperties();
+        properties.getLimits().getHttp().setRequestsPerSecond(100);
+        val registration = sut.requestRateLimitFilter(properties, meterRegistry);
         assertThat(registration).isInstanceOf(FilterRegistrationBean.class)
                 .satisfies(r -> assertThat(((FilterRegistrationBean<?>) r).getUrlPatterns())
                         .containsExactlyInAnyOrder("/api/pdp/decide-once", "/api/pdp/multi-decide-all-once"));

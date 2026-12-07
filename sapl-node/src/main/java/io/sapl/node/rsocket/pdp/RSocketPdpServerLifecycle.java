@@ -65,9 +65,9 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
      */
     static final int PROTOCOL_PAYLOAD_CEILING = 16_777_215;
 
-    static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. sapl.pdp.rsocket.max-inbound-payload-size is %d, must be at least %d.";
+    static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. io.sapl.node.rsocket.max-inbound-payload-size is %d, must be at least %d.";
     private static final String ACTION_PAYLOAD_SIZE = """
-            Set sapl.pdp.rsocket.max-inbound-payload-size to at least %d,
+            Set io.sapl.node.rsocket.max-inbound-payload-size to at least %d,
             the RSocket protocol per frame ceiling. Lower values are not legal
             because a single decision frame can already reach that size.""";
 
@@ -76,9 +76,9 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
             Another process, possibly another SAPL Node, is already bound to that
             address. Either stop that process, or point this node at a free port:
 
-              sapl.pdp.rsocket.port=<free-port>   (env SAPL_PDP_RSOCKET_PORT)
+              io.sapl.node.rsocket.port=<free-port>   (env IO_SAPL_NODE_RSOCKET_PORT)
 
-            Set sapl.pdp.rsocket.enabled=false to disable the RSocket transport
+            Set io.sapl.node.rsocket.enabled=false to disable the RSocket transport
             entirely.""";
 
     static final String WARN_CLOSE_TIMEOUT      = "RSocket server did not close within {}s: {}";
@@ -86,7 +86,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
     static final String WARN_NO_TLS             = """
             RSocket server bound on {}:{} without TLS. Connection-setup credentials \
             (basic auth, API key, JWT) and decision payloads traverse the network in cleartext. \
-            Configure sapl.pdp.rsocket.ssl.bundle, or terminate TLS at an upstream load balancer.""";
+            Configure io.sapl.node.rsocket.ssl.bundle, or terminate TLS at an upstream load balancer.""";
     static final String WARN_SOCKET_FILE_EXISTS = """
             Unix socket file {} already exists. Removing it before binding. \
             If another SAPL Node instance is bound to this path it will be displaced. \

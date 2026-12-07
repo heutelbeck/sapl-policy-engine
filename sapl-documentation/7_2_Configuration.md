@@ -85,11 +85,12 @@ See [Security](../7_6_Security/) for details on each authentication mode and cre
 
 ### RSocket Properties
 
-All properties live under the prefix `sapl.pdp.rsocket`. The RSocket endpoint is enabled by default on port 7000.
+All properties live under the prefix `io.sapl.node.rsocket`. The RSocket endpoint is enabled by default on port 7000.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `enabled` | `boolean` | `true` | Enables the RSocket PDP endpoint, which speaks the SAPL binary format and protobuf. |
+| `address` | `String` | `127.0.0.1` | Network interface the RSocket endpoint binds to. The default accepts connections from the same host only. Ignored when `socket-path` is set. |
 | `port` | `int` | `7000` | TCP port for RSocket connections. Ignored when `socket-path` is set. |
 | `socket-path` | `String` | | Unix domain socket path. When set, the server binds to this socket instead of TCP. Requires platform support (Linux epoll or macOS kqueue). |
 | `max-inbound-payload-size` | `int` | `16777215` | Maximum size in bytes of an inbound RSocket payload. The RSocket protocol fixes the per-frame ceiling at 16 MB; the configured value must be at least that, since any single frame must fit. Per-IP and per-account caps belong at an upstream load balancer or firewall. |
@@ -102,21 +103,19 @@ Without further configuration, connection counts are bounded only by the OS file
 Example:
 
 ```yaml
-sapl:
-  pdp:
-    rsocket:
-      enabled: true
-      port: 7000
+io.sapl.node:
+  rsocket:
+    enabled: true
+    port: 7000
 ```
 
 Unix domain socket (alternative to TCP):
 
 ```yaml
-sapl:
-  pdp:
-    rsocket:
-      enabled: true
-      socket-path: /var/run/sapl.sock
+io.sapl.node:
+  rsocket:
+    enabled: true
+    socket-path: /var/run/sapl.sock
 ```
 
 TLS via a shared SSL bundle (same bundle as the HTTP server):
@@ -140,12 +139,11 @@ server:
     enabled: true
     bundle: sapl-bundle
 
-sapl:
-  pdp:
-    rsocket:
-      enabled: true
-      ssl:
-        bundle: sapl-bundle
+io.sapl.node:
+  rsocket:
+    enabled: true
+    ssl:
+      bundle: sapl-bundle
 ```
 
 CLI clients connect with `--rsocket --rsocket-tls` (and `--insecure` to skip certificate verification against self-signed dev certificates).
@@ -233,7 +231,7 @@ One additional knob caps request body size:
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `io.sapl.node.openid-authz-api.enabled` | `boolean` | `true` | Enables the OpenID Authorization API 1.0 binding. |
-| `io.sapl.node.http.max-request-body-bytes` | `long` | `65536` | Caps the request body size on the HTTP PDP endpoints, covering both `/api/pdp/*` and the OpenID Authorization API on `/access/v1/*`. Requests exceeding the limit are rejected with `413 Content Too Large`: a declared `Content-Length` over the limit is rejected before any body bytes are read, and a chunked body sent without a `Content-Length` is aborted with the same status once the limit is crossed while reading. Authorization subscriptions are small (typically below 1 KiB); raise only when policies routinely receive large `properties` maps. Mirrors the `sapl.pdp.rsocket.max-inbound-payload-size` guard on the RSocket transport. |
+| `io.sapl.node.http.max-request-body-bytes` | `long` | `65536` | Caps the request body size on the HTTP PDP endpoints, covering both `/api/pdp/*` and the OpenID Authorization API on `/access/v1/*`. Requests exceeding the limit are rejected with `413 Content Too Large`: a declared `Content-Length` over the limit is rejected before any body bytes are read, and a chunked body sent without a `Content-Length` is aborted with the same status once the limit is crossed while reading. Authorization subscriptions are small (typically below 1 KiB); raise only when policies routinely receive large `properties` maps. Mirrors the `io.sapl.node.rsocket.max-inbound-payload-size` guard on the RSocket transport. |
 
 ### CLI Argument Overrides
 

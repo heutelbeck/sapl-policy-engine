@@ -164,8 +164,8 @@ for runtime in "${RUNTIMES[@]}"; do
                 --io.sapl.pdp.embedded.metrics-enabled=false \
                 --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/$scenario" \
                 --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/$scenario" \
-                --sapl.pdp.rsocket.enabled=true \
-                --sapl.pdp.rsocket.port=7000 \
+                --io.sapl.node.rsocket.enabled=true \
+                --io.sapl.node.rsocket.port=7000 \
                 --logging.level.root=WARN \
                 >/dev/null 2>&1 &
         else
@@ -174,8 +174,8 @@ for runtime in "${RUNTIMES[@]}"; do
                 --io.sapl.pdp.embedded.metrics-enabled=false \
                 --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/$scenario" \
                 --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/$scenario" \
-                --sapl.pdp.rsocket.enabled=true \
-                --sapl.pdp.rsocket.port=7000 \
+                --io.sapl.node.rsocket.enabled=true \
+                --io.sapl.node.rsocket.port=7000 \
                 --logging.level.root=WARN \
                 >/dev/null 2>&1 &
         fi

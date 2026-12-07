@@ -21,6 +21,7 @@ import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.metadata.AuthMetadataCodec;
+import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
 import io.sapl.node.SaplNodeProperties.UserEntry;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator;
@@ -55,7 +56,7 @@ class RSocketSecurityConfigurationTests {
 
     private RSocketConnectionAuthenticator authenticatorFor(SaplNodeProperties properties) {
         return new RSocketSecurityConfiguration(properties, userLookupService, null)
-                .rsocketConnectionAuthenticator(true);
+                .rsocketConnectionAuthenticator(new NodeApis(true, true, true, true));
     }
 
     private static ConnectionSetupPayload setupWith(io.netty.buffer.ByteBuf metadata) {

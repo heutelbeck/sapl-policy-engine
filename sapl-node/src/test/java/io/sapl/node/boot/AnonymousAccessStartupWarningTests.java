@@ -22,7 +22,8 @@ import static io.sapl.node.boot.AnonymousAccessStartupWarning.DECISIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.lang.reflect.Field;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -34,11 +35,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
 import lombok.val;
 
@@ -77,25 +80,22 @@ class AnonymousAccessStartupWarningTests {
     }
 
     private static AnonymousAccessStartupWarning warning(boolean allowNoAuth, String httpAddress,
-            boolean rsocketEnabled, String rsocketAddress, String rsocketSocketPath)
-            throws ReflectiveOperationException {
-        val properties = new SaplNodeProperties();
-        properties.setAllowNoAuth(allowNoAuth);
-        val sut = new AnonymousAccessStartupWarning(properties);
-        set(sut, "httpAddress", httpAddress);
-        set(sut, "rsocketEnabled", rsocketEnabled);
-        set(sut, "pdpApiEnabled", true);
-        set(sut, "attributeApiEnabled", true);
-        set(sut, "rsocketAddress", rsocketAddress);
-        set(sut, "rsocketSocketPath", rsocketSocketPath);
-        return sut;
+            boolean rsocketEnabled, String rsocketAddress, String rsocketSocketPath) throws UnknownHostException {
+        return warning(allowNoAuth, httpAddress, rsocketEnabled, rsocketAddress, rsocketSocketPath, true, true);
     }
 
-    private static void set(AnonymousAccessStartupWarning sut, String fieldName, Object value)
-            throws ReflectiveOperationException {
-        Field field = AnonymousAccessStartupWarning.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(sut, value);
+    private static AnonymousAccessStartupWarning warning(boolean allowNoAuth, String httpAddress,
+            boolean rsocketEnabled, String rsocketAddress, String rsocketSocketPath, boolean pdpApi,
+            boolean attributeApi) throws UnknownHostException {
+        val properties = new SaplNodeProperties();
+        properties.setAllowNoAuth(allowNoAuth);
+        properties.getPdpApi().setEnabled(pdpApi);
+        properties.getRsocket().setEnabled(rsocketEnabled);
+        properties.getRsocket().setAddress(rsocketAddress);
+        properties.getRsocket().setSocketPath(rsocketSocketPath);
+        val server = new ServerProperties();
+        server.setAddress(InetAddress.getByName(httpAddress));
+        return new AnonymousAccessStartupWarning(properties, NodeApis.of(properties, attributeApi), server);
     }
 
     @Nested
@@ -175,9 +175,7 @@ class AnonymousAccessStartupWarningTests {
         @DisplayName("a non-loopback HTTP bind names what anonymous clients may do over the APIs that are on")
         void whenHttpExposedThenWarnNamesTheAccessOfEnabledApis(boolean pdpApi, boolean attributeApi, boolean decisions,
                 boolean attributes) throws Exception {
-            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null);
-            set(sut, "pdpApiEnabled", pdpApi);
-            set(sut, "attributeApiEnabled", attributeApi);
+            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null, pdpApi, attributeApi);
 
             sut.warnIfAnonymousAndNetworkExposed();
 
@@ -190,9 +188,7 @@ class AnonymousAccessStartupWarningTests {
         @Test
         @DisplayName("a non-loopback HTTP bind stays silent when neither the PDP API nor the Attribute API is on")
         void whenNoApiIsOnThenHttpSilent() throws Exception {
-            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null);
-            set(sut, "pdpApiEnabled", false);
-            set(sut, "attributeApiEnabled", false);
+            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null, false, false);
 
             sut.warnIfAnonymousAndNetworkExposed();
 
@@ -202,8 +198,7 @@ class AnonymousAccessStartupWarningTests {
         @Test
         @DisplayName("a disabled PDP API stays silent for RSocket, since RSocket does not start without it")
         void whenPdpApiDisabledThenRsocketSilent() throws Exception {
-            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", null);
-            set(sut, "pdpApiEnabled", false);
+            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", null, false, true);
 
             sut.warnIfAnonymousAndNetworkExposed();
 

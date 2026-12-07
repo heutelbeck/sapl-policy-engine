@@ -48,8 +48,8 @@ Both transports then reference the bundle by name:
 - SERVER_SSL_BUNDLE=sapl-bundle
 
 # RSocket TLS on 7000
-- SAPL_PDP_RSOCKET_ENABLED=true
-- SAPL_PDP_RSOCKET_SSL_BUNDLE=sapl-bundle
+- IO_SAPL_NODE_RSOCKET_ENABLED=true
+- IO_SAPL_NODE_RSOCKET_SSL_BUNDLE=sapl-bundle
 ```
 
 Rotating the certificate means replacing `./tls/keystore.p12` and restarting the container. The bundle definition is the single source of TLS material; no per-transport duplication.

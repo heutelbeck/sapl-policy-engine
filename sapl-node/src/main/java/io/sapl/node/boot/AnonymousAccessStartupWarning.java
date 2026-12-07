@@ -21,11 +21,12 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -48,6 +49,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 class AnonymousAccessStartupWarning {
 
+    private static final String ALL_ADDRESSES     = "all addresses";
     private static final String TRANSPORT_HTTP    = "HTTP server";
     private static final String TRANSPORT_RSOCKET = "RSocket server";
 
@@ -60,24 +62,8 @@ class AnonymousAccessStartupWarning {
             + "unintended.";
 
     private final SaplNodeProperties properties;
-
-    @Value("${server.address:0.0.0.0}")
-    private String httpAddress;
-
-    @Value("${sapl.pdp.rsocket.enabled:true}")
-    private boolean rsocketEnabled;
-
-    @Value("${io.sapl.node.pdp-api.enabled:true}")
-    private boolean pdpApiEnabled;
-
-    @Value("${io.sapl.attribute-api.enabled:true}")
-    private boolean attributeApiEnabled;
-
-    @Value("${sapl.pdp.rsocket.address:127.0.0.1}")
-    private String rsocketAddress;
-
-    @Value("${sapl.pdp.rsocket.socket-path:#{null}}")
-    private String rsocketSocketPath;
+    private final NodeApis           apis;
+    private final ServerProperties   server;
 
     @EventListener
     void onReady(ApplicationReadyEvent event) {
@@ -88,31 +74,30 @@ class AnonymousAccessStartupWarning {
         if (!properties.isAllowNoAuth()) {
             return;
         }
-        val httpAccess = httpAccess();
-        if (httpAccess != null && isNetworkExposed(httpAddress)) {
-            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_HTTP, httpAddress, httpAccess);
+        val httpAccess  = httpAccess();
+        val httpAddress = server.getAddress();
+        if (httpAccess != null && (httpAddress == null || !httpAddress.isLoopbackAddress())) {
+            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_HTTP,
+                    httpAddress == null ? ALL_ADDRESSES : httpAddress.getHostAddress(), httpAccess);
         }
-        if (rsocketEnabled && pdpApiEnabled && !isUnixSocket() && isNetworkExposed(rsocketAddress)) {
-            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_RSOCKET, rsocketAddress, DECISIONS);
+        val rsocket = properties.getRsocket();
+        if (apis.rsocket() && !rsocket.usesUnixSocket() && isNetworkExposed(rsocket.getAddress())) {
+            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_RSOCKET, rsocket.getAddress(), DECISIONS);
         }
     }
 
     /** What clients may do over HTTP, or {@code null} if no API is on. */
     private @Nullable String httpAccess() {
-        if (pdpApiEnabled && attributeApiEnabled) {
+        if (apis.pdp() && apis.attributes()) {
             return DECISIONS + " and " + ATTRIBUTE_ACCESS;
         }
-        if (pdpApiEnabled) {
+        if (apis.pdp()) {
             return DECISIONS;
         }
-        if (attributeApiEnabled) {
+        if (apis.attributes()) {
             return ATTRIBUTE_ACCESS;
         }
         return null;
-    }
-
-    private boolean isUnixSocket() {
-        return rsocketSocketPath != null && !rsocketSocketPath.isBlank();
     }
 
     private static boolean isNetworkExposed(String address) {

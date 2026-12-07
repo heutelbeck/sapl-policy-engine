@@ -1,31 +1,31 @@
 {"properties": [
   {
-    "name": "io.sapl.node.allowNoAuth",
+    "name": "io.sapl.node.allow-no-auth",
     "type": "java.lang.Boolean",
     "description": "If set to true, access to all API end points is permitted without authentication."
   },
   {
-    "name": "io.sapl.node.allowBasicAuth",
+    "name": "io.sapl.node.allow-basic-auth",
     "type": "java.lang.Boolean",
     "description": "Activates Basic authentication."
   },
   {
-    "name": "io.sapl.node.allowApiKeyAuth",
+    "name": "io.sapl.node.allow-api-key-auth",
     "type": "java.lang.Boolean",
     "description": "Activates API key authentication."
   },
   {
-    "name": "io.sapl.node.allowOauth2Auth",
+    "name": "io.sapl.node.allow-oauth2-auth",
     "type": "java.lang.Boolean",
     "description": "Turns on OAuth2 authentication."
   },
   {
-    "name": "io.sapl.node.rejectOnMissingPdpId",
+    "name": "io.sapl.node.reject-on-missing-pdp-id",
     "type": "java.lang.Boolean",
     "description": "If true, reject authentication when pdpId is missing. If false, use defaultPdpId."
   },
   {
-    "name": "io.sapl.node.defaultPdpId",
+    "name": "io.sapl.node.default-pdp-id",
     "type": "java.lang.String",
     "description": "Default PDP ID used when pdpId is not configured or missing from JWT claim."
   },
@@ -40,7 +40,7 @@
     "description": "List of user entries with id, pdpId, and credentials (basic or apiKey)."
   },
   {
-    "name": "io.sapl.node.oauth.pdpIdClaim",
+    "name": "io.sapl.node.oauth.pdp-id-claim",
     "type": "java.lang.String",
     "description": "JWT claim name containing the PDP ID for OAuth2 authentication."
   },
