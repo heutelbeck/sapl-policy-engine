@@ -1,0 +1,110 @@
+#
+# Copyright © 2017-2024 Dominic Heutelbeck (dominic@heutelbeck.com)
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+name: Redeploy Playground
+
+on:
+  push:
+    branches:
+      - 'release/4.1.x'
+    paths:
+      - '.github/workflows/redeploy-playground.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  redeploy-playground:
+    name: Redeploy Playground 4.1.6
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          egress-policy: audit
+
+      - name: Deploy Playground to Server
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.PLAYGROUND_SERVER_HOST }}
+          username: ${{ secrets.PLAYGROUND_SERVER_USERNAME }}
+          key: ${{ secrets.PLAYGROUND_SERVER_SSH_KEY }}
+          script: |
+            docker pull ghcr.io/heutelbeck/sapl-playground@sha256:96f0b949e2912c3b4a8f0e79040454d94db23014a040a67e3fff62ea47d898b3
+            docker stop sapl-playground || true
+            docker rm sapl-playground || true
+            docker run -d \
+              --name sapl-playground \
+              --restart unless-stopped \
+              -p 9003:8080 \
+              -e SAPL_PLAYGROUND_BASEURL=https://playground.sapl.io \
+              -e SAPL_EMBED_CORS_ALLOWEDORIGINS_0=https://sapl.io \
+              -e SAPL_EDITOR_LSP_ALLOWEDORIGINS_0=https://playground.sapl.io \
+              -e SAPL_EDITOR_LSP_ALLOWEDORIGINS_1=https://sapl.io \
+              ghcr.io/heutelbeck/sapl-playground@sha256:96f0b949e2912c3b4a8f0e79040454d94db23014a040a67e3fff62ea47d898b3
+
+            echo "Verifying deployment..."
+            sleep 10
+
+            # Verify container is running
+            if ! docker ps | grep -q sapl-playground; then
+              echo "ERROR: Container not running"
+              docker logs sapl-playground --tail 50
+              exit 1
+            fi
+            echo "[OK] Container is running"
+
+            # Verify users can access the playground
+            echo "Checking public availability at https://playground.sapl.io ..."
+            accessible=false
+            for i in {1..6}; do
+              if curl -f -s -m 10 https://playground.sapl.io > /dev/null 2>&1; then
+                echo "[OK] Playground is publicly accessible"
+                accessible=true
+                break
+              fi
+              echo "Attempt $i/6: Not ready yet, waiting 10s..."
+              sleep 10
+            done
+
+            if [ "$accessible" != "true" ]; then
+              echo "ERROR: Playground not publicly accessible after 60 seconds"
+              docker logs sapl-playground --tail 50
+              exit 1
+            fi
+
+            # Verify the editor reaches the language server. A browser always sends an
+            # Origin header, so the handshake is checked with the origins that embed the
+            # playground and with a foreign origin that must stay rejected.
+            check_lsp_handshake() {
+              status=$(curl -s -o /dev/null -w '%{http_code}' --http1.1 -m 5 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Origin: $1" https://playground.sapl.io/sapl-lsp || true)
+              if [ "$status" != "$2" ]; then
+                echo "ERROR: Language server handshake from origin $1 answered $status, expected $2"
+                docker logs sapl-playground --tail 50
+                exit 1
+              fi
+              echo "[OK] Language server handshake from origin $1 answered $status"
+            }
+            check_lsp_handshake https://playground.sapl.io 101
+            check_lsp_handshake https://sapl.io 101
+            check_lsp_handshake https://example.org 403
