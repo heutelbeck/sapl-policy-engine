@@ -97,7 +97,9 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription: {}";
     static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription: {}";
     static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_INVALID_BACKOFF                            = "The first backoff must be at least 1 ms, and the maximum backoff must be at least the first and at most %d ms.";
     static final String ERROR_INVALID_CONNECTIONS                        = "The number of connections must be at least 1.";
+    static final String ERROR_INVALID_TIMEOUT                            = "The timeout must be between 1 ms and %d ms.";
     static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
     static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({}).";
     static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
@@ -416,6 +418,10 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         private PayloadFormat       format      = PayloadFormat.BINARY;
         private boolean             mayFallBack = true;
         private SubscriptionSealing sealing     = SubscriptionSealing.NONE;
+        // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
+        private int firstBackoffMillis = 500;
+        private int maxBackoffMillis   = 60000;
+        private int timeoutMillis      = 5000;
 
         /**
          * Configure insecure SSL (development only).
@@ -618,6 +624,50 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         }
 
         /**
+         * Set how long the client waits before it tries again after a failed
+         * connection or request. The wait starts at the first backoff and grows
+         * with each further failure up to the maximum backoff. 500 ms and 60 s
+         * unless set.
+         *
+         * @param firstBackoff the wait after the first failure, at least 1 ms
+         * @param maxBackoff the longest wait, at least the first backoff and at
+         * most {@link Integer#MAX_VALUE} ms
+         * @return this builder
+         * @throws IllegalArgumentException if a backoff is out of range
+         */
+        public Builder backoff(Duration firstBackoff, Duration maxBackoff) {
+            if (!isPositiveIntMillis(firstBackoff) || !isPositiveIntMillis(maxBackoff)
+                    || maxBackoff.compareTo(firstBackoff) < 0) {
+                throw new IllegalArgumentException(ERROR_INVALID_BACKOFF.formatted(Integer.MAX_VALUE));
+            }
+            this.firstBackoffMillis = (int) firstBackoff.toMillis();
+            this.maxBackoffMillis   = (int) maxBackoff.toMillis();
+            return this;
+        }
+
+        /**
+         * Set how long the client waits for a connection to open and for the
+         * first decision before it decides {@code INDETERMINATE}. 5 s unless set.
+         *
+         * @param timeout the timeout, at least 1 ms and at most
+         * {@link Integer#MAX_VALUE} ms
+         * @return this builder
+         * @throws IllegalArgumentException if the timeout is out of range
+         */
+        public Builder timeout(Duration timeout) {
+            if (!isPositiveIntMillis(timeout)) {
+                throw new IllegalArgumentException(ERROR_INVALID_TIMEOUT.formatted(Integer.MAX_VALUE));
+            }
+            this.timeoutMillis = (int) timeout.toMillis();
+            return this;
+        }
+
+        private static boolean isPositiveIntMillis(Duration duration) {
+            return duration.compareTo(Duration.ofMillis(1)) >= 0
+                    && duration.compareTo(Duration.ofMillis(Integer.MAX_VALUE)) <= 0;
+        }
+
+        /**
          * Set how many connections the client keeps to the node, so that the node
          * can serve its requests on as many of its cores. A one-shot request goes
          * to the connection with the fewest requests in flight, a stream stays on
@@ -708,9 +758,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             final Function<PayloadFormat, Mono<RSocket>> connect         = connectionFormat -> Mono
                     .defer(() -> connectors.get(connectionFormat)
                             .connect(TcpClientTransport.create(clientResources.configure(client))));
-            // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
-            return new RSocketRemotePolicyDecisionPoint(connect, format, mayFallBack, 500, 60000, 5000, connections,
-                    clientResources, sealing);
+            return new RSocketRemotePolicyDecisionPoint(connect, format, mayFallBack, firstBackoffMillis,
+                    maxBackoffMillis, timeoutMillis, connections, clientResources, sealing);
         }
     }
 }
