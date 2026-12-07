@@ -18,18 +18,25 @@
 package io.sapl.node.cli.commands;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
@@ -44,6 +51,8 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 
@@ -86,14 +95,7 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * @return the answer of the Attribute API
      */
     ResponseEntity<String> send(String operation, String body) {
-        val nodeUrl = resolvedURL();
-        try {
-            return Objects.requireNonNull(webClient.post().uri(nodeUrl + "/api/attributes/" + operation)
-                    .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
-                    .exchangeToMono(response -> response.toEntity(String.class)).block());
-        } catch (WebClientRequestException e) {
-            throw new NodeUnreachableException(ERROR_UNREACHABLE.formatted(nodeUrl), e);
-        }
+        return exchange(operation, body, response -> response.toEntity(String.class));
     }
 
     /**
@@ -108,6 +110,69 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     }
 
     /**
+     * Streams a successful attribute list to the command output. Rejected
+     * requests use the regular error handling and leave the output untouched.
+     */
+    int printList(ObjectValue body, FileMixin output) {
+        return exchange("list", ValueJsonMarshaller.toJsonString(body), response -> {
+            if (response.statusCode().is2xxSuccessful()) {
+                return Mono.fromCallable(() -> {
+                    warnIfPending(response.statusCode().value());
+                    streamResponse(response, output);
+                    return 0;
+                }).subscribeOn(Schedulers.boundedElastic());
+            }
+            return response.toEntity(String.class).map(answer -> outcome(answer, ignored -> {}));
+        });
+    }
+
+    private <T> T exchange(String operation, String body, Function<ClientResponse, Mono<T>> responseHandler) {
+        val nodeUrl = resolvedURL();
+        try {
+            return Objects.requireNonNull(webClient.post().uri(nodeUrl + "/api/attributes/" + operation)
+                    .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchangeToMono(responseHandler).block());
+        } catch (WebClientRequestException e) {
+            throw new NodeUnreachableException(ERROR_UNREACHABLE.formatted(nodeUrl), e);
+        }
+    }
+
+    private static void streamResponse(ClientResponse response, FileMixin output) {
+        val charset = response.headers().contentType().map(MediaType::getCharset).orElse(StandardCharsets.UTF_8);
+        val buffers = response.bodyToFlux(DataBuffer.class).doOnDiscard(DataBuffer.class, DataBufferUtils::release);
+        try (val reader = new InputStreamReader(DataBufferUtils.subscriberInputStream(buffers, 8), charset)) {
+            if (output.file == null) {
+                printResponse(reader, output);
+            } else {
+                writeCompletedResponse(reader, output);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void writeCompletedResponse(Reader reader, FileMixin output) throws IOException {
+        // Leave an existing file intact if the response is interrupted.
+        val temporaryFile = Files.createTempFile("sapl-attributes-", ".json");
+        try {
+            try (val writer = Files.newBufferedWriter(temporaryFile)) {
+                reader.transferTo(writer);
+            }
+            try (val completeResponse = Files.newBufferedReader(temporaryFile)) {
+                printResponse(completeResponse, output);
+            }
+        } finally {
+            Files.deleteIfExists(temporaryFile);
+        }
+    }
+
+    private static void printResponse(Reader reader, FileMixin output) throws IOException {
+        val writer = output.getFileWriter();
+        reader.transferTo(writer);
+        writer.println();
+    }
+
+    /**
      * Tells the outcome of an answer: its body on success, the reason the API
      * gives otherwise. A change the repository accepted but still holds for its
      * database is a success with a warning, which {@code -q} leaves out.
@@ -119,15 +184,19 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     int outcome(ResponseEntity<String> response, Consumer<String> success) {
         val body = Objects.requireNonNullElse(response.getBody(), "");
         if (response.getStatusCode().is2xxSuccessful()) {
-            if (response.getStatusCode().value() == HttpURLConnection.HTTP_ACCEPTED && !quiet()) {
-                spec.commandLine().getErr().println(WARN_PENDING);
-            }
+            warnIfPending(response.getStatusCode().value());
             success.accept(body);
             return 0;
         }
         spec.commandLine().getErr()
                 .println(ERROR_LINE.formatted(ERROR_REJECTED.formatted(response.getStatusCode().value(), body)));
         return 1;
+    }
+
+    private void warnIfPending(int status) {
+        if (status == HttpURLConnection.HTTP_ACCEPTED && !quiet()) {
+            spec.commandLine().getErr().println(WARN_PENDING);
+        }
     }
 
     private boolean quiet() {

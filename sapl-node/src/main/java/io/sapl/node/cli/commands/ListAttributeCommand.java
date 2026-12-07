@@ -59,6 +59,6 @@ public class ListAttributeCommand extends BaseAttributeCommand {
         if (offset != null) {
             body.put("offset", Value.of(offset));
         }
-        return output.run(() -> outcome(send("list", body.build()), answer -> print(output, answer)));
+        return output.run(() -> printList(body.build(), output));
     }
 }

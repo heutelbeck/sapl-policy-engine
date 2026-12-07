@@ -226,6 +226,58 @@ class AttributeCommandsTests {
         }
 
         @Test
+        @DisplayName("a list prints the entire answer when it exceeds 256 KiB")
+        void whenListResponseExceeds256KiBThenEntireAnswerPrinted() {
+            val answer = largeListAnswer();
+            api.respondWith(200, answer);
+
+            assertThat(run(new ListAttributeCommand())).as("CLI stderr: %s", err).isZero();
+            assertThat(out.toString()).isEqualTo(answer + System.lineSeparator());
+        }
+
+        @Test
+        @DisplayName("a large list is written in full to the output file")
+        void whenLargeListUsesOutputFileThenEntireAnswerIsWritten(@TempDir Path tempDir) throws IOException {
+            val answer = largeListAnswer();
+            val file   = tempDir.resolve("attributes.json");
+            api.respondWith(200, answer);
+
+            assertThat(run(new ListAttributeCommand(), "--output", file.toString())).isZero();
+            assertThat(Files.readString(file)).isEqualTo(answer + System.lineSeparator());
+            assertThat(out.toString()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a rejected list prints the API error and leaves the output file untouched")
+        void whenListIsRejectedThenErrorIsReportedAndOutputFileIsUntouched(@TempDir Path tempDir) throws IOException {
+            val file = tempDir.resolve("attributes.json");
+            Files.writeString(file, "existing output");
+            api.respondWith(400, "Unsupported filter");
+
+            assertThat(run(new ListAttributeCommand(), "--output", file.toString())).isEqualTo(ERROR);
+            assertThat(err.toString()).contains(ERROR_REJECTED.formatted(400, "Unsupported filter"));
+            assertThat(out.toString()).isEmpty();
+            assertThat(Files.readString(file)).isEqualTo("existing output");
+        }
+
+        @Test
+        @DisplayName("an interrupted list leaves an existing output file untouched")
+        void whenListResponseIsInterruptedThenOutputFileIsUntouched(@TempDir Path tempDir) throws IOException {
+            val file = tempDir.resolve("attributes.json");
+            Files.writeString(file, "existing output");
+            api.respondWithTruncatedBody(largeListAnswer());
+
+            assertThat(run(new ListAttributeCommand(), "--output", file.toString())).isEqualTo(ERROR);
+            assertThat(err.toString()).contains("Connection prematurely closed");
+            assertThat(out.toString()).isEmpty();
+            assertThat(Files.readString(file)).isEqualTo("existing output");
+        }
+
+        private String largeListAnswer() {
+            return "[{\"name\":\"user.profile\",\"value\":\"" + "résumé 🙂 ".repeat(25_000) + "\"}]";
+        }
+
+        @Test
         @DisplayName("a list and a count without options take all values")
         void whenNoOptionsThenEmptyRequest() {
             api.respondWith(200, "7");

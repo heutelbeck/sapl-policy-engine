@@ -31,10 +31,11 @@ import lombok.val;
 final class AttributeApiStub implements AutoCloseable {
     record ApiRequest(String method, URI uri, Headers headers, String body) {}
 
+    private record ApiResponse(int status, String body, boolean truncated) {}
+
     private final HttpServer       apiServer;
-    private final List<ApiRequest> requests     = new CopyOnWriteArrayList<>();
-    private volatile int           status       = 200;
-    private volatile String        responseBody = "";
+    private final List<ApiRequest> requests = new CopyOnWriteArrayList<>();
+    private volatile ApiResponse   response = new ApiResponse(200, "", false);
 
     AttributeApiStub() throws IOException {
         apiServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -43,8 +44,14 @@ final class AttributeApiStub implements AutoCloseable {
             requests.add(new ApiRequest(httpContext.getRequestMethod(), httpContext.getRequestURI(),
                     httpContext.getRequestHeaders(), body));
 
-            val bytes = responseBody.getBytes(StandardCharsets.UTF_8);
-            httpContext.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+            val answer = response;
+            val bytes  = answer.body().getBytes(StandardCharsets.UTF_8);
+            if (answer.truncated()) {
+                httpContext.getResponseHeaders().set("Connection", "close");
+                httpContext.sendResponseHeaders(answer.status(), bytes.length + 1L);
+            } else {
+                httpContext.sendResponseHeaders(answer.status(), bytes.length == 0 ? -1 : bytes.length);
+            }
 
             if (bytes.length > 0) {
                 httpContext.getResponseBody().write(bytes);
@@ -59,8 +66,11 @@ final class AttributeApiStub implements AutoCloseable {
     }
 
     void respondWith(int status, String body) {
-        this.status       = status;
-        this.responseBody = body;
+        response = new ApiResponse(status, body, false);
+    }
+
+    void respondWithTruncatedBody(String body) {
+        response = new ApiResponse(200, body, true);
     }
 
     ApiRequest lastRequest() {
