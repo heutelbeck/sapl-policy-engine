@@ -148,7 +148,7 @@ A basic function expression consists of a function name and any number of argume
 math.max(subject.clearance, (environment.threatLevel + 1))
 ```
 
-Each function is available under its fully qualified name. The fully qualified name consists of exactly two identifiers separated by a period `.`: the library name (e.g., `string`) followed by the function name (e.g., `string.append`). A name with more than two parts is an error. Which function libraries are available depends on the configuration of the PDP.
+Each function is available under its fully qualified name. The fully qualified name consists of exactly two identifiers separated by a period `.`: the library name (e.g., `string`) followed by the function name (e.g., `string.append`). A name with more than two parts is an error. A fully qualified name has at most 255 characters. Which function libraries are available depends on the configuration of the PDP.
 
 [Imports](../2_9_Imports/) at the beginning of a SAPL document can be used to make functions available under shorter names. A basic import makes a function available under its simple name (e.g., `import string.append` makes `append` available). An aliased import provides an alternative name (e.g., `import string.append as add` makes it available as `add`).
 

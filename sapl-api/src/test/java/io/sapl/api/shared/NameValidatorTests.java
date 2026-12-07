@@ -17,6 +17,8 @@
  */
 package io.sapl.api.shared;
 
+import static io.sapl.api.shared.NameValidator.ERROR_NAME_TOO_LONG;
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
 import static io.sapl.api.shared.NameValidator.requireValidName;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -26,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import lombok.val;
 
 @DisplayName("Fully qualified attribute and function names")
 class NameValidatorTests {
@@ -77,5 +81,26 @@ class NameValidatorTests {
     void whenNameIsNullThenIllegalArgumentExceptionIsThrown() {
         assertThatThrownBy(() -> requireValidName(null)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(NameValidator.ERROR_INVALID_NAME.formatted((String) null));
+    }
+
+    @Test
+    @DisplayName("a name of the most characters is accepted")
+    void whenNameHasTheMostCharactersThenNoExceptionIsThrown() {
+        val name = nameOfLength(MAX_NAME_LENGTH);
+
+        assertThatCode(() -> requireValidName(name)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a longer name is rejected with its length, not with the name itself")
+    void whenNameIsLongerThanTheMostThenIllegalArgumentExceptionIsThrown() {
+        val name = nameOfLength(MAX_NAME_LENGTH + 1);
+
+        assertThatThrownBy(() -> requireValidName(name)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ERROR_NAME_TOO_LONG.formatted(MAX_NAME_LENGTH, MAX_NAME_LENGTH + 1));
+    }
+
+    private static String nameOfLength(int length) {
+        return "a." + "b".repeat(length - 2);
     }
 }

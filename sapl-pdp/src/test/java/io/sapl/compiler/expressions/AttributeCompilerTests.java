@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.compiler.expressions.AttributeCompiler.DEFAULT_OPTIONS;
 import static io.sapl.compiler.expressions.AttributeCompiler.compileAttributeStep;
 import static io.sapl.compiler.expressions.AttributeCompiler.compileEnvironmentAttribute;
@@ -99,7 +100,11 @@ class AttributeCompilerTests {
                 arguments("environment attribute with invalid library", QualifiedName.of("bad-name", "attr"), false),
                 arguments("attribute step with invalid library", QualifiedName.of("user-lib", "role"), true),
                 arguments("environment attribute with three segments", QualifiedName.of("a", "b", "c"), false),
-                arguments("attribute step with three segments", QualifiedName.of("a", "b", "c"), true));
+                arguments("attribute step with three segments", QualifiedName.of("a", "b", "c"), true),
+                arguments("environment attribute with a name longer than names may be",
+                        QualifiedName.of("lib", "a".repeat(MAX_NAME_LENGTH)), false),
+                arguments("attribute step with a name longer than names may be",
+                        QualifiedName.of("lib", "a".repeat(MAX_NAME_LENGTH)), true));
     }
 
     static Stream<Arguments> validAttributeAccesses() {

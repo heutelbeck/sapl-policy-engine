@@ -41,6 +41,14 @@ public class NameValidator {
             segments separated by '.': the library name and the name of the function or \
             attribute. Each segment must start with an ASCII letter, '_' or '$', followed \
             by ASCII letters, digits, '_' or '$'. Name was: '%s'.""";
+    static final String ERROR_NAME_TOO_LONG        = "The fully qualified name of an attribute or function must have at most %d characters, but has %d.";
+
+    /**
+     * The most characters of a fully qualified name. Every name is ASCII, so
+     * this is also the most bytes, small enough for every database that indexes
+     * names of attributes.
+     */
+    public static final int MAX_NAME_LENGTH = 255;
 
     private static final String            SEGMENT              = "[a-zA-Z_$][a-zA-Z_$0-9]*";
     private static final Predicate<String> LIBRARY_NAME_PATTERN = Pattern.compile(SEGMENT).asMatchPredicate();
@@ -50,9 +58,14 @@ public class NameValidator {
     /**
      * @param stringUnderTest a String for validation.
      * @throws IllegalArgumentException if the stringUnderTest is not a fully
-     * qualified name of two segments, {@code library.name}.
+     * qualified name of two segments, {@code library.name}, or is longer than
+     * {@link #MAX_NAME_LENGTH}.
      */
     public static void requireValidName(String stringUnderTest) {
+        if (stringUnderTest != null && stringUnderTest.length() > MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    ERROR_NAME_TOO_LONG.formatted(MAX_NAME_LENGTH, stringUnderTest.length()));
+        }
         if (stringUnderTest == null || !NAME_PATTERN.test(stringUnderTest)) {
             throw new IllegalArgumentException(ERROR_INVALID_NAME.formatted(stringUnderTest));
         }

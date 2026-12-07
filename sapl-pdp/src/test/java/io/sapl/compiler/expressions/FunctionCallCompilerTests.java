@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -283,7 +284,7 @@ class FunctionCallCompilerTests {
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("Invalid function names fail at compile time before evaluation")
-    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn", "a.b.c" })
+    @MethodSource("invalidFunctionNames")
     void whenFunctionNameIsSyntacticallyInvalidThenCompilerExceptionIsRaisedBeforeEvaluation(String invalidName) {
         val                    ctx       = compilationContext();
         val                    arguments = List.<Expression>of();
@@ -292,6 +293,11 @@ class FunctionCallCompilerTests {
 
         assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class)
                 .hasMessage(FunctionCallCompiler.ERROR_INVALID_FUNCTION_NAME.formatted(invalidName));
+    }
+
+    static Stream<String> invalidFunctionNames() {
+        return Stream.of("bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn", "a.b.c",
+                "lib." + "a".repeat(MAX_NAME_LENGTH));
     }
 
     @Test

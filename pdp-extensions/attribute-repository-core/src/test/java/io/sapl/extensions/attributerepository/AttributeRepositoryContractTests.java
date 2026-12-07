@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.attributes.repository.AttributeFilter.ALL;
 
 import java.math.BigDecimal;
@@ -69,6 +70,7 @@ import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -310,6 +312,17 @@ public abstract class AttributeRepositoryContractTests {
         writer.publish(put(A, ONE));
         writer.publish(put(A, TWO));
         assertThat(writer.recorder().changesOf(A)).containsExactly(ONE, TWO);
+    }
+
+    @Test
+    @DisplayName("A value under the longest name and the longest PDP id is stored and answered")
+    void whenNameAndPdpIdAreTheLongestThenValueStoredAndAnswered() {
+        val writer  = application(ContractRecorder.recording());
+        val reader  = application(ContractRecorder.recording());
+        val longest = new AttributeAddress(null, "a." + "b".repeat(MAX_NAME_LENGTH - 2), List.of(),
+                "p".repeat(MAX_PDP_ID_LENGTH));
+        assertThat(writer.publish(put(longest, ONE))).isEqualTo(APPLIED);
+        assertThat(reader.subscribe(longest)).isEqualTo(Map.of(longest, ONE));
     }
 
     @Test

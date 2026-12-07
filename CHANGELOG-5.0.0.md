@@ -37,6 +37,7 @@
 - The HTTP PIP sends credentials only from named `secrets.http.<key>` entries and only to their `allowedBaseUrls`. Policies can no longer set credential headers.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
+- A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 
 ### Numbers and JSON
 

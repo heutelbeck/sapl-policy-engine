@@ -17,6 +17,7 @@
  */
 package io.sapl.attributeapi.attributes.service;
 
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.attributeapi.attributes.service.AttributeApiService.ERROR_NOT_READABLE;
 import static io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome.APPLIED;
 import static io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome.PENDING;
@@ -203,6 +204,17 @@ class AttributeApiServiceTests {
             val body = "{\"operations\": [{\"name\": \"sapl.first\", \"value\": 1}, " + operation + "]}";
 
             assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, body)).withMessage(message);
+            assertThatExceptionOfType(NoSuchElementException.class)
+                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
+        }
+
+        @Test
+        @DisplayName("rejects a write to a name longer than names may be and applies none of its operations")
+        void whenWriteHasNameLongerThanTheMostThenNoneApplied() {
+            val body = "{\"operations\": [{\"name\": \"sapl.first\", \"value\": 1}, {\"name\": \"sapl."
+                    + "a".repeat(MAX_NAME_LENGTH) + "\", \"value\": 1}]}";
+
+            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, body));
             assertThatExceptionOfType(NoSuchElementException.class)
                     .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
         }
