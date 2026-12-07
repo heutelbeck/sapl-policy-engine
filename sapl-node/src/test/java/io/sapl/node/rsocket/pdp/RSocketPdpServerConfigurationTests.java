@@ -130,10 +130,11 @@ class RSocketPdpServerConfigurationTests {
         @DisplayName("bundle name set but no SslBundles bean available throws so the misconfig is visible")
         void whenBundleNameSetButRegistryAbsentThenThrows() {
             when(sslBundlesProvider.getIfAvailable()).thenReturn(null);
+            val node = nodeWithBundle(BUNDLE_NAME);
 
-            assertThatThrownBy(() -> sut.rsocketPdpServer(nodeWithBundle(BUNDLE_NAME), ALL_APIS, blockingPdp, pdp,
-                    NODE_WITHOUT_KEYS, authenticators, sslBundlesProvider, serverPropertiesProvider,
-                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> sut.rsocketPdpServer(node, ALL_APIS, blockingPdp, pdp, NODE_WITHOUT_KEYS,
+                    authenticators, sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider))
+                    .isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
         }
 
@@ -143,10 +144,11 @@ class RSocketPdpServerConfigurationTests {
             when(sslBundlesProvider.getIfAvailable()).thenReturn(registry);
             when(registry.getBundle(BUNDLE_NAME))
                     .thenThrow(new NoSuchSslBundleException(BUNDLE_NAME, "not configured"));
+            val node = nodeWithBundle(BUNDLE_NAME);
 
-            assertThatThrownBy(() -> sut.rsocketPdpServer(nodeWithBundle(BUNDLE_NAME), ALL_APIS, blockingPdp, pdp,
-                    NODE_WITHOUT_KEYS, authenticators, sslBundlesProvider, serverPropertiesProvider,
-                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> sut.rsocketPdpServer(node, ALL_APIS, blockingPdp, pdp, NODE_WITHOUT_KEYS,
+                    authenticators, sslBundlesProvider, serverPropertiesProvider, meterRegistryProvider))
+                    .isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
                     .hasCauseInstanceOf(NoSuchSslBundleException.class);
         }

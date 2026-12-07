@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -98,6 +99,17 @@ class SaplNodeSettingsBindingTests {
     private static Arguments setting(String name, String value, Function<SaplNodeProperties, Object> setting,
             Object expected) {
         return arguments(name, value, setting, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "io.sapl.node.pdp-api", "io.sapl.node.openid-authz-api", "io.sapl.node.attribute-api",
+            "io.sapl.node.http", "io.sapl.node.http.sse", "io.sapl.node.http.auth-cache", "io.sapl.node.limits",
+            "io.sapl.node.limits.http", "io.sapl.node.limits.http.sse", "io.sapl.node.limits.rsocket",
+            "io.sapl.node.rsocket", "io.sapl.node.rsocket.ssl", "io.sapl.node.scalar" })
+    @DisplayName("keep their defaults when a section is left empty")
+    void whenSectionIsEmptyThenDefaultsApply(String section) {
+        contextRunner.withPropertyValues(section + "=").run(context -> assertThat(context).hasNotFailed()
+                .getBean(SaplNodeProperties.class).usingRecursiveComparison().isEqualTo(new SaplNodeProperties()));
     }
 
     @Test

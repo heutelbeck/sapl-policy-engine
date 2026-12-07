@@ -370,7 +370,8 @@ public class SaplNodeProperties implements InitializingBean {
          * @return whether the transport is encrypted
          */
         public boolean usesTls() {
-            return ssl.getBundle() != null && !ssl.getBundle().isBlank();
+            val bundle = ssl.getBundle();
+            return bundle != null && !bundle.isBlank();
         }
     }
 
