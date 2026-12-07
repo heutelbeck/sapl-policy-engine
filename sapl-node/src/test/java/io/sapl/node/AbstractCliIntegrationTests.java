@@ -29,6 +29,7 @@ abstract class AbstractCliIntegrationTests {
     static final String SUBSCRIPTION_JSON = "{\"subject\":\"alice\",\"action\":\"read\",\"resource\":\"document\"}";
 
     private PrintStream           originalOut;
+    private PrintStream           originalErr;
     private ByteArrayOutputStream capturedOut;
 
     @BeforeEach
@@ -36,11 +37,14 @@ abstract class AbstractCliIntegrationTests {
         originalOut = System.out;
         capturedOut = new ByteArrayOutputStream();
         System.setOut(new PrintStream(capturedOut, true, StandardCharsets.UTF_8));
+        originalErr = System.err;
+        System.setErr(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
     }
 
     @AfterEach
     void restoreStdout() {
         System.setOut(originalOut);
+        System.setErr(originalErr);
     }
 
     String capturedOutput() {

@@ -210,6 +210,7 @@ class DecideOnceCommandTests {
             val out = new StringWriter();
             val cmd = new CommandLine(new DecideOnceCommand());
             cmd.setOut(new PrintWriter(out));
+            cmd.setErr(new PrintWriter(new StringWriter()));
 
             val exitCode = cmd.execute(arguments.toArray(String[]::new));
 
@@ -227,9 +228,10 @@ class DecideOnceCommandTests {
             try (val pdp = new AttributeApiStub()) {
                 pdp.respondWith(200, "{\"decision\":\"PERMIT\"}");
 
-                new CommandLine(new DecideOnceCommand()).execute("--remote", "--url", pdp.url(), "--seal-to",
-                        publicKeyFile.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\"", "--secrets",
-                        "{\"apiKey\":\"x\"}");
+                new CommandLine(new DecideOnceCommand()).setOut(new PrintWriter(new StringWriter()))
+                        .setErr(new PrintWriter(new StringWriter())).execute("--remote", "--url", pdp.url(),
+                                "--seal-to", publicKeyFile.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\"",
+                                "--secrets", "{\"apiKey\":\"x\"}");
 
                 val sent = ((ObjectValue) Value.ofJson(pdp.lastRequest().body())).get("secrets");
                 assertThat(ValueSealer.hasSealedShape(sent)).isTrue();
