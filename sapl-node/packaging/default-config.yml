@@ -43,7 +43,6 @@ spring:
       spec: maximumSize=1000,expireAfterWrite=1h,recordStats
     cache-names:
       - ApiKeyCache
-      - buckets
 
 # --- Server ---
 
@@ -228,24 +227,6 @@ io.sapl:
 # public HTTP and RSocket PDP endpoints.
 #
 # io.sapl.node.max-multi-subscription-count: 256
-
-# --- Rate Limiting ---
-
-bucket4j:
-  enabled: false
-  filters:
-    - id: filter1
-      cache-name: buckets
-      filter-method: webflux
-      url: .*
-      http-content-type: application/json;charset=UTF-8
-      filter-order: 1
-      rate-limits:
-        - bandwidths:
-            - capacity: 10000
-              time: 1
-              unit: seconds
-  cache-to-use: caffeine
 
 # --- Actuator Endpoints ---
 
