@@ -53,6 +53,12 @@
 			<artifactId>assertj-core</artifactId>
 		</dependency>
 
+		<!-- BouncyCastle: issues the self-signed certificates of TestTlsMaterial -->
+		<dependency>
+			<groupId>org.bouncycastle</groupId>
+			<artifactId>bcpkix-jdk18on</artifactId>
+		</dependency>
+
 		<!-- Annotations -->
 		<dependency>
 			<groupId>org.projectlombok</groupId>
