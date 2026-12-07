@@ -22,7 +22,6 @@ import static org.awaitility.Awaitility.await;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
-import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +36,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
-import org.testcontainers.containers.output.Slf4jLogConsumer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
 import org.testcontainers.images.ImagePullPolicy;
@@ -64,7 +62,6 @@ import java.net.URLEncoder;
 
 import tools.jackson.databind.json.JsonMapper;
 
-@Slf4j
 @DirtiesContext
 @Testcontainers
 @SpringBootTest
@@ -242,7 +239,6 @@ class RemoteHttpDecisionPointServerIT {
                         .withEnv("IO_SAPL_PDP_EMBEDDED_PRINTTRACE","true")
                         .withEnv("IO_SAPL_PDP_EMBEDDED_PRINTTEXTREPORT","true")
                         .withExposedPorts(SAPL_SERVER_PORT)
-                        .withLogConsumer(new Slf4jLogConsumer(log).withPrefix("sapl-node"))
                         .waitingFor(new WaitAllStrategy()
                                 .withStrategy(Wait.forLogMessage(".*SAPL Node ready.*\\n", 1))
                                 .withStrategy(Wait.forListeningPort())
@@ -276,7 +272,6 @@ class RemoteHttpDecisionPointServerIT {
         return baseContainer.withImagePullPolicy(NEVER_PULL)
                 .withClasspathResourceMapping("policies/", "/pdp/data/", BindMode.READ_ONLY)
                 .withExposedPorts(SAPL_SERVER_PORT)
-                .withLogConsumer(new Slf4jLogConsumer(log).withPrefix("sapl-node"))
                 .waitingFor(new WaitAllStrategy()
                         .withStrategy(Wait.forLogMessage(".*SAPL Node ready.*\\n", 1))
                         .withStrategy(Wait.forListeningPort())

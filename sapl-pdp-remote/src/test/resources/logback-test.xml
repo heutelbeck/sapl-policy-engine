@@ -7,9 +7,6 @@
         </encoder>
     </appender>
 
-    <!-- Forward container stdout (Slf4jLogConsumer on the test class logger). -->
-    <logger name="io.sapl.pdp.remote.RemoteHttpDecisionPointServerIT" level="INFO"/>
-
     <!-- Tests deliberately drive these into error/retry paths and assert on
          captured events via a ListAppender. Kept off the console. -->
     <logger name="io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint" level="WARN" additivity="false"/>
