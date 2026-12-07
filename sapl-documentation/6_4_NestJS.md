@@ -595,7 +595,7 @@ Per-item obligation failure also terminates the subscription, with an `AccessDen
 
 ### The Streaming State Machine
 
-The streaming pipeline is a four-state machine over the decision verbs. It starts in `Unbound` before any decision arrives. A `PERMIT` (with successful decision-scoped enforcement) moves it to `Permitting`, where items flow. A `SUSPEND` moves it to `Suspended`, where items are dropped and the subscription stays open. Any terminal verb (`DENY`, `INDETERMINATE`, `NOT_APPLICABLE`, a `PERMIT` whose enforcement fails, a per-item failure, a source error, or subscriber cancel) moves it to the absorbing `Terminated` state. From `Suspended` a later `PERMIT` returns to `Permitting`. The machine is the local realization of the unified enforcement model described under [Authorization Decisions](../2_3_AuthorizationDecisions/).
+The streaming pipeline is a four-state machine over the decision verbs. It starts in `Pending` before any decision arrives. A `PERMIT` (with successful decision-scoped enforcement) moves it to `Permitting`, where items flow. A `SUSPEND` moves it to `Suspended`, where items are dropped and the subscription stays open. Any terminal verb (`DENY`, `INDETERMINATE`, `NOT_APPLICABLE`, a `PERMIT` whose enforcement fails, a per-item failure, a source error, or subscriber cancel) moves it to the absorbing `Terminated` state. From `Suspended` a later `PERMIT` returns to `Permitting`. The machine is the local realization of the unified enforcement model described under [Authorization Decisions](../2_3_AuthorizationDecisions/).
 
 ### Two Flags
 
