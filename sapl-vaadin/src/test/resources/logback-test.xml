@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xml>
 <configuration>
-	<appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
-		<encoder>
-			<pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger - %msg%n</pattern>
-		</encoder>
-	</appender>
-
-	<root level="WARN">
-		<appender-ref ref="STDOUT" />
-	</root>
-
-	<logger name="io.sapl" level="OFF" />
-	<logger name="com.networknt" level="OFF" />
-
-	<!-- A test deliberately starts the auto configuration without a required
-	     bean and asserts that the context fails. Spring reports that expected
-	     failure here at WARN. -->
-	<logger name="org.springframework.context.annotation.AnnotationConfigApplicationContext" level="ERROR" />
+    <root level="OFF"/>
 </configuration>
