@@ -99,7 +99,7 @@ class HttpTransportStartupWarningTests {
 
         @Test
         @DisplayName("logs a single factual WARN naming the port and the cleartext implication")
-        void whenSslDisabledThenWarnFiresWithPortAndCleartextWording() throws Exception {
+        void whenSslDisabledThenWarnFiresWithPortAndCleartextWording() {
             setSslEnabled(false);
             when(webServer.getPort()).thenReturn(8080);
 
@@ -130,7 +130,7 @@ class HttpTransportStartupWarningTests {
 
         @Test
         @DisplayName("does not log so the boot log carries no false cleartext alarm")
-        void whenSslEnabledThenNoWarn() throws Exception {
+        void whenSslEnabledThenNoWarn() {
             setSslEnabled(true);
 
             sut.onWebServerInitialized(new ServletWebServerInitializedEvent(webServer, applicationContext));

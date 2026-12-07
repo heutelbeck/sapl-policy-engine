@@ -157,8 +157,8 @@ public class SAPLCompletionProvider {
 
         case FUNCTION_CALL -> addFunctionCompletions(items, config);
 
-        case UNKNOWN ->
-            // Fallback. Provide expression completions only (safe default).
+        default ->
+            // An unknown context gets expression completions only (safe default).
             addExpressionCompletions(items, document, position, config);
         }
 

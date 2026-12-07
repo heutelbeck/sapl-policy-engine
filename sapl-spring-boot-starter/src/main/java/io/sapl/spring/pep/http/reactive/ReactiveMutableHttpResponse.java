@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.io.buffer.DataBuffers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -149,7 +150,7 @@ public final class ReactiveMutableHttpResponse extends ServerHttpResponseDecorat
                 joined.read(all);
                 return all;
             } finally {
-                DataBufferUtils.release(joined);
+                DataBuffers.release(joined);
             }
         }).doOnNext(all -> capturedBody = all).then();
     }

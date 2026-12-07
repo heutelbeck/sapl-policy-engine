@@ -51,7 +51,7 @@ class StreamsTests {
 
         @Test
         @DisplayName("emits the value and completes")
-        void whenJustThenEmitsValueAndCompletes() throws InterruptedException {
+        void whenJustThenEmitsValueAndCompletes() {
             val stream = Streams.just(Value.of("hello"));
 
             assertThat(stream).satisfies(actual -> {
@@ -162,7 +162,7 @@ class StreamsTests {
 
         @Test
         @DisplayName("emits the value at the scheduled instant and completes")
-        void whenScheduledAtFutureThenEmitsAndCompletes() throws InterruptedException {
+        void whenScheduledAtFutureThenEmitsAndCompletes() {
             val when   = REFERENCE.plusMillis(40);
             val stream = Streams.scheduledAt(Value.of("now"), when, scheduler);
 
@@ -203,7 +203,7 @@ class StreamsTests {
 
         @Test
         @DisplayName("delivers each phase across a real time gap")
-        void whenConcatOverScheduledTransitionThenBothPhasesDelivered() throws InterruptedException {
+        void whenConcatOverScheduledTransitionThenBothPhasesDelivered() {
             val phase1 = Streams.just(Value.of("phase1"));
             val phase2 = Streams.scheduledAt(Value.of("phase2"), REFERENCE.plusMillis(80), scheduler);
 
@@ -218,7 +218,7 @@ class StreamsTests {
 
         @Test
         @DisplayName("completes after the only source completes")
-        void whenSingleSourceThenStreamCompletesAfterDelivery() throws InterruptedException {
+        void whenSingleSourceThenStreamCompletesAfterDelivery() {
             val stream = Streams.concat(Streams.just(Value.of("only")));
 
             assertThat(stream).satisfies(actual -> {
@@ -351,7 +351,7 @@ class StreamsTests {
 
         @Test
         @DisplayName("delivers values via the emit callback and completes via the complete callback")
-        void whenCallbackEmitsAndCompletesThenStreamReflectsBoth() throws InterruptedException {
+        void whenCallbackEmitsAndCompletesThenStreamReflectsBoth() {
             val stream = Streams.fromCallback((emit, complete) -> {
                 emit.accept(Value.of("only"));
                 complete.run();

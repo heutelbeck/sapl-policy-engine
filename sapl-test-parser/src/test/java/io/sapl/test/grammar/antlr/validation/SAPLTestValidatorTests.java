@@ -45,20 +45,158 @@ class SAPLTestValidatorTests {
 
     private final SAPLTestValidator validator = new SAPLTestValidator();
 
-    @Test
-    @DisplayName("valid document produces no errors")
-    void whenValidDocumentThenNoErrors() {
-        val document = """
+    static Stream<Arguments> validDocuments() {
+        return Stream.of(arguments("valid document", """
                 requirement "Cthulhu Access Control" {
                     scenario "tentacle access granted"
                         when subject "cultist" attempts action "summon" on resource "elder_god"
                         expect permit;
                 }
-                """;
+                """), arguments("verification count of one", """
+                requirement "Function Call Count" {
+                    given
+                        - function eldritch.horror() maps to true
+                    scenario "single call"
+                        when subject "cultist" attempts action "invoke" on resource "ritual"
+                        expect permit
+                        verify
+                            - function eldritch.horror() is called 1 times;
+                }
+                """), arguments("multiple amount of two", """
+                requirement "Function Call Count" {
+                    given
+                        - function eldritch.horror() maps to true
+                    scenario "double call"
+                        when subject "cultist" attempts action "invoke" on resource "ritual"
+                        expect permit
+                        verify
+                            - function eldritch.horror() is called 2 times;
+                }
+                """),
+                arguments("valid regex",
+                        """
+                                requirement "Pattern Matching" {
+                                    scenario "good regex"
+                                        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+                                        expect decision is permit, with obligation matching object where { "pattern" is text with regex "^[a-z]+$" };
+                                }
+                                """),
+                arguments("positive string length",
+                        """
+                                requirement "String Length" {
+                                    scenario "positive length"
+                                        when subject "hastur" attempts action "speak" on resource "name"
+                                        expect decision is permit, with obligation matching object where { "text" is text with length 10 };
+                                }
+                                """),
+                arguments("duplicate scenario names across different requirements", """
+                        requirement "First Requirement" {
+                            scenario "common name"
+                                when "cultist" attempts "enter" on "temple"
+                                expect permit;
+                        }
+                        requirement "Second Requirement" {
+                            scenario "common name"
+                                when "outsider" attempts "enter" on "temple"
+                                expect deny;
+                        }
+                        """), arguments("verification count of zero", """
+                        requirement "Zero Amount" {
+                            given
+                                - function void.call() maps to true
+                            scenario "zero times"
+                                when "nobody" attempts "nothing" on "void"
+                                expect permit
+                                verify
+                                    - function void.call() is called 0 times;
+                        }
+                        """), arguments("large valid amount", """
+                        requirement "Large Amount" {
+                            given
+                                - function infinite.call() maps to true
+                            scenario "many calls"
+                                when "automaton" attempts "repeat" on "task"
+                                expect permit
+                                verify
+                                    - function infinite.call() is called 999999 times;
+                        }
+                        """), arguments("regex with backslash escape that unescapes to a valid pattern", """
+                        requirement "Pattern Matching" {
+                            scenario "escaped digit class"
+                                when "mi-go" attempts "communicate" on "brain_cylinder"
+                                expect decision is permit, with resource matching text with regex "\\\\d+";
+                        }
+                        """), arguments("empty regex", """
+                        requirement "Empty Regex" {
+                            scenario "empty pattern"
+                                when "matcher" attempts "match" on "string"
+                                expect decision is permit, with resource matching text with regex "";
+                        }
+                        """), arguments("complex document with multiple requirements and scenarios", """
+                        requirement "Arkham Access" {
+                            given
+                                - document "arkham_policy"
+                                - function access.check() maps to true
+                            scenario "student access"
+                                when "student" attempts "enter" on "library"
+                                expect permit
+                                verify
+                                    - function access.check() is called 5 times;
+                            scenario "visitor denied"
+                                when "visitor" attempts "enter" on "restricted"
+                                expect deny;
+                        }
+                        requirement "Innsmouth Protocols" {
+                            given
+                                - documents "base_policy", "harbor_policy"
+                                - attribute "tideMock" <tide.level> emits "high"
+                            scenario "tidal check"
+                                when "fisherman" attempts "sail" on "harbor"
+                                expect permit
+                                then
+                                    - attribute "tideMock" emits "low"
+                                expect deny;
+                            scenario "night patrol"
+                                when "watchman" attempts "patrol" on "docks"
+                                expect permit;
+                        }
+                        """), arguments("document with all new syntax", """
+                        requirement "New Syntax Test" {
+                            given
+                                - document "unit_test_policy"
+                                - unique or abstain errors propagate
+                                - variables { "key": "value" }
 
+                            scenario "unit test scenario"
+                                when "user" attempts "read" on "resource"
+                                expect permit;
+                        }
+
+                        requirement "Integration Test" {
+                            given
+                                - documents "policy1", "policy2"
+                                - priority deny or deny errors propagate
+
+                            scenario "integration scenario"
+                                when "admin" attempts "delete" on "sensitive"
+                                expect deny;
+                        }
+
+                        requirement "Minimal Test" {
+                            scenario "no given block"
+                                when "anyone" attempts "anything" on "something"
+                                expect not-applicable;
+                        }
+                        """));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validDocuments")
+    @DisplayName("valid documents produce no errors")
+    void whenValidDocumentThenNoErrors(String description, String document) {
         val errors = validate(document);
 
-        assertThat(errors).isEmpty();
+        assertThat(errors).as("Document '%s' should produce no errors", description).isEmpty();
     }
 
     @Test
@@ -104,46 +242,6 @@ class SAPLTestValidatorTests {
     }
 
     @Test
-    @DisplayName("verification count of one produces no error")
-    void whenVerificationCountIsOneThenNoError() {
-        val document = """
-                requirement "Function Call Count" {
-                    given
-                        - function eldritch.horror() maps to true
-                    scenario "single call"
-                        when subject "cultist" attempts action "invoke" on resource "ritual"
-                        expect permit
-                        verify
-                            - function eldritch.horror() is called 1 times;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("multiple amount of two produces no error")
-    void whenMultipleAmountIsTwoThenNoError() {
-        val document = """
-                requirement "Function Call Count" {
-                    given
-                        - function eldritch.horror() maps to true
-                    scenario "double call"
-                        when subject "cultist" attempts action "invoke" on resource "ritual"
-                        expect permit
-                        verify
-                            - function eldritch.horror() is called 2 times;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
     @DisplayName("invalid regex produces error")
     void whenInvalidRegexThenError() {
         val document = """
@@ -158,22 +256,6 @@ class SAPLTestValidatorTests {
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[invalid(")));
-    }
-
-    @Test
-    @DisplayName("valid regex produces no error")
-    void whenValidRegexThenNoError() {
-        val document = """
-                requirement "Pattern Matching" {
-                    scenario "good regex"
-                        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
-                        expect decision is permit, with obligation matching object where { "pattern" is text with regex "^[a-z]+$" };
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
     }
 
     private static String invalidRegexMessage(String regex) {
@@ -245,22 +327,6 @@ class SAPLTestValidatorTests {
     }
 
     @Test
-    @DisplayName("positive string length produces no error")
-    void whenStringLengthPositiveThenNoError() {
-        val document = """
-                requirement "String Length" {
-                    scenario "positive length"
-                        when subject "hastur" attempts action "speak" on resource "name"
-                        expect decision is permit, with obligation matching object where { "text" is text with length 10 };
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
     @DisplayName("null context produces empty errors")
     void whenNullContextThenEmptyErrors() {
         val errors = validator.validate(null);
@@ -284,67 +350,6 @@ class SAPLTestValidatorTests {
         val errors = validate(document);
 
         assertThat(errors).hasSize(2);
-    }
-
-    @Test
-    @DisplayName("duplicate scenario names across different requirements produce no error")
-    void whenDuplicateScenarioNamesAcrossDifferentRequirementsThenNoError() {
-        val document = """
-                requirement "First Requirement" {
-                    scenario "common name"
-                        when "cultist" attempts "enter" on "temple"
-                        expect permit;
-                }
-                requirement "Second Requirement" {
-                    scenario "common name"
-                        when "outsider" attempts "enter" on "temple"
-                        expect deny;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("verification count of zero produces no error")
-    void whenVerificationCountIsZeroThenNoError() {
-        val document = """
-                requirement "Zero Amount" {
-                    given
-                        - function void.call() maps to true
-                    scenario "zero times"
-                        when "nobody" attempts "nothing" on "void"
-                        expect permit
-                        verify
-                            - function void.call() is called 0 times;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("large valid amount produces no error")
-    void whenLargeValidAmountThenNoError() {
-        val document = """
-                requirement "Large Amount" {
-                    given
-                        - function infinite.call() maps to true
-                    scenario "many calls"
-                        when "automaton" attempts "repeat" on "task"
-                        expect permit
-                        verify
-                            - function infinite.call() is called 999999 times;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
     }
 
     @Test
@@ -380,76 +385,6 @@ class SAPLTestValidatorTests {
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[")));
-    }
-
-    @Test
-    @DisplayName("regex with backslash escape that unescapes to a valid pattern produces no error")
-    void whenRegexUnescapesToValidPatternThenNoError() {
-        val document = """
-                requirement "Pattern Matching" {
-                    scenario "escaped digit class"
-                        when "mi-go" attempts "communicate" on "brain_cylinder"
-                        expect decision is permit, with resource matching text with regex "\\\\d+";
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("empty regex produces no error")
-    void whenEmptyRegexThenNoError() {
-        val document = """
-                requirement "Empty Regex" {
-                    scenario "empty pattern"
-                        when "matcher" attempts "match" on "string"
-                        expect decision is permit, with resource matching text with regex "";
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("complex document with multiple requirements and scenarios runs all validations")
-    void whenComplexDocumentWithMultipleRequirementsAndScenariosThenAllValidationsRun() {
-        val document = """
-                requirement "Arkham Access" {
-                    given
-                        - document "arkham_policy"
-                        - function access.check() maps to true
-                    scenario "student access"
-                        when "student" attempts "enter" on "library"
-                        expect permit
-                        verify
-                            - function access.check() is called 5 times;
-                    scenario "visitor denied"
-                        when "visitor" attempts "enter" on "restricted"
-                        expect deny;
-                }
-                requirement "Innsmouth Protocols" {
-                    given
-                        - documents "base_policy", "harbor_policy"
-                        - attribute "tideMock" <tide.level> emits "high"
-                    scenario "tidal check"
-                        when "fisherman" attempts "sail" on "harbor"
-                        expect permit
-                        then
-                            - attribute "tideMock" emits "low"
-                        expect deny;
-                    scenario "night patrol"
-                        when "watchman" attempts "patrol" on "docks"
-                        expect permit;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
     }
 
     @Test
@@ -500,43 +435,6 @@ class SAPLTestValidatorTests {
 
         assertThat(errors).hasSize(2)
                 .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_SCENARIO_NAME));
-    }
-
-    @Test
-    @DisplayName("document with all new syntax produces no errors")
-    void whenDocumentWithAllNewSyntaxThenNoErrors() {
-        val document = """
-                requirement "New Syntax Test" {
-                    given
-                        - document "unit_test_policy"
-                        - unique or abstain errors propagate
-                        - variables { "key": "value" }
-
-                    scenario "unit test scenario"
-                        when "user" attempts "read" on "resource"
-                        expect permit;
-                }
-
-                requirement "Integration Test" {
-                    given
-                        - documents "policy1", "policy2"
-                        - priority deny or deny errors propagate
-
-                    scenario "integration scenario"
-                        when "admin" attempts "delete" on "sensitive"
-                        expect deny;
-                }
-
-                requirement "Minimal Test" {
-                    scenario "no given block"
-                        when "anyone" attempts "anything" on "something"
-                        expect not-applicable;
-                }
-                """;
-
-        val errors = validate(document);
-
-        assertThat(errors).isEmpty();
     }
 
     @Test

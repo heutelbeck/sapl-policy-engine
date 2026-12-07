@@ -31,7 +31,6 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -39,24 +38,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("SAPLTest parser tests")
 class SAPLTestParserTests {
 
-    @Test
-    @DisplayName("minimal document parses without syntax errors")
-    void whenParsingMinimalDocumentThenNoSyntaxErrors() {
-        val document = """
+    static Stream<Arguments> wholeDocuments() {
+        return Stream.of(arguments("minimal document", """
                 requirement "Arkham Access Control" {
                     scenario "basic permit"
                         when subject "investigator" attempts action "enter" on resource "library"
                         expect permit;
                 }
-                """;
-        val errors   = parseAndCollectErrors(document);
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("multiple requirements parse without syntax errors")
-    void whenParsingMultipleRequirementsThenNoSyntaxErrors() {
-        val document = """
+                """), arguments("multiple requirements", """
                 requirement "R'lyeh Access" {
                     scenario "dreamer denied"
                         when subject "dreamer" attempts action "wake" on resource "cthulhu"
@@ -67,9 +56,86 @@ class SAPLTestParserTests {
                         when subject "student" attempts action "read" on resource "necronomicon"
                         expect permit;
                 }
-                """;
-        val errors   = parseAndCollectErrors(document);
-        assertThat(errors).isEmpty();
+                """), arguments("given block of a scenario", """
+                requirement "Test" {
+                    given
+                        - document "base_policy"
+                    scenario "with scenario given"
+                        given
+                            - function eldritch.check() maps to true
+                        when "cultist" attempts "enter" on "temple"
+                        expect permit;
+                }
+                """),
+                arguments("complex combined document",
+                        """
+                                requirement "Miskatonic University Access Control" {
+                                    given
+                                        - documents "base_policy", "library_policy"
+                                        - variables { "institution": "Miskatonic", "founded": 1797 }
+                                        - priority deny or deny errors propagate
+                                        - function library.checkAccess() maps to true
+                                        - attribute "statusMock" <student.status> emits "enrolled"
+
+                                    scenario "student accesses restricted section"
+                                        given
+                                            - function library.hasPermission(any, "restricted") maps to true
+                                        when subject { "name": "Herbert West", "role": "student", "department": "medicine" }
+                                            attempts action { "type": "read", "section": "restricted" }
+                                            on resource { "title": "Necronomicon", "location": "restricted_vault" }
+                                            in environment { "time": "night", "supervised": false }
+                                        expect decision is permit,
+                                            with obligation containing key "type" with value matching text "log",
+                                            with advice
+                                        verify
+                                            - function library.checkAccess() is called once;
+
+                                    scenario "outsider denied access"
+                                        when subject { "name": "Unknown Visitor", "role": "visitor" }
+                                            attempts "browse" on "restricted_section"
+                                        expect deny with obligations { "type": "alert", "level": "high" };
+
+                                    scenario "streaming access check"
+                                        when "night_watchman" attempts "patrol" on "campus"
+                                        expect
+                                            - permit once
+                                            - deny once
+                                            - permit once;
+                                }
+
+                                requirement "R'lyeh Deep One Protocol" {
+                                    given
+                                        - document "deep_one_policy"
+                                        - function depth.check() maps to true
+
+                                    scenario "surface access"
+                                        when "diver" attempts "descend" on "outer_reef"
+                                        expect permit;
+
+                                    scenario "deep access denied"
+                                        when "explorer" attempts "descend" on "rlyeh_coordinates"
+                                        expect decision is deny, with resource matching object where { "warning" is text and "depth" is number };
+                                }
+                                """),
+                arguments("document without given block", """
+                        requirement "Minimal Test" {
+                            scenario "uses all documents with default algorithm"
+                                when "user" attempts "read" on "resource"
+                                expect permit;
+
+                            scenario "another test"
+                                when "admin" attempts "delete" on "resource"
+                                expect deny;
+                        }
+                        """));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("wholeDocuments")
+    @DisplayName("whole documents parse without syntax errors")
+    void whenParsingWholeDocumentThenNoSyntaxErrors(String description, String document) {
+        val errors = parseAndCollectErrors(document);
+        assertThat(errors).as("Document '%s' should parse without errors", description).isEmpty();
     }
 
     static Stream<Arguments> documentSpecifications() {
@@ -960,98 +1026,6 @@ class SAPLTestParserTests {
     void whenParsingVerifyBlockThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Verify block '%s' should parse without errors", description).isEmpty();
-    }
-
-    @Test
-    @DisplayName("scenario-level given blocks parse without syntax errors")
-    void whenParsingScenarioLevelGivenThenNoSyntaxErrors() {
-        val document = """
-                requirement "Test" {
-                    given
-                        - document "base_policy"
-                    scenario "with scenario given"
-                        given
-                            - function eldritch.check() maps to true
-                        when "cultist" attempts "enter" on "temple"
-                        expect permit;
-                }
-                """;
-        val errors   = parseAndCollectErrors(document);
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("complex combined document parses without syntax errors")
-    void whenParsingComplexDocumentThenNoSyntaxErrors() {
-        val document = """
-                requirement "Miskatonic University Access Control" {
-                    given
-                        - documents "base_policy", "library_policy"
-                        - variables { "institution": "Miskatonic", "founded": 1797 }
-                        - priority deny or deny errors propagate
-                        - function library.checkAccess() maps to true
-                        - attribute "statusMock" <student.status> emits "enrolled"
-
-                    scenario "student accesses restricted section"
-                        given
-                            - function library.hasPermission(any, "restricted") maps to true
-                        when subject { "name": "Herbert West", "role": "student", "department": "medicine" }
-                            attempts action { "type": "read", "section": "restricted" }
-                            on resource { "title": "Necronomicon", "location": "restricted_vault" }
-                            in environment { "time": "night", "supervised": false }
-                        expect decision is permit,
-                            with obligation containing key "type" with value matching text "log",
-                            with advice
-                        verify
-                            - function library.checkAccess() is called once;
-
-                    scenario "outsider denied access"
-                        when subject { "name": "Unknown Visitor", "role": "visitor" }
-                            attempts "browse" on "restricted_section"
-                        expect deny with obligations { "type": "alert", "level": "high" };
-
-                    scenario "streaming access check"
-                        when "night_watchman" attempts "patrol" on "campus"
-                        expect
-                            - permit once
-                            - deny once
-                            - permit once;
-                }
-
-                requirement "R'lyeh Deep One Protocol" {
-                    given
-                        - document "deep_one_policy"
-                        - function depth.check() maps to true
-
-                    scenario "surface access"
-                        when "diver" attempts "descend" on "outer_reef"
-                        expect permit;
-
-                    scenario "deep access denied"
-                        when "explorer" attempts "descend" on "rlyeh_coordinates"
-                        expect decision is deny, with resource matching object where { "warning" is text and "depth" is number };
-                }
-                """;
-        val errors   = parseAndCollectErrors(document);
-        assertThat(errors).isEmpty();
-    }
-
-    @Test
-    @DisplayName("document without given block parses without syntax errors")
-    void whenParsingWithoutGivenBlockThenNoSyntaxErrors() {
-        val document = """
-                requirement "Minimal Test" {
-                    scenario "uses all documents with default algorithm"
-                        when "user" attempts "read" on "resource"
-                        expect permit;
-
-                    scenario "another test"
-                        when "admin" attempts "delete" on "resource"
-                        expect deny;
-                }
-                """;
-        val errors   = parseAndCollectErrors(document);
-        assertThat(errors).isEmpty();
     }
 
     static Stream<Arguments> invalidSyntaxSnippets() {
