@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,9 +30,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 import io.sapl.node.SaplNodeProperties.UserEntry;
 import io.sapl.node.boot.SaplStartupConfigurationException;
+import lombok.val;
 
 @DisplayName("SaplNodeProperties")
 class SaplNodePropertiesTests {
@@ -175,6 +179,23 @@ class SaplNodePropertiesTests {
             properties.setUsers(List.of(createUserEntry("basic-user", "default")));
 
             assertThatCode(properties::afterPropertiesSet).doesNotThrowAnyException();
+        }
+
+    }
+
+    @Nested
+    @DisplayName("index of the users by api-key-id")
+    class ApiKeyIdIndexTests {
+
+        @Test
+        @DisplayName("is not a setting, so configuration cannot put a user into it")
+        void whenConfigurationNamesTheIndexThenItHoldsNoUser() {
+            val configuration = new MapConfigurationPropertySource(
+                    Map.of("io.sapl.node.api-key-id-index.7A7ByyQd6U.id", "planted"));
+
+            val properties = new Binder(configuration).bindOrCreate("io.sapl.node", SaplNodeProperties.class);
+
+            assertThat(properties.apiKeyIdIndex()).isEmpty();
         }
 
     }

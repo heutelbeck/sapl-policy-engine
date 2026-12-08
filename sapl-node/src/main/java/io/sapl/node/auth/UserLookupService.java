@@ -118,7 +118,7 @@ public class UserLookupService {
         if (apiKeyId == null) {
             return Optional.empty();
         }
-        val candidate    = properties.getApiKeyIdIndex().get(apiKeyId);
+        val candidate    = properties.apiKeyIdIndex().get(apiKeyId);
         val hasCandidate = candidate != null && candidate.getApiKey() != null;
         // Always run exactly one Argon2 verification (dummy hash when absent), so
         // timing does not leak configured ids.

@@ -5,12 +5,5 @@
       "type": "java.lang.String",
       "description": "Comma separated list of paths to load additional JARs from."
     }
-  ],
-  "ignored": {
-    "properties": [
-      {
-        "name": "io.sapl.node.api-key-id-index"
-      }
-    ]
-  }
+  ]
 }

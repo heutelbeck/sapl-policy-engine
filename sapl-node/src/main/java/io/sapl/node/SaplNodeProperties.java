@@ -30,7 +30,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.node.boot.SaplStartupConfigurationException;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
@@ -134,7 +137,10 @@ public class SaplNodeProperties implements InitializingBean {
 
     // O(1) lookup index for API key authentication, built in afterPropertiesSet().
     // Indexed by the public api-key-id segment of the sapl_<id>_<secret> wire
-    // format.
+    // format. Derived from the users and no setting: without the getter and
+    // setter of a bean property, configuration cannot bind to it.
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     private Map<String, UserEntry> apiKeyIdIndex = Map.of();
 
     private OAuthConfig oauth = new OAuthConfig();
@@ -216,7 +222,7 @@ public class SaplNodeProperties implements InitializingBean {
      *
      * @return immutable map by api-key-id. Empty when no users configured
      */
-    public Map<String, UserEntry> getApiKeyIdIndex() {
+    public Map<String, UserEntry> apiKeyIdIndex() {
         return apiKeyIdIndex;
     }
 

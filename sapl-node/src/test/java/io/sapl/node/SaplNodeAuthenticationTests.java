@@ -92,7 +92,7 @@ class SaplNodeAuthenticationTests {
         userEntry.setApiKeyId(API_KEY_ID);
 
         when(pdpProperties.getUsers()).thenReturn(List.of(userEntry));
-        when(pdpProperties.getApiKeyIdIndex()).thenReturn(Map.of(API_KEY_ID, userEntry));
+        when(pdpProperties.apiKeyIdIndex()).thenReturn(Map.of(API_KEY_ID, userEntry));
         userLookupService = new UserLookupService(pdpProperties, passwordEncoder);
     }
 

@@ -198,7 +198,7 @@ class UserLookupServiceTests {
             userEntry.setApiKey(ENCODED_API_KEY);
             userEntry.setApiKeyId("7A7ByyQd6U");
 
-            when(properties.getApiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", userEntry));
+            when(properties.apiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", userEntry));
 
             val result = service.findByApiKey(RAW_API_KEY);
 
@@ -217,7 +217,7 @@ class UserLookupServiceTests {
             userEntry.setApiKey(ENCODED_API_KEY);
             userEntry.setApiKeyId("DIFFERENT");
 
-            when(properties.getApiKeyIdIndex()).thenReturn(Map.of("DIFFERENT", userEntry));
+            when(properties.apiKeyIdIndex()).thenReturn(Map.of("DIFFERENT", userEntry));
 
             val result = service.findByApiKey(RAW_API_KEY);
 
@@ -229,7 +229,7 @@ class UserLookupServiceTests {
         void whenApiKeyIdIndexEmptyThenReturnsEmpty() {
             // findByApiKey consults only the api-key-id index. An entry that carries no
             // api-key-id never enters it, so it cannot be matched.
-            when(properties.getApiKeyIdIndex()).thenReturn(Map.of());
+            when(properties.apiKeyIdIndex()).thenReturn(Map.of());
 
             val result = service.findByApiKey(RAW_API_KEY);
 
@@ -243,7 +243,7 @@ class UserLookupServiceTests {
             userEntry.setId("api-user");
             userEntry.setApiKey(ENCODED_API_KEY); // hash of RAW_API_KEY
             userEntry.setApiKeyId("7A7ByyQd6U");
-            when(properties.getApiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", userEntry));
+            when(properties.apiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", userEntry));
 
             // Same api-key-id as RAW_API_KEY, different secret: the hash must not match.
             val result = service.findByApiKey("sapl_7A7ByyQd6U_WRONGSECRET00000000000000000000000");
@@ -277,11 +277,11 @@ class UserLookupServiceTests {
             val entry = new UserEntry();
             entry.setApiKeyId("7A7ByyQd6U");
             entry.setApiKey(real.encode("a-different-secret"));
-            when(properties.getApiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", entry));
+            when(properties.apiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", entry));
             sut.findByApiKey(RAW_API_KEY);
             val presentButWrong = counter.matchInvocations.getAndSet(0);
 
-            when(properties.getApiKeyIdIndex()).thenReturn(Map.of());
+            when(properties.apiKeyIdIndex()).thenReturn(Map.of());
             sut.findByApiKey(RAW_API_KEY);
             val absent = counter.matchInvocations.get();
 
