@@ -29,7 +29,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
-import io.sapl.api.stream.Stream;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import org.jspecify.annotations.NonNull;
@@ -312,7 +311,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         private Payload handleMultiDecideAllOnceBlocking(byte[] data)
                 throws RSocketErrorException, InterruptedException {
             val subscription = parseMultiSubscriptionOrThrow(data);
-            try (Stream<MultiAuthorizationDecision> stream = blockingPdp.decideAll(subscription, pdpId)) {
+            try (val stream = blockingPdp.decideAll(subscription, pdpId)) {
                 val decision = stream.awaitNext();
                 if (decision == null) {
                     log.warn(WARN_MULTI_DECIDE_ALL_ONCE_NULL, pdpId);

@@ -55,6 +55,15 @@ final class SseExecutors implements DisposableBean {
         return streamPumpExecutor;
     }
 
+    @Override
+    public void destroy() {
+        // shutdownNow (not shutdown) so pumps blocked in awaitNext() are interrupted at
+        // context destroy. Without this, long-lived SSE streams hold the JVM open past
+        // the normal shutdown window.
+        keepAliveScheduler.shutdown();
+        streamPumpExecutor.shutdownNow();
+    }
+
     private static ScheduledExecutorService createKeepAliveScheduler(int configuredPoolSize) {
         val poolSize    = configuredPoolSize > 0 ? configuredPoolSize
                 : Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
@@ -68,14 +77,5 @@ final class SseExecutors implements DisposableBean {
         // connection churn.
         scheduler.setRemoveOnCancelPolicy(true);
         return scheduler;
-    }
-
-    @Override
-    public void destroy() {
-        // shutdownNow (not shutdown) so pumps blocked in awaitNext() are interrupted at
-        // context destroy. Without this, long-lived SSE streams hold the JVM open past
-        // the normal shutdown window.
-        keepAliveScheduler.shutdown();
-        streamPumpExecutor.shutdownNow();
     }
 }

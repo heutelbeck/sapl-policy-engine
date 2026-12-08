@@ -41,7 +41,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.stream.Stream;
 
 /**
  * Discovers .sapl and .sapltest files, runs all test scenarios, and generates
@@ -169,8 +168,8 @@ public class TestCommand implements Callable<Integer> {
 
         val effectiveTestdir = testdir != null ? testdir : dir;
 
-        List<SaplDocument>     policies;
-        List<SaplTestDocument> tests;
+        final List<SaplDocument>     policies;
+        final List<SaplTestDocument> tests;
         try {
             policies = discoverFiles(dir, SAPL_EXTENSION).stream().map(p -> toSaplDocument(p, dir)).toList();
             tests    = discoverFiles(effectiveTestdir, SAPLTEST_EXTENSION).stream().map(TestCommand::toSaplTestDocument)
@@ -192,7 +191,7 @@ public class TestCommand implements Callable<Integer> {
         val config = TestConfiguration.builder().withSaplDocuments(policies).withSaplTestDocuments(tests)
                 .withBasePath(dir).withFunctionLibraries(SaplExtensions.functionLibraries()).build();
 
-        PlainTestResults results;
+        final PlainTestResults results;
         try {
             val adapter = new PlainTestAdapter();
             results = adapter.execute(config);
@@ -232,7 +231,7 @@ public class TestCommand implements Callable<Integer> {
     }
 
     private static List<Path> discoverFiles(Path directory, String extension) throws IOException {
-        try (Stream<Path> stream = Files.walk(directory)) {
+        try (val stream = Files.walk(directory)) {
             return stream.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(extension)).sorted().toList();
         }
     }

@@ -168,17 +168,17 @@ final class RequestReader {
     private AttributeOperation operation(Value operation) {
         val object = object(operation, OPERATION);
         val op     = object.containsKey(OP_MEMBER) ? text(object, OP_MEMBER) : WRITE;
-        switch (op) {
+        return switch (op) {
         case WRITE  -> {
             allowOnly(object, PUT_MEMBERS);
-            return new Put(addressOf(object), required(object, VALUE_MEMBER), timeToLive(object));
+            yield new Put(addressOf(object), required(object, VALUE_MEMBER), timeToLive(object));
         }
         case DELETE -> {
             allowOnly(object, REMOVE_MEMBERS);
-            return new Remove(addressOf(object));
+            yield new Remove(addressOf(object));
         }
         default     -> throw new IllegalArgumentException(ERROR_UNKNOWN_OPERATION.formatted(op));
-        }
+        };
     }
 
     private AttributeAddress addressOf(ObjectValue address) {

@@ -22,16 +22,21 @@ import static io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle.PROTOCOL_PAYLOA
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -188,38 +193,33 @@ class RSocketPdpServerLifecycleTests {
             }
         }
 
-        @Test
-        @DisplayName("a bind failure that is not address-in-use is not masked as a startup configuration error")
-        void whenBindFailsForOtherReasonThenNotReportedAsAddressInUse() {
-            val unrelated = new IllegalStateException("transport handshake failed",
-                    new IOException("connection reset"));
-
-            assertThat(RSocketPdpServerLifecycle.isAddressInUse(unrelated)).isFalse();
+        @MethodSource("bindFailures")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("only a bind failure for an address in use is recognised as address-in-use")
+        void whenBindFailsThenOnlyAddressInUseIsRecognised(String description, Throwable failure,
+                boolean addressInUse) {
+            assertThat(RSocketPdpServerLifecycle.isAddressInUse(failure)).isEqualTo(addressInUse);
         }
 
-        @Test
-        @DisplayName("a BindException anywhere in the cause chain is recognised as address-in-use regardless of transport")
-        void whenCauseChainHasBindExceptionThenRecognisedAsAddressInUse() {
-            val wrapped = new IllegalStateException("failed to bind", new BindException("Address already in use"));
-
-            assertThat(RSocketPdpServerLifecycle.isAddressInUse(wrapped)).isTrue();
-        }
-
-        @Test
-        @DisplayName("the native epoll errno 98 message is recognised as address-in-use even without a BindException type")
-        void whenCauseMessageCarriesErrno98ThenRecognisedAsAddressInUse() {
-            val nativeStyle = new RuntimeException("bind(..) failed with error(-98): Address already in use");
-
-            assertThat(RSocketPdpServerLifecycle.isAddressInUse(nativeStyle)).isTrue();
-        }
-
-        @Test
-        @DisplayName("a BindException for a non-in-use reason is not misreported as a port conflict to the operator")
-        void whenBindExceptionIsNotAddressInUseThenNotRecognisedAsAddressInUse() {
-            val cannotAssign = new IllegalStateException("failed to bind",
-                    new BindException("Cannot assign requested address"));
-
-            assertThat(RSocketPdpServerLifecycle.isAddressInUse(cannotAssign)).isFalse();
+        static Stream<Arguments> bindFailures() {
+            return Stream.of(
+                    arguments(
+                            "a bind failure that is not address-in-use is not masked as a startup configuration error",
+                            new IllegalStateException(
+                                    "transport handshake failed", new IOException("connection reset")),
+                            false),
+                    arguments(
+                            "a BindException anywhere in the cause chain is recognised as address-in-use regardless of transport",
+                            new IllegalStateException("failed to bind", new BindException("Address already in use")),
+                            true),
+                    arguments(
+                            "the native epoll errno 98 message is recognised as address-in-use even without a BindException type",
+                            new RuntimeException("bind(..) failed with error(-98): Address already in use"), true),
+                    arguments(
+                            "a BindException for a non-in-use reason is not misreported as a port conflict to the operator",
+                            new IllegalStateException("failed to bind",
+                                    new BindException("Cannot assign requested address")),
+                            false));
         }
     }
 

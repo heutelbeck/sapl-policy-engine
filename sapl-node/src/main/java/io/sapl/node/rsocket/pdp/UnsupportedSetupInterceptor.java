@@ -80,13 +80,6 @@ final class UnsupportedSetupInterceptor implements DuplexConnectionInterceptor {
             return connection.receive().doOnNext(this::noteSetup);
         }
 
-        private void noteSetup(ByteBuf frame) {
-            if (FrameHeaderCodec.frameType(frame) == FrameType.SETUP
-                    && WireFormat.ofMimeType(SetupFrameCodec.dataMimeType(frame)) == null) {
-                unsupportedSetup = true;
-            }
-        }
-
         @Override
         public ByteBufAllocator alloc() {
             return connection.alloc();
@@ -115,6 +108,13 @@ final class UnsupportedSetupInterceptor implements DuplexConnectionInterceptor {
         @Override
         public double availability() {
             return connection.availability();
+        }
+
+        private void noteSetup(ByteBuf frame) {
+            if (FrameHeaderCodec.frameType(frame) == FrameType.SETUP
+                    && WireFormat.ofMimeType(SetupFrameCodec.dataMimeType(frame)) == null) {
+                unsupportedSetup = true;
+            }
         }
     }
 }

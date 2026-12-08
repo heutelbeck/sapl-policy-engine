@@ -25,6 +25,8 @@ import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.ExecutableMode;
@@ -222,7 +224,7 @@ public class SaplNodeApplication {
                 "com.scalar.maven.core.enums.PropertyOrder", "com.scalar.maven.core.enums.TagSorter");
 
         @Override
-        public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
+        public void registerHints(@NonNull RuntimeHints hints, @Nullable ClassLoader classLoader) {
             hints.resources().registerPattern("saplversion.properties");
             hints.resources().registerPattern("META-INF/sapl-node-version.properties");
             hints.resources().registerPattern("git.properties");

@@ -19,12 +19,17 @@ package io.sapl.node.auth;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -63,19 +68,21 @@ class SecurityConfigurationOauthValidationTests {
         assertThatCode(sut::validateOauthAccessConfiguration).doesNotThrowAnyException();
     }
 
-    @Test
-    @DisplayName("a malformed pdp-id-claim path refuses startup with an operator message")
-    void whenClaimPathMalformedThenStartupRefused() {
-        val sut = configurationWith("resource_access..tenant", List.of());
+    @MethodSource("malformedConfigurations")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a malformed OAuth access configuration refuses startup with an operator message")
+    void whenConfigurationMalformedThenStartupRefused(String description, String pdpIdClaim,
+            List<String> requiredScopes, String expectedMessage) {
+        val sut = configurationWith(pdpIdClaim, requiredScopes);
         assertThatThrownBy(sut::validateOauthAccessConfiguration).isInstanceOf(SaplStartupConfigurationException.class)
-                .hasMessage(SecurityConfiguration.ERROR_INVALID_PDP_ID_CLAIM);
+                .hasMessage(expectedMessage);
     }
 
-    @Test
-    @DisplayName("a blank required scope refuses startup with an operator message")
-    void whenRequiredScopeBlankThenStartupRefused() {
-        val sut = configurationWith("sapl_pdp_id", List.of("sapl:pdp", " "));
-        assertThatThrownBy(sut::validateOauthAccessConfiguration).isInstanceOf(SaplStartupConfigurationException.class)
-                .hasMessage(SecurityConfiguration.ERROR_BLANK_REQUIRED_SCOPE);
+    static Stream<Arguments> malformedConfigurations() {
+        return Stream.of(
+                arguments("a malformed pdp-id-claim path", "resource_access..tenant", List.of(),
+                        SecurityConfiguration.ERROR_INVALID_PDP_ID_CLAIM),
+                arguments("a blank required scope", "sapl_pdp_id", List.of("sapl:pdp", " "),
+                        SecurityConfiguration.ERROR_BLANK_REQUIRED_SCOPE));
     }
 }

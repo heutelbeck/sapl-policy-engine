@@ -23,6 +23,7 @@ import java.io.Serial;
 import java.util.Objects;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 
 import io.sapl.api.SaplVersion;
@@ -64,12 +65,12 @@ public final class SaplAuthenticationToken extends AbstractAuthenticationToken {
     }
 
     @Override
-    public Object getCredentials() {
+    public @Nullable Object getCredentials() {
         return credentials;
     }
 
     @Override
-    public SaplUser getPrincipal() {
+    public @NonNull SaplUser getPrincipal() {
         return saplUser;
     }
 

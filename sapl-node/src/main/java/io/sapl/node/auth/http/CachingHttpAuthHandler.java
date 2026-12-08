@@ -186,7 +186,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         if (jwtDecoder == null) {
             throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS);
         }
-        Jwt jwt;
+        final Jwt jwt;
         try {
             jwt = jwtDecoder.decode(token);
         } catch (JwtException | JwtDecoderInitializationException e) {

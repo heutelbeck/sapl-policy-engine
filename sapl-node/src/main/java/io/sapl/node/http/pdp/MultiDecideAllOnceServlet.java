@@ -105,7 +105,7 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
     @Override
     protected void handlePost(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response)
             throws ServletException, IOException {
-        String pdpId;
+        final String pdpId;
         try {
             pdpId = authHandler.authenticate(request).pdpId();
         } catch (HttpAuthenticationException e) {
@@ -150,7 +150,7 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
         }
 
         MultiAuthorizationDecision decision;
-        try (Stream<MultiAuthorizationDecision> stream = pdp.decideAll(subscription, pdpId)) {
+        try (val stream = pdp.decideAll(subscription, pdpId)) {
             decision = stream.awaitNext();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

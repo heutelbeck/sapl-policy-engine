@@ -49,10 +49,9 @@ import lombok.val;
  * {@code io.sapl.node.rsocket.enabled=false} to disable, or
  * {@code io.sapl.node.rsocket.port} to override the port.
  * <p>
- * Connection lifetime is soft. JWT credentials are validated at the next
- * decision call. Expired tokens are then rejected and clients reconnect with
- * fresh credentials. There is no separate per-connection hard-disconnect
- * timer.
+ * A connection that was authenticated with a JWT ends when the token
+ * expires. Clients then reconnect with fresh credentials. Credentials without
+ * an expiry leave the connection open.
  * <p>
  * If a {@link RSocketConnectionAuthenticator} bean is present, connections
  * are authenticated via the RSocket setup frame. Otherwise, all connections

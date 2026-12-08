@@ -62,6 +62,12 @@ public record BenchmarkResult(
         List<Double> rawData,
         @Nullable Latency latency) {
 
+    // t-distribution critical values for 95% CI (two-tailed, alpha=0.05).
+    // Index 0 = df=1, index 1 = df=2, etc. For df>30, use z=1.96.
+    private static final double[] T_CRITICAL_95 = { 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262,
+            2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064,
+            2.060, 2.056, 2.052, 2.048, 2.045, 2.042 };
+
     public record Latency(double mean, double p50, double p90, double p99, double p999, double min, double max) {
 
         /**
@@ -122,24 +128,6 @@ public record BenchmarkResult(
                 latency);
     }
 
-    // t-distribution critical values for 95% CI (two-tailed, alpha=0.05).
-    // Index 0 = df=1, index 1 = df=2, etc. For df>30, use z=1.96.
-    private static final double[] T_CRITICAL_95 = { 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262,
-            2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064,
-            2.060, 2.056, 2.052, 2.048, 2.045, 2.042 };
-
-    private static double tCritical95(int degreesOfFreedom) {
-        if (degreesOfFreedom <= 0) {
-            // NaN propagates through downstream arithmetic so a zero-data CI is visible
-            // rather than being silently rendered as +/-0.
-            return Double.NaN;
-        }
-        if (degreesOfFreedom <= T_CRITICAL_95.length) {
-            return T_CRITICAL_95[degreesOfFreedom - 1];
-        }
-        return 1.96;
-    }
-
     /**
      * Prints a formatted summary table of benchmark results.
      *
@@ -160,6 +148,18 @@ public record BenchmarkResult(
             }
         }
         out.flush();
+    }
+
+    private static double tCritical95(int degreesOfFreedom) {
+        if (degreesOfFreedom <= 0) {
+            // NaN propagates through downstream arithmetic so a zero-data CI is visible
+            // rather than being silently rendered as +/-0.
+            return Double.NaN;
+        }
+        if (degreesOfFreedom <= T_CRITICAL_95.length) {
+            return T_CRITICAL_95[degreesOfFreedom - 1];
+        }
+        return 1.96;
     }
 
     private static double percentile(List<Double> sorted, double p) {

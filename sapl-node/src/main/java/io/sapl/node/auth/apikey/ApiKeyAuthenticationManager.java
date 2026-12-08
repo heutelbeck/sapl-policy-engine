@@ -17,6 +17,7 @@
  */
 package io.sapl.node.auth.apikey;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
 
@@ -33,7 +34,7 @@ import io.sapl.node.auth.SaplAuthenticationToken;
 public class ApiKeyAuthenticationManager implements AuthenticationManager {
 
     @Override
-    public Authentication authenticate(Authentication authentication) {
+    public @NonNull Authentication authenticate(@NonNull Authentication authentication) {
         if (authentication instanceof SaplAuthenticationToken sapl) {
             sapl.setAuthenticated(true);
         }

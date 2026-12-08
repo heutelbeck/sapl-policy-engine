@@ -21,6 +21,7 @@ import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
 
 import static io.sapl.node.auth.SaplRoles.PDP_CLIENT_AUTHORITIES;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -42,7 +43,7 @@ public class SaplJwtAuthenticationConverter implements Converter<Jwt, AbstractAu
     private final SaplNodeProperties properties;
 
     @Override
-    public AbstractAuthenticationToken convert(Jwt jwt) {
+    public @NonNull AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
         val pdpIdClaim = properties.getOauth().getPdpIdClaim();
         val pdpIdValue = resolveStringClaim(jwt, pdpIdClaim);
         if (pdpIdValue == null || pdpIdValue.isBlank()) {

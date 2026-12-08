@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -182,26 +183,14 @@ class CachingHttpAuthHandlerTests {
             assertThatThrownBy(() -> sut.authenticate(request)).isInstanceOf(HttpAuthenticationException.class);
         }
 
-        @Test
-        @DisplayName("Basic credentials with unknown username are rejected")
-        void whenBasicUsernameUnknownThenAuthenticationFailed() {
-            val header = basicHeader("ghost", "anything");
+        @CsvSource({ "ghost, anything", "alice, wrong" })
+        @ParameterizedTest(name = "user {0}")
+        @DisplayName("Basic credentials with unknown username or wrong password are rejected")
+        void whenBasicCredentialsDoNotVerifyThenAuthenticationFailed(String username, String password) {
+            val header = basicHeader(username, password);
             when(request.getHeader(AUTHORIZATION)).thenReturn(header);
             when(properties.isAllowBasicAuth()).thenReturn(true);
-            when(userLookupService.verifyBasicCredentials("ghost", "anything")).thenReturn(Optional.empty());
-
-            val sut = handler();
-
-            assertThatThrownBy(() -> sut.authenticate(request)).isInstanceOf(HttpAuthenticationException.class);
-        }
-
-        @Test
-        @DisplayName("Basic credentials with wrong password are rejected")
-        void whenBasicPasswordWrongThenAuthenticationFailed() {
-            val header = basicHeader("alice", "wrong");
-            when(request.getHeader(AUTHORIZATION)).thenReturn(header);
-            when(properties.isAllowBasicAuth()).thenReturn(true);
-            when(userLookupService.verifyBasicCredentials("alice", "wrong")).thenReturn(Optional.empty());
+            when(userLookupService.verifyBasicCredentials(username, password)).thenReturn(Optional.empty());
 
             val sut = handler();
 

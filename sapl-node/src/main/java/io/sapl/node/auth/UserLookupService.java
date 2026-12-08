@@ -39,6 +39,13 @@ public class UserLookupService {
     private final PasswordEncoder    passwordEncoder;
     private final String             dummyArgon2Hash;
 
+    /**
+     * Creates the service and prepares the hash that verifications without a
+     * matching user run against.
+     *
+     * @param properties the settings of the node that hold the users
+     * @param passwordEncoder the encoder that verifies secrets and API keys
+     */
     public UserLookupService(SaplNodeProperties properties, PasswordEncoder passwordEncoder) {
         this.properties      = properties;
         this.passwordEncoder = passwordEncoder;
@@ -123,17 +130,6 @@ public class UserLookupService {
         return Optional.empty();
     }
 
-    private static String extractApiKeyId(String rawApiKey) {
-        if (!rawApiKey.startsWith(SAPL_PREFIX)) {
-            return null;
-        }
-        val firstSep = rawApiKey.indexOf('_', SAPL_PREFIX.length());
-        if (firstSep <= SAPL_PREFIX.length()) {
-            return null;
-        }
-        return rawApiKey.substring(SAPL_PREFIX.length(), firstSep);
-    }
-
     /**
      * Converts a UserEntry to a SaplUser.
      * <p>
@@ -144,6 +140,17 @@ public class UserLookupService {
      */
     public SaplUser toSaplUser(UserEntry userEntry) {
         return new SaplUser(userEntry.getId(), userEntry.getPdpId());
+    }
+
+    private static String extractApiKeyId(String rawApiKey) {
+        if (!rawApiKey.startsWith(SAPL_PREFIX)) {
+            return null;
+        }
+        val firstSep = rawApiKey.indexOf('_', SAPL_PREFIX.length());
+        if (firstSep <= SAPL_PREFIX.length()) {
+            return null;
+        }
+        return rawApiKey.substring(SAPL_PREFIX.length(), firstSep);
     }
 
 }

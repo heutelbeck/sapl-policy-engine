@@ -19,6 +19,7 @@ package io.sapl.node.cli.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.NumberValue;
@@ -107,22 +110,21 @@ class SubscriptionResolverTests {
                     .isInstanceOf(ParameterException.class);
         }
 
-        @Test
-        @DisplayName("a number the value model cannot hold is a usage error")
-        void whenJsonValueHoldsNumberOutsideValueModelThenUsageError() {
+        @MethodSource("unusableValues")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a value the subscription cannot hold is a usage error")
+        void whenValueCannotBeHeldThenUsageError(String description, String[] args) {
             val commandLine = new CommandLine(new SubscriptionHolder());
 
-            assertThatThrownBy(() -> commandLine.parseArgs("-s", "{\"clearance\":1E-1000000000}", "-a", "\"read\"",
-                    "-r", "\"doc\"")).isInstanceOf(ParameterException.class);
+            assertThatThrownBy(() -> commandLine.parseArgs(args)).isInstanceOf(ParameterException.class);
         }
 
-        @Test
-        @DisplayName("secrets that are not a JSON object are a usage error")
-        void whenSecretsNotObjectThenUsageError() {
-            val commandLine = new CommandLine(new SubscriptionHolder());
-
-            assertThatThrownBy(() -> commandLine.parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"",
-                    "--secrets", "\"not-an-object\"")).isInstanceOf(ParameterException.class);
+        static Stream<Arguments> unusableValues() {
+            return Stream.of(
+                    arguments("a number the value model cannot hold",
+                            new String[] { "-s", "{\"clearance\":1E-1000000000}", "-a", "\"read\"", "-r", "\"doc\"" }),
+                    arguments("secrets that are not a JSON object", new String[] { "-s", "\"alice\"", "-a", "\"read\"",
+                            "-r", "\"doc\"", "--secrets", "\"not-an-object\"" }));
         }
 
         @Test
@@ -173,21 +175,13 @@ class SubscriptionResolverTests {
                     .hasMessage(SubscriptionResolver.ERROR_SUBSCRIPTION_FILE_NOT_FOUND.formatted(file));
         }
 
-        @Test
-        @DisplayName("invalid JSON in file throws IllegalArgumentException")
-        void whenFileContainsInvalidJsonThenThrowsIllegalArgument(@TempDir Path tempDir) throws IOException {
-            val file = tempDir.resolve("bad.json");
-            Files.writeString(file, "not valid json at all");
-            val input = inputWithFile(file);
-            assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        @DisplayName("file missing required fields throws IllegalArgumentException")
-        void whenFileMissingRequiredFieldsThenThrowsIllegalArgument(@TempDir Path tempDir) throws IOException {
-            val file = tempDir.resolve("incomplete.json");
-            Files.writeString(file, "{\"subject\":\"alice\"}");
+        @ParameterizedTest(name = "content: {0}")
+        @ValueSource(strings = { "not valid json at all", "{\"subject\":\"alice\"}" })
+        @DisplayName("invalid JSON or missing required fields in file throws IllegalArgumentException")
+        void whenFileHoldsNoSubscriptionThenThrowsIllegalArgument(String content, @TempDir Path tempDir)
+                throws IOException {
+            val file = tempDir.resolve("subscription.json");
+            Files.writeString(file, content);
             val input = inputWithFile(file);
             assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
                     .isInstanceOf(IllegalArgumentException.class);

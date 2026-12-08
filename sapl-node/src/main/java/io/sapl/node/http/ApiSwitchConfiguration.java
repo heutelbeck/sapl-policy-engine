@@ -20,6 +20,7 @@ package io.sapl.node.http;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,10 +62,10 @@ class ApiSwitchConfiguration {
         val disabled = disabledControllers(apis);
         return new WebMvcRegistrations() {
             @Override
-            public RequestMappingHandlerMapping getRequestMappingHandlerMapping() {
+            public @NonNull RequestMappingHandlerMapping getRequestMappingHandlerMapping() {
                 return new RequestMappingHandlerMapping() {
                     @Override
-                    protected boolean isHandler(Class<?> beanType) {
+                    protected boolean isHandler(@NonNull Class<?> beanType) {
                         return super.isHandler(beanType) && !disabled.contains(ClassUtils.getUserClass(beanType));
                     }
                 };

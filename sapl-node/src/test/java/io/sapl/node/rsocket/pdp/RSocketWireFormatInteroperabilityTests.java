@@ -107,7 +107,8 @@ class RSocketWireFormatInteroperabilityTests {
         node.start();
         client = configure.apply(clientBuilder()).build();
 
-        StepVerifier.create(client.decideOnce(SUBSCRIPTION).concatWith(client.decide(SUBSCRIPTION).take(2)))
+        val decisions = client.decideOnce(SUBSCRIPTION).concatWith(client.decide(SUBSCRIPTION).take(2));
+        StepVerifier.create(decisions)
                 .expectNext(AuthorizationDecision.DENY, AuthorizationDecision.PERMIT, AuthorizationDecision.DENY)
                 .expectComplete().verify(PATIENCE);
     }
@@ -124,7 +125,8 @@ class RSocketWireFormatInteroperabilityTests {
                          }).bindNow(TcpServerTransport.create(HOST, port));
         client           = clientBuilder().build();
 
-        StepVerifier.create(client.decideOnce(SUBSCRIPTION).concatWith(client.decide(SUBSCRIPTION).take(2)))
+        val decisions = client.decideOnce(SUBSCRIPTION).concatWith(client.decide(SUBSCRIPTION).take(2));
+        StepVerifier.create(decisions)
                 .expectNext(AuthorizationDecision.DENY, AuthorizationDecision.PERMIT, AuthorizationDecision.DENY)
                 .expectComplete().verify(PATIENCE);
         assertThat(setups).containsExactly(SaplBinaryCodec.MIME_TYPE, WireFormat.PROTOBUF_MIME_TYPE);

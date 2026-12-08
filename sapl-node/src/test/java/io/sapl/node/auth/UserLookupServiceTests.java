@@ -18,7 +18,6 @@
 package io.sapl.node.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -31,6 +30,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
@@ -162,40 +164,24 @@ class UserLookupServiceTests {
             assertThat(wrongPassword).isEqualTo(unknownUser).isEqualTo(1);
         }
 
-        @Test
-        @DisplayName("a known username whose configured secret is null still costs one full Argon2 verification, like an unknown username, and is rejected")
-        void whenKnownUserHasNullSecretThenFullVerificationAndEmpty() {
+        @NullSource
+        @ValueSource(strings = "   ")
+        @ParameterizedTest(name = "secret ''{0}''")
+        @DisplayName("a known username whose configured secret is null or blank still costs one full Argon2 verification, like an unknown username, and is rejected")
+        void whenKnownUserHasNoSecretThenFullVerificationAndEmpty(String secret) {
             val real    = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
             val counter = new CountingPasswordEncoder(real);
             val sut     = new UserLookupService(properties, counter);
-            when(properties.getUsers()).thenReturn(List.of(alice(null)));
+            when(properties.getUsers()).thenReturn(List.of(alice(secret)));
 
             assertThat(sut.verifyBasicCredentials("alice", "whatever")).isEmpty();
-            val nullSecretUser = counter.matchInvocations.getAndSet(0);
+            val userWithoutSecret = counter.matchInvocations.getAndSet(0);
 
             assertThat(sut.verifyBasicCredentials("ghost", "whatever")).isEmpty();
             val unknownUser = counter.matchInvocations.get();
 
             assertThat(counter.encodedArguments).containsOnly(false);
-            assertThat(nullSecretUser).isEqualTo(unknownUser).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("a known username whose configured secret is blank still costs one full Argon2 verification, like an unknown username, and is rejected")
-        void whenKnownUserHasBlankSecretThenFullVerificationAndEmpty() {
-            val real    = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
-            val counter = new CountingPasswordEncoder(real);
-            val sut     = new UserLookupService(properties, counter);
-            when(properties.getUsers()).thenReturn(List.of(alice("   ")));
-
-            assertThat(sut.verifyBasicCredentials("alice", "whatever")).isEmpty();
-            val blankSecretUser = counter.matchInvocations.getAndSet(0);
-
-            assertThat(sut.verifyBasicCredentials("ghost", "whatever")).isEmpty();
-            val unknownUser = counter.matchInvocations.get();
-
-            assertThat(counter.encodedArguments).containsOnly(false);
-            assertThat(blankSecretUser).isEqualTo(unknownUser).isEqualTo(1);
+            assertThat(userWithoutSecret).isEqualTo(unknownUser).isEqualTo(1);
         }
     }
 
@@ -265,18 +251,12 @@ class UserLookupServiceTests {
             assertThat(result).isEmpty();
         }
 
-        @Test
-        @DisplayName("returns empty when the API key is malformed (no sapl_ prefix)")
-        void whenApiKeyMalformedThenReturnsEmpty() {
-            val result = service.findByApiKey("wrong-api-key");
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("returns empty when API key is null")
-        void whenApiKeyNullThenReturnsEmpty() {
-            val result = service.findByApiKey(null);
+        @NullSource
+        @ValueSource(strings = "wrong-api-key")
+        @ParameterizedTest(name = "API key ''{0}''")
+        @DisplayName("returns empty when the API key is null or malformed (no sapl_ prefix)")
+        void whenApiKeyNullOrMalformedThenReturnsEmpty(String apiKey) {
+            val result = service.findByApiKey(apiKey);
 
             assertThat(result).isEmpty();
         }
@@ -315,7 +295,7 @@ class UserLookupServiceTests {
 
         @Test
         @DisplayName("converts UserEntry to SaplUser")
-        void whenUserEntryThenConvertsTOSaplUser() {
+        void whenUserEntryThenConvertsToSaplUser() {
             val userEntry = new UserEntry();
             userEntry.setId("user-1");
             userEntry.setPdpId("production");

@@ -119,7 +119,8 @@ class SubscriptionSecretsOverRSocketTests {
     void whenSecretsAreSealedThenDecideOnceDecidesOnTheUnsealedSecrets() throws Exception {
         when(blockingPdp.decideOnce(any(), any())).thenReturn(AuthorizationDecision.PERMIT);
 
-        StepVerifier.create(request("decide-once", sealedSecrets())).expectNextCount(1).verifyComplete();
+        val answers = request("decide-once", sealedSecrets());
+        StepVerifier.create(answers).expectNextCount(1).expectComplete().verify(TIMEOUT);
 
         verify(blockingPdp).decideOnce(subscriptionWith(SECRETS), PDP_ID);
     }
@@ -129,7 +130,8 @@ class SubscriptionSecretsOverRSocketTests {
     void whenSecretsAreSealedThenDecideDecidesOnTheUnsealedSecrets() throws Exception {
         when(pdp.decide(subscriptionWith(SECRETS), PDP_ID)).thenReturn(Flux.just(AuthorizationDecision.PERMIT));
 
-        StepVerifier.create(request("decide", sealedSecrets())).expectNextCount(1).verifyComplete();
+        val answers = request("decide", sealedSecrets());
+        StepVerifier.create(answers).expectNextCount(1).expectComplete().verify(TIMEOUT);
     }
 
     @Test
@@ -138,7 +140,8 @@ class SubscriptionSecretsOverRSocketTests {
         val unsealed = new MultiAuthorizationSubscription().addSubscription("forecast", subscriptionWith(SECRETS));
         when(pdp.decideAll(unsealed, PDP_ID)).thenReturn(Flux.empty());
 
-        StepVerifier.create(request("multi-decide-all", sealedSecrets())).verifyComplete();
+        val answers = request("multi-decide-all", sealedSecrets());
+        StepVerifier.create(answers).expectComplete().verify(TIMEOUT);
 
         verify(pdp).decideAll(unsealed, PDP_ID);
     }

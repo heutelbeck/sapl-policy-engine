@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 
@@ -35,25 +36,15 @@ import tools.jackson.databind.json.JsonMapper;
 @DisplayName("SaplNodeApplication native resource hints")
 class SaplNodeApplicationNativeResourceHintsTests {
 
-    @Test
-    @DisplayName("Node version metadata is registered for native images")
-    void whenRegisteringNativeResourceHintsThenNodeVersionMetadataIsIncluded() {
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a resource the node reads at runtime is registered for native images")
+    @ValueSource(strings = { "META-INF/sapl-node-version.properties", "static/openapi/pdp-http.yaml" })
+    void whenRegisteringNativeResourceHintsThenResourceIsIncluded(String resource) {
         val hints = new RuntimeHints();
 
         new SaplNodeApplication.NativeResourceHints().registerHints(hints, getClass().getClassLoader());
 
-        assertThat(RuntimeHintsPredicates.resource().forResource("META-INF/sapl-node-version.properties"))
-                .accepts(hints);
-    }
-
-    @Test
-    @DisplayName("the PDP HTTP OpenAPI YAML is registered for native images")
-    void whenRegisteringNativeResourceHintsThenPdpHttpOpenApiYamlIsIncluded() {
-        val hints = new RuntimeHints();
-
-        new SaplNodeApplication.NativeResourceHints().registerHints(hints, getClass().getClassLoader());
-
-        assertThat(RuntimeHintsPredicates.resource().forResource("static/openapi/pdp-http.yaml")).accepts(hints);
+        assertThat(RuntimeHintsPredicates.resource().forResource(resource)).accepts(hints);
     }
 
     @Test

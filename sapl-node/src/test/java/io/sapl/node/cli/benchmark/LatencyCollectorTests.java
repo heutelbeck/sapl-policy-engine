@@ -29,6 +29,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import lombok.val;
 
@@ -241,11 +243,11 @@ class LatencyCollectorTests {
     @DisplayName("invariants")
     class InvariantsTests {
 
-        @Test
+        @ValueSource(ints = { 0, -1 })
+        @ParameterizedTest(name = "capacity {0}")
         @DisplayName("constructor rejects non-positive capacity")
-        void whenCapacityNotPositiveThenThrows() {
-            assertThatThrownBy(() -> new LatencyCollector(0)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> new LatencyCollector(-1)).isInstanceOf(IllegalArgumentException.class);
+        void whenCapacityNotPositiveThenThrows(int capacity) {
+            assertThatThrownBy(() -> new LatencyCollector(capacity)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test

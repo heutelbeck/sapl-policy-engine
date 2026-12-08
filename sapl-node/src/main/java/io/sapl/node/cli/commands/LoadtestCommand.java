@@ -197,10 +197,10 @@ public class LoadtestCommand implements Callable<Integer> {
                 Files.createDirectories(output);
             }
 
-            LoadtestOutcome outcome;
-            LoadtestContext ctx;
+            final LoadtestOutcome outcome;
+            final LoadtestContext ctx;
 
-            try (PrintWriter silent = machineReadable
+            try (val silent = machineReadable
                     ? new PrintWriter(OutputStream.nullOutputStream(), false, StandardCharsets.UTF_8)
                     : null) {
                 val progressOut = silent != null ? silent : out;

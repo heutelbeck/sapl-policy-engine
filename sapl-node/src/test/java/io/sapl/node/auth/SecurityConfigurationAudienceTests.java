@@ -19,14 +19,19 @@ package io.sapl.node.auth;
 
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static io.sapl.node.auth.SecurityConfiguration.jwtValidator;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SecurityConfiguration JWT validation")
 class SecurityConfigurationAudienceTests {
@@ -49,63 +54,38 @@ class SecurityConfigurationAudienceTests {
                 .audience(ALLOWED).build();
     }
 
-    @Test
-    @DisplayName("a token whose audience is in the allowlist is accepted")
-    void whenAudienceInAllowlistThenAccepted() {
-        val validator = jwtValidator(ISSUER, ALLOWED, List.of(), false);
+    @MethodSource("audiences")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("the audience of a token is checked against the allowlist")
+    void whenTokenIsValidatedThenAudienceIsCheckedAgainstAllowlist(String description, List<String> allowlist,
+            List<String> audience, boolean rejected) {
+        val validator = jwtValidator(ISSUER, allowlist, List.of(), false);
 
-        val result = validator.validate(jwtWithAudience(List.of("sapl-pdp")));
+        val result = validator.validate(jwtWithAudience(audience));
 
-        assertThat(result.hasErrors()).isFalse();
+        assertThat(result.hasErrors()).isEqualTo(rejected);
     }
 
-    @Test
-    @DisplayName("a token minted for a different resource server (foreign audience) is rejected")
-    void whenAudienceNotInAllowlistThenRejected() {
-        val validator = jwtValidator(ISSUER, ALLOWED, List.of(), false);
-
-        val result = validator.validate(jwtWithAudience(List.of("other-api")));
-
-        assertThat(result.hasErrors()).isTrue();
+    static Stream<Arguments> audiences() {
+        return Stream.of(
+                arguments("a token whose audience is in the allowlist is accepted", ALLOWED, List.of("sapl-pdp"),
+                        false),
+                arguments("a token minted for a different resource server (foreign audience) is rejected", ALLOWED,
+                        List.of("other-api"), true),
+                arguments("a token without an audience claim is rejected when an allowlist is configured", ALLOWED,
+                        null, true),
+                arguments("with an empty allowlist the audience is not checked, preserving the default validation",
+                        List.of(), List.of("other-api"), false));
     }
 
-    @Test
-    @DisplayName("a token without an audience claim is rejected when an allowlist is configured")
-    void whenAudienceMissingAndAllowlistConfiguredThenRejected() {
-        val validator = jwtValidator(ISSUER, ALLOWED, List.of(), false);
-
-        val result = validator.validate(jwtWithAudience(null));
-
-        assertThat(result.hasErrors()).isTrue();
-    }
-
-    @Test
-    @DisplayName("with an empty allowlist the audience is not checked, preserving the default validation")
-    void whenAllowlistEmptyThenAudienceNotChecked() {
-        val validator = jwtValidator(ISSUER, List.of(), List.of(), false);
-
-        val result = validator.validate(jwtWithAudience(List.of("other-api")));
-
-        assertThat(result.hasErrors()).isFalse();
-    }
-
-    @Test
-    @DisplayName("a token without an expiry is rejected by default")
-    void whenJwtHasNoExpiryThenNodeValidatorRejectsToken() {
-        val validator = jwtValidator(ISSUER, ALLOWED, List.of(), false);
-
-        val result = validator.validate(jwtWithoutExpiry());
-
-        assertThat(result.hasErrors()).isTrue();
-    }
-
-    @Test
+    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "allow-jwt-without-expiry: {0}")
     @DisplayName("a token without an expiry is accepted only when explicitly allowed")
-    void whenJwtHasNoExpiryAndInsecureOptInThenNodeValidatorAcceptsToken() {
-        val validator = jwtValidator(ISSUER, ALLOWED, List.of(), true);
+    void whenJwtHasNoExpiryThenNodeValidatorAcceptsTokenOnlyWithInsecureOptIn(boolean allowJwtWithoutExpiry) {
+        val validator = jwtValidator(ISSUER, ALLOWED, List.of(), allowJwtWithoutExpiry);
 
         val result = validator.validate(jwtWithoutExpiry());
 
-        assertThat(result.hasErrors()).isFalse();
+        assertThat(result.hasErrors()).isEqualTo(!allowJwtWithoutExpiry);
     }
 }

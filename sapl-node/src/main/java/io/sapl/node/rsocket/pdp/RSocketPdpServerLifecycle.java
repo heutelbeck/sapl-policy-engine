@@ -183,6 +183,21 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
         }
     }
 
+    @Override
+    public boolean isRunning() {
+        lifecycleLock.lock();
+        try {
+            return running;
+        } finally {
+            lifecycleLock.unlock();
+        }
+    }
+
+    @Override
+    public boolean isAutoStartup() {
+        return enabled;
+    }
+
     private CloseableChannel bind(SocketAcceptor acceptor, TcpServerTransport transport) {
         try {
             return RSocketServer.create(acceptor).maxInboundPayloadSize(maxInboundPayloadSize)
@@ -266,21 +281,6 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
         } catch (IOException e) {
             log.debug("Unable to delete Unix socket file {}: {}", path, e.getMessage());
         }
-    }
-
-    @Override
-    public boolean isRunning() {
-        lifecycleLock.lock();
-        try {
-            return running;
-        } finally {
-            lifecycleLock.unlock();
-        }
-    }
-
-    @Override
-    public boolean isAutoStartup() {
-        return enabled;
     }
 
 }

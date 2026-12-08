@@ -37,6 +37,7 @@ import org.springframework.security.web.authentication.AuthenticationConverter;
 
 import io.sapl.node.auth.SaplAuthenticationToken;
 import io.sapl.node.auth.SaplUser;
+import io.sapl.node.auth.http.HttpAuthenticationException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -124,7 +125,8 @@ class ApiKeyAuthenticationFilterTests {
 
             filter.doFilter(request, response, chain);
 
-            verify(response).sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed.");
+            verify(response).sendError(HttpServletResponse.SC_UNAUTHORIZED,
+                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             verify(chain, never()).doFilter(request, response);
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         }

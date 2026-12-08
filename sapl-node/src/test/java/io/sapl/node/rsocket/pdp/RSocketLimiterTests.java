@@ -82,12 +82,14 @@ class RSocketLimiterTests {
             lenient().when(sending.onClose()).thenReturn(onClose.asMono());
             when(delegate.accept(any(), any())).thenReturn(Mono.just(handler));
 
-            StepVerifier.create(acceptor.accept(setup, sending)).expectNextCount(1).verifyComplete();
-            StepVerifier.create(acceptor.accept(setup, sending)).expectError(RejectedSetupException.class)
-                    .verify(VERIFY_TIMEOUT);
+            val firstSetup = acceptor.accept(setup, sending);
+            StepVerifier.create(firstSetup).expectNextCount(1).expectComplete().verify(VERIFY_TIMEOUT);
+            val secondSetup = acceptor.accept(setup, sending);
+            StepVerifier.create(secondSetup).expectError(RejectedSetupException.class).verify(VERIFY_TIMEOUT);
 
             onClose.tryEmitEmpty();
-            StepVerifier.create(acceptor.accept(setup, sending)).expectNextCount(1).verifyComplete();
+            val setupAfterClose = acceptor.accept(setup, sending);
+            StepVerifier.create(setupAfterClose).expectNextCount(1).expectComplete().verify(VERIFY_TIMEOUT);
         }
 
         @Test
@@ -100,9 +102,10 @@ class RSocketLimiterTests {
             when(delegate.accept(any(), any())).thenReturn(Mono.error(new RejectedSetupException("auth failed")))
                     .thenReturn(Mono.just(handler));
 
-            StepVerifier.create(acceptor.accept(setup, sending)).expectError(RejectedSetupException.class)
-                    .verify(VERIFY_TIMEOUT);
-            StepVerifier.create(acceptor.accept(setup, sending)).expectNextCount(1).verifyComplete();
+            val refusedSetup = acceptor.accept(setup, sending);
+            StepVerifier.create(refusedSetup).expectError(RejectedSetupException.class).verify(VERIFY_TIMEOUT);
+            val acceptedSetup = acceptor.accept(setup, sending);
+            StepVerifier.create(acceptedSetup).expectNextCount(1).expectComplete().verify(VERIFY_TIMEOUT);
         }
     }
 
@@ -119,13 +122,13 @@ class RSocketLimiterTests {
             val open = limited.requestStream(DefaultPayload.create("first")).subscribe();
 
             val rejectedPayload = ByteBufPayload.create("second");
-            StepVerifier.create(limited.requestStream(rejectedPayload)).expectError(RejectedException.class)
-                    .verify(VERIFY_TIMEOUT);
+            val rejectedStream  = limited.requestStream(rejectedPayload);
+            StepVerifier.create(rejectedStream).expectError(RejectedException.class).verify(VERIFY_TIMEOUT);
             assertThat(rejectedPayload.refCnt()).as("rejected stream payload is released").isZero();
 
             open.dispose();
-            StepVerifier.create(limited.requestStream(DefaultPayload.create("third"))).expectSubscription().thenCancel()
-                    .verify(VERIFY_TIMEOUT);
+            val streamAfterDispose = limited.requestStream(DefaultPayload.create("third"));
+            StepVerifier.create(streamAfterDispose).expectSubscription().thenCancel().verify(VERIFY_TIMEOUT);
         }
     }
 
@@ -141,9 +144,9 @@ class RSocketLimiterTests {
 
             val first = limited.requestResponse(DefaultPayload.create("first")).subscribe();
 
-            val rejectedPayload = ByteBufPayload.create("second");
-            StepVerifier.create(limited.requestResponse(rejectedPayload)).expectError(RejectedException.class)
-                    .verify(VERIFY_TIMEOUT);
+            val rejectedPayload  = ByteBufPayload.create("second");
+            val rejectedResponse = limited.requestResponse(rejectedPayload);
+            StepVerifier.create(rejectedResponse).expectError(RejectedException.class).verify(VERIFY_TIMEOUT);
             assertThat(rejectedPayload.refCnt()).as("rejected unary payload is released").isZero();
 
             first.dispose();
@@ -154,6 +157,6 @@ class RSocketLimiterTests {
         val limiter = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond, null);
         lenient().when(sending.onClose()).thenReturn(Sinks.<Void>empty().asMono());
         when(delegate.accept(any(), any())).thenReturn(Mono.just(handler));
-        return limiter.wrap(delegate).accept(setup, sending).block();
+        return limiter.wrap(delegate).accept(setup, sending).block(VERIFY_TIMEOUT);
     }
 }

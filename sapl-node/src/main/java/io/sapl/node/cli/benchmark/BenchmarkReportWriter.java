@@ -142,18 +142,7 @@ public class BenchmarkReportWriter {
      */
     static String buildCsv(List<BenchmarkResult> results) {
         val sb = new StringBuilder();
-        sb.append("method,threads,mean_ops_s,ci95,median_ops_s,stddev,cv_pct,min_ops_s,max_ops_s,p5_ops_s,p95_ops_s,"
-                + "mean_ns_op,latency_p50_ns,latency_p90_ns,latency_p99_ns,latency_p999_ns,latency_max_ns\n");
-        for (val r : results) {
-            // Little's Law: per-request latency = threads / throughput.
-            val meanNs = r.mean() > 0 ? Math.max(1, r.threads()) * 1_000_000_000.0 / r.mean() : 0;
-            val l      = r.latency();
-            sb.append(String.format(Locale.US,
-                    "%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.0f,%.0f,%.0f", r.method(),
-                    r.threads(), r.mean(), r.ci95(), r.median(), r.stddev(), r.cv(), r.min(), r.max(), r.p5(), r.p95(),
-                    meanNs, l != null ? l.p50() : 0, l != null ? l.p90() : 0, l != null ? l.p99() : 0,
-                    l != null ? l.p999() : 0, l != null ? l.max() : 0)).append('\n');
-        }
+        appendCsvRows(sb, results);
         return sb.toString();
     }
 
@@ -172,6 +161,11 @@ public class BenchmarkReportWriter {
         if (ctx.label() != null) {
             sb.append("# Label: ").append(ctx.label()).append('\n');
         }
+        appendCsvRows(sb, results);
+        return sb.toString();
+    }
+
+    private static void appendCsvRows(StringBuilder sb, List<BenchmarkResult> results) {
         sb.append("method,threads,mean_ops_s,ci95,median_ops_s,stddev,cv_pct,min_ops_s,max_ops_s,p5_ops_s,p95_ops_s,"
                 + "mean_ns_op,latency_p50_ns,latency_p90_ns,latency_p99_ns,latency_p999_ns,latency_max_ns\n");
         for (val r : results) {
@@ -184,7 +178,6 @@ public class BenchmarkReportWriter {
                     meanNs, l != null ? l.p50() : 0, l != null ? l.p90() : 0, l != null ? l.p99() : 0,
                     l != null ? l.p999() : 0, l != null ? l.max() : 0)).append('\n');
         }
-        return sb.toString();
     }
 
     private static void appendEnvironment(StringBuilder sb) {

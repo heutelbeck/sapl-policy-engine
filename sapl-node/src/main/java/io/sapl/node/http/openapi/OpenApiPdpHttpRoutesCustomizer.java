@@ -18,7 +18,6 @@
 package io.sapl.node.http.openapi;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
@@ -74,7 +73,7 @@ class OpenApiPdpHttpRoutesCustomizer {
     }
 
     private OpenAPI loadPdpHttpSpec() {
-        try (InputStream in = new ClassPathResource(PDP_HTTP_SPEC).getInputStream()) {
+        try (val in = new ClassPathResource(PDP_HTTP_SPEC).getInputStream()) {
             return Yaml31.mapper().readValue(in, OpenAPI.class);
         } catch (IOException e) {
             throw new IllegalStateException(ERROR_SPEC_MISSING.formatted(PDP_HTTP_SPEC), e);

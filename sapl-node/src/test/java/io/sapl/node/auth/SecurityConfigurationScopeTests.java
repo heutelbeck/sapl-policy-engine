@@ -19,12 +19,17 @@ package io.sapl.node.auth;
 
 import static io.sapl.node.auth.SecurityConfiguration.jwtValidator;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import lombok.val;
@@ -46,44 +51,28 @@ class SecurityConfigurationScopeTests {
                 .expiresAt(now.plusSeconds(300));
     }
 
-    @Test
-    @DisplayName("a token carrying a required scope in the space-delimited scope claim is accepted")
-    void whenScopeClaimCarriesRequiredScopeThenAccepted() {
-        val validator = jwtValidator(ISSUER, List.of(), REQUIRED, false);
-        val jwt       = baseJwt().claim("scope", "openid profile sapl:pdp").build();
-        assertThat(validator.validate(jwt).hasErrors()).isFalse();
+    @MethodSource("scopeClaims")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("the scopes of a token are checked against the required scopes")
+    void whenTokenIsValidatedThenScopesAreCheckedAgainstRequiredScopes(String description, List<String> required,
+            Jwt jwt, boolean rejected) {
+        val validator = jwtValidator(ISSUER, List.of(), required, false);
+        assertThat(validator.validate(jwt).hasErrors()).isEqualTo(rejected);
     }
 
-    @Test
-    @DisplayName("a token carrying a required scope in the scp array claim is accepted")
-    void whenScpClaimCarriesRequiredScopeThenAccepted() {
-        val validator = jwtValidator(ISSUER, List.of(), REQUIRED, false);
-        val jwt       = baseJwt().claim("scp", List.of("openid", "sapl:pdp")).build();
-        assertThat(validator.validate(jwt).hasErrors()).isFalse();
-    }
-
-    @Test
-    @DisplayName("a token with disjoint scopes is rejected")
-    void whenScopesDisjointThenRejected() {
-        val validator = jwtValidator(ISSUER, List.of(), REQUIRED, false);
-        val jwt       = baseJwt().claim("scope", "openid profile email").build();
-        assertThat(validator.validate(jwt).hasErrors()).isTrue();
-    }
-
-    @Test
-    @DisplayName("a token without any scope claim is rejected when scopes are required")
-    void whenScopeClaimMissingThenRejected() {
-        val validator = jwtValidator(ISSUER, List.of(), REQUIRED, false);
-        val jwt       = baseJwt().build();
-        assertThat(validator.validate(jwt).hasErrors()).isTrue();
-    }
-
-    @Test
-    @DisplayName("with no required scopes configured a token without scopes is accepted, preserving prior behavior")
-    void whenNoRequiredScopesThenScopeNotChecked() {
-        val validator = jwtValidator(ISSUER, List.of(), List.of(), false);
-        val jwt       = baseJwt().build();
-        assertThat(validator.validate(jwt).hasErrors()).isFalse();
+    static Stream<Arguments> scopeClaims() {
+        return Stream.of(
+                arguments("a token carrying a required scope in the space-delimited scope claim is accepted", REQUIRED,
+                        baseJwt().claim("scope", "openid profile sapl:pdp").build(), false),
+                arguments("a token carrying a required scope in the scp array claim is accepted", REQUIRED,
+                        baseJwt().claim("scp", List.of("openid", "sapl:pdp")).build(), false),
+                arguments("a token with disjoint scopes is rejected", REQUIRED,
+                        baseJwt().claim("scope", "openid profile email").build(), true),
+                arguments("a token without any scope claim is rejected when scopes are required", REQUIRED,
+                        baseJwt().build(), true),
+                arguments(
+                        "with no required scopes configured a token without scopes is accepted, preserving prior behavior",
+                        List.of(), baseJwt().build(), false));
     }
 
     @Test

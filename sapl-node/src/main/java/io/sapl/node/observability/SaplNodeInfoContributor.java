@@ -19,6 +19,7 @@ package io.sapl.node.observability;
 
 import java.util.LinkedHashMap;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.actuate.info.Info;
 import org.springframework.boot.actuate.info.InfoContributor;
 import org.springframework.stereotype.Component;
@@ -38,7 +39,7 @@ class SaplNodeInfoContributor implements InfoContributor {
     private final EmbeddedPDPProperties pdpProperties;
 
     @Override
-    public void contribute(Info.Builder builder) {
+    public void contribute(Info.@NonNull Builder builder) {
         // Use LinkedHashMap rather than Map.of: getConfigPath() / getPoliciesPath()
         // are null in REMOTE_BUNDLES mode, and Map.of rejects null values with NPE,
         // which would crash the actuator info endpoint.

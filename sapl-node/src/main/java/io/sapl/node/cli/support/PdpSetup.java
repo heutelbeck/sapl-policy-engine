@@ -149,6 +149,52 @@ public record PdpSetup(
         }
     }
 
+    /**
+     * Parsed basic authentication credentials.
+     *
+     * @param username the username
+     * @param password the password
+     */
+    public record BasicAuthCredentials(String username, String password) {}
+
+    /**
+     * Parses a "username:password" string into its components.
+     *
+     * @param credentials the credentials string
+     * @return parsed credentials
+     * @throws IllegalArgumentException if the format is invalid
+     */
+    public static BasicAuthCredentials parseBasicAuth(String credentials) {
+        val separatorIndex = credentials.indexOf(':');
+        if (separatorIndex < 0) {
+            throw new IllegalArgumentException(ERROR_BASIC_AUTH_FORMAT);
+        }
+        return new BasicAuthCredentials(credentials.substring(0, separatorIndex),
+                credentials.substring(separatorIndex + 1));
+    }
+
+    /**
+     * Resolves the remote PDP URL with the documented precedence: an
+     * explicitly supplied flag value wins over the environment variable,
+     * which in turn wins over the built-in default. The flag is treated as
+     * explicitly supplied whenever it is non-null. Because absence is
+     * detected by null (the {@code --url} option carries no picocli default)
+     * rather than by comparing against the default string, an operator who
+     * types the literal default value still overrides the environment.
+     *
+     * @param flagValue the parsed {@code --url} value, or null if the flag was
+     * absent
+     * @param envValue the {@code SAPL_URL} environment value, or null if unset
+     * @param defaultValue the built-in default URL
+     * @return the resolved URL
+     */
+    static String resolveUrl(@Nullable String flagValue, @Nullable String envValue, String defaultValue) {
+        if (flagValue != null) {
+            return flagValue;
+        }
+        return envValue != null ? envValue : defaultValue;
+    }
+
     private static PdpSetup openRemote(RemoteConnectionOptions remote) throws SSLException {
         if (remote.transport().usesRsocket()) {
             return openRsocket(remote);
@@ -295,52 +341,6 @@ public record PdpSetup(
             return new ResolvedCredentials(null, envToken);
         }
         return new ResolvedCredentials(null, null);
-    }
-
-    /**
-     * Parsed basic authentication credentials.
-     *
-     * @param username the username
-     * @param password the password
-     */
-    public record BasicAuthCredentials(String username, String password) {}
-
-    /**
-     * Parses a "username:password" string into its components.
-     *
-     * @param credentials the credentials string
-     * @return parsed credentials
-     * @throws IllegalArgumentException if the format is invalid
-     */
-    public static BasicAuthCredentials parseBasicAuth(String credentials) {
-        val separatorIndex = credentials.indexOf(':');
-        if (separatorIndex < 0) {
-            throw new IllegalArgumentException(ERROR_BASIC_AUTH_FORMAT);
-        }
-        return new BasicAuthCredentials(credentials.substring(0, separatorIndex),
-                credentials.substring(separatorIndex + 1));
-    }
-
-    /**
-     * Resolves the remote PDP URL with the documented precedence: an
-     * explicitly supplied flag value wins over the environment variable,
-     * which in turn wins over the built-in default. The flag is treated as
-     * explicitly supplied whenever it is non-null. Because absence is
-     * detected by null (the {@code --url} option carries no picocli default)
-     * rather than by comparing against the default string, an operator who
-     * types the literal default value still overrides the environment.
-     *
-     * @param flagValue the parsed {@code --url} value, or null if the flag was
-     * absent
-     * @param envValue the {@code SAPL_URL} environment value, or null if unset
-     * @param defaultValue the built-in default URL
-     * @return the resolved URL
-     */
-    static String resolveUrl(@Nullable String flagValue, @Nullable String envValue, String defaultValue) {
-        if (flagValue != null) {
-            return flagValue;
-        }
-        return envValue != null ? envValue : defaultValue;
     }
 
 }

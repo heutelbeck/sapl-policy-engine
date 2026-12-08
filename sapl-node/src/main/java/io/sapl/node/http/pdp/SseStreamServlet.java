@@ -33,7 +33,6 @@ import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthenticationException;
 import io.sapl.node.http.RequestBodyTooLargeException;
-import jakarta.servlet.AsyncContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -163,8 +162,8 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
     @Override
     protected void handlePost(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response)
             throws ServletException, IOException {
-        String  pdpId;
-        Instant tokenExpiresAt;
+        final String  pdpId;
+        final Instant tokenExpiresAt;
         try {
             val authResult = authHandler.authenticate(request);
             pdpId          = authResult.pdpId();
@@ -279,7 +278,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
      */
     private void pump(SseConnection connection, S subscription, String pdpId) {
         ScheduledFuture<?> keepAliveTask = null;
-        try (Stream<D> stream = openStream(subscription, pdpId)) {
+        try (val stream = openStream(subscription, pdpId)) {
             connection.bindStream(stream);
             keepAliveTask = scheduleKeepAlive(connection, stream);
             try {
@@ -319,7 +318,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
      * the pump was interrupted, or serialisation failed irrecoverably.
      */
     private boolean processNextEvent(Stream<D> stream, SseConnection connection, String pdpId) {
-        D decision;
+        final D decision;
         try {
             decision = stream.awaitNext();
         } catch (InterruptedException e) {

@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -209,7 +210,7 @@ public class SecurityConfiguration {
         val pass   = new DefaultHttpFirewall();
         return new HttpFirewall() {
             @Override
-            public FirewalledRequest getFirewalledRequest(HttpServletRequest request) {
+            public @NonNull FirewalledRequest getFirewalledRequest(@NonNull HttpServletRequest request) {
                 if (request.getRequestURI().startsWith(PdpHttpPaths.ROOT + "/")) {
                     return pass.getFirewalledRequest(request);
                 }
@@ -217,7 +218,7 @@ public class SecurityConfiguration {
             }
 
             @Override
-            public HttpServletResponse getFirewalledResponse(HttpServletResponse response) {
+            public @NonNull HttpServletResponse getFirewalledResponse(@NonNull HttpServletResponse response) {
                 return strict.getFirewalledResponse(response);
             }
         };

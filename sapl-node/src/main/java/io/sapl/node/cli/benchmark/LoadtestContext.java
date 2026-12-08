@@ -52,6 +52,7 @@ public record LoadtestContext(
      * @param warmupSeconds warmup duration
      * @param measureSeconds measurement duration
      * @param timestamp run timestamp
+     * @param label optional label of the run
      * @return the context
      */
     public static LoadtestContext http(String url, int concurrency, int warmupSeconds, int measureSeconds,
@@ -69,6 +70,7 @@ public record LoadtestContext(
      * @param warmupSeconds warmup duration
      * @param measureSeconds measurement duration
      * @param timestamp run timestamp
+     * @param label optional label of the run
      * @return the context
      */
     public static LoadtestContext rsocket(String host, int port, int connections, int vtPerConnection,

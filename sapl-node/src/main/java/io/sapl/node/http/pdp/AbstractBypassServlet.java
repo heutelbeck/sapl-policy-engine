@@ -76,6 +76,14 @@ public abstract class AbstractBypassServlet implements Servlet {
         handlePost(httpRequest, httpResponse);
     }
 
+    /**
+     * Answers a POST request. Requests with another method never get here.
+     *
+     * @param request the request
+     * @param response the response to write the answer to
+     * @throws ServletException if the request cannot be handled
+     * @throws IOException if reading the request or writing the response fails
+     */
     protected abstract void handlePost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException;
 }

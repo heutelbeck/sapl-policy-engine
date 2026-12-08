@@ -73,8 +73,8 @@ class DecisionMapper {
     static final String SAPL_KEY                           = "sapl";
 
     static OpenIdEvaluationResponse map(AuthorizationDecision sapl, ObjectMapper mapper) {
-        final boolean             permitted = isUnambiguouslyPermitted(sapl);
-        final Map<String, Object> ctx       = buildContext(sapl, permitted, mapper);
+        val permitted = isUnambiguouslyPermitted(sapl);
+        val ctx       = buildContext(sapl, permitted, mapper);
         return new OpenIdEvaluationResponse(permitted, ctx);
     }
 
@@ -99,7 +99,7 @@ class DecisionMapper {
         // PEP that ignores the SAPL extensions still has something to log or
         // surface. Switch expression makes adding a new Decision verb a compile
         // error.
-        Reason reason = switch (sapl.decision()) {
+        val reason = switch (sapl.decision()) {
         case PERMIT         ->
             permitted ? null : new Reason(REASON_ADMIN_KEY, Map.of(LANG_EN, REASON_PERMIT_NEEDS_ENFORCEMENT_EN));
         case DENY           -> new Reason(REASON_USER_KEY, Map.of(LANG_EN_403, REASON_DENY_EN));

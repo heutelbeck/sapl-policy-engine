@@ -22,14 +22,18 @@ import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -69,23 +73,25 @@ class JwtClaimPathsTests {
         assertThat(resolveStringClaim(jwt, "custom.tenant")).isEqualTo("flat-value");
     }
 
-    @Test
+    @MethodSource("scalarLeaves")
+    @ParameterizedTest(name = "{0} resolves to ''{1}''")
     @DisplayName("scalar non-string leaves resolve to their string form")
-    void whenScalarLeafThenStringForm() {
-        val numericJwt = jwtWithClaim("org", Map.of("tenant", 42));
-        val booleanJwt = jwtWithClaim("org", Map.of("flag", true));
-        assertThat(resolveStringClaim(numericJwt, "org.tenant")).isEqualTo("42");
-        assertThat(resolveStringClaim(booleanJwt, "org.flag")).isEqualTo("true");
+    void whenScalarLeafThenStringForm(Object leaf, String expected) {
+        val jwt = jwtWithClaim("org", Map.of("tenant", leaf));
+        assertThat(resolveStringClaim(jwt, "org.tenant")).isEqualTo(expected);
     }
 
-    @Test
+    static Stream<Arguments> scalarLeaves() {
+        return Stream.of(arguments(42, "42"), arguments(true, "true"));
+    }
+
+    @ParameterizedTest(name = "path ''{0}'' resolves to null")
     @DisplayName("missing segments and structured leaves resolve to null")
-    void whenPathDoesNotResolveToScalarThenNull() {
+    @ValueSource(strings = { "resource_access.other.tenant", "resource_access.sapl",
+            "resource_access.sapl.tenant.deeper", "absent" })
+    void whenPathDoesNotResolveToScalarThenNull(String path) {
         val jwt = jwtWithClaim("resource_access", Map.of("sapl", Map.of("tenant", "tenant-b")));
-        assertThat(resolveStringClaim(jwt, "resource_access.other.tenant")).isNull();
-        assertThat(resolveStringClaim(jwt, "resource_access.sapl")).isNull();
-        assertThat(resolveStringClaim(jwt, "resource_access.sapl.tenant.deeper")).isNull();
-        assertThat(resolveStringClaim(jwt, "absent")).isNull();
+        assertThat(resolveStringClaim(jwt, path)).isNull();
     }
 
     @Test

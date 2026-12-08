@@ -132,7 +132,7 @@ public class SaplNodeProperties implements InitializingBean {
      */
     private List<UserEntry> users = new ArrayList<>();
 
-    // O(1) lookup index for API key authentication, rebuilt on every setUsers().
+    // O(1) lookup index for API key authentication, built in afterPropertiesSet().
     // Indexed by the public api-key-id segment of the sapl_<id>_<secret> wire
     // format.
     private Map<String, UserEntry> apiKeyIdIndex = Map.of();
@@ -193,7 +193,7 @@ public class SaplNodeProperties implements InitializingBean {
     @Override
     public void afterPropertiesSet() {
         val nextIndex = new HashMap<String, UserEntry>();
-        for (UserEntry user : users) {
+        for (val user : users) {
             if (user.getApiKey() != null) {
                 requireApiKeyId(user);
                 warnIfApiKeyLooksPlaintext(user);
@@ -206,6 +206,28 @@ public class SaplNodeProperties implements InitializingBean {
             }
         }
         this.apiKeyIdIndex = Map.copyOf(nextIndex);
+    }
+
+    /**
+     * Returns an O(1) lookup map from {@code api-key-id} (the public middle
+     * segment of {@code sapl_<id>_<secret>}) to user entry. Built in
+     * {@link #afterPropertiesSet()}. Users without an {@code api-key-id}
+     * configured are omitted.
+     *
+     * @return immutable map by api-key-id. Empty when no users configured
+     */
+    public Map<String, UserEntry> getApiKeyIdIndex() {
+        return apiKeyIdIndex;
+    }
+
+    /**
+     * Stores the flag. Per-user validation runs once in
+     * {@link #afterPropertiesSet()} so binder ordering does not matter.
+     *
+     * @param rejectOnMissingPdpId true to reject users without pdpId at startup
+     */
+    public void setRejectOnMissingPdpId(boolean rejectOnMissingPdpId) {
+        this.rejectOnMissingPdpId = rejectOnMissingPdpId;
     }
 
     private void warnIfApiKeyLooksPlaintext(UserEntry user) {
@@ -224,28 +246,6 @@ public class SaplNodeProperties implements InitializingBean {
     private static boolean looksEncoded(String key) {
         return key.startsWith("{") || key.startsWith("$argon2id$") || key.startsWith("$argon2i$")
                 || key.startsWith("$argon2d$");
-    }
-
-    /**
-     * Returns an O(1) lookup map from {@code api-key-id} (the public middle
-     * segment of {@code sapl_<id>_<secret>}) to user entry. Built at
-     * {@link #setUsers} time. Users without an {@code api-key-id} configured
-     * are omitted.
-     *
-     * @return immutable map by api-key-id. Empty when no users configured
-     */
-    public Map<String, UserEntry> getApiKeyIdIndex() {
-        return apiKeyIdIndex;
-    }
-
-    /**
-     * Stores the flag. Per-user validation runs once in
-     * {@link #afterPropertiesSet()} so binder ordering does not matter.
-     *
-     * @param rejectOnMissingPdpId true to reject users without pdpId at startup
-     */
-    public void setRejectOnMissingPdpId(boolean rejectOnMissingPdpId) {
-        this.rejectOnMissingPdpId = rejectOnMissingPdpId;
     }
 
     private void normalizeOrRejectPdpId(UserEntry user) {

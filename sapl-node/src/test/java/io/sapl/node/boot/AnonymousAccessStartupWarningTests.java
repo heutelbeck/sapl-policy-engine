@@ -103,30 +103,18 @@ class AnonymousAccessStartupWarningTests {
     @DisplayName("when anonymous access is enabled")
     class AnonymousEnabled {
 
-        @Test
-        @DisplayName("a non-loopback HTTP bind logs a factual WARN naming the transport, the address, and allow-no-auth")
-        void whenHttpBindsNonLoopbackThenWarnNamesTransportAndAddress() throws Exception {
-            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null);
+        @ParameterizedTest(name = "{3}")
+        @MethodSource("io.sapl.node.boot.AnonymousAccessStartupWarningTests#exposedTransports")
+        @DisplayName("a non-loopback bind logs a factual WARN naming the transport, the address, and allow-no-auth")
+        void whenTransportBindsNonLoopbackThenWarnNamesTransportAndAddress(String httpAddress, boolean rsocketEnabled,
+                String rsocketAddress, String transport) throws Exception {
+            val sut = warning(true, httpAddress, rsocketEnabled, rsocketAddress, null);
 
             sut.warnIfAnonymousAndNetworkExposed();
 
             assertThat(appender.list).hasSize(1).first().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getFormattedMessage()).contains("HTTP server").contains("0.0.0.0")
-                        .contains("allow-no-auth");
-            });
-        }
-
-        @Test
-        @DisplayName("a non-loopback RSocket bind logs a factual WARN naming the RSocket transport and the address")
-        void whenRsocketBindsNonLoopbackThenWarnNamesTransportAndAddress() throws Exception {
-            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", null);
-
-            sut.warnIfAnonymousAndNetworkExposed();
-
-            assertThat(appender.list).hasSize(1).first().satisfies(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getFormattedMessage()).contains("RSocket server").contains("0.0.0.0")
+                assertThat(event.getFormattedMessage()).contains(transport).contains("0.0.0.0")
                         .contains("allow-no-auth");
             });
         }
@@ -141,30 +129,14 @@ class AnonymousAccessStartupWarningTests {
             assertThat(appender.list).hasSize(2);
         }
 
-        @Test
-        @DisplayName("loopback binds on both transports stay silent")
-        void whenBothTransportsLoopbackThenSilent() throws Exception {
-            val sut = warning(true, "127.0.0.1", true, "127.0.0.1", null);
-
-            sut.warnIfAnonymousAndNetworkExposed();
-
-            assertThat(appender.list).isEmpty();
-        }
-
-        @Test
-        @DisplayName("an RSocket unix socket is not a network bind, so it stays silent even with a non-loopback address")
-        void whenRsocketIsUnixSocketThenSilent() throws Exception {
-            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", "/run/sapl/pdp.sock");
-
-            sut.warnIfAnonymousAndNetworkExposed();
-
-            assertThat(appender.list).isEmpty();
-        }
-
-        @Test
-        @DisplayName("a disabled RSocket transport stays silent even with a non-loopback address")
-        void whenRsocketDisabledThenSilent() throws Exception {
-            val sut = warning(true, "127.0.0.1", false, "0.0.0.0", null);
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.node.boot.AnonymousAccessStartupWarningTests#silentBinds")
+        @DisplayName("a bind that offers no anonymous access over the network stays silent")
+        void whenNoAnonymousAccessOverTheNetworkThenSilent(String description, String httpAddress,
+                boolean rsocketEnabled, String rsocketAddress, String rsocketSocketPath, boolean pdpApi,
+                boolean attributeApi) throws Exception {
+            val sut = warning(true, httpAddress, rsocketEnabled, rsocketAddress, rsocketSocketPath, pdpApi,
+                    attributeApi);
 
             sut.warnIfAnonymousAndNetworkExposed();
 
@@ -185,31 +157,31 @@ class AnonymousAccessStartupWarningTests {
                 assertThat(event.getFormattedMessage().contains(ATTRIBUTE_ACCESS)).isEqualTo(attributes);
             });
         }
-
-        @Test
-        @DisplayName("a non-loopback HTTP bind stays silent when neither the PDP API nor the Attribute API is on")
-        void whenNoApiIsOnThenHttpSilent() throws Exception {
-            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null, false, false);
-
-            sut.warnIfAnonymousAndNetworkExposed();
-
-            assertThat(appender.list).isEmpty();
-        }
-
-        @Test
-        @DisplayName("a disabled PDP API stays silent for RSocket, since RSocket does not start without it")
-        void whenPdpApiDisabledThenRsocketSilent() throws Exception {
-            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", null, false, true);
-
-            sut.warnIfAnonymousAndNetworkExposed();
-
-            assertThat(appender.list).isEmpty();
-        }
     }
 
     static Stream<Arguments> apisOverHttp() {
         return Stream.of(arguments(true, true, true, true), arguments(true, false, true, false),
                 arguments(false, true, false, true));
+    }
+
+    static Stream<Arguments> exposedTransports() {
+        return Stream.of(arguments("0.0.0.0", false, "127.0.0.1", "HTTP server"),
+                arguments("127.0.0.1", true, "0.0.0.0", "RSocket server"));
+    }
+
+    static Stream<Arguments> silentBinds() {
+        return Stream.of(
+                arguments("loopback binds on both transports stay silent", "127.0.0.1", true, "127.0.0.1", null, true,
+                        true),
+                arguments(
+                        "an RSocket unix socket is not a network bind, so it stays silent even with a non-loopback address",
+                        "127.0.0.1", true, "0.0.0.0", "/run/sapl/pdp.sock", true, true),
+                arguments("a disabled RSocket transport stays silent even with a non-loopback address", "127.0.0.1",
+                        false, "0.0.0.0", null, true, true),
+                arguments("a non-loopback HTTP bind stays silent when neither the PDP API nor the Attribute API is on",
+                        "0.0.0.0", false, "127.0.0.1", null, false, false),
+                arguments("a disabled PDP API stays silent for RSocket, since RSocket does not start without it",
+                        "127.0.0.1", true, "0.0.0.0", null, false, true));
     }
 
     @Nested

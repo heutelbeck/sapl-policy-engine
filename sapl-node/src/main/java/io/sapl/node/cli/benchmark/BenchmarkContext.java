@@ -118,6 +118,21 @@ public record BenchmarkContext(
         return builder.build();
     }
 
+    /**
+     * @return this context as JSON, for passing it to the benchmark runner
+     */
+    public String toJson() {
+        return MAPPER.writeValueAsString(this);
+    }
+
+    /**
+     * @param json a context as {@link #toJson()} writes it
+     * @return the context
+     */
+    public static BenchmarkContext fromJson(String json) {
+        return MAPPER.readValue(json, BenchmarkContext.class);
+    }
+
     private static PDPComponents buildRbacPdp() {
         val algorithm   = new CombiningAlgorithm(VotingMode.PRIORITY_DENY, DefaultDecision.DENY,
                 ErrorHandling.PROPAGATE);
@@ -132,20 +147,5 @@ public record BenchmarkContext(
         val data        = new PdpData(variables, Value.EMPTY_OBJECT);
         val config      = new PDPConfiguration("benchmark", "rbac-builtin", algorithm, List.of(RBAC_POLICY), data);
         return PolicyDecisionPointBuilder.withDefaults().withConfiguration(config).build();
-    }
-
-    /**
-     * @return this context as JSON, for passing it to the benchmark runner
-     */
-    public String toJson() {
-        return MAPPER.writeValueAsString(this);
-    }
-
-    /**
-     * @param json a context as {@link #toJson()} writes it
-     * @return the context
-     */
-    public static BenchmarkContext fromJson(String json) {
-        return MAPPER.readValue(json, BenchmarkContext.class);
     }
 }

@@ -18,7 +18,6 @@
 package io.sapl.node.http.openapi;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 
@@ -117,7 +116,7 @@ class ScalarConfiguration {
     }
 
     private static String loadThemeCss() {
-        try (InputStream in = new ClassPathResource(SAPL_SCALAR_THEME_CSS).getInputStream()) {
+        try (val in = new ClassPathResource(SAPL_SCALAR_THEME_CSS).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             log.warn(WARN_THEME_CSS_UNAVAILABLE, SAPL_SCALAR_THEME_CSS, e.getMessage());

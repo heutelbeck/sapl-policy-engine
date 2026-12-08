@@ -21,8 +21,6 @@ import static io.sapl.node.observability.PdpMetricsCollector.METRIC_DECISIONS;
 import static io.sapl.node.observability.PdpMetricsCollector.METRIC_SUBSCRIPTIONS_ACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

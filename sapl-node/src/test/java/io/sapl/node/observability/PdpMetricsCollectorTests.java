@@ -24,7 +24,6 @@ import static io.sapl.node.observability.PdpMetricsCollector.METRIC_SUBSCRIPTION
 import static io.sapl.node.observability.PdpMetricsCollector.TAG_DECISION;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;

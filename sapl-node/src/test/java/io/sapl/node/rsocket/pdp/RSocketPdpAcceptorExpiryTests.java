@@ -30,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
@@ -42,6 +43,8 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RSocketPdpAcceptor disposes connections at JWT expiry")
 class RSocketPdpAcceptorExpiryTests {
+
+    private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(5);
 
     @Mock
     private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
@@ -60,7 +63,7 @@ class RSocketPdpAcceptorExpiryTests {
         val                            acceptor      = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS,
                 authenticator);
         lenient().when(sendingSocket.onClose()).thenReturn(connectionClosed.asMono());
-        acceptor.accept(protobufSetup(), sendingSocket).block();
+        acceptor.accept(protobufSetup(), sendingSocket).block(VERIFY_TIMEOUT);
     }
 
     @Test

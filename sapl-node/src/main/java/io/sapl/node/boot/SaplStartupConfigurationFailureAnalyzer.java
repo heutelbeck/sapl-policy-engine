@@ -17,13 +17,15 @@
  */
 package io.sapl.node.boot;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.diagnostics.AbstractFailureAnalyzer;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 
 class SaplStartupConfigurationFailureAnalyzer extends AbstractFailureAnalyzer<SaplStartupConfigurationException> {
 
     @Override
-    protected FailureAnalysis analyze(Throwable rootFailure, SaplStartupConfigurationException cause) {
+    protected @NonNull FailureAnalysis analyze(@NonNull Throwable rootFailure,
+            @NonNull SaplStartupConfigurationException cause) {
         return new FailureAnalysis(cause.getMessage(), cause.getAction(), cause);
     }
 

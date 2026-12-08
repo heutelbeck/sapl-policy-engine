@@ -266,10 +266,10 @@ public class EmbeddedBenchmarkRunner {
 
     private static Map<String, BenchmarkMethod> resolveMethods(MultiplexingBlockingPolicyDecisionPoint pdp,
             AuthorizationSubscription[] subscriptions, List<String> filter) {
-        val                                 index   = new AtomicInteger(0);
-        Supplier<AuthorizationSubscription> nextSub = () -> subscriptions[Integer
+        val                                       index   = new AtomicInteger(0);
+        final Supplier<AuthorizationSubscription> nextSub = () -> subscriptions[Integer
                 .remainderUnsigned(index.getAndIncrement(), subscriptions.length)];
-        val                                 all     = new LinkedHashMap<String, BenchmarkMethod>();
+        val                                       all     = new LinkedHashMap<String, BenchmarkMethod>();
         all.put("decideOnceBlocking", new BenchmarkMethod(() -> pdp.decideOnce(nextSub.get()), 1));
         all.put("decideStreamFirst", new BenchmarkMethod(() -> {
             try (val stream = pdp.decide(nextSub.get())) {

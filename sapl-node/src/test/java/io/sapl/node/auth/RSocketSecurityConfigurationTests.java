@@ -38,7 +38,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-import java.lang.reflect.Method;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -50,6 +50,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RSocketSecurityConfiguration honors auth-mode flags")
 class RSocketSecurityConfigurationTests {
+
+    private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(5);
 
     @Mock
     private UserLookupService userLookupService;
@@ -76,7 +78,7 @@ class RSocketSecurityConfigurationTests {
                 "secret".toCharArray());
         val result   = authenticatorFor(properties).authenticate(setupWith(metadata));
 
-        StepVerifier.create(result).expectError(BadCredentialsException.class).verify();
+        StepVerifier.create(result).expectError(BadCredentialsException.class).verify(VERIFY_TIMEOUT);
         verifyNoInteractions(userLookupService);
     }
 
@@ -88,7 +90,7 @@ class RSocketSecurityConfigurationTests {
         val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT, "sapl_secret".toCharArray());
         val result   = authenticatorFor(properties).authenticate(setupWith(metadata));
 
-        StepVerifier.create(result).expectError(BadCredentialsException.class).verify();
+        StepVerifier.create(result).expectError(BadCredentialsException.class).verify(VERIFY_TIMEOUT);
         verifyNoInteractions(userLookupService);
     }
 
@@ -102,7 +104,7 @@ class RSocketSecurityConfigurationTests {
                 "secret".toCharArray());
         val result   = authenticatorFor(properties).authenticate(setupWith(metadata));
 
-        StepVerifier.create(result).expectError(BadCredentialsException.class).verify();
+        StepVerifier.create(result).expectError(BadCredentialsException.class).verify(VERIFY_TIMEOUT);
         verify(userLookupService).verifyBasicCredentials("alice", "secret");
     }
 
@@ -120,7 +122,7 @@ class RSocketSecurityConfigurationTests {
         StepVerifier.create(result)
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(BadCredentialsException.class)
                         .hasMessage(RSocketSecurityConfiguration.ERROR_AUTH_FAILED).hasMessageNotContaining("ghost"))
-                .verify();
+                .verify(VERIFY_TIMEOUT);
         verify(userLookupService).verifyBasicCredentials("ghost", "secret");
     }
 
@@ -137,7 +139,8 @@ class RSocketSecurityConfigurationTests {
 
             val result = authenticatorFor(properties).authenticate(setupWith(Unpooled.EMPTY_BUFFER));
 
-            StepVerifier.create(result).expectNextMatches(r -> "default".equals(r.pdpId())).verifyComplete();
+            StepVerifier.create(result).expectNextMatches(r -> "default".equals(r.pdpId())).expectComplete()
+                    .verify(VERIFY_TIMEOUT);
             verifyNoInteractions(userLookupService);
         }
 
@@ -156,7 +159,8 @@ class RSocketSecurityConfigurationTests {
 
             val result = authenticatorFor(properties).authenticate(setupWith(metadata));
 
-            StepVerifier.create(result).expectNextMatches(r -> "production".equals(r.pdpId())).verifyComplete();
+            StepVerifier.create(result).expectNextMatches(r -> "production".equals(r.pdpId())).expectComplete()
+                    .verify(VERIFY_TIMEOUT);
             verify(userLookupService).findByApiKey("sapl_prod_secret");
         }
 
@@ -172,7 +176,7 @@ class RSocketSecurityConfigurationTests {
 
             val result = authenticatorFor(properties).authenticate(setupWith(metadata));
 
-            StepVerifier.create(result).expectError(BadCredentialsException.class).verify();
+            StepVerifier.create(result).expectError(BadCredentialsException.class).verify(VERIFY_TIMEOUT);
         }
     }
 
@@ -185,9 +189,8 @@ class RSocketSecurityConfigurationTests {
         @SuppressWarnings("unchecked")
         private Mono<RSocketConnectionAuthenticator.AuthenticationResult> extract(SaplNodeProperties properties,
                 Jwt jwt) throws Exception {
-            val          config = new RSocketSecurityConfiguration(properties, userLookupService, null);
-            final Method method = RSocketSecurityConfiguration.class.getDeclaredMethod("extractPdpIdFromJwt",
-                    Jwt.class);
+            val config = new RSocketSecurityConfiguration(properties, userLookupService, null);
+            val method = RSocketSecurityConfiguration.class.getDeclaredMethod("extractPdpIdFromJwt", Jwt.class);
             method.setAccessible(true);
             return (Mono<RSocketConnectionAuthenticator.AuthenticationResult>) method.invoke(config, jwt);
         }
@@ -202,7 +205,7 @@ class RSocketSecurityConfigurationTests {
         void whenJwtWithoutExpiryAndNotAllowedThenRejected() throws Exception {
             val result = extract(new SaplNodeProperties(), jwtWithoutExpiry());
 
-            StepVerifier.create(result).expectError(BadCredentialsException.class).verify();
+            StepVerifier.create(result).expectError(BadCredentialsException.class).verify(VERIFY_TIMEOUT);
         }
 
         @Test
@@ -213,7 +216,8 @@ class RSocketSecurityConfigurationTests {
 
             val result = extract(properties, jwtWithoutExpiry());
 
-            StepVerifier.create(result).expectNextMatches(r -> "tenant".equals(r.pdpId())).verifyComplete();
+            StepVerifier.create(result).expectNextMatches(r -> "tenant".equals(r.pdpId())).expectComplete()
+                    .verify(VERIFY_TIMEOUT);
         }
     }
 }

@@ -36,11 +36,25 @@ public class SaplStartupConfigurationException extends IllegalStateException {
 
     private final String action;
 
+    /**
+     * Creates the exception for a misconfiguration.
+     *
+     * @param description what is wrong, for the operator
+     * @param action what the operator can do about it
+     */
     public SaplStartupConfigurationException(String description, String action) {
         super(description);
         this.action = action;
     }
 
+    /**
+     * Creates the exception for a misconfiguration that another failure
+     * revealed.
+     *
+     * @param description what is wrong, for the operator
+     * @param action what the operator can do about it
+     * @param cause the failure that revealed the misconfiguration
+     */
     public SaplStartupConfigurationException(String description, String action, Throwable cause) {
         super(description, cause);
         this.action = action;

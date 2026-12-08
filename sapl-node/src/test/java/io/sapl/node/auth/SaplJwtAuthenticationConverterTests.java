@@ -20,15 +20,20 @@ package io.sapl.node.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -74,9 +79,7 @@ class SaplJwtAuthenticationConverterTests {
         void whenPdpIdClaimPresentThenExtractsPdpId() {
             val jwt  = createJwt("user-1", Map.of("sapl_pdp_id", "production"));
             val auth = converter.convert(jwt);
-            assertThat(auth).isInstanceOf(SaplJwtAuthenticationToken.class);
-            val saplAuth = (SaplJwtAuthenticationToken) auth;
-            assertThat(saplAuth).satisfies(actual -> {
+            assertThat(auth).isInstanceOfSatisfying(SaplJwtAuthenticationToken.class, actual -> {
                 assertThat(actual.getName()).isEqualTo("user-1");
                 assertThat(actual.getPdpId()).isEqualTo("production");
             });
@@ -106,24 +109,20 @@ class SaplJwtAuthenticationConverterTests {
                     SaplJwtAuthenticationConverter.ERROR_MISSING_PDP_ID_CLAIM.formatted(oauthConfig.getPdpIdClaim()));
         }
 
-        @Test
-        @DisplayName("uses default pdpId when rejectOnMissingPdpId is false")
-        void whenRejectOnMissingFalseThenUsesDefault() {
+        @MethodSource("claimsWithoutPdpId")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("uses default pdpId when rejectOnMissingPdpId is false and the claim is missing or blank")
+        void whenRejectOnMissingFalseThenUsesDefault(String description, Map<String, Object> claims) {
             when(properties.isRejectOnMissingPdpId()).thenReturn(false);
             when(properties.getDefaultPdpId()).thenReturn("fallback");
-            val jwt      = createJwt("user-1", Map.of());
+            val jwt      = createJwt("user-1", claims);
             val saplAuth = (SaplJwtAuthenticationToken) converter.convert(jwt);
             assertThat(saplAuth.getPdpId()).isEqualTo("fallback");
         }
 
-        @Test
-        @DisplayName("treats blank claim as missing")
-        void whenBlankClaimThenTreatsAsMissing() {
-            when(properties.isRejectOnMissingPdpId()).thenReturn(false);
-            when(properties.getDefaultPdpId()).thenReturn("fallback");
-            val jwt      = createJwt("user-1", Map.of("sapl_pdp_id", "  "));
-            val saplAuth = (SaplJwtAuthenticationToken) converter.convert(jwt);
-            assertThat(saplAuth.getPdpId()).isEqualTo("fallback");
+        static Stream<Arguments> claimsWithoutPdpId() {
+            return Stream.of(arguments("the claim is missing", Map.of()),
+                    arguments("the claim is blank", Map.of("sapl_pdp_id", "  ")));
         }
     }
 }

@@ -97,8 +97,10 @@ public class RSocketSecurityConfiguration {
         val metadata = setup.metadata();
         if (metadata.readableBytes() == 0) {
             // No credentials maps to the default PDP only when anonymous access is allowed.
-            return allowNoAuth ? Mono.just(new AuthenticationResult(properties.getDefaultPdpId(), null))
-                    : Mono.error(new BadCredentialsException(ERROR_NO_CREDENTIALS));
+            if (allowNoAuth) {
+                return Mono.just(new AuthenticationResult(properties.getDefaultPdpId(), null));
+            }
+            return Mono.error(new BadCredentialsException(ERROR_NO_CREDENTIALS));
         }
         val metadataBuf = Unpooled.wrappedBuffer(metadata.nioBuffer());
         try {

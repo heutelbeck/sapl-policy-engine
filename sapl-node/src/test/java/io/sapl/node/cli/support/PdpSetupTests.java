@@ -19,17 +19,20 @@ package io.sapl.node.cli.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.util.stream.Stream;
 
 import javax.net.ssl.SSLException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.node.cli.options.PdpOptions;
@@ -58,36 +61,24 @@ class PdpSetupTests {
 
         private static final String DEFAULT = "http://localhost:8080";
 
-        @Test
-        @DisplayName("explicit flag wins when set to a non-default value, ignoring the environment")
-        void whenFlagSetToNonDefaultThenFlagWins() {
-            assertThat(PdpSetup.resolveUrl("http://flag-host:9000", "http://env-host:8888", DEFAULT))
-                    .isEqualTo("http://flag-host:9000");
+        @MethodSource("urlSources")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the URL comes from the flag, then the environment, then the default")
+        void whenUrlIsResolvedThenFlagWinsOverEnvironmentOverDefault(String description, String flag,
+                String environment, String expected) {
+            assertThat(PdpSetup.resolveUrl(flag, environment, DEFAULT)).isEqualTo(expected);
         }
 
-        @Test
-        @DisplayName("explicit flag wins even when its value equals the literal default")
-        void whenFlagSetToDefaultLiteralThenFlagStillWinsOverEnv() {
-            assertThat(PdpSetup.resolveUrl(DEFAULT, "http://env-host:8888", DEFAULT)).isEqualTo(DEFAULT);
-        }
-
-        @Test
-        @DisplayName("environment variable is used when the flag is absent")
-        void whenFlagAbsentThenEnvWins() {
-            assertThat(PdpSetup.resolveUrl(null, "http://env-host:8888", DEFAULT)).isEqualTo("http://env-host:8888");
-        }
-
-        @Test
-        @DisplayName("built-in default is used when neither flag nor environment is set")
-        void whenNeitherFlagNorEnvThenDefault() {
-            assertThat(PdpSetup.resolveUrl(null, null, DEFAULT)).isEqualTo(DEFAULT);
-        }
-
-        @Test
-        @DisplayName("flag wins over both env and default when all three are present")
-        void whenFlagAndEnvAndDefaultAllPresentThenFlagWins() {
-            assertThat(PdpSetup.resolveUrl("http://flag-host:9000", "http://env-host:8888", DEFAULT))
-                    .isEqualTo("http://flag-host:9000");
+        static Stream<Arguments> urlSources() {
+            return Stream.of(
+                    arguments("explicit flag wins when set to a non-default value, ignoring the environment",
+                            "http://flag-host:9000", "http://env-host:8888", "http://flag-host:9000"),
+                    arguments("explicit flag wins even when its value equals the literal default", DEFAULT,
+                            "http://env-host:8888", DEFAULT),
+                    arguments("environment variable is used when the flag is absent", null, "http://env-host:8888",
+                            "http://env-host:8888"),
+                    arguments("built-in default is used when neither flag nor environment is set", null, null,
+                            DEFAULT));
         }
     }
 
@@ -132,32 +123,20 @@ class PdpSetupTests {
                     : RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
-        @Test
-        @DisplayName("http credentials over plaintext are refused without --insecure")
-        void whenHttpCredentialsWithoutInsecureThenFailsClosed() {
-            val options = remoteOptions(false, false);
+        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "rsocket: {0}")
+        @DisplayName("credentials over plaintext are refused without --insecure")
+        void whenCredentialsWithoutInsecureThenFailsClosed(boolean rsocket) {
+            val options = remoteOptions(rsocket, false);
             val err     = discardingWriter();
             assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class);
         }
 
-        @Test
-        @DisplayName("http credentials over plaintext are permitted with --insecure")
-        void whenHttpCredentialsWithInsecureThenBuilds() throws SSLException {
-            assertThat(PdpSetup.open(remoteOptions(false, true), discardingWriter())).isNotNull();
-        }
-
-        @Test
-        @DisplayName("rsocket credentials over plaintext are refused without --insecure")
-        void whenRsocketCredentialsWithoutInsecureThenFailsClosed() {
-            val options = remoteOptions(true, false);
-            val err     = discardingWriter();
-            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class);
-        }
-
-        @Test
-        @DisplayName("rsocket credentials over plaintext are permitted with --insecure")
-        void whenRsocketCredentialsWithInsecureThenBuilds() throws SSLException {
-            assertThat(PdpSetup.open(remoteOptions(true, true), discardingWriter())).isNotNull();
+        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "rsocket: {0}")
+        @DisplayName("credentials over plaintext are permitted with --insecure")
+        void whenCredentialsWithInsecureThenBuilds(boolean rsocket) throws SSLException {
+            assertThat(PdpSetup.open(remoteOptions(rsocket, true), discardingWriter())).isNotNull();
         }
     }
 }

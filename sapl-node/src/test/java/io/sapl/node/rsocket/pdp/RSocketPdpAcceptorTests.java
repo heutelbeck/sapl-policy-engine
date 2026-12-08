@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.netty.buffer.Unpooled;
@@ -62,6 +63,8 @@ import reactor.test.StepVerifier;
 
 @DisplayName("RSocketPdpAcceptor")
 class RSocketPdpAcceptorTests {
+
+    private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
 
     @Nested
     @DisplayName("connection authentication")
@@ -103,13 +106,13 @@ class RSocketPdpAcceptorTests {
         void whenValidCredentialsThenConnects() throws IOException {
             val setupPayload = DefaultPayload.create(new byte[0], "valid-token".getBytes(StandardCharsets.UTF_8));
             val rsocket      = RSocketConnector.create().setupPayload(setupPayload)
-                    .connect(TcpClientTransport.create(port)).block();
+                    .connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
 
             val payload = createDecideOncePayload(AuthorizationSubscription.of("alice", "read", "doc"));
             val result  = rsocket.requestResponse(payload).map(RSocketPdpAcceptorTests::decodeDecision);
 
             StepVerifier.create(result).assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.PERMIT))
-                    .verifyComplete();
+                    .expectComplete().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -119,11 +122,12 @@ class RSocketPdpAcceptorTests {
         void whenInvalidCredentialsThenRejects() throws IOException {
             val setupPayload = DefaultPayload.create(new byte[0], "bad-token".getBytes(StandardCharsets.UTF_8));
             val rsocket      = RSocketConnector.create().setupPayload(setupPayload)
-                    .connect(TcpClientTransport.create(port)).block();
+                    .connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
 
             val payload = createDecideOncePayload(AuthorizationSubscription.of("alice", "read", "doc"));
 
-            StepVerifier.create(rsocket.requestResponse(payload)).expectError().verify();
+            val response = rsocket.requestResponse(payload);
+            StepVerifier.create(response).expectError().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -131,10 +135,11 @@ class RSocketPdpAcceptorTests {
         @Test
         @DisplayName("rejects request with no credentials")
         void whenNoCredentialsThenRejects() throws IOException {
-            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
+            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
             val payload = createDecideOncePayload(AuthorizationSubscription.of("alice", "read", "doc"));
 
-            StepVerifier.create(rsocket.requestResponse(payload)).expectError().verify();
+            val response = rsocket.requestResponse(payload);
+            StepVerifier.create(response).expectError().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -151,7 +156,7 @@ class RSocketPdpAcceptorTests {
                             return new AuthenticationResult("tenant-1", null);
                         }));
 
-        acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
+        acceptor.accept(protobufSetup(), mock(RSocket.class)).block(VERIFY_TIMEOUT);
 
         assertThat(authThread).satisfies(actual -> {
             assertThat(actual.get()).isNotNull();
@@ -167,7 +172,7 @@ class RSocketPdpAcceptorTests {
 
         val result = rsocket.requestResponse(payload);
 
-        StepVerifier.create(result).expectError().verify();
+        StepVerifier.create(result).expectError().verify(VERIFY_TIMEOUT);
         verify(payload, never()).data();
         verify(payload).release();
     }
@@ -180,7 +185,7 @@ class RSocketPdpAcceptorTests {
 
         val result = rsocket.requestStream(payload);
 
-        StepVerifier.create(result).expectError().verify();
+        StepVerifier.create(result).expectError().verify(VERIFY_TIMEOUT);
         verify(payload, never()).data();
         verify(payload).release();
     }
@@ -191,12 +196,12 @@ class RSocketPdpAcceptorTests {
         val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS, null, 1);
-        val rsocket     = acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
+        val rsocket     = acceptor.accept(protobufSetup(), mock(RSocket.class)).block(VERIFY_TIMEOUT);
         val payload     = createMultiDecidePayload();
 
         val result = rsocket.requestStream(payload);
 
-        StepVerifier.create(result).expectError().verify();
+        StepVerifier.create(result).expectError().verify(VERIFY_TIMEOUT);
         verify(pdp, never()).decide(any(MultiAuthorizationSubscription.class), any());
     }
 
@@ -230,12 +235,12 @@ class RSocketPdpAcceptorTests {
         @Test
         @DisplayName("accepts connection without authenticator")
         void whenNoAuthenticatorThenAccepts() throws IOException {
-            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
+            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
             val payload = createDecideOncePayload(AuthorizationSubscription.of("alice", "read", "doc"));
             val result  = rsocket.requestResponse(payload).map(RSocketPdpAcceptorTests::decodeDecision);
 
             StepVerifier.create(result).assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.DENY))
-                    .verifyComplete();
+                    .expectComplete().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -243,12 +248,13 @@ class RSocketPdpAcceptorTests {
         @Test
         @DisplayName("handles streaming decide via request-stream")
         void whenDecideStreamThenReturnsFlux() throws IOException {
-            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
+            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
             val payload = createDecidePayload(AuthorizationSubscription.of("alice", "read", "doc"));
             val result  = rsocket.requestStream(payload).map(RSocketPdpAcceptorTests::decodeDecision);
 
             StepVerifier.create(result).assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.PERMIT))
-                    .assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.DENY)).verifyComplete();
+                    .assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.DENY)).expectComplete()
+                    .verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -256,10 +262,11 @@ class RSocketPdpAcceptorTests {
         @Test
         @DisplayName("unknown route surfaces as RSocket error so the client knows the request was invalid, not policy-indeterminate")
         void whenUnknownRouteThenInvalidError() {
-            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
+            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
             val payload = DefaultPayload.create(new byte[0], "unknown-route".getBytes(StandardCharsets.UTF_8));
 
-            StepVerifier.create(rsocket.requestResponse(payload)).expectError().verify();
+            val response = rsocket.requestResponse(payload);
+            StepVerifier.create(response).expectError().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -267,11 +274,12 @@ class RSocketPdpAcceptorTests {
         @Test
         @DisplayName("malformed protobuf body for decide-once surfaces as RSocket error, not as INDETERMINATE")
         void whenMalformedDecideOnceThenInvalidError() {
-            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
+            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
             val payload = DefaultPayload.create("not-protobuf".getBytes(StandardCharsets.UTF_8),
                     "decide-once".getBytes(StandardCharsets.UTF_8));
 
-            StepVerifier.create(rsocket.requestResponse(payload)).expectError().verify();
+            val response = rsocket.requestResponse(payload);
+            StepVerifier.create(response).expectError().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -279,11 +287,12 @@ class RSocketPdpAcceptorTests {
         @Test
         @DisplayName("malformed protobuf body for decide stream surfaces as RSocket error, not a single INDETERMINATE next")
         void whenMalformedDecideStreamThenInvalidError() {
-            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
+            val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block(VERIFY_TIMEOUT);
             val payload = DefaultPayload.create("not-protobuf".getBytes(StandardCharsets.UTF_8),
                     "decide".getBytes(StandardCharsets.UTF_8));
 
-            StepVerifier.create(rsocket.requestStream(payload)).expectError().verify();
+            val decisions = rsocket.requestStream(payload);
+            StepVerifier.create(decisions).expectError().verify(VERIFY_TIMEOUT);
 
             rsocket.dispose();
         }
@@ -304,7 +313,7 @@ class RSocketPdpAcceptorTests {
         val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS);
-        return acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
+        return acceptor.accept(protobufSetup(), mock(RSocket.class)).block(VERIFY_TIMEOUT);
     }
 
     private static Payload unknownRoutePayload() {

@@ -63,7 +63,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
     @Override
     protected void handlePost(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response)
             throws ServletException, IOException {
-        String pdpId;
+        final String pdpId;
         try {
             pdpId = authHandler.authenticate(request).pdpId();
         } catch (HttpAuthenticationException e) {

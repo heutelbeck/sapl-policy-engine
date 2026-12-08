@@ -51,7 +51,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.node.cli.SaplNodeCli;
 import lombok.val;
 import picocli.CommandLine;
 

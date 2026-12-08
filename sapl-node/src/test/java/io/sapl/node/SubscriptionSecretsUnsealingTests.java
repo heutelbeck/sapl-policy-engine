@@ -106,7 +106,8 @@ class SubscriptionSecretsUnsealingTests {
         void whenTheNodeCannotUnsealTheSecretsThenTheSubscriptionIsRefused(String description, ObjectValue secrets) {
             val arriving = subscription(secrets);
 
-            assertThatThrownBy(() -> node(true).unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+            val node = node(true);
+            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
                     .hasMessage(ERROR_SECRETS_NOT_UNSEALABLE);
         }
 
@@ -138,7 +139,8 @@ class SubscriptionSecretsUnsealingTests {
         void whenSecretsAreNotSealedThenTheSubscriptionIsRefused() {
             val arriving = subscription(SECRETS);
 
-            assertThatThrownBy(() -> node(false).unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+            val node = node(false);
+            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
                     .hasMessage(ERROR_SECRETS_NOT_SEALED);
         }
 
@@ -157,8 +159,9 @@ class SubscriptionSecretsUnsealingTests {
             val partly   = ObjectValue.builder().putAll(sealedFor(NODE_KEY)).put("retries", Value.of(3)).build();
             val arriving = subscription(partly);
 
-            assertThatThrownBy(() -> node(allowUnsealed).unseal(arriving))
-                    .isInstanceOf(SubscriptionSecretsException.class).hasMessage(ERROR_SECRETS_PARTLY_SEALED);
+            val node = node(allowUnsealed);
+            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+                    .hasMessage(ERROR_SECRETS_PARTLY_SEALED);
         }
     }
 
@@ -196,7 +199,8 @@ class SubscriptionSecretsUnsealingTests {
                     .addSubscription("sealed", subscription(sealedFor(NODE_KEY)))
                     .addSubscription("clear", subscription(SECRETS));
 
-            assertThatThrownBy(() -> node(false).unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+            val node = node(false);
+            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
                     .hasMessage(ERROR_SECRETS_NOT_SEALED);
         }
     }
