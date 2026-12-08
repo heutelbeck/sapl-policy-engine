@@ -58,6 +58,7 @@ public class NumberValueLimits {
 
     private static final int MAX_DIGITS_OF_LONG = 19;
     private static final int BITS_OF_LONG       = 64;
+    private static final int LAST_ASCII         = 0x7F;
 
     static final String ERROR_NUMBER_OUT_OF_BOUNDS = "The number has no representation in the value model.";
 
@@ -72,14 +73,15 @@ public class NumberValueLimits {
     }
 
     /**
-     * Parses a number written as text from outside the engine.
+     * Parses a number written as text from outside the engine. Such a text is
+     * written in ASCII. The digits of other scripts are not read as a number.
      *
      * @param literal the number as text
      * @return a NumberValue when the text is a number of the value model,
      * otherwise an ErrorValue
      */
     public static Value parseBoundedNumber(String literal) {
-        if (literal.length() > MAX_NUMBER_LENGTH) {
+        if (literal.length() > MAX_NUMBER_LENGTH || !isAscii(literal)) {
             return Value.error(ERROR_NUMBER_OUT_OF_BOUNDS);
         }
         final BigDecimal value;
@@ -106,6 +108,17 @@ public class NumberValueLimits {
             return null;
         }
         return wholeInOneForm(bounded);
+    }
+
+    // BigDecimal reads the digits of every script. Every other character it
+    // admits in a number is ASCII.
+    private static boolean isAscii(String text) {
+        for (var index = 0; index < text.length(); index++) {
+            if (text.charAt(index) > LAST_ASCII) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static @Nullable BigDecimal bounded(BigDecimal value) {

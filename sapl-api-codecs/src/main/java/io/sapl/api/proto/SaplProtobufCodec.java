@@ -141,6 +141,7 @@ public class SaplProtobufCodec {
      * @throws IOException if serialization fails
      */
     public static byte[] writeValue(Value value) throws IOException {
+        checkDepth(value, 0);
         val size   = computeValueSize(value);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
@@ -160,17 +161,56 @@ public class SaplProtobufCodec {
         return readValueFields(CodedInputStream.newInstance(bytes), 0);
     }
 
-    private static Value readEmbeddedValue(CodedInputStream input, int depth) throws IOException {
-        if (depth >= MAX_VALUE_DEPTH) {
-            throw new IOException(ERROR_MAX_DEPTH_EXCEEDED.formatted(MAX_VALUE_DEPTH));
+    // Nothing is written that the reader refuses. Checked before the sizes are
+    // computed, which recurses over the whole value.
+    private static void checkDepth(Value value, int enclosingDepth) throws IOException {
+        if (value instanceof ArrayValue array) {
+            checkDepthOfAll(array, nested(enclosingDepth));
+        } else if (value instanceof ObjectValue object) {
+            checkDepthOfAll(object.values(), nested(enclosingDepth));
         }
+    }
+
+    private static void checkDepthOfAll(Iterable<Value> values, int enclosingDepth) throws IOException {
+        for (val value : values) {
+            checkDepth(value, enclosingDepth);
+        }
+    }
+
+    private static void checkDepth(AuthorizationSubscription subscription) throws IOException {
+        checkDepth(subscription.subject(), 0);
+        checkDepth(subscription.action(), 0);
+        checkDepth(subscription.resource(), 0);
+        checkDepth(subscription.environment(), 0);
+        // The object of the secrets is the first level, as for the reader.
+        checkDepthOfAll(subscription.secrets().expose().values(), 1);
+    }
+
+    // The arrays of the obligations and of the advice belong to the decision
+    // and are no level, as for the reader.
+    private static void checkDepth(AuthorizationDecision decision) throws IOException {
+        checkDepthOfAll(decision.obligations(), 0);
+        checkDepthOfAll(decision.advice(), 0);
+        checkDepth(decision.resource(), 0);
+    }
+
+    private static Value readEmbeddedValue(CodedInputStream input, int enclosingDepth) throws IOException {
         val limit = input.pushLimit(input.readRawVarint32());
-        val value = readValueFields(input, depth + 1);
+        val value = readValueFields(input, enclosingDepth);
         input.popLimit(limit);
         return value;
     }
 
-    private static Value readValueFields(CodedInputStream input, int depth) throws IOException {
+    // The depth of an array or object inside enclosingDepth arrays and objects.
+    // Only these are levels of nesting, for the reader and the writer alike.
+    private static int nested(int enclosingDepth) throws IOException {
+        if (enclosingDepth >= MAX_VALUE_DEPTH) {
+            throw new IOException(ERROR_MAX_DEPTH_EXCEEDED.formatted(MAX_VALUE_DEPTH));
+        }
+        return enclosingDepth + 1;
+    }
+
+    private static Value readValueFields(CodedInputStream input, int enclosingDepth) throws IOException {
         Value result = Value.UNDEFINED;
         var   given  = false;
         while (!input.isAtEnd()) {
@@ -190,8 +230,8 @@ public class SaplProtobufCodec {
             case VALUE_BOOL      -> Value.of(input.readBool());
             case VALUE_NUMBER    -> readNumberValue(input.readStringRequireUtf8());
             case VALUE_TEXT      -> Value.of(input.readStringRequireUtf8());
-            case VALUE_ARRAY     -> readArrayValue(input, depth);
-            case VALUE_OBJECT    -> readObjectValue(input, depth);
+            case VALUE_ARRAY     -> readArrayValue(input, nested(enclosingDepth));
+            case VALUE_OBJECT    -> readObjectValue(input, nested(enclosingDepth));
             case VALUE_UNDEFINED -> {
                 input.readBool();
                 yield Value.UNDEFINED;
@@ -412,6 +452,7 @@ public class SaplProtobufCodec {
      * @throws IOException if serialization fails
      */
     public static byte[] writeAuthorizationSubscription(AuthorizationSubscription subscription) throws IOException {
+        checkDepth(subscription);
         val size   = computeAuthorizationSubscriptionSize(subscription);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
@@ -540,6 +581,7 @@ public class SaplProtobufCodec {
      * @throws IOException if serialization fails
      */
     public static byte[] writeAuthorizationDecision(AuthorizationDecision decision) throws IOException {
+        checkDepth(decision);
         val size   = computeAuthorizationDecisionSize(decision);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
@@ -580,8 +622,14 @@ public class SaplProtobufCodec {
         return new AuthorizationDecision(decision, obligations, advice, resource);
     }
 
+    // The number is read whole. Cut to 32 bits, a number the protocol does not
+    // know could read as a decision it knows.
     private static Decision readDecision(CodedInputStream input) throws IOException {
-        return switch (input.readEnum()) {
+        val number = input.readRawVarint64();
+        if (number < DECISION_ENUM_INDETERMINATE || number > DECISION_ENUM_SUSPEND) {
+            return Decision.INDETERMINATE;
+        }
+        return switch ((int) number) {
         case DECISION_ENUM_PERMIT         -> Decision.PERMIT;
         case DECISION_ENUM_DENY           -> Decision.DENY;
         case DECISION_ENUM_NOT_APPLICABLE -> Decision.NOT_APPLICABLE;
@@ -653,6 +701,9 @@ public class SaplProtobufCodec {
      * @throws IOException if serialization fails
      */
     public static byte[] writeMultiAuthorizationSubscription(MultiAuthorizationSubscription multi) throws IOException {
+        for (val identifiableSubscription : multi) {
+            checkDepth(identifiableSubscription.subscription());
+        }
         val size   = computeMultiAuthorizationSubscriptionSize(multi);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
@@ -780,6 +831,9 @@ public class SaplProtobufCodec {
      * @throws IOException if serialization fails
      */
     public static byte[] writeMultiAuthorizationDecision(MultiAuthorizationDecision multi) throws IOException {
+        for (val identifiableDecision : multi) {
+            checkDepth(identifiableDecision.decision());
+        }
         val size   = computeMultiAuthorizationDecisionSize(multi);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
@@ -882,6 +936,7 @@ public class SaplProtobufCodec {
      */
     public static byte[] writeIdentifiableAuthorizationDecision(IdentifiableAuthorizationDecision identifiableDecision)
             throws IOException {
+        checkDepth(identifiableDecision.decision());
         val size   = computeIdentifiableAuthorizationDecisionSize(identifiableDecision);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);

@@ -120,7 +120,9 @@ class SaplProtobufCodecTests {
                     arguments("scale at Integer.MIN_VALUE boundary", "1E2147483648"),
                     arguments("scale beyond the strict 1000 bound", "1E5000"),
                     arguments("scale at the old loose 1000000 bound", "1E1000000"),
-                    arguments("over-length all-digit literal", "1".repeat(1001)));
+                    arguments("over-length all-digit literal", "1".repeat(1001)),
+                    arguments("Arabic-Indic digits", "١٢"), arguments("fullwidth digits", "１２"),
+                    arguments("an ASCII digit followed by a Devanagari digit", "1२"));
         }
 
         @Test
@@ -421,6 +423,24 @@ class SaplProtobufCodecTests {
                 assertThat(d.resource()).isEqualTo(resource);
             });
         }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("unknownDecisionNumbers")
+        @DisplayName("a decision number the protocol does not know reads as INDETERMINATE")
+        void whenDecisionNumberIsUnknownThenIndeterminate(String description, String hexBytes) throws IOException {
+            val payload = HexFormat.ofDelimiter(" ").parseHex(hexBytes);
+
+            assertThat(SaplProtobufCodec.readAuthorizationDecision(payload).decision())
+                    .isEqualTo(Decision.INDETERMINATE);
+        }
+
+        static Stream<Arguments> unknownDecisionNumbers() {
+            return Stream.of(arguments("a number past the last decision", "08 63"),
+                    arguments("PERMIT plus 2^32", "08 81 80 80 80 10"),
+                    arguments("DENY plus 2^32", "08 82 80 80 80 10"),
+                    arguments("PERMIT plus 2^63", "08 81 80 80 80 80 80 80 80 80 01"),
+                    arguments("a negative number", "08 ff ff ff ff ff ff ff ff ff 01"));
+        }
     }
 
     @Nested
@@ -556,6 +576,128 @@ class SaplProtobufCodecTests {
                 assertThat(d.decision().decision()).isEqualTo(Decision.PERMIT);
                 assertThat(d.decision().obligations()).hasSize(1);
             });
+        }
+    }
+
+    @Nested
+    @DisplayName("Nesting of arrays and objects")
+    class NestingTests {
+
+        @FunctionalInterface
+        interface Writer {
+            byte[] write(Value value) throws IOException;
+        }
+
+        @FunctionalInterface
+        interface Reader {
+            Value read(byte[] payload) throws IOException;
+        }
+
+        @FunctionalInterface
+        interface Wire {
+            byte[] around(byte[] valueBytes) throws IOException;
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("placesOfAValue")
+        @DisplayName("a value nested to the limit is written and read back")
+        void whenNestedToTheLimitThenItIsWrittenAndReadBack(String place, int levelsOfThePlace, Writer writer,
+                Reader reader, Wire wire) throws IOException {
+            val atLimit = numberInArrays(SaplProtobufCodec.MAX_VALUE_DEPTH - levelsOfThePlace);
+
+            assertThat(reader.read(writer.write(atLimit))).isEqualTo(atLimit);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("placesOfAValue")
+        @DisplayName("a value nested one level beyond the limit is not written")
+        void whenNestedBeyondTheLimitThenWritingIsRefused(String place, int levelsOfThePlace, Writer writer,
+                Reader reader, Wire wire) {
+            val beyond = numberInArrays(SaplProtobufCodec.MAX_VALUE_DEPTH - levelsOfThePlace + 1);
+
+            val write = (ThrowingCallable) () -> writer.write(beyond);
+
+            assertThatThrownBy(write).isInstanceOf(IOException.class).hasMessage(
+                    SaplProtobufCodec.ERROR_MAX_DEPTH_EXCEEDED.formatted(SaplProtobufCodec.MAX_VALUE_DEPTH));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("placesOfAValue")
+        @DisplayName("a payload whose innermost array lies one level beyond the limit is not read")
+        void whenPayloadNestedBeyondTheLimitThenReadingIsRefused(String place, int levelsOfThePlace, Writer writer,
+                Reader reader, Wire wire) throws IOException {
+            // Built on the wire, because the writer refuses such a value.
+            var valueBytes = SaplProtobufCodec.writeValue(Value.EMPTY_ARRAY);
+            for (var level = 0; level < SaplProtobufCodec.MAX_VALUE_DEPTH - levelsOfThePlace; level++) {
+                valueBytes = ValueSerializationTests.wrapInArrayValue(valueBytes);
+            }
+            val payload = wire.around(valueBytes);
+
+            val read = (ThrowingCallable) () -> reader.read(payload);
+
+            assertThatThrownBy(read).isInstanceOf(IOException.class).hasMessage(
+                    SaplProtobufCodec.ERROR_MAX_DEPTH_EXCEEDED.formatted(SaplProtobufCodec.MAX_VALUE_DEPTH));
+        }
+
+        static Stream<Arguments> placesOfAValue() {
+            return Stream.of(
+                    arguments("a value alone", 0, (Writer) SaplProtobufCodec::writeValue,
+                            (Reader) SaplProtobufCodec::readValue, (Wire) valueBytes -> valueBytes),
+                    arguments("the subject of a subscription", 0,
+                            (Writer) value -> SaplProtobufCodec
+                                    .writeAuthorizationSubscription(subscriptionOf(value, Value.EMPTY_OBJECT)),
+                            (Reader) payload -> SaplProtobufCodec.readAuthorizationSubscription(payload).subject(),
+                            (Wire) valueBytes -> field(1, valueBytes)),
+                    arguments("the resource of a decision", 0,
+                            (Writer) value -> SaplProtobufCodec.writeAuthorizationDecision(new AuthorizationDecision(
+                                    Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, value)),
+                            (Reader) payload -> SaplProtobufCodec.readAuthorizationDecision(payload).resource(),
+                            (Wire) valueBytes -> field(4, valueBytes)),
+                    arguments("an obligation of a decision, whose array of obligations is no level", 0,
+                            (Writer) value -> SaplProtobufCodec.writeAuthorizationDecision(
+                                    new AuthorizationDecision(Decision.PERMIT, ArrayValue.builder().add(value).build(),
+                                            Value.EMPTY_ARRAY, Value.UNDEFINED)),
+                            (Reader) payload -> SaplProtobufCodec.readAuthorizationDecision(payload).obligations()
+                                    .get(0),
+                            (Wire) valueBytes -> field(2, field(1, valueBytes))),
+                    arguments("a secret of a subscription, whose object of secrets is the first level", 1,
+                            (Writer) value -> SaplProtobufCodec.writeAuthorizationSubscription(
+                                    subscriptionOf(Value.UNDEFINED, ObjectValue.builder().put("key", value).build())),
+                            (Reader) payload -> SaplProtobufCodec.readAuthorizationSubscription(payload).secrets()
+                                    .expose().get("key"),
+                            (Wire) valueBytes -> field(5, field(1, entry("key", valueBytes)))));
+        }
+
+        private static AuthorizationSubscription subscriptionOf(Value subject, ObjectValue secrets) {
+            return new AuthorizationSubscription(subject, Value.UNDEFINED, Value.UNDEFINED, Value.UNDEFINED, secrets);
+        }
+
+        /** A number inside the given count of arrays. The number itself is no level. */
+        private static Value numberInArrays(int arrays) {
+            Value value = Value.of(7);
+            for (var level = 0; level < arrays; level++) {
+                value = ArrayValue.builder().add(value).build();
+            }
+            return value;
+        }
+
+        private static byte[] field(int fieldNumber, byte[] content) throws IOException {
+            val buffer = new ByteArrayOutputStream();
+            val output = CodedOutputStream.newInstance(buffer);
+            output.writeTag(fieldNumber, WIRETYPE_LENGTH_DELIMITED);
+            output.writeUInt32NoTag(content.length);
+            output.writeRawBytes(content);
+            output.flush();
+            return buffer.toByteArray();
+        }
+
+        private static byte[] entry(String key, byte[] valueBytes) throws IOException {
+            val buffer = new ByteArrayOutputStream();
+            val output = CodedOutputStream.newInstance(buffer);
+            output.writeString(1, key);
+            output.flush();
+            buffer.writeBytes(field(2, valueBytes));
+            return buffer.toByteArray();
         }
     }
 

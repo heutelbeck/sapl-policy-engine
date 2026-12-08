@@ -140,7 +140,9 @@ class NumberValueLimitsTests {
         static Stream<Arguments> whenInvalidOrOutOfBoundsThenError() {
             return Stream.of(arguments("over-long literal", "1".repeat(1001)),
                     arguments("extreme exponent", "1E1000001"), arguments("not a number", "not-a-number"),
-                    arguments("empty", ""));
+                    arguments("empty", ""), arguments("Arabic-Indic digits", "١٢"), arguments("fullwidth digits", "１２"),
+                    arguments("an ASCII digit followed by a Devanagari digit", "1२"),
+                    arguments("a fullwidth digit in the exponent", "1E２"));
         }
     }
 }
