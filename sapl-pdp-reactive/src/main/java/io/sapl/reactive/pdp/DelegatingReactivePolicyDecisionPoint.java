@@ -22,6 +22,7 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.Stream;
 import io.sapl.compiler.document.TracedVote;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
@@ -61,7 +62,7 @@ public final class DelegatingReactivePolicyDecisionPoint implements ReactivePoli
     @Override
     public Mono<AuthorizationDecision> decideOnce(AuthorizationSubscription authorizationSubscription, String pdpId) {
         return Mono.create(sink -> {
-            val worker = Thread.startVirtualThread(() -> {
+            val worker = EngineThreads.startVirtual(() -> {
                 try {
                     sink.success(blocking.decideOnce(authorizationSubscription, pdpId));
                 } catch (Throwable failure) {
@@ -89,6 +90,10 @@ public final class DelegatingReactivePolicyDecisionPoint implements ReactivePoli
      * Mirrors {@link MultiplexingBlockingPolicyDecisionPoint#gatherVotes}
      * for tooling that consumes the trace through Reactor (the SAPL
      * playground).
+     *
+     * @param sub the authorization subscription
+     * @param pdpId the id of the PDP configuration
+     * @return the flux of traced votes
      */
     public Flux<TracedVote> gatherVotes(AuthorizationSubscription sub, String pdpId) {
         return adapt(() -> blocking.gatherVotes(sub, pdpId));
@@ -109,7 +114,7 @@ public final class DelegatingReactivePolicyDecisionPoint implements ReactivePoli
     static <T> Flux<T> adapt(Supplier<Stream<T>> streamFactory) {
         return Flux.create(sink -> {
             val stream = streamFactory.get();
-            val pump   = Thread.startVirtualThread(() -> pumpStreamToSink(stream, sink));
+            val pump   = EngineThreads.startVirtual(() -> pumpStreamToSink(stream, sink));
             sink.onCancel(() -> {
                 pump.interrupt();
                 stream.close();
@@ -135,7 +140,7 @@ public final class DelegatingReactivePolicyDecisionPoint implements ReactivePoli
         return Flux.create(sink -> {
             val buffer = new ConflationBuffer();
             val stream = streamFactory.get();
-            val pump   = Thread.startVirtualThread(() -> pumpConflating(stream, sink, buffer));
+            val pump   = EngineThreads.startVirtual(() -> pumpConflating(stream, sink, buffer));
             sink.onRequest(requested -> buffer.drainTo(sink));
             sink.onCancel(() -> {
                 pump.interrupt();

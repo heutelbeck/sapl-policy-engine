@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.bundle.BundleParser;
 import io.sapl.pdp.configuration.bundle.BundleSignatureException;
@@ -276,13 +277,13 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
 
     private void startFetchLoops() {
         if (config.mode() == MULTI) {
-            val thread = Thread.ofVirtual().name("sapl-bundle-index-monitor").start(this::runIndexLoop);
+            val thread = EngineThreads.virtual().name("sapl-bundle-index-monitor").start(this::runIndexLoop);
             loopThreads.add(thread);
             log.info("Started remote bundle index monitor for realm '{}'.", config.realm());
             return;
         }
         for (val pdpId : config.pdpIds()) {
-            val thread = Thread.ofVirtual().name("sapl-bundle-fetch-" + pdpId)
+            val thread = EngineThreads.virtual().name("sapl-bundle-fetch-" + pdpId)
                     .start(() -> runFetchLoop(pdpId, bundleUri(pdpId), config.mode() == LONG_POLL));
             loopThreads.add(thread);
             log.info("Started remote bundle fetch loop for pdpId '{}'.", pdpId);
@@ -430,7 +431,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private void startChild(String pdpId, String url) {
         // Children always long-poll: a holding server delivers updates instantly,
         // and a server without long-poll support degrades to plain polling.
-        val thread = Thread.ofVirtual().name("sapl-bundle-fetch-" + pdpId)
+        val thread = EngineThreads.virtual().name("sapl-bundle-fetch-" + pdpId)
                 .start(() -> runFetchLoop(pdpId, URI.create(url), true));
         childLoops.put(pdpId, new ChildLoop(url, thread));
         loopThreads.add(thread);

@@ -20,8 +20,10 @@ package io.sapl.extensions.attributerepository.postgres;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
 import java.io.Serial;
@@ -39,12 +41,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,18 +61,22 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.Transaction;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.StoreFailedException;
 import lombok.SneakyThrows;
 import lombok.val;
 
@@ -83,6 +91,26 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
 
     private final String                                     prefix      = "test_" + INSTANCES.incrementAndGet();
     private final Map<RepositoryStore, SwitchableDataSource> dataSources = new ConcurrentHashMap<>();
+
+    @Test
+    @DisplayName("A transaction too large for a jsonb of PostgreSQL is rejected at once, changes nothing, and the next transaction takes effect")
+    void whenTransactionTooLargeForJsonbThenRejectedAndNextApplied() {
+        val writer    = application(ContractRecorder.recording()).repository();
+        val tooLarge  = new CompletableFuture<PublishResult>();
+        val next      = new CompletableFuture<PublishResult>();
+        val longest   = Value.of("x".repeat(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS.getMaxStringLength()));
+        val addresses = Stream.of("a", "b", "c").map(name -> address("test.huge_" + name)).toList();
+
+        writer.publish(Transaction
+                .of(addresses.stream().map(address -> new Put(address, longest)).toArray(AttributeOperation[]::new)),
+                tooLarge::complete);
+        writer.publish(Transaction.of(new Put(B, Value.of(1))), next::complete);
+
+        assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));
+        assertThat(next).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(application(ContractRecorder.recording()).subscribe(addresses.getFirst(), B))
+                .isEqualTo(Map.of(addresses.getFirst(), ABSENT, B, present(1)));
+    }
 
     @Override
     protected RepositoryStore newStore() {
@@ -157,6 +185,27 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
             execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '"
                     + dataSource.getApplicationName() + "'");
         }
+    }
+
+    /** Drops every table and function of the prefix, also those a test created itself. */
+    @Override
+    protected void removeWhatTheTestLeft() {
+        execute("""
+                DO $$
+                DECLARE
+                    v_object record;
+                BEGIN
+                    FOR v_object IN SELECT tablename FROM pg_tables
+                            WHERE schemaname = 'public' AND starts_with(tablename, '{p}_') LOOP
+                        EXECUTE format('DROP TABLE IF EXISTS public.%I CASCADE', v_object.tablename);
+                    END LOOP;
+                    FOR v_object IN SELECT p.oid::regprocedure::text AS signature FROM pg_proc p
+                            JOIN pg_namespace n ON n.oid = p.pronamespace
+                            WHERE n.nspname = 'public' AND starts_with(p.proname, '{p}_') LOOP
+                        EXECUTE format('DROP FUNCTION IF EXISTS %s CASCADE', v_object.signature);
+                    END LOOP;
+                END $$
+                """);
     }
 
     @Test
@@ -436,12 +485,85 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
             val operations = List.<AttributeOperation>of(new Put(A, Value.of(1)));
             val commitId   = UUID.randomUUID();
             assertThatThrownBy(() -> store.commit(commitId, PDP_ID, operations))
-                    .isInstanceOf(IllegalStateException.class).hasMessage(PostgresRepositoryStore.ERROR_DATABASE_FAILED
-                            .formatted(PostgresSchema.NEWER_VERSION_STATE));
+                    .isInstanceOf(StoreFailedException.class).hasMessage(PostgresRepositoryStore.ERROR_SCHEMA_NEWER
+                            .formatted(PostgresSchema.VERSION + 1, PostgresSchema.VERSION));
         } finally {
             store.close();
         }
         assertThat(count("SELECT {p}_schema_version()")).isEqualTo(PostgresSchema.VERSION + 1);
+    }
+
+    @Test
+    @DisplayName("An operator learns both versions when the tables are of a newer version")
+    void whenSchemaNewerThenOperatorLearnsBothVersions() {
+        application(ContractRecorder.recording()).subscribe(B);
+        execute("CREATE OR REPLACE FUNCTION {p}_schema_version() RETURNS integer LANGUAGE sql IMMUTABLE AS $f$ SELECT "
+                + (PostgresSchema.VERSION + 1) + " $f$");
+        val bothVersions = PostgresRepositoryStore.ERROR_SCHEMA_NEWER.formatted(PostgresSchema.VERSION + 1,
+                PostgresSchema.VERSION);
+        TestLoggerFactory.clearAll();
+
+        application(ContractRecorder.recording()).subscribe(A);
+        val       store      = newStore();
+        val       operations = List.<AttributeOperation>of(new Put(A, Value.of(1)));
+        val       commitId   = UUID.randomUUID();
+        Throwable refusal;
+        try {
+            refusal = catchThrowable(() -> store.commit(commitId, PDP_ID, operations));
+        } finally {
+            store.close();
+        }
+
+        assertThat(toldToOperator(refusal)).anySatisfy(text -> assertThat(text).contains(bothVersions));
+    }
+
+    /**
+     * What an operator can read: the messages of a failure and of its causes,
+     * and everything the repository and its store logged with what they logged
+     * as a failure.
+     */
+    private static List<String> toldToOperator(Throwable failure) {
+        val told = new ArrayList<String>();
+        addMessages(failure, told);
+        for (val event : TestLoggerFactory.getAllLoggingEvents()) {
+            if (event.getCreatingLogger().getName().startsWith("io.sapl")) {
+                told.add(event.getFormattedMessage());
+                event.getThrowable().ifPresent(logged -> addMessages(logged, told));
+            }
+        }
+        return told;
+    }
+
+    private static void addMessages(Throwable failure, List<String> told) {
+        for (var cause = failure; cause != null; cause = cause.getCause()) {
+            told.add(String.valueOf(cause.getMessage()));
+        }
+    }
+
+    @ParameterizedTest(name = "expires_at {0}")
+    @ValueSource(strings = { "infinity", "294276-12-31 00:00:00+00" })
+    @DisplayName("A value whose time to live ends later than the store can tell does not make other addresses unavailable")
+    void whenTimeToLiveEndsLaterThanStoreCanTellThenOtherAddressesStayAvailable(String expiresAt) {
+        val application = application(ContractRecorder.recording());
+        application.publish(new Put(A, Value.of(1), new Limited(Duration.ofHours(1))), new Put(B, Value.of(2)));
+        execute("UPDATE {p}_values SET expires_at = '" + expiresAt + "' WHERE expires_at IS NOT NULL");
+        application.subscribe(B);
+
+        application.subscribe(A);
+
+        assertThat(application).satisfies(a -> assertThat(a.recorder().changesOf(B)).isEmpty(),
+                a -> assertThat(a.repository().get(B)).isEqualTo(present(2)));
+    }
+
+    @ParameterizedTest(name = "expires_at {0}")
+    @ValueSource(strings = { "infinity", "294276-12-31 00:00:00+00" })
+    @DisplayName("A value whose time to live ends later than the store can tell is a malformed stored value")
+    void whenTimeToLiveEndsLaterThanStoreCanTellThenValueIsMalformed(String expiresAt) {
+        val application = application(ContractRecorder.recording());
+        application.publish(new Put(A, Value.of(1), new Limited(Duration.ofHours(1))));
+        execute("UPDATE {p}_values SET expires_at = '" + expiresAt + "' WHERE expires_at IS NOT NULL");
+
+        assertThat(application.subscribe(A)).isEqualTo(Map.of(A, AttributeEncoding.MALFORMED));
     }
 
     @Test

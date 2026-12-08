@@ -110,8 +110,10 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
      * @param pdpId the PDP id
      * @param repository a repository without a listener. The multiplexer
      * registers its listener and closes it
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
     public void use(@NonNull String pdpId, @NonNull AttributeRepository repository) {
+        AttributeAddress.requireValidPdpId(pdpId);
         repository.registerListener(changes -> changed(repository, changes));
         lock.lock();
         try {
@@ -131,8 +133,10 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
      * its own is closed.
      *
      * @param pdpId the PDP id
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
     public void useShared(@NonNull String pdpId) {
+        AttributeAddress.requireValidPdpId(pdpId);
         lock.lock();
         try {
             val before = own.remove(pdpId);
@@ -396,12 +400,12 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     @Override
     public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
             int offset, int limit) {
-        return readerOf(pdpId).list(pdpId, filter, offset, limit);
+        return readerOf(AttributeAddress.requireValidPdpId(pdpId)).list(pdpId, filter, offset, limit);
     }
 
     @Override
     public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
-        return readerOf(pdpId).count(pdpId, filter);
+        return readerOf(AttributeAddress.requireValidPdpId(pdpId)).count(pdpId, filter);
     }
 
     /**

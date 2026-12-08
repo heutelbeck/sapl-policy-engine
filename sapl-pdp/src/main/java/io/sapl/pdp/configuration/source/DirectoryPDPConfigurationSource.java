@@ -18,6 +18,7 @@
 package io.sapl.pdp.configuration.source;
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.pdp.configuration.ExtensionFiles;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.PDPConfigurationLoader;
@@ -315,7 +316,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             }
             if (closed.compareAndSet(false, true)) {
                 log.info("Directory for PDP '{}' no longer exists, triggering removal.", pdpId);
-                Thread.ofPlatform().start(() -> {
+                Thread.ofPlatform().uncaughtExceptionHandler(EngineThreads.uncaughtFailureLogger()).start(() -> {
                     stopMonitorSafely();
                     onDirectoryRemoved.run();
                 });

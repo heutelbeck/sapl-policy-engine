@@ -43,6 +43,10 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.ScanArgs;
+import io.lettuce.core.ScanIterator;
+import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.cluster.SlotHash;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -70,6 +74,7 @@ class RedisClusterRepositoryIT {
     private static final int           SLOTS     = 16_384;
     private static final Duration      WAIT      = Duration.ofSeconds(20);
     private static final AtomicInteger INSTANCES = new AtomicInteger();
+    private static final String        PDP_ID    = "default";
 
     private static GenericContainer<?> cluster;
     private static int                 seedPort;
@@ -116,9 +121,25 @@ class RedisClusterRepositoryIT {
         }
     }
 
+    /**
+     * Closes the repositories and waits until each closed its store, since a
+     * read after close is answered only then. Then deletes the keys of the
+     * prefix on every master.
+     */
     @AfterEach
-    void closeRepositories() {
+    void closeRepositoriesAndDeleteKeys() {
         repositories.forEach(PersistentAttributeRepository::close);
+        repositories.forEach(repository -> repository.get(address(PDP_ID)));
+        val client = RedisClusterClient.create(RedisURI.create("127.0.0.1", seedPort));
+        try (val connection = client.connect()) {
+            val commands = connection.sync();
+            val keys     = ScanIterator.scan(commands, ScanArgs.Builder.matches("{" + prefix + ":*")).stream().toList();
+            if (!keys.isEmpty()) {
+                commands.del(keys.toArray(String[]::new));
+            }
+        } finally {
+            client.shutdown();
+        }
     }
 
     @Test

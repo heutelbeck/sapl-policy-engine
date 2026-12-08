@@ -45,6 +45,8 @@ import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import lombok.val;
 
+import static io.sapl.attributes.broker.EvaluationLoop.guardingTheStack;
+
 /**
  * The state of the attribute broker: which attribute subscription serves which
  * invocation, what its source is, which subscriber depends on which attribute
@@ -66,6 +68,7 @@ final class BrokerState {
 
     static final String ERROR_BROKER_CLOSED    = "Cannot open a subscription: the attribute broker is closed.";
     static final String ERROR_DEPENDENCY_CYCLE = "Cyclic attribute dependency detected: the attribute depends on its own value.";
+    static final String ERROR_NOT_COMPARABLE   = "The entity or an argument of the attribute is nested too deeply to be compared with those of another attribute.";
 
     private final boolean                                                                     hasRepository;
     private final Function<AttributeFinderInvocation, @Nullable AttributeFinderSpecification> resolve;
@@ -110,12 +113,26 @@ final class BrokerState {
         long subscription;
         // The subscribers a notification is needed for.
         final List<Long> notify = new ArrayList<>();
+        // The attribute dependencies that hold an error value, since comparing them overflowed the stack. Logged.
+        final List<NotComparable> notComparable = new ArrayList<>();
 
         /** Whether there is something to carry out outside the lock. */
         boolean isEmptyOutsideTheLock() {
-            return released.isEmpty() && start.isEmpty() && grace.isEmpty() && notify.isEmpty();
+            return released.isEmpty() && start.isEmpty() && grace.isEmpty() && notify.isEmpty()
+                    && notComparable.isEmpty();
         }
     }
+
+    /**
+     * An attribute dependency whose entity or arguments could not be compared
+     * with those of another one, since comparing them overflowed the stack. It
+     * names attributes, never the value, which is too large to log.
+     *
+     * @param attribute the name of the attribute of the attribute dependency
+     * @param producedBy the name of the attribute whose binding is the entity or
+     * an argument, or {@code null} if none of the subscriber is
+     */
+    record NotComparable(String attribute, @Nullable String producedBy) {}
 
     /**
      * A PIP source to connect and follow.
@@ -253,8 +270,9 @@ final class BrokerState {
         private long             bindingSequences;
         // How many attribute dependencies of each subscriber this serves.
         private final Map<Long, Integer> subscribers = new LinkedHashMap<>();
-        // Holds the error of a dependency cycle and never gets a source.
-        private boolean holdsDependencyCycleError;
+        // Holds an error of its own, of a dependency cycle or of an invocation that cannot be compared. It never
+        // gets a source and is shared with nobody, so it is not listed under its invocation key.
+        private boolean holdsItsOwnError;
         // What follows the PIP source.
         @Nullable
         private Running running;
@@ -397,7 +415,7 @@ final class BrokerState {
         val effects    = new Effects();
         val subscriber = subscribers.get(id);
         if (subscriber != null && wanted != null && !wanted.isEmpty()
-                && !wanted.equals(subscriber.attributeDependencies)) {
+                && !isTheSame(wanted, subscriber.attributeDependencies)) {
             applyAttributeDependencies(id, subscriber, wanted, now, effects);
         }
         return effects;
@@ -463,7 +481,7 @@ final class BrokerState {
         val effects  = new Effects();
         val replaced = new ArrayList<Long>();
         attributeSubscriptions.forEach((id, attributeSubscription) -> {
-            if (!attributeSubscription.holdsDependencyCycleError
+            if (!attributeSubscription.holdsItsOwnError
                     && !isServedBy(attributeSubscription.source, resolve.apply(attributeSubscription.invocation))) {
                 replaced.add(id);
             }
@@ -613,23 +631,173 @@ final class BrokerState {
             Instant now, Effects effects) {
         // An invocation that asks for a fresh attribute subscription comes first, so that one
         // with the same key that does not ask for it shares the new one.
+        val leftOut = new ArrayList<AttributeFinderInvocation>();
         for (val fresh : List.of(true, false)) {
             for (val invocation : wanted) {
-                if (invocation.options().fresh() == fresh
-                        && !subscriber.attributeSubscriptions.containsKey(invocation)) {
-                    val attributeSubscriptionId = attributeSubscriptionFor(subscriber, invocation, now, effects);
-                    attributeSubscriptions.get(attributeSubscriptionId).subscribers.merge(id, 1, Integer::sum);
-                    subscriber.attributeSubscriptions.put(invocation, attributeSubscriptionId);
+                if (invocation.options().fresh() == fresh && !takeUp(id, subscriber, invocation, now, effects)) {
+                    leftOut.add(invocation);
                 }
             }
         }
         for (val invocation : List.copyOf(subscriber.attributeSubscriptions.keySet())) {
-            if (!wanted.contains(invocation)) {
+            if (!isWanted(wanted, invocation)) {
                 subscriber.deliveredBindings.remove(invocation);
                 detach(subscriber.attributeSubscriptions.remove(invocation), id, effects);
             }
         }
-        subscriber.attributeDependencies = Set.copyOf(wanted);
+        subscriber.attributeDependencies = leftOut.isEmpty() ? Set.copyOf(wanted) : without(wanted, leftOut);
+    }
+
+    /**
+     * Lets an attribute subscription serve an attribute dependency of a
+     * subscriber, unless one does already. Every comparison of the invocation
+     * with those the broker holds comes before the state changes, so that an
+     * overflow of the stack while comparing changes nothing. Then the attribute
+     * dependency gets an attribute subscription of its own that holds an error
+     * value.
+     *
+     * @return false if the attribute dependency cannot even be held, since it
+     * cannot be compared with one the subscriber has
+     */
+    private boolean takeUp(long id, SubscriberState subscriber, AttributeFinderInvocation invocation, Instant now,
+            Effects effects) {
+        try {
+            guardingTheStack(() -> subscriber.attributeSubscriptions.computeIfAbsent(invocation, absent -> {
+                val attributeSubscriptionId = attributeSubscriptionFor(subscriber, invocation, now, effects);
+                attributeSubscriptions.get(attributeSubscriptionId).subscribers.merge(id, 1, Integer::sum);
+                return attributeSubscriptionId;
+            }));
+            return true;
+        } catch (IllegalStateException overflow) {
+            return takeUpNotComparable(id, subscriber, invocation, now, effects);
+        }
+    }
+
+    /**
+     * Lets an attribute subscription of its own that holds an error value serve
+     * an attribute dependency that cannot be compared with those the broker
+     * holds. An attribute dependency of the subscriber that cannot be told apart
+     * from it is let go of first, as the one it replaces, so that comparing the
+     * subscriber's own attribute dependencies cannot overflow the stack again.
+     *
+     * @return false if the attribute dependency cannot even be held
+     */
+    private boolean takeUpNotComparable(long id, SubscriberState subscriber, AttributeFinderInvocation invocation,
+            Instant now, Effects effects) {
+        effects.notComparable
+                .add(new NotComparable(invocation.attributeName().full(), producerOf(subscriber, invocation)));
+        letGoOfIndistinguishable(id, subscriber, invocation, effects);
+        val attributeSubscriptionId = attributeSubscriptionOfItsOwn(invocation, Value.error(ERROR_NOT_COMPARABLE), now);
+        try {
+            guardingTheStack(() -> subscriber.attributeSubscriptions.put(invocation, attributeSubscriptionId));
+        } catch (IllegalStateException overflow) {
+            attributeSubscriptions.remove(attributeSubscriptionId);
+            return false;
+        }
+        attributeSubscriptions.get(attributeSubscriptionId).subscribers.merge(id, 1, Integer::sum);
+        return true;
+    }
+
+    /**
+     * Lets go of every attribute dependency of a subscriber whose comparison
+     * with the invocation overflows the stack. Only an invocation with the same
+     * hash is ever compared with it.
+     */
+    private void letGoOfIndistinguishable(long id, SubscriberState subscriber, AttributeFinderInvocation invocation,
+            Effects effects) {
+        val hash    = invocation.hashCode();
+        val held    = new ArrayList<>(subscriber.attributeSubscriptions.entrySet());
+        val letGoOf = new ArrayList<Map.Entry<AttributeFinderInvocation, Long>>();
+        for (val entry : held) {
+            val other = entry.getKey();
+            if (other != invocation && other.hashCode() == hash && !isComparable(other, invocation)) {
+                letGoOf.add(entry);
+            }
+        }
+        if (letGoOf.isEmpty()) {
+            return;
+        }
+        subscriber.attributeSubscriptions.clear();
+        for (val entry : held) {
+            if (letGoOf.stream().noneMatch(gone -> gone.getKey() == entry.getKey())) {
+                subscriber.attributeSubscriptions.put(entry.getKey(), entry.getValue());
+            }
+        }
+        val delivered = new ArrayList<>(subscriber.deliveredBindings.entrySet());
+        subscriber.deliveredBindings.clear();
+        for (val entry : delivered) {
+            if (letGoOf.stream().noneMatch(gone -> gone.getKey() == entry.getKey())) {
+                subscriber.deliveredBindings.put(entry.getKey(), entry.getValue());
+            }
+        }
+        letGoOf.forEach(gone -> detach(gone.getValue(), id, effects));
+    }
+
+    /**
+     * The name of the attribute whose binding, as the subscriber has it, is the
+     * very entity or an argument of the invocation, so that the log can name
+     * where a value that cannot be compared comes from.
+     */
+    private @Nullable String producerOf(SubscriberState subscriber, AttributeFinderInvocation invocation) {
+        for (val dependency : subscriber.attributeDependencies) {
+            val current = bindingOf(subscriber, dependency);
+            if (current != null) {
+                val value = current.binding().value();
+                if (value == invocation.entity()
+                        || invocation.arguments().stream().anyMatch(argument -> argument == value)) {
+                    return dependency.attributeName().full();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Whether comparing two invocations returns, whatever it returns. */
+    private static boolean isComparable(AttributeFinderInvocation one, AttributeFinderInvocation other) {
+        try {
+            guardingTheStack(() -> one.equals(other));
+            return true;
+        } catch (IllegalStateException overflow) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether the attribute dependencies a listener wants are those the
+     * subscriber has. Two sets that cannot be compared count as different, so
+     * that they are taken up one by one.
+     */
+    private static boolean isTheSame(Set<AttributeFinderInvocation> wanted, Set<AttributeFinderInvocation> current) {
+        try {
+            return guardingTheStack(() -> wanted.equals(current));
+        } catch (IllegalStateException overflow) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether a listener still wants an attribute dependency. One that cannot be
+     * compared with those it wants is not wanted: the one it cannot be told
+     * apart from replaces it.
+     */
+    private static boolean isWanted(Set<AttributeFinderInvocation> wanted, AttributeFinderInvocation invocation) {
+        try {
+            return guardingTheStack(() -> wanted.contains(invocation));
+        } catch (IllegalStateException overflow) {
+            return false;
+        }
+    }
+
+    /** The wanted attribute dependencies without those left out, told apart by identity. */
+    private static Set<AttributeFinderInvocation> without(Set<AttributeFinderInvocation> wanted,
+            List<AttributeFinderInvocation> leftOut) {
+        val kept = new ArrayList<AttributeFinderInvocation>();
+        for (val invocation : wanted) {
+            if (leftOut.stream().noneMatch(left -> left == invocation)) {
+                kept.add(invocation);
+            }
+        }
+        return Set.copyOf(kept);
     }
 
     /**
@@ -656,12 +824,13 @@ final class BrokerState {
             @Nullable SequencedBinding binding, Instant now, Effects effects) {
         val key = invocationKey(invocation);
         if (closesADependencyCycle(subscriber, key)) {
-            return dependencyCycle(key, now);
+            return attributeSubscriptionOfItsOwn(key, Value.error(ERROR_DEPENDENCY_CYCLE), now);
         }
         val desired = resolve.apply(key);
-        val shared  = byInvocationKey.get(key);
+        // The last comparison of the key with those of other invocations. The state has not changed before it.
+        val shared  = byInvocationKey.computeIfAbsent(key, absent -> new ArrayList<>());
         val isFresh = invocation.options().fresh() && desired != null;
-        if (!isFresh && shared != null && !shared.isEmpty()) {
+        if (!isFresh && !shared.isEmpty()) {
             val id                    = sharedBy(subscriber, shared);
             val attributeSubscription = attributeSubscriptions.get(id);
             release(attributeSubscription.grace, effects);
@@ -675,7 +844,7 @@ final class BrokerState {
             attributeSubscription.bindingSequences = binding.sequence();
         }
         attributeSubscriptions.put(id, attributeSubscription);
-        byInvocationKey.computeIfAbsent(key, absent -> new ArrayList<>()).add(id);
+        shared.add(id);
         attachSource(id, desired, now, effects);
         return id;
     }
@@ -740,12 +909,15 @@ final class BrokerState {
                 && one.ctx().equals(other.ctx());
     }
 
-    /** An attribute subscription of its own, without a source, that holds the error of a dependency cycle. */
-    private long dependencyCycle(AttributeFinderInvocation key, Instant now) {
+    /**
+     * An attribute subscription of its own, without a source, that holds an
+     * error: of a dependency cycle, or of an invocation that cannot be compared.
+     */
+    private long attributeSubscriptionOfItsOwn(AttributeFinderInvocation invocation, Value error, Instant now) {
         val id                    = nextNumber();
-        val attributeSubscription = new AttributeSubscriptionState(key);
-        attributeSubscription.holdsDependencyCycleError = true;
-        attributeSubscription.bind(Value.error(ERROR_DEPENDENCY_CYCLE), now);
+        val attributeSubscription = new AttributeSubscriptionState(invocation);
+        attributeSubscription.holdsItsOwnError = true;
+        attributeSubscription.bind(error, now);
         attributeSubscriptions.put(id, attributeSubscription);
         // It is shared with nobody, so it is not listed under its invocation key.
         return id;
@@ -770,16 +942,33 @@ final class BrokerState {
             effects.start.add(new SourceStart(id, attributeSubscription.generation, desired,
                     attributeSubscription.invocation, retained, running));
         } else if (hasRepository) {
-            val address = AttributeAddress.fromInvocation(attributeSubscription.invocation);
-            attributeSubscription.source = new Source.Repository(address);
-            val subscribed = subscribedAddresses.computeIfAbsent(address, absent -> subscribe(absent, effects));
-            subscribed.attributeSubscriptions.add(id);
-            if (subscribed.value != null) {
-                attributeSubscription.bind(subscribed.value, now);
-            }
+            attachRepository(id, attributeSubscription, now, effects);
         } else {
             attributeSubscription.source = NOTHING;
             attributeSubscription.bind(Value.UNDEFINED, now);
+        }
+    }
+
+    /**
+     * Lets the repository feed an attribute subscription. An invocation the
+     * repository has no address for is left without a source and holds the
+     * refusal as an error value, as a source that could not be connected does.
+     */
+    private void attachRepository(long id, AttributeSubscriptionState attributeSubscription, Instant now,
+            Effects effects) {
+        final AttributeAddress address;
+        try {
+            address = AttributeAddress.fromInvocation(attributeSubscription.invocation);
+        } catch (IllegalArgumentException refusal) {
+            attributeSubscription.source = FAILED;
+            attributeSubscription.bind(Value.error(refusal.getMessage()), now);
+            return;
+        }
+        attributeSubscription.source = new Source.Repository(address);
+        val subscribed = subscribedAddresses.computeIfAbsent(address, absent -> subscribe(absent, effects));
+        subscribed.attributeSubscriptions.add(id);
+        if (subscribed.value != null) {
+            attributeSubscription.bind(subscribed.value, now);
         }
     }
 
@@ -827,6 +1016,10 @@ final class BrokerState {
         if (!attributeSubscription.subscribers.isEmpty()) {
             return;
         }
+        if (attributeSubscription.holdsItsOwnError) {
+            removeAttributeSubscription(attributeSubscriptionId, effects);
+            return;
+        }
         val sharing = byInvocationKey.get(attributeSubscription.invocation);
         val isAlone = sharing != null && sharing.size() == 1 && sharing.contains(attributeSubscriptionId);
         val period  = attributeSubscription.invocation.options().gracePeriod();
@@ -848,6 +1041,9 @@ final class BrokerState {
             return;
         }
         release(attributeSubscription.grace, effects);
+        if (attributeSubscription.holdsItsOwnError) {
+            return;
+        }
         val sharing = byInvocationKey.get(attributeSubscription.invocation);
         if (sharing != null && sharing.remove(id) && sharing.isEmpty()) {
             byInvocationKey.remove(attributeSubscription.invocation);

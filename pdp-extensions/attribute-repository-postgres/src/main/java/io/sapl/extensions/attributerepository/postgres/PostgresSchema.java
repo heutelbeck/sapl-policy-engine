@@ -315,9 +315,6 @@ class PostgresSchema {
     /** Gives the lock of {@link #LOCK_ALONE} back. */
     static final String UNLOCK_ALONE = "SELECT pg_advisory_unlock(hashtext('sapl-attribute-repository:{p}'))";
 
-    /** The SQL state of a schema of a newer version. */
-    static final String NEWER_VERSION_STATE = "55000";
-
     static final String COMMIT = "SELECT {p}_commit(?, ?, ?::jsonb)";
 
     static final String END_DUE = "SELECT {p}_end_due(?)";
@@ -338,7 +335,9 @@ class PostgresSchema {
             """;
 
     static final String VALUES = """
-            SELECT r.ord, a.value, (extract(epoch FROM a.expires_at) * 1000000)::bigint
+            SELECT r.ord, a.value, a.expires_at IS NOT NULL,
+                   CASE WHEN extract(epoch FROM a.expires_at) BETWEEN -9223372036854 AND 9223372036854
+                        THEN (extract(epoch FROM a.expires_at) * 1000000)::bigint END
             FROM unnest(?::text[]) WITH ORDINALITY AS r(address, ord)
             JOIN {p}_values a ON a.pdp_id = ? AND a.address_hash = {p}_address_hash(r.address)
                               AND a.address = r.address

@@ -352,6 +352,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     @Override
     public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
             int offset, int limit) {
+        AttributeAddress.requireValidPdpId(pdpId);
         if (offset < 0 || limit < 1) {
             throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
         }
@@ -373,6 +374,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     @Override
     public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
+        AttributeAddress.requireValidPdpId(pdpId);
         return read(() -> {
             store.endDue(pdpId);
             return store.count(pdpId, filter);
@@ -402,18 +404,29 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         }
     }
 
+    /**
+     * Performs the jobs and the due timers until the repository is closed.
+     * However the worker ends, it leaves the repository closed, refuses every
+     * job still waiting and marks the queue stopped, so that nobody waits for
+     * a job that is never performed.
+     */
     private void work() {
-        var running = true;
-        while (running) {
-            try {
-                val job = jobs.poll(nanosUntilNextTimer());
-                running = job == null || perform(job);
-                if (running) {
-                    performContained(this::runDueTimers);
+        try {
+            var running = true;
+            while (running) {
+                try {
+                    val job = jobs.poll(nanosUntilNextTimer());
+                    running = job == null || perform(job);
+                    if (running) {
+                        performContained(this::runDueTimers);
+                    }
+                } catch (InterruptedException e) {
+                    callbacks.logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
                 }
-            } catch (InterruptedException e) {
-                callbacks.logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
             }
+        } finally {
+            jobs.close(new Close());
+            jobs.refuseUntilStopped(this::refuse);
         }
     }
 
@@ -819,16 +832,23 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     /**
-     * Logs the type of a failure of the database, not its message, which may
+     * Logs why the database cannot be used: the message of a failure the store
+     * words itself, of any other failure only the type, since its message may
      * quote attribute values.
      */
     private void logDatabaseFailure(Throwable failure) {
         try {
-            databaseFailureLog.error(ERROR_DATABASE_FAILED, NANOSECONDS.toMillis(retryDelay),
-                    failure.getClass().getName());
+            databaseFailureLog.error(ERROR_DATABASE_FAILED, NANOSECONDS.toMillis(retryDelay), reasonOf(failure));
         } catch (Throwable unloggable) { // A failing log backend must not stop the worker.
             callbacks.logWithoutFailure(ERROR_DATABASE_UNREACHABLE);
         }
+    }
+
+    private static String reasonOf(Throwable failure) {
+        if (failure instanceof StoreFailedException) {
+            return failure.getMessage();
+        }
+        return failure.getClass().getName();
     }
 
     /**
@@ -969,8 +989,9 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     /**
      * Reports every subscribed address unavailable and tries the held
-     * transactions once more. Closes the database and refuses every job still
-     * waiting and every transaction that stays held.
+     * transactions once more. Closes the database and refuses every
+     * transaction that stays held. The worker ends after it and refuses every
+     * job still waiting.
      */
     private void closeDown() {
         callbacks.report(allOf(subscriptionCounts.keySet(), CLOSED_VALUE));
@@ -999,16 +1020,23 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             }
             answer(apply, REJECTED_CLOSED);
         }
-        jobs.refuseUntilStopped(this::refuse);
     }
 
+    /**
+     * Refuses a job that waits when the worker ends. A refusal that fails does
+     * not keep the jobs after it from their answer.
+     */
     private void refuse(Job job) {
-        if (job instanceof Apply apply) {
-            answer(apply, REJECTED_CLOSED);
-        } else if (job instanceof Subscribe(var addresses, var answer)) {
-            callbacks.tell(answer, allOf(addresses, CLOSED_VALUE));
-        } else if (job instanceof Read<?> read) {
-            read.fail(ERROR_CLOSED);
+        try {
+            if (job instanceof Apply apply) {
+                answer(apply, REJECTED_CLOSED);
+            } else if (job instanceof Subscribe(var addresses, var answer)) {
+                callbacks.tell(answer, allOf(addresses, CLOSED_VALUE));
+            } else if (job instanceof Read<?> read) {
+                read.fail(ERROR_CLOSED);
+            }
+        } catch (Throwable e) { // Every waiting job must be answered, also after an Error.
+            callbacks.logContained(jobFailureLog, ERROR_JOB_FAILED, e);
         }
     }
 

@@ -30,7 +30,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
@@ -77,10 +76,15 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
     @Container
     static final MongoDBContainer MONGO = new MongoDBContainer("mongo:8.0").withReplicaSet();
 
-    private static final String        DATABASE  = "sapl";
-    private static final AtomicInteger INSTANCES = new AtomicInteger();
+    private static final String DATABASE = "sapl";
+    /**
+     * The prefix of every test. Each test empties the collections instead of
+     * dropping them, since MongoDB keeps the files of a dropped collection
+     * open for minutes, and new collections for every test would exhaust the
+     * open files of the database.
+     */
+    private static final String PREFIX   = "test";
 
-    private final String                                  prefix   = "test_" + INSTANCES.incrementAndGet();
     private final Map<RepositoryStore, SwitchableClients> clients  = new ConcurrentHashMap<>();
     private final AtomicBoolean                           hintsOff = new AtomicBoolean();
 
@@ -88,7 +92,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
     protected RepositoryStore newStore() {
         val switchable = new SwitchableClients();
         val store      = new HintsOffStore(
-                new MongoRepositoryStore(switchable::create, DATABASE, prefix, MongoRepositoryStore.DEFAULT_RETENTION),
+                new MongoRepositoryStore(switchable::create, DATABASE, PREFIX, MongoRepositoryStore.DEFAULT_RETENTION),
                 hintsOff);
         clients.put(store, switchable);
         return store;
@@ -117,7 +121,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
     @Override
     protected void loseRecords(String pdpId) {
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
-            client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
+            client.getDatabase(DATABASE).getCollection(PREFIX + "_transactions")
                     .deleteMany(Filters.eq("_id.pdpId", pdpId));
         }
     }
@@ -127,6 +131,31 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         clients.get(store).setReachable(reachable);
     }
 
+    /**
+     * Ends the sessions a test left on the server by cutting a client off in a
+     * transaction, which would hold its locks for a minute. Then empties the
+     * collections of the prefix, and drops one whose options a test changed,
+     * so that the next test starts on empty collections as the first did. The
+     * client of every store was closed with its store.
+     */
+    @Override
+    protected void removeWhatTheTestLeft() {
+        try (val client = MongoClients.create(MONGO.getConnectionString())) {
+            client.getDatabase("admin").runCommand(new Document("killAllSessions", List.of()));
+            val database = client.getDatabase(DATABASE);
+            for (val collection : database.listCollections().into(new ArrayList<>())) {
+                val name = collection.getString("name");
+                if (name.startsWith(PREFIX + "_")) {
+                    if (collection.get("options", Document.class).isEmpty()) {
+                        database.getCollection(name).deleteMany(new Document());
+                    } else {
+                        database.getCollection(name).drop();
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     @DisplayName("A transaction the database refuses for its data is rejected and does not hold up the next one")
     void whenDatabaseRefusesTransactionThenRejectedAndNextApplied() {
@@ -134,7 +163,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         application.subscribe(B);
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
             client.getDatabase(DATABASE)
-                    .runCommand(new Document("collMod", prefix + "_values")
+                    .runCommand(new Document("collMod", PREFIX + "_values")
                             .append("validator", new Document("name", new Document("$ne", "sapl.refused")))
                             .append("validationLevel", "strict"));
         }
@@ -154,7 +183,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
             assertThat(second).isEqualTo(first);
             try (val client = MongoClients.create(MONGO.getConnectionString())) {
                 assertThat(
-                        client.getDatabase(DATABASE).getCollection(prefix + "_values").countDocuments(new Document()))
+                        client.getDatabase(DATABASE).getCollection(PREFIX + "_values").countDocuments(new Document()))
                         .isEqualTo(1);
             }
         } finally {
@@ -204,7 +233,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
             assertThat(sweepers).allSatisfy(sweeper -> assertThat(sweeper).succeedsWithin(WAIT));
         }
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
-            assertThat(client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
+            assertThat(client.getDatabase(DATABASE).getCollection(PREFIX + "_transactions")
                     .countDocuments(Filters.eq("_id.pdpId", PDP_ID))).isEqualTo(2);
         }
     }
@@ -215,7 +244,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         val reader = application(ContractRecorder.recording(), 16, Duration.ofHours(1));
         reader.subscribe(A);
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
-            client.getDatabase(DATABASE).getCollection(prefix + "_transactions").drop();
+            client.getDatabase(DATABASE).getCollection(PREFIX + "_transactions").drop();
         }
         await().pollDelay(Duration.ofMillis(500)).atMost(WAIT).until(() -> true);
         commitThroughOwnStore(PDP_ID, new Put(A, Value.of(1)));
@@ -243,8 +272,8 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         }
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
             val database = client.getDatabase(DATABASE);
-            assertThat(database.getCollection(prefix + "_values").countDocuments(new Document())).isZero();
-            assertThat(database.getCollection(prefix + "_transactions").countDocuments(Filters.eq("_id.pdpId", PDP_ID)))
+            assertThat(database.getCollection(PREFIX + "_values").countDocuments(new Document())).isZero();
+            assertThat(database.getCollection(PREFIX + "_transactions").countDocuments(Filters.eq("_id.pdpId", PDP_ID)))
                     .isEqualTo(4);
         }
         assertThat(application(ContractRecorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
@@ -284,7 +313,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         try {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
             try (val client = MongoClients.create(MONGO.getConnectionString())) {
-                client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
+                client.getDatabase(DATABASE).getCollection(PREFIX + "_transactions")
                         .updateOne(Filters.eq("_id.pdpId", PDP_ID), new Document("$set", new Document("changes", 5)));
             }
             assertThat(store.transactionsAfter(PDP_ID, 0, Long.MAX_VALUE).complete()).isFalse();
@@ -301,7 +330,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(99))));
             try (val client = MongoClients.create(MONGO.getConnectionString())) {
-                client.getDatabase(DATABASE).getCollection(prefix + "_transactions").updateOne(
+                client.getDatabase(DATABASE).getCollection(PREFIX + "_transactions").updateOne(
                         Filters.eq("_id", new Document("pdpId", PDP_ID).append("sequenceNumber", 2L)),
                         new Document("$set", new Document("changes", 5)));
             }
@@ -320,7 +349,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         try {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1)), new Put(B, Value.of(2))));
             try (val client = MongoClients.create(MONGO.getConnectionString())) {
-                client.getDatabase(DATABASE).getCollection(prefix + "_values").updateOne(
+                client.getDatabase(DATABASE).getCollection(PREFIX + "_values").updateOne(
                         Filters.eq("_id.key", AttributeEncoding.addressText(B)),
                         new Document("$set", new Document("value", 5)));
             }

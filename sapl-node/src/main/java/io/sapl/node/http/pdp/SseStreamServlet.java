@@ -37,6 +37,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.util.RateLimitedLogger;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import tools.jackson.core.JacksonException;
@@ -60,6 +61,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
 
     static final String ERROR_MALFORMED_SUBSCRIPTION = "Malformed subscription.";
 
+    static final String WARN_DECISION_NOT_WRITTEN       = "A decision for pdpId={} could not be written to the SSE stream. The subscriber gets INDETERMINATE instead.";
     static final String WARN_EXPIRY_SCHEDULING_REJECTED = "SSE token-expiry scheduling rejected, closing connection now: {}";
     static final String WARN_PUMP_REJECTED              = "SSE pump rejected by executor for pdpId={}: {}";
 
@@ -67,6 +69,8 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
     // to the default, a positive one is floored.
     private static final Duration DEFAULT_KEEP_ALIVE = Duration.ofSeconds(15);
     private static final Duration MIN_KEEP_ALIVE     = Duration.ofSeconds(1);
+
+    private static final RateLimitedLogger unwritableDecisionLog = new RateLimitedLogger(log, Duration.ofSeconds(10));
 
     private final HttpAuthHandler          authHandler;
     private final JsonMapper               mapper;
@@ -328,9 +332,15 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
         if (decision == null) {
             return false;
         }
-        val frame = eventFrame(decision);
+        var frame = eventFrame(decision);
         if (frame == null) {
-            return false;
+            // A decision that cannot be written, for example one holding a value nested too
+            // deeply, is replaced by INDETERMINATE and the stream goes on, as on RSocket.
+            unwritableDecisionLog.warn(WARN_DECISION_NOT_WRITTEN, pdpId);
+            frame = eventFrame(indeterminate());
+            if (frame == null) {
+                return false;
+            }
         }
         if (!connection.write(frame)) {
             log.debug("SSE stream client disconnected for pdpId={}", pdpId);

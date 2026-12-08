@@ -17,6 +17,7 @@
  */
 package io.sapl.attributes.broker;
 
+import io.sapl.api.stream.EngineThreads;
 import lombok.NonNull;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -91,7 +92,7 @@ public final class CoalescingRunner {
     public void requestRunAsync() {
         pending.set(true);
         if (running.compareAndSet(false, true)) {
-            Thread.startVirtualThread(this::drain);
+            EngineThreads.startVirtual(this::drain);
         }
     }
 

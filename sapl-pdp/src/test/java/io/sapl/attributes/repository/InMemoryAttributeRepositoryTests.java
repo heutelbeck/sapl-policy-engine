@@ -17,27 +17,36 @@
  */
 package io.sapl.attributes.repository;
 
+import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
 import static io.sapl.attributes.repository.AttributeFilter.ALL;
+import static io.sapl.attributes.repository.AttributeOperation.Put.MAX_MEMBER_NAME_LENGTH;
+import static io.sapl.attributes.repository.AttributeOperation.Put.MAX_TEXT_LENGTH;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.FailingNumber.failingValue;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.RecordingListener.failingOn;
 import static io.sapl.attributes.repository.RecordingListener.holdingOn;
 import static io.sapl.attributes.repository.RecordingListener.recording;
 import static io.sapl.attributes.repository.RepositoryTestSupport.A;
 import static io.sapl.attributes.repository.RepositoryTestSupport.B;
 import static io.sapl.attributes.repository.RepositoryTestSupport.C;
+import static io.sapl.attributes.repository.RepositoryTestSupport.DEEPER_THAN_A_STACK;
 import static io.sapl.attributes.repository.RepositoryTestSupport.HELD;
 import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
 import static io.sapl.attributes.repository.RepositoryTestSupport.address;
+import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
 import static io.sapl.attributes.repository.RepositoryTestSupport.present;
 import static io.sapl.attributes.repository.RepositoryTestSupport.publishAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.putAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.subscribeAndWait;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -45,6 +54,7 @@ import java.io.IOException;
 import java.io.Serial;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -199,6 +209,69 @@ class InMemoryAttributeRepositoryTests {
             assertThat(answers).allSatisfy(count -> assertThat(count).hasValue(1));
         }
 
+        @ValueSource(ints = { 1, DEEPER_THAN_A_STACK })
+        @ParameterizedTest(name = "{0} levels beyond the limit")
+        @DisplayName("a put whose value is nested deeper than a value on a wire is refused at the attempt and changes nothing")
+        void whenPutValueNestedBeyondLimitThenRefusedAtAttemptAndNothingChanged(int levelsBeyond) {
+            val beyond = nested(MAX_DEPTH + levelsBeyond);
+
+            assertThatThrownBy(() -> repository.put(A, beyond, result -> {}))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(Put.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH));
+            assertThat(((AttributeRepositoryReader) repository).get(A)).isEqualTo(ABSENT);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("putsBeyondTextLimits")
+        @DisplayName("a put with a text or a member name longer than a repository reads back is refused at the attempt and changes nothing")
+        void whenPutHoldsTextBeyondReadLimitThenRefusedAtAttemptAndNothingChanged(String description,
+                AttributeAddress address, Value value) {
+            assertThatThrownBy(() -> repository.put(address, value, result -> {}))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(Put.ERROR_TEXT_TOO_LONG.formatted(MAX_TEXT_LENGTH, MAX_MEMBER_NAME_LENGTH));
+            assertThat(((AttributeRepositoryReader) repository).get(address)).isEqualTo(ABSENT);
+        }
+
+        static Stream<Arguments> putsBeyondTextLimits() {
+            val longText = "a".repeat(MAX_TEXT_LENGTH + 1);
+            val longName = "n".repeat(MAX_MEMBER_NAME_LENGTH + 1);
+            return Stream.of(arguments("a text of the value", A, Value.of(longText)),
+                    arguments("a text in an array of the value", A, Value.ofArray(Value.of(longText))),
+                    arguments("a member name of the value", A, Value.ofObject(Map.of(longName, Value.of(1)))),
+                    arguments("a text of the entity", new AttributeAddress(Value.of(longText), "test.a", List.of()),
+                            Value.of(1)),
+                    arguments("a member name of an argument", new AttributeAddress(null, "test.a",
+                            List.of(Value.ofObject(Map.of(longName, Value.of(1))))), Value.of(1)));
+        }
+
+        @Test
+        @DisplayName("a put with texts and member names as long as a repository reads back is applied and read")
+        void whenPutHoldsTextsAtReadLimitThenAppliedAndRead() {
+            val value   = Value
+                    .ofObject(Map.of("n".repeat(MAX_MEMBER_NAME_LENGTH), Value.of("a".repeat(MAX_TEXT_LENGTH))));
+            val address = new AttributeAddress(value, "test.long", List.of(value));
+            subscribeAndWait(repository, address);
+
+            val put = publishAndWait(repository, Transaction.of(new Put(address, value)));
+
+            assertThat(put).isEqualTo(APPLIED);
+            assertThat(((AttributeRepositoryReader) repository).get(address)).isEqualTo(new Present(value));
+        }
+
+        @Test
+        @DisplayName("an address and a value nested to the limit are put, compared with an equal value and read")
+        void whenAddressAndValueNestedToLimitThenPutComparedAndRead() {
+            val address = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)));
+            val equal   = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)));
+            subscribeAndWait(repository, address);
+            publishAndWait(repository, Transaction.of(new Put(address, nested(MAX_DEPTH))));
+
+            val putAgain = publishAndWait(repository, Transaction.of(new Put(equal, nested(MAX_DEPTH))));
+
+            assertThat(putAgain).isEqualTo(APPLIED);
+            assertThat(((AttributeRepositoryReader) repository).get(equal)).isEqualTo(new Present(nested(MAX_DEPTH)));
+        }
+
         @Test
         @DisplayName("removing a value makes the address absent")
         void whenValueRemovedThenAddressAbsent() {
@@ -283,6 +356,21 @@ class InMemoryAttributeRepositoryTests {
     @Nested
     @DisplayName("foreign code on the worker")
     class ForeignCode {
+
+        @Test
+        @DisplayName("a transaction whose effect fails to be worked out on the worker changes nothing, is rejected as refused, and the next one applies")
+        void whenWorkingOutTheEffectFailsOnWorkerThenNothingChangedRejectedAsRefusedAndNextApplied() {
+            subscribeAndWait(repository, A);
+            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1))));
+            // Comparing the new value at A with the one before fails.
+            val failing = Transaction.of(new Put(B, Value.of(2)), new Put(A, failingValue()));
+
+            val refused   = publishAndWait(repository, failing);
+            val unchanged = ((AttributeRepositoryReader) repository).get(B);
+            val next      = publishAndWait(repository, Transaction.of(new Put(B, Value.of(3))));
+
+            assertThat(List.of(refused, unchanged, next)).containsExactly(new Rejected(REFUSED), ABSENT, APPLIED);
+        }
 
         /** Ways a callback or the listener can misbehave. */
         static Stream<Arguments> misbehaviours() {
@@ -551,6 +639,17 @@ class InMemoryAttributeRepositoryTests {
             putAndWait(repository, A, 1);
 
             assertThat(subscribeAndWait(repository, A, B)).isEqualTo(Map.of(A, present(1), B, ABSENT));
+        }
+
+        @Test
+        @DisplayName("an address nested deeper than a stack reaches is refused before it is subscribed, and the next subscription is answered")
+        void whenAddressNestedDeeperThanStackThenRefusedBeforeSubscribedAndNextAnswered() {
+            val deep = nested(DEEPER_THAN_A_STACK);
+
+            assertThatThrownBy(() -> subscribeAndWait(repository, new AttributeAddress(deep, "test.nested", List.of())))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(AttributeAddress.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH));
+            assertThat(subscribeAndWait(repository, A)).isEqualTo(Map.of(A, ABSENT));
         }
 
         @Test
@@ -889,6 +988,22 @@ class InMemoryAttributeRepositoryTests {
     class Closing {
 
         @Test
+        @DisplayName("a repository whose refusal of a waiting subscription fails on the worker still stops, so that a read after it is answered")
+        void whenRefusingAWaitingJobFailsOnWorkerThenReadAfterItIsStillAnswered() {
+            // One element, so that handing it over hashes nothing before the worker does.
+            val failingToHash = Set.of(new AttributeAddress(failingValue(), "test.failing", List.of()));
+            holdWorker();
+            repository.close();
+            repository.subscribe(failingToHash, answer -> {});
+            listener.release();
+
+            val read = CompletableFuture.supplyAsync(() -> ((AttributeRepositoryReader) repository).get(A),
+                    Thread::startVirtualThread);
+
+            assertThat(read).succeedsWithin(WAIT).isInstanceOf(Unavailable.class);
+        }
+
+        @Test
         @DisplayName("the last change makes every subscribed address unavailable")
         void whenClosedThenLastChangeMakesSubscribedUnavailable() {
             subscribeAndWait(repository, A, B);
@@ -1024,6 +1139,18 @@ class InMemoryAttributeRepositoryTests {
 
         static Stream<Arguments> invalidPages() {
             return Stream.of(arguments(-1, 1), arguments(0, 0));
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = { "", "a\u0000b", "a:b" })
+        @DisplayName("listing and counting under a PDP id that no address can hold are refused")
+        void whenPdpIdInvalidThenListingAndCountingRefused(String pdpId) {
+            val reader = reader();
+
+            assertThat(Arrays.asList(catchThrowable(() -> reader.list(pdpId, ALL, 0, 1)),
+                    catchThrowable(() -> reader.count(pdpId, ALL))))
+                    .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class)
+                            .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH)));
         }
 
         @Test

@@ -18,6 +18,7 @@
 package io.sapl.node.http.pdp;
 
 import java.io.IOException;
+import java.time.Duration;
 
 import org.jspecify.annotations.NonNull;
 
@@ -34,6 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.sapl.node.SubscriptionSecretsException;
 import io.sapl.node.SubscriptionSecretsUnsealing;
+import io.sapl.util.RateLimitedLogger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -54,6 +56,9 @@ public class DecideOnceServlet extends AbstractBypassServlet {
     static final String ERROR_DECISION_EVALUATION_FAILED = "Decision evaluation failed for decide-once. Returning INDETERMINATE.";
     static final String ERROR_DECISION_SERIALIZATION     = "Failed to serialize decision for decide-once. Returning INDETERMINATE.";
     static final String ERROR_MALFORMED_SUBSCRIPTION     = "Malformed authorization subscription.";
+    static final String WARN_DECIDE_ONCE_OVERFLOWED      = "Deciding once for pdpId={} overflowed the stack. A value nested too deeply by a PIP or a function is the most likely cause. Returning INDETERMINATE.";
+
+    private static final RateLimitedLogger overflowLog = new RateLimitedLogger(log, Duration.ofSeconds(10));
 
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
     private final HttpAuthHandler                         authHandler;
@@ -102,6 +107,10 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             // Fail closed: no raw 500 (stack leak). Return INDETERMINATE like the streaming
             // servlet.
             log.error(ERROR_DECISION_EVALUATION_FAILED, e);
+            decision = AuthorizationDecision.INDETERMINATE;
+        } catch (StackOverflowError e) {
+            // The stack has unwound, so the request is answered like any other failure.
+            overflowLog.warn(WARN_DECIDE_ONCE_OVERFLOWED, pdpId);
             decision = AuthorizationDecision.INDETERMINATE;
         }
         // Serialize first so the status code reflects the actual outcome.

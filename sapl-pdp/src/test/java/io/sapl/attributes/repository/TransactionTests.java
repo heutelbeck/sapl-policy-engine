@@ -19,6 +19,7 @@ package io.sapl.attributes.repository;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -34,9 +36,14 @@ import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import lombok.val;
 
+import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
 import static io.sapl.attributes.repository.RepositoryTestSupport.A;
 import static io.sapl.attributes.repository.RepositoryTestSupport.B;
+import static io.sapl.attributes.repository.RepositoryTestSupport.DEEPER_THAN_A_STACK;
+import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
 import static io.sapl.attributes.repository.Transaction.ERROR_SEVERAL_PDP_IDS;
+import static io.sapl.attributes.repository.Transaction.ERROR_TOO_MANY_OPERATIONS;
+import static io.sapl.attributes.repository.Transaction.MAX_OPERATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -52,6 +59,23 @@ class TransactionTests {
 
         assertThatThrownBy(() -> Transaction.of(first, second)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(ERROR_SEVERAL_PDP_IDS);
+    }
+
+    @Test
+    @DisplayName("a transaction beyond the most operations is rejected before a repository holds it up for everyone")
+    void whenMoreOperationsThanTheMostThenRejected() {
+        val tooMany = Collections.nCopies(MAX_OPERATIONS + 1, (AttributeOperation) new Remove(A));
+
+        assertThatThrownBy(() -> new Transaction(tooMany)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ERROR_TOO_MANY_OPERATIONS.formatted(MAX_OPERATIONS, MAX_OPERATIONS + 1));
+    }
+
+    @Test
+    @DisplayName("a transaction of the most operations is accepted")
+    void whenTheMostOperationsThenAccepted() {
+        val most = Collections.nCopies(MAX_OPERATIONS, (AttributeOperation) new Remove(A));
+
+        assertThat(new Transaction(most).operations()).hasSize(MAX_OPERATIONS);
     }
 
     @Test
@@ -93,6 +117,24 @@ class TransactionTests {
         val error = Value.error("failed");
         return Stream.of(arguments("value", A, error),
                 arguments("member of the value", A, ObjectValue.builder().put("broken", error).build()));
+    }
+
+    @ValueSource(ints = { 1, DEEPER_THAN_A_STACK })
+    @ParameterizedTest(name = "{0} levels beyond the limit")
+    @DisplayName("a put whose value is nested deeper than a value on a wire is rejected, however deep")
+    void whenPutValueNestedBeyondLimitThenRejected(int levelsBeyond) {
+        val beyond = nested(MAX_DEPTH + levelsBeyond);
+
+        assertThatThrownBy(() -> new Put(A, beyond)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(Put.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH));
+    }
+
+    @Test
+    @DisplayName("a put whose value is nested to the limit is accepted")
+    void whenPutValueNestedToLimitThenAccepted() {
+        val atLimit = nested(MAX_DEPTH);
+
+        assertThat(new Put(A, atLimit).value()).isSameAs(atLimit);
     }
 
     @MethodSource("addressesWithNul")

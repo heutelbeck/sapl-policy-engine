@@ -53,8 +53,10 @@ import io.sapl.attributes.repository.AttributeValue;
  * except {@link #close()} from its one worker, one call at a time. A method
  * that cannot reach the database throws a {@link RuntimeException}. The
  * repository then reports the subscribed addresses unavailable and calls again
- * later. A method must give up within a bounded time, so that the repository
- * can go on.
+ * later. A store that words the failure itself throws a
+ * {@link StoreFailedException}, which the repository logs with its message.
+ * A method must give up within a bounded time, so that the repository can go
+ * on.
  *
  * @since 5.0.0
  */

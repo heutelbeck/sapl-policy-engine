@@ -53,8 +53,10 @@ import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.node.SubscriptionSecretsException;
 import io.sapl.node.SubscriptionSecretsUnsealing;
+import io.sapl.util.RateLimitedLogger;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import reactor.core.publisher.Flux;
@@ -119,6 +121,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     static final String ERROR_SECRETS_REFUSED                     = "Refused the secrets of a subscription: {}";
     static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route '{}'.";
     static final String ERROR_UNSUPPORTED_SETUP                   = "RSocket setup names the unsupported data MIME type '{}'.";
+    static final String WARN_DECIDE_ONCE_OVERFLOWED               = "Deciding once for pdpId={} overflowed the stack. A value nested too deeply by a PIP or a function is the most likely cause. Answering INDETERMINATE.";
     static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry. Disposing the connection now.";
     static final String WARN_MULTI_DECIDE_ALL_ONCE_NULL           = "decideAll for pdpId={} produced no value before stream completion. Returning INDETERMINATE for the entire batch. This indicates a server-side defect.";
 
@@ -126,7 +129,9 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     // threads or pooled resources when idle, so dispose() at shutdown
     // would buy nothing.
     private static final Scheduler VIRTUAL_THREAD_SCHEDULER = Schedulers
-            .fromExecutorService(Executors.newVirtualThreadPerTaskExecutor());
+            .fromExecutorService(Executors.newThreadPerTaskExecutor(EngineThreads.virtual().factory()));
+
+    private static final RateLimitedLogger overflowLog = new RateLimitedLogger(log, Duration.ofSeconds(10));
 
     private final MultiplexingBlockingPolicyDecisionPoint  blockingPdp;
     private final ReactivePolicyDecisionPoint              pdp;
@@ -303,8 +308,16 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         }
 
         private Payload handleDecideOnceBlocking(byte[] data) throws RSocketErrorException {
-            val subscription = parseSubscriptionOrThrow(data);
-            val decision     = blockingPdp.decideOnce(subscription, pdpId);
+            val                   subscription = parseSubscriptionOrThrow(data);
+            AuthorizationDecision decision;
+            try {
+                decision = blockingPdp.decideOnce(subscription, pdpId);
+            } catch (StackOverflowError e) {
+                // The stack has unwound, so the requester is answered. Reactor would treat the
+                // error as fatal and leave the request without a response.
+                overflowLog.warn(WARN_DECIDE_ONCE_OVERFLOWED, pdpId);
+                decision = AuthorizationDecision.INDETERMINATE;
+            }
             return encodeDecision(decision);
         }
 

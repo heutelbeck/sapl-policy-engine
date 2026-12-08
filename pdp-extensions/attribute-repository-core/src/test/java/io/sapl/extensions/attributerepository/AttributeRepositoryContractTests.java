@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
 import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.attributes.repository.AttributeFilter.ALL;
 
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -74,6 +76,7 @@ import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -92,6 +95,11 @@ public abstract class AttributeRepositoryContractTests {
     protected static final String OTHER_PDP_ID       = "beta";
     /** More transactions than a few pages of the database hold. */
     protected static final int    QUIET_TRANSACTIONS = 12;
+
+    /** So many levels of nesting that a check recursing through all of them overflows the stack. */
+    private static final int DEEPER_THAN_A_STACK = 100_000;
+
+    private static final String TEXT_WITH_NUL = "a\u0000b";
 
     protected static final AttributeAddress A    = address("test.a");
     protected static final AttributeAddress B    = address("test.b");
@@ -151,19 +159,31 @@ public abstract class AttributeRepositoryContractTests {
     protected abstract void setReachable(RepositoryStore store, boolean reachable);
 
     /**
+     * Removes everything the test left in the shared database and releases
+     * every client the test opened, so that the next test starts as the
+     * first did. Called once every application is closed.
+     */
+    protected abstract void removeWhatTheTestLeft();
+
+    /**
      * Closes every application and waits until each has done all it was
      * asked before, so that a second answer to a publication or subscription
-     * of the test, also one only closing gives, fails the test.
+     * of the test, also one only closing gives, fails the test. Then removes
+     * what the test left, also when the test or this check failed.
      */
     @AfterEach
     void closeApplicationsAndCheckEveryCallbackCalledOnce() {
-        applications.forEach(PersistentAttributeRepository::close);
-        for (val application : applications) {
-            val done = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
-            application.subscribe(Set.of(A), done::complete);
-            assertThat(done).succeedsWithin(WAIT);
+        try {
+            applications.forEach(PersistentAttributeRepository::close);
+            for (val application : applications) {
+                val done = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
+                application.subscribe(Set.of(A), done::complete);
+                assertThat(done).succeedsWithin(WAIT);
+            }
+            assertThat(callbacks).allSatisfy(count -> assertThat(count).hasValue(1));
+        } finally {
+            removeWhatTheTestLeft();
         }
-        assertThat(callbacks).allSatisfy(count -> assertThat(count).hasValue(1));
     }
 
     protected static AttributeAddress address(String name) {
@@ -172,6 +192,18 @@ public abstract class AttributeRepositoryContractTests {
 
     protected static Present present(long number) {
         return new Present(Value.of(number));
+    }
+
+    /**
+     * A number inside the given levels of nesting, which are arrays and objects
+     * in turn.
+     */
+    private static Value nested(int levels) {
+        Value value = Value.of(1);
+        for (var level = 0; level < levels; level++) {
+            value = level % 2 == 0 ? Value.ofArray(value) : ObjectValue.builder().put("nested", value).build();
+        }
+        return value;
     }
 
     /**
@@ -623,6 +655,40 @@ public abstract class AttributeRepositoryContractTests {
     }
 
     @Test
+    @DisplayName("An address and a value nested to the limit are kept, read and found by a filter that compares with them")
+    void whenAddressAndValueNestedToTheLimitThenKeptReadAndFound() {
+        val address = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)), PDP_ID);
+        val equal   = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)), PDP_ID);
+        val value   = new Present(nested(MAX_DEPTH));
+        val filter  = ALL.withEntity(new EntityCondition.EqualTo(nested(MAX_DEPTH))).withArgument(0, nested(MAX_DEPTH));
+        application(ContractRecorder.recording()).publish(new Put(address, nested(MAX_DEPTH)));
+        val reader = application(ContractRecorder.recording());
+        assertThat(reader.subscribe(equal)).isEqualTo(Map.of(address, value));
+        assertThat(reader.repository().get(equal)).isEqualTo(value);
+        assertThat(reader.repository().list(PDP_ID, filter, 0, 10)).isEqualTo(Map.of(address, value.value()));
+    }
+
+    @ValueSource(ints = { 1, DEEPER_THAN_A_STACK })
+    @ParameterizedTest(name = "{0} levels beyond the limit")
+    @DisplayName("A put whose value is nested deeper than the limit is refused at the attempt and changes nothing")
+    void whenPutValueNestedBeyondTheLimitThenRefusedAtAttemptAndNothingChanged(int levelsBeyond) {
+        val beyond     = nested(MAX_DEPTH + levelsBeyond);
+        val repository = application(ContractRecorder.recording()).repository();
+        assertThatIllegalArgumentException().isThrownBy(() -> repository.put(A, beyond, result -> {}));
+        assertThat(repository.get(A)).isEqualTo(ABSENT);
+    }
+
+    @Test
+    @DisplayName("An address nested deeper than a stack reaches is refused before it is subscribed, and the next subscription is answered")
+    void whenAddressNestedDeeperThanStackThenRefusedBeforeSubscribedAndNextAnswered() {
+        val deep        = nested(DEEPER_THAN_A_STACK);
+        val application = application(ContractRecorder.recording());
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> application.subscribe(new AttributeAddress(deep, "test.nested", List.of(), PDP_ID)));
+        assertThat(application.subscribe(A)).isEqualTo(Map.of(A, ABSENT));
+    }
+
+    @Test
     @DisplayName("A read finds the value another application published, and absent where there is none")
     void whenReadThenValueOfAnotherApplicationOrAbsent() {
         application(ContractRecorder.recording()).publish(put(A, ONE));
@@ -759,6 +825,48 @@ public abstract class AttributeRepositoryContractTests {
         setReachable(application.store(), true);
         await().atMost(WAIT).until(() -> ONE.equals(reader.get(A)));
         assertThat(reader.count(PDP_ID, ALL)).isOne();
+    }
+
+    @MethodSource("readsWithInputNoDatabaseHolds")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A list or count with input no database can hold is refused at the call and every subscriber stays served")
+    void whenReadWithInputNoDatabaseHoldsThenRefusedAndSubscribersStayServed(String description,
+            Consumer<PersistentAttributeRepository> read) {
+        val application = application(ContractRecorder.recording());
+        application.publish(put(A, ONE));
+        application.subscribe(A);
+        val reader = application.repository();
+
+        val refusal = catchThrowable(() -> read.accept(reader));
+        application.publish(put(A, TWO));
+        await().atMost(WAIT).until(() -> application.recorder().changesOf(A).contains(TWO));
+
+        assertThat(application.recorder().changesOf(A)).as("changes the subscriber observes").containsExactly(TWO);
+        assertThat(refusal).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    static Stream<Arguments> readsWithInputNoDatabaseHolds() {
+        return Stream.of(
+                arguments("a list with an entity holding U+0000",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader.list(PDP_ID,
+                                ALL.withEntity(new EntityCondition.EqualTo(Value.of(TEXT_WITH_NUL))), 0, 1)),
+                arguments("a count with an argument holding U+0000",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader.count(PDP_ID,
+                                ALL.withArgument(0, Value.of(TEXT_WITH_NUL)))),
+                arguments("a count with a member name holding U+0000",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader.count(PDP_ID,
+                                ALL.withEntity(new EntityCondition.EqualTo(
+                                        ObjectValue.builder().put(TEXT_WITH_NUL, ONE.value()).build())))),
+                arguments("a list of a library holding U+0000",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader.list(PDP_ID,
+                                ALL.withLibrary(TEXT_WITH_NUL), 0, 1)),
+                arguments("a list of a PDP id holding U+0000",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader.list(TEXT_WITH_NUL, ALL, 0, 1)),
+                arguments("a count of a PDP id beyond its longest",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader
+                                .count("p".repeat(MAX_PDP_ID_LENGTH + 1), ALL)),
+                arguments("a count of an empty PDP id",
+                        (Consumer<PersistentAttributeRepository>) reader -> reader.count("", ALL)));
     }
 
     @Test

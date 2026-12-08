@@ -98,7 +98,7 @@ public interface Stream<T> extends AutoCloseable {
         }
         val state    = new AtomicReference<>(WatchdogState.PENDING);
         val caller   = Thread.currentThread();
-        val watchdog = Thread.ofVirtual().name("Stream-awaitNext-watchdog").start(() -> {
+        val watchdog = EngineThreads.virtual().name("Stream-awaitNext-watchdog").start(() -> {
                          try {
                              Thread.sleep(timeout);
                              if (state.compareAndSet(WatchdogState.PENDING, WatchdogState.FIRED)) {

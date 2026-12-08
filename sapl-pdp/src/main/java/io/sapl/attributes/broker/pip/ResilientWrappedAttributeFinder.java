@@ -20,6 +20,7 @@ package io.sapl.attributes.broker.pip;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import lombok.NonNull;
@@ -121,7 +122,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         this.invocation         = invocation;
         this.rawAttributeFinder = rawAttributeFinder;
         this.awaitingFirstValue = awaitingFirstValue;
-        this.readerThread       = Thread.ofVirtual()
+        this.readerThread       = EngineThreads.virtual()
                 .name("ResilientWrappedAttributeFinder-reader-" + invocation.attributeName().full())
                 .start(this::pollingLoop);
     }
@@ -159,7 +160,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         if (openRawStream != null) {
             // The stream of the PIP is closed on a thread of its own: a close that
             // blocks holds up only its own attribute, never whoever releases it.
-            Thread.startVirtualThread(() -> safeClose(openRawStream));
+            EngineThreads.startVirtual(() -> safeClose(openRawStream));
         }
     }
 
@@ -309,7 +310,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
      * out, and a stream it returns later is closed when it arrives.
      */
     private Stream<Value> open(long deadline) throws InterruptedException, TimeoutException {
-        val call = CompletableFuture.supplyAsync(rawAttributeFinder, Thread::startVirtualThread);
+        val call = CompletableFuture.supplyAsync(rawAttributeFinder, EngineThreads::startVirtual);
         try {
             return call.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (ExecutionException e) {

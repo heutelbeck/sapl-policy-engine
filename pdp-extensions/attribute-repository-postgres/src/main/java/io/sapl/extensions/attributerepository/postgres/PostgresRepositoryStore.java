@@ -17,6 +17,8 @@
  */
 package io.sapl.extensions.attributerepository.postgres;
 
+import java.io.Serial;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -39,6 +41,7 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.postgresql.PGConnection;
 
+import io.sapl.api.SaplVersion;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
@@ -50,9 +53,11 @@ import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
+import io.sapl.extensions.attributerepository.StoreFailedException;
 import io.sapl.extensions.attributerepository.TransactionRefusedException;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
+import lombok.experimental.StandardException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
@@ -103,6 +108,13 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static final String   SAVE_TIMEOUTS      = "SELECT current_setting('statement_timeout'), current_setting('lock_timeout')";
     private static final String   RESTORE_TIMEOUTS   = "SELECT set_config('statement_timeout', ?, false), set_config('lock_timeout', ?, false)";
     private static final Duration LISTENER_STOP_WAIT = Duration.ofSeconds(5);
+
+    /**
+     * Half of the 256 MiB a jsonb holds at most, since the commit statement
+     * reads the operations as one jsonb and builds the record from them as
+     * another, which also holds the ends of the time to live.
+     */
+    private static final long MOST_OPERATIONS_BYTES = 128L * 1024 * 1024;
 
     private final DataSource         dataSource;
     private final PostgresStatements statements;
@@ -191,6 +203,17 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             trimIfDue(connection);
             return sequenceNumber;
         });
+    }
+
+    /**
+     * A transaction fits if the text of its operations, which the commit
+     * statement reads as one jsonb, stays within {@value #MOST_OPERATIONS_BYTES}
+     * bytes.
+     */
+    @Override
+    public boolean fits(List<AttributeOperation> operations) {
+        return RecordEncoding.operationsText(operations)
+                .getBytes(StandardCharsets.UTF_8).length <= MOST_OPERATIONS_BYTES;
     }
 
     @Override
@@ -449,8 +472,9 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /**
      * Runs work on the connection of the worker. A failure gives up the
-     * connection and is reported by its SQL state only, since the message of
-     * the database may quote attribute values.
+     * connection. A failure of the database is reported by its SQL state only,
+     * since the message of the database may quote attribute values. A failure
+     * the store finds itself is reported with its own message.
      */
     private <T> T withConnection(SqlWork<T> work) {
         try {
@@ -458,8 +482,15 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         } catch (SQLException e) {
             giveUp(connection, savedTimeouts);
             connection = null;
-            throw new IllegalStateException(ERROR_DATABASE_FAILED.formatted(e.getSQLState()));
+            throw new StoreFailedException(reasonOf(e));
         }
+    }
+
+    private static String reasonOf(SQLException e) {
+        if (e instanceof SchemaNewerException) {
+            return e.getMessage();
+        }
+        return ERROR_DATABASE_FAILED.formatted(e.getSQLState());
     }
 
     private Connection connection() throws SQLException {
@@ -554,8 +585,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             version = result.getInt(1);
         }
         if (version > PostgresSchema.VERSION) {
-            throw new SQLException(ERROR_SCHEMA_NEWER.formatted(version, PostgresSchema.VERSION),
-                    PostgresSchema.NEWER_VERSION_STATE);
+            throw new SchemaNewerException(ERROR_SCHEMA_NEWER.formatted(version, PostgresSchema.VERSION));
         }
         return version == PostgresSchema.VERSION && queryBoolean(connection, statements.complete());
     }
@@ -669,17 +699,29 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             try (val result = statement.executeQuery()) {
                 while (result.next()) {
                     val address = ordered.get((int) result.getLong(1) - 1);
-                    values.put(address, RecordEncoding.stored(AttributeEncoding.valueFromText(result.getString(2)),
-                            expiresAt(result, 3), point.nowMicros()));
+                    values.put(address, storedValue(result, point));
                 }
             }
         }
         return values;
     }
 
-    private static @Nullable Long expiresAt(ResultSet result, int column) throws SQLException {
-        val micros = result.getLong(column);
-        return result.wasNull() ? null : micros;
+    /**
+     * Reads a row of the values statement. The statement tells the end of a
+     * time to live in microseconds only where they fit its number. A time to
+     * live that ends beyond that, or never, cannot be told and makes the value
+     * of its address a malformed stored value.
+     */
+    private static StoredValue storedValue(ResultSet result, Point point) throws SQLException {
+        val value = AttributeEncoding.valueFromText(result.getString(2));
+        if (!result.getBoolean(3)) {
+            return RecordEncoding.stored(value, null, point.nowMicros());
+        }
+        val expiresAtMicros = result.getLong(4);
+        if (result.wasNull()) {
+            return RecordEncoding.MALFORMED;
+        }
+        return RecordEncoding.stored(value, expiresAtMicros, point.nowMicros());
     }
 
     /**
@@ -723,6 +765,17 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /** The timeouts a connection came with. */
     private record Timeouts(String statement, String lock) {}
+
+    /**
+     * The tables are of a newer version than this store uses. The store words
+     * the message itself, so it quotes no attribute value.
+     */
+    @StandardException
+    private static final class SchemaNewerException extends SQLException {
+
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
+    }
 
     /**
      * The conditions of a filter on the parts of an address and their

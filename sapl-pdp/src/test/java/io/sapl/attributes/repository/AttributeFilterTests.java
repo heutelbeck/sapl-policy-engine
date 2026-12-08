@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -33,8 +34,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeFilter.NameCondition;
+import lombok.val;
 
+import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.attributes.repository.AttributeFilter.ALL;
+import static io.sapl.attributes.repository.RepositoryTestSupport.DEEPER_THAN_A_STACK;
+import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -90,11 +96,27 @@ class AttributeFilterTests {
                         List.of(CLEARANCE_US)));
     }
 
+    @Test
+    @DisplayName("a filter that compares with values nested to the limit selects the address that holds equal ones")
+    void whenFilterComparesWithValuesNestedToLimitThenAddressSelected() {
+        val address = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)));
+        val filter  = ALL.withEntity(new EntityCondition.EqualTo(nested(MAX_DEPTH))).withArgument(0, nested(MAX_DEPTH));
+
+        assertThat(filter.matches(address)).isTrue();
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "role", "user.role.extra", "" })
     @DisplayName("a name that is not fully qualified is rejected")
     void whenNameNotQualifiedThenRejected(String name) {
         assertThatThrownBy(() -> ALL.withName(name)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = { "user.role", "", "1user", "us er", "us\u0000er", "us-er" })
+    @DisplayName("a library that is no name of one segment is rejected, as the library of an attribute name is")
+    void whenLibraryNoNameOfOneSegmentThenRejected(String library) {
+        assertThatThrownBy(() -> ALL.withLibrary(library)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @MethodSource("invalidFilters")
@@ -106,8 +128,20 @@ class AttributeFilterTests {
 
     static Stream<Arguments> invalidFilters() {
         return Stream.of(
-                arguments("a library with a dot", (Supplier<AttributeFilter>) () -> ALL.withLibrary("user.role"),
-                        AttributeFilter.ERROR_INVALID_LIBRARY),
+                arguments("a library beyond the longest name",
+                        (Supplier<AttributeFilter>) () -> ALL.withLibrary("u".repeat(MAX_NAME_LENGTH + 1)),
+                        AttributeFilter.ERROR_LIBRARY_TOO_LONG.formatted(MAX_NAME_LENGTH, MAX_NAME_LENGTH + 1)),
+                arguments("an argument holding U+0000",
+                        (Supplier<AttributeFilter>) () -> ALL.withArgument(0, Value.of("a\u0000b")),
+                        AttributeFilter.ERROR_NUL),
+                arguments("an entity with a member name holding U+0000",
+                        (Supplier<AttributeFilter>) () -> ALL.withEntity(
+                                new EntityCondition.EqualTo(Value.ofObject(Map.of("a\u0000b", Value.of(1))))),
+                        AttributeFilter.ERROR_NUL),
+                arguments("an entity holding U+0000 in an array",
+                        (Supplier<AttributeFilter>) () -> ALL
+                                .withEntity(new EntityCondition.EqualTo(Value.ofArray(Value.of("a\u0000b")))),
+                        AttributeFilter.ERROR_NUL),
                 arguments("a negative position", (Supplier<AttributeFilter>) () -> ALL.withArgument(-1, Value.of(1)),
                         AttributeFilter.ERROR_POSITION_NEGATIVE),
                 arguments("a negative number of arguments", (Supplier<AttributeFilter>) () -> ALL.withArgumentCount(-1),
@@ -121,6 +155,20 @@ class AttributeFilterTests {
                 arguments("an error as entity",
                         (Supplier<AttributeFilter>) () -> ALL
                                 .withEntity(new EntityCondition.EqualTo(Value.error("failed"))),
-                        AttributeFilter.ERROR_ERROR_VALUE));
+                        AttributeFilter.ERROR_ERROR_VALUE),
+                arguments("an argument nested one level beyond the limit",
+                        (Supplier<AttributeFilter>) () -> ALL.withArgument(0, nested(MAX_DEPTH + 1)),
+                        AttributeFilter.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH)),
+                arguments("an entity nested one level beyond the limit",
+                        (Supplier<AttributeFilter>) () -> ALL
+                                .withEntity(new EntityCondition.EqualTo(nested(MAX_DEPTH + 1))),
+                        AttributeFilter.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH)),
+                arguments("an argument nested deeper than a stack reaches",
+                        (Supplier<AttributeFilter>) () -> ALL.withArgument(0, nested(DEEPER_THAN_A_STACK)),
+                        AttributeFilter.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH)),
+                arguments("an entity nested deeper than a stack reaches",
+                        (Supplier<AttributeFilter>) () -> ALL
+                                .withEntity(new EntityCondition.EqualTo(nested(DEEPER_THAN_A_STACK))),
+                        AttributeFilter.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH)));
     }
 }

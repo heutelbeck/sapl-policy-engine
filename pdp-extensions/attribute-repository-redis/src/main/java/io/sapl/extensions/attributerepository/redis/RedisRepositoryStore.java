@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository.redis;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -101,6 +102,13 @@ public final class RedisRepositoryStore implements RepositoryStore {
     private static final int      MOST_ENDED           = 1000;
     private static final Duration SUBSCRIBER_STOP_WAIT = Duration.ofSeconds(5);
     private static final int      MOST_ENDED_BATCHES   = 10;
+
+    /**
+     * Half of the 512 MiB that Redis takes at most in one argument and in one
+     * text, since the commit script writes the record with more escapes than it
+     * reads: it escapes every slash.
+     */
+    private static final long MOST_OPERATIONS_BYTES = 256L * 1024 * 1024;
 
     private final Connections         connections;
     private final String              prefix;
@@ -236,6 +244,17 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 RecordEncoding.operationsText(operations), Long.toString(receiptRetentionMillis),
                 Long.toString(retentionMicros));
         return parseLong(answer);
+    }
+
+    /**
+     * A transaction fits if the text of its operations, the one argument of the
+     * commit script, stays within {@value #MOST_OPERATIONS_BYTES} bytes. A lower
+     * limit set up in Redis counts as an outage.
+     */
+    @Override
+    public boolean fits(List<AttributeOperation> operations) {
+        return RecordEncoding.operationsText(operations)
+                .getBytes(StandardCharsets.UTF_8).length <= MOST_OPERATIONS_BYTES;
     }
 
     /**

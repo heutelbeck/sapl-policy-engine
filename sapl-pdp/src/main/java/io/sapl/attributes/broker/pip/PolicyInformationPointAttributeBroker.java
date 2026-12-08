@@ -27,7 +27,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -47,6 +49,7 @@ import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.pip.AttributeSourceCall.Origin;
 import io.sapl.attributes.broker.pip.BrokerState.Effects;
 import io.sapl.attributes.broker.pip.BrokerState.GraceStart;
+import io.sapl.attributes.broker.pip.BrokerState.NotComparable;
 import io.sapl.attributes.broker.pip.BrokerState.Notification;
 import io.sapl.attributes.broker.pip.BrokerState.Opened;
 import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
@@ -57,6 +60,8 @@ import io.sapl.documentation.LibraryDocumentationExtractor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+
+import static io.sapl.attributes.broker.EvaluationLoop.guardingTheStack;
 
 /**
  * In-memory {@link AttributeBroker} backed by a catalog of Policy Information
@@ -112,8 +117,8 @@ import lombok.val;
  * attribute subscription that needs the address is gone. The addresses one
  * state transition needs are subscribed together, so their answer holds the
  * values of one moment. The repository applies its jobs in one order and tells
- * every answer and every change at its place in that order, on its own thread.
- * The broker takes over each of them there, in one state transition, and
+ * every answer and every change at its place in that order. The broker takes
+ * over each of them in the order it was told, in one state transition, and
  * notifies subscribers on threads of their own, so that an evaluation never
  * holds up the repository. All attribute bindings of one change are in place
  * within one state transition, and a notification captures its attribute
@@ -160,12 +165,16 @@ import lombok.val;
 public final class PolicyInformationPointAttributeBroker implements AttributeBroker {
 
     static final String ERROR_ATTRIBUTE_DEPENDENCY_NULL               = "An attribute dependency must not be null.";
+    static final String ERROR_ATTRIBUTE_DEPENDENCY_TOO_DEEP           = "An attribute dependency is nested too deeply for the attribute broker to take it up.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LISTENER_THREW                          = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
+    static final String ERROR_NOTIFICATION_FAILED                     = "The attribute broker failed to take over the attribute dependencies of subscription {}. They stay as they were: {}";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCY_NULL      = "The listener of subscription {} returned an attribute dependency that is null, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its subscribers observe an error value: {}";
+    static final String WARN_NOT_COMPARABLE                           = "The attribute '{}' was asked for with an entity or an argument nested too deeply to be compared with another one, so its subscriber observes an error value. The value comes from the attribute '{}'.";
+    static final String WARN_NOT_COMPARABLE_OF_UNKNOWN_ORIGIN         = "The attribute '{}' was asked for with an entity or an argument nested too deeply to be compared with another one, so its subscriber observes an error value.";
 
     private static final String DEBUG_DELIVERY_THREW = "Reading the wrapper of attribute '{}' threw: {}";
 
@@ -178,9 +187,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final @Nullable AttributeRepository attributeRepository;
     private final InstantSource                 timestampSource;
 
+    // What the repository told and the broker has not taken over yet, in the order it was told.
+    private final Queue<Supplier<Effects>> told         = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean            isTakingOver = new AtomicBoolean();
+
     private final LogThrottle connectionFailureLog = new LogThrottle();
     private final LogThrottle clockFailureLog      = new LogThrottle();
     private final LogThrottle listenerFailureLog   = new LogThrottle();
+    private final LogThrottle notComparableLog     = new LogThrottle();
 
     /** No attribute repository. */
     public PolicyInformationPointAttributeBroker() {
@@ -352,7 +366,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (authorizationSubscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
-        val initialDependencies = new LinkedHashSet<>(initialAttributeDependencies);
+        val initialDependencies = takenUp(initialAttributeDependencies);
         if (initialDependencies.isEmpty()) {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
@@ -370,6 +384,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
         }
         carryOut(opened.effects());
+        takeOverWhatTheRepositoryTold();
         return new Subscriber(opened.subscriberId(), authorizationSubscriptionId);
     }
 
@@ -377,6 +392,19 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     public void close() {
         transition(state::close);
         gracePeriodScheduler.shutdownNow();
+    }
+
+    /**
+     * Takes the initial attribute dependencies into a set of the broker. Its
+     * hash of an invocation nested too deeply overflows the stack, which is
+     * refused before anything changes.
+     */
+    private static Set<AttributeFinderInvocation> takenUp(Set<AttributeFinderInvocation> attributeDependencies) {
+        try {
+            return guardingTheStack(() -> new LinkedHashSet<>(attributeDependencies));
+        } catch (IllegalStateException overflow) {
+            throw new IllegalArgumentException(ERROR_ATTRIBUTE_DEPENDENCY_TOO_DEEP, overflow);
+        }
     }
 
     /** How many attribute subscriptions there are right now, those in their grace period included. */
@@ -406,9 +434,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    /** Runs one state transition and carries out what it leads to. */
+    /**
+     * Runs one state transition and carries out what it leads to, then takes
+     * over what the repository told on this thread while the state transition
+     * handed over to it.
+     */
     private void transition(Supplier<Effects> transition) {
         carryOut(transitionUnderLock(transition));
+        takeOverWhatTheRepositoryTold();
     }
 
     /**
@@ -457,10 +490,23 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     private void carryOut(Effects effects) {
+        effects.notComparable.forEach(this::logNotComparable);
         effects.released.forEach(PolicyInformationPointAttributeBroker::release);
         effects.start.forEach(this::follow);
         effects.grace.forEach(this::awaitGracePeriod);
         effects.notify.forEach(this::requestNotification);
+    }
+
+    /** Names the attributes, never the value, which is too large to log. */
+    private void logNotComparable(NotComparable notComparable) {
+        if (!notComparableLog.isDue()) {
+            return;
+        }
+        if (notComparable.producedBy() == null) {
+            log.warn(WARN_NOT_COMPARABLE_OF_UNKNOWN_ORIGIN, notComparable.attribute());
+        } else {
+            log.warn(WARN_NOT_COMPARABLE, notComparable.attribute(), notComparable.producedBy());
+        }
     }
 
     private static void release(AutoCloseable released) {
@@ -526,36 +572,46 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    /**
-     * Takes over the answer of the repository to a subscription. A repository
-     * that has stopped answers at once on the thread that subscribes, which is
-     * inside a state transition. Such an answer is taken over on a thread of its
-     * own once that state transition is done.
-     */
     private void repositoryAnswered(long subscription, Map<AttributeAddress, AttributeValue> answer) {
         val now = now();
-        if (lock.isHeldByCurrentThread()) {
-            Thread.startVirtualThread(() -> transition(() -> state.repositoryAnswered(subscription, answer, now)));
-        } else {
-            transitionOnRepositoryThread(() -> state.repositoryAnswered(subscription, answer, now));
-        }
+        tell(() -> state.repositoryAnswered(subscription, answer, now));
     }
 
     private void repositoryChanged(Map<AttributeAddress, AttributeValue> changes) {
         val now = now();
-        transitionOnRepositoryThread(() -> state.repositoryChanged(changes, now));
+        tell(() -> state.repositoryChanged(changes, now));
     }
 
     /**
-     * Runs a state transition on the thread of the repository, so that answers
-     * and changes are taken over in the order of the repository. What it leads
-     * to is carried out on a thread of its own, so that no evaluation holds up
-     * the repository.
+     * Takes over what the repository tells, an answer or a change, in the order
+     * it tells it. What it tells on the thread of a state transition that hands
+     * over to it is taken over once that state transition is done.
      */
-    private void transitionOnRepositoryThread(Supplier<Effects> transition) {
-        val effects = transitionUnderLock(transition);
-        if (!effects.isEmptyOutsideTheLock()) {
-            Thread.startVirtualThread(() -> carryOut(effects));
+    private void tell(Supplier<Effects> transition) {
+        told.add(transition);
+        if (!lock.isHeldByCurrentThread()) {
+            takeOverWhatTheRepositoryTold();
+        }
+    }
+
+    /**
+     * Takes over everything the repository told, one state transition each,
+     * unless a thread does already: that one takes over what is told meanwhile
+     * as well. What a state transition leads to is carried out on a thread of
+     * its own, so that no evaluation holds up the repository.
+     */
+    private void takeOverWhatTheRepositoryTold() {
+        while (!told.isEmpty() && isTakingOver.compareAndSet(false, true)) {
+            try {
+                for (var next = told.poll(); next != null; next = told.poll()) {
+                    val effects = transitionUnderLock(next);
+                    if (!effects.isEmptyOutsideTheLock()) {
+                        Thread.startVirtualThread(() -> carryOut(effects));
+                    }
+                }
+            } finally {
+                isTakingOver.set(false);
+            }
         }
     }
 
@@ -602,7 +658,22 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
             val wanted = notify(subscriberId, notification);
             val now    = now();
-            transition(() -> state.finishNotification(subscriberId, wanted, now));
+            finishNotification(subscriberId, wanted, now);
+        }
+    }
+
+    /**
+     * Takes over the attribute dependencies a listener returned. Should that
+     * fail, even by an overflow of the stack, the notifications of the
+     * subscriber still go on, so that it is not left without the next one.
+     */
+    private void finishNotification(long subscriberId, @Nullable Set<AttributeFinderInvocation> wanted, Instant now) {
+        try {
+            transition(() -> guardingTheStack(() -> state.finishNotification(subscriberId, wanted, now)));
+        } catch (RuntimeException e) {
+            if (listenerFailureLog.isDue()) {
+                log.error(ERROR_NOTIFICATION_FAILED, subscriberName(subscriberId), e.getMessage(), e);
+            }
         }
     }
 

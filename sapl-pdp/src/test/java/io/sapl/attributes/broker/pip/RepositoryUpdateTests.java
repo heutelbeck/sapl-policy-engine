@@ -19,13 +19,22 @@ package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocationOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,10 +45,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
@@ -48,12 +61,15 @@ import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.RepositoryListener;
@@ -69,6 +85,10 @@ import lombok.val;
 class RepositoryUpdateTests {
     private static final Value FOUND  = Value.of("found by the PIP");
     private static final Value STORED = Value.of("stored in the repository");
+    private static final Value NEWER  = Value.of("put by a later transaction");
+
+    /** Deep enough that hashing an invocation overflows the stack of every thread of the broker. */
+    private static final int TOO_DEEP_TO_HASH = 100_000;
 
     @Test
     @DisplayName("closing the broker takes back every address it subscribed, also one whose answer is still to come")
@@ -153,6 +173,129 @@ class RepositoryUpdateTests {
         }
     }
 
+    @Test
+    @DisplayName("a change that follows an answer given on the subscribing thread is not lost, so the subscriber ends with the newest value")
+    void whenAChangeFollowsAnAnswerGivenOnTheSubscribingThreadThenTheSubscriberEndsWithTheNewestValue() {
+        val invocation = invocation();
+        val address    = AttributeAddress.fromInvocation(invocation);
+        val values     = new CopyOnWriteArrayList<Value>();
+        val repository = new AnsweringOnTheCallerRepository();
+        repository.put(address, STORED);
+        try (val carriers = new BusyCarriers();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                    values.add(inputs.get(invocation).value());
+                    return Set.of(invocation);
+                })) {
+            // The repository answered on this thread, inside the state transition that subscribed.
+            // The broker takes such an answer over on a virtual thread, which cannot run while
+            // every carrier is busy. So the change of the next transaction reaches the broker first.
+            repository.put(address, NEWER);
+            carriers.release();
+
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).last().isEqualTo(NEWER));
+        }
+    }
+
+    /** Invocations whose address the repository refuses. */
+    static List<Arguments> invocationsWithoutAnAddress() {
+        val holdsAnError = Value.ofArray(Value.error("An error injected by the test."));
+        val nestedBeyond = nested(ValueJsonMarshaller.MAX_DEPTH + 1);
+        return List.of(arguments("an entity that holds an error", withEntityAndArguments(holdsAnError, List.of())),
+                arguments("an argument that holds an error", withEntityAndArguments(null, List.of(holdsAnError))),
+                arguments("an entity nested one level beyond the limit",
+                        withEntityAndArguments(nestedBeyond, List.of())),
+                arguments("an argument nested one level beyond the limit",
+                        withEntityAndArguments(null, List.of(nestedBeyond))),
+                arguments("a PDP id that holds a space", invocationOf("no valid id")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invocationsWithoutAnAddress")
+    @DisplayName("an attribute the repository has no address for is an error value to its subscriber")
+    void whenTheRepositoryHasNoAddressForAnInvocationThenItsSubscriberSeesAnErrorValue(String refusal,
+            AttributeFinderInvocation refused) {
+        val values = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            assertThatCode(() -> broker.open("subscriber", Set.of(refused), inputs -> {
+                values.add(inputs.get(refused).value());
+                return Set.of(refused);
+            })).doesNotThrowAnyException();
+
+            await().atMost(LIMIT)
+                    .untilAsserted(() -> assertThat(values).singleElement().isInstanceOf(ErrorValue.class));
+        }
+    }
+
+    @MethodSource("invocationsWithoutAnAddress")
+    @ParameterizedTest(name = "opened together with {0}")
+    @DisplayName("an attribute opened together with one the repository has no address for is still served to the next subscriber")
+    void whenAnAttributeWasOpenedTogetherWithOneWithoutAnAddressThenTheNextSubscriberStillGetsItsValue(String refusal,
+            AttributeFinderInvocation refused) {
+        val served = invocation();
+        // In this order, so that the broker takes up the served invocation first.
+        val together = new LinkedHashSet<>(List.of(served, refused));
+        val values   = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            repository.put(AttributeAddress.fromInvocation(served), STORED);
+            // Whatever the broker makes of the first subscriber, it serves the next one.
+            catchThrowable(() -> broker.open("first", together, inputs -> together));
+
+            try (val next = broker.open("next", Set.of(served), inputs -> {
+                values.add(inputs.get(served).value());
+                return Set.of(served);
+            })) {
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(STORED));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("an attribute dependency too deep to be hashed is refused at opening, and the broker serves the next subscriber")
+    void whenAnAttributeDependencyIsTooDeepToBeHashedThenOpeningIsRefusedAndTheNextSubscriberIsServed() {
+        val tooDeep = onALargeStack(() -> withEntityAndArguments(nested(TOO_DEEP_TO_HASH), List.of()));
+        // A set of one element that does not hash it.
+        val initial = Collections.singleton(tooDeep);
+        val served  = invocation();
+        val values  = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            repository.put(AttributeAddress.fromInvocation(served), STORED);
+
+            assertThatThrownBy(() -> broker.open("deep", initial, inputs -> initial))
+                    .isInstanceOf(IllegalArgumentException.class);
+            try (val next = broker.open("next", Set.of(served), inputs -> {
+                values.add(inputs.get(served).value());
+                return Set.of(served);
+            })) {
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(STORED));
+            }
+        }
+    }
+
+    private static Value nested(int levels) {
+        Value value = Value.of(1);
+        for (var level = 0; level < levels; level++) {
+            value = Value.ofArray(value);
+        }
+        return value;
+    }
+
+    /** Builds what walks a deep value on a thread with a stack large enough for it. */
+    private static <T> T onALargeStack(Supplier<T> build) {
+        val built  = new AtomicReference<T>();
+        val thread = new Thread(null, () -> built.set(build.get()), "large-stack", 1L << 30);
+        thread.start();
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return built.get();
+    }
+
     private static void awaitQuietly(CountDownLatch latch) {
         try {
             latch.await();
@@ -234,7 +377,7 @@ class RepositoryUpdateTests {
         val           failOnRepository = new AtomicBoolean();
         val           timed            = Instant.EPOCH.plusSeconds(60);
         InstantSource clock            = () -> {
-                                           if (Thread.currentThread().getName().equals("attribute-repository-worker")
+                                           if ("attribute-repository-worker".equals(Thread.currentThread().getName())
                                                    && failOnRepository.getAndSet(false)) {
                                                throw new DateTimeException("Observation clock stopped.");
                                            }
@@ -318,6 +461,12 @@ class RepositoryUpdateTests {
                         () -> assertThat(pairs).containsExactly(List.of(FOUND, FOUND), List.of(STORED, STORED)));
             }
         }
+    }
+
+    private static AttributeFinderInvocation withEntityAndArguments(Value entity, List<Value> arguments) {
+        val plain = invocation();
+        return new AttributeFinderInvocation(plain.pdpId(), plain.attributeName(), entity, arguments, plain.options(),
+                plain.ctx());
     }
 
     private static AttributeFinderInvocation withPollInterval(AttributeFinderInvocation invocation, Duration poll) {
@@ -407,6 +556,106 @@ class RepositoryUpdateTests {
         @Override
         public void close() {
             delegate.close();
+        }
+    }
+
+    /**
+     * Keeps every carrier of the virtual thread scheduler busy until released,
+     * so that a virtual thread started meanwhile does not run before the
+     * release.
+     */
+    private static final class BusyCarriers implements AutoCloseable {
+        private final AtomicBoolean released = new AtomicBoolean();
+
+        BusyCarriers() {
+            val carriers = Integer.getInteger("jdk.virtualThreadScheduler.parallelism",
+                    Runtime.getRuntime().availableProcessors());
+            val running  = new CountDownLatch(carriers);
+            for (var carrier = 0; carrier < carriers; carrier++) {
+                Thread.startVirtualThread(() -> {
+                    running.countDown();
+                    while (!released.get()) {
+                        Thread.onSpinWait();
+                    }
+                });
+            }
+            assertThat(awaitLatch(running)).isTrue();
+        }
+
+        void release() {
+            released.set(true);
+        }
+
+        @Override
+        public void close() {
+            release();
+        }
+    }
+
+    /**
+     * A repository that performs every job on the thread that hands it over,
+     * one after the other. It answers a subscription before {@code subscribe}
+     * returns and tells the change of a transaction before {@code publish}
+     * returns.
+     */
+    private static final class AnsweringOnTheCallerRepository implements AttributeRepository {
+        private final Map<AttributeAddress, Value> values     = new HashMap<>();
+        private final Set<AttributeAddress>        subscribed = new HashSet<>();
+        private RepositoryListener                 listener   = changes -> {};
+
+        @Override
+        public synchronized void publish(Transaction transaction, Consumer<PublishResult> callback) {
+            val changes = new HashMap<AttributeAddress, AttributeValue>();
+            for (val operation : transaction.operations()) {
+                val address = operation.address();
+                switch (operation) {
+                case Put(var ignored, var value, var timeToLive) -> values.put(address, value);
+                case Remove ignored                              -> values.remove(address);
+                }
+                if (subscribed.contains(address)) {
+                    changes.put(address, valueAt(address));
+                }
+            }
+            if (!changes.isEmpty()) {
+                listener.onChange(Map.copyOf(changes));
+            }
+            callback.accept(PublishResult.APPLIED);
+        }
+
+        @Override
+        public void publish(Transaction transaction) {
+            publish(transaction, result -> {});
+        }
+
+        @Override
+        public synchronized void registerListener(RepositoryListener listener) {
+            this.listener = listener;
+        }
+
+        @Override
+        public synchronized void subscribe(Set<AttributeAddress> addresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            val told = new HashMap<AttributeAddress, AttributeValue>();
+            for (val address : addresses) {
+                subscribed.add(address);
+                told.put(address, valueAt(address));
+            }
+            answer.accept(Map.copyOf(told));
+        }
+
+        @Override
+        public synchronized void unsubscribe(Set<AttributeAddress> addresses) {
+            subscribed.removeAll(addresses);
+        }
+
+        @Override
+        public void close() {
+            // Nothing to release.
+        }
+
+        private AttributeValue valueAt(AttributeAddress address) {
+            val value = values.get(address);
+            return value == null ? AttributeValue.ABSENT : new Present(value);
         }
     }
 }

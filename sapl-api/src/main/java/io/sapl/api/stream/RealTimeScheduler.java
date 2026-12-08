@@ -57,7 +57,7 @@ public final class RealTimeScheduler implements TimeScheduler, AutoCloseable {
      */
     public RealTimeScheduler(Clock clock) {
         this.clock    = clock;
-        this.executor = Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory());
+        this.executor = Executors.newScheduledThreadPool(1, EngineThreads.virtual().factory());
     }
 
     @Override

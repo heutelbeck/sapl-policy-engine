@@ -23,6 +23,8 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.pdp.configuration.source.PdpIdValidator;
 import lombok.NonNull;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -30,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.List;
 
+import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.shared.NameValidator.requireValidName;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
@@ -40,7 +43,9 @@ import static io.sapl.pdp.configuration.source.PdpIdValidator.isValidPdpId;
  * always complete: the attribute name, the entity or none, the arguments and
  * the PDP id. It is an {@link AttributeFinderInvocation} without its options.
  * A {@code null} {@code entity} denotes an environment attribute. Arguments are
- * defensively copied at construction.
+ * defensively copied at construction. The entity and every argument are nested
+ * no deeper than {@link ValueJsonMarshaller#MAX_DEPTH} levels of arrays and
+ * objects and hold no error.
  * <p>
  * The {@code pdpId} partitions the addresses, so a value published for one PDP
  * id is never observed under another. It follows the rules of the PDP ids of
@@ -69,18 +74,39 @@ public record AttributeAddress(
         @NonNull String pdpId) {
 
     static final String ERROR_ERROR_VALUE = "An error is no attribute value, so it can be neither the entity nor an argument of an address, nor be held in one.";
-    static final String ERROR_INVALID_PDP_ID = "The PDP id of an address must have 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
+    static final String ERROR_INVALID_PDP_ID = "A PDP id must have 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
+    static final String ERROR_NESTED_TOO_DEEPLY = "The entity and the arguments of an address must each be nested no deeper than %d levels of arrays and objects.";
     static final String ERROR_SEVERAL_PDP_IDS = "All addresses must belong to one PDP id.";
 
     public AttributeAddress {
         requireValidName(name);
+        if ((entity != null && isNestedTooDeeply(entity))
+                || arguments.stream().anyMatch(AttributeAddress::isNestedTooDeeply)) {
+            throw new IllegalArgumentException(ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH));
+        }
         if ((entity != null && holdsError(entity)) || arguments.stream().anyMatch(AttributeAddress::holdsError)) {
             throw new IllegalArgumentException(ERROR_ERROR_VALUE);
         }
+        requireValidPdpId(pdpId);
+        arguments = List.copyOf(arguments);
+    }
+
+    /**
+     * Refuses a PDP id that no attribute repository can hold, before it reaches
+     * one.
+     *
+     * @param pdpId a PDP id
+     * @return the PDP id
+     * @throws IllegalArgumentException if the PDP id is empty, longer than
+     * {@link PdpIdValidator#MAX_PDP_ID_LENGTH}
+     * or holds a character other than a letter, a digit, a dot, a hyphen or an
+     * underscore
+     */
+    public static String requireValidPdpId(@NonNull String pdpId) {
         if (!isValidPdpId(pdpId)) {
             throw new IllegalArgumentException(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
         }
-        arguments = List.copyOf(arguments);
+        return pdpId;
     }
 
     /**
@@ -116,13 +142,36 @@ public record AttributeAddress(
         return (entity != null && holdsNul(entity)) || arguments.stream().anyMatch(AttributeAddress::holdsNul);
     }
 
-    private static boolean holdsNul(Value value) {
+    static boolean holdsNul(Value value) {
         return switch (value) {
         case TextValue(var text) -> text.indexOf('\0') >= 0;
         case ArrayValue array    -> array.stream().anyMatch(AttributeAddress::holdsNul);
         case ObjectValue object  -> object.entrySet().stream()
                 .anyMatch(member -> member.getKey().indexOf('\0') >= 0 || holdsNul(member.getValue()));
         default                  -> false;
+        };
+    }
+
+    /**
+     * Whether a value is nested deeper than {@link ValueJsonMarshaller#MAX_DEPTH}
+     * levels of arrays and objects, the limit of a value on every wire. A value
+     * that is neither an array nor an object is no level. The check stops at the
+     * first level beyond the limit, so it is safe on a value of any depth and a
+     * value that passes it is safe to walk.
+     *
+     * @param value the value
+     * @return true if the value is nested deeper than the limit
+     */
+    static boolean isNestedTooDeeply(Value value) {
+        return hasMoreLevelsThan(MAX_DEPTH, value);
+    }
+
+    private static boolean hasMoreLevelsThan(int levels, Value value) {
+        return switch (value) {
+        case ArrayValue array   -> levels == 0 || array.stream().anyMatch(item -> hasMoreLevelsThan(levels - 1, item));
+        case ObjectValue object ->
+            levels == 0 || object.values().stream().anyMatch(item -> hasMoreLevelsThan(levels - 1, item));
+        default                 -> false;
         };
     }
 

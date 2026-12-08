@@ -68,6 +68,7 @@
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `<jwt.token>` shows `null` for a header or payload with a number outside the value model.
+- `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
 - `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
 
 ### SAPL Node, CLI and transports
@@ -108,6 +109,12 @@
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
 - An error of a function carries the location of the call.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
+- A value nested so deeply that it overflows the stack while a decision is reported, compared or answered once no longer silences or ends a subscription. The subscriber gets INDETERMINATE and later decisions, decide-once over HTTP and RSocket answers INDETERMINATE, and the failure is logged instead of printed to stderr.
+- A JSON schema validation that exhausts the stack is an error that says so.
+- A deeply nested entity from a PIP no longer stops the decisions of a subscription.
+- The attribute repository refuses before anything reaches a database: an address, a value to write and a value a filter compares with when nested deeper than 500 levels, a PDP id and a library no repository can hold, the character U+0000 in a value a filter compares with, a transaction of more than 100000 operations, and a text longer than 100000000 characters or a member name longer than 50000 in a value to write or its address.
+- A transaction too large for Redis or PostgreSQL is rejected at once as too large, as for MongoDB, instead of making the attribute repository unreachable until the transaction times out.
+- A subscriber no longer waits forever when the attribute broker cannot open an attribute, a value in PostgreSQL whose time to live ends at `infinity` no longer makes all attribute values of its PDP id unreachable, and when the tables in PostgreSQL are newer than the application the log names both versions.
 - A failed load no longer ends the monitoring of a configuration source, and a file changed during the first load is loaded again.
 - The local `sapl` commands load the same libraries and PIPs as the server.
 - Applications with an embedded PDP read JSON values at the limits of the value model.

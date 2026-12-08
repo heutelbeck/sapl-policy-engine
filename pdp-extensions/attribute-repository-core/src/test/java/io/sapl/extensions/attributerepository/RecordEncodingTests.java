@@ -57,6 +57,20 @@ class RecordEncodingTests {
         assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 0)).isEqualTo(Map.of(ADDRESS, StoredValue.ABSENT));
     }
 
+    @Test
+    @DisplayName("A value whose time to live cannot be told is a malformed stored value")
+    void whenTimeToLiveCannotBeToldThenStoredValueMalformed() {
+        assertThat(RecordEncoding.stored(new Present(Value.of(1)), Long.MIN_VALUE, 1L))
+                .isEqualTo(RecordEncoding.MALFORMED);
+    }
+
+    @Test
+    @DisplayName("A record with a change whose time to live cannot be told cannot be read as a whole")
+    void whenTimeToLiveOfChangeCannotBeToldThenRecordUnreadable() {
+        val encoded = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, Value.of(1), Long.MIN_VALUE)));
+        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 1L)).isNull();
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "{}", "[1]", "[{}]", "[{\"address\":1,\"value\":null,\"expiresAt\":null}]",
             "[{\"address\":\"x\",\"value\":null,\"expiresAt\":null}]", "[{\"address\":\"%s\"}]",

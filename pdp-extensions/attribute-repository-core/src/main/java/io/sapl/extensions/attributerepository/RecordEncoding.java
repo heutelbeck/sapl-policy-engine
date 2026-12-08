@@ -70,6 +70,9 @@ public class RecordEncoding {
     /** The member of an operation that holds its time to live. */
     public static final String TIME_TO_LIVE = "timeToLive";
 
+    /** A value the database holds with a time to live that cannot be told. */
+    public static final StoredValue MALFORMED = new StoredValue(AttributeEncoding.MALFORMED, null);
+
     /**
      * @param addressText the text of the address
      * @param value the value afterwards, or {@code null} for none
@@ -155,13 +158,19 @@ public class RecordEncoding {
      * @param value the attribute value
      * @param expiresAtMicros when its time to live ends, or {@code null}
      * @param nowMicros the time of the database clock when it was read
-     * @return the stored value with the time to live it still has
+     * @return the stored value with the time to live it still has, or
+     * {@link #MALFORMED} if that time cannot be told
      */
     public static StoredValue stored(AttributeValue value, @Nullable Long expiresAtMicros, long nowMicros) {
         if (expiresAtMicros == null) {
             return new StoredValue(value, null);
         }
-        return new StoredValue(value, Duration.of(Math.subtractExact(expiresAtMicros, nowMicros), ChronoUnit.MICROS));
+        try {
+            return new StoredValue(value,
+                    Duration.of(Math.subtractExact(expiresAtMicros, nowMicros), ChronoUnit.MICROS));
+        } catch (ArithmeticException e) {
+            return MALFORMED;
+        }
     }
 
     /** A positive time to live below one microsecond still lives one microsecond. */
@@ -194,7 +203,8 @@ public class RecordEncoding {
             return null;
         }
         try {
-            return stored(decoded, micros.longValueExact(), nowMicros);
+            val stored = stored(decoded, micros.longValueExact(), nowMicros);
+            return MALFORMED.equals(stored) ? null : stored;
         } catch (ArithmeticException e) {
             return null;
         }

@@ -18,6 +18,8 @@
 package io.sapl.attributes.repository;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.shared.NameValidator;
 import lombok.NonNull;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -26,6 +28,8 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
+import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
+import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
 import static io.sapl.api.shared.NameValidator.requireValidName;
 import static java.util.Collections.unmodifiableSortedMap;
 
@@ -52,7 +56,9 @@ public record AttributeFilter(
 
     static final String ERROR_ARGUMENT_COUNT_NEGATIVE = "The number of arguments of a filter must be at least zero.";
     static final String ERROR_ERROR_VALUE = "An error is no attribute value, so a filter cannot compare with one.";
-    static final String ERROR_INVALID_LIBRARY = "The library of a filter must be a name without dots.";
+    static final String ERROR_LIBRARY_TOO_LONG = "The library of a filter must have at most %d characters, but has %d.";
+    static final String ERROR_NESTED_TOO_DEEPLY = "A value that a filter compares with must be nested no deeper than %d levels of arrays and objects.";
+    static final String ERROR_NUL = "A value that a filter compares with must not hold the character U+0000, which no address holds.";
     static final String ERROR_POSITION_BEYOND_COUNT = "A filter compares an argument at a position beyond its number of arguments.";
     static final String ERROR_POSITION_NEGATIVE = "The position of an argument of a filter must be at least zero.";
 
@@ -65,7 +71,8 @@ public record AttributeFilter(
      *
      * @throws IllegalArgumentException if the filter has an argument position
      * or a number of arguments below zero, a position beyond the number of
-     * arguments, or compares with an error
+     * arguments, or compares with an error or with a value nested deeper than
+     * {@link ValueJsonMarshaller#MAX_DEPTH} levels of arrays and objects
      */
     public AttributeFilter {
         if (argumentCount != null && argumentCount < 0) {
@@ -78,12 +85,10 @@ public record AttributeFilter(
             if (argumentCount != null && argument.getKey() >= argumentCount) {
                 throw new IllegalArgumentException(ERROR_POSITION_BEYOND_COUNT);
             }
-            if (AttributeAddress.holdsError(argument.getValue())) {
-                throw new IllegalArgumentException(ERROR_ERROR_VALUE);
-            }
+            requireComparable(argument.getValue());
         }
-        if (entity instanceof EntityCondition.EqualTo(var value) && AttributeAddress.holdsError(value)) {
-            throw new IllegalArgumentException(ERROR_ERROR_VALUE);
+        if (entity instanceof EntityCondition.EqualTo(var value)) {
+            requireComparable(value);
         }
         arguments = unmodifiableSortedMap(new TreeMap<>(arguments));
     }
@@ -111,7 +116,8 @@ public record AttributeFilter(
      * @param library the library of the attribute name
      * @return this filter, selecting only addresses whose name is of this
      * library. It replaces the condition on the name this filter had.
-     * @throws IllegalArgumentException if the library is empty or has a dot
+     * @throws IllegalArgumentException if the library is not a name of one
+     * segment or is too long
      */
     public AttributeFilter withLibrary(@NonNull String library) {
         return withName(new NameCondition.InLibrary(library));
@@ -163,6 +169,19 @@ public record AttributeFilter(
             }
         }
         return true;
+    }
+
+    /** A filter compares only with a value that an address may hold. */
+    private static void requireComparable(Value value) {
+        if (AttributeAddress.isNestedTooDeeply(value)) {
+            throw new IllegalArgumentException(ERROR_NESTED_TOO_DEEPLY.formatted(ValueJsonMarshaller.MAX_DEPTH));
+        }
+        if (AttributeAddress.holdsError(value)) {
+            throw new IllegalArgumentException(ERROR_ERROR_VALUE);
+        }
+        if (AttributeAddress.holdsNul(value)) {
+            throw new IllegalArgumentException(ERROR_NUL);
+        }
     }
 
     /**
@@ -217,13 +236,16 @@ public record AttributeFilter(
         record InLibrary(@NonNull String library) implements NameCondition {
 
             /**
-             * @throws IllegalArgumentException if the library is empty or has a
-             * dot
+             * @throws IllegalArgumentException if the library is longer than
+             * {@link NameValidator#MAX_NAME_LENGTH} or is not a name of one
+             * segment, as the part of a fully qualified name before its dot is
              */
             public InLibrary {
-                if (library.isEmpty() || library.contains(".")) {
-                    throw new IllegalArgumentException(ERROR_INVALID_LIBRARY);
+                if (library.length() > MAX_NAME_LENGTH) {
+                    throw new IllegalArgumentException(
+                            ERROR_LIBRARY_TOO_LONG.formatted(MAX_NAME_LENGTH, library.length()));
                 }
+                requireValidLibraryName(library);
             }
 
             @Override

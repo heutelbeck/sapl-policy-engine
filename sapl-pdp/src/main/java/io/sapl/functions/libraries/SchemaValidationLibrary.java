@@ -26,6 +26,7 @@ import io.sapl.compiler.util.LinearRegex;
 import io.sapl.compiler.util.LinearRegularExpressionFactory;
 import io.sapl.compiler.util.SchemaErrors;
 import lombok.val;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -152,6 +153,12 @@ public class SchemaValidationLibrary {
             drafts as ECMA-262 expressions, and ECMA-262 cannot state these assertions.
             """;
 
+    /**
+     * The most schemas a schema applies within one another, counted through its
+     * references. A reference back to a schema that is being applied counts once.
+     */
+    static final int MAX_SCHEMA_DEPTH = 128;
+
     // JSON Schema field names
     private static final String SCHEMA_ID_FIELD = "$id";
 
@@ -171,8 +178,10 @@ public class SchemaValidationLibrary {
     private static final String FIELD_TYPE        = "type";
 
     // Error messages
-    static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s.";
+    static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s";
+    static final String ERROR_SCHEMA_TOO_DEEP                 = "Schema validation failed: the schema applies more than %d schemas within one another.";
     static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s";
+    static final String ERROR_STACK_EXHAUSTED                 = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
     static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
 
     // Return type schemas for IDE support
@@ -430,9 +439,12 @@ public class SchemaValidationLibrary {
             return createValidationResult(false, List.of());
         }
         try {
-            val schemaMap   = buildSchemaMap(externalSchemas);
+            val schemaMap  = buildSchemaMap(externalSchemas);
+            val schemaNode = ValueJsonMarshaller.toJsonNode(jsonSchema);
+            if (SchemaApplicationDepth.exceeds(schemaNode, schemaMap, MAX_SCHEMA_DEPTH)) {
+                return Value.error(ERROR_SCHEMA_TOO_DEEP, MAX_SCHEMA_DEPTH);
+            }
             val registry    = createSchemaRegistry(schemaMap);
-            val schemaNode  = ValueJsonMarshaller.toJsonNode(jsonSchema);
             val validator   = registry.getSchema(SchemaLocation.of("mem://inline"), schemaNode);
             val subjectNode = ValueJsonMarshaller.toJsonNode(validationSubject);
             LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
@@ -445,6 +457,10 @@ public class SchemaValidationLibrary {
             return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED));
         } catch (IllegalArgumentException e) {
             return Value.error(ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON, e);
+        } catch (StackOverflowError e) {
+            // The validator applies subschemas by recursion. A schema within the limit can
+            // still exhaust the stack on a deep value, and the stack is intact again here.
+            return Value.error(ERROR_STACK_EXHAUSTED);
         } catch (Throwable t) {
             // Third-party validation on hostile input must not crash evaluation.
             return Value.error(SchemaErrors.describe(t, ERROR_SCHEMA_VALIDATION_FAILED));
@@ -462,15 +478,14 @@ public class SchemaValidationLibrary {
         return providedSchemaIds.contains(name) || META_SCHEMA_PREFIXES.stream().anyMatch(name::startsWith);
     }
 
-    private static HashMap<String, String> buildSchemaMap(Value externalSchemas) {
-        val schemaMap = new HashMap<String, String>();
+    private static HashMap<String, JsonNode> buildSchemaMap(Value externalSchemas) {
+        val schemaMap = new HashMap<String, JsonNode>();
         if (externalSchemas instanceof ArrayValue array) {
             for (val externalSchema : array) {
                 if (externalSchema instanceof ObjectValue obj && obj.containsKey(SCHEMA_ID_FIELD)) {
                     val id = obj.get(SCHEMA_ID_FIELD);
                     if (id instanceof TextValue text) {
-                        val schemaNode = ValueJsonMarshaller.toJsonNode(obj);
-                        schemaMap.put(text.value(), schemaNode.toString());
+                        schemaMap.put(text.value(), ValueJsonMarshaller.toJsonNode(obj));
                     }
                 }
             }
@@ -478,10 +493,12 @@ public class SchemaValidationLibrary {
         return schemaMap;
     }
 
-    private static SchemaRegistry createSchemaRegistry(HashMap<String, String> schemaMap) {
-        if (schemaMap.isEmpty()) {
+    private static SchemaRegistry createSchemaRegistry(HashMap<String, JsonNode> schemaNodes) {
+        if (schemaNodes.isEmpty()) {
             return SCHEMA_REGISTRY;
         }
+        val schemaMap = new HashMap<String, String>();
+        schemaNodes.forEach((id, schema) -> schemaMap.put(id, schema.toString()));
         return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
             builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);

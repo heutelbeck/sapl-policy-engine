@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.beans.factory.DisposableBean;
 
+import io.sapl.api.stream.EngineThreads;
+
 import lombok.val;
 
 /**
@@ -44,7 +46,7 @@ final class SseExecutors implements DisposableBean {
 
     SseExecutors(int keepAlivePoolSize) {
         this.keepAliveScheduler = createKeepAliveScheduler(keepAlivePoolSize);
-        this.streamPumpExecutor = Executors.newVirtualThreadPerTaskExecutor();
+        this.streamPumpExecutor = Executors.newThreadPerTaskExecutor(EngineThreads.virtual().factory());
     }
 
     ScheduledExecutorService keepAliveScheduler() {
@@ -71,6 +73,7 @@ final class SseExecutors implements DisposableBean {
         val scheduler   = new ScheduledThreadPoolExecutor(poolSize, r -> {
                             val t = new Thread(r, "sapl-sse-keepalive-" + threadIndex.incrementAndGet());
                             t.setDaemon(true);
+                            t.setUncaughtExceptionHandler(EngineThreads.uncaughtFailureLogger());
                             return t;
                         });
         // Purge cancelled keep-alive tasks promptly so they do not pile up under

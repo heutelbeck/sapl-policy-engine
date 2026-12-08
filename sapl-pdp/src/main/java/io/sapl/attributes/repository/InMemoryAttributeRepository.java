@@ -37,6 +37,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue.Present;
@@ -51,6 +52,7 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 /**
@@ -99,8 +101,9 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     /** The number of waiting transactions a repository accepts by default. */
     public static final int DEFAULT_CAPACITY = 1024;
 
-    private static final PublishResult REJECTED_CLOSED = new Rejected(CLOSED);
-    private static final Unavailable   UNAVAILABLE     = new Unavailable(Value.error(ERROR_CLOSED));
+    private static final PublishResult REJECTED_CLOSED  = new Rejected(CLOSED);
+    private static final PublishResult REJECTED_REFUSED = new Rejected(REFUSED);
+    private static final Unavailable   UNAVAILABLE      = new Unavailable(Value.error(ERROR_CLOSED));
 
     private static final Comparator<AttributeAddress> ORDER = Comparator.comparing(AttributeAddress::name)
             .thenComparing(address -> String.valueOf(address.entity()))
@@ -131,9 +134,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
      */
     public InMemoryAttributeRepository(int capacity) {
         this.jobs             = new RepositoryJobs<>(capacity);
-        this.timeToLiveWorker = Thread.ofVirtual().name("attribute-repository-time-to-live")
+        this.timeToLiveWorker = EngineThreads.virtual().name("attribute-repository-time-to-live")
                 .inheritInheritableThreadLocals(false).start(this::handOverDue);
-        Thread.ofVirtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false).start(this::work);
+        EngineThreads.virtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false)
+                .start(this::work);
     }
 
     @Override
@@ -180,6 +184,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     @Override
     public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
             int offset, int limit) {
+        AttributeAddress.requireValidPdpId(pdpId);
         if (offset < 0 || limit < 1) {
             throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
         }
@@ -189,6 +194,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
 
     @Override
     public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
+        AttributeAddress.requireValidPdpId(pdpId);
         return read(() -> selected(pdpId, filter).count()).orElseThrow(InMemoryAttributeRepository::unavailableToRead);
     }
 
@@ -225,14 +231,27 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         return new AttributeRepositoryUnavailableException(ERROR_CLOSED);
     }
 
+    /**
+     * Performs the jobs until the repository is closed. However the worker
+     * ends, it leaves the repository closed, refuses every job still waiting
+     * and marks the queue stopped, so that nobody waits for a job that is
+     * never performed. Only once the queue is empty is it marked stopped, so
+     * that a subscription handed over meanwhile, even by an answer being told,
+     * is still answered in its order.
+     */
     private void work() {
-        var running = true;
-        while (running) {
-            try {
-                running = perform(jobs.take());
-            } catch (InterruptedException e) {
-                callbacks.logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
+        try {
+            var running = true;
+            while (running) {
+                try {
+                    running = perform(jobs.take());
+                } catch (InterruptedException e) {
+                    callbacks.logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
+                }
             }
+        } finally {
+            jobs.close(new Close());
+            jobs.refuseUntilStopped(this::refuse);
         }
     }
 
@@ -259,17 +278,47 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         return true;
     }
 
+    /**
+     * Applies a transaction as a whole. What it changes is worked out before
+     * any value changes. A transaction that fails there has changed nothing
+     * and is rejected as refused.
+     */
     private void apply(Apply apply) {
         jobs.transactionDone();
+        final Effect effect;
+        try {
+            effect = effectOf(apply.transaction());
+        } catch (Throwable e) { // the publisher must be answered after every failure, an Error included
+            callbacks.logContained(jobFailureLog, ERROR_JOB_FAILED, e);
+            callbacks.tell(apply.callback(), REJECTED_REFUSED);
+            return;
+        }
         val sequence = ++sequenceNumber;
-        val before   = new HashMap<AttributeAddress, AttributeValue>();
-        val limited  = new HashMap<AttributeAddress, Duration>();
-        for (val operation : apply.transaction().operations()) {
+        effect.after().forEach((address, value) -> {
+            if (value instanceof Present(var present)) {
+                values.put(address, new StoredValue(present, sequence));
+            } else {
+                values.remove(address);
+            }
+        });
+        scheduleEnds(effect.limited(), sequence);
+        callbacks.report(effect.changes());
+        callbacks.tell(apply.callback(), APPLIED);
+    }
+
+    /**
+     * Works out what a transaction changes, without changing anything: the
+     * attribute value of each of its addresses afterwards, the limited times
+     * to live, and what the listener is to be told.
+     */
+    private Effect effectOf(Transaction transaction) {
+        val after   = new HashMap<AttributeAddress, AttributeValue>();
+        val limited = new HashMap<AttributeAddress, Duration>();
+        for (val operation : transaction.operations()) {
             val address = operation.address();
-            before.putIfAbsent(address, valueAt(address));
             switch (operation) {
             case Put(var ignored, var value, var timeToLive) -> {
-                values.put(address, new StoredValue(value, sequence));
+                after.put(address, new Present(value));
                 if (timeToLive instanceof Limited(var duration)) {
                     limited.put(address, duration);
                 } else {
@@ -277,14 +326,18 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
                 }
             }
             case Remove ignored                              -> {
-                values.remove(address);
+                after.put(address, ABSENT);
                 limited.remove(address);
             }
             }
         }
-        scheduleEnds(limited, sequence);
-        callbacks.report(changesSince(before));
-        callbacks.tell(apply.callback(), APPLIED);
+        val changes = new HashMap<AttributeAddress, AttributeValue>();
+        after.forEach((address, value) -> {
+            if (subscriptionCounts.containsKey(address) && !value.equals(valueAt(address))) {
+                changes.put(address, value);
+            }
+        });
+        return new Effect(after, limited, Map.copyOf(changes));
     }
 
     /**
@@ -327,11 +380,8 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     }
 
     /**
-     * Reports every subscribed address unavailable, stops the time to live
-     * thread and refuses every job still waiting: transactions as closed,
-     * subscriptions with an unavailable answer. Only once the queue is empty is
-     * the worker marked stopped, so that a subscription handed over meanwhile,
-     * even by an answer being told, is still answered in its order.
+     * Reports every subscribed address unavailable and stops the time to live
+     * thread. The worker ends after it and refuses every job still waiting.
      */
     private void closeDown() {
         callbacks.report(unavailable(subscriptionCounts.keySet()));
@@ -339,17 +389,25 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         values.clear();
         expiries.clear();
         timeToLiveWorker.interrupt();
-        jobs.refuseUntilStopped(this::refuse);
     }
 
+    /**
+     * Refuses a job that waits when the worker ends: a transaction as closed, a
+     * subscription with an unavailable answer. A refusal that fails does not
+     * keep the jobs after it from their answer.
+     */
     private void refuse(Job job) {
-        if (job instanceof Apply(var ignored, var callback)) {
-            jobs.transactionDone();
-            callbacks.tell(callback, REJECTED_CLOSED);
-        } else if (job instanceof Subscribe(var addresses, var answer)) {
-            callbacks.tell(answer, unavailable(addresses));
-        } else if (job instanceof Read<?> read) {
-            read.refuse();
+        try {
+            if (job instanceof Apply(var ignored, var callback)) {
+                jobs.transactionDone();
+                callbacks.tell(callback, REJECTED_CLOSED);
+            } else if (job instanceof Subscribe(var addresses, var answer)) {
+                callbacks.tell(answer, unavailable(addresses));
+            } else if (job instanceof Read<?> read) {
+                read.refuse();
+            }
+        } catch (Throwable e) { // every waiting job must be answered, also after an Error
+            callbacks.logContained(jobFailureLog, ERROR_JOB_FAILED, e);
         }
     }
 
@@ -399,6 +457,12 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     }
 
     private record StoredValue(Value value, long sequenceNumber) {}
+
+    /** What a transaction changes, worked out before it changes anything. */
+    private record Effect(
+            Map<AttributeAddress, AttributeValue> after,
+            Map<AttributeAddress, Duration> limited,
+            Map<AttributeAddress, AttributeValue> changes) {}
 
     private sealed interface Job permits Apply, Subscribe, Unsubscribe, Expire, Read, Close {
     }

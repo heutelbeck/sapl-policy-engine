@@ -249,7 +249,7 @@ final class FakeDatabase {
                 val sequenceNumber = FakeDatabase.this.commit(transactionId, pdpId, operations, true);
                 if (loseNextAnswer.getAndSet(false)) {
                     unreachable.set(true);
-                    throw new IllegalStateException(ERROR_UNREACHABLE);
+                    throw new StoreFailedException(ERROR_UNREACHABLE);
                 }
                 return sequenceNumber;
             }
@@ -310,7 +310,7 @@ final class FakeDatabase {
 
         private void requireReachable() {
             if (unreachable.get()) {
-                throw new IllegalStateException(ERROR_UNREACHABLE);
+                throw new StoreFailedException(ERROR_UNREACHABLE);
             }
         }
     }

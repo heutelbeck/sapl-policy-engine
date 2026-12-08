@@ -18,7 +18,9 @@
 package io.sapl.extensions.attributerepository;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -32,16 +34,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.github.valfirst.slf4jtest.LoggingEvent;
+import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.extensions.attributerepository.FailingNumber.failingValue;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
@@ -77,6 +84,30 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Override
     protected void setReachable(RepositoryStore store, boolean reachable) {
         ((FakeDatabase.Store) store).unreachable.set(!reachable);
+    }
+
+    @Override
+    protected void removeWhatTheTestLeft() {
+        // The database lives in the memory of this test alone and opens no clients.
+    }
+
+    @Test
+    @DisplayName("A repository whose refusal of a waiting subscription fails on the worker still stops, so that a read after it is answered")
+    void whenRefusingAWaitingJobFailsOnWorkerThenReadAfterItIsStillAnswered() {
+        val application = application(ContractRecorder.holdingOn(HELD));
+        val repository  = application.repository();
+        // One element, so that handing it over hashes nothing before the worker does.
+        val failingToHash = Set.of(new AttributeAddress(failingValue(), "test.failing", List.of(), PDP_ID));
+        application.subscribe(HELD);
+        repository.publish(Transaction.of(new Put(HELD, Value.of(1))));
+        application.recorder().awaitHeld();
+        repository.close();
+        repository.subscribe(failingToHash, answer -> {});
+        application.recorder().release();
+
+        val read = CompletableFuture.supplyAsync(() -> repository.get(A), Thread::startVirtualThread);
+
+        assertThat(read).succeedsWithin(WAIT).isInstanceOf(Unavailable.class);
     }
 
     @Test
@@ -220,6 +251,35 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(application(ContractRecorder.recording()).subscribe(A, B))
                 .isEqualTo(Map.of(A, present(1), B, present(2)));
+    }
+
+    @Test
+    @DisplayName("The log names the reason a store gives for its failure")
+    void whenStoreTellsWhyItFailedThenLogNamesTheReason() {
+        val application = application(ContractRecorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        TestLoggerFactory.clearAll();
+        store.unreachable.set(true);
+        application.subscribe(A);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(logged())
+                .anySatisfy(text -> assertThat(text).contains(FakeDatabase.ERROR_UNREACHABLE)));
+    }
+
+    @Test
+    @DisplayName("The log names only the type of a failure the store did not word, since its message may quote attribute values")
+    void whenFailureIsNotWordedByStoreThenLogNamesOnlyItsType() {
+        val application = application(ContractRecorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        val quoting     = new AssertionError("A message that quotes an attribute value.");
+        TestLoggerFactory.clearAll();
+        store.commitError.set(quoting);
+        assertThat(application.publish(new Put(A, Value.of(1)))).isEqualTo(APPLIED);
+        assertThat(logged()).anySatisfy(text -> assertThat(text).contains(AssertionError.class.getName()))
+                .noneSatisfy(text -> assertThat(text).contains(quoting.getMessage()));
+    }
+
+    private static List<String> logged() {
+        return TestLoggerFactory.getAllLoggingEvents().stream().map(LoggingEvent::getFormattedMessage).toList();
     }
 
     @Test

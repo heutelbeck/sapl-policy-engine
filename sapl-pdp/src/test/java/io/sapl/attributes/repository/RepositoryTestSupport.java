@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import lombok.SneakyThrows;
@@ -39,6 +40,9 @@ class RepositoryTestSupport {
     /** The longest a test waits for the repository. Generous for slow CI. */
     static final Duration WAIT = Duration.ofSeconds(20);
 
+    /** So many levels of nesting that a check recursing through all of them overflows the stack. */
+    static final int DEEPER_THAN_A_STACK = 100_000;
+
     static final AttributeAddress A = address("test.a");
     static final AttributeAddress B = address("test.b");
     static final AttributeAddress C = address("test.c");
@@ -52,6 +56,18 @@ class RepositoryTestSupport {
 
     static Present present(long number) {
         return new Present(Value.of(number));
+    }
+
+    /**
+     * A number inside the given levels of nesting, which are arrays and objects
+     * in turn.
+     */
+    static Value nested(int levels) {
+        Value value = Value.of(1);
+        for (var level = 0; level < levels; level++) {
+            value = level % 2 == 0 ? Value.ofArray(value) : ObjectValue.builder().put("nested", value).build();
+        }
+        return value;
     }
 
     /**

@@ -25,10 +25,12 @@ import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.entry;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -106,6 +108,16 @@ class MultiplexingAttributeRepositoryTests {
         assertThat(List.of(multiplexer.get(ALPHA), multiplexer.get(BETA))).containsExactly(TWO, ONE);
         assertThat(multiplexer.list("alpha", ALL, 0, 10)).containsExactly(entry(ALPHA, TWO.value()));
         assertThat(List.of(multiplexer.count("alpha", ALL), multiplexer.count("beta", ALL))).containsExactly(1L, 1L);
+    }
+
+    @Test
+    @DisplayName("A PDP id that no address can hold gets neither a repository of its own nor the shared one")
+    void whenPdpIdInvalidThenUsingARepositoryForItRefused() {
+        try (val own = new InMemoryAttributeRepository()) {
+            assertThat(Arrays.asList(catchThrowable(() -> multiplexer.use("a\u0000b", own)),
+                    catchThrowable(() -> multiplexer.useShared(""))))
+                    .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class));
+        }
     }
 
     @Test

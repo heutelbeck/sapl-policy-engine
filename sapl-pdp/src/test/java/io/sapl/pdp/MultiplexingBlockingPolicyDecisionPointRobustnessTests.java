@@ -21,6 +21,7 @@ import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,7 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -52,39 +53,36 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import io.sapl.api.functions.FunctionBroker;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.api.pdp.Decision;
-import io.sapl.api.pdp.MultiAuthorizationSubscription;
-import io.sapl.api.pdp.SubscriptionLifecycleListener;
-import io.sapl.api.pdp.configuration.CombiningAlgorithm;
-import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
-import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
-import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
-import io.sapl.ast.Outcome;
-import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.compiler.document.PureVoter;
-import io.sapl.compiler.document.StreamVoter;
-import io.sapl.compiler.document.Voter;
-import io.sapl.compiler.pdp.CompiledPdp;
-import io.sapl.compiler.pdp.PdpVoterMetadata;
-import io.sapl.pdp.configuration.PdpUpdateEvent;
-import io.sapl.pdp.configuration.PdpVoterSource;
-import io.sapl.pdp.plugins.PluginsBundle;
-
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.Decision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.api.pdp.SubscriptionLifecycleListener;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm;
+import io.sapl.ast.Outcome;
+import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.compiler.document.PureVoter;
+import io.sapl.compiler.document.StreamVoter;
 import io.sapl.compiler.document.Vote;
 import io.sapl.compiler.document.VoteResult;
+import io.sapl.compiler.document.Voter;
 import io.sapl.compiler.expressions.AttributeCompiler;
+import io.sapl.compiler.pdp.CompiledPdp;
+import io.sapl.compiler.pdp.PdpVoterMetadata;
+import io.sapl.pdp.configuration.PdpUpdateEvent;
+import io.sapl.pdp.configuration.PdpVoterSource;
+import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.util.ManualAttributeBroker;
-import java.time.Duration;
-import static org.awaitility.Awaitility.await;
 import lombok.SneakyThrows;
 import lombok.val;
 
@@ -98,14 +96,19 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
     private FunctionBroker functionBroker;
 
     @Nested
-    @DisplayName("listener isolation (L19)")
+    @DisplayName("listener isolation")
     class ListenerIsolationTests {
 
-        @Test
-        @DisplayName("a listener that throws a runtime exception is isolated and the rest still run")
-        void whenListenerThrowsRuntimeExceptionThenIsolatedAndOthersStillRun() {
+        static Stream<Throwable> containedListenerFailures() {
+            return Stream.of(new IllegalStateException("boom"), new StackOverflowError());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("containedListenerFailures")
+        @DisplayName("a listener that throws a runtime exception or overflows the stack is isolated and the rest still run")
+        void whenListenerFailsThenIsolatedAndOthersStillRun(Throwable failure) {
             val secondRan = new AtomicBoolean(false);
-            val throwing  = (SubscriptionLifecycleListener) failingOnSubscribe(new IllegalStateException("boom"));
+            val throwing  = (SubscriptionLifecycleListener) failingOnSubscribe(failure);
             val recording = recordingOnSubscribe(secondRan);
 
             MultiplexingBlockingPolicyDecisionPoint.notifyOnSubscribe(List.of(throwing, recording), "id", SUB, "pdp");
@@ -114,14 +117,14 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         }
 
         @Test
-        @DisplayName("a fatal VirtualMachineError from a listener is never swallowed")
+        @DisplayName("a fatal VirtualMachineError other than a stack overflow from a listener is never swallowed")
         void whenListenerThrowsVirtualMachineErrorThenPropagates() {
-            val fatal     = (SubscriptionLifecycleListener) failingOnSubscribe(new StackOverflowError());
+            val fatal     = (SubscriptionLifecycleListener) failingOnSubscribe(new OutOfMemoryError());
             val listeners = List.of(fatal);
 
             assertThatThrownBy(
                     () -> MultiplexingBlockingPolicyDecisionPoint.notifyOnSubscribe(listeners, "id", SUB, "pdp"))
-                    .isInstanceOf(StackOverflowError.class);
+                    .isInstanceOf(OutOfMemoryError.class);
         }
 
         @Test
@@ -172,15 +175,10 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
                 }
             };
         }
-
-        @SuppressWarnings("unchecked")
-        private <E extends Throwable> void sneakyThrow(Throwable t) throws E {
-            throw (E) t;
-        }
     }
 
     @Nested
-    @DisplayName("multi-subscription lifecycle notification (L21)")
+    @DisplayName("multi-subscription lifecycle notification")
     class MultiSubscriptionLifecycleTests {
 
         private static final CombiningAlgorithm DENY_UNLESS_PERMIT = new CombiningAlgorithm(VotingMode.PRIORITY_PERMIT,
@@ -213,7 +211,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
     }
 
     @Nested
-    @DisplayName("fail-closed boundary (L20)")
+    @DisplayName("fail-closed boundary")
     class FailClosedBoundaryTests {
 
         @Test
@@ -234,11 +232,6 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
             return Stream.of(new IllegalStateException("exception"), new StackOverflowError("overflow"))
                     .flatMap(failure -> Stream.of(arguments(failure, (PureVoter) ctx -> sneakyThrow(failure)),
                             arguments(failure, (StreamVoter) ctx -> sneakyThrow(failure))));
-        }
-
-        @SneakyThrows
-        private static <T> T sneakyThrow(Throwable failure) {
-            throw failure;
         }
 
         @Timeout(10)
@@ -374,16 +367,15 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
     }
 
     @Nested
-    @DisplayName("configuration-swap generation guard (run2-069/070)")
+    @DisplayName("configuration-swap generation guard")
     class GenerationGuardTests {
 
-        @SuppressWarnings("unchecked")
         private static void latchIfCurrent(ReentrantLock lock, AtomicLong generation, long myGen, Consumer<Object> sink,
                 Object value) throws Exception {
-            final Method method = MultiplexingBlockingPolicyDecisionPoint.class.getDeclaredMethod("latchIfCurrent",
+            val method = MultiplexingBlockingPolicyDecisionPoint.class.getDeclaredMethod("latchIfCurrent",
                     ReentrantLock.class, AtomicLong.class, long.class, Consumer.class, Object.class);
             method.setAccessible(true);
-            method.invoke(null, lock, generation, myGen, (Consumer<Object>) sink, value);
+            method.invoke(null, lock, generation, myGen, sink, value);
         }
 
         @Test
@@ -405,5 +397,10 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
 
             assertThat(received).isEmpty();
         }
+    }
+
+    @SneakyThrows
+    private static <T> T sneakyThrow(Throwable failure) {
+        throw failure;
     }
 }

@@ -36,14 +36,27 @@ import lombok.val;
 public record Transaction(@NonNull List<AttributeOperation> operations) {
 
     static final String ERROR_SEVERAL_PDP_IDS = "All operations of a transaction must belong to one PDP id.";
+    static final String ERROR_TOO_MANY_OPERATIONS = "A transaction must have at most %d operations, but has %d.";
+
+    /**
+     * The most operations of one transaction. A repository applies a
+     * transaction as one job of its single worker, and a database writes it in
+     * one statement, so a transaction without a bound holds up every other
+     * caller. A SAPL Node takes at most 64 KiB in one request, room for a few
+     * thousand operations, so the bound leaves every sound use far below it.
+     */
+    public static final int MAX_OPERATIONS = 100_000;
 
     /**
      * @param operations the operations in the order they are applied
      * @throws IllegalArgumentException if the operations belong to several PDP
-     * ids
+     * ids or are more than {@link #MAX_OPERATIONS}
      * @throws NullPointerException if an operation is {@code null}
      */
     public Transaction {
+        if (operations.size() > MAX_OPERATIONS) {
+            throw new IllegalArgumentException(ERROR_TOO_MANY_OPERATIONS.formatted(MAX_OPERATIONS, operations.size()));
+        }
         operations = List.copyOf(operations);
         if (!operations.isEmpty()) {
             val pdpId = operations.getFirst().address().pdpId();
@@ -61,7 +74,7 @@ public record Transaction(@NonNull List<AttributeOperation> operations) {
      * @param operations the operations in the order they are applied
      * @return the transaction
      * @throws IllegalArgumentException if the operations belong to several PDP
-     * ids
+     * ids or are more than {@link #MAX_OPERATIONS}
      */
     public static Transaction of(@NonNull AttributeOperation... operations) {
         return new Transaction(List.of(operations));

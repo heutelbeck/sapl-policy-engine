@@ -24,6 +24,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -373,6 +375,69 @@ class StreamsTests {
             stream.close();
 
             assertThat(cleaned).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("distinctUntilChanged")
+    class DistinctUntilChanged {
+
+        private static final Duration TIMEOUT     = Duration.ofSeconds(5);
+        private static final String   REPLACEMENT = "replacement";
+
+        /** A value that cannot be compared with another of its kind without overflowing the stack. */
+        record Uncomparable(int id) {
+            @Override
+            public boolean equals(Object other) {
+                if (other instanceof Uncomparable) {
+                    throw new StackOverflowError();
+                }
+                return false;
+            }
+
+            @Override
+            public int hashCode() {
+                return id;
+            }
+        }
+
+        @Test
+        @DisplayName("suppresses a value equal to its predecessor")
+        void whenAValueRepeatsThenItIsSuppressed() throws Exception {
+            val source = new QueueStream<Object>();
+            try (val distinct = Streams.distinctUntilChanged(source, failure -> REPLACEMENT)) {
+                source.put("a");
+                val first = distinct.awaitNext(TIMEOUT);
+                source.put("a");
+                source.put("b");
+                val second = distinct.awaitNext(TIMEOUT);
+
+                assertThat(List.of(first, second)).containsExactly("a", "b");
+            }
+        }
+
+        @Test
+        @DisplayName("emits the mapped failure when two values cannot be compared and goes on with later values")
+        void whenTheComparisonOverflowsTheStackThenTheFailureIsEmittedAndTheStreamGoesOn() throws Exception {
+            val source  = new QueueStream<Object>();
+            val failure = new AtomicReference<Exception>();
+            try (val distinct = Streams.distinctUntilChanged(source, mapped -> {
+                failure.set(mapped);
+                return REPLACEMENT;
+            })) {
+                val firstValue = new Uncomparable(1);
+                source.put(firstValue);
+                val first = distinct.awaitNext(TIMEOUT);
+                source.put(new Uncomparable(2));
+                val uncomparable = distinct.awaitNext(TIMEOUT);
+                source.put("sound");
+                val sound = distinct.awaitNext(TIMEOUT);
+
+                assertThat(first).isSameAs(firstValue);
+                assertThat(Arrays.asList(uncomparable, sound)).containsExactly(REPLACEMENT, "sound");
+                assertThat(failure.get()).isInstanceOf(IllegalStateException.class)
+                        .hasMessage(Streams.ERROR_VALUES_NOT_COMPARABLE);
+            }
         }
     }
 }

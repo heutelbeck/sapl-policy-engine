@@ -29,6 +29,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
+import org.jspecify.annotations.Nullable;
+
 import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
 import lombok.experimental.UtilityClass;
@@ -67,6 +69,8 @@ import lombok.val;
  */
 @UtilityClass
 public class Streams {
+
+    static final String ERROR_VALUES_NOT_COMPARABLE = "Comparing a value with its predecessor overflowed the stack. The value is most likely nested too deeply.";
 
     // A grid is counted in nanoseconds, which a long holds for about 292 years.
     private static final Duration LONGEST_GRID_INTERVAL = Duration.ofNanos(Long.MAX_VALUE);
@@ -143,7 +147,7 @@ public class Streams {
     public static Stream<Value> concat(Stream<Value>... sources) {
         val out     = new LatestSlotStream<Value>();
         val stopped = new AtomicBoolean(false);
-        val pump    = Thread.startVirtualThread(() -> {
+        val pump    = EngineThreads.startVirtual(() -> {
                         try {
                             for (val source : sources) {
                                 if (stopped.get()) {
@@ -185,7 +189,7 @@ public class Streams {
     public static Stream<Value> poll(Duration interval, Supplier<Value> source) {
         val out     = new LatestSlotStream<Value>();
         val stopped = new AtomicBoolean(false);
-        val thread  = Thread.startVirtualThread(() -> {
+        val thread  = EngineThreads.startVirtual(() -> {
                         try {
                             while (!stopped.get() && !Thread.currentThread().isInterrupted()) {
                                 emitOnce(out, source);
@@ -224,7 +228,7 @@ public class Streams {
     public static Stream<Value> fromBlockingSource(Callable<Value> next) {
         val out     = new LatestSlotStream<Value>();
         val stopped = new AtomicBoolean(false);
-        val thread  = Thread.startVirtualThread(() -> {
+        val thread  = EngineThreads.startVirtual(() -> {
                         try {
                             while (!stopped.get() && !Thread.currentThread().isInterrupted()) {
                                 val value = next.call();
@@ -299,7 +303,7 @@ public class Streams {
     public static Stream<Value> map(Stream<Value> source, UnaryOperator<Value> mapper) {
         val out     = new LatestSlotStream<Value>();
         val stopped = new AtomicBoolean(false);
-        val pump    = Thread.startVirtualThread(() -> {
+        val pump    = EngineThreads.startVirtual(() -> {
                         try {
                             while (!stopped.get()) {
                                 val value = source.awaitNext();
@@ -350,7 +354,7 @@ public class Streams {
 
         final Runnable start = () -> {
             if (started.compareAndSet(false, true)) {
-                pumpRef.set(Thread.startVirtualThread(() -> {
+                pumpRef.set(EngineThreads.startVirtual(() -> {
                     try {
                         while (!stopped.get()) {
                             val source = sourceFactory.get();
@@ -417,7 +421,7 @@ public class Streams {
 
         final Runnable start = () -> {
             if (started.compareAndSet(false, true)) {
-                pumpRef.set(Thread.startVirtualThread(() -> {
+                pumpRef.set(EngineThreads.startVirtual(() -> {
                     try {
                         pumpInto(sourceFactory.get(), out, stopped);
                     } catch (RuntimeException factoryFailure) {
@@ -468,6 +472,11 @@ public class Streams {
      * decision streams map to
      * {@code AuthorizationDecision.INDETERMINATE}, and so on.
      * <p>
+     * A value that cannot be compared with its predecessor, because the
+     * comparison overflows the stack, is replaced by the mapping of an
+     * {@link IllegalStateException}, once for a run of such values. The
+     * stream goes on with the values after it.
+     * <p>
      * Hot: spawns one virtual thread that pulls from {@code source}.
      * Caller must {@code close()} the returned stream.
      *
@@ -477,37 +486,70 @@ public class Streams {
      * @return the filtered stream
      */
     public static <T> Stream<T> distinctUntilChanged(Stream<T> source, Function<Exception, T> onError) {
-        val out      = new LatestSlotStream<T>();
-        val stopped  = new AtomicBoolean(false);
-        val previous = new AtomicReference<T>();
-        val pump     = Thread.startVirtualThread(() -> {
-                         try {
-                             while (!stopped.get()) {
-                                 val value = source.awaitNext();
-                                 if (value == null) {
-                                     return;
-                                 }
-                                 val previousValue = previous.get();
-                                 if (!Objects.equals(value, previousValue)) {
-                                     previous.set(value);
-                                     out.put(value);
-                                 }
-                             }
-                         } catch (InterruptedException expected) {
-                             Thread.currentThread().interrupt();
-                         } catch (RuntimeException sourceFailed) {
-                             out.put(onError.apply(sourceFailed));
-                         } finally {
-                             out.complete();
-                             source.close();
-                         }
-                     });
+        val out     = new LatestSlotStream<T>();
+        val stopped = new AtomicBoolean(false);
+        val pump    = EngineThreads.startVirtual(() -> {
+                        T       previous             = null;
+                        boolean uncomparableReported = false;
+                        try {
+                            while (!stopped.get()) {
+                                val value = source.awaitNext();
+                                if (value == null) {
+                                    return;
+                                }
+                                switch (compare(value, previous)) {
+                                case CHANGED      -> {
+                                    out.put(value);
+                                    uncomparableReported = false;
+                                }
+                                case UNCOMPARABLE -> {
+                                    // Reported once until a value can be compared again, so that a run of
+                                    // such values does not repeat the failure.
+                                    if (!uncomparableReported) {
+                                        out.put(onError.apply(new IllegalStateException(ERROR_VALUES_NOT_COMPARABLE)));
+                                        uncomparableReported = true;
+                                    }
+                                }
+                                case EQUAL        -> {
+                                    // A repetition is suppressed.
+                                }
+                                }
+                                previous = value;
+                            }
+                        } catch (InterruptedException expected) {
+                            Thread.currentThread().interrupt();
+                        } catch (RuntimeException sourceFailed) {
+                            out.put(onError.apply(sourceFailed));
+                        } finally {
+                            out.complete();
+                            source.close();
+                        }
+                    });
         out.onClose(() -> {
             stopped.set(true);
             pump.interrupt();
             source.close();
         });
         return out;
+    }
+
+    private enum Comparison {
+        EQUAL,
+        CHANGED,
+        UNCOMPARABLE
+    }
+
+    /**
+     * Compares a value with its predecessor. A value nested too deeply can
+     * overflow the stack while it is compared. The stack has unwound when the
+     * error is caught, so the two values count as uncomparable.
+     */
+    private static Comparison compare(Object value, @Nullable Object previous) {
+        try {
+            return Objects.equals(value, previous) ? Comparison.EQUAL : Comparison.CHANGED;
+        } catch (StackOverflowError overflow) {
+            return Comparison.UNCOMPARABLE;
+        }
     }
 
     /**

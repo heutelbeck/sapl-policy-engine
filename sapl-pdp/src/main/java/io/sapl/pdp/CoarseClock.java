@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp;
 
+import io.sapl.api.stream.EngineThreads;
 import lombok.val;
 
 import java.time.Instant;
@@ -88,6 +89,7 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
         scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             val thread = new Thread(runnable, "CoarseClock-updater");
             thread.setDaemon(true);
+            thread.setUncaughtExceptionHandler(EngineThreads.uncaughtFailureLogger());
             return thread;
         });
         scheduler.scheduleAtFixedRate(this::updateTimestamp, updateIntervalMilliseconds, updateIntervalMilliseconds,
