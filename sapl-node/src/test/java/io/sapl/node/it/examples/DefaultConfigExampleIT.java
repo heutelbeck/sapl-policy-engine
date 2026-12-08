@@ -65,7 +65,7 @@ class DefaultConfigExampleIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
-                        .build();
+                        .allowInsecureTransport().build();
                 val subscription = AuthorizationSubscription.of("Willi", "eat", "apple");
 
                 StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.PERMIT).thenCancel()
@@ -80,7 +80,7 @@ class DefaultConfigExampleIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
-                        .build();
+                        .allowInsecureTransport().build();
                 val subscription = AuthorizationSubscription.of("user", "delete", "secret");
 
                 StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.DENY).thenCancel()

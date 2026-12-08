@@ -38,6 +38,7 @@ import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PolicySourceResolver.ResolvedPolicy;
 import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint.RemoteHttpPolicyDecisionPointBuilder;
 import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
+import io.sapl.pdp.remote.UnsealedSubscriptionSecretsException;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,6 +49,7 @@ import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.ParseException;
+import java.util.function.Consumer;
 
 /**
  * Sets up the PDP and a {@link JsonMapper} for CLI commands. Carries
@@ -73,16 +75,20 @@ public record PdpSetup(
         @Nullable AutoCloseable closeable,
         @Nullable SubscriptionSecretsUnsealing secretsUnsealing) {
 
-    static final String DEFAULT_HTTP_URL = "http://localhost:8080";
+    static final String DEFAULT_HTTP_URL = "https://localhost:8443";
 
     static final String ERROR_BASIC_AUTH_FORMAT = "Error: --basic-auth must be in format 'user:password'.";
     static final String ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED = "Refusing to load bundles with signature verification disabled without an explicit opt-in.";
-    public static final String ERROR_EVALUATION_FAILED = "Error: Evaluation failed: %s";
+    static final String ERROR_EVALUATION_FAILED = "Error: Evaluation failed: %s";
+    static final String ERROR_HTTP_WITHOUT_TLS = "Error: Refusing to connect to the remote PDP without TLS. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Give an https:// URL with --url or SAPL_URL, or accept the risk for a local node with --insecure.";
     static final String ERROR_KEY_UNREADABLE = "Error: Cannot read the key %s: %s";
     public static final String ERROR_REMOTE_CONNECTION = "Error: Failed to connect to remote PDP: %s";
     static final String ERROR_REMOTE_WITH_LOCAL = "Error: --remote cannot be used with --dir or --bundle.";
     static final String ERROR_REMOTE_WITH_SECRETS_KEY = "Error: --remote cannot be used with --secrets-key.";
     static final String ERROR_REMOTE_WITH_VERIFICATION = "Error: --remote cannot be used with --public-key or --no-verify.";
+    static final String ERROR_RSOCKET_WITHOUT_TLS = "Error: Refusing to connect to the remote PDP without TLS. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Leave out --no-rsocket-tls to use TLS, or accept the risk for a local node with --insecure.";
+    static final String ERROR_SEAL_TO_UNUSABLE = "Error: The key %s of --seal-to cannot seal the secrets of the subscription: %s";
+    static final String ERROR_SECRETS_WITHOUT_SEAL_TO = "Error: The subscription holds secrets, but --seal-to is not given, so it is not sent. Seal them with --seal-to and the public key of the node, or accept the risk with --allow-unsealed-subscription-secrets.";
 
     /**
      * Opens a PDP session based on the CLI options. Returns {@code null} if
@@ -92,6 +98,8 @@ public record PdpSetup(
      * @param err writer for error messages
      * @return a ready-to-use setup, or null on failure
      * @throws SSLException if TLS configuration fails in remote mode
+     * @throws IllegalArgumentException if the remote connection has no TLS and
+     * {@code --insecure} is not given
      */
     public static PdpSetup open(PdpOptions options, PrintWriter err) throws SSLException {
         val remote = options.remoteConnection != null && options.remoteConnection.remote;
@@ -117,7 +125,9 @@ public record PdpSetup(
     /**
      * Reads the subscription from the CLI options. A local PDP unseals its
      * secrets with the key given by {@code --secrets-key} and refuses sealed
-     * secrets without that key. A remote PDP receives them as given.
+     * secrets without that key. For a remote PDP the client seals them with
+     * {@code --seal-to}, sends them as given with
+     * {@code --allow-unsealed-subscription-secrets} and refuses them otherwise.
      *
      * @param subscriptionInput the subscription options
      * @return the subscription
@@ -147,6 +157,20 @@ public record PdpSetup(
                 // The held resources log their own teardown failures. Nothing actionable here.
             }
         }
+    }
+
+    /**
+     * Explains why an evaluation failed. A subscription with secrets that a
+     * remote PDP client refused to send is explained in the flags of the CLI.
+     *
+     * @param failure the failure of the evaluation
+     * @return the error line for the user
+     */
+    public static String evaluationFailure(RuntimeException failure) {
+        if (failure instanceof UnsealedSubscriptionSecretsException) {
+            return ERROR_SECRETS_WITHOUT_SEAL_TO;
+        }
+        return ERROR_EVALUATION_FAILED.formatted(failure.getMessage());
     }
 
     /**
@@ -203,16 +227,21 @@ public record PdpSetup(
     }
 
     private static PdpSetup openHttp(RemoteConnectionOptions remote) throws SSLException {
-        val url     = resolveUrl(remote.url, System.getenv("SAPL_URL"), DEFAULT_HTTP_URL);
+        val url = resolveUrl(remote.url, System.getenv("SAPL_URL"), DEFAULT_HTTP_URL);
+        if (!remote.insecure && !url.regionMatches(true, 0, "https://", 0, "https://".length())) {
+            throw new IllegalArgumentException(ERROR_HTTP_WITHOUT_TLS);
+        }
         val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(url);
         if (remote.insecure) {
-            // --insecure trusts any TLS cert and accepts credentials over a plaintext http
-            // connection.
+            // --insecure trusts any TLS cert and accepts a plaintext http connection.
             builder.withUnsecureSSL().allowInsecureTransport();
         }
         configureAuth(builder, remote.auth);
         if (remote.sealTo != null) {
-            builder.sealSecretsWith(readKey(remote.sealTo));
+            sealSecretsWith(remote.sealTo, builder::sealSecretsWith);
+        }
+        if (remote.allowUnsealedSubscriptionSecrets) {
+            builder.allowUnsealedSubscriptionSecrets();
         }
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
@@ -221,15 +250,17 @@ public record PdpSetup(
     }
 
     private static PdpSetup openRsocket(RemoteConnectionOptions remote) throws SSLException {
+        if (!remote.insecure && !remote.rsocketTls()) {
+            throw new IllegalArgumentException(ERROR_RSOCKET_WITHOUT_TLS);
+        }
         val builder = RSocketRemotePolicyDecisionPoint.builder().host(remote.rsocketHost()).port(remote.rsocketPort());
-        if (remote.rsocketTls && remote.insecure) {
+        if (remote.rsocketTls() && remote.insecure) {
             builder.withUnsecureSSL();
-        } else if (remote.rsocketTls) {
+        } else if (remote.rsocketTls()) {
             builder.secure();
         }
         if (remote.insecure) {
-            // --insecure also accepts sending credentials over a plaintext rsocket
-            // connection.
+            // --insecure also accepts a plaintext rsocket connection.
             builder.allowInsecureTransport();
         }
         if (remote.transport().binary) {
@@ -239,7 +270,10 @@ public record PdpSetup(
         }
         configureRsocketAuth(builder, remote.auth);
         if (remote.sealTo != null) {
-            builder.sealSecretsWith(readKey(remote.sealTo));
+            sealSecretsWith(remote.sealTo, builder::sealSecretsWith);
+        }
+        if (remote.allowUnsealedSubscriptionSecrets) {
+            builder.allowUnsealedSubscriptionSecrets();
         }
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
@@ -276,6 +310,16 @@ public record PdpSetup(
         val keyring    = secretsKey != null ? Keyring.of(secretsKey) : Keyring.of();
         return new PdpSetup(components.pdp(), reactive, mapper, components,
                 new SubscriptionSecretsUnsealing(keyring, true));
+    }
+
+    private static void sealSecretsWith(Path keyFile, Consumer<OctetKeyPair> sealing) {
+        val key = readKey(keyFile);
+        try {
+            sealing.accept(key);
+        } catch (IllegalArgumentException refusal) {
+            throw new IllegalArgumentException(ERROR_SEAL_TO_UNUSABLE.formatted(keyFile, refusal.getMessage()),
+                    refusal);
+        }
     }
 
     private static OctetKeyPair readKey(Path keyFile) {

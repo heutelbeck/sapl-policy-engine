@@ -105,7 +105,7 @@ class RSocketRemoteTransportTests {
 
     private RSocketRemotePolicyDecisionPoint createClient() {
         val client = RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").port(server.address().getPort())
-                .protobufFormat().build();
+                .protobufFormat().allowInsecureTransport().build();
         clients.add(client);
         return client;
     }

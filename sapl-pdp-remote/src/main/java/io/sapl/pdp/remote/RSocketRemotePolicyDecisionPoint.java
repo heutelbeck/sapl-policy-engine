@@ -25,6 +25,7 @@ import java.util.EnumMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
+import com.nimbusds.jose.jwk.OctetKeyPair;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.unix.DomainSocketAddress;
@@ -47,7 +48,6 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import javax.net.ssl.SSLException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import com.nimbusds.jose.jwk.OctetKeyPair;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -79,6 +79,15 @@ import reactor.util.retry.Retry;
  * client_credentials grant via RSocket setup frame metadata. For OAuth2 the
  * setup payload is recomputed on every connect, so the server's connection
  * disposal at JWT expiry triggers a reconnect with a freshly minted token.
+ * <p>
+ * A connection over the network without TLS is refused when the client is
+ * built, unless the builder is told to allow it. A Unix domain socket needs no
+ * TLS. The client never looks into the secrets of a subscription. With a
+ * sealing key it seals them all. Without one a request whose subscription
+ * holds secrets fails with an
+ * {@link UnsealedSubscriptionSecretsException} from the call
+ * before anything is sent, unless the builder is told to let secrets leave
+ * unsealed.
  *
  * @see RemotePolicyDecisionPoint#builder()
  */
@@ -96,14 +105,14 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision: {}";
     static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription: {}";
     static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription: {}";
-    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_INSECURE_TRANSPORT                         = "Refusing to connect to the remote PDP over a plaintext RSocket connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...), connect over a unix domain socket with socketPath(...), or explicitly accept the risk with allowInsecureTransport().";
     static final String ERROR_INVALID_BACKOFF                            = "The first backoff must be at least 1 ms, and the maximum backoff must be at least the first and at most %d ms.";
     static final String ERROR_INVALID_CONNECTIONS                        = "The number of connections must be at least 1.";
     static final String ERROR_INVALID_TIMEOUT                            = "The timeout must be between 1 ms and %d ms.";
     static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
     static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({}).";
     static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
-    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT               = "Sending remote PDP credentials over a plaintext RSocket connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
+    static final String WARN_INSECURE_TRANSPORT                          = "Connecting to the remote PDP over a plaintext RSocket connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...) in production.";
 
     static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
@@ -143,7 +152,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             int timeoutMillis,
             int connections) {
         this(format -> rSocketMono, PayloadFormat.PROTOBUF, false, firstBackoffMillis, maxBackOffMillis, timeoutMillis,
-                connections, null, SubscriptionSealing.NONE);
+                connections, null, SubscriptionSealing.REFUSING_SECRETS);
     }
 
     private RSocketRemotePolicyDecisionPoint(Function<PayloadFormat, Mono<RSocket>> connect,
@@ -294,6 +303,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      * @return the bundled authorization decisions
      * @throws IllegalArgumentException if the client seals secrets and the secrets
      * of a subscription cannot be sealed
+     * @throws UnsealedSubscriptionSecretsException if a subscription holds secrets and the client
+     * neither seals them nor was built to let them leave unsealed
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
         val sealed = sealing.seal(multiAuthzSubscription);
@@ -417,7 +428,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         private int                 connections = 1;
         private PayloadFormat       format      = PayloadFormat.BINARY;
         private boolean             mayFallBack = true;
-        private SubscriptionSealing sealing     = SubscriptionSealing.NONE;
+        private SubscriptionSealing sealing     = SubscriptionSealing.REFUSING_SECRETS;
+        private boolean             allowUnsealedSubscriptionSecrets;
         // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
         private int firstBackoffMillis = 500;
         private int maxBackoffMillis   = 60000;
@@ -447,8 +459,10 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         }
 
         /**
-         * Accept sending credentials over a plaintext (non-TLS) connection. Insecure,
-         * opt-in only.
+         * Accept a plaintext (non-TLS) connection to the PDP over the network.
+         * Without TLS, subscriptions, decisions and credentials can be read and
+         * decisions forged on the network. Insecure, opt-in only. Logs a warning
+         * when the client is built.
          *
          * @return this builder
          */
@@ -494,6 +508,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         /**
          * Connect via Unix domain socket instead of TCP.
          * Requires Netty native transport (epoll on Linux, kqueue on macOS).
+         * A Unix domain socket never leaves the host, so it counts as a protected
+         * connection and needs neither TLS nor {@link #allowInsecureTransport()}.
          *
          * @param path the socket file path
          * @return this builder
@@ -717,9 +733,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
 
         /**
          * Seals the secrets of each subscription to the public key of the PDP
-         * before sending it, so only the PDP can read them. Secrets that are
-         * already sealed are sent as given. Without this option secrets are sent
-         * as given.
+         * before sending it, so only the PDP can read them. Everything in the
+         * secrets is taken as clear text and sealed, also a text that already is
+         * a sealed token. Without this option a request whose subscription holds
+         * secrets fails before anything is sent, unless
+         * {@link #allowUnsealedSubscriptionSecrets()} is set.
          *
          * @param recipientPublicKey the X25519 public key of the PDP, with a key
          * id
@@ -733,18 +751,38 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         }
 
         /**
+         * Lets the secrets of subscriptions leave the client as given when no key
+         * seals them. Without this option and without
+         * {@link #sealSecretsWith(OctetKeyPair)} a request whose subscription
+         * holds secrets fails before anything is sent. Insecure, opt-in only. Logs
+         * a warning when the client is built. Has no effect together with
+         * {@link #sealSecretsWith(OctetKeyPair)}, which seals the secrets.
+         *
+         * @return this builder
+         */
+        public Builder allowUnsealedSubscriptionSecrets() {
+            allowUnsealedSubscriptionSecrets = true;
+            return this;
+        }
+
+        /**
          * Build the {@link RSocketRemotePolicyDecisionPoint}.
          *
          * @return a new instance
+         * @throws InsecureTransportException if the connection goes over the network
+         * without TLS and without {@link #allowInsecureTransport()}
          */
         public RSocketRemotePolicyDecisionPoint build() {
-            if (setupPayloadMono != null && !secure) {
+            val connectionProtected = secure || connectsToUnixDomainSocket();
+            if (!connectionProtected) {
                 if (!allowInsecureTransport) {
-                    throw new IllegalStateException(ERROR_INSECURE_CREDENTIAL_TRANSPORT);
+                    throw new InsecureTransportException(ERROR_INSECURE_TRANSPORT);
                 }
-                log.warn(WARN_INSECURE_CREDENTIAL_TRANSPORT);
+                log.warn(WARN_INSECURE_TRANSPORT);
             }
-            val connectors = new EnumMap<PayloadFormat, RSocketConnector>(PayloadFormat.class);
+            val clientSealing = allowUnsealedSubscriptionSecrets ? sealing.orLeavingSecretsUnsealed(connectionProtected)
+                    : sealing;
+            val connectors    = new EnumMap<PayloadFormat, RSocketConnector>(PayloadFormat.class);
             for (val payloadFormat : PayloadFormat.values()) {
                 val connector = RSocketConnector.create().keepAlive(keepAlive, maxLifeTime)
                         .dataMimeType(payloadFormat.mimeType());
@@ -759,7 +797,12 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                     .defer(() -> connectors.get(connectionFormat)
                             .connect(TcpClientTransport.create(clientResources.configure(client))));
             return new RSocketRemotePolicyDecisionPoint(connect, format, mayFallBack, firstBackoffMillis,
-                    maxBackoffMillis, timeoutMillis, connections, clientResources, sealing);
+                    maxBackoffMillis, timeoutMillis, connections, clientResources, clientSealing);
+        }
+
+        // A unix domain socket is local IPC without a network hop.
+        private boolean connectsToUnixDomainSocket() {
+            return tcpClient.configuration().remoteAddress().get() instanceof DomainSocketAddress;
         }
     }
 }

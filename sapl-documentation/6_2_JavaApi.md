@@ -228,7 +228,25 @@ Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` 
 
 The RSocket builder returns an `RSocketRemotePolicyDecisionPoint`. By default it speaks the SAPL binary format and falls back to protobuf for a server that does not speak it. The client decides this once per server and keeps protobuf for as long as it lives. A new client tries the SAPL binary format again. `binaryFormat()` pins the client to the SAPL binary format without the fallback, and `protobufFormat()` pins it to protobuf. `connections(n)` sets the number of connections to the server, 1 by default and at least 1. Requests go to the connection with the fewest in flight, a lost connection is reopened in the background, and a one-shot request whose connection ended before it answered is sent again on another connection. See [Data Formats](../6_1_HTTPApi/#data-formats) for the details.
 
-Sending credentials over a plaintext connection (an `http://` base URL, or an RSocket connection without TLS) is refused at `build()` time. Call `allowInsecureTransport()` to accept that risk for local development, or use an `https://` URL (or RSocket `secure()`) in production.
+A plaintext connection (an `http://` base URL, or an RSocket connection without TLS) is refused at `build()` time with an `InsecureTransportException`, with or without credentials. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Call `allowInsecureTransport()` to accept that risk for local development, or use an `https://` URL (or RSocket `secure()`) in production. An RSocket connection over a Unix domain socket (`socketPath(...)`) never leaves the host and needs neither TLS nor the opt-in.
+
+Both builders decide what happens to the [secrets](../2_1_AuthorizationSubscriptions/#the-secrets-field) of a subscription. The client never looks into them and takes everything in them as clear text:
+
+```java
+ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
+        .baseUrl("https://localhost:8443")
+        .apiKey("sapl_7f3a...")
+        .sealSecretsWith(OctetKeyPair.parse(Files.readString(Path.of("pdp.pub.jwk"))))
+        .build();
+```
+
+| Builder option | Secrets of a subscription |
+|---|---|
+| `sealSecretsWith(key)` | Sealed to the X25519 public key of the PDP before they are sent, so only the PDP can read them. Every secret is sealed, also a text that already is an `ENC[...]` token, so hand the client clear text. |
+| neither option | The request fails with an `UnsealedSubscriptionSecretsException` before anything is sent. This holds for `decide`, `decideOnce` and every multi-subscription request, also when only one of its subscriptions holds secrets. |
+| `allowUnsealedSubscriptionSecrets()` | Sent as given. The client logs a warning when it is built. With TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. |
+
+If both options are set, the key wins and the secrets are sealed. A subscription without secrets is always sent. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allow-unsealed-subscription-secrets`.
 
 Consume decisions reactively. A streaming subscription keeps receiving updated decisions until you unsubscribe. Use `blockFirst()` or `take(1)` to consume just the first:
 

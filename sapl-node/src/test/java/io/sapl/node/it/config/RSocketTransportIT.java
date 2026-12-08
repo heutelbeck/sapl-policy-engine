@@ -112,7 +112,7 @@ class RSocketTransportIT extends BaseIntegrationTest {
 
     private ReactivePolicyDecisionPoint connectNoAuth(GenericContainer<?> container) {
         return RemotePolicyDecisionPoint.builder().rsocket().host(container.getHost())
-                .port(container.getMappedPort(RSOCKET_PORT)).build();
+                .port(container.getMappedPort(RSOCKET_PORT)).allowInsecureTransport().build();
     }
 
     private ReactivePolicyDecisionPoint connectBasic(GenericContainer<?> container, String username, String password) {

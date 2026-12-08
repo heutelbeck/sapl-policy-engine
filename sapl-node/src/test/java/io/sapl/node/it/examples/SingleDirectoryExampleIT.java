@@ -61,7 +61,8 @@ class SingleDirectoryExampleIT extends BaseIntegrationTest {
                 .withEnv("SERVER_SSL_ENABLED", "false")) {
             container.start();
 
-            val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container)).build();
+            val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
+                    .allowInsecureTransport().build();
             val subscription = AuthorizationSubscription.of("alice", "read", "bar");
 
             StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.PERMIT).thenCancel()
@@ -78,7 +79,8 @@ class SingleDirectoryExampleIT extends BaseIntegrationTest {
                 .withEnv("SERVER_SSL_ENABLED", "false")) {
             container.start();
 
-            val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container)).build();
+            val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
+                    .allowInsecureTransport().build();
             val subscription = AuthorizationSubscription.of("WILLI", "read", "foo");
 
             StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.DENY).thenCancel()

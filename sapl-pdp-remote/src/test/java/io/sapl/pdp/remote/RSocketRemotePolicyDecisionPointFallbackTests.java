@@ -31,8 +31,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -42,18 +40,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.util.TestSocketUtils;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.ByteBufUtil;
-import io.rsocket.DuplexConnection;
-import io.rsocket.RSocketErrorException;
 import io.rsocket.ConnectionSetupPayload;
+import io.rsocket.DuplexConnection;
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
+import io.rsocket.RSocketErrorException;
 import io.rsocket.SocketAcceptor;
 import io.rsocket.core.RSocketServer;
 import io.rsocket.exceptions.InvalidException;
@@ -101,28 +95,13 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
     private final List<RSocketRemotePolicyDecisionPoint> clients = new ArrayList<>();
     private final List<FormatNode>                       nodes   = new ArrayList<>();
 
-    private final ListAppender<ILoggingEvent> poolLog    = new ListAppender<>();
-    private final Logger                      poolLogger = (Logger) LoggerFactory.getLogger(RSocketPool.class);
-
-    @BeforeEach
-    void capturePoolLog() {
-        poolLog.start();
-        poolLogger.addAppender(poolLog);
-        poolLogger.setLevel(Level.WARN);
-    }
+    private final CapturedLog poolLog = new CapturedLog(RSocketPool.class);
 
     @AfterEach
     void disposeClientsAndNodes() {
         clients.forEach(RSocketRemotePolicyDecisionPoint::dispose);
         nodes.forEach(FormatNode::stop);
-        poolLogger.detachAppender(poolLog);
-        poolLogger.setLevel(null);
-        poolLog.stop();
-    }
-
-    private List<String> fallbackWarnings() {
-        return List.copyOf(poolLog.list).stream().filter(event -> event.getLevel() == Level.WARN)
-                .map(ILoggingEvent::getFormattedMessage).toList();
+        poolLog.close();
     }
 
     /** What a node of these tests knows of the data formats. */
@@ -215,7 +194,7 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
         for (var request = 0; request < 20; request++) {
             verdicts.add(pdp.decideOnce(SUBSCRIPTION).block(PATIENCE));
         }
-        assertThat(List.of(verdicts.stream().distinct().toList(), fallbackWarnings()))
+        assertThat(List.of(verdicts.stream().distinct().toList(), poolLog.warnings()))
                 .containsExactly(List.of(AuthorizationDecision.PERMIT), List.of(RSocketPool.WARN_FALLBACK_TO_PROTOBUF));
         assertThat(node.setups()).startsWith(BINARY).hasSizeBetween(connections + 1, 2 * connections)
                 .filteredOn(PROTOBUF::equals).hasSize(connections);
@@ -226,7 +205,8 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
     @DisplayName("A client asked for the binary format only does not fall back and its decisions are indeterminate")
     void whenClientIsAskedForTheBinaryFormatOnlyThenItDoesNotFallBack(Knows knows) {
         val node = start(knows);
-        val pdp  = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(node.port).binaryFormat().build();
+        val pdp  = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(node.port).binaryFormat()
+                .allowInsecureTransport().build();
         clients.add(pdp);
         val verdicts = List.of(requireNonNull(pdp.decideOnce(SUBSCRIPTION).block(PATIENCE)),
                 requireNonNull(pdp.decideOnce(SUBSCRIPTION).block(PATIENCE)));
@@ -239,7 +219,7 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
     void whenClientIsAskedForProtobufThenItSpeaksProtobuf() {
         val node = start(Knows.BINARY_FORMAT);
         val pdp  = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(node.port).protobufFormat()
-                .build();
+                .allowInsecureTransport().build();
         clients.add(pdp);
         assertThat(List.of(pdp.decideOnce(SUBSCRIPTION).block(PATIENCE), node.setups()))
                 .containsExactly(AuthorizationDecision.PERMIT, List.of(PROTOBUF));
@@ -253,7 +233,7 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
 
     private RSocketRemotePolicyDecisionPoint client(FormatNode node, int connections) {
         val pdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(node.port).connections(connections)
-                .build();
+                .allowInsecureTransport().build();
         clients.add(pdp);
         return pdp;
     }

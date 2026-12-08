@@ -83,7 +83,7 @@ class MultiDirectoryExampleIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
-                        .build();
+                        .allowInsecureTransport().build();
                 val subscription = AuthorizationSubscription.of("anyone", "anything", "anything");
 
                 StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.PERMIT).thenCancel()

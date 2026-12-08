@@ -20,22 +20,26 @@ package io.sapl.pdp.remote;
 import java.io.Serial;
 import java.util.function.Supplier;
 
-import io.sapl.api.SaplVersion;
-import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
-import tools.jackson.databind.json.JsonMapper;
+import com.nimbusds.jose.jwk.OctetKeyPair;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
+import io.sapl.api.SaplVersion;
 import io.sapl.api.model.jackson.SaplJacksonModule;
+import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
-import com.nimbusds.jose.jwk.OctetKeyPair;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.codec.ServerSentEvent;
@@ -45,27 +49,23 @@ import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiv
 import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.reactive.function.client.ServerOAuth2AuthorizedClientExchangeFilterFunction;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
 import reactor.util.retry.Retry;
-import io.sapl.api.pdp.AuthorizationDecision;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
-import io.sapl.api.pdp.MultiAuthorizationDecision;
-import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import tools.jackson.databind.json.JsonMapper;
 
-import javax.net.ssl.SSLException;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import javax.net.ssl.SSLException;
 
 /**
  * HTTP/HTTPS client for connecting to a remote SAPL Policy Decision Point.
@@ -85,6 +85,14 @@ import java.util.function.UnaryOperator;
  * (with jitter) and returns {@link AuthorizationDecision#INDETERMINATE} during
  * reconnection. Log severity escalates from WARN to ERROR after
  * {@value #RETRY_ESCALATION_THRESHOLD} consecutive failures.
+ * <p>
+ * A plaintext http connection is refused when the client is built, unless the
+ * builder is told to allow it. The client never looks into the secrets of a
+ * subscription. With a sealing key it seals them all. Without one a request
+ * whose subscription holds secrets fails with an
+ * {@link UnsealedSubscriptionSecretsException}
+ * from the call before anything is sent, unless the builder is told to let
+ * secrets leave unsealed.
  *
  * @see RemotePolicyDecisionPoint#builder()
  */
@@ -97,14 +105,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static final String MULTI_DECIDE_ALL      = "/api/pdp/multi-decide-all";
     private static final String MULTI_DECIDE_ALL_ONCE = "/api/pdp/multi-decide-all-once";
 
-    static final String ERROR_AUTH_FAILED                   = "PDP authentication failed (HTTP {}). Check credentials configuration.";
-    static final String ERROR_AUTH_METHOD_ALREADY_DEFINED   = "Authentication method already defined.";
-    static final String ERROR_HTTP_STATUS                   = "PDP returned HTTP {} ({}).";
-    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
-    static final String ERROR_REQUEST_FAILED                = "Request to the PDP failed: {}";
-    static final String ERROR_STREAM_ENDED                  = "PDP decision stream ended.";
-    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT  = "Sending remote PDP credentials over a plaintext http connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
-    static final int    RETRY_ESCALATION_THRESHOLD          = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
+    static final String ERROR_AUTH_FAILED                 = "PDP authentication failed (HTTP {}). Check credentials configuration.";
+    static final String ERROR_AUTH_METHOD_ALREADY_DEFINED = "Authentication method already defined.";
+    static final String ERROR_HTTP_STATUS                 = "PDP returned HTTP {} ({}).";
+    static final String ERROR_INSECURE_TRANSPORT          = "Refusing to connect to the remote PDP over a plaintext http connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_REQUEST_FAILED              = "Request to the PDP failed: {}";
+    static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
+    static final String WARN_INSECURE_TRANSPORT           = "Connecting to the remote PDP over a plaintext http connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl in production.";
+    static final int    RETRY_ESCALATION_THRESHOLD        = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
     private final WebClient           client;
     private final SubscriptionSealing sealing;
@@ -137,8 +145,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * @param clientKey Basic-auth username
      * @param clientSecret Basic-auth password
      * @param sslContext TLS context for the underlying HTTP client
-     * @throws IllegalStateException if credentials would be sent over plaintext
-     * HTTP
+     * @throws InsecureTransportException if the base URL is a plaintext http URL
      */
     public RemoteHttpReactivePolicyDecisionPoint(String baseUrl,
             String clientKey,
@@ -153,8 +160,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * @param baseUrl the remote PDP base URL
      * @param clientKey Basic-auth username
      * @param clientSecret Basic-auth password
-     * @throws IllegalStateException if credentials would be sent over plaintext
-     * HTTP
+     * @throws InsecureTransportException if the base URL is a plaintext http URL
      */
     public RemoteHttpReactivePolicyDecisionPoint(String baseUrl, String clientKey, String clientSecret) {
         this(baseUrl, clientKey, clientSecret, HttpClient.create().secure());
@@ -167,18 +173,17 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * @param clientKey Basic-auth username
      * @param clientSecret Basic-auth password
      * @param httpClient Reactor Netty HTTP client to use
-     * @throws IllegalStateException if credentials would be sent over plaintext
-     * HTTP
+     * @throws InsecureTransportException if the base URL is a plaintext http URL
      */
     public RemoteHttpReactivePolicyDecisionPoint(String baseUrl,
             String clientKey,
             String clientSecret,
             HttpClient httpClient) {
-        enforceCredentialTransportSecurity(baseUrl, false);
+        enforceTransportSecurity(baseUrl, false);
         client  = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
                 .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)).build();
-        sealing = SubscriptionSealing.NONE;
+        sealing = SubscriptionSealing.REFUSING_SECRETS;
     }
 
     private RemoteHttpReactivePolicyDecisionPoint(WebClient client, SubscriptionSealing sealing) {
@@ -199,14 +204,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }).build();
     }
 
-    private static void enforceCredentialTransportSecurity(String baseUrl, boolean allowInsecureTransport) {
+    private static void enforceTransportSecurity(String baseUrl, boolean allowInsecureTransport) {
         if (isEncryptedBaseUrl(baseUrl)) {
             return;
         }
         if (!allowInsecureTransport) {
-            throw new IllegalStateException(ERROR_INSECURE_CREDENTIAL_TRANSPORT);
+            throw new InsecureTransportException(ERROR_INSECURE_TRANSPORT);
         }
-        log.warn(WARN_INSECURE_CREDENTIAL_TRANSPORT);
+        log.warn(WARN_INSECURE_TRANSPORT);
     }
 
     private static boolean isEncryptedBaseUrl(String baseUrl) {
@@ -293,6 +298,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * @return the bundled authorization decisions
      * @throws IllegalArgumentException if the client seals secrets and the secrets
      * of a subscription cannot be sealed
+     * @throws UnsealedSubscriptionSecretsException if a subscription holds secrets and the client
+     * neither seals them nor was built to let them leave unsealed
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
         val sealed = sealing.seal(multiAuthzSubscription);
@@ -357,11 +364,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .create(DEFAULT_CONNECTION_PROVIDER).protocol(HttpProtocol.HTTP11, HttpProtocol.H2);
         private Function<WebClient.Builder, WebClient.Builder> authenticationCustomizer;
         private boolean                                        allowInsecureTransport;
-        private SubscriptionSealing                            sealing    = SubscriptionSealing.NONE;
+        private SubscriptionSealing                            sealing    = SubscriptionSealing.REFUSING_SECRETS;
+        private boolean                                        allowUnsealedSubscriptionSecrets;
 
         /**
-         * Accept sending credentials over a plaintext (non-https) connection.
-         * Insecure, opt-in only.
+         * Accept a plaintext (non-https) connection to the PDP. Without TLS,
+         * subscriptions, decisions and credentials can be read and decisions
+         * forged on the network. Insecure, opt-in only. Logs a warning when the
+         * client is built.
          *
          * @return this builder
          */
@@ -508,9 +518,11 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
         /**
          * Seals the secrets of each subscription to the public key of the PDP
-         * before sending it, so only the PDP can read them. Secrets that are
-         * already sealed are sent as given. Without this option secrets are sent
-         * as given.
+         * before sending it, so only the PDP can read them. Everything in the
+         * secrets is taken as clear text and sealed, also a text that already is
+         * a sealed token. Without this option a request whose subscription holds
+         * secrets fails before anything is sent, unless
+         * {@link #allowUnsealedSubscriptionSecrets()} is set.
          *
          * @param recipientPublicKey the X25519 public key of the PDP, with a key
          * id
@@ -524,28 +536,39 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }
 
         /**
+         * Lets the secrets of subscriptions leave the client as given when no key
+         * seals them. Without this option and without
+         * {@link #sealSecretsWith(OctetKeyPair)} a request whose subscription
+         * holds secrets fails before anything is sent. Insecure, opt-in only. Logs
+         * a warning when the client is built. Has no effect together with
+         * {@link #sealSecretsWith(OctetKeyPair)}, which seals the secrets.
+         *
+         * @return this builder
+         */
+        public RemoteHttpPolicyDecisionPointBuilder allowUnsealedSubscriptionSecrets() {
+            allowUnsealedSubscriptionSecrets = true;
+            return this;
+        }
+
+        /**
          * Builds the remote PDP.
          *
          * @return the remote PDP
-         * @throws IllegalStateException if credentials would be sent over plaintext
-         * http without {@link #allowInsecureTransport()}
+         * @throws InsecureTransportException if the base URL is a plaintext http URL
+         * without {@link #allowInsecureTransport()}
          */
         public RemoteHttpReactivePolicyDecisionPoint build() {
-            enforceCredentialTransportSecurity();
-            WebClient.Builder builder = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
+            enforceTransportSecurity(baseUrl, allowInsecureTransport);
+            val               clientSealing = allowUnsealedSubscriptionSecrets
+                    ? sealing.orLeavingSecretsUnsealed(isEncryptedBaseUrl(baseUrl))
+                    : sealing;
+            WebClient.Builder builder       = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                     .clientConnector(new ReactorClientHttpConnector(this.httpClient)).baseUrl(this.baseUrl);
 
             if (this.authenticationCustomizer != null) {
                 builder = authenticationCustomizer.apply(builder);
             }
-            return new RemoteHttpReactivePolicyDecisionPoint(builder.build(), sealing);
-        }
-
-        private void enforceCredentialTransportSecurity() {
-            if (authenticationCustomizer == null) {
-                return;
-            }
-            RemoteHttpReactivePolicyDecisionPoint.enforceCredentialTransportSecurity(baseUrl, allowInsecureTransport);
+            return new RemoteHttpReactivePolicyDecisionPoint(builder.build(), clientSealing);
         }
     }
 

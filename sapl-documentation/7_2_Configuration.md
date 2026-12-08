@@ -146,7 +146,7 @@ io.sapl.node:
       bundle: sapl-bundle
 ```
 
-CLI clients connect with `--rsocket --rsocket-tls` (and `--insecure` to skip certificate verification against self-signed dev certificates).
+CLI clients connect with `--rsocket`, which uses TLS by default (and `--insecure` to skip certificate verification against self-signed dev certificates).
 
 The RSocket endpoint shares the same authentication configuration as the HTTP endpoints (`io.sapl.node.users`, `allow-basic-auth`, `allow-api-key-auth`, `allow-oauth2-auth`). Authentication occurs once at connection setup. See [RSocket API](../6_1_HTTPApi/#rsocket-api) for the wire protocol specification.
 

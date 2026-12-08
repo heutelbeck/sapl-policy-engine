@@ -21,23 +21,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.stream.Stream;
 
 import javax.net.ssl.SSLException;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.nimbusds.jose.jwk.OctetKeyPair;
+
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.options.TransportOptions;
+import io.sapl.secrets.SecretSealing;
 import lombok.val;
 
 /**
@@ -59,7 +68,7 @@ class PdpSetupTests {
     @DisplayName("remote URL precedence (flag over env over default)")
     class RemoteUrlPrecedence {
 
-        private static final String DEFAULT = "http://localhost:8080";
+        private static final String DEFAULT = PdpSetup.DEFAULT_HTTP_URL;
 
         @MethodSource("urlSources")
         @ParameterizedTest(name = "{0}")
@@ -83,12 +92,17 @@ class PdpSetupTests {
     }
 
     @Nested
-    @DisplayName("remote transport security (plaintext credentials fail closed unless --insecure)")
+    @DisplayName("remote transport security (a connection without TLS fails closed unless --insecure)")
     class RemoteTransportSecurity {
 
         private static PdpOptions remoteOptions(boolean rsocket, boolean insecure) {
             val auth = new RemoteConnectionOptions.AuthOptions();
             auth.token = "a-token";
+            return remoteOptions(rsocket, insecure, auth);
+        }
+
+        private static PdpOptions remoteOptions(boolean rsocket, boolean insecure,
+                RemoteConnectionOptions.@Nullable AuthOptions auth) {
             val remote = new RemoteConnectionOptions();
             remote.remote            = true;
             remote.transport         = new TransportOptions();
@@ -97,6 +111,7 @@ class PdpSetupTests {
             if (rsocket) {
                 remote.rsocketHost = "localhost";
                 remote.rsocketPort = 7000;
+                remote.rsocketTls  = false;
             } else {
                 remote.url = "http://localhost:8080";
             }
@@ -123,20 +138,64 @@ class PdpSetupTests {
                     : RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
-        @ValueSource(booleans = { false, true })
-        @ParameterizedTest(name = "rsocket: {0}")
-        @DisplayName("credentials over plaintext are refused without --insecure")
-        void whenCredentialsWithoutInsecureThenFailsClosed(boolean rsocket) {
-            val options = remoteOptions(rsocket, false);
+        @MethodSource("plaintextConnections")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a connection without TLS is refused without --insecure, with or without credentials, and the error says what to do")
+        void whenNoTlsWithoutInsecureThenFailsClosedWithRemedy(String name, boolean rsocket,
+                RemoteConnectionOptions.@Nullable AuthOptions auth) {
+            val options = remoteOptions(rsocket, false, auth);
             val err     = discardingWriter();
-            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(rsocket ? PdpSetup.ERROR_RSOCKET_WITHOUT_TLS : PdpSetup.ERROR_HTTP_WITHOUT_TLS);
         }
 
-        @ValueSource(booleans = { false, true })
-        @ParameterizedTest(name = "rsocket: {0}")
-        @DisplayName("credentials over plaintext are permitted with --insecure")
-        void whenCredentialsWithInsecureThenBuilds(boolean rsocket) throws SSLException {
-            assertThat(PdpSetup.open(remoteOptions(rsocket, true), discardingWriter())).isNotNull();
+        @MethodSource("plaintextConnections")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a connection without TLS is permitted with --insecure, with or without credentials")
+        void whenNoTlsWithInsecureThenBuilds(String name, boolean rsocket,
+                RemoteConnectionOptions.@Nullable AuthOptions auth) throws SSLException {
+            assertThat(PdpSetup.open(remoteOptions(rsocket, true, auth), discardingWriter())).isNotNull();
+        }
+
+        static Stream<Arguments> plaintextConnections() {
+            val token = new RemoteConnectionOptions.AuthOptions();
+            token.token = "a-token";
+            return Stream.of(arguments("http with credentials", false, token),
+                    arguments("http without credentials", false, null),
+                    arguments("rsocket with credentials", true, token),
+                    arguments("rsocket without credentials", true, null));
+        }
+
+        @Test
+        @DisplayName("RSocket uses TLS by default, so --rsocket without --no-rsocket-tls needs no --insecure")
+        void whenRsocketWithoutTlsOptionThenBuildsWithoutInsecure() throws SSLException {
+            val options = remoteOptions(true, false);
+            options.remoteConnection.rsocketTls = null;
+            assertThat(PdpSetup.open(options, discardingWriter())).isNotNull();
+        }
+
+        @Test
+        @DisplayName("the default URL uses TLS, so --remote without --url needs no --insecure")
+        void whenDefaultUrlThenBuildsWithoutInsecure() throws SSLException {
+            val options = remoteOptions(false, false, null);
+            options.remoteConnection.url = null;
+            assertThat(PdpSetup.open(options, discardingWriter())).isNotNull();
+        }
+
+        @Test
+        @DisplayName("a --seal-to key that cannot seal is refused with an explanation that names --seal-to")
+        void whenSealToKeyCannotSealThenRefusedNamingSealTo(@TempDir Path dir) throws IOException {
+            val keyFile      = dir.resolve("pdp.pub.jwk");
+            val withoutKeyId = new OctetKeyPair.Builder(SecretSealing.generateRecipientKey().toPublicJWK()).keyID(null)
+                    .build();
+            Files.writeString(keyFile, withoutKeyId.toJSONString());
+            val options = remoteOptions(false, false, null);
+            options.remoteConnection.url    = "https://localhost:8443";
+            options.remoteConnection.sealTo = keyFile;
+            val err = discardingWriter();
+            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalArgumentException.class)
+                    .satisfies(refusal -> assertThat(refusal).hasMessage(
+                            PdpSetup.ERROR_SEAL_TO_UNUSABLE.formatted(keyFile, refusal.getCause().getMessage())));
         }
     }
 }

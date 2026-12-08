@@ -20,12 +20,15 @@ package io.sapl.spring.pdp.remote;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
@@ -35,6 +38,10 @@ import org.springframework.security.oauth2.client.registration.InMemoryReactiveC
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -42,6 +49,8 @@ import lombok.val;
 
 class RemotePDPAutoConfigurationTests {
 
+    // The starter wraps the client to explain its refusals in properties.
+    private static final String CLIENT       = "client";
     private static final String ENABLED      = "io.sapl.pdp.remote.enabled=true";
     private static final String HTTP         = "io.sapl.pdp.remote.type=http";
     private static final String HTTPS_HOST   = "io.sapl.pdp.remote.host=https://localhost:8443";
@@ -111,7 +120,37 @@ class RemotePDPAutoConfigurationTests {
         val configuredRunner = withClientRegistrations
                 ? runner.withUserConfiguration(StubClientRegistrationRepositoryConfiguration.class)
                 : runner;
-        configuredRunner.run(context -> assertThat(context).hasNotFailed().hasSingleBean(expectedPdp));
+        configuredRunner.run(context -> assertThat(context).hasNotFailed().getBean(ReactivePolicyDecisionPoint.class)
+                .extracting(CLIENT).isInstanceOf(expectedPdp));
+    }
+
+    @Test
+    @DisplayName("an rsocket connection over a unix domain socket starts without allow-insecure-http and without a warning")
+    void whenSocketPathThenRemotePdpStartsWithoutOptInAndWithoutWarning() {
+        val appender = new ListAppender<ILoggingEvent>();
+        val loggers  = List.of((Logger) LoggerFactory.getLogger(RemotePDPAutoConfiguration.class),
+                (Logger) LoggerFactory.getLogger(RSocketRemotePolicyDecisionPoint.class));
+        appender.start();
+        loggers.forEach(logger -> {
+            logger.addAppender(appender);
+            logger.setLevel(Level.WARN);
+            logger.setAdditive(false);
+        });
+        try {
+            contextRunner
+                    .withPropertyValues(RSOCKET, ENABLED, "io.sapl.pdp.remote.socket-path=/tmp/sapl-pdp.sock",
+                            "io.sapl.pdp.remote.bearerToken=anApiKey")
+                    .run(context -> assertThat(context).hasNotFailed().getBean(ReactivePolicyDecisionPoint.class)
+                            .extracting(CLIENT).isInstanceOf(RSocketRemotePolicyDecisionPoint.class));
+            assertThat(List.copyOf(appender.list)).isEmpty();
+        } finally {
+            loggers.forEach(logger -> {
+                logger.detachAppender(appender);
+                logger.setLevel(null);
+                logger.setAdditive(true);
+            });
+            appender.stop();
+        }
     }
 
     static Stream<Arguments> transports() {
@@ -122,14 +161,14 @@ class RemotePDPAutoConfigurationTests {
                         "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.tls=true" }));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("transports")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("the configured backoff and timeout are the ones the remote pdp uses")
     void whenBackoffAndTimeoutAreConfiguredThenTheRemotePdpUsesThem(String transport, String[] properties) {
         contextRunner.withPropertyValues(properties)
                 .withPropertyValues("io.sapl.pdp.remote.first-backoff=250ms", "io.sapl.pdp.remote.max-backoff=30s",
                         "io.sapl.pdp.remote.timeout=2s")
-                .run(context -> assertThat(context.getBean(ReactivePolicyDecisionPoint.class))
+                .run(context -> assertThat(context.getBean(ReactivePolicyDecisionPoint.class)).extracting(CLIENT)
                         .extracting("firstBackoffMillis", "maxBackOffMillis", "timeoutMillis")
                         .containsExactly(250, 30_000, 2_000));
     }

@@ -112,16 +112,76 @@ With the corresponding `appsettings.json`:
 }
 ```
 
-#### Local Development (HTTP)
+#### Local Development without TLS
 
-For local development without TLS, point `BaseUrl` at an `http://` URL:
+A client is only built for a connection to the PDP that TLS protects. `BaseUrl` must use `https`. A base URL with `http` is an `ArgumentException` when the client is configured, for `localhost` as for any other host and whether or not credentials are set. For local development accept the connection without TLS explicitly:
 
 ```csharp
 builder.Services.AddSapl(options =>
 {
     options.BaseUrl = "http://localhost:8443";
+    options.AllowInsecureTransport = true;
 });
 ```
+
+The client then logs a warning when it is built. Everyone on the network path can read and change subscriptions, decisions and credentials. Never set it outside local development. The RSocket client (`RsocketPdpClientOptions`) has the same option and otherwise needs `Tls`.
+
+#### Sealing the Secrets of Subscriptions
+
+A SAPL Node refuses an authorization subscription whose `secrets` arrive in clear text, unless it sets `io.sapl.node.allow-unsealed-subscription-secrets`. Give the client the public X25519 key of the PDP, and it seals the secrets of every subscription before it sends it. Only the PDP that holds the private key reads them.
+
+```csharp
+builder.Services.AddSapl(options =>
+{
+    options.BaseUrl = "https://localhost:8443";
+    options.SecretsSealingKeyPath = "keys/pdp.pub.jwk";
+});
+```
+
+Or from `appsettings.json`, as a file or as the key itself:
+
+```json
+{
+  "Sapl": {
+    "BaseUrl": "https://localhost:8443",
+    "SecretsSealingKeyPath": "keys/pdp.pub.jwk"
+  }
+}
+```
+
+```json
+{
+  "Sapl": {
+    "BaseUrl": "https://localhost:8443",
+    "SecretsSealingKey": { "kty": "OKP", "crv": "X25519", "kid": "pdp-2026", "x": "<public key>" }
+  }
+}
+```
+
+`sapl bundle keygen-secrets -o pdp` writes the key pair. `pdp.pub.jwk` is for the clients. `pdp.jwk` stays with the node, which reads it from `io.sapl.pdp.embedded.secrets.private-key-paths`. The key must be an X25519 key with a key id (`kid`). A key that is not, or a key file that cannot be read, is an `ArgumentException` when the client is configured.
+
+Names and nesting of the secrets stay. Every text, number, truth value and `null` in them becomes an `ENC[...]` token, as `sapl secrets seal` writes it. A subscription without secrets or with empty secrets is sent as it is. The client does not look into the secrets. Everything in them is taken as clear text and sealed, also a text that looks like `ENC[...]`. Hand the client secrets in clear text.
+
+The client refuses a subscription whose secrets cannot be sealed, and a subscription that holds secrets while the client has no key. It never sends such a subscription, not on a retry either. What the caller gets depends on the call:
+
+| Call | Result |
+|------|--------|
+| `DecideOnceAsync`, `MultiDecideAllOnceAsync` | `INDETERMINATE`, for every id of a multi-subscription, and one warning in the log |
+| `Decide`, `MultiDecide`, `MultiDecideAll` | No decision. The stream ends with an `ArgumentException` when it is first iterated, and it does not retry |
+
+Neither the warning nor the message of the exception holds the secrets. An endpoint with `[StreamEnforce]` serves no item of its protected stream: the exception ends the enforced stream, and ASP.NET Core fails the request.
+
+Everything that goes wrong on the way to the PDP or at the PDP, such as a lost connection, a timeout or an error status of the PDP, stays `INDETERMINATE`, and a stream subscribes again with backoff.
+
+Secrets and tokens are never logged.
+
+The RSocket client (`RsocketPdpClientOptions`) has the same two options.
+
+#### Secrets Without a Key
+
+A client without a sealing key does not send a subscription that holds secrets, with the results described in [Sealing the Secrets of Subscriptions](#sealing-the-secrets-of-subscriptions). This holds for every call and for each subscription of a multi-subscription. A subscription without secrets or with empty secrets is sent as it is.
+
+`AllowUnsealedSubscriptionSecrets` lets the secrets leave the client as given. It is the counterpart of the node setting `io.sapl.node.allow-unsealed-subscription-secrets`, which the node needs as well. A client built with it and without a key logs one warning: with TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets, without TLS everyone on the network path can. The remedy is the sealing key of the PDP. A key wins over this option.
 
 #### Access Denied Middleware
 
@@ -208,6 +268,8 @@ The `Secrets` property carries sensitive data that the PDP needs for policy eval
 ```csharp
 [PreEnforce(Action = "exportData", Secrets = "jwt")]
 ```
+
+A SAPL Node accepts secrets only sealed. See [Sealing the Secrets of Subscriptions](#sealing-the-secrets-of-subscriptions).
 
 **Subscription Customizers**
 
@@ -735,6 +797,7 @@ A complete working demo is available at [sapl-dotnet-demos](https://github.com/h
 - Constraint handlers across every signal and shape (decision/input/output/error, runner/consumer/mapper)
 - SSE streaming with the three semantics (till-denied, silent-suspending, observed-suspending)
 - JWT-based ABAC
+- Secrets of subscriptions sealed to a demo key pair, and a local PDP without TLS accepted as a named demo shortcut
 
 ### Configuration Reference
 
@@ -749,6 +812,10 @@ All options are set via `PdpClientOptions`, either inline or from configuration:
 | `TimeoutMs`                   | `int`   | `5000`                     | PDP request timeout in milliseconds                       |
 | `StreamingRetryBaseDelayMs`   | `int`   | `1000`                     | Base delay for exponential backoff on reconnection        |
 | `StreamingRetryMaxDelayMs`    | `int`   | `30000`                    | Maximum delay between reconnection attempts               |
+| `SecretsSealingKeyPath`       | `string?` | `null`                    | JWK file with the public X25519 key of the PDP. When set, the secrets of each subscription are sealed to this key before they are sent |
+| `SecretsSealingKey`           | `SealingKey?` | `null`                | The same key as an object (`kty`, `crv`, `x`, `kid`). Mutually exclusive with `SecretsSealingKeyPath` |
+| `AllowInsecureTransport`      | `bool`  | `false`                    | Accept a connection to the PDP without TLS. Logs a warning when the client is built |
+| `AllowUnsealedSubscriptionSecrets` | `bool` | `false`               | Without a sealing key, send secrets as given instead of refusing the subscription. Logs a warning when the client is built |
 
 Streaming retries use exponential backoff with jitter. The delay doubles on each attempt up to the maximum, with random jitter between 50% and 100% of the calculated delay. After 5 consecutive failures, log severity escalates from Warning to Error.
 
@@ -764,6 +831,12 @@ Streaming retries use exponential backoff with jitter. The delay doubles on each
 | Service method throws `AccessDeniedException` | Normal denial behavior       | Register `UseSaplAccessDenied()` middleware for automatic 403      |
 | Streaming SSE empty                   | Action does not return `IAsyncEnumerable` | Ensure streaming methods return `IAsyncEnumerable<T>`          |
 | HTTP 500 on service denial            | Missing middleware                    | Add `app.UseSaplAccessDenied()` before `app.MapControllers()`      |
+| `ArgumentException` at startup: "does not use HTTPS" | `BaseUrl` with `http` | Use `https`, or for local development set `AllowInsecureTransport` |
+| INDETERMINATE for every subscription with secrets, warning "has no key to seal them" | No sealing key configured | Set `SecretsSealingKeyPath` or `SecretsSealingKey` to the public key of the PDP |
+| `ArgumentException` from a decision stream: "has no key to seal them" | No sealing key configured | Set `SecretsSealingKeyPath` or `SecretsSealingKey` to the public key of the PDP |
+| INDETERMINATE although a key is set   | The node does not hold the private key the token names | Add the private key to `io.sapl.pdp.embedded.secrets.private-key-paths` of the node |
+| Warning "The subscription is not sent to the PDP" | The secrets cannot be sealed, for example they are not a JSON object | Pass the secrets as an object |
+| `ArgumentException` at startup naming the key | The key is no X25519 key, has no `kid`, or the file cannot be read | Use the `.pub.jwk` file that `sapl bundle keygen-secrets` writes |
 
 ### License
 

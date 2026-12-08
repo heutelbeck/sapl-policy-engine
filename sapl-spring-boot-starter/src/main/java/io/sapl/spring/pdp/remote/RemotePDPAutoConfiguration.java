@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.ParseException;
+import java.util.function.Consumer;
 
 import javax.net.ssl.SSLException;
 
@@ -45,13 +46,13 @@ import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint.RemoteHttpPolicy
 import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
-import lombok.val;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 
 /**
  * Provides a remote PDP over HTTP or RSocket when {@code io.sapl.pdp.remote.enabled}
- * is set. Refuses to send credentials over an unencrypted channel unless this is
- * explicitly allowed.
+ * is set. Refuses to connect over an unencrypted channel unless this is
+ * explicitly allowed. A Unix domain socket counts as protected.
  */
 @Slf4j
 @Configuration
@@ -60,17 +61,19 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(prefix = "io.sapl.pdp.remote", name = "enabled", havingValue = "true")
 public class RemotePDPAutoConfiguration {
 
-    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT          = "Refusing to send remote PDP credentials over an unencrypted channel. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
+    static final String ERROR_INSECURE_TRANSPORT                     = "Refusing to connect to the remote PDP over an unencrypted channel. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
     static final String ERROR_OAUTH2_REGISTRATION_REPOSITORY_MISSING = """
             io.sapl.pdp.remote.oauth2.client-registration-id=%s is configured but no \
             ReactiveClientRegistrationRepository bean is available. \
             Add spring-boot-starter-oauth2-client to your dependencies and declare \
-            the client registration via spring.security.oauth2.client.registration.%s.*""";
+            the client registration under spring.security.oauth2.client.registration.%s.""";
     static final String ERROR_SEAL_TO_UNREADABLE                     = "The key file %s in io.sapl.pdp.remote.seal-to cannot be read: %s";
+    static final String ERROR_SEAL_TO_UNUSABLE                       = "The key file %s in io.sapl.pdp.remote.seal-to cannot seal the secrets of subscriptions: %s";
+    static final String ERROR_SECRETS_WITHOUT_SEAL_TO                = "The subscription holds secrets, but io.sapl.pdp.remote.seal-to is not set, so it is not sent to the remote PDP. Set io.sapl.pdp.remote.seal-to to the JWK file with the public key of the PDP, or accept the risk with io.sapl.pdp.remote.allow-unsealed-subscription-secrets=true.";
     static final String ERROR_SSL_BUNDLES_MISSING                    = "The ssl-bundle %s is configured in io.sapl.pdp.remote.ssl-bundle, but no SslBundles bean is available.";
     static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s.";
 
-    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT = "Sending remote PDP credentials over an unencrypted channel because 'allowInsecureHttp' is enabled. A network attacker on this hop can capture the credential and observe or forge authorization decisions. Do not use in production.";
+    static final String WARN_INSECURE_TRANSPORT = "Connecting to the remote PDP over an unencrypted channel because io.sapl.pdp.remote.allow-insecure-http is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls) in production.";
 
     private static final String TYPE_HTTP    = "http";
     private static final String TYPE_RSOCKET = "rsocket";
@@ -84,12 +87,13 @@ public class RemotePDPAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     ReactivePolicyDecisionPoint policyDecisionPoint() throws SSLException {
-        return switch (configuration.getType()) {
+        val client = switch (configuration.getType()) {
         case TYPE_HTTP    -> buildHttpPdp();
         case TYPE_RSOCKET -> buildRSocketPdp();
         default           -> throw new IllegalStateException(
                 ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE.formatted(configuration.getType()));
         };
+        return new ExplainingRemotePolicyDecisionPoint(client);
     }
 
     @Bean
@@ -99,18 +103,21 @@ public class RemotePDPAutoConfiguration {
     }
 
     private ReactivePolicyDecisionPoint buildHttpPdp() throws SSLException {
-        log.info("Binding to http remote PDP server: {}", configuration.getHost());
+        log.info("Binding to http remote PDP server: {}.", configuration.getHost());
         val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(configuration.getHost());
         applyHttpAuthentication(builder);
-        enforceCredentialTransportSecurity(isHttpsHost());
+        enforceTransportSecurity(isHttpsHost());
         applyHttpTls(builder);
         // Transport decision already vetted above, so the builder's own guard needs the
         // opt-in.
-        if (hasCredentials() && !isHttpsHost()) {
+        if (!isHttpsHost()) {
             builder.allowInsecureTransport();
         }
         if (!configuration.getSealTo().isEmpty()) {
-            builder.sealSecretsWith(sealingKey());
+            sealSecretsWith(builder::sealSecretsWith);
+        }
+        if (configuration.isAllowUnsealedSubscriptionSecrets()) {
+            builder.allowUnsealedSubscriptionSecrets();
         }
         val pdp = builder.build();
         if (configuration.getFirstBackoff() != null) {
@@ -133,6 +140,16 @@ public class RemotePDPAutoConfiguration {
         return SslContextBuilder.forClient().trustManager(trustManagerFactory).build();
     }
 
+    private void sealSecretsWith(Consumer<OctetKeyPair> sealing) {
+        val key = sealingKey();
+        try {
+            sealing.accept(key);
+        } catch (IllegalArgumentException refusal) {
+            throw new IllegalStateException(
+                    ERROR_SEAL_TO_UNUSABLE.formatted(configuration.getSealTo(), refusal.getMessage()), refusal);
+        }
+    }
+
     private OctetKeyPair sealingKey() {
         val keyFile = configuration.getSealTo();
         try {
@@ -153,16 +170,16 @@ public class RemotePDPAutoConfiguration {
     private void applyHttpAuthentication(RemoteHttpPolicyDecisionPointBuilder builder) {
         val registrationId = configuration.getOauth2().getClientRegistrationId();
         if (!registrationId.isEmpty()) {
-            log.info("Connecting with OAuth2 client_credentials (registration: {})", registrationId);
+            log.info("Connecting with OAuth2 client_credentials (registration: {}).", registrationId);
             builder.oauth2(requireClientRegistrationRepository(registrationId), registrationId);
         } else if (configuration.isTokenRelay()) {
-            log.info("Connecting with token relay (forwarding user credential per request)");
+            log.info("Connecting with token relay (forwarding user credential per request).");
             builder.tokenRelay(RemotePDPAutoConfiguration::extractCurrentToken);
         } else if (!configuration.getKey().isEmpty()) {
-            log.info("Connecting with basic authentication");
+            log.info("Connecting with basic authentication.");
             builder.basicAuth(configuration.getKey(), configuration.getSecret());
         } else if (!configuration.getBearerToken().isEmpty()) {
-            log.info("Connecting with bearer token authentication");
+            log.info("Connecting with bearer token authentication.");
             builder.apiKey(configuration.getBearerToken());
         }
     }
@@ -170,10 +187,10 @@ public class RemotePDPAutoConfiguration {
     private ReactivePolicyDecisionPoint buildRSocketPdp() throws SSLException {
         val builder = RemotePolicyDecisionPoint.builder().rsocket();
         if (configuration.getSocketPath().isEmpty()) {
-            log.info("Binding to rsocket remote PDP server: {}:{}", configuration.getHost(), configuration.getPort());
+            log.info("Binding to rsocket remote PDP server: {}:{}.", configuration.getHost(), configuration.getPort());
             builder.host(configuration.getHost()).port(configuration.getPort());
         } else {
-            log.info("Binding to rsocket remote PDP server via unix domain socket: {}", configuration.getSocketPath());
+            log.info("Binding to rsocket remote PDP server via unix domain socket: {}.", configuration.getSocketPath());
             builder.socketPath(configuration.getSocketPath());
         }
         builder.keepAlive(configuration.getKeepAlive(), configuration.getMaxLifeTime());
@@ -192,20 +209,20 @@ public class RemotePDPAutoConfiguration {
         applyRSocketAuthentication(builder);
         // A unix domain socket is local IPC with no network hop, so it counts as a
         // secure channel.
-        val tlsConfigured    = configuration.isTls() || configuration.isIgnoreCertificates()
-                || !configuration.getSslBundle().isEmpty();
-        val channelEncrypted = tlsConfigured || !configuration.getSocketPath().isEmpty();
-        enforceCredentialTransportSecurity(channelEncrypted);
+        val channelEncrypted = configuration.isTls() || configuration.isIgnoreCertificates()
+                || !configuration.getSslBundle().isEmpty() || !configuration.getSocketPath().isEmpty();
+        enforceTransportSecurity(channelEncrypted);
         applyRSocketTls(builder);
-        // applyRSocketTls marks the builder secure only when TLS is configured.
-        // For a plaintext or unix-socket channel carrying credentials, forward the
-        // transport decision already vetted by enforceCredentialTransportSecurity, so
-        // the builder's own fail-closed guard is satisfied rather than throwing.
-        if (!tlsConfigured && hasCredentials()) {
+        // Transport decision already vetted above, so the builder's own guard needs the
+        // opt-in. The builder counts a unix domain socket as protected by itself.
+        if (!channelEncrypted) {
             builder.allowInsecureTransport();
         }
         if (!configuration.getSealTo().isEmpty()) {
-            builder.sealSecretsWith(sealingKey());
+            sealSecretsWith(builder::sealSecretsWith);
+        }
+        if (configuration.isAllowUnsealedSubscriptionSecrets()) {
+            builder.allowUnsealedSubscriptionSecrets();
         }
         return builder.build();
     }
@@ -215,14 +232,14 @@ public class RemotePDPAutoConfiguration {
         if (!registrationId.isEmpty()) {
             val principalName = configuration.getOauth2().getPrincipalName().isEmpty() ? registrationId
                     : configuration.getOauth2().getPrincipalName();
-            log.info("Connecting with OAuth2 client_credentials (registration: {}, principal: {})", registrationId,
+            log.info("Connecting with OAuth2 client_credentials (registration: {}, principal: {}).", registrationId,
                     principalName);
             builder.oauth2(requireClientRegistrationRepository(registrationId), registrationId, principalName);
         } else if (!configuration.getKey().isEmpty()) {
-            log.info("Connecting with basic authentication");
+            log.info("Connecting with basic authentication.");
             builder.basicAuth(configuration.getKey(), configuration.getSecret());
         } else if (!configuration.getBearerToken().isEmpty()) {
-            log.info("Connecting with bearer token authentication");
+            log.info("Connecting with bearer token authentication.");
             builder.apiKey(configuration.getBearerToken());
         }
     }
@@ -246,19 +263,14 @@ public class RemotePDPAutoConfiguration {
         return repo;
     }
 
-    private void enforceCredentialTransportSecurity(boolean channelEncrypted) {
-        if (!hasCredentials() || channelEncrypted) {
+    private void enforceTransportSecurity(boolean channelEncrypted) {
+        if (channelEncrypted) {
             return;
         }
         if (!configuration.isAllowInsecureHttp()) {
-            throw new IllegalStateException(ERROR_INSECURE_CREDENTIAL_TRANSPORT);
+            throw new IllegalStateException(ERROR_INSECURE_TRANSPORT);
         }
-        log.warn(WARN_INSECURE_CREDENTIAL_TRANSPORT);
-    }
-
-    private boolean hasCredentials() {
-        return !configuration.getOauth2().getClientRegistrationId().isEmpty() || configuration.isTokenRelay()
-                || !configuration.getKey().isEmpty() || !configuration.getBearerToken().isEmpty();
+        log.warn(WARN_INSECURE_TRANSPORT);
     }
 
     private boolean isHttpsHost() {

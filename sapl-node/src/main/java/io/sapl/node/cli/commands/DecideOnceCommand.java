@@ -29,8 +29,8 @@ import picocli.CommandLine.Spec;
 import javax.net.ssl.SSLException;
 import java.util.concurrent.Callable;
 
-import static io.sapl.node.cli.support.PdpSetup.ERROR_EVALUATION_FAILED;
 import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
+import static io.sapl.node.cli.support.PdpSetup.evaluationFailure;
 
 /**
  * Evaluates a single authorization subscription against policies and prints the
@@ -70,7 +70,7 @@ import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
           echo '{"subject":"alice","action":"read","resource":"doc"}' | sapl decide-once -f -
 
           # Query a remote PDP server with a complex subject
-          sapl decide-once --remote --token $SAPL_BEARER_TOKEN -s '{"role":"admin"}' -a '"write"' -r '"config"'
+          sapl decide-once --remote --url https://pdp.example.com --token $SAPL_BEARER_TOKEN -s '{"role":"admin"}' -a '"write"' -r '"config"'
 
         See Also: sapl-check(1), sapl-decide(1)
         """ }
@@ -109,7 +109,7 @@ public class DecideOnceCommand implements Callable<Integer> {
             err.println(ERROR_REMOTE_CONNECTION.formatted(e.getMessage()));
             return 1;
         } catch (RuntimeException e) {
-            err.println(ERROR_EVALUATION_FAILED.formatted(e.getMessage()));
+            err.println(evaluationFailure(e));
             return 1;
         } finally {
             if (setup != null)

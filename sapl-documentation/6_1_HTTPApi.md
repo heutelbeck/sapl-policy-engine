@@ -169,7 +169,7 @@ sapl decide --remote --insecure --url http://localhost:8080 --token sapl_... \
   -s '"alice"' -a '"read"' -r '"document"'
 ```
 
-Sending credentials over a plaintext `http://` connection is refused by default. The `--insecure` flag accepts that risk for local development. Drop it and use an `https://` URL in production.
+A plaintext `http://` connection is refused by default, with or without credentials. The `--insecure` flag accepts that risk for local development. Drop it and use an `https://` URL in production.
 
 #### Decide Once (One-Shot)
 
@@ -448,7 +448,7 @@ The SAPL Node command line selects the transport and format of its remote comman
 | `--binary` | RSocket with the SAPL binary format only. |
 | `--protobuf` | RSocket with protobuf only. |
 
-`--host`, `--port` and `--rsocket-tls` require one of the three RSocket options, and `--url` cannot be combined with them.
+`--host`, `--port`, `--rsocket-tls` and `--no-rsocket-tls` require one of the three RSocket options, and `--url` cannot be combined with them.
 
 The `loadtest` command takes the same options. With `--rsocket` it asks the server once whether it speaks the SAPL binary format and then runs the whole test in one format.
 

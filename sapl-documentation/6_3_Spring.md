@@ -1169,9 +1169,23 @@ The token is cached and refreshed by Spring's `OAuth2AuthorizedClientManager`. O
 | `io.sapl.pdp.remote.first-backoff` | transport default | Wait before the first retry after a failure. Set together with `max-backoff`. |
 | `io.sapl.pdp.remote.max-backoff` | transport default | Longest wait between retries. At least `first-backoff`. |
 | `io.sapl.pdp.remote.timeout` | `5s` | How long the client waits for a connection and the first decision before it decides `INDETERMINATE`. |
-| `io.sapl.pdp.remote.seal-to` | empty | JWK file with the X25519 public key of the PDP. When set, the secrets of each subscription are sealed to this key before they are sent, so only the PDP can read them. Secrets that are already sealed and subscriptions without secrets are sent as given. A file that cannot be read fails the start. |
+| `io.sapl.pdp.remote.allow-insecure-http` | `false` | Permit a connection without TLS: plain `http://`, or RSocket without `tls`, `ssl-bundle` or `ignore-certificates`. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network, so such a connection fails the start unless this is set. The client logs a warning at the start. A Unix domain socket (`socket-path`) never leaves the host and needs neither TLS nor this property. For development only. |
+| `io.sapl.pdp.remote.seal-to` | empty | JWK file with the X25519 public key of the PDP. When set, the secrets of each subscription are sealed to this key before they are sent, so only the PDP can read them. Every secret is sealed, also a text that already is an `ENC[...]` token. A file that cannot be read or holds no usable key fails the start with an error that names this property. |
+| `io.sapl.pdp.remote.allow-unsealed-subscription-secrets` | `false` | Send the secrets of subscriptions as given when `seal-to` is not set. Without this property and without `seal-to`, a request whose subscription holds secrets fails with an exception before anything is sent. The client logs a warning at the start. Has no effect when `seal-to` is set. |
 
 You must configure exactly one authentication mechanism. Token relay is useful when each request to the PDP should carry the caller's identity, so the PDP can apply its own user-aware policies. The RSocket transport authenticates once at connection setup, so a single connection is bound to a single identity for its lifetime. Use `oauth2.client-registration-id` for managed service-account JWTs over RSocket.
+
+#### Secrets of Subscriptions
+
+A subscription holds secrets when its annotation sets `secrets`, or when [JWT token injection](#jwt-token-injection) is on. The remote PDP client never looks into the secrets and takes everything in them as clear text.
+
+| Configuration | Secrets of a subscription |
+|---|---|
+| `seal-to` | Sealed to the public key of the PDP before they are sent, so only the PDP can read them. |
+| neither property | The request fails with an exception before anything is sent. The protected method is not called. |
+| `allow-unsealed-subscription-secrets=true` | Sent as given. With TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. |
+
+If both properties are set, `seal-to` wins and the secrets are sealed. A subscription without secrets is always sent. The failure of a request with secrets is no `AccessDeniedException` but an `IllegalStateException`, since it tells of a configuration that is incomplete, not of a decision. Its message names both properties. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allow-unsealed-subscription-secrets`.
 
 #### Client Resilience
 
@@ -1213,6 +1227,8 @@ The auto-configuration activates only when both conditions are met.
 Once enabled, every authorization subscription built from `@PreEnforce` or `@PostEnforce` will automatically include the bearer token in its secrets when the authenticated principal is a `JwtAuthenticationToken`. For other authentication types, no token is injected.
 
 If the annotation also specifies an explicit `secrets` SpEL expression, the SpEL expression takes precedence and the auto-injected token is not used.
+
+With a [remote PDP](#remote-pdp) the injected token makes every such subscription one that holds secrets. Set `io.sapl.pdp.remote.seal-to`, so the token is sealed to the key of the PDP. Without `seal-to` every enforced call of a principal with a JWT fails with an exception before anything is sent, unless `io.sapl.pdp.remote.allow-unsealed-subscription-secrets=true` lets the token leave as given. See [Secrets of Subscriptions](#secrets-of-subscriptions).
 
 Policies can then validate and inspect the token through the JWT PIP.
 

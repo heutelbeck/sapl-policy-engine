@@ -140,6 +140,6 @@ class RSocketWireFormatInteroperabilityTests {
     }
 
     private Builder clientBuilder() {
-        return RSocketRemotePolicyDecisionPoint.builder().host(HOST).port(port);
+        return RSocketRemotePolicyDecisionPoint.builder().host(HOST).port(port).allowInsecureTransport();
     }
 }

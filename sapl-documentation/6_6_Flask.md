@@ -97,12 +97,13 @@ def create_app():
     return app
 ```
 
-#### Local Development (HTTP)
+#### Transport Security
 
-For local development without TLS, point `SAPL_BASE_URL` at a loopback host. A plain `http://` URL is accepted only when the host is `localhost`, `127.0.0.1`, or `::1`. Any plain-HTTP URL targeting a remote host is refused at construction time, so plaintext authorization decisions never leave the machine.
+The client is built only for a PDP URL with `https://`. A plain `http://` URL raises a `ValueError` when the client is configured, for a remote host and for `localhost` alike, with or without credentials. For a node on your own machine without TLS, set the opt-in `app.config["SAPL_ALLOW_INSECURE_TRANSPORT"] = True`. The client is then built and logs the warning `insecure_transport_allowed` once. Everyone on the network path can read and change subscriptions, credentials and decisions, so do not use it in production.
 
 ```python
 app.config["SAPL_BASE_URL"] = "http://localhost:8443"
+app.config["SAPL_ALLOW_INSECURE_TRANSPORT"] = True
 
 sapl = SaplFlask(app)
 ```
@@ -213,6 +214,28 @@ The `secrets` field carries sensitive data (tokens, API keys) that the PDP needs
     secrets=lambda ctx: {"jwt": g.token} if hasattr(g, "token") else None,
 )
 ```
+
+#### Sealed Secrets
+
+SAPL Node 5.0.0 takes the secrets of a subscription only sealed for one of its keys. Give the client the public X25519 key of the node, and it seals the secrets of every subscription before it sends them, on every route and on both transports. `sapl bundle keygen-secrets -o pdp` makes a key pair: the node reads the private key `pdp.jwk` from `io.sapl.pdp.embedded.secrets.private-key-paths`, the client the public key `pdp.pub.jwk`.
+
+```python
+app.config["SAPL_SECRETS_SEALING_KEY_FILE"] = "/etc/sapl/pdp.pub.jwk"
+```
+
+| Setting | Value |
+|---|---|
+| `SAPL_SECRETS_SEALING_KEY_FILE` | Path of the JWK file with the public key of the node. |
+| `SAPL_SECRETS_SEALING_KEY` | The same JWK as a `dict`. Set at most one of the two. |
+| `SAPL_ALLOW_UNSEALED_SUBSCRIPTION_SECRETS` | `True` lets a client without a key send secrets as given. Default `False`. |
+
+The key must be an X25519 key with a key id (`kid`). A key that cannot be read, is of another kind or has no key id raises a `ValueError` when the client is configured.
+
+The names and the nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the node can open, and the node restores its type. The client takes everything in `secrets` as clear text and seals it. It does not look into the values, so a value that was sealed before is sealed again. A subscription without secrets, or with empty ones, is sent as it is.
+
+Without a key the client does not send a subscription that holds secrets, also if only one subscription of a multi-subscription holds them. A one-shot request is `INDETERMINATE`, so the PEP denies. A stream ends at once with a `SecretSealingError` and gives no decision, so `stream_enforce` denies. The client logs `subscription_secrets_not_sealable` without the secrets. The same happens for secrets that cannot be sealed, such as a value that is no text, number, boolean or `None`. Such a subscription is never sent, not on a reconnect either.
+
+`SAPL_ALLOW_UNSEALED_SUBSCRIPTION_SECRETS` lets the secrets leave as given, for a node with `io.sapl.node.allow-unsealed-subscription-secrets`. The client logs the warning `unsealed_subscription_secrets_allowed` once when it is configured. With TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets. Without TLS everyone on the network path can. A key wins over this setting.
 
 #### @stream_enforce
 
@@ -591,6 +614,8 @@ The PDP client treats every transport problem as an operational condition, never
 
 One-shot requests (`decide_once`) fail closed to `INDETERMINATE` immediately, with no retry, and never throw. In steady state the connection is warm, so only a cold or dropped connection fails closed.
 
+A subscription that the client does not send, because its secrets are not sealed, is never sent. A one-shot request is `INDETERMINATE`, and `multi_decide_all_once` gives no decisions. A stream gives no decision and ends at once: its first iteration raises a `SecretSealingError`, a `ValueError` that names the reason and no secret. `stream_enforce` then denies access with `AccessDeniedError`, and the protected stream never runs.
+
 Subscriptions (streaming `decide`) never terminate on a transport problem or on a server-side stream completion. Either condition emits one `INDETERMINATE` and then reconnects with bounded exponential backoff, indefinitely. Consecutive identical decisions are de-duplicated, so an outage yields a single `INDETERMINATE`, not a flood. A subscription ends only when the consumer cancels it or the client shuts down. This contract holds identically across the HTTP and RSocket transports and across every SAPL PEP client.
 
 ### Demo Application
@@ -610,7 +635,7 @@ All options are set via `app.config`:
 
 | Key                                | Type    | Default                     | Description                                              |
 | ---------------------------------- | ------- | --------------------------- | -------------------------------------------------------- |
-| `SAPL_BASE_URL`                    | `str`   | `"https://localhost:8443"`  | PDP server URL. Plain `http://` is accepted only for loopback hosts |
+| `SAPL_BASE_URL`                    | `str`   | `"https://localhost:8443"`  | PDP server URL. Plain `http://` needs the transport opt-in |
 | `SAPL_TOKEN`                       | `str`   | `None`                      | Bearer token / API key for authentication                |
 | `SAPL_USERNAME`                    | `str`   | `None`                      | Basic auth username (mutually exclusive with `TOKEN`)    |
 | `SAPL_SECRET`                      | `str`   | `None`                      | Basic auth secret                                        |

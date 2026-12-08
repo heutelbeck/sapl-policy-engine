@@ -10,7 +10,7 @@
 - Secrets in PDP configurations can be sealed as JWE tokens and are unsealed when the configuration loads.
 - The secrets of an authorization subscription can be sealed for SAPL Node with `sapl secrets seal`. The node unseals them before the PDP decides.
 - `sapl decide`, `decide-once` and `check` unseal the sealed secrets of local policies and of the subscription with `--secrets-key`. Without the key they refuse sealed secrets, as does every PDP without a decryption key.
-- The HTTP and RSocket clients of a remote PDP seal the secrets of each subscription to the key of the PDP with `sealSecretsWith`, the CLI with `--remote --seal-to` and the Spring Boot starter with `io.sapl.pdp.remote.seal-to`. Secrets that are already sealed are sent as given.
+- The HTTP and RSocket clients of a remote PDP seal the secrets of each subscription to the key of the PDP with `sealSecretsWith`, the CLI with `--remote --seal-to` and the Spring Boot starter with `io.sapl.pdp.remote.seal-to`. They take every secret as clear text and seal it. Without the key a request whose subscription holds secrets fails before anything is sent, unless `allowUnsealedSubscriptionSecrets()`, `--allow-unsealed-subscription-secrets` or `io.sapl.pdp.remote.allow-unsealed-subscription-secrets` lets the secrets leave as given.
 - Signed realm indexes protect the bundles a consumer tracks against rollback and replay.
 - Bundles can carry extension data that is deployed with each configuration.
 - The SAPL binary format (`application/vnd.sapl.binary`) for RSocket and in `SaplBinaryCodec`, specified in the documentation.
@@ -83,6 +83,7 @@
 - SAPL Node no longer contains bucket4j, and a `bucket4j` block in its configuration has no effect. Requests are limited with `io.sapl.node.limits`.
 - `sapl --version` shows the commit time in a `Commit:` line instead of the build time in a `Built:` line.
 - SAPL Node refuses the secrets of a subscription in clear text, over HTTP with `400` and over RSocket with `REJECTED`, unless `io.sapl.node.allow-unsealed-subscription-secrets` is on. Partly sealed secrets and secrets the node cannot unseal are always refused.
+- The HTTP and RSocket clients of a remote PDP refuse a connection without TLS, also one without credentials, unless `allowInsecureTransport()`, `--insecure` or `io.sapl.pdp.remote.allow-insecure-http` is set. The default URL of `sapl decide`, `decide-once` and `check` with `--remote` is now `https://localhost:8443`. A remote PDP without TLS needs `--insecure` and its `http://` URL given with `--url`. Over RSocket they use TLS by default, and a connection without TLS needs `--no-rsocket-tls` and `--insecure`. A Unix domain socket needs no TLS.
 - The default TLS settings of SAPL Node offer only AES-256-GCM and ChaCha20-Poly1305 with ECDHE. AES-128, CBC, DHE and DSS cipher suites and SHA-224 signatures are gone. RSocket offers the same as HTTPS unless its SSL bundle sets options. The node rejects renegotiation started by a client and prefers the post-quantum key exchange `X25519MLKEM768`. The Docker image is based on Ubuntu 24.04.
 
 ### Java API

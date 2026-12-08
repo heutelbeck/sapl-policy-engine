@@ -193,7 +193,7 @@ done
 if [[ "$ready" = 1 ]]; then
     pass "server reaches health UP"
     expect_output "client decide-once over HTTP" "$PERMIT_DECISION" \
-        "${SAPL[@]}" decide-once --remote --url "http://localhost:$PORT" -s "$S" -a "$USE" -r "$MRT"
+        "${SAPL[@]}" decide-once --remote --insecure --url "http://localhost:$PORT" -s "$S" -a "$USE" -r "$MRT"
 else
     fail "server reaches health UP" "see server log below"
     tail -n 20 "$WORK/server.log"

@@ -81,7 +81,7 @@ class RSocketRemoteBuilderTimingTests {
         })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0)))
                 .blockOptional(Duration.ofSeconds(5)).orElseThrow();
         val pdp = track(RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").port(node.address().getPort())
-                .timeout(SHORT_TIMEOUT).build());
+                .timeout(SHORT_TIMEOUT).allowInsecureTransport().build());
 
         StepVerifier.create(pdp.decideOnce(SUBSCRIPTION)).expectNext(AuthorizationDecision.INDETERMINATE)
                 .expectComplete().verify(BEFORE_DEFAULT);
@@ -91,7 +91,7 @@ class RSocketRemoteBuilderTimingTests {
     @DisplayName("The reconnect backoff set on the builder is the one the client uses")
     void whenBackoffIsSetThenClientUsesIt() {
         val pdp = track(RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").port(7000)
-                .backoff(Duration.ofMillis(100), Duration.ofSeconds(10)).build());
+                .backoff(Duration.ofMillis(100), Duration.ofSeconds(10)).allowInsecureTransport().build());
 
         assertThat(pdp).returns(100, RSocketRemotePolicyDecisionPoint::getFirstBackoffMillis).returns(10_000,
                 RSocketRemotePolicyDecisionPoint::getMaxBackOffMillis);

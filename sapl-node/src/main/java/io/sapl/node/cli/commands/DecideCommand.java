@@ -29,8 +29,8 @@ import picocli.CommandLine.Spec;
 import javax.net.ssl.SSLException;
 import java.util.concurrent.Callable;
 
-import static io.sapl.node.cli.support.PdpSetup.ERROR_EVALUATION_FAILED;
 import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
+import static io.sapl.node.cli.support.PdpSetup.evaluationFailure;
 
 /**
  * Streams authorization decisions as NDJSON to stdout. Each policy change emits
@@ -67,7 +67,7 @@ import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
           sapl decide --dir ./policies -s '"alice"' -a '"read"' -r '"doc"'
 
           # Stream from a remote PDP server
-          sapl decide --remote --token $SAPL_BEARER_TOKEN -s '"alice"' -a '"read"' -r '"doc"'
+          sapl decide --remote --url https://pdp.example.com --token $SAPL_BEARER_TOKEN -s '"alice"' -a '"read"' -r '"doc"'
 
           # Read subscription from a JSON file
           sapl decide -f request.json --bundle policies.saplbundle
@@ -121,7 +121,7 @@ public class DecideCommand implements Callable<Integer> {
             Thread.currentThread().interrupt();
             return 0;
         } catch (RuntimeException e) {
-            err.println(ERROR_EVALUATION_FAILED.formatted(e.getMessage()));
+            err.println(evaluationFailure(e));
             return 1;
         } finally {
             if (setup != null)

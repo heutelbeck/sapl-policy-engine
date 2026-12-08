@@ -30,8 +30,8 @@ import picocli.CommandLine.Spec;
 import javax.net.ssl.SSLException;
 import java.util.concurrent.Callable;
 
-import static io.sapl.node.cli.support.PdpSetup.ERROR_EVALUATION_FAILED;
 import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
+import static io.sapl.node.cli.support.PdpSetup.evaluationFailure;
 
 /**
  * Evaluates a single authorization subscription and encodes the decision as a
@@ -118,7 +118,7 @@ public class CheckCommand implements Callable<Integer> {
             err.println(ERROR_REMOTE_CONNECTION.formatted(e.getMessage()));
             return 1;
         } catch (RuntimeException e) {
-            err.println(ERROR_EVALUATION_FAILED.formatted(e.getMessage()));
+            err.println(evaluationFailure(e));
             return 1;
         } finally {
             if (setup != null)

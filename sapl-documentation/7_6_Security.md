@@ -201,7 +201,7 @@ io.sapl.node:
       bundle: sapl-bundle
 ```
 
-CLI clients connect with `--rsocket --rsocket-tls`. The `--insecure` flag skips certificate verification against self-signed development certificates. See [Configuration](../7_2_Configuration/#rsocket-properties) for the full RSocket property reference.
+CLI clients connect with `--rsocket`, which uses TLS by default. The `--insecure` flag skips certificate verification against self-signed development certificates. See [Configuration](../7_2_Configuration/#rsocket-properties) for the full RSocket property reference.
 
 The default configuration restricts connections to modern cipher suites and protocol versions:
 

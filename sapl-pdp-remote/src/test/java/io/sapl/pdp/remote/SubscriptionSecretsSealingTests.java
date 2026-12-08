@@ -27,9 +27,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
+
+import javax.net.ssl.SSLException;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +48,7 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 
+import io.netty.handler.ssl.SslContextBuilder;
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
 import io.rsocket.core.RSocketServer;
@@ -78,8 +82,11 @@ class SubscriptionSecretsSealingTests {
     private static final ObjectValue  SECRETS = ObjectValue.builder().put("apiKey", Value.of("x"))
             .put("nested", ObjectValue.builder().put("port", Value.of(1)).build()).build();
     private static final Duration     WAIT    = Duration.ofSeconds(5);
-    private static final List<Client> CLIENTS = List.of(new Client("HTTP", HttpTransport::new),
-            new Client("RSocket", RSocketTransport::new));
+    private static final List<Client> CLIENTS = List.of(
+            new Client("HTTP", key -> new HttpTransport(key, false), key -> new HttpTransport(key, true)),
+            new Client("RSocket", key -> new RSocketTransport(key, false), key -> new RSocketTransport(key, true)));
+
+    private static final String DISTINCT_SECRET = "distinct-secret-0f3a9c";
 
     static Stream<Arguments> transports() {
         return CLIENTS.stream().map(client -> arguments(client.name(), client.open()));
@@ -91,9 +98,7 @@ class SubscriptionSecretsSealingTests {
     void whenSealingThenSentSecretsAreSealedToTheKey(String name, Function<@Nullable OctetKeyPair, Transport> open)
             throws Exception {
         try (val transport = open.apply(KEY.toPublicJWK())) {
-            val sent = transport.decideOnce(subscription(SECRETS)).secrets().expose();
-            assertThat(ValueSealer.hasSealedShape(sent)).isTrue();
-            assertThat(ValueSealer.unseal(KEY, sent)).isEqualTo(SECRETS);
+            assertSealedTo(transport.decideOnce(subscription(SECRETS)).secrets().expose(), SECRETS);
         }
     }
 
@@ -105,30 +110,34 @@ class SubscriptionSecretsSealingTests {
         val multi = new MultiAuthorizationSubscription().addSubscription("a", subscription(SECRETS))
                 .addSubscription("b", subscription(ObjectValue.builder().put("token", Value.of("t")).build()));
         try (val transport = open.apply(KEY.toPublicJWK())) {
-            val sent = transport.decideAllOnce(multi);
-            for (val identifiable : sent) {
+            assertThat(transport.decideAllOnce(multi)).hasSize(2).allSatisfy(identifiable -> {
                 val original = Objects.requireNonNull(multi.getSubscription(identifiable.subscriptionId()));
-                val secrets  = identifiable.subscription().secrets().expose();
-                assertThat(ValueSealer.hasSealedShape(secrets)).isTrue();
-                assertThat(ValueSealer.unseal(KEY, secrets)).isEqualTo(original.secrets().expose());
-            }
-            assertThat(sent).hasSize(2);
+                assertSealedTo(identifiable.subscription().secrets().expose(), original.secrets().expose());
+            });
         }
     }
 
-    @MethodSource("transports")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("Secrets that are already sealed leave the client unchanged")
-    void whenSecretsAlreadySealedThenSentUnchanged(String name, Function<@Nullable OctetKeyPair, Transport> open)
-            throws Exception {
-        val sealed = ValueSealer.seal(KEY.toPublicJWK(), SECRETS);
+    @MethodSource("secretsThatLookSealed")
+    @DisplayName("Secrets that look sealed are sealed like any other secret")
+    void whenSecretsLookSealedThenSealedLikeAnyOtherSecret(String name,
+            Function<@Nullable OctetKeyPair, Transport> open, ObjectValue given) throws Exception {
         try (val transport = open.apply(KEY.toPublicJWK())) {
-            assertThat(transport.decideOnce(subscription(sealed)).secrets().expose()).isEqualTo(sealed);
+            assertSealedTo(transport.decideOnce(subscription(given)).secrets().expose(), given);
         }
     }
 
-    @MethodSource("unsealableRequests")
+    static Stream<Arguments> secretsThatLookSealed() {
+        val sealed = ValueSealer.seal(KEY.toPublicJWK(), SECRETS);
+        val partly = ObjectValue.builder().putAll(sealed).put("clear", Value.of("y")).build();
+        val given  = List.of(new Given("every value looks sealed", sealed),
+                new Given("one value looks sealed", partly));
+        return CLIENTS.stream().flatMap(client -> given.stream()
+                .map(secrets -> arguments(client.name() + ", " + secrets.name(), client.open(), secrets.secrets())));
+    }
+
     @ParameterizedTest(name = "{0}")
+    @MethodSource("unsealableRequests")
     @DisplayName("Secrets that cannot be sealed reject the request before anything is sent")
     void whenSecretsCannotBeSealedThenRejectedAndNothingSent(String name,
             Function<@Nullable OctetKeyPair, Transport> open, Consumer<Transport> request) throws Exception {
@@ -142,13 +151,79 @@ class SubscriptionSecretsSealingTests {
         val unsealable = subscription(
                 ObjectValue.builder().put("apiKey", Value.of("x")).put("missing", Value.UNDEFINED).build());
         val multi      = new MultiAuthorizationSubscription().addSubscription("a", unsealable);
-        val requests   = List.of(new Request("decide", t -> t.pdp().decide(unsealable)),
-                new Request("decideOnce", t -> t.pdp().decideOnce(unsealable)),
+        return onEveryRoute(unsealable, multi);
+    }
+
+    private static Stream<Arguments> onEveryRoute(AuthorizationSubscription subscription,
+            MultiAuthorizationSubscription multi) {
+        val requests = List.of(new Request("decide", t -> t.pdp().decide(subscription)),
+                new Request("decideOnce", t -> t.pdp().decideOnce(subscription)),
                 new Request("decide multi", t -> t.pdp().decide(multi)),
                 new Request("decideAll", t -> t.pdp().decideAll(multi)),
                 new Request("decideAllOnce", t -> t.requestAllOnce(multi)));
         return CLIENTS.stream().flatMap(client -> requests.stream()
                 .map(request -> arguments(client.name() + ", " + request.name(), client.open(), request.send())));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("requestsWithSecrets")
+    @DisplayName("Without a key secrets reject the request before anything is sent")
+    void whenSecretsWithoutKeyThenRejectedAndNothingSent(String name, Function<@Nullable OctetKeyPair, Transport> open,
+            Consumer<Transport> request) throws Exception {
+        try (val transport = open.apply(null)) {
+            assertThatThrownBy(() -> request.accept(transport)).isInstanceOf(UnsealedSubscriptionSecretsException.class)
+                    .hasMessage(SubscriptionSealing.ERROR_SECRETS_WITHOUT_KEY);
+            assertThat(transport.sentAnything()).isFalse();
+        }
+    }
+
+    static Stream<Arguments> requestsWithSecrets() {
+        val withSecrets = subscription(SECRETS);
+        val oneOfTwo    = new MultiAuthorizationSubscription()
+                .addSubscription("without", subscription(Value.EMPTY_OBJECT)).addSubscription("with", withSecrets);
+        return onEveryRoute(withSecrets, oneOfTwo);
+    }
+
+    @MethodSource("clients")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Without a key a subscription without secrets leaves the client unchanged")
+    void whenNoSecretsAndNoKeyThenSubscriptionSentUnchanged(String name, Client client) throws Exception {
+        val subscription = subscription(Value.EMPTY_OBJECT);
+        try (val transport = client.open().apply(null)) {
+            assertThat(transport.decideOnce(subscription)).isEqualTo(subscription);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("clientsBuiltWithoutBuilder")
+    @DisplayName("A client built without the builder has no key and rejects secrets")
+    void whenBuiltWithoutBuilderThenSecretsRejected(String name, Supplier<ReactivePolicyDecisionPoint> build)
+            throws Exception {
+        val pdp          = build.get();
+        val subscription = subscription(SECRETS);
+        try {
+            assertThatThrownBy(() -> pdp.decideOnce(subscription))
+                    .isInstanceOf(UnsealedSubscriptionSecretsException.class)
+                    .hasMessage(SubscriptionSealing.ERROR_SECRETS_WITHOUT_KEY);
+        } finally {
+            if (pdp instanceof AutoCloseable closeable) {
+                closeable.close();
+            }
+        }
+    }
+
+    static Stream<Arguments> clientsBuiltWithoutBuilder() throws SSLException {
+        val                                         sslContext = SslContextBuilder.forClient().build();
+        final Supplier<ReactivePolicyDecisionPoint> http       = () -> new RemoteHttpReactivePolicyDecisionPoint(
+                "https://localhost", "user", "secret");
+        final Supplier<ReactivePolicyDecisionPoint> httpClient = () -> new RemoteHttpReactivePolicyDecisionPoint(
+                "https://localhost", "user", "secret", HttpClient.create());
+        final Supplier<ReactivePolicyDecisionPoint> httpSsl    = () -> new RemoteHttpReactivePolicyDecisionPoint(
+                "https://localhost", "user", "secret", sslContext);
+        final Supplier<ReactivePolicyDecisionPoint> rsocket    = () -> new RSocketRemotePolicyDecisionPoint(
+                Mono.never(), 100, 1000);
+        return Stream.of(arguments("HTTP", http), arguments("HTTP with an HTTP client", httpClient),
+                arguments("HTTP with an SSL context", httpSsl), arguments("RSocket over a given socket", rsocket));
     }
 
     @MethodSource("transports")
@@ -162,14 +237,44 @@ class SubscriptionSecretsSealingTests {
         }
     }
 
-    @MethodSource("transports")
+    @MethodSource("clients")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("Without sealSecretsWith the secrets leave the client as given")
-    void whenNotSealingThenSecretsSentAsGiven(String name, Function<@Nullable OctetKeyPair, Transport> open)
-            throws Exception {
-        try (val transport = open.apply(null)) {
+    @DisplayName("With allowUnsealedSubscriptionSecrets and without a key the secrets leave the client as given")
+    void whenAllowingUnsealedSecretsThenSecretsSentAsGiven(String name, Client client) throws Exception {
+        val multi = new MultiAuthorizationSubscription().addSubscription("a", subscription(SECRETS));
+        try (val transport = client.openAllowingUnsealedSecrets().apply(null)) {
             assertThat(transport.decideOnce(subscription(SECRETS)).secrets().expose()).isEqualTo(SECRETS);
+            assertThat(transport.decideAllOnce(multi)).isEqualTo(multi);
         }
+    }
+
+    @MethodSource("clients")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("With a key and allowUnsealedSubscriptionSecrets the key wins and the secrets leave sealed")
+    void whenKeyAndAllowingUnsealedSecretsThenSecretsAreSealed(String name, Client client) throws Exception {
+        try (val transport = client.openAllowingUnsealedSecrets().apply(KEY.toPublicJWK())) {
+            assertSealedTo(transport.decideOnce(subscription(SECRETS)).secrets().expose(), SECRETS);
+        }
+    }
+
+    @MethodSource("clients")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Unsealed secrets are warned about once when the client is built, never per request, and never logged")
+    void whenAllowingUnsealedSecretsThenWarnedOnceAtBuildAndSecretsNeverLogged(String name, Client client)
+            throws Exception {
+        val secrets = ObjectValue.builder().put("apiKey", Value.of(DISTINCT_SECRET)).build();
+        try (val log = new CapturedLog(SubscriptionSealing.class.getPackageName());
+                val transport = client.openAllowingUnsealedSecrets().apply(null)) {
+            transport.decideOnce(subscription(secrets));
+            transport.decideOnce(subscription(secrets));
+            assertThat(log.messagesOf(SubscriptionSealing.class))
+                    .containsExactly(SubscriptionSealing.WARN_UNSEALED_SECRETS_ON_UNPROTECTED_CONNECTION);
+            assertThat(log.messages()).noneMatch(message -> message.contains(DISTINCT_SECRET));
+        }
+    }
+
+    static Stream<Arguments> clients() {
+        return CLIENTS.stream().map(client -> arguments(client.name(), client));
     }
 
     @MethodSource("unusableKeys")
@@ -200,14 +305,24 @@ class SubscriptionSecretsSealingTests {
                 arguments("RSocket, " + name, rsocket, key, message));
     }
 
+    private static void assertSealedTo(Value sent, ObjectValue expected) {
+        assertThat(sent).matches(ValueSealer::hasSealedShape).extracting(sealed -> ValueSealer.unseal(KEY, sealed))
+                .isEqualTo(expected);
+    }
+
     private static AuthorizationSubscription subscription(ObjectValue secrets) {
         return new AuthorizationSubscription(Value.of("subject"), Value.of("action"), Value.of("resource"), Value.NULL,
                 secrets);
     }
 
-    private record Client(String name, Function<@Nullable OctetKeyPair, Transport> open) {}
+    private record Client(
+            String name,
+            Function<@Nullable OctetKeyPair, Transport> open,
+            Function<@Nullable OctetKeyPair, Transport> openAllowingUnsealedSecrets) {}
 
     private record Request(String name, Consumer<Transport> send) {}
+
+    private record Given(String name, ObjectValue secrets) {}
 
     interface Transport extends AutoCloseable {
 
@@ -229,16 +344,19 @@ class SubscriptionSecretsSealingTests {
         private final MockWebServer                         server = new MockWebServer();
         private final RemoteHttpReactivePolicyDecisionPoint pdp;
 
-        HttpTransport(@Nullable OctetKeyPair key) {
+        HttpTransport(@Nullable OctetKeyPair key, boolean allowUnsealedSecrets) {
             try {
                 server.start();
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
             val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
-                    .withHttpClient(HttpClient.create());
+                    .withHttpClient(HttpClient.create()).allowInsecureTransport();
             if (key != null) {
                 builder.sealSecretsWith(key);
+            }
+            if (allowUnsealedSecrets) {
+                builder.allowUnsealedSubscriptionSecrets();
             }
             pdp = builder.build();
         }
@@ -293,7 +411,7 @@ class SubscriptionSecretsSealingTests {
         private final CloseableChannel                 server;
         private final RSocketRemotePolicyDecisionPoint pdp;
 
-        RSocketTransport(@Nullable OctetKeyPair key) {
+        RSocketTransport(@Nullable OctetKeyPair key, boolean allowUnsealedSecrets) {
             server = Objects.requireNonNull(RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
                 @Override
                 public Mono<Payload> requestResponse(Payload payload) {
@@ -309,9 +427,12 @@ class SubscriptionSecretsSealingTests {
                 }
             })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(WAIT));
             val builder = RemotePolicyDecisionPoint.builder().rsocket().host("127.0.0.1")
-                    .port(server.address().getPort()).protobufFormat();
+                    .port(server.address().getPort()).protobufFormat().allowInsecureTransport();
             if (key != null) {
                 builder.sealSecretsWith(key);
+            }
+            if (allowUnsealedSecrets) {
+                builder.allowUnsealedSubscriptionSecrets();
             }
             pdp = builder.build();
         }

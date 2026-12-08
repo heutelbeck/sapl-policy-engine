@@ -229,14 +229,31 @@ class DecideOnceCommandTests {
                 pdp.respondWith(200, "{\"decision\":\"PERMIT\"}");
 
                 new CommandLine(new DecideOnceCommand()).setOut(new PrintWriter(new StringWriter()))
-                        .setErr(new PrintWriter(new StringWriter())).execute("--remote", "--url", pdp.url(),
-                                "--seal-to", publicKeyFile.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\"",
-                                "--secrets", "{\"apiKey\":\"x\"}");
+                        .setErr(new PrintWriter(new StringWriter())).execute("--remote", "--insecure", "--url",
+                                pdp.url(), "--seal-to", publicKeyFile.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r",
+                                "\"c\"", "--secrets", "{\"apiKey\":\"x\"}");
 
                 val sent = ((ObjectValue) Value.ofJson(pdp.lastRequest().body())).get("secrets");
                 assertThat(ValueSealer.hasSealedShape(sent)).isTrue();
                 assertThat(ValueSealer.unseal(KEY, sent))
                         .isEqualTo(ObjectValue.builder().put("apiKey", Value.of("x")).build());
+            }
+        }
+
+        @Test
+        @DisplayName("with --allow-unsealed-subscription-secrets and without --seal-to the secrets reach the remote PDP as given")
+        void whenAllowingUnsealedSecretsThenRemotePdpReceivesSecretsAsGiven() throws IOException {
+            try (val pdp = new AttributeApiStub()) {
+                pdp.respondWith(200, "{\"decision\":\"PERMIT\"}");
+
+                val exitCode = new CommandLine(new DecideOnceCommand()).setOut(new PrintWriter(new StringWriter()))
+                        .setErr(new PrintWriter(new StringWriter())).execute("--remote", "--insecure", "--url",
+                                pdp.url(), "--allow-unsealed-subscription-secrets", "-s", "\"a\"", "-a", "\"b\"", "-r",
+                                "\"c\"", "--secrets", "{\"apiKey\":\"x\"}");
+
+                val sent = ((ObjectValue) Value.ofJson(pdp.lastRequest().body())).get("secrets");
+                assertThat(exitCode).isZero();
+                assertThat(sent).isEqualTo(ObjectValue.builder().put("apiKey", Value.of("x")).build());
             }
         }
 

@@ -100,7 +100,8 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 try (val saplNode = createRemoteBundleNode(network)) {
                     saplNode.start();
 
-                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode)).build();
+                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode))
+                            .allowInsecureTransport().build();
 
                     StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                             .thenCancel().verify(Duration.ofSeconds(30));
@@ -129,7 +130,8 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 try (val saplNode = createRemoteBundleNode(network)) {
                     saplNode.start();
 
-                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode)).build();
+                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode))
+                            .allowInsecureTransport().build();
 
                     StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.DENY)
                             .then(() -> {
@@ -160,7 +162,8 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 try (val saplNode = createRemoteBundleNode(network, current.toJSONString(), previous.toJSONString())) {
                     saplNode.start();
 
-                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode)).build();
+                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode))
+                            .allowInsecureTransport().build();
                     StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.DENY)
                             .then(() -> {
                                 clearAllStubs(wiremock);
@@ -202,7 +205,8 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 try (val saplNode = createRemoteBundleNode(network)) {
                     saplNode.start();
 
-                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode)).build();
+                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode))
+                            .allowInsecureTransport().build();
 
                     StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                             .thenCancel().verify(Duration.ofSeconds(30));
@@ -258,7 +262,8 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 try (val saplNode = createRemoteBundleNode(network)) {
                     saplNode.start();
 
-                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode)).build();
+                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode))
+                            .allowInsecureTransport().build();
                     StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                             .thenCancel().verify(Duration.ofSeconds(30));
 
@@ -281,7 +286,8 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 try (val saplNode = createRemoteBundleNode(network)) {
                     saplNode.start();
 
-                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode)).build();
+                    val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(saplNode))
+                            .allowInsecureTransport().build();
                     StepVerifier.create(pdp.decide(TEST_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                             .thenCancel().verify(Duration.ofSeconds(30));
 

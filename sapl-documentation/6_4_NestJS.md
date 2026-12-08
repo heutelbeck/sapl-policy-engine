@@ -169,7 +169,7 @@ The RSocket transport is covered in more detail under [RSocket Transport](#rsock
 
 `@sapl/nestjs` encrypts PDP communication by default. Authorization decisions and potentially sensitive information are transmitted over this connection. Using unencrypted transport would expose this data to network-level attackers.
 
-The library enforces a loopback-only plaintext rule. A plain `http://` base URL (HTTP transport) or a missing `tls` block (RSocket transport) is accepted only when the target host is a loopback address (`localhost`, `127.0.0.1`, `::1`). Any plaintext connection to a non-loopback host is refused at client construction with an error. On loopback the HTTP client logs a warning to flag that production must use TLS.
+The connection to the PDP must be protected by TLS. A client for a connection without TLS is not built: a `baseUrl` with `http://` on the HTTP transport, or no `tls` block on the RSocket transport, fails the start of the application, on every host and whether or not credentials are configured. `allowInsecureConnections: true` accepts the risk, for example for a PDP on the same machine during development, and the client logs a warning when it is built.
 
 For custom CA certificates, self-signed certificates, or mutual TLS, pass a `tls` block. The library never reads files. Load PEM contents yourself, for example with `fs.readFileSync`, and pass the contents.
 
@@ -284,6 +284,28 @@ The `secrets` field carries sensitive data (tokens, API keys) that the PDP needs
   secrets: (ctx) => ({ jwt: ctx.request.headers.authorization?.split(' ')[1] }),
 })
 ```
+
+### Sealing Subscription Secrets
+
+A SAPL Node accepts the `secrets` of a subscription only sealed for one of its keys. Set `secretsSealingKey` to the public X25519 key of the PDP. The client then seals the secrets of every subscription before it sends them, over HTTP and over RSocket, for single and for multi-subscriptions:
+
+```typescript
+import { readFileSync } from 'node:fs';
+
+SaplModule.forRoot({
+  baseUrl: 'https://pdp.example.com:8443',
+  secretsSealingKey: JSON.parse(readFileSync('pdp.pub.jwk', 'utf8')),
+});
+```
+
+The key is a JWK with a key id, as `sapl bundle keygen-secrets -o pdp` writes it to `pdp.pub.jwk`. The node holds the private key `pdp.jwk` in `io.sapl.pdp.embedded.secrets.private-key-paths`. The library reads no files, so the application reads the key file.
+
+- Names and nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the PDP can open. The PDP restores a number, a boolean or `null` to its type.
+- The client takes every value as clear text. A text that already looks like `ENC[...]` is sealed like any other text. Hand the client clear secrets.
+- A key that is no X25519 JWK or names no key id fails the start of the application.
+- Secrets that cannot be sealed fail the call, and nothing is sent. `decideOnce` and `multiDecideAllOnce` reject, the streaming methods throw.
+
+Without `secretsSealingKey`, a subscription that holds secrets fails the call in the same way and is not sent. Subscriptions without secrets or with empty secrets are sent. `allowUnsealedSubscriptionSecrets: true` lets secrets leave as given, for a node with `io.sapl.node.allow-unsealed-subscription-secrets` enabled. The client logs a warning when it is built: with TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets, without TLS everyone on the network path. If a key is configured, the key wins.
 
 ### Shaping the Deny Response
 
@@ -884,7 +906,7 @@ SaplModule.forRoot({
 }),
 ```
 
-`rsocketHost` defaults to the hostname extracted from `baseUrl`, and `rsocketPort` defaults to `7000`. The same loopback-only plaintext rule applies. Without a `tls` block the RSocket client refuses to connect to a non-loopback host.
+`rsocketHost` defaults to the hostname extracted from `baseUrl`, and `rsocketPort` defaults to `7000`. The same rule of [Transport Security](#transport-security) applies. Without a `tls` block the RSocket client is not built unless `allowInsecureConnections` is set.
 
 ### Authentication
 
@@ -917,6 +939,9 @@ All options for `SaplModule.forRoot()` / `SaplModule.forRootAsync()`:
 | `streamingRetryBaseDelay` | `number`                    | `1000`                                          | Initial delay in ms before the first streaming reconnection.                                  |
 | `streamingRetryMaxDelay`  | `number`                    | `30000`                                         | Maximum backoff delay in ms for streaming reconnection.                                       |
 | `tls`                     | `TlsConfig`                 | -                                               | TLS configuration for the connection. See [Transport Security](#transport-security).         |
+| `allowInsecureConnections` | `boolean`                  | `false`                                         | Build the client for a connection without TLS. Logs a warning at start.                      |
+| `secretsSealingKey`       | `SealingKey`                | -                                               | Public X25519 key of the PDP as a JWK with a key id. The secrets of each subscription are sealed to it before they are sent. See [Sealing Subscription Secrets](#sealing-subscription-secrets). |
+| `allowUnsealedSubscriptionSecrets` | `boolean`          | `false`                                         | Without `secretsSealingKey`, send secrets as given instead of failing the call. Logs a warning at start. |
 | `cls`                     | `Partial<ClsModuleOptions>` | `{ global: true, middleware: { mount: true } }` | Options merged into `ClsModule.forRoot()`. Ignored by `forRootAsync`.                         |
 | `transactional`           | `boolean`                   | `false`                                         | Wrap enforcement in a database transaction via `@nestjs-cls/transactional`.                  |
 
@@ -940,7 +965,7 @@ Subscriptions (the streaming `decide`) never terminate on a transport problem or
 | Subject is `'anonymous'`        | No auth guard populating `req.user` | Add `@UseGuards()` or set `subject` explicitly in the decorator options.     |
 | Content filter throws           | Unsupported JSONPath                | Only simple dot paths are supported (`$.field.nested`).                      |
 | CLS context missing             | Module order                        | Ensure `SaplModule` is imported before modules that use it.                  |
-| Plaintext connection refused    | Non-loopback host without TLS       | Use `https://` (HTTP) or a `tls` block (RSocket), or run the PDP on localhost. |
+| Plaintext connection refused    | Connection without TLS              | Use `https://` (HTTP) or a `tls` block (RSocket), or set `allowInsecureConnections: true` for a PDP on the same machine during development. |
 | Streaming buffer overflow       | PDP proxy injecting data            | Check the network path to the PDP. The buffer limit is 64 KB per SSE line.   |
 
 ## License

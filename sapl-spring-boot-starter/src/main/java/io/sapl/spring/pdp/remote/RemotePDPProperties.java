@@ -49,26 +49,26 @@ public class RemotePDPProperties implements Validator {
     static final String FORMAT_BINARY   = "binary";
     static final String FORMAT_PROTOBUF = "protobuf";
 
-    static final String ERROR_AUTHENTICATION_REQUIRED       = "At least one authentication mechanism is needed: \"key\" and \"secret\", \"bearer-token\", \"token-relay\", or \"oauth2.client-registration-id\".";
-    static final String ERROR_BACKOFF_INCOMPLETE            = "The first-backoff and the max-backoff must be set together.";
-    static final String ERROR_BACKOFF_INVALID               = "The first-backoff must be at least 1 ms, and the max-backoff must be at least the first-backoff and at most %d ms.";
-    static final String ERROR_CONNECTIONS_INVALID           = "The number of connections must be at least 1 for the rsocket transport.";
-    static final String ERROR_FORMAT_INVALID                = "Invalid format specified, valid values are \"auto\", \"binary\" and \"protobuf\".";
-    static final String ERROR_HOST_INVALID                  = "The host is not a valid URL.";
-    static final String ERROR_HOST_REQUIRED_HTTP            = "The host containing the http URL is required.";
-    static final String ERROR_HOST_REQUIRED_RSOCKET         = "The host (hostname) is required for the rsocket transport unless socketPath is set.";
-    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over an unencrypted channel. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
-    static final String ERROR_OAUTH2_WITH_BASIC             = "The oauth2.client-registration-id cannot be combined with key/secret authentication.";
-    static final String ERROR_OAUTH2_WITH_BEARER            = "The oauth2.client-registration-id cannot be combined with bearer-token authentication.";
-    static final String ERROR_OAUTH2_WITH_TOKEN_RELAY       = "The oauth2.client-registration-id cannot be combined with token-relay authentication.";
-    static final String ERROR_PORT_INVALID                  = "The port must be between 1 and 65535 for the rsocket transport.";
-    static final String ERROR_SECRET_EMPTY                  = "The \"secret\" must not be empty.";
-    static final String ERROR_SSL_BUNDLE_PLAINTEXT_HOST     = "The ssl-bundle needs an https host for the http transport.";
-    static final String ERROR_SSL_BUNDLE_WITH_IGNORE        = "The ssl-bundle cannot be combined with ignore-certificates.";
-    static final String ERROR_TIMEOUT_INVALID               = "The timeout must be between 1 ms and %d ms.";
-    static final String ERROR_TOKEN_RELAY_CONFLICT          = "The token-relay cannot be combined with key/secret or bearer-token authentication.";
-    static final String ERROR_TOKEN_RELAY_RSOCKET           = "The tokenRelay is not supported on the rsocket transport. RSocket authenticates once at connection setup. Use type=http if per-request user credential forwarding is required, or oauth2.client-registration-id for service-account JWTs over RSocket.";
-    static final String ERROR_TYPE_INVALID                  = "Invalid type specified, valid values are \"http\" and \"rsocket\".";
+    static final String ERROR_AUTHENTICATION_REQUIRED   = "At least one authentication mechanism is needed: \"key\" and \"secret\", \"bearer-token\", \"token-relay\", or \"oauth2.client-registration-id\".";
+    static final String ERROR_BACKOFF_INCOMPLETE        = "The first-backoff and the max-backoff must be set together.";
+    static final String ERROR_BACKOFF_INVALID           = "The first-backoff must be at least 1 ms, and the max-backoff must be at least the first-backoff and at most %d ms.";
+    static final String ERROR_CONNECTIONS_INVALID       = "The number of connections must be at least 1 for the rsocket transport.";
+    static final String ERROR_FORMAT_INVALID            = "Invalid format specified, valid values are \"auto\", \"binary\" and \"protobuf\".";
+    static final String ERROR_HOST_INVALID              = "The host is not a valid URL.";
+    static final String ERROR_HOST_REQUIRED_HTTP        = "The host containing the http URL is required.";
+    static final String ERROR_HOST_REQUIRED_RSOCKET     = "The host (hostname) is required for the rsocket transport unless socketPath is set.";
+    static final String ERROR_INSECURE_TRANSPORT        = "Refusing to connect to the remote PDP over an unencrypted channel. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
+    static final String ERROR_OAUTH2_WITH_BASIC         = "The oauth2.client-registration-id cannot be combined with key/secret authentication.";
+    static final String ERROR_OAUTH2_WITH_BEARER        = "The oauth2.client-registration-id cannot be combined with bearer-token authentication.";
+    static final String ERROR_OAUTH2_WITH_TOKEN_RELAY   = "The oauth2.client-registration-id cannot be combined with token-relay authentication.";
+    static final String ERROR_PORT_INVALID              = "The port must be between 1 and 65535 for the rsocket transport.";
+    static final String ERROR_SECRET_EMPTY              = "The \"secret\" must not be empty.";
+    static final String ERROR_SSL_BUNDLE_PLAINTEXT_HOST = "The ssl-bundle needs an https host for the http transport.";
+    static final String ERROR_SSL_BUNDLE_WITH_IGNORE    = "The ssl-bundle cannot be combined with ignore-certificates.";
+    static final String ERROR_TIMEOUT_INVALID           = "The timeout must be between 1 ms and %d ms.";
+    static final String ERROR_TOKEN_RELAY_CONFLICT      = "The token-relay cannot be combined with key/secret or bearer-token authentication.";
+    static final String ERROR_TOKEN_RELAY_RSOCKET       = "The tokenRelay is not supported on the rsocket transport. RSocket authenticates once at connection setup. Use type=http if per-request user credential forwarding is required, or oauth2.client-registration-id for service-account JWTs over RSocket.";
+    static final String ERROR_TYPE_INVALID              = "Invalid type specified, valid values are \"http\" and \"rsocket\".";
 
     /**
      * Turns the remote PDP on or off.
@@ -150,8 +150,10 @@ public class RemotePDPProperties implements Validator {
     private String format = FORMAT_AUTO;
 
     /**
-     * Sends credentials over an unencrypted channel: plain http, or RSocket
-     * without TLS. For development only.
+     * Connects to the PDP over an unencrypted channel: plain http, or RSocket
+     * without TLS. Without TLS, subscriptions, decisions and credentials can be
+     * read and decisions forged on the network. A Unix domain socket needs no
+     * TLS. For development only.
      */
     private boolean allowInsecureHttp = false;
 
@@ -198,6 +200,14 @@ public class RemotePDPProperties implements Validator {
     private String sealTo = "";
 
     /**
+     * Sends the secrets of subscriptions as given when seal-to is not set.
+     * Without this and without seal-to, a request whose subscription holds
+     * secrets fails before anything is sent. Logs a warning at the start. Has
+     * no effect when seal-to is set.
+     */
+    private boolean allowUnsealedSubscriptionSecrets = false;
+
+    /**
      * OAuth2 client_credentials grant configuration. References a Spring Security
      * OAuth2 client registration declared
      * via {@code spring.security.oauth2.client.registration.<id>.*}. Spring's
@@ -238,7 +248,7 @@ public class RemotePDPProperties implements Validator {
             errors.rejectValue("type", "type-invalid", new String[] { properties.type }, ERROR_TYPE_INVALID);
         }
         validateAuthentication(properties, errors);
-        validateCredentialTransportSecurity(properties, errors);
+        validateTransportSecurity(properties, errors);
         validateSslBundle(properties, errors);
         validateTiming(properties, errors);
     }
@@ -278,16 +288,11 @@ public class RemotePDPProperties implements Validator {
         return properties.host.regionMatches(true, 0, "https://", 0, "https://".length());
     }
 
-    private void validateCredentialTransportSecurity(RemotePDPProperties properties, Errors errors) {
-        if (!hasCredentials(properties) || isChannelEncrypted(properties) || properties.allowInsecureHttp) {
+    private void validateTransportSecurity(RemotePDPProperties properties, Errors errors) {
+        if (isChannelEncrypted(properties) || properties.allowInsecureHttp) {
             return;
         }
-        errors.reject("insecure-credential-transport", ERROR_INSECURE_CREDENTIAL_TRANSPORT);
-    }
-
-    private boolean hasCredentials(RemotePDPProperties properties) {
-        return !properties.oauth2.clientRegistrationId.isEmpty() || properties.tokenRelay || !properties.key.isEmpty()
-                || !properties.bearerToken.isEmpty();
+        errors.reject("insecure-transport", ERROR_INSECURE_TRANSPORT);
     }
 
     private boolean isChannelEncrypted(RemotePDPProperties properties) {

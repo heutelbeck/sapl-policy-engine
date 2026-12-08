@@ -120,8 +120,9 @@ class RemotePDPRSocketIT {
 
     private void runWithPdp(String[] properties, AuthorizationDecision expected) {
         contextRunner.withPropertyValues(properties).run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
+            assertThat(context).hasNotFailed();
             val pdp = context.getBean(ReactivePolicyDecisionPoint.class);
+            assertThat(pdp).extracting("client").isInstanceOf(RSocketRemotePolicyDecisionPoint.class);
             StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(expected).thenCancel().verify(STEP_TIMEOUT);
         });
     }

@@ -19,18 +19,18 @@ package io.sapl.pdp.remote;
 
 import static org.awaitility.Awaitility.await;
 
-import io.sapl.api.pdp.AuthorizationDecision;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
+import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.test.tls.TestTlsMaterial;
+import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -50,18 +50,18 @@ import org.testcontainers.utility.MountableFile;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-import javax.net.ssl.SSLException;
+import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.concurrent.TimeUnit;
-import java.net.URLEncoder;
+import javax.net.ssl.SSLException;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -248,7 +248,7 @@ class RemoteHttpDecisionPointServerIT {
             container.start();
             val baseUrl = "http://" + container.getHost() + ":" + container.getMappedPort(SAPL_SERVER_PORT);
             warmUpServer(baseUrl, null);
-            val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).build();
+            val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(baseUrl).allowInsecureTransport().build();
             requestDecision(pdp);
         }
     }

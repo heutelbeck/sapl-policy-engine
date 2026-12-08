@@ -18,6 +18,8 @@
 package io.sapl.spring.pdp.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -25,11 +27,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -47,54 +57,149 @@ import lombok.val;
 @DisplayName("Secrets of subscriptions sealed by the remote PDP of the starter")
 class RemotePDPSecretsSealingTests {
 
-    private static final OctetKeyPair KEY     = SecretSealing.generateRecipientKey();
-    private static final ObjectValue  SECRETS = ObjectValue.builder().put("apiKey", Value.of("x")).build();
+    private static final OctetKeyPair              KEY          = SecretSealing.generateRecipientKey();
+    private static final ObjectValue               SECRETS      = ObjectValue.builder().put("apiKey", Value.of("x"))
+            .build();
+    private static final AuthorizationSubscription SUBSCRIPTION = new AuthorizationSubscription(Value.of("s"),
+            Value.of("a"), Value.of("r"), Value.NULL, SECRETS);
+    private static final String                    ALLOW        = "io.sapl.pdp.remote.allow-unsealed-subscription-secrets=true";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(RemotePDPAutoConfiguration.class)).withPropertyValues(
-                    "io.sapl.pdp.remote.enabled=true", "io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.key=aKey",
+            .withConfiguration(AutoConfigurations.of(RemotePDPAutoConfiguration.class))
+            .withPropertyValues("io.sapl.pdp.remote.enabled=true", "io.sapl.pdp.remote.key=aKey",
                     "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true");
 
-    @Test
-    @DisplayName("With seal-to the secrets of a subscription reach the remote PDP sealed to its key")
-    void whenSealToThenSecretsReachThePdpSealed(@TempDir Path dir) throws IOException {
-        val keyFile = dir.resolve("pdp.pub.jwk");
-        Files.writeString(keyFile, KEY.toPublicJWK().toJSONString());
-        val received = new AtomicReference<String>();
-        val server   = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+    private final List<String> received = Collections.synchronizedList(new ArrayList<>());
+    private HttpServer         pdp;
+
+    @BeforeEach
+    void startPdp() throws IOException {
+        pdp = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        pdp.createContext("/", exchange -> {
+            received.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             val answer = "{\"decision\":\"PERMIT\"}".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, answer.length);
             exchange.getResponseBody().write(answer);
             exchange.close();
         });
-        server.start();
-        try {
-            contextRunner
-                    .withPropertyValues("io.sapl.pdp.remote.host=http://127.0.0.1:" + server.getAddress().getPort(),
-                            "io.sapl.pdp.remote.seal-to=" + keyFile)
-                    .run(context -> {
-                        context.getBean(ReactivePolicyDecisionPoint.class)
-                                .decideOnce(new AuthorizationSubscription(Value.of("s"), Value.of("a"), Value.of("r"),
-                                        Value.NULL, SECRETS))
-                                .block(Duration.ofSeconds(5));
-                        val sent = ((ObjectValue) Value.ofJson(received.get())).get("secrets");
-                        assertThat(ValueSealer.hasSealedShape(sent)).isTrue();
-                        assertThat(ValueSealer.unseal(KEY, sent)).isEqualTo(SECRETS);
-                    });
-        } finally {
-            server.stop(0);
-        }
+        pdp.start();
+    }
+
+    @AfterEach
+    void stopPdp() {
+        pdp.stop(0);
+    }
+
+    @Test
+    @DisplayName("With seal-to the secrets of a subscription reach the remote PDP sealed to its key")
+    void whenSealToThenSecretsReachThePdpSealed(@TempDir Path dir) throws IOException {
+        httpPdp("io.sapl.pdp.remote.seal-to=" + keyFile(dir)).run(context -> {
+            decideOnce(context.getBean(ReactivePolicyDecisionPoint.class));
+            assertThat(sentSecrets()).matches(ValueSealer::hasSealedShape)
+                    .extracting(sent -> ValueSealer.unseal(KEY, sent)).isEqualTo(SECRETS);
+        });
+    }
+
+    @Test
+    @DisplayName("With seal-to and allow-unsealed-subscription-secrets the key wins and the secrets reach the PDP sealed")
+    void whenSealToAndAllowingUnsealedSecretsThenSecretsReachThePdpSealed(@TempDir Path dir) throws IOException {
+        httpPdp("io.sapl.pdp.remote.seal-to=" + keyFile(dir), ALLOW).run(context -> {
+            decideOnce(context.getBean(ReactivePolicyDecisionPoint.class));
+            assertThat(ValueSealer.unseal(KEY, sentSecrets())).isEqualTo(SECRETS);
+        });
+    }
+
+    @Test
+    @DisplayName("With allow-unsealed-subscription-secrets and without seal-to the secrets reach the PDP as given")
+    void whenAllowingUnsealedSecretsThenSecretsReachThePdpAsGiven() {
+        httpPdp(ALLOW).run(context -> {
+            decideOnce(context.getBean(ReactivePolicyDecisionPoint.class));
+            assertThat(sentSecrets()).isEqualTo(SECRETS);
+        });
+    }
+
+    @MethodSource("transports")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Without seal-to and without allow-unsealed-subscription-secrets secrets fail the call with an explanation in properties and nothing is sent")
+    void whenNeitherSealToNorAllowingUnsealedSecretsThenCallFailsAndNothingIsSent(String name, String[] transport) {
+        contextRunner.withPropertyValues(httpHost()).withPropertyValues(transport).run(context -> {
+            val remotePdp = context.getBean(ReactivePolicyDecisionPoint.class);
+            assertThatThrownBy(() -> remotePdp.decideOnce(SUBSCRIPTION)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(RemotePDPAutoConfiguration.ERROR_SECRETS_WITHOUT_SEAL_TO);
+            assertThat(received).isEmpty();
+        });
+    }
+
+    @MethodSource("transports")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("allow-unsealed-subscription-secrets reaches the client of each transport, which then accepts the call")
+    void whenAllowingUnsealedSecretsThenClientOfEachTransportAcceptsTheCall(String name, String[] transport) {
+        contextRunner.withPropertyValues(httpHost(), ALLOW).withPropertyValues(transport).run(context -> {
+            val decision = context.getBean(ReactivePolicyDecisionPoint.class).decideOnce(SUBSCRIPTION);
+            assertThat(decision).isNotNull();
+        });
+    }
+
+    static Stream<Arguments> transports() {
+        return Stream.of(arguments("http", new String[] { "io.sapl.pdp.remote.type=http" }),
+                arguments("rsocket", new String[] { "io.sapl.pdp.remote.type=rsocket",
+                        "io.sapl.pdp.remote.host=127.0.0.1", "io.sapl.pdp.remote.port=1" }));
     }
 
     @Test
     @DisplayName("A seal-to key that cannot be read fails the start, so secrets are never sent unsealed by mistake")
     void whenSealToUnreadableThenStartFails(@TempDir Path dir) {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.host=http://127.0.0.1:1",
-                        "io.sapl.pdp.remote.seal-to=" + dir.resolve("missing.jwk"))
+        httpPdp("io.sapl.pdp.remote.seal-to=" + dir.resolve("missing.jwk"))
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    @DisplayName("A seal-to key that cannot seal fails the start with an explanation that names seal-to")
+    void whenSealToKeyCannotSealThenStartFailsNamingSealTo(@TempDir Path dir) throws IOException {
+        val keyFile      = dir.resolve("pdp.pub.jwk");
+        val withoutKeyId = new OctetKeyPair.Builder(KEY.toPublicJWK()).keyID(null).build();
+        Files.writeString(keyFile, withoutKeyId.toJSONString());
+        httpPdp("io.sapl.pdp.remote.seal-to=" + keyFile).run(context -> {
+            assertThat(context).hasFailed();
+            val explanation = explanationOf(context.getStartupFailure());
+            assertThat(explanation).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(RemotePDPAutoConfiguration.ERROR_SEAL_TO_UNUSABLE.formatted(keyFile,
+                            explanation.getCause().getMessage()));
+        });
+    }
+
+    // The starter explains the refusal of the client, so its exception is the one
+    // right above the root cause.
+    private static Throwable explanationOf(Throwable failure) {
+        var explanation = failure;
+        while (explanation.getCause() != null && explanation.getCause().getCause() != null) {
+            explanation = explanation.getCause();
+        }
+        return explanation;
+    }
+
+    private ApplicationContextRunner httpPdp(String... properties) {
+        return contextRunner.withPropertyValues("io.sapl.pdp.remote.type=http", httpHost())
+                .withPropertyValues(properties);
+    }
+
+    private String httpHost() {
+        return "io.sapl.pdp.remote.host=http://127.0.0.1:" + pdp.getAddress().getPort();
+    }
+
+    private static void decideOnce(ReactivePolicyDecisionPoint remotePdp) {
+        remotePdp.decideOnce(SUBSCRIPTION).block(Duration.ofSeconds(5));
+    }
+
+    private Value sentSecrets() {
+        assertThat(received).hasSize(1);
+        return ((ObjectValue) Value.ofJson(received.getFirst())).get("secrets");
+    }
+
+    private static Path keyFile(Path dir) throws IOException {
+        val keyFile = dir.resolve("pdp.pub.jwk");
+        Files.writeString(keyFile, KEY.toPublicJWK().toJSONString());
+        return keyFile;
     }
 }

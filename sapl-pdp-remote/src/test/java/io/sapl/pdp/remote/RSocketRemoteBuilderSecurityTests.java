@@ -19,88 +19,89 @@ package io.sapl.pdp.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.util.List;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import lombok.val;
 
 @DisplayName("RSocket remote PDP builder transport security")
 class RSocketRemoteBuilderSecurityTests {
 
-    private final ListAppender<ILoggingEvent> pdpLog    = new ListAppender<>();
-    private final Logger                      pdpLogger = (Logger) LoggerFactory
-            .getLogger(RSocketRemotePolicyDecisionPoint.class);
+    private final CapturedLog pdpLog = new CapturedLog(RSocketRemotePolicyDecisionPoint.class);
 
     private RSocketRemotePolicyDecisionPoint remotePdp;
-
-    @BeforeEach
-    void capturePdpLog() {
-        pdpLog.start();
-        pdpLogger.addAppender(pdpLog);
-        pdpLogger.setLevel(Level.WARN);
-        pdpLogger.setAdditive(false);
-    }
 
     @AfterEach
     void disposeClient() {
         if (remotePdp != null) {
             remotePdp.dispose();
         }
-        pdpLogger.setAdditive(true);
-        pdpLogger.setLevel(null);
-        pdpLogger.detachAppender(pdpLog);
-        pdpLog.stop();
+        pdpLog.close();
     }
 
-    private List<String> warnings() {
-        return List.copyOf(pdpLog.list).stream().filter(event -> event.getLevel() == Level.WARN)
-                .map(ILoggingEvent::getFormattedMessage).toList();
+    private static Stream<Arguments> connections() {
+        return Stream.of(
+                arguments("no credentials", UnaryOperator.<RSocketRemotePolicyDecisionPoint.Builder>identity()),
+                arguments("basicAuth",
+                        (UnaryOperator<RSocketRemotePolicyDecisionPoint.Builder>) b -> b.basicAuth("user", "secret")),
+                arguments("apiKey", (UnaryOperator<RSocketRemotePolicyDecisionPoint.Builder>) b -> b.apiKey("token")));
     }
 
-    @Test
-    @DisplayName("credentials over plaintext are refused by default (fail closed)")
-    void whenCredentialsWithoutTlsThenBuildFailsClosed() {
-        val builder = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user",
-                "secret");
-
-        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
-                .hasMessage(RSocketRemotePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
+    private static RSocketRemotePolicyDecisionPoint.Builder overTcp() {
+        return RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000);
     }
 
-    @Test
-    @DisplayName("credentials over TLS build successfully")
-    void whenCredentialsWithTlsThenBuildSucceeds() {
-        remotePdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user", "secret")
-                .secure().build();
+    @MethodSource("connections")
+    @ParameterizedTest(name = "{0} over plaintext is refused")
+    @DisplayName("a plaintext connection is refused by default, with or without credentials")
+    void whenNoTlsThenBuildFailsClosed(String name,
+            UnaryOperator<RSocketRemotePolicyDecisionPoint.Builder> connection) {
+        val builder = connection.apply(overTcp());
+
+        assertThatThrownBy(builder::build).isInstanceOf(InsecureTransportException.class)
+                .hasMessage(RSocketRemotePolicyDecisionPoint.ERROR_INSECURE_TRANSPORT);
+    }
+
+    @MethodSource("connections")
+    @ParameterizedTest(name = "{0} over TLS builds")
+    @DisplayName("a connection over TLS builds without a warning")
+    void whenTlsThenBuildSucceedsWithoutWarning(String name,
+            UnaryOperator<RSocketRemotePolicyDecisionPoint.Builder> connection) {
+        remotePdp = connection.apply(overTcp()).secure().build();
 
         assertThat(remotePdp).isNotNull();
+        assertThat(pdpLog.warnings()).isEmpty();
     }
 
-    @Test
-    @DisplayName("credentials over plaintext build only with the explicit insecure opt-in")
-    void whenCredentialsPlaintextWithOptInThenBuildSucceeds() {
-        remotePdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user", "secret")
-                .allowInsecureTransport().build();
+    @MethodSource("connections")
+    @ParameterizedTest(name = "{0} over plaintext with opt-in builds")
+    @DisplayName("a plaintext connection builds only with the explicit insecure opt-in, which warns once")
+    void whenNoTlsWithOptInThenBuildSucceedsAndWarns(String name,
+            UnaryOperator<RSocketRemotePolicyDecisionPoint.Builder> connection) {
+        remotePdp = connection.apply(overTcp()).allowInsecureTransport().build();
 
         assertThat(remotePdp).isNotNull();
-        assertThat(warnings()).containsExactly(RSocketRemotePolicyDecisionPoint.WARN_INSECURE_CREDENTIAL_TRANSPORT);
+        assertThat(pdpLog.warnings()).containsExactly(RSocketRemotePolicyDecisionPoint.WARN_INSECURE_TRANSPORT);
     }
 
-    @Test
-    @DisplayName("a connection without credentials does not require TLS")
-    void whenNoCredentialsThenBuildSucceedsWithoutTls() {
-        remotePdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).build();
+    @MethodSource("connections")
+    @ParameterizedTest(name = "{0} over a unix domain socket builds")
+    @DisplayName("a unix domain socket never leaves the host, so it builds without TLS, opt-in or warning")
+    void whenUnixDomainSocketThenBuildSucceedsWithoutOptInAndWarning(String name,
+            UnaryOperator<RSocketRemotePolicyDecisionPoint.Builder> connection) {
+        remotePdp = connection.apply(RSocketRemotePolicyDecisionPoint.builder().socketPath("/tmp/sapl-pdp.sock"))
+                .build();
 
         assertThat(remotePdp).isNotNull();
+        assertThat(pdpLog.warnings()).isEmpty();
     }
+
 }

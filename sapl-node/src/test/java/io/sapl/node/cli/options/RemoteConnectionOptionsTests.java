@@ -19,14 +19,18 @@ package io.sapl.node.cli.options;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import lombok.val;
@@ -104,10 +108,11 @@ class RemoteConnectionOptionsTests {
                     .isEqualTo(RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
-        @Test
-        @DisplayName("--rsocket-tls requires an RSocket option")
-        void whenRsocketTlsWithoutRsocketOptionThenConflict() {
-            assertThat(parse("--remote", "--json", "--rsocket-tls").transportConflict())
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "--rsocket-tls", "--no-rsocket-tls" })
+        @DisplayName("--rsocket-tls and --no-rsocket-tls require an RSocket option")
+        void whenRsocketTlsWithoutRsocketOptionThenConflict(String option) {
+            assertThat(parse("--remote", "--json", option).transportConflict())
                     .isEqualTo(RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
@@ -136,49 +141,24 @@ class RemoteConnectionOptionsTests {
     @DisplayName("RSocket TLS flag wiring")
     class RsocketTlsFlag {
 
-        @Test
-        @DisplayName("--rsocket without --rsocket-tls leaves TLS off (plain TCP)")
-        void whenRsocketWithoutTlsThenRsocketTlsFalse() {
-            val opts = parse("--remote", "--rsocket");
-
-            assertThat(opts).satisfies(o -> {
-                assertThat(o.transport().rsocket).isTrue();
-                assertThat(o.rsocketTls).isFalse();
-                assertThat(o.insecure).isFalse();
-            });
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("tlsChoices")
+        @DisplayName("RSocket uses TLS unless --no-rsocket-tls turns it off, and --insecure does not turn it off")
+        void whenRsocketTlsOptionsThenTlsAsChosen(String name, String[] options, boolean tls, boolean insecure) {
+            assertThat(parse(options)).satisfies(
+                    o -> assertThat(new boolean[] { o.rsocketTls(), o.insecure }).containsExactly(tls, insecure));
         }
 
-        @Test
-        @DisplayName("--rsocket --rsocket-tls enables TLS with the system trust store")
-        void whenRsocketTlsThenFlagSet() {
-            val opts = parse("--remote", "--rsocket", "--rsocket-tls");
-
-            assertThat(opts).satisfies(o -> {
-                assertThat(o.rsocketTls).isTrue();
-                assertThat(o.insecure).isFalse();
-            });
-        }
-
-        @Test
-        @DisplayName("--rsocket --rsocket-tls --insecure enables TLS with skip-verify (dev only)")
-        void whenRsocketTlsAndInsecureThenBothFlagsSet() {
-            val opts = parse("--remote", "--rsocket", "--rsocket-tls", "--insecure");
-
-            assertThat(opts).satisfies(o -> {
-                assertThat(o.rsocketTls).isTrue();
-                assertThat(o.insecure).isTrue();
-            });
-        }
-
-        @Test
-        @DisplayName("--insecure on its own is the HTTPS skip-verify path and does not turn on RSocket TLS")
-        void whenOnlyInsecureThenRsocketTlsFalse() {
-            val opts = parse("--remote", "--insecure");
-
-            assertThat(opts).satisfies(o -> {
-                assertThat(o.rsocketTls).isFalse();
-                assertThat(o.insecure).isTrue();
-            });
+        static Stream<Arguments> tlsChoices() {
+            return Stream.of(arguments("--rsocket", new String[] { "--remote", "--rsocket" }, true, false),
+                    arguments("--rsocket --rsocket-tls", new String[] { "--remote", "--rsocket", "--rsocket-tls" },
+                            true, false),
+                    arguments("--rsocket --insecure", new String[] { "--remote", "--rsocket", "--insecure" }, true,
+                            true),
+                    arguments("--rsocket --no-rsocket-tls",
+                            new String[] { "--remote", "--rsocket", "--no-rsocket-tls" }, false, false),
+                    arguments("--rsocket --no-rsocket-tls --insecure",
+                            new String[] { "--remote", "--rsocket", "--no-rsocket-tls", "--insecure" }, false, true));
         }
     }
 }

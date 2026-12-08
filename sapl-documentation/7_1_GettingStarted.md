@@ -90,8 +90,10 @@ In a separate terminal, request a one-shot decision:
 <summary>sapl CLI</summary>
 
 ```shell
-sapl decide-once --remote -s '"anyone"' -a '"read"' -r '"clock"'
+sapl decide-once --remote --insecure --url http://localhost:8080 -s '"anyone"' -a '"read"' -r '"clock"'
 ```
+
+The CLI connects to `https://localhost:8443` by default, so `--url` names this node. `--insecure` accepts the connection without TLS to it. Without it the client refuses a plain `http://` URL.
 
 </details>
 <details markdown="1">
@@ -111,7 +113,7 @@ Now try streaming. This is where SAPL shows its strength. The PDP holds the conn
 <summary>sapl CLI</summary>
 
 ```shell
-sapl decide --remote -s '"anyone"' -a '"read"' -r '"clock"'
+sapl decide --remote --insecure --url http://localhost:8080 -s '"anyone"' -a '"read"' -r '"clock"'
 ```
 
 </details>
@@ -338,7 +340,7 @@ All evaluation commands accept `--remote` to connect to a running SAPL Node inst
 
 | Flag | Environment Variable | Default |
 |------|---------------------|---------|
-| `--url` | `SAPL_URL` | `http://localhost:8080` |
+| `--url` | `SAPL_URL` | `https://localhost:8443` |
 | `--token` | `SAPL_BEARER_TOKEN` | |
 | `--basic-auth` | `SAPL_BASIC_AUTH` | |
 
@@ -348,11 +350,23 @@ All evaluation commands accept `--remote` to connect to a running SAPL Node inst
 |------|---------|
 | `--host` | `localhost` |
 | `--port` | `7000` |
-| `--rsocket-tls` | off |
+| `--rsocket-tls` / `--no-rsocket-tls` | on |
 
-`--host`, `--port` and `--rsocket-tls` require one of the three RSocket options. `--url` cannot be combined with them.
+`--host`, `--port`, `--rsocket-tls` and `--no-rsocket-tls` require one of the three RSocket options. `--url` cannot be combined with them.
 
-Sending credentials over a plaintext connection (an `http://` URL, or RSocket without `--rsocket-tls`) is refused by default. Use `--insecure` to accept that risk during development; it also skips TLS certificate verification. Flags take precedence over environment variables. For evaluation command details (`decide`, `decide-once`, `check`), see [Getting Started](../1_2_GettingStarted/). For `test`, see [Testing SAPL Policies](../5_0_TestingSAPLPolicies/).
+**Transport security and secrets (both transports):**
+
+| Flag | Effect |
+|------|--------|
+| `--insecure` | Accepts a connection without TLS and skips TLS certificate verification. Development only. |
+| `--seal-to` | JWK file with the X25519 public key of the node. Seals the secrets of the subscription to it before they are sent. |
+| `--allow-unsealed-subscription-secrets` | Sends the secrets of the subscription as given when `--seal-to` is not set. |
+
+A connection without TLS (an `http://` URL, or RSocket with `--no-rsocket-tls`) is refused by default, with or without credentials, since subscriptions, decisions and credentials can be read and decisions forged on the network. The default URL `https://localhost:8443` uses TLS. A node without TLS, such as the node on `localhost:8080` out of the box, needs `--insecure` and its `http://` URL given with `--url`. RSocket uses TLS on the same port by default. The RSocket endpoint of a local node without TLS needs `--rsocket --no-rsocket-tls --insecure`. Use `--insecure` to accept that risk during development. A refused connection names the flags that resolve it.
+
+A subscription that holds secrets (`--secrets`, or `secrets` in the file of `-f`) is sent only with `--seal-to` or `--allow-unsealed-subscription-secrets`. Without both the command fails before anything is sent and names `--seal-to` and `--allow-unsealed-subscription-secrets` in its error. With `--seal-to` every secret is taken as clear text and sealed, also a text that already is an `ENC[...]` token. With `--allow-unsealed-subscription-secrets` and TLS the secrets are protected on the way, but every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. If both flags are given, `--seal-to` wins. The node refuses secrets in clear text unless `io.sapl.node.allow-unsealed-subscription-secrets` is on.
+
+Flags take precedence over environment variables. For evaluation command details (`decide`, `decide-once`, `check`), see [Getting Started](../1_2_GettingStarted/). For `test`, see [Testing SAPL Policies](../5_0_TestingSAPLPolicies/).
 
 #### Bundle and Credential Commands
 

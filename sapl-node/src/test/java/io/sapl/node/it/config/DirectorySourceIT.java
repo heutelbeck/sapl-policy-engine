@@ -70,7 +70,8 @@ class DirectorySourceIT extends BaseIntegrationTest {
                     "true")) {
                 container.start();
 
-                val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container)).build();
+                val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
+                        .allowInsecureTransport().build();
 
                 StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(AuthorizationDecision.PERMIT)
                         .thenCancel().verify();
@@ -85,7 +86,7 @@ class DirectorySourceIT extends BaseIntegrationTest {
                 container.start();
 
                 val pdp                  = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
-                        .build();
+                        .allowInsecureTransport().build();
                 val nonMatchSubscription = AuthorizationSubscription.of("Nobody", "destroy", "everything");
 
                 StepVerifier.create(pdp.decide(nonMatchSubscription)).expectNext(AuthorizationDecision.DENY)

@@ -102,7 +102,8 @@ class DockerSingleNodeExampleIT extends BaseIntegrationTest {
         try (val container = createExampleContainer()) {
             container.start();
 
-            val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container)).build();
+            val pdp          = RemotePolicyDecisionPoint.builder().http().baseUrl(getHttpBaseUrl(container))
+                    .allowInsecureTransport().build();
             val subscription = AuthorizationSubscription.of("user", "read", "document");
 
             StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.INDETERMINATE).thenCancel()

@@ -125,6 +125,28 @@ def write_config(key: str, value: str) -> dict:
 
 Each field accepts a static value, a `Callable[[AuthContext], Any]`, or `None` to use the default. Falsy values like `0`, `""`, or `False` are valid overrides and will not trigger the default.
 
+#### Sealed Secrets
+
+SAPL Node 5.0.0 takes the secrets of a subscription only sealed for one of its keys. Give the client the public X25519 key of the node, and it seals the secrets of every subscription before it sends them, on every route and on both transports. `sapl bundle keygen-secrets -o pdp` makes a key pair: the node reads the private key `pdp.jwk` from `io.sapl.pdp.embedded.secrets.private-key-paths`, the client the public key `pdp.pub.jwk`.
+
+```python
+configure_sapl(HttpPdpClientOptions(base_url="https://localhost:8443", secrets_sealing_key_file="/etc/sapl/pdp.pub.jwk"))
+```
+
+| Setting | Value |
+|---|---|
+| `secrets_sealing_key_file` in `HttpPdpClientOptions` | Path of the JWK file with the public key of the node. |
+| `secrets_sealing_key` | The same JWK as a `dict`. Set at most one of the two. |
+| `allow_unsealed_subscription_secrets` | `True` lets a client without a key send secrets as given. Default `False`. |
+
+The key must be an X25519 key with a key id (`kid`). A key that cannot be read, is of another kind or has no key id raises a `ValueError` when the client is configured.
+
+The names and the nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the node can open, and the node restores its type. The client takes everything in `secrets` as clear text and seals it. It does not look into the values, so a value that was sealed before is sealed again. A subscription without secrets, or with empty ones, is sent as it is.
+
+Without a key the client does not send a subscription that holds secrets, also if only one subscription of a multi-subscription holds them. The decision is `INDETERMINATE`, so the PEP denies, and the client logs `subscription_secrets_not_sealable` without the secrets. The same happens for secrets that cannot be sealed, such as a value that is no text, number, boolean or `None`. Such a subscription is never sent, not on a reconnect either.
+
+`allow_unsealed_subscription_secrets` lets the secrets leave as given, for a node with `io.sapl.node.allow-unsealed-subscription-secrets`. The client logs the warning `unsealed_subscription_secrets_allowed` once when it is configured. With TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets. Without TLS everyone on the network path can. A key wins over this setting.
+
 ### Setup: Middleware (`SAPLMiddleware`)
 
 Configure the runtime once, then build the middleware from the configured PDP client and planner.
@@ -159,6 +181,14 @@ SAPLMiddleware(pdp, planner=None, enforce_listing=True)
 The PDP client and planner are injected at construction time, so the middleware does not depend on module-level globals. You can configure different PDP connections for different servers by building separate `HttpPdpClient` and `EnforcementPlanner` instances and passing them directly.
 
 Components without a `@pre_enforce` or `@post_enforce` decorator pass through with no PDP call, allowing gradual adoption.
+
+### Transport Security
+
+The client is built only for a PDP URL with `https://`. A plain `http://` URL raises a `ValueError` when the client is configured, for a remote host and for `localhost` alike, with or without credentials. For a node on your own machine without TLS, set the opt-in `allow_insecure_transport=True` in `HttpPdpClientOptions`. The client is then built and logs the warning `insecure_transport_allowed` once. Everyone on the network path can read and change subscriptions, credentials and decisions, so do not use it in production.
+
+```python
+configure_sapl(HttpPdpClientOptions(base_url="http://localhost:8443", allow_insecure_transport=True))
+```
 
 ### Enforcement Decorators (`@pre_enforce` / `@post_enforce`)
 
@@ -673,6 +703,8 @@ The PDP client treats every transport problem as an operational condition, never
 
 One-shot requests (`decide_once`) fail closed to `INDETERMINATE` immediately, with no retry, and never throw. In steady state the connection is warm, so only a cold or dropped connection fails closed.
 
+A subscription that the client does not send, because its secrets are not sealed, is never sent. A one-shot request is `INDETERMINATE`, and `multi_decide_all_once` gives no decisions.
+
 Subscriptions (streaming `decide`) never terminate on a transport problem or on a server-side stream completion. Either condition emits one `INDETERMINATE` and then reconnects with bounded exponential backoff, indefinitely. Consecutive identical decisions are de-duplicated, so an outage yields a single `INDETERMINATE`, not a flood. A subscription ends only when the consumer cancels it or the client shuts down. This contract holds identically across the HTTP and RSocket transports and across every SAPL PEP client.
 
 ### Demo Application
@@ -697,6 +729,10 @@ A complete working demo is available at [sapl-python-demos/fastmcp_demo](https:/
 | `secret` | `str` | `None` | Basic auth secret |
 | `tls` | `TlsConfig` | `None` | TLS configuration for client certificates and trust |
 | `timeout_seconds` | `float` | transport default | PDP request timeout in seconds |
+| `allow_insecure_transport` | `bool` | `False` | Build the client for a plain `http://` URL and log a warning |
+| `secrets_sealing_key_file` | `str` or path | `None` | JWK file with the public X25519 key of the PDP, seals the secrets |
+| `secrets_sealing_key` | `dict` | `None` | The same key as a JWK object |
+| `allow_unsealed_subscription_secrets` | `bool` | `False` | Without a key, send secrets as given and log a warning |
 
 The auth options are mutually exclusive. Pass exactly one of `token`, the `username` and `secret` pair, or `token_provider`. Pass none when targeting a SAPL Node configured with `allow-no-auth`.
 
@@ -720,6 +756,9 @@ The auth options are mutually exclusive. Pass exactly one of `token`, the `usern
 | `RuntimeError: SAPL not configured` | Missing `configure_sapl()` | Call `configure_sapl()` before the server starts |
 | STDIO requests bypass auth | Expected behavior | SAPL skips STDIO, a local transport with no auth context |
 | Content filter throws | Unsupported path syntax | Only simple dot paths are supported (`$.field.nested`) |
+| `ValueError` at startup naming plain HTTP | `base_url` is `http://` | Use `https://`, or set `allow_insecure_transport=True` for a local node |
+| INDETERMINATE only for components with `secrets` | No sealing key | Set `secrets_sealing_key_file` to the public key of the node |
+| Node answers 400 for sealed secrets | Key pair does not match the keyring of the node | Give the node the private key of the public key the client seals to |
 
 ### License
 

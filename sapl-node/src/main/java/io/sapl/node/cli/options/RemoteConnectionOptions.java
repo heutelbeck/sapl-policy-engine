@@ -26,7 +26,7 @@ import picocli.CommandLine.Option;
 
 public class RemoteConnectionOptions {
 
-    public static final String ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET = "Error: --host, --port and --rsocket-tls require --rsocket, --protobuf or --binary.";
+    public static final String ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET = "Error: --host, --port, --rsocket-tls and --no-rsocket-tls require --rsocket, --protobuf or --binary.";
     public static final String ERROR_URL_WITH_RSOCKET               = "Error: --url cannot be used with --rsocket, --protobuf or --binary.";
 
     static final String DEFAULT_RSOCKET_HOST = "localhost";
@@ -38,7 +38,7 @@ public class RemoteConnectionOptions {
     @ArgGroup(exclusive = true)
     public TransportOptions transport;
 
-    @Option(names = "--url", description = "Remote PDP URL for HTTP (default: http://localhost:8080, env: SAPL_URL). Not with --rsocket, --protobuf or --binary")
+    @Option(names = "--url", description = "Remote PDP URL for HTTP (default: https://localhost:8443, env: SAPL_URL). Not with --rsocket, --protobuf or --binary")
     public String url;
 
     @Option(names = "--host", description = "RSocket host (default: localhost). Requires --rsocket, --protobuf or --binary")
@@ -47,8 +47,10 @@ public class RemoteConnectionOptions {
     @Option(names = "--port", description = "RSocket port (default: 7000). Requires --rsocket, --protobuf or --binary")
     public Integer rsocketPort;
 
-    @Option(names = "--rsocket-tls", description = "Enable TLS for the RSocket transport. Requires --rsocket, --protobuf or --binary")
-    public boolean rsocketTls;
+    // Unset means TLS, so a given --rsocket-tls or --no-rsocket-tls stays visible
+    // to the check of options that need an RSocket transport.
+    @Option(names = "--rsocket-tls", negatable = true, description = "Use TLS for the RSocket transport (default: on). --no-rsocket-tls turns it off and needs --insecure. Requires --rsocket, --protobuf or --binary")
+    public @Nullable Boolean rsocketTls;
 
     @ArgGroup(exclusive = true)
     public AuthOptions auth;
@@ -56,7 +58,10 @@ public class RemoteConnectionOptions {
     @Option(names = "--seal-to", description = "X25519 public key of the remote PDP (JWK file). Seals the secrets of the subscription before they are sent")
     public Path sealTo;
 
-    @Option(names = "--insecure", description = "Accept insecure transport (skip TLS certificate verification and allow credentials over plaintext). Development only")
+    @Option(names = "--allow-unsealed-subscription-secrets", description = "Send the secrets of the subscription as given when --seal-to is not set. Without both a subscription with secrets is not sent")
+    public boolean allowUnsealedSubscriptionSecrets;
+
+    @Option(names = "--insecure", description = "Accept a connection without TLS and skip TLS certificate verification. Development only")
     public boolean insecure;
 
     /**
@@ -81,6 +86,14 @@ public class RemoteConnectionOptions {
     }
 
     /**
+     * @return whether the RSocket transport uses TLS, true unless
+     * --no-rsocket-tls was given
+     */
+    public boolean rsocketTls() {
+        return rsocketTls == null || rsocketTls;
+    }
+
+    /**
      * @return the error message if options were given that do not go with the
      * selected transport, or null
      */
@@ -88,7 +101,7 @@ public class RemoteConnectionOptions {
         if (transport().usesRsocket()) {
             return url != null ? ERROR_URL_WITH_RSOCKET : null;
         }
-        if (rsocketHost != null || rsocketPort != null || rsocketTls) {
+        if (rsocketHost != null || rsocketPort != null || rsocketTls != null) {
             return ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET;
         }
         return null;

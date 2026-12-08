@@ -29,6 +29,19 @@ An `https://` base URL uses TLS automatically (Reactor Netty applies a default S
 
 - `secure(sslContext)` - Use a custom `SslContext`
 - `withUnsecureSSL()` - Disable certificate verification (development only, logs a warning)
-- `allowInsecureTransport()` - Permit sending credentials over a plaintext (non-https) connection (development only)
+- `allowInsecureTransport()` - Permit a plaintext (non-https) connection to the PDP (development only, logs a warning)
 
-Sending credentials over a plaintext `http://` connection is refused at `build()` time. Set `allowInsecureTransport()` to accept that risk for local development, or use an `https://` base URL in production.
+A plaintext `http://` connection is refused at `build()` time with an `InsecureTransportException`, an `IllegalStateException`, with or without credentials. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Set `allowInsecureTransport()` to accept that risk for local development, or use an `https://` base URL in production. The RSocket builder refuses a connection without `secure()` in the same way. A Unix domain socket (`socketPath(...)`) never leaves the host and needs neither TLS nor the opt-in.
+
+### Secrets of Subscriptions
+
+The client never looks into the secrets of a subscription. It takes everything in them as clear text.
+
+- `sealSecretsWith(publicKey)` - Seal the secrets of each subscription to the X25519 public key of the PDP before they are sent, so only the PDP can read them
+- `allowUnsealedSubscriptionSecrets()` - Send the secrets as given when no key is set (logs a warning when the client is built)
+
+Without a key and without the opt-in, a request whose subscription holds secrets fails with an `UnsealedSubscriptionSecretsException`, an `IllegalStateException`, before anything is sent. This holds for `decide`, `decideOnce` and every multi-subscription request, also when only one subscription of a multi-subscription holds secrets. A subscription without secrets is always sent.
+
+With a key every secret is sealed, also a text that already is an `ENC[...]` token, so hand the client clear text. If both the key and the opt-in are set, the key wins and the secrets are sealed.
+
+With `allowUnsealedSubscriptionSecrets()` and TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allow-unsealed-subscription-secrets`.
