@@ -45,6 +45,7 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.*;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
@@ -54,11 +55,18 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import lombok.val;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @DisplayName("SAPL Jackson module")
 class SaplJacksonModuleTests {
+
+    // A mapper with the limits a document of values needs, as the PDP configures it.
+    private static final JsonMapper WITH_VALUE_LIMITS = JsonMapper
+            .builder(JsonFactory.builder().streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS)
+                    .streamWriteConstraints(ValueJsonMarshaller.STREAM_WRITE_CONSTRAINTS).build())
+            .addModule(new SaplJacksonModule()).build();
 
     private static JsonMapper mapper;
 
@@ -119,6 +127,34 @@ class SaplJacksonModuleTests {
 
     static Stream<Value> nonSerializableValueCases() {
         return Stream.of(Value.UNDEFINED, Value.error("The stars are not rp."));
+    }
+
+    @Test
+    @DisplayName("when a value is nested as deep as the value model allows then it is written and read back")
+    void whenValueIsNestedToTheLimitThenItIsWrittenAndReadBack() {
+        val value = nestedInArrays(ValueJsonMarshaller.MAX_DEPTH);
+
+        assertThat(WITH_VALUE_LIMITS.readValue(WITH_VALUE_LIMITS.writeValueAsString(value), Value.class))
+                .isEqualTo(value);
+    }
+
+    @Test
+    @DisplayName("when a value is nested deeper than the value model allows then writing it is refused")
+    void whenValueIsNestedBeyondTheLimitThenWritingIsRefused() {
+        val value = nestedInArrays(ValueJsonMarshaller.MAX_DEPTH + 1);
+
+        val writeJson = (ThrowingCallable) () -> WITH_VALUE_LIMITS.writeValueAsString(value);
+
+        assertThatThrownBy(writeJson).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueDeserializer.ERROR_NESTED_TOO_DEEPLY.formatted(ValueJsonMarshaller.MAX_DEPTH));
+    }
+
+    private static Value nestedInArrays(int depth) {
+        Value value = Value.of(7);
+        for (var level = 0; level < depth; level++) {
+            value = Value.ofArray(value);
+        }
+        return value;
     }
 
     @Test

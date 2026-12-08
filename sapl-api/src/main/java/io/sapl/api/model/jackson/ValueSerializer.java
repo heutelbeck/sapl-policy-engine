@@ -28,6 +28,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.val;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
@@ -65,17 +66,17 @@ public class ValueSerializer extends StdSerializer<Value> {
 
     @Override
     public void serialize(Value value, JsonGenerator generator, SerializationContext serializers) {
-        serializeValue(value, generator);
+        serializeValue(value, generator, 0);
     }
 
-    private void serializeValue(Value value, JsonGenerator generator) {
+    private void serializeValue(Value value, JsonGenerator generator, int depth) {
         switch (value) {
         case NullValue ignored                   -> generator.writeNull();
         case BooleanValue(boolean booleanValue)  -> generator.writeBoolean(booleanValue);
         case NumberValue(BigDecimal numberValue) -> writeNumber(numberValue, generator);
         case TextValue(String textValue)         -> generator.writeString(textValue);
-        case ArrayValue arrayValue               -> serializeArray(arrayValue, generator);
-        case ObjectValue objectValue             -> serializeObject(objectValue, generator);
+        case ArrayValue arrayValue               -> serializeArray(arrayValue, generator, nested(depth));
+        case ObjectValue objectValue             -> serializeObject(objectValue, generator, nested(depth));
         case UndefinedValue ignored              ->
             throw new IllegalArgumentException(ERROR_CANNOT_SERIALIZE_UNDEFINED);
         case ErrorValue errorValue               ->
@@ -93,19 +94,29 @@ public class ValueSerializer extends StdSerializer<Value> {
         }
     }
 
-    private void serializeArray(ArrayValue array, JsonGenerator generator) {
+    // Nothing is written that the deserializer refuses. Only arrays and objects
+    // are levels of nesting.
+    private static int nested(int depth) {
+        if (depth >= ValueJsonMarshaller.MAX_DEPTH) {
+            throw new IllegalArgumentException(
+                    ValueDeserializer.ERROR_NESTED_TOO_DEEPLY.formatted(ValueJsonMarshaller.MAX_DEPTH));
+        }
+        return depth + 1;
+    }
+
+    private void serializeArray(ArrayValue array, JsonGenerator generator, int depth) {
         generator.writeStartArray();
         for (val element : array) {
-            serializeValue(element, generator);
+            serializeValue(element, generator, depth);
         }
         generator.writeEndArray();
     }
 
-    private void serializeObject(ObjectValue object, JsonGenerator generator) {
+    private void serializeObject(ObjectValue object, JsonGenerator generator, int depth) {
         generator.writeStartObject();
         for (val entry : object.entrySet()) {
             generator.writeName(entry.getKey());
-            serializeValue(entry.getValue(), generator);
+            serializeValue(entry.getValue(), generator, depth);
         }
         generator.writeEndObject();
     }

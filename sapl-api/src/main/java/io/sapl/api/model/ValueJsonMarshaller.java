@@ -96,12 +96,14 @@ public class ValueJsonMarshaller {
     }
 
     private static boolean isJsonCompatible(Value value, int depth) {
-        if (value == null || depth >= MAX_DEPTH) {
+        if (value == null) {
             return false;
         }
         return switch (value) {
-        case ArrayValue array       -> array.stream().allMatch(item -> isJsonCompatible(item, depth + 1));
-        case ObjectValue object     -> object.values().stream().allMatch(item -> isJsonCompatible(item, depth + 1));
+        case ArrayValue array       ->
+            depth < MAX_DEPTH && array.stream().allMatch(item -> isJsonCompatible(item, depth + 1));
+        case ObjectValue object     ->
+            depth < MAX_DEPTH && object.values().stream().allMatch(item -> isJsonCompatible(item, depth + 1));
         case UndefinedValue ignored -> false;
         case ErrorValue ignored     -> false;
         default                     -> true;
@@ -319,20 +321,21 @@ public class ValueJsonMarshaller {
         }
     }
 
+    // Only arrays and objects are levels of nesting, for reading and writing
+    // alike. The depth of an array or object counts itself.
     private static void checkDepthForMarshalling(int depth) {
-        if (depth >= MAX_DEPTH) {
+        if (depth > MAX_DEPTH) {
             throw new IllegalArgumentException(ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED);
         }
     }
 
     private static void checkDepthForUnmarshalling(int depth) {
-        if (depth >= MAX_DEPTH) {
+        if (depth > MAX_DEPTH) {
             throw new DepthLimitExceededException();
         }
     }
 
     private static JsonNode toJsonNode(Value value, int depth, boolean lenient) {
-        checkDepthForMarshalling(depth);
         return switch (value) {
         case NullValue ignored              -> FACTORY.nullNode();
         case BooleanValue(boolean flag)     -> FACTORY.booleanNode(flag);
@@ -391,7 +394,6 @@ public class ValueJsonMarshaller {
     }
 
     private static Value fromJsonNode(JsonNode node, int depth) {
-        checkDepthForUnmarshalling(depth);
         if (node == null || node.isNull()) {
             return Value.NULL;
         }

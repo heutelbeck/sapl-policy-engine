@@ -39,7 +39,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class ValueJsonMarshallerTests {
 
     private static final JsonNodeFactory FACTORY         = JsonNodeFactory.instance;
-    private static final int             MALICIOUS_DEPTH = ValueJsonMarshaller.MAX_DEPTH + 2;
+    private static final int             MALICIOUS_DEPTH = ValueJsonMarshaller.MAX_DEPTH + 1;
 
     private static final String ENTITY_CTHULHU      = "Cthulhu";
     private static final String ENTITY_AZATHOTH     = "Azathoth";
@@ -466,6 +466,14 @@ class ValueJsonMarshallerTests {
         assertThat(result).isNotInstanceOf(ErrorValue.class);
     }
 
+    @Test
+    @DisplayName("a value nested as deep as the value model allows is written as JSON and read back")
+    void whenValueIsNestedToTheLimitThenItIsWrittenAndReadBack() {
+        val deepArray = createDeeplyNestedArray(ValueJsonMarshaller.MAX_DEPTH);
+
+        assertThat(ValueJsonMarshaller.json(ValueJsonMarshaller.toJsonString(deepArray))).isEqualTo(deepArray);
+    }
+
     // ofJson Tests
 
     @MethodSource("validJsonStrings")
@@ -723,7 +731,7 @@ class ValueJsonMarshallerTests {
 
     private static Value createDeeplyNestedArray(int depth) {
         Value current = Value.of(SANITY_THRESHOLD);
-        for (int i = 0; i < depth - 1; i++) {
+        for (int i = 0; i < depth; i++) {
             current = Value.ofArray(current);
         }
         return current;
@@ -731,7 +739,7 @@ class ValueJsonMarshallerTests {
 
     private static Value createDeeplyNestedObject() {
         Value current = Value.of(SANITY_THRESHOLD);
-        for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH - 1; i++) {
+        for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH; i++) {
             current = Value.ofObject(Map.of("nest", current));
         }
         return current;
@@ -739,7 +747,7 @@ class ValueJsonMarshallerTests {
 
     private static Value createDeeplyNestedMixed() {
         Value current = Value.of(ENTITY_CTHULHU);
-        for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH - 1; i++) {
+        for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH; i++) {
             if (i % 2 == 0) {
                 current = Value.ofArray(current);
             } else {
@@ -751,7 +759,7 @@ class ValueJsonMarshallerTests {
 
     private static JsonNode createDeeplyNestedJsonArray(int depth) {
         JsonNode current = FACTORY.numberNode(SANITY_THRESHOLD);
-        for (int i = 0; i < depth - 1; i++) {
+        for (int i = 0; i < depth; i++) {
             val array = FACTORY.arrayNode();
             array.add(current);
             current = array;
@@ -761,7 +769,7 @@ class ValueJsonMarshallerTests {
 
     private static JsonNode createDeeplyNestedJsonObject() {
         JsonNode current = FACTORY.numberNode(SANITY_THRESHOLD);
-        for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH - 1; i++) {
+        for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH; i++) {
             val object = FACTORY.objectNode();
             object.set("nest", current);
             current = object;
