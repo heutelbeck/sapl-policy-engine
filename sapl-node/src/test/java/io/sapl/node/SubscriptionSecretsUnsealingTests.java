@@ -28,6 +28,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -35,8 +37,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ObjectValue;
@@ -202,6 +210,67 @@ class SubscriptionSecretsUnsealingTests {
             val node = node(false);
             assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
                     .hasMessage(ERROR_SECRETS_NOT_SEALED);
+        }
+    }
+
+    @Nested
+    @DisplayName("a refusal is reported to the operator")
+    class RefusalLog {
+
+        private ListAppender<ILoggingEvent> appender;
+        private Logger                      logger;
+        private Level                       originalLevel;
+
+        @BeforeEach
+        void captureLog() {
+            logger        = (Logger) LoggerFactory.getLogger(SubscriptionSecretsUnsealing.class);
+            originalLevel = logger.getLevel();
+            logger.setLevel(Level.WARN);
+            appender = new ListAppender<>();
+            appender.start();
+            logger.addAppender(appender);
+        }
+
+        @AfterEach
+        void releaseLog() {
+            logger.detachAppender(appender);
+            logger.setLevel(originalLevel);
+        }
+
+        @Test
+        @DisplayName("with a warning that names the reason and holds no secret")
+        void whenSecretsAreRefusedThenAWarningNamesTheReason() {
+            val node     = node(false);
+            val arriving = subscription(SECRETS);
+
+            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class);
+
+            assertThat(appender.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage()).contains(ERROR_SECRETS_NOT_SEALED).doesNotContain(TOKEN);
+            });
+        }
+
+        @Test
+        @DisplayName("once, however many subscriptions are refused in quick succession")
+        void whenManySubscriptionsAreRefusedAtOnceThenOneWarningIsLogged() {
+            val node     = node(false);
+            val arriving = subscription(SECRETS);
+
+            for (var attempt = 0; attempt < 100; attempt++) {
+                assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class);
+            }
+
+            assertThat(appender.list).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("and not at all for secrets that pass")
+        void whenSecretsPassThenNothingIsLogged() throws Exception {
+            node(false).unseal(subscription(sealedFor(NODE_KEY)));
+            node(true).unseal(subscription(SECRETS));
+
+            assertThat(appender.list).isEmpty();
         }
     }
 }
