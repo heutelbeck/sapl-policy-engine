@@ -1,0 +1,157 @@
+#
+# Copyright © 2017-2024 Dominic Heutelbeck (dominic@heutelbeck.com)
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+name: Redeploy Playground
+
+on:
+  push:
+    branches:
+      - 'release/4.1.x'
+    paths:
+      - '.github/workflows/redeploy-playground.yml'
+
+permissions:
+  contents: read
+
+env:
+  # The branch build of the commit that holds the fix. Its image is the one deployed.
+  BUILD_RUN_ID: '48045880068'
+  RELEASED_IMAGE: ghcr.io/heutelbeck/sapl-playground:4.1.6
+  FIXED_IMAGE: ghcr.io/heutelbeck/sapl-playground:4.1.6-playground-1
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  redeploy-playground:
+    name: Redeploy Playground 4.1.6 with the fix of the Vary header
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    timeout-minutes: 20
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          egress-policy: audit
+
+      - name: Download the Playground Image of the Branch Build
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: docker-images
+          run-id: ${{ env.BUILD_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Load SAPL Playground Image
+        run: docker load < sapl-playground-docker-image.tar.gz
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHUB_ACCESS_TOKEN }}
+
+      # The image is pushed under a tag of its own. The released tag 4.1.6 stays as it is.
+      - name: Push the Fixed Playground Image to ghcr.io
+        id: push
+        run: |
+          docker tag "$RELEASED_IMAGE" "$FIXED_IMAGE"
+          docker push "$FIXED_IMAGE"
+          digest=$(docker inspect "$FIXED_IMAGE" --format '{{index .RepoDigests 0}}' | cut -d'@' -f2)
+          echo "Digest of container: $digest"
+          case "$digest" in
+            sha256:*) echo "digest=$digest" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ERROR: No digest for $FIXED_IMAGE"; exit 1 ;;
+          esac
+
+      - name: Deploy Playground to Server
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.PLAYGROUND_SERVER_HOST }}
+          username: ${{ secrets.PLAYGROUND_SERVER_USERNAME }}
+          key: ${{ secrets.PLAYGROUND_SERVER_SSH_KEY }}
+          script: |
+            docker pull ghcr.io/heutelbeck/sapl-playground@${{ steps.push.outputs.digest }}
+            docker stop sapl-playground || true
+            docker rm sapl-playground || true
+            docker run -d \
+              --name sapl-playground \
+              --restart unless-stopped \
+              -p 9003:8080 \
+              -e SAPL_PLAYGROUND_BASEURL=https://playground.sapl.io \
+              -e SAPL_EMBED_CORS_ALLOWEDORIGINS_0=https://sapl.io \
+              -e SAPL_EDITOR_LSP_ALLOWEDORIGINS_0=https://playground.sapl.io \
+              -e SAPL_EDITOR_LSP_ALLOWEDORIGINS_1=https://sapl.io \
+              ghcr.io/heutelbeck/sapl-playground@${{ steps.push.outputs.digest }}
+
+            echo "Verifying deployment..."
+            sleep 10
+
+            # Verify container is running
+            if ! docker ps | grep -q sapl-playground; then
+              echo "ERROR: Container not running"
+              docker logs sapl-playground --tail 50
+              exit 1
+            fi
+            echo "[OK] Container is running"
+
+            # Verify users can access the playground
+            echo "Checking public availability at https://playground.sapl.io ..."
+            accessible=false
+            for i in {1..6}; do
+              if curl -f -s -m 10 https://playground.sapl.io > /dev/null 2>&1; then
+                echo "[OK] Playground is publicly accessible"
+                accessible=true
+                break
+              fi
+              echo "Attempt $i/6: Not ready yet, waiting 10s..."
+              sleep 10
+            done
+
+            if [ "$accessible" != "true" ]; then
+              echo "ERROR: Playground not publicly accessible after 60 seconds"
+              docker logs sapl-playground --tail 50
+              exit 1
+            fi
+
+            # Verify the editor reaches the language server. A browser always sends an
+            # Origin header, so the handshake is checked with the origins that embed the
+            # playground and with a foreign origin that must stay rejected.
+            check_lsp_handshake() {
+              status=$(curl -s -o /dev/null -w '%{http_code}' --http1.1 -m 5 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Origin: $1" https://playground.sapl.io/sapl-lsp || true)
+              if [ "$status" != "$2" ]; then
+                echo "ERROR: Language server handshake from origin $1 answered $status, expected $2"
+                docker logs sapl-playground --tail 50
+                exit 1
+              fi
+              echo "[OK] Language server handshake from origin $1 answered $status"
+            }
+            check_lsp_handshake https://playground.sapl.io 101
+            check_lsp_handshake https://sapl.io 101
+            check_lsp_handshake https://example.org 403
+
+            # Verify that an answer to a request without Origin varies by Origin, so
+            # that no browser gives it to a page that embeds the playground.
+            if ! curl -s -m 10 -D - -o /dev/null https://playground.sapl.io/ | grep -i '^vary:' | grep -qi 'origin'; then
+              echo "ERROR: The playground does not answer with Vary: Origin"
+              docker logs sapl-playground --tail 50
+              exit 1
+            fi
+            echo "[OK] Answers vary by Origin"
