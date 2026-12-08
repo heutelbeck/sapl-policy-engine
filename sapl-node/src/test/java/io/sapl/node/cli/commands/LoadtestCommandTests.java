@@ -99,7 +99,7 @@ class LoadtestCommandTests {
             assertThat(exitCode).isEqualTo(1);
             assertThat(err.toString().strip())
                     .isEqualTo("--binary".equals(transport) ? RemoteConnectionOptions.ERROR_URL_WITH_RSOCKET
-                            : RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
+                            : LoadtestCommand.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
         @Test

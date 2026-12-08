@@ -101,8 +101,9 @@ import java.util.concurrent.Callable;
 // @formatter:on
 public class LoadtestCommand implements Callable<Integer> {
 
-    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s";
-    static final String ERROR_SUBSCRIPTION_MISSING = "Error: Subscription is required. Use -s/-a/-r or -f.";
+    static final String ERROR_OUTPUT_DIR_CREATION            = "Error: Could not create output directory: %s";
+    static final String ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET = "Error: --host and --port require --rsocket, --protobuf or --binary.";
+    static final String ERROR_SUBSCRIPTION_MISSING           = "Error: Subscription is required. Use -s/-a/-r or -f.";
 
     static final String DEFAULT_URL          = "http://localhost:8080";
     static final String DEFAULT_RSOCKET_HOST = "localhost";
@@ -182,7 +183,7 @@ public class LoadtestCommand implements Callable<Integer> {
                 return 1;
             }
             if (!selected.usesRsocket() && (host != null || port != null)) {
-                err.println(RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
+                err.println(ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
                 return 1;
             }
             val httpUrl     = url != null ? url : DEFAULT_URL;
