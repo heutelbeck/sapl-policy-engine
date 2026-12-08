@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http.pdp;
 
+import org.springframework.mock.web.MockHttpServletRequest;
+
 import io.sapl.node.http.RequestBodyTooLargeException;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
@@ -28,6 +30,20 @@ import jakarta.servlet.ServletInputStream;
  * servlet. Used to verify the servlets translate the overflow into HTTP 413.
  */
 final class TooLargeInputStream extends ServletInputStream {
+
+    /**
+     * A request whose chunked body crosses the limit as the servlet reads it.
+     *
+     * @return the request
+     */
+    static MockHttpServletRequest oversizedRequest() {
+        return new MockHttpServletRequest("POST", "/api/pdp") {
+            @Override
+            public ServletInputStream getInputStream() {
+                return new TooLargeInputStream();
+            }
+        };
+    }
 
     @Override
     public int read() throws RequestBodyTooLargeException {

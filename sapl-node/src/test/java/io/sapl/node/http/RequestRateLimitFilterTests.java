@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -55,7 +56,7 @@ class RequestRateLimitFilterTests {
     }
 
     @Test
-    @DisplayName("over-rate requests are shed with 429 and Retry-After before reaching the servlet")
+    @DisplayName("over-rate requests are shed with a problem detail of 429 and Retry-After before reaching the servlet")
     void whenOverRateThenRequestShedWithTooManyRequests() throws Exception {
         val filter = new RequestRateLimitFilter(new RateLimit(1), new RejectionReporter("test", "test limit", null));
         filter.doFilter(new MockHttpServletRequest(POST, PATH), new MockHttpServletResponse(), chain);
@@ -63,11 +64,9 @@ class RequestRateLimitFilterTests {
         val response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(POST, PATH), response, chain);
 
-        assertThat(response).satisfies(actual -> {
-            assertThat(actual.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
-            assertThat(actual.getHeader(RequestRateLimitFilter.HEADER_RETRY_AFTER))
-                    .isEqualTo(RequestRateLimitFilter.RETRY_AFTER_SECONDS);
-        });
+        assertThat(response.getHeader(RequestRateLimitFilter.HEADER_RETRY_AFTER))
+                .isEqualTo(RequestRateLimitFilter.RETRY_AFTER_SECONDS);
+        assertProblemDetail(response, HttpStatus.TOO_MANY_REQUESTS, RequestRateLimitFilter.ERROR_RATE_LIMIT_EXCEEDED);
         verify(chain, times(1)).doFilter(any(), any());
     }
 }

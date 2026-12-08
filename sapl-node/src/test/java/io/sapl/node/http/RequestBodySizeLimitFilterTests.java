@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,6 +66,17 @@ class RequestBodySizeLimitFilterTests {
     }
 
     @Test
+    @DisplayName("a chunked body over the limit is not read to its end")
+    void whenChunkedBodyExceedsLimitThenRestIsNotRead() throws Exception {
+        val filter  = new RequestBodySizeLimitFilter(LIMIT);
+        val request = chunkedRequest((int) LIMIT * 4);
+
+        assertThatThrownBy(() -> filter.doFilter(request, new MockHttpServletResponse(), DRAINING_CHAIN))
+                .isInstanceOf(RequestBodyTooLargeException.class);
+        assertThat(request.getInputStream().available()).isPositive();
+    }
+
+    @Test
     @DisplayName("a chunked body within the limit passes through")
     void whenChunkedBodyWithinLimitThenPassesThrough() {
         val filter   = new RequestBodySizeLimitFilter(LIMIT);
@@ -75,15 +87,35 @@ class RequestBodySizeLimitFilterTests {
     }
 
     @Test
-    @DisplayName("a declared Content-Length over the limit is rejected before the body is read")
+    @DisplayName("a declared Content-Length over the limit is rejected with a problem detail before the body is read")
     void whenDeclaredContentLengthExceedsLimitThenRejected() throws Exception {
+        val response = sendOversized("/api/pdp/decide-once");
+
+        assertProblemDetail(response, HttpStatus.CONTENT_TOO_LARGE,
+                RequestBodySizeLimitFilter.ERROR_REQUEST_BODY_TOO_LARGE.formatted(LIMIT));
+    }
+
+    @Test
+    @DisplayName("a declared Content-Length over the limit on the OpenID Authorization API is rejected as its specification says, without a problem detail")
+    void whenDeclaredContentLengthExceedsLimitOnOpenIdAuthorizationApiThenRejectedWithoutProblemDetail()
+            throws Exception {
+        val response = sendOversized(ProblemResponses.OPENID_AUTHORIZATION_API + "/evaluation");
+
+        assertThat(response).satisfies(actual -> {
+            assertThat(actual.getStatus()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE.value());
+            assertThat(actual.getErrorMessage())
+                    .isEqualTo(RequestBodySizeLimitFilter.ERROR_REQUEST_BODY_TOO_LARGE.formatted(LIMIT));
+            assertThat(actual.getContentAsString()).isEmpty();
+        });
+    }
+
+    private static MockHttpServletResponse sendOversized(String path) throws Exception {
         val filter  = new RequestBodySizeLimitFilter(LIMIT);
-        val request = new MockHttpServletRequest();
+        val request = new MockHttpServletRequest("POST", path);
         request.setContent(new byte[(int) LIMIT * 4]);
         val response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, DRAINING_CHAIN);
-
-        assertThat(response.getStatus()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE.value());
+        return response;
     }
 }

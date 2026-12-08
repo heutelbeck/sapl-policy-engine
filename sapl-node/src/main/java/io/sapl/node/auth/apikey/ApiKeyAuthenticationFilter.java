@@ -21,26 +21,27 @@ import java.io.IOException;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AuthenticationConverter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import io.sapl.node.auth.http.HttpAuthenticationException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
  * Servlet filter for SAPL API key authentication. Delegates token extraction
  * to an {@link AuthenticationConverter} (provided by {@link ApiKeyService})
  * and authentication to an {@link AuthenticationManager}.
+ * <p>
+ * The filter runs after the {@code ExceptionTranslationFilter} of Spring
+ * Security. An unknown API key raises an authentication exception, and the
+ * entry point that answers a request without credentials answers it, with the
+ * same status, challenge and body.
  */
-@Slf4j
 @RequiredArgsConstructor
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
@@ -50,22 +51,10 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
             @NonNull FilterChain chain) throws ServletException, IOException {
-        try {
-            val candidate = converter.convert(request);
-            if (candidate != null) {
-                val authenticated = authenticationManager.authenticate(candidate);
-                SecurityContextHolder.getContext().setAuthentication(authenticated);
-            }
-        } catch (AuthenticationException e) {
-            // A presented-but-invalid API key is an authentication failure, not a
-            // server error. This filter runs upstream of ExceptionTranslationFilter,
-            // so a propagating AuthenticationException would surface as 500. Map it
-            // to 401 here instead.
-            SecurityContextHolder.clearContext();
-            log.debug("API key authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
-                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-            return;
+        val candidate = converter.convert(request);
+        if (candidate != null) {
+            val authenticated = authenticationManager.authenticate(candidate);
+            SecurityContextHolder.getContext().setAuthentication(authenticated);
         }
         chain.doFilter(request, response);
     }

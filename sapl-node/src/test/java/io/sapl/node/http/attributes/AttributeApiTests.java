@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.attributes;
 
+import static io.sapl.node.http.ProblemDetailAssertions.problemDetailOf;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -155,9 +157,11 @@ class AttributeApiTests {
     }
 
     @Test
-    @DisplayName("a body that is no JSON answers 400")
+    @DisplayName("a body that is no JSON answers a problem detail of 400 that says why")
     void whenBodyNoJsonThenBadRequest() throws Exception {
-        send("write", "[ { this is no JSON").andExpect(status().isBadRequest());
+        val response = send("write", "[ { this is no JSON").andReturn().getResponse();
+
+        assertThat(problemDetailOf(response, HttpStatus.BAD_REQUEST).path("detail").asString()).isNotBlank();
     }
 
     @Test

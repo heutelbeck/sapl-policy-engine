@@ -18,6 +18,7 @@
 package io.sapl.node.auth.apikey;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -37,7 +38,6 @@ import org.springframework.security.web.authentication.AuthenticationConverter;
 
 import io.sapl.node.auth.SaplAuthenticationToken;
 import io.sapl.node.auth.SaplUser;
-import io.sapl.node.auth.http.HttpAuthenticationException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -118,16 +118,14 @@ class ApiKeyAuthenticationFilterTests {
     class InvalidApiKey {
 
         @Test
-        @DisplayName("an AuthenticationException from the converter yields 401 (not a propagated 500) and the chain is NOT invoked")
-        void whenConverterThrowsThenUnauthorizedAndChainNotInvoked() throws Exception {
-            when(converter.convert(request)).thenThrow(new ApiKeyAuthenticationException("rejected"));
+        @DisplayName("an unknown API key raises the authentication exception for the entry point, authenticates nobody and does not invoke the chain")
+        void whenConverterThrowsThenExceptionRaisedAndChainNotInvoked() throws Exception {
+            val rejection = new ApiKeyAuthenticationException("rejected");
+            when(converter.convert(request)).thenThrow(rejection);
             val filter = new ApiKeyAuthenticationFilter(converter, authenticationManager);
 
-            filter.doFilter(request, response, chain);
-
-            verify(response).sendError(HttpServletResponse.SC_UNAUTHORIZED,
-                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-            verify(chain, never()).doFilter(request, response);
+            assertThatThrownBy(() -> filter.doFilter(request, response, chain)).isSameAs(rejection);
+            verify(chain, never()).doFilter(any(), any());
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         }
     }

@@ -17,11 +17,14 @@
  */
 package io.sapl.node.auth.http;
 
+import java.io.IOException;
 import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Per-request authentication for the bypass-Spring HTTP PDP endpoint.
@@ -42,6 +45,18 @@ public interface HttpAuthHandler {
      * authentication mechanism is mandatory
      */
     HttpAuthResult authenticate(HttpServletRequest request);
+
+    /**
+     * Asks a refused request for credentials: adds to the response the
+     * challenges in {@code WWW-Authenticate} of every kind of credentials the
+     * node accepts, as the other APIs of the node send them.
+     *
+     * @param request the refused request
+     * @param response the response to the refused request
+     * @throws IOException if a challenge cannot be written
+     * @throws ServletException if a challenge cannot be built
+     */
+    void challenge(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException;
 
     /**
      * Result of a successful authentication.

@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemResponses.sendProblem;
+
 import java.io.IOException;
 
 import org.jspecify.annotations.NonNull;
@@ -56,7 +58,7 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
         if (!rateLimit.tryAcquire()) {
             reporter.onRejection();
             response.setHeader(HEADER_RETRY_AFTER, RETRY_AFTER_SECONDS);
-            response.sendError(HttpStatus.TOO_MANY_REQUESTS.value(), ERROR_RATE_LIMIT_EXCEEDED);
+            sendProblem(request, response, HttpStatus.TOO_MANY_REQUESTS.value(), ERROR_RATE_LIMIT_EXCEEDED);
             return;
         }
         chain.doFilter(request, response);

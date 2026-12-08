@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.http.ProblemResponses.sendProblem;
+
 import java.io.IOException;
 import java.time.Duration;
 
@@ -73,7 +75,8 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             pdpId = authHandler.authenticate(request).pdpId();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+            authHandler.challenge(request, response);
+            sendProblem(request, response, HttpServletResponse.SC_UNAUTHORIZED,
                     HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
@@ -84,11 +87,12 @@ public class DecideOnceServlet extends AbstractBypassServlet {
         } catch (IOException | JacksonException e) {
             if (RequestBodyTooLargeException.isCausedBy(e)) {
                 log.debug("Rejected oversized authorization subscription: {}", e.getMessage());
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
+                sendProblem(request, response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+                        ERROR_REQUEST_BODY_TOO_LARGE);
                 return;
             }
             log.debug("Failed to parse authorization subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
 
@@ -96,7 +100,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             subscription = secretsUnsealing.unseal(subscription);
         } catch (SubscriptionSecretsException e) {
             log.debug("Refused the secrets of a subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
             return;
         }
 

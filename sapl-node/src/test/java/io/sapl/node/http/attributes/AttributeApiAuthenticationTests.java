@@ -17,8 +17,9 @@
  */
 package io.sapl.node.http.attributes;
 
+import static io.sapl.node.http.ProblemDetailAssertions.problemDetail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 import java.nio.file.Path;
 
@@ -30,11 +31,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+
+import io.sapl.node.auth.http.HttpAuthenticationException;
 
 @DirtiesContext
 @SpringBootTest
@@ -56,25 +60,29 @@ class AttributeApiAuthenticationTests {
         registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
         registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
         registry.add("io.sapl.node.allow-no-auth", () -> "false");
+        registry.add("io.sapl.node.allow-basic-auth", () -> "false");
         registry.add("io.sapl.node.allow-api-key-auth", () -> "true");
         registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("refuses a request without credentials")
+    @DisplayName("refuses a request without credentials with a problem detail of 401 that asks for a bearer token")
     @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     void whenNoCredentialsThenUnauthorized(String operation) throws Exception {
         mockMvc.perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isUnauthorized());
+                .andExpect(
+                        problemDetail(HttpStatus.UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED))
+                .andExpect(header().stringValues(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "read", "write", "delete", "list", "count" })
-    @DisplayName("refuses a request with an API key the node does not know")
+    @DisplayName("refuses a request with an API key the node does not know with a problem detail of 401")
     void whenUnknownApiKeyThenUnauthorized(String operation) throws Exception {
         mockMvc.perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(BODY)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer sapl_unknownkey_notasecret"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(problemDetail(HttpStatus.UNAUTHORIZED,
+                        HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED));
     }
 }

@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
@@ -80,17 +81,15 @@ class SseStreamLimitFilterTests {
     }
 
     @Test
-    @DisplayName("over-cap connection attempts are shed with 503 and Retry-After before reaching the servlet")
+    @DisplayName("over-cap connection attempts are shed with a problem detail of 503 and Retry-After before reaching the servlet")
     void whenCapReachedThenRequestShedWithServiceUnavailable() throws Exception {
         val blocker = limit.tryAcquire();
         assertThat(blocker).isNotNull();
         val response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(POST, PATH), response, chain);
-        assertThat(response).satisfies(actual -> {
-            assertThat(actual.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-            assertThat(actual.getHeader(SseStreamLimitFilter.HEADER_RETRY_AFTER))
-                    .isEqualTo(SseStreamLimitFilter.RETRY_AFTER_SECONDS);
-        });
+        assertThat(response.getHeader(SseStreamLimitFilter.HEADER_RETRY_AFTER))
+                .isEqualTo(SseStreamLimitFilter.RETRY_AFTER_SECONDS);
+        assertProblemDetail(response, HttpStatus.SERVICE_UNAVAILABLE, SseStreamLimitFilter.ERROR_STREAM_LIMIT_EXCEEDED);
         verify(chain, never()).doFilter(any(), any());
     }
 

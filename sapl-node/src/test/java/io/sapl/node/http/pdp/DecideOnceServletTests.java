@@ -18,6 +18,10 @@
 package io.sapl.node.http.pdp;
 
 import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
+import static io.sapl.node.http.pdp.AbstractBypassServlet.ERROR_REQUEST_BODY_TOO_LARGE;
+import static io.sapl.node.http.pdp.DecideOnceServlet.ERROR_MALFORMED_SUBSCRIPTION;
+import static io.sapl.node.http.pdp.TooLargeInputStream.oversizedRequest;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -37,7 +43,6 @@ import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthHandler.HttpAuthResult;
 import io.sapl.node.auth.http.HttpAuthenticationException;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
@@ -52,13 +57,10 @@ class DecideOnceServletTests {
     @Mock
     private HttpAuthHandler authHandler;
 
-    @Mock
-    private HttpServletRequest oversizedRequest;
-
     private final JsonMapper mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
     @Test
-    @DisplayName("malformed subscription JSON is rejected with 400 and the PDP is never consulted")
+    @DisplayName("malformed subscription JSON is rejected with a problem detail of 400 and the PDP is never consulted")
     void whenSubscriptionJsonIsMalformedThenBadRequestAndPdpNotCalled() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
         val request = new MockHttpServletRequest();
@@ -67,12 +69,12 @@ class DecideOnceServletTests {
 
         new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertProblemDetail(response, HttpStatus.BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
         verifyNoInteractions(pdp);
     }
 
     @Test
-    @DisplayName("a failed authentication is rejected with 401 and the PDP is never consulted")
+    @DisplayName("a failed authentication is rejected with a problem detail of 401 and the PDP is never consulted")
     void whenAuthenticationFailsThenUnauthorizedAndPdpNotCalled() throws Exception {
         when(authHandler.authenticate(any())).thenThrow(new HttpAuthenticationException("no credentials"));
         val request  = new MockHttpServletRequest();
@@ -80,21 +82,33 @@ class DecideOnceServletTests {
 
         new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertProblemDetail(response, HttpStatus.UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
         verifyNoInteractions(pdp);
     }
 
     @Test
-    @DisplayName("a chunked over-limit body is rejected with 413 and the PDP is never consulted")
+    @DisplayName("a chunked over-limit body is rejected with a problem detail of 413 and the PDP is never consulted")
     void whenBodyExceedsLimitThenContentTooLargeAndPdpNotCalled() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
-        when(oversizedRequest.getInputStream()).thenReturn(new TooLargeInputStream());
         val response = new MockHttpServletResponse();
 
-        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(oversizedRequest, response);
+        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(oversizedRequest(), response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+        assertProblemDetail(response, HttpStatus.CONTENT_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
         verifyNoInteractions(pdp);
+    }
+
+    @Test
+    @DisplayName("a request with another method than POST is refused with a problem detail of 405 that allows only POST")
+    void whenMethodIsNotPostThenProblemDetailOfMethodNotAllowed() throws Exception {
+        val response = new MockHttpServletResponse();
+
+        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS)
+                .service(new MockHttpServletRequest("GET", "/api/pdp/decide-once"), response);
+
+        assertProblemDetail(response, HttpStatus.METHOD_NOT_ALLOWED, null);
+        assertThat(response.getHeaders(HttpHeaders.ALLOW)).containsExactly("POST");
+        verifyNoInteractions(pdp, authHandler);
     }
 
     @Test

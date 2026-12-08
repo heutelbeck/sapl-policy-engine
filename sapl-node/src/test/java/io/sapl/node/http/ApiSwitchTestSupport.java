@@ -18,20 +18,13 @@
 package io.sapl.node.http;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-
-import lombok.val;
 
 /**
  * A node on a random port without authentication, and the requests of its
@@ -74,17 +67,7 @@ abstract class ApiSwitchTestSupport {
         return send("GET", path, null).body();
     }
 
-    private HttpResponse<String> send(String method, String path, String body)
-            throws IOException, InterruptedException {
-        val publisher = body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body);
-        // The node answers for a path it does not offer without reading the body
-        // and then closes the connection. A client that is still sending the
-        // body then loses the answer, so this one waits for the answer first.
-        val request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Content-Type", "application/json").expectContinue(body != null).method(method, publisher)
-                .build();
-        try (val client = HttpClient.newHttpClient()) {
-            return client.send(request, BodyHandlers.ofString());
-        }
+    HttpResponse<String> send(String method, String path, String body) throws IOException, InterruptedException {
+        return NodeRequests.send(port, method, path, body);
     }
 }

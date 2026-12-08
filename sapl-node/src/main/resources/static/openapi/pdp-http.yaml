@@ -22,6 +22,13 @@ info:
 
     Supported authentication mechanisms are HTTP Basic, API key, and JWT.
 
+    A refused request is answered with a problem detail of RFC 9457 as
+    `application/problem+json`, also a request over the size limit of its
+    body (`413`), over the request rate (`429`) or over the number of
+    streams (`503`), one with another method than `POST` (`405`, with an
+    `Allow` header that names `POST`) and one to a path the node does not
+    offer (`404`).
+
 tags:
   - name: SAPL Authorization API
     description: |
@@ -162,11 +169,36 @@ components:
     MalformedSubscription:
       description: |
         The request body is no valid subscription, or the node refuses its
-        secrets.
+        secrets. The detail of the problem detail says which.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
     Unauthorized:
       description: Authentication required or invalid credentials
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
 
   schemas:
+
+    ProblemDetail:
+      type: object
+      description: |
+        A problem detail of RFC 9457. It has no type, which stands for
+        `about:blank`, so the status says what went wrong.
+      required: [title, status]
+      properties:
+        title:
+          type: string
+          description: The reason phrase of the status.
+        status:
+          type: integer
+          description: The HTTP status.
+        detail:
+          type: string
+          description: Why the request was refused. Left out where the status says all.
 
     Decision:
       type: string

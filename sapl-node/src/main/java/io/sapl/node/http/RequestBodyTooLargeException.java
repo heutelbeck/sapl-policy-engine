@@ -50,11 +50,23 @@ public final class RequestBodyTooLargeException extends IOException {
      * chain
      */
     public static boolean isCausedBy(@Nullable Throwable throwable) {
+        return causeOf(throwable) != null;
+    }
+
+    /**
+     * Finds the request-body overflow in the cause chain of the given
+     * throwable. Jackson and Spring MVC may wrap it into their own exceptions.
+     *
+     * @param throwable the throwable to inspect, may be null
+     * @return the {@link RequestBodyTooLargeException} of the cause chain, or
+     * {@code null} if there is none
+     */
+    public static @Nullable RequestBodyTooLargeException causeOf(@Nullable Throwable throwable) {
         for (var current = throwable; current != null; current = current.getCause()) {
-            if (current instanceof RequestBodyTooLargeException) {
-                return true;
+            if (current instanceof RequestBodyTooLargeException tooLarge) {
+                return tooLarge;
             }
         }
-        return false;
+        return null;
     }
 }

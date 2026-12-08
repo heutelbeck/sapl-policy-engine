@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemResponses.sendProblem;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -72,7 +74,7 @@ public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {
             @NonNull FilterChain chain) throws ServletException, IOException {
         val declaredLength = request.getContentLengthLong();
         if (declaredLength > maxRequestBodyBytes) {
-            response.sendError(HttpStatus.CONTENT_TOO_LARGE.value(),
+            sendProblem(request, response, HttpStatus.CONTENT_TOO_LARGE.value(),
                     ERROR_REQUEST_BODY_TOO_LARGE.formatted(maxRequestBodyBytes));
             return;
         }
@@ -121,9 +123,11 @@ public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {
             return read;
         }
 
+        // Never asks for more than one byte past the limit, so a body over the
+        // limit is not read further than that.
         @Override
         public int read(@NonNull byte[] buffer, int offset, int length) throws IOException {
-            val read = delegate.read(buffer, offset, length);
+            val read = delegate.read(buffer, offset, (int) Math.min(length, limit - count + 1));
             if (read > 0) {
                 count += read;
                 if (count > limit) {

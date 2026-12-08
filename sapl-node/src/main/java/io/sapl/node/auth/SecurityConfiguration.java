@@ -17,7 +17,7 @@
  */
 package io.sapl.node.auth;
 
-import static org.springframework.security.config.Customizer.withDefaults;
+import static io.sapl.node.http.ProblemResponses.sendProblem;
 
 import java.util.stream.Collectors;
 import java.util.Set;
@@ -53,10 +53,13 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.access.ExceptionTranslationFilter;
 import org.springframework.security.web.firewall.DefaultHttpFirewall;
 import org.springframework.security.web.firewall.FirewalledRequest;
 import org.springframework.security.web.firewall.HttpFirewall;
@@ -226,8 +229,8 @@ public class SecurityConfiguration {
 
     @Bean
     RequestRejectedHandler pdpBypassRequestRejectedHandler() {
-        return (request, response, requestRejectedException) -> response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                ERROR_BAD_REQUEST);
+        return (request, response, requestRejectedException) -> sendProblem(request, response,
+                HttpServletResponse.SC_BAD_REQUEST, ERROR_BAD_REQUEST);
     }
 
     @Bean
@@ -283,6 +286,13 @@ public class SecurityConfiguration {
                             .permitAll().anyRequest().authenticated());
         }
 
+        // Every refusal names each kind of credentials the node accepts, HTTP
+        // Basic first, then Bearer for OAuth2 and API keys. A failed bearer token
+        // is answered by OAuth2, everything else by the first scheme.
+        val challenges = AuthenticationChallenges.of(pdpProperties);
+        val refusal    = refusal(challenges.first(), challenges);
+        http.exceptionHandling(handling -> handling.authenticationEntryPoint(refusal));
+
         if (pdpProperties.isAllowApiKeyAuth()) {
             log.info("API key authentication activated.");
             if (!hasApiKeyUsers()) {
@@ -290,7 +300,9 @@ public class SecurityConfiguration {
             }
             val filter = new ApiKeyAuthenticationFilter(apiKeyService.getHttpApiKeyAuthenticationConverter(),
                     new ApiKeyAuthenticationManager());
-            http.addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);
+            // After the translation of exceptions, so an unknown API key gets the
+            // answer of the entry point for a request without credentials.
+            http.addFilterAfter(filter, ExceptionTranslationFilter.class);
         }
 
         if (pdpProperties.isAllowBasicAuth()) {
@@ -299,7 +311,7 @@ public class SecurityConfiguration {
             if (!hasBasicAuthUsers()) {
                 throw new SaplStartupConfigurationException(ERROR_NO_BASIC_AUTH_USERS, ACTION_NO_BASIC_AUTH_USERS);
             }
-            http.httpBasic(withDefaults());
+            http.httpBasic(basic -> basic.authenticationEntryPoint(refusal));
         } else {
             http.httpBasic(AbstractHttpConfigurer::disable);
         }
@@ -311,17 +323,28 @@ public class SecurityConfiguration {
             }
             validateOauthAccessConfiguration();
             val converter = new SaplJwtAuthenticationConverter(pdpProperties);
+            // The entry point and the handler of Spring Security write the status
+            // and the challenge, the node adds the problem detail. CSRF is off, so
+            // the handler for a CSRF failure Spring Security adds by default is not
+            // needed.
             http.oauth2ResourceServer(oauth2 -> oauth2.bearerTokenResolver(skipSaplApiKeyResolver())
+                    .authenticationEntryPoint(refusal(new BearerTokenAuthenticationEntryPoint(), challenges))
+                    .accessDeniedHandler(new ProblemDetailAccessDeniedHandler(new BearerTokenAccessDeniedHandler()))
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)));
         }
 
         return http.build();
     }
 
+    private static AuthenticationEntryPoint refusal(AuthenticationEntryPoint answering,
+            AuthenticationChallenges challenges) {
+        return new ProblemDetailAuthenticationEntryPoint(new ChallengesEntryPoint(answering, challenges));
+    }
+
     /**
      * Bearer token resolver that skips SAPL API keys (Bearer sapl_*), so the
      * JWT path does not try to validate them. SAPL API keys are handled by
-     * {@link ApiKeyAuthenticationFilter}, which runs earlier in the chain.
+     * {@link ApiKeyAuthenticationFilter}.
      */
     private static BearerTokenResolver skipSaplApiKeyResolver() {
         val delegate = new DefaultBearerTokenResolver();

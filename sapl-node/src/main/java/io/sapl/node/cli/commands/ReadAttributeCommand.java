@@ -18,8 +18,6 @@
 package io.sapl.node.cli.commands;
 
 import picocli.CommandLine.ArgGroup;
-import java.net.HttpURLConnection;
-
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 
@@ -40,14 +38,5 @@ public class ReadAttributeCommand extends BaseAttributeCommand {
     @Override
     public Integer call() {
         return send("read", address.toObject().build(), output);
-    }
-
-    @Override
-    int rejected(int status, String reason) {
-        if (status == HttpURLConnection.HTTP_NOT_FOUND) {
-            spec.commandLine().getErr().println(ERROR_LINE.formatted(ERROR_NO_VALUE));
-            return 1;
-        }
-        return super.rejected(status, reason);
     }
 }

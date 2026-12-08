@@ -17,9 +17,12 @@
  */
 package io.sapl.node.http.attributes;
 
-import static io.sapl.node.http.attributes.AttributeApiController.ERROR_BODY_UNREADABLE;
-import static io.sapl.node.http.attributes.AttributeApiController.ERROR_UNEXPECTED;
-import static io.sapl.node.http.attributes.AttributeApiController.RETRY_AFTER;
+import static io.sapl.node.http.ProblemDetailAssertions.problemDetail;
+import static io.sapl.node.http.ProblemDetailAssertions.problemDetailOf;
+import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.ERROR_BODY_UNREADABLE;
+import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.ERROR_NO_VALUE;
+import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.ERROR_UNEXPECTED;
+import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.RETRY_AFTER;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,6 +44,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -54,7 +58,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @DisplayName("AttributeApiController")
 @AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(controllers = AttributeApiController.class)
-@ContextConfiguration(classes = AttributeApiController.class)
+@ContextConfiguration(classes = { AttributeApiController.class, AttributeApiExceptionHandler.class })
 class AttributeApiControllerTests {
 
     private static final String PDP_ID      = "tenant";
@@ -107,7 +111,7 @@ class AttributeApiControllerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("an invalid request answers 400 with the reason")
+    @DisplayName("an invalid request answers a problem detail of 400 with the reason")
     @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     void whenRequestInvalidThenBadRequestWithReason(String operation) throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
@@ -117,62 +121,83 @@ class AttributeApiControllerTests {
         when(service.count(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
 
         mockMvc.perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isBadRequest()).andExpect(content().string(INVALID));
+                .andExpect(problemDetail(HttpStatus.BAD_REQUEST, INVALID));
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "read", "write", "delete" })
-    @DisplayName("a read, a write or a delete without a body answers 400 and reaches no repository")
+    @DisplayName("a read, a write or a delete without a body answers a problem detail of 400 and reaches no repository")
     void whenBodyMissingThenBadRequest(String operation) throws Exception {
-        mockMvc.perform(post("/api/attributes/" + operation)).andExpect(status().isBadRequest())
-                .andExpect(content().string(ERROR_BODY_UNREADABLE));
+        mockMvc.perform(post("/api/attributes/" + operation))
+                .andExpect(problemDetail(HttpStatus.BAD_REQUEST, ERROR_BODY_UNREADABLE));
         verifyNoInteractions(service);
     }
 
     @Test
-    @DisplayName("an address without a value answers 404")
+    @DisplayName("an address without a value answers a problem detail of 404 whose type tells a machine there is no value")
     void whenNoValueThenNotFound() throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new NoSuchElementException());
 
-        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(
+                problemDetail(AttributeApiController.PROBLEM_TYPE_NO_VALUE, HttpStatus.NOT_FOUND, ERROR_NO_VALUE));
     }
 
     @Test
-    @DisplayName("a change the database refuses for its data answers 422, so that the caller does not try again")
+    @DisplayName("a change the database refuses for its data answers a problem detail of 422, so that the caller does not try again")
     void whenRefusedThenUnprocessableContent() throws Exception {
         doThrow(new TransactionRefusedException(REFUSED)).when(service).write(any(), eq(BODY));
 
         mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isUnprocessableContent()).andExpect(content().string(REFUSED));
+                .andExpect(problemDetail(HttpStatus.UNPROCESSABLE_CONTENT, REFUSED));
     }
 
     @Test
-    @DisplayName("a change too large to ever be stored answers 413, so that the caller does not try again")
+    @DisplayName("a change too large to ever be stored answers a problem detail of 413, so that the caller does not try again")
     void whenTooLargeThenContentTooLarge() throws Exception {
         doThrow(new TransactionTooLargeException(TOO_LARGE)).when(service).write(any(), eq(BODY));
 
         mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isContentTooLarge()).andExpect(content().string(TOO_LARGE));
+                .andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE));
     }
 
     @Test
-    @DisplayName("an unavailable repository answers 503 with its message and when to try again")
+    @DisplayName("an unavailable repository answers a problem detail of 503 with its message and when to try again")
     void whenRepositoryUnavailableThenServiceUnavailableWithRetryAfter() throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new AttributeRepositoryUnavailableException(UNAVAILABLE));
 
         mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, String.valueOf(RETRY_AFTER.toSeconds())))
-                .andExpect(content().string(UNAVAILABLE));
+                .andExpect(problemDetail(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE));
     }
 
     @Test
-    @DisplayName("an unexpected failure answers 500 with a message that names no internals")
+    @DisplayName("an unexpected failure answers a problem detail of 500 with a message that names no internals")
     void whenUnexpectedExceptionThenHttpInternalServerError() throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new IllegalStateException("internal detail"));
 
         mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isInternalServerError()).andExpect(content().string(ERROR_UNEXPECTED));
+                .andExpect(problemDetail(HttpStatus.INTERNAL_SERVER_ERROR, ERROR_UNEXPECTED));
+    }
+
+    @Test
+    @DisplayName("a refused request of a client that accepts only events still answers the problem detail")
+    void whenClientAcceptsOnlyEventsThenProblemDetailAnyway() throws Exception {
+        when(service.read(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM).content(BODY))
+                .andExpect(problemDetail(HttpStatus.BAD_REQUEST, INVALID));
+    }
+
+    @Test
+    @DisplayName("a value for a client that accepts only images answers the problem detail of Spring MVC for 406")
+    void whenClientAcceptsOnlyImagesThenProblemDetailOfNotAcceptable() throws Exception {
+        when(tenantResolver.resolve()).thenReturn(PDP_ID);
+        when(service.read(PDP_ID, BODY)).thenReturn(JsonNodeFactory.instance.stringNode("x"));
+
+        val response = mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.IMAGE_PNG).content(BODY)).andReturn().getResponse();
+
+        problemDetailOf(response, HttpStatus.NOT_ACCEPTABLE);
     }
 }

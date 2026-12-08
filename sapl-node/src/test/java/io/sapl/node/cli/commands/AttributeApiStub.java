@@ -35,6 +35,7 @@ final class AttributeApiStub implements AutoCloseable {
     private final List<ApiRequest> requests     = new CopyOnWriteArrayList<>();
     private volatile int           status       = 200;
     private volatile String        responseBody = "";
+    private volatile String        contentType;
     private volatile boolean       brokenOff;
 
     AttributeApiStub() throws IOException {
@@ -45,6 +46,9 @@ final class AttributeApiStub implements AutoCloseable {
                     httpContext.getRequestHeaders(), body));
 
             val bytes = responseBody.getBytes(StandardCharsets.UTF_8);
+            if (contentType != null) {
+                httpContext.getResponseHeaders().set("Content-Type", contentType);
+            }
             if (brokenOff) {
                 // Announces twice the length it sends, so the client sees the connection end early.
                 httpContext.sendResponseHeaders(status, bytes.length * 2L);
@@ -69,6 +73,15 @@ final class AttributeApiStub implements AutoCloseable {
     void respondWith(int status, String body) {
         this.status       = status;
         this.responseBody = body;
+        this.contentType  = null;
+    }
+
+    /**
+     * Answers with a problem detail of RFC 9457, as the node refuses a request.
+     */
+    void respondWithProblem(int status, String problem) {
+        respondWith(status, problem);
+        this.contentType = "application/problem+json";
     }
 
     /**

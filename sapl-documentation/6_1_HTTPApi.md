@@ -339,6 +339,16 @@ SAPL-aware clients read the response `context.sapl.*` for the full picture: the 
 
 A PEP encountering connectivity issues or errors with the PDP server must treat this as an `INDETERMINATE` decision and deny access. The PEP should reconnect using an exponential backoff strategy to avoid overloading the PDP.
 
+The node answers a request it refuses with a problem detail of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) as `application/problem+json`, also when the client accepts only `text/event-stream`. It has the `title` of the status, the `status` and, where the status does not say all, a `detail` that says why. It has no `type`, which stands for `about:blank`:
+
+```json
+{"title": "Bad Request", "status": 400, "detail": "Malformed authorization subscription."}
+```
+
+This holds for a subscription that cannot be read (`400`), refused secrets (`400`), failed authentication (`401`), a path the node does not offer (`404`), another method than `POST` (`405`, with an `Allow` header that names `POST`), a body over `max-request-body-bytes` (`413`), the request rate (`429`), the number of streams (`503`) and an unexpected error (`500`), the request rate and the number of streams with a `Retry-After` header. The `detail` is a fixed sentence of the node and never names internals. The OpenID Authorization API under `/access/v1` follows its own specification and answers errors as before, without a problem detail.
+
+A `401` of the SAPL HTTP API and of the OpenID Authorization API names in `WWW-Authenticate` every kind of credentials the node accepts, HTTP Basic first, then `Bearer` for OAuth2 and API keys. With OAuth2 the `Bearer` challenge is the one of OAuth2. A request with the header `X-Requested-With: XMLHttpRequest` is not asked for HTTP Basic, so a browser shows no login dialog.
+
 ### Keep-Alive
 
 Streaming connections use periodic SSE comment events (`: keep-alive`) to prevent firewalls and proxies from closing idle connections and to let the server detect clients that drop without closing. A PEP should treat a prolonged absence of any events (decisions or keep-alives) as a connection failure.

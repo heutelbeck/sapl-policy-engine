@@ -23,6 +23,7 @@ import static io.sapl.node.MultiSubscriptionLimits.DEFAULT_MAX_MULTI_SUBSCRIPTIO
 import static io.sapl.node.MultiSubscriptionLimits.exceededMessage;
 import static io.sapl.node.MultiSubscriptionLimits.exceedsMaxCount;
 import static io.sapl.node.MultiSubscriptionLimits.requirePositiveMax;
+import static io.sapl.node.http.ProblemResponses.sendProblem;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -34,6 +35,7 @@ import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -120,12 +122,12 @@ public final class MultiDecideServlet
     }
 
     @Override
-    protected boolean acceptSubscription(MultiAuthorizationSubscription subscription, HttpServletResponse response)
-            throws IOException {
+    protected boolean acceptSubscription(MultiAuthorizationSubscription subscription, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
         if (!exceedsMaxCount(subscription, maxMultiSubscriptionCount)) {
             return true;
         }
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+        sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST,
                 exceededMessage(subscription, maxMultiSubscriptionCount));
         return false;
     }

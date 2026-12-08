@@ -3,7 +3,7 @@
 ## New
 
 - Attribute values of a PDP id can live in PostgreSQL, MongoDB or Redis, also a Redis Cluster, named in its `ext-attributerepository.json`. Without the file they stay in memory.
-- The Attribute API of SAPL Node writes, reads, deletes, lists and counts the attribute values of the PDP id of the client. It is on by default, `sapl server --no-attribute-api` turns it off.
+- The Attribute API of SAPL Node writes, reads, deletes, lists and counts the attribute values of the PDP id of the client. It is on by default, `sapl server --no-attribute-api` turns it off. `io.sapl.node.attribute-api.max-request-body-bytes` limits its request bodies, by default to 1 MiB.
 - `sapl attributes read`, `write`, `delete`, `list` and `count` call the Attribute API.
 - An attribute value is not written to an address whose entity or arguments hold the character U+0000, which PostgreSQL cannot store. The Attribute API refuses such a write with `400`.
 - `sapl server --no-pdp-api` turns off the PDP APIs, so a node only administers attribute values.
@@ -85,6 +85,8 @@
 - `sapl --version` shows the commit time in a `Commit:` line instead of the build time in a `Built:` line.
 - SAPL Node refuses the secrets of a subscription in clear text, over HTTP with `400` and over RSocket with `REJECTED`, unless `io.sapl.node.allow-unsealed-subscription-secrets` is on. Partly sealed secrets and secrets the node cannot unseal are always refused.
 - The HTTP and RSocket clients of a remote PDP refuse a connection without TLS, also one without credentials, unless `allowInsecureTransport()`, `--insecure` or `io.sapl.pdp.remote.allow-insecure-http` is set. The default URL of `sapl decide`, `decide-once` and `check` with `--remote` is now `https://localhost:8443`. A remote PDP without TLS needs `--insecure` and its `http://` URL given with `--url`. Over RSocket they use TLS by default, and a connection without TLS needs `--no-rsocket-tls` and `--insecure`. A Unix domain socket needs no TLS.
+- SAPL Node answers every error with a problem detail of RFC 9457 as `application/problem+json` instead of plain text or a generic error body, also an unknown path, a method a path does not take and a failed authentication. Status codes and the `WWW-Authenticate` challenge stay as they were, and a `405` names the allowed methods in an `Allow` header. The OpenID Authorization API answers as before. The `404` of an address without a value in the Attribute API has the type `https://sapl.io/problems/no-attribute-value`, and `sapl attributes` prints the `detail`.
+- A SAPL Node that accepts only API keys answers a request without credentials with `401` and `WWW-Authenticate: Bearer` instead of `403`, also on the OpenID Authorization API. A request with an unknown API key gets the answer of a request without credentials on every node that accepts API keys, with its challenge in `WWW-Authenticate`. A `401` of a SAPL Node names every kind of credentials the node accepts, HTTP Basic first, then `Bearer`, also on the SAPL HTTP API under `/api/pdp`, which sent no challenge before. A request with `X-Requested-With: XMLHttpRequest` is still not asked for HTTP Basic, but now gets the problem detail of every other `401`.
 - The default TLS settings of SAPL Node offer only AES-256-GCM and ChaCha20-Poly1305 with ECDHE. AES-128, CBC, DHE and DSS cipher suites and SHA-224 signatures are gone. RSocket offers the same as HTTPS unless its SSL bundle sets options. The node rejects renegotiation started by a client and prefers the post-quantum key exchange `X25519MLKEM768`. The Docker image is based on Ubuntu 24.04.
 
 ### Java API
@@ -119,5 +121,5 @@
 - The local `sapl` commands load the same libraries and PIPs as the server.
 - Applications with an embedded PDP read JSON values at the limits of the value model.
 - Error messages are whole sentences.
-- The API reference of the Attribute API describes the plain text reason of a refused request, the answers without a body and the JSON of a read, list and count, without the Java type `JsonNode`.
+- The API reference of the Attribute API describes the problem detail of a refused request, the answers without a body and the JSON of a read, list and count, without the Java type `JsonNode`.
 - Native executables use GraalVM Community. GeoTools and spatial4j are no longer needed.

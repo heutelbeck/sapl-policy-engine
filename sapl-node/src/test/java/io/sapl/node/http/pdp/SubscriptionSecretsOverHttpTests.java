@@ -22,6 +22,7 @@ import static io.sapl.node.SubscriptionSecretsFixtures.SECRETS;
 import static io.sapl.node.SubscriptionSecretsFixtures.TOKEN;
 import static io.sapl.node.SubscriptionSecretsFixtures.sealedSecrets;
 import static io.sapl.node.SubscriptionSecretsFixtures.subscriptionWith;
+import static io.sapl.node.http.ProblemDetailAssertions.problemDetailOf;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -120,16 +122,14 @@ class SubscriptionSecretsOverHttpTests {
 
     @MethodSource("routes")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("secrets in clear text are refused with 400 before the PDP sees the subscription")
+    @DisplayName("secrets in clear text are refused with a problem detail of 400 that does not repeat them, before the PDP sees the subscription")
     void whenSecretsAreInClearTextThenTheSubscriptionIsRefused(String name) throws Exception {
         val route = route(name);
 
         val response = post(route, body(SECRETS, route.multi()));
 
-        assertThat(response).satisfies(actual -> {
-            assertThat(actual.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(actual.getErrorMessage()).isNotBlank().doesNotContain(TOKEN);
-        });
+        assertThat(problemDetailOf(response, HttpStatus.BAD_REQUEST).path("detail").asString()).isNotBlank()
+                .doesNotContain(TOKEN);
         verifyNoInteractions(pdp, pumpExecutor, connectionRegistry);
     }
 

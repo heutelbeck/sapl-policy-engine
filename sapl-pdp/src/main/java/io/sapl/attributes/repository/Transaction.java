@@ -42,8 +42,10 @@ public record Transaction(@NonNull List<AttributeOperation> operations) {
      * The most operations of one transaction. A repository applies a
      * transaction as one job of its single worker, and a database writes it in
      * one statement, so a transaction without a bound holds up every other
-     * caller. A SAPL Node takes at most 64 KiB in one request, room for a few
-     * thousand operations, so the bound leaves every sound use far below it.
+     * caller. The Attribute API of SAPL Node limits a request in bytes with
+     * {@code io.sapl.node.attribute-api.max-request-body-bytes}, not in
+     * operations, so this bound is what limits the operations of one of its
+     * requests.
      */
     public static final int MAX_OPERATIONS = 100_000;
 

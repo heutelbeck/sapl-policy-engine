@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.annotation.DirtiesContext;
 
 import io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle;
@@ -37,9 +39,10 @@ class AttributeApiDisabledTests extends ApiSwitchTestSupport {
     private RSocketPdpServerLifecycle rsocket;
 
     @Test
-    @DisplayName("changes no attribute value")
+    @DisplayName("changes no attribute value and answers a 404 without the type of an address without a value")
     void whenAttributeApiDisabledThenNoAttributeChange() throws Exception {
-        assertThat(status("POST", ATTRIBUTE_PATH, ATTRIBUTE_VALUE)).isEqualTo(404);
+        assertProblemDetail(send("POST", ATTRIBUTE_PATH, ATTRIBUTE_VALUE), HttpStatus.NOT_FOUND,
+                ProblemDetailErrorController.ERROR_NOT_FOUND);
     }
 
     @Test

@@ -92,14 +92,24 @@ All conditions of a filter must hold:
 |---------|--------|---------|
 | `write`, `delete` | `204` | The change took effect. A `delete` where there was no value also answers `204`. |
 | `write`, `delete` | `413` | The change is too large for the database of the repository to ever store. Nothing took effect. |
+| any | `413` | The body is larger than `io.sapl.node.attribute-api.max-request-body-bytes`. The node stops reading it at the limit, and nothing reaches the repository. |
 | `write`, `delete` | `422` | The database of the repository refuses the change for its data. Nothing took effect, and sending it again does not help. |
 | `read`, `list`, `count` | `200` | The value, the page or the number. |
-| `read` | `404` | There is no value at the address. |
-| any | `400` | The request is invalid: a body that is no JSON object, an unknown or missing member, a name that is not fully qualified, more arguments than `max-arguments`, a `ttl`, `limit` or `offset` out of its range, or conditions of a filter that contradict each other. The body says which. Nothing took effect. |
-| any | `401` | The authentication failed. |
-| any | `404` | The Attribute API is turned off. |
+| `read` | `404` | There is no value at the address. The problem detail has the type `https://sapl.io/problems/no-attribute-value`. |
+| any | `400` | The request is invalid: a body that is no JSON object, an unknown or missing member, a name that is not fully qualified, more arguments than `max-arguments`, a `ttl`, `limit` or `offset` out of its range, or conditions of a filter that contradict each other. The `detail` says which. Nothing took effect. |
+| any | `401` | The authentication failed. The `WWW-Authenticate` header names every kind of credentials the node accepts, HTTP Basic first, then `Bearer` for OAuth2 and API keys. With OAuth2 the `Bearer` challenge is the one of OAuth2. A request with the header `X-Requested-With: XMLHttpRequest` is not asked for HTTP Basic, so a browser shows no login dialog, and gets the same problem detail. |
+| any | `404` | The Attribute API is turned off, or the operation is unknown. The answer has not the type `https://sapl.io/problems/no-attribute-value`, so a client tells it apart from an address without a value. |
+| any | `405` | The method is not `POST`. The `Allow` header names `POST`. |
 | any | `503` | The repository cannot read, or the change did not take effect, for example because its queue is full, it is closed, or its database could not be reached within 10 seconds. The change never takes effect later, unless it was on its way to the database when the connection broke. Sending it again is safe. Retry after the seconds in the `Retry-After` header. |
-| any | `500` | An unexpected error. The body names no internals. |
+| any | `500` | An unexpected error. The `detail` names no internals. |
+
+The Attribute API answers every refused request with a problem detail of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) as `application/problem+json`. It has the `title` of the status, the `status` and a `detail` that says why:
+
+```json
+{"title": "Bad Request", "status": 400, "detail": "The member 'surplus' is unknown here."}
+```
+
+Only the problem detail of an address without a value has a `type`, `https://sapl.io/problems/no-attribute-value`. Every other problem detail has none, which stands for `about:blank`, so its status says what went wrong. This holds also for the errors the server answers before the Attribute API: a request without credentials or with wrong credentials (`401`), a request to a turned-off API or an unknown operation (`404`) and another method than `POST` (`405`). Their `detail` is a fixed sentence of the node and never names internals.
 
 ## Command line
 
@@ -122,7 +132,7 @@ sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --
 
 `read`, `list` and `count` print the answer of the API, or write it to the file of `--output`. `--url` defaults to the environment variable `SAPL_URL`, else to `http://localhost:8080`. `--basic-auth user:password` authenticates with HTTP Basic instead of a token. Without either, the environment variables `SAPL_BASIC_AUTH` and `SAPL_BEARER_TOKEN` apply.
 
-A command exits with `0` on success. A command exits with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and prints the reason. It exits with `2` if the command line is invalid, for example a JSON option that is no JSON, or `write` with both `-f` and `--value`. `sapl attributes <command> --help` shows the options of a command and examples.
+A command exits with `0` on success. A command exits with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and prints the reason: the `detail` of the problem detail, else the reason phrase of the status. A `404` without the type of an address without a value is told as a node that offers no Attribute API at the URL. It exits with `2` if the command line is invalid, for example a JSON option that is no JSON, or `write` with both `-f` and `--value`. `sapl attributes <command> --help` shows the options of a command and examples.
 
 ## Configuration
 
@@ -131,6 +141,7 @@ A command exits with `0` on success. A command exits with `1` if a file cannot b
 | `io.sapl.node.attribute-api.enabled` | `true` | Turns the API on or off. |
 | `io.sapl.node.attribute-api.max-arguments` | `50` | The most arguments of one address. More are rejected with `400`. |
 | `io.sapl.node.attribute-api.max-limit` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
+| `io.sapl.node.attribute-api.max-request-body-bytes` | `1048576` | The largest request body in bytes. A larger one is refused with `413`. The default of 1 MiB fits ordinary attribute values and batches of them. An operator who writes larger values raises it. |
 | `io.sapl.node.default-pdp-id` | `default` | The PDP id of a request whose authentication names none. |
 | `io.sapl.node.pdp-api.enabled` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
 

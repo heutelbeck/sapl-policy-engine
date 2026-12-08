@@ -17,7 +17,12 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.MultiSubscriptionLimits.exceededMessage;
 import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
+import static io.sapl.node.http.pdp.AbstractBypassServlet.ERROR_REQUEST_BODY_TOO_LARGE;
+import static io.sapl.node.http.pdp.MultiDecideAllOnceServlet.ERROR_MALFORMED_MULTI_SUBSCRIPTION;
+import static io.sapl.node.http.pdp.TooLargeInputStream.oversizedRequest;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,16 +34,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthHandler.HttpAuthResult;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
@@ -53,27 +59,23 @@ class MultiDecideAllOnceServletTests {
     @Mock
     private HttpAuthHandler authHandler;
 
-    @Mock
-    private HttpServletRequest oversizedRequest;
-
     private final JsonMapper mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
     @Test
-    @DisplayName("a chunked over-limit body is rejected with 413 and the PDP is never consulted")
+    @DisplayName("a chunked over-limit body is rejected with a problem detail of 413 and the PDP is never consulted")
     void whenBodyExceedsLimitThenContentTooLargeAndPdpNotCalled() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
-        when(oversizedRequest.getInputStream()).thenReturn(new TooLargeInputStream());
         val response = new MockHttpServletResponse();
 
-        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(oversizedRequest,
+        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(oversizedRequest(),
                 response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+        assertProblemDetail(response, HttpStatus.CONTENT_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
         verifyNoInteractions(pdp);
     }
 
     @Test
-    @DisplayName("a JSON literal null body is rejected with 400 and the PDP is never consulted")
+    @DisplayName("a JSON literal null body is rejected with a problem detail of 400 and the PDP is never consulted")
     void whenSubscriptionBodyIsJsonNullThenBadRequestAndPdpNotCalled() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
         val request = new MockHttpServletRequest();
@@ -82,26 +84,28 @@ class MultiDecideAllOnceServletTests {
 
         new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertProblemDetail(response, HttpStatus.BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
         verifyNoInteractions(pdp);
     }
 
     @Test
-    @DisplayName("a multi-subscription above the configured entry limit is rejected with 400 and the PDP is never consulted")
+    @DisplayName("a multi-subscription above the configured entry limit is rejected with a problem detail of 400 and the PDP is never consulted")
     void whenMultiSubscriptionCountExceedsLimitThenBadRequestAndPdpNotCalled() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
-        val request = new MockHttpServletRequest();
-        request.setContent("""
+        val body    = """
                 {
                   "sub1": { "subject": "alice", "action": "read", "resource": "doc1" },
                   "sub2": { "subject": "bob", "action": "write", "resource": "doc2" }
                 }
-                """.getBytes(UTF_8));
+                """.getBytes(UTF_8);
+        val request = new MockHttpServletRequest();
+        request.setContent(body);
         val response = new MockHttpServletResponse();
 
         new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS, 1).handlePost(request, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertProblemDetail(response, HttpStatus.BAD_REQUEST,
+                exceededMessage(mapper.readValue(body, MultiAuthorizationSubscription.class), 1));
         verifyNoInteractions(pdp);
     }
 

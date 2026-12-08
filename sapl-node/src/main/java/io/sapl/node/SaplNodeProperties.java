@@ -327,6 +327,14 @@ public class SaplNodeProperties implements InitializingBean {
          * a limit.
          */
         private int maxLimit = 1000;
+
+        /**
+         * The largest request body the Attribute API reads, in bytes. A larger
+         * request is rejected with 413 before anything reaches the attribute
+         * repository. The default of 1 MiB fits ordinary attribute values and
+         * batches of them. An operator who writes larger values raises it.
+         */
+        private long maxRequestBodyBytes = 1024L * 1024;
     }
 
     /**

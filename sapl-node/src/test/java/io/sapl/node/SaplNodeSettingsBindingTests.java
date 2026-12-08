@@ -59,6 +59,8 @@ class SaplNodeSettingsBindingTests {
                 setting("io.sapl.node.attribute-api.enabled", "false", p -> p.getAttributeApi().isEnabled(), false),
                 setting("io.sapl.node.attribute-api.max-arguments", "5", p -> p.getAttributeApi().getMaxArguments(), 5),
                 setting("io.sapl.node.attribute-api.max-limit", "10", p -> p.getAttributeApi().getMaxLimit(), 10),
+                setting("io.sapl.node.attribute-api.max-request-body-bytes", "2048",
+                        p -> p.getAttributeApi().getMaxRequestBodyBytes(), 2048L),
                 setting("io.sapl.node.keep-alive", "30", SaplNodeProperties::getKeepAlive, 30L),
                 setting("io.sapl.node.max-multi-subscription-count", "8",
                         SaplNodeProperties::getMaxMultiSubscriptionCount, 8),

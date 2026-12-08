@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http;
 
+import static io.sapl.node.http.ProblemResponses.sendProblem;
+
 import java.io.IOException;
 
 import org.jspecify.annotations.NonNull;
@@ -73,7 +75,7 @@ final class SseStreamLimitFilter extends OncePerRequestFilter {
         if (permit == null) {
             reporter.onRejection();
             response.setHeader(HEADER_RETRY_AFTER, RETRY_AFTER_SECONDS);
-            response.sendError(HttpStatus.SERVICE_UNAVAILABLE.value(), ERROR_STREAM_LIMIT_EXCEEDED);
+            sendProblem(request, response, HttpStatus.SERVICE_UNAVAILABLE.value(), ERROR_STREAM_LIMIT_EXCEEDED);
             return;
         }
         val trackedRequest = new PermitTrackingRequest(request, permit);

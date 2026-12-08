@@ -17,10 +17,13 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.http.ProblemResponses.sendProblem;
+
 import java.io.IOException;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
 
 import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletConfig;
@@ -32,7 +35,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
 
 /**
- * POST-only servlet base. Implements {@link Servlet} directly to avoid the
+ * POST-only servlet base. Another method is refused with 405 and an
+ * {@code Allow} header that names POST. Implements {@link Servlet} directly to avoid the
  * Serializable contract carried by {@code GenericServlet}, which is dead
  * weight for these bypass-Spring endpoints.
  */
@@ -70,7 +74,8 @@ public abstract class AbstractBypassServlet implements Servlet {
         val httpRequest  = (HttpServletRequest) request;
         val httpResponse = (HttpServletResponse) response;
         if (!METHOD_POST.equalsIgnoreCase(httpRequest.getMethod())) {
-            httpResponse.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            httpResponse.setHeader(HttpHeaders.ALLOW, METHOD_POST);
+            sendProblem(httpRequest, httpResponse, HttpServletResponse.SC_METHOD_NOT_ALLOWED, null);
             return;
         }
         handlePost(httpRequest, httpResponse);

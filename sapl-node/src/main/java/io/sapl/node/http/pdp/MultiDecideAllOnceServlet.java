@@ -21,6 +21,7 @@ import static io.sapl.node.MultiSubscriptionLimits.DEFAULT_MAX_MULTI_SUBSCRIPTIO
 import static io.sapl.node.MultiSubscriptionLimits.exceededMessage;
 import static io.sapl.node.MultiSubscriptionLimits.exceedsMaxCount;
 import static io.sapl.node.MultiSubscriptionLimits.requirePositiveMax;
+import static io.sapl.node.http.ProblemResponses.sendProblem;
 
 import java.io.IOException;
 
@@ -110,7 +111,8 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
             pdpId = authHandler.authenticate(request).pdpId();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+            authHandler.challenge(request, response);
+            sendProblem(request, response, HttpServletResponse.SC_UNAUTHORIZED,
                     HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
@@ -121,22 +123,23 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
         } catch (IOException | JacksonException e) {
             if (RequestBodyTooLargeException.isCausedBy(e)) {
                 log.debug("Rejected oversized multi-subscription: {}", e.getMessage());
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
+                sendProblem(request, response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+                        ERROR_REQUEST_BODY_TOO_LARGE);
                 return;
             }
             log.debug("Failed to parse multi-subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
             return;
         }
         if (subscription == null) {
             log.debug("Rejected null multi-subscription.");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
             return;
         }
         if (exceedsMaxCount(subscription, maxMultiSubscriptionCount)) {
             log.debug("Rejected multi-subscription with {} entries. The maximum is {}.", subscription.size(),
                     maxMultiSubscriptionCount);
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     exceededMessage(subscription, maxMultiSubscriptionCount));
             return;
         }
@@ -145,7 +148,7 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
             subscription = secretsUnsealing.unseal(subscription);
         } catch (SubscriptionSecretsException e) {
             log.debug("Refused the secrets of a subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
             return;
         }
 

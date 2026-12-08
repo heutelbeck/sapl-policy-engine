@@ -18,6 +18,8 @@
 package io.sapl.node.cli.commands;
 
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_ANSWER_INCOMPLETE;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_LINE;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_ATTRIBUTE_API;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_UNREACHABLE;
@@ -48,17 +50,20 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpStatus;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.node.http.attributes.AttributeApiController;
 import lombok.val;
 import picocli.CommandLine;
 
 @DisplayName("attribute commands")
 class AttributeCommandsTests {
 
-    private static final int ERROR       = 1;
-    private static final int USAGE_ERROR = 2;
+    private static final int    ERROR       = 1;
+    private static final String REJECTION   = "The member 'surplus' is unknown here.";
+    private static final int    USAGE_ERROR = 2;
 
     private final StringWriter out = new StringWriter();
     private final StringWriter err = new StringWriter();
@@ -108,10 +113,27 @@ class AttributeCommandsTests {
         @Test
         @DisplayName("an address without a value exits with 1 and says so")
         void whenNoValueThenExitOne() {
-            api.respondWith(404, "");
+            api.respondWithProblem(404, """
+                    {"type": "%s", "title": "Not Found", "status": 404}"""
+                    .formatted(AttributeApiController.PROBLEM_TYPE_NO_VALUE));
 
             assertThat(run(new ReadAttributeCommand(), "--name", "time.zone")).isOne();
-            assertThat(err.toString()).contains(ERROR_NO_VALUE);
+            assertThat(err.toString().strip()).isEqualTo(ERROR_LINE.formatted(ERROR_NO_VALUE));
+        }
+
+        @MethodSource("io.sapl.node.cli.commands.AttributeCommandsTests#notFoundWithoutTypeOfNoValue")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a 404 that does not say there is no value means the node offers no Attribute API there")
+        void whenNotFoundWithoutTypeOfNoValueThenNoAttributeApi(String answer, String body, boolean problem) {
+            if (problem) {
+                api.respondWithProblem(404, body);
+            } else {
+                api.respondWith(404, body);
+            }
+
+            assertThat(run(new ReadAttributeCommand(), "--name", "time.zone")).isOne();
+            assertThat(err.toString().strip())
+                    .isEqualTo(ERROR_LINE.formatted(ERROR_NO_ATTRIBUTE_API.formatted(api.url())));
         }
     }
 
@@ -369,12 +391,44 @@ class AttributeCommandsTests {
     }
 
     @Test
-    @DisplayName("a request the API rejects exits with 1 and prints the reason the API gives")
-    void whenApiRejectsThenExitOneWithReason() {
-        api.respondWith(400, "The member 'surplus' is unknown here.");
+    @DisplayName("a request the API rejects exits with 1 and prints the detail of its problem detail")
+    void whenApiRejectsThenExitOneWithDetail() {
+        api.respondWithProblem(400, """
+                {"title": "Bad Request", "status": 400, "detail": "%s"}""".formatted(REJECTION));
 
         assertThat(run(new WriteAttributeCommand(), "--name", "user.role", "--value", "1")).isOne();
-        assertThat(err.toString()).contains(ERROR_REJECTED.formatted(400, "The member 'surplus' is unknown here."));
+        assertThat(err.toString().strip()).isEqualTo(ERROR_LINE.formatted(ERROR_REJECTED.formatted(400, REJECTION)));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a rejection without a detail prints the reason phrase of its status")
+    void whenRejectionHasNoDetailThenReasonPhraseOfStatus(String description, int status, String body,
+            boolean problem) {
+        if (problem) {
+            api.respondWithProblem(status, body);
+        } else {
+            api.respondWith(status, body);
+        }
+
+        assertThat(run(new CountAttributeCommand())).isOne();
+        assertThat(err.toString().strip()).isEqualTo(
+                ERROR_LINE.formatted(ERROR_REJECTED.formatted(status, HttpStatus.valueOf(status).getReasonPhrase())));
+    }
+
+    static Stream<Arguments> whenRejectionHasNoDetailThenReasonPhraseOfStatus() {
+        return Stream.of(arguments("a problem detail without detail", 405, """
+                {"title": "Method Not Allowed", "status": 405}""", true),
+                arguments("an answer without a body", 401, "", false),
+                arguments("a page of a proxy", 502, "<html><body>Bad Gateway</body></html>", false),
+                arguments("a problem detail that is no JSON", 500, "{ this is no JSON", true));
+    }
+
+    static Stream<Arguments> notFoundWithoutTypeOfNoValue() {
+        return Stream.of(arguments("a problem detail of a node without the Attribute API", """
+                {"title": "Not Found", "status": 404, "detail": "The node offers nothing at this path."}""", true),
+                arguments("the error body of an older node", """
+                        {"status": 404, "error": "Not Found", "path": "/api/attributes/read"}""", false));
     }
 
     private int run(Callable<Integer> command, String... arguments) {

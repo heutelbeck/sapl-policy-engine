@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.http.ProblemResponses.sendProblem;
+
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -155,11 +157,13 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
      * Validates the parsed subscription before the SSE response is opened.
      *
      * @param subscription the parsed subscription
+     * @param request the HTTP request
      * @param response the HTTP response
      * @return true if stream setup may continue
      * @throws IOException if writing an error response fails
      */
-    protected boolean acceptSubscription(S subscription, HttpServletResponse response) throws IOException {
+    protected boolean acceptSubscription(S subscription, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         return true;
     }
 
@@ -174,7 +178,8 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
             tokenExpiresAt = authResult.expiresAt();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+            authHandler.challenge(request, response);
+            sendProblem(request, response, HttpServletResponse.SC_UNAUTHORIZED,
                     HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
@@ -185,19 +190,20 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
         } catch (IOException | JacksonException e) {
             if (RequestBodyTooLargeException.isCausedBy(e)) {
                 log.debug("Rejected oversized subscription: {}", e.getMessage());
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
+                sendProblem(request, response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+                        ERROR_REQUEST_BODY_TOO_LARGE);
                 return;
             }
             log.debug("Failed to parse subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
         if (subscription == null) {
             log.debug("Rejected null subscription.");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
-        if (!acceptSubscription(subscription, response)) {
+        if (!acceptSubscription(subscription, request, response)) {
             return;
         }
         final S unsealed;
@@ -205,7 +211,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
             unsealed = unsealSecrets(subscription);
         } catch (SubscriptionSecretsException e) {
             log.debug("Refused the secrets of a subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
             return;
         }
 

@@ -17,6 +17,8 @@
  */
 package io.sapl.node.cli.commands;
 
+import static io.sapl.node.http.attributes.AttributeApiController.PROBLEM_TYPE_NO_VALUE;
+
 import java.io.IOException;
 import java.io.Serial;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -52,6 +55,9 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Sends one request to the Attribute API of a running SAPL node. Every request
@@ -64,12 +70,15 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     static final String ERROR_ANSWER_INCOMPLETE = "The answer of the node at %s did not arrive whole. Run with -v for the cause.";
     static final String ERROR_LINE              = "Error: %s";
+    static final String ERROR_NO_ATTRIBUTE_API  = "The node at %s offers no Attribute API.";
     static final String ERROR_NO_VALUE          = "The address has no value.";
     static final String ERROR_REJECTED          = "The Attribute API answered %d: %s";
     static final String ERROR_UNREACHABLE       = "The node at %s cannot be reached. Run with -v for the cause.";
 
     // How many parts of an answer may arrive before the output takes them.
     private static final int PARTS_IN_FLIGHT = 8;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private static final String DEFAULT_URL = "http://localhost:8080";
 
@@ -92,13 +101,13 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * goes to the output as it arrives, so its size is not limited. Without an
      * output it is not read. A change the repository accepted but still holds
      * for its database is a success with a warning, which {@code -q} leaves
-     * out. The reason of a rejected request goes to {@link #rejected}.
+     * out. A rejected request is told on the error output.
      *
      * @param operation the operation, such as {@code read}
      * @param body the body of the request
      * @param output where the body of a successful answer goes, or
      * {@code null} if it is not needed
-     * @return 0 on success, else what {@link #rejected} returns
+     * @return 0 on success, else 1
      */
     int send(String operation, String body, @Nullable FileMixin output) {
         val nodeUrl = resolvedURL();
@@ -118,28 +127,77 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * @param body the body of the request
      * @param output where the body of a successful answer goes, or
      * {@code null} if it is not needed
-     * @return 0 on success, else what {@link #rejected} returns
+     * @return 0 on success, else 1
      */
     int send(String operation, ObjectValue body, @Nullable FileMixin output) {
         return send(operation, ValueJsonMarshaller.toJsonString(body), output);
     }
 
     /**
-     * Tells a request the Attribute API rejected: prints the reason it gives.
+     * Tells a request the Attribute API rejected. An address without a value
+     * and a node without the Attribute API both answer {@code 404}, which the
+     * type of the problem detail tells apart. Any other rejection is told with
+     * the detail of its problem detail, else with the reason phrase of its
+     * status, never with a body that is no problem detail.
      *
+     * @param nodeUrl the URL of the node
      * @param status the HTTP status of the answer
-     * @param reason the body of the answer
+     * @param problem the problem detail of the answer
      * @return 1
      */
-    int rejected(int status, String reason) {
-        spec.commandLine().getErr().println(ERROR_LINE.formatted(ERROR_REJECTED.formatted(status, reason)));
+    private int rejected(String nodeUrl, int status, Problem problem) {
+        final String reason;
+        if (PROBLEM_TYPE_NO_VALUE.equals(problem.type())) {
+            reason = ERROR_NO_VALUE;
+        } else if (status == HttpStatus.NOT_FOUND.value()) {
+            reason = ERROR_NO_ATTRIBUTE_API.formatted(nodeUrl);
+        } else {
+            reason = ERROR_REJECTED.formatted(status,
+                    problem.detail() != null ? problem.detail() : reasonPhrase(status));
+        }
+        spec.commandLine().getErr().println(ERROR_LINE.formatted(reason));
         return 1;
+    }
+
+    private static String reasonPhrase(int status) {
+        val known = HttpStatus.resolve(status);
+        return known != null ? known.getReasonPhrase() : "";
+    }
+
+    /**
+     * The members of a problem detail of RFC 9457 the CLI reads.
+     *
+     * @param type the type, or {@code null} for {@code about:blank}
+     * @param detail the detail, or {@code null} if there is none
+     */
+    private record Problem(@Nullable String type, @Nullable String detail) {
+
+        static final Problem NONE = new Problem(null, null);
+
+        static Problem of(ClientResponse response, String body) {
+            val isProblem = response.headers().contentType()
+                    .filter(MediaType.APPLICATION_PROBLEM_JSON::equalsTypeAndSubtype).isPresent();
+            if (!isProblem) {
+                return NONE;
+            }
+            try {
+                val problem = JSON.readTree(body);
+                return new Problem(text(problem.path("type")), text(problem.path("detail")));
+            } catch (JacksonException e) {
+                return NONE;
+            }
+        }
+
+        private static @Nullable String text(JsonNode member) {
+            return member.isString() ? member.asString() : null;
+        }
     }
 
     private Mono<Integer> outcome(String nodeUrl, ClientResponse response, @Nullable FileMixin output) {
         val status = response.statusCode().value();
         if (!response.statusCode().is2xxSuccessful()) {
-            return response.bodyToMono(String.class).defaultIfEmpty("").map(reason -> rejected(status, reason));
+            return response.bodyToMono(String.class).defaultIfEmpty("")
+                    .map(body -> rejected(nodeUrl, status, Problem.of(response, body)));
         }
         if (output == null) {
             return response.releaseBody().thenReturn(0);

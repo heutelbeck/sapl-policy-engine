@@ -37,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(controllers = AttributeApiController.class)
-@ContextConfiguration(classes = AttributeApiController.class)
+@ContextConfiguration(classes = { AttributeApiController.class, AttributeApiExceptionHandler.class })
 @ImportAutoConfiguration({ SpringDocConfiguration.class, SpringDocConfigProperties.class,
         SpringDocWebMvcConfiguration.class })
 @DisplayName("Attribute API description")
@@ -73,20 +74,35 @@ class AttributeApiDescriptionTests {
 
     @MethodSource
     @ParameterizedTest(name = "{1} of {0}")
-    @DisplayName("a rejected request is described with the plain text reason the client receives")
-    void whenRequestIsRejectedThenTheReasonIsDescribedAsPlainText(String operation, String status) throws Exception {
+    @DisplayName("a rejected request is described with the problem detail the client receives")
+    void whenRequestIsRejectedThenTheProblemDetailIsDescribed(String operation, String status) throws Exception {
         val content = response(operation, status).path("content");
 
-        assertThatObject(content).satisfies(actual -> assertThat(actual.propertyNames()).containsExactly("text/plain"),
-                actual -> assertThat(actual.path("text/plain").path("schema").path("type").asString())
-                        .isEqualTo("string"));
+        assertThatObject(content).satisfies(
+                actual -> assertThat(actual.propertyNames()).containsExactly(MediaType.APPLICATION_PROBLEM_JSON_VALUE),
+                actual -> assertThat(actual.path(MediaType.APPLICATION_PROBLEM_JSON_VALUE).path("schema")
+                        .path("properties").propertyNames()).containsExactlyInAnyOrder("title", "status", "detail"));
     }
 
-    static Stream<Arguments> whenRequestIsRejectedThenTheReasonIsDescribedAsPlainText() {
-        return Stream.of(arguments("read", "400"), arguments("read", "503"), arguments("write", "400"),
-                arguments("write", "413"), arguments("write", "503"), arguments("delete", "400"),
-                arguments("delete", "413"), arguments("delete", "503"), arguments("list", "400"),
-                arguments("list", "503"), arguments("count", "400"), arguments("count", "503"));
+    static Stream<Arguments> whenRequestIsRejectedThenTheProblemDetailIsDescribed() {
+        return Stream.of(arguments("read", "400"), arguments("read", "413"), arguments("read", "503"),
+                arguments("write", "400"), arguments("write", "413"), arguments("write", "422"),
+                arguments("write", "503"), arguments("delete", "400"), arguments("delete", "413"),
+                arguments("delete", "422"), arguments("delete", "503"), arguments("list", "400"),
+                arguments("list", "413"), arguments("list", "503"), arguments("count", "400"),
+                arguments("count", "413"), arguments("count", "503"));
+    }
+
+    @Test
+    @DisplayName("a read of an address without a value is described with the problem detail that has a type")
+    void whenReadFindsNoValueThenTheProblemDetailWithTypeIsDescribed() throws Exception {
+        val content = response("read", "404").path("content");
+
+        assertThatObject(content).satisfies(
+                actual -> assertThat(actual.propertyNames()).containsExactly(MediaType.APPLICATION_PROBLEM_JSON_VALUE),
+                actual -> assertThat(actual.path(MediaType.APPLICATION_PROBLEM_JSON_VALUE).path("schema")
+                        .path("properties").propertyNames())
+                        .containsExactlyInAnyOrder("type", "title", "status", "detail"));
     }
 
     @MethodSource
@@ -97,8 +113,8 @@ class AttributeApiDescriptionTests {
     }
 
     static Stream<Arguments> whenAnswerHasNoBodyThenNoContentIsDescribed() {
-        return Stream.of(arguments("read", "404"), arguments("write", "202"), arguments("write", "204"),
-                arguments("delete", "202"), arguments("delete", "204"));
+        return Stream.of(arguments("write", "202"), arguments("write", "204"), arguments("delete", "202"),
+                arguments("delete", "204"));
     }
 
     @MethodSource

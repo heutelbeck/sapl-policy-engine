@@ -17,7 +17,12 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.MultiSubscriptionLimits.exceededMessage;
 import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
+import static io.sapl.node.http.ProblemDetailAssertions.assertProblemDetail;
+import static io.sapl.node.http.pdp.AbstractBypassServlet.ERROR_REQUEST_BODY_TOO_LARGE;
+import static io.sapl.node.http.pdp.SseStreamServlet.ERROR_MALFORMED_SUBSCRIPTION;
+import static io.sapl.node.http.pdp.TooLargeInputStream.oversizedRequest;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,12 +63,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.DelegatingServletInputStream;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
@@ -247,50 +257,52 @@ class SseStreamServletTests {
     }
 
     @Test
-    @DisplayName("a chunked over-limit body is rejected with 413 before the stream is opened")
+    @DisplayName("a chunked over-limit body is rejected with a problem detail of 413 before the stream is opened")
     void whenBodyExceedsLimitThenContentTooLargeAndNoStreamOpened() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
-        when(request.getInputStream()).thenReturn(new TooLargeInputStream());
         val response = new MockHttpServletResponse();
 
-        servlet().handlePost(request, response);
+        servlet().handlePost(oversizedRequest(), response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+        assertProblemDetail(response, HttpStatus.CONTENT_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
         verifyNoInteractions(pumpExecutor, connectionRegistry);
     }
 
     @Test
-    @DisplayName("a JSON literal null subscription is rejected with 400 before the stream is opened")
+    @DisplayName("a JSON literal null subscription of a client that accepts only events is rejected with a problem detail of 400 before the stream is opened")
     void whenSubscriptionBodyIsJsonNullThenBadRequestAndNoStreamOpened() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
-        val body = "null".getBytes(UTF_8);
-        when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
+        val nullSubscription = new MockHttpServletRequest();
+        nullSubscription.addHeader(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE);
+        nullSubscription.setContent("null".getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
-        servlet().handlePost(request, response);
+        servlet().handlePost(nullSubscription, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertProblemDetail(response, HttpStatus.BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
         verifyNoInteractions(pumpExecutor, connectionRegistry);
     }
 
     @Test
-    @DisplayName("a streaming multi-subscription above the configured entry limit is rejected before the stream is opened")
+    @DisplayName("a streaming multi-subscription above the configured entry limit is rejected with a problem detail of 400 before the stream is opened")
     void whenStreamingMultiSubscriptionCountExceedsLimitThenBadRequestAndNoStreamOpened() throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
-        val body = """
+        val body           = """
                 {
                   "sub1": { "subject": "alice", "action": "read", "resource": "doc1" },
                   "sub2": { "subject": "bob", "action": "write", "resource": "doc2" }
                 }
                 """.getBytes(UTF_8);
-        when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
+        val tooManyEntries = new MockHttpServletRequest();
+        tooManyEntries.setContent(body);
         val response = new MockHttpServletResponse();
         val servlet  = new MultiDecideServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS, Duration.ofSeconds(15),
                 keepAliveScheduler, pumpExecutor, connectionRegistry, 1);
 
-        servlet.handlePost(request, response);
+        servlet.handlePost(tooManyEntries, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertProblemDetail(response, HttpStatus.BAD_REQUEST,
+                exceededMessage(mapper.readValue(body, MultiAuthorizationSubscription.class), 1));
         verifyNoInteractions(pdp, pumpExecutor, connectionRegistry);
     }
 

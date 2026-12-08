@@ -19,6 +19,7 @@ package io.sapl.node.auth.http;
 
 import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -40,8 +41,11 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 
 import io.sapl.node.SaplNodeProperties;
+import io.sapl.node.auth.AuthenticationChallenges;
 import io.sapl.node.auth.UserLookupService;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
@@ -72,11 +76,12 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
     static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants non-expiring access to the PDP.";
     static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant non-expiring access. Set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept it (insecure).";
 
-    private final SaplNodeProperties     properties;
-    private final UserLookupService      userLookupService;
-    private final @Nullable JwtDecoder   jwtDecoder;
-    private final HttpAuthResult         defaultPdpResult;
-    private final Cache<String, Outcome> cache;
+    private final SaplNodeProperties       properties;
+    private final UserLookupService        userLookupService;
+    private final @Nullable JwtDecoder     jwtDecoder;
+    private final HttpAuthResult           defaultPdpResult;
+    private final Cache<String, Outcome>   cache;
+    private final AuthenticationChallenges challenges;
 
     /**
      * Creates the handler.
@@ -104,6 +109,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         this.defaultPdpResult  = new HttpAuthResult(properties.getDefaultPdpId(), null);
         this.cache             = Caffeine.newBuilder().maximumSize(maxSize)
                 .expireAfter(new TtlExpiry(positiveTtl, negativeTtl)).build();
+        this.challenges        = AuthenticationChallenges.of(properties);
     }
 
     @Override
@@ -121,6 +127,12 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         case Outcome.Success(var result, var ignored) -> result;
         case Outcome.Failure(var message)             -> throw new HttpAuthenticationException(message);
         };
+    }
+
+    @Override
+    public void challenge(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        challenges.addTo(request, response);
     }
 
     private Outcome resolveOutcome(String header) {
