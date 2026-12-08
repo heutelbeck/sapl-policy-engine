@@ -85,23 +85,51 @@ public class SaplNodeProperties implements InitializingBean {
             + "The matcher requires the encoded form. Configure the "
             + "{{argon2id}}... or $argon2id$... value from the generator output, not the plaintext key.";
 
-    // Authentication methods
-    private boolean allowNoAuth     = false;
-    private boolean allowBasicAuth  = false;
+    /**
+     * Permits access to every API of the node without authentication.
+     */
+    private boolean allowNoAuth = false;
+
+    /**
+     * Turns on Basic authentication with the user entries.
+     */
+    private boolean allowBasicAuth = false;
+
+    /**
+     * Turns on API key authentication with the user entries.
+     */
     private boolean allowApiKeyAuth = false;
+
+    /**
+     * Turns on OAuth2 authentication with JWTs.
+     */
     private boolean allowOauth2Auth = false;
 
-    // Secrets of subscriptions in clear text instead of sealed for the node.
+    /**
+     * Accepts the secrets of authorization subscriptions in clear text. Without
+     * it the node accepts them only sealed for one of its keys.
+     */
     private boolean allowUnsealedSubscriptionSecrets = false;
 
-    // Global PDP ID settings (applies to all auth methods).
-    // All boot-time validation runs in afterPropertiesSet() once Spring
-    // has called every setter, so the binder's setter ordering does not
-    // affect the outcome.
-    private boolean rejectOnMissingPdpId = false;
-    private String  defaultPdpId         = StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+    // The PDP id settings apply to all authentication methods. All boot-time
+    // validation runs in afterPropertiesSet() once Spring has called every
+    // setter, so the binder's setter ordering does not affect the outcome.
 
-    // User entries with unified credentials.
+    /**
+     * Rejects a user entry or a token that names no PDP id. When false, the
+     * default PDP id is used for it.
+     */
+    private boolean rejectOnMissingPdpId = false;
+
+    /**
+     * The PDP id of a user entry or a token that names none.
+     */
+    private String defaultPdpId = StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+
+    /**
+     * The user entries, each with an id, a PDP id and the credentials for Basic
+     * or API key authentication.
+     */
     private List<UserEntry> users = new ArrayList<>();
 
     // O(1) lookup index for API key authentication, rebuilt on every setUsers().
@@ -109,7 +137,6 @@ public class SaplNodeProperties implements InitializingBean {
     // format.
     private Map<String, UserEntry> apiKeyIdIndex = Map.of();
 
-    // OAuth2 configuration
     private OAuthConfig oauth = new OAuthConfig();
 
     // The PDP API answers authorization subscriptions over the SAPL HTTP API,
@@ -120,10 +147,15 @@ public class SaplNodeProperties implements InitializingBean {
 
     private AttributeApi attributeApi = new AttributeApi();
 
-    // Seconds between the keep-alive comments of a decision stream over HTTP.
+    /**
+     * Seconds between the keep-alive comments of a decision stream over HTTP.
+     */
     private long keepAlive = 15;
 
-    // The most subscriptions one multi-subscription may hold, on every transport.
+    /**
+     * The most subscriptions one multi-subscription may hold, on every
+     * transport.
+     */
     private int maxMultiSubscriptionCount = 256;
 
     private Http    http    = new Http();
@@ -260,6 +292,10 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class ApiSwitch {
+        /**
+         * Turns the API on or off. Off, the API is not registered and its paths
+         * answer 404.
+         */
         private boolean enabled = true;
     }
 
@@ -269,11 +305,21 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class AttributeApi {
+        /**
+         * Turns the Attribute API on or off. Off, it is not registered and its
+         * path answers 404.
+         */
         private boolean enabled = true;
-        // The most arguments of one attribute address.
+
+        /**
+         * The most arguments of one attribute address. More are rejected.
+         */
         private int maxArguments = 50;
-        // The most values of one page of a list, and the size of a page
-        // without a limit.
+
+        /**
+         * The most values of one page of a list, and the size of a page without
+         * a limit.
+         */
         private int maxLimit = 1000;
     }
 
@@ -282,10 +328,14 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class Http {
-        // The largest request body the PDP API reads.
-        private long      maxRequestBodyBytes = 65536;
-        private Sse       sse                 = new Sse();
-        private AuthCache authCache           = new AuthCache();
+        /**
+         * The largest request body the PDP API reads, in bytes. A larger request
+         * is rejected.
+         */
+        private long maxRequestBodyBytes = 65536;
+
+        private Sse       sse       = new Sse();
+        private AuthCache authCache = new AuthCache();
     }
 
     /**
@@ -293,8 +343,10 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class Sse {
-        // Threads that send keep-alive comments. Zero sizes the pool by the
-        // processors of the host.
+        /**
+         * Threads that send keep-alive comments. Zero sizes the pool by the
+         * processors of the host.
+         */
         private int keepAlivePoolSize = 0;
     }
 
@@ -304,9 +356,21 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class AuthCache {
+        /**
+         * How long a successful authentication is remembered. Revoked
+         * credentials keep working for this long.
+         */
         private Duration positiveTtl = Duration.ofMinutes(5);
+
+        /**
+         * How long a failed authentication is remembered.
+         */
         private Duration negativeTtl = Duration.ofSeconds(5);
-        private long     maxSize     = 10000;
+
+        /**
+         * The most authentication outcomes remembered at once.
+         */
+        private long maxSize = 10000;
     }
 
     /**
@@ -323,8 +387,13 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class HttpLimits {
-        private int       requestsPerSecond = 0;
-        private SseLimits sse               = new SseLimits();
+        /**
+         * The most requests per second the endpoints for a single decision
+         * admit, over all clients. Zero means unlimited.
+         */
+        private int requestsPerSecond = 0;
+
+        private SseLimits sse = new SseLimits();
     }
 
     /**
@@ -332,6 +401,10 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class SseLimits {
+        /**
+         * The most decision streams over HTTP that are open at once, over all
+         * clients. Zero means unlimited.
+         */
         private int maxConcurrentStreams = 0;
     }
 
@@ -340,9 +413,23 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class RSocketLimits {
-        private int maxConnections          = 0;
+        /**
+         * The most RSocket connections that are open at once. Zero means
+         * unlimited.
+         */
+        private int maxConnections = 0;
+
+        /**
+         * The most decision streams one RSocket connection holds open. Zero
+         * means unlimited.
+         */
         private int maxStreamsPerConnection = 0;
-        private int requestsPerSecond       = 0;
+
+        /**
+         * The most requests for a single decision per second, over all
+         * connections. Zero means unlimited.
+         */
+        private int requestsPerSecond = 0;
     }
 
     /**
@@ -350,13 +437,32 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class RSocket {
+        /**
+         * Turns the RSocket transport on or off.
+         */
         private boolean enabled = true;
-        private String  address = "127.0.0.1";
-        private int     port    = 7000;
-        // A Unix domain socket to listen on instead of the address and port.
+
+        /**
+         * The address the RSocket transport listens on.
+         */
+        private String address = "127.0.0.1";
+
+        /**
+         * The TCP port the RSocket transport listens on.
+         */
+        private int port = 7000;
+
+        /**
+         * A Unix domain socket to listen on instead of the address and port.
+         */
         private @Nullable String socketPath;
-        private int              maxInboundPayloadSize = 16777215;
-        private RSocketSsl       ssl                   = new RSocketSsl();
+
+        /**
+         * The largest payload the RSocket transport accepts, in bytes.
+         */
+        private int maxInboundPayloadSize = 16777215;
+
+        private RSocketSsl ssl = new RSocketSsl();
 
         /**
          * @return whether the transport listens on a Unix domain socket instead
@@ -380,7 +486,10 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class RSocketSsl {
-        // The name of a Spring SSL bundle. Without it the transport is not encrypted.
+        /**
+         * The name of a Spring SSL bundle. Without it the transport is not
+         * encrypted.
+         */
         private @Nullable String bundle;
     }
 
@@ -389,8 +498,16 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class Scalar {
+        /**
+         * The OAuth2 client id the Scalar API reference offers in its dialog to
+         * authorize.
+         */
         private @Nullable String oauthClientId;
-        private String           oauthRedirectUri = "/scalar";
+
+        /**
+         * The redirect URI of the OAuth2 flow of the Scalar API reference.
+         */
+        private String oauthRedirectUri = "/scalar";
     }
 
     /**
@@ -398,13 +515,28 @@ public class SaplNodeProperties implements InitializingBean {
      */
     @Data
     public static class OAuthConfig {
-        private String       pdpIdClaim = "sapl_pdp_id";
-        private List<String> audiences  = new ArrayList<>();
-        // Empty means no scope gate: any token passing signature, issuer,
-        // timestamp, and audience validation is accepted.
+        /**
+         * The JWT claim that holds the PDP id.
+         */
+        private String pdpIdClaim = "sapl_pdp_id";
+
+        /**
+         * The audiences of which a token must name at least one. Empty means
+         * the audience is not checked.
+         */
+        private List<String> audiences = new ArrayList<>();
+
+        /**
+         * The scopes of which a token must carry at least one. Empty means no
+         * scope is required: any token passing signature, issuer, timestamp and
+         * audience validation is accepted.
+         */
         private List<String> requiredScopes = new ArrayList<>();
-        // Secure by default: a JWT without an exp claim is rejected. It would grant
-        // non-expiring access.
+
+        /**
+         * Accepts a JWT without an expiry claim. Secure by default: such a token
+         * is rejected, because it would grant access that never expires.
+         */
         private boolean allowJwtWithoutExpiry = false;
     }
 

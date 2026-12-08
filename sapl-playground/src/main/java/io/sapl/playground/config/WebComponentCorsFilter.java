@@ -77,6 +77,12 @@ class WebComponentCorsFilter extends OncePerRequestFilter {
         return null;
     }
 
+    /**
+     * The sites that may embed the playground.
+     *
+     * @param allowedOrigins the origins that may load the web component and the
+     * embed resources across origins
+     */
     @ConfigurationProperties(prefix = "sapl.embed.cors")
     record EmbedCorsProperties(@DefaultValue( {}) List<String> allowedOrigins){}
 }

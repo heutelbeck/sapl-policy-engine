@@ -42,6 +42,9 @@ import io.sapl.attributes.repository.InMemoryAttributeRepository;
 @ConfigurationProperties(prefix = "io.sapl.pdp.embedded")
 public class EmbeddedPDPProperties {
 
+    /**
+     * Turns the embedded PDP on or off.
+     */
     @NotNull
     private Boolean enabled = true;
 

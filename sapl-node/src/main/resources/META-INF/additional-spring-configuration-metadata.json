@@ -1,119 +1,16 @@
-{"properties": [
-  {
-    "name": "io.sapl.node.allow-no-auth",
-    "type": "java.lang.Boolean",
-    "description": "If set to true, access to all API end points is permitted without authentication."
-  },
-  {
-    "name": "io.sapl.node.allow-basic-auth",
-    "type": "java.lang.Boolean",
-    "description": "Activates Basic authentication."
-  },
-  {
-    "name": "io.sapl.node.allow-api-key-auth",
-    "type": "java.lang.Boolean",
-    "description": "Activates API key authentication."
-  },
-  {
-    "name": "io.sapl.node.allow-oauth2-auth",
-    "type": "java.lang.Boolean",
-    "description": "Turns on OAuth2 authentication."
-  },
-  {
-    "name": "io.sapl.node.reject-on-missing-pdp-id",
-    "type": "java.lang.Boolean",
-    "description": "If true, reject authentication when pdpId is missing. If false, use defaultPdpId."
-  },
-  {
-    "name": "io.sapl.node.default-pdp-id",
-    "type": "java.lang.String",
-    "description": "Default PDP ID used when pdpId is not configured or missing from JWT claim."
-  },
-  {
-    "name": "io.sapl.node.max-multi-subscription-count",
-    "type": "java.lang.Integer",
-    "description": "Maximum number of entries accepted in one MultiAuthorizationSubscription on public HTTP and RSocket PDP endpoints."
-  },
-  {
-    "name": "io.sapl.node.users",
-    "type": "java.util.List",
-    "description": "List of user entries with id, pdpId, and credentials (basic or apiKey)."
-  },
-  {
-    "name": "io.sapl.node.oauth.pdp-id-claim",
-    "type": "java.lang.String",
-    "description": "JWT claim name containing the PDP ID for OAuth2 authentication."
-  },
-  {
-    "name": "io.sapl.node.pdp-api.enabled",
-    "type": "java.lang.Boolean",
-    "defaultValue": true,
-    "description": "Answers authorization subscriptions over the SAPL HTTP API, the OpenID Authorization API and RSocket. When false, all three are off and their paths answer 404."
-  },
-  {
-    "name": "io.sapl.node.attribute-api.enabled",
-    "type": "java.lang.Boolean",
-    "defaultValue": true,
-    "description": "Changes and reads the attribute values of the attribute repository at /api/attributes. When false, the path answers 404."
-  },
-  {
-    "name": "io.sapl.node.openid-authz-api.enabled",
-    "type": "java.lang.Boolean",
-    "description": "Enables the OpenID Authorization API 1.0 binding at /access/v1/evaluation. Off, it answers 404. It is also off while io.sapl.node.pdp-api.enabled is false."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.policies-path",
-    "type": "java.lang.String",
-    "description": "Path to policies."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.pdp-config-type",
-    "type": "java.lang.String",
-    "description": "Select file system or bundled resources."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.config-path",
-    "type": "java.lang.String",
-    "description": "Path to folder containing pdp.json."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.secrets.private-key-paths",
-    "type": "java.util.List<java.lang.String>",
-    "description": "Paths to all X25519 private recipient JWKs accepted during bundle-key rotation."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.secrets.private-keys",
-    "type": "java.util.List<java.lang.String>",
-    "description": "Inline X25519 private recipient JWKs accepted during bundle-key rotation."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.secrets.accept-unencrypted",
-    "type": "java.lang.Boolean",
-    "description": "Accept cleartext bundle secrets. Disabled by default."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.print-text-report",
-    "type": "java.lang.Boolean",
-    "description": "This flag turns on a textual report in the logs for each decision made."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.print-trace",
-    "type": "java.lang.Boolean",
-    "description": "This flag turns on a detailed JSON trace in the logs for each decision made."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.pretty-print-reports",
-    "type": "java.lang.Boolean",
-    "description": "This flag turns on pretty printing of JSON object in report and trace logging."
-  },
-  {
-    "name": "io.sapl.pdp.embedded.print-json-report",
-    "type": "java.lang.Boolean",
-    "description": "This flag turns on a JSON report in the logs for each decision made."
-  },
-  {
-    "name": "loader.path",
-    "type": "java.lang.String",
-    "description": "Comma separated list of paths to load additional JARs from."
+{
+  "properties": [
+    {
+      "name": "loader.path",
+      "type": "java.lang.String",
+      "description": "Comma separated list of paths to load additional JARs from."
+    }
+  ],
+  "ignored": {
+    "properties": [
+      {
+        "name": "io.sapl.node.api-key-id-index"
+      }
+    ]
   }
-]}
+}

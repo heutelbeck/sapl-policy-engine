@@ -70,59 +70,131 @@ public class RemotePDPProperties implements Validator {
     static final String ERROR_TOKEN_RELAY_RSOCKET           = "The tokenRelay is not supported on the rsocket transport. RSocket authenticates once at connection setup. Use type=http if per-request user credential forwarding is required, or oauth2.client-registration-id for service-account JWTs over RSocket.";
     static final String ERROR_TYPE_INVALID                  = "Invalid type specified, valid values are \"http\" and \"rsocket\".";
 
+    /**
+     * Turns the remote PDP on or off.
+     */
     private boolean enabled = false;
 
+    /**
+     * The connection type, either http or rsocket.
+     */
     @NotEmpty
-    private String  type               = TYPE_HTTP;
+    private String type = TYPE_HTTP;
+
+    /**
+     * Skips the validation of the TLS certificate of the PDP server. Not for
+     * production. Cannot be combined with an SSL bundle.
+     */
     private boolean ignoreCertificates = false;
 
+    /**
+     * The URL of the PDP server with type http, its host name with type
+     * rsocket.
+     */
     private String host = "";
 
+    /**
+     * The TCP port of the PDP server. Only used with type rsocket.
+     */
     private int port = 7000;
 
+    /**
+     * A Unix domain socket to connect to instead of the host and port. Only
+     * used with type rsocket.
+     */
     private String socketPath = "";
 
+    /**
+     * Turns on TLS for type rsocket. Type http selects TLS with an https URL
+     * as host.
+     */
     private boolean tls = false;
 
-    // The name of a Spring SSL bundle (spring.ssl.bundle.*) whose trust material
-    // verifies the certificate of the PDP server. Applies to both transports and
-    // turns on TLS for rsocket.
+    /**
+     * The name of a Spring SSL bundle (spring.ssl.bundle.*) whose trust
+     * material verifies the certificate of the PDP server. Applies to both
+     * transports and turns on TLS for rsocket.
+     */
     private String sslBundle = "";
 
-    // How long the client waits before it tries again after a failure, growing from
-    // the first to the max backoff. Both or neither. The client default when unset.
+    /**
+     * How long the client waits before it tries again after the first failure.
+     * Set together with the max backoff. The client default when unset.
+     */
     private Duration firstBackoff;
+
+    /**
+     * The longest wait between two tries, to which the wait grows from the
+     * first backoff. Set together with the first backoff. The client default
+     * when unset.
+     */
     private Duration maxBackoff;
 
-    // How long the client waits for a connection and the first decision before it
-    // decides INDETERMINATE. The client default when unset.
+    /**
+     * How long the client waits for a connection and the first decision before
+     * it decides INDETERMINATE. The client default when unset.
+     */
     private Duration timeout;
 
-    // How many connections the rsocket transport keeps to the PDP server.
+    /**
+     * How many connections the rsocket transport keeps to the PDP server. At
+     * least 1. Only used with type rsocket.
+     */
     private int connections = 1;
 
-    // The payload format of the rsocket transport: "auto" speaks the SAPL binary
-    // format and falls back to protobuf, "binary" and "protobuf" speak only that.
+    /**
+     * The payload format of the rsocket transport: auto speaks the SAPL binary
+     * format and falls back to protobuf, binary and protobuf speak only that.
+     * Only used with type rsocket.
+     */
     private String format = FORMAT_AUTO;
 
-    // Opt-in (development only) to send credentials over an unencrypted channel:
-    // plain http for HTTP, or RSocket without TLS.
+    /**
+     * Sends credentials over an unencrypted channel: plain http, or RSocket
+     * without TLS. For development only.
+     */
     private boolean allowInsecureHttp = false;
 
-    private Duration keepAlive   = Duration.ofSeconds(20);
+    /**
+     * The interval of the RSocket keep-alive frames. Only used with type
+     * rsocket.
+     */
+    private Duration keepAlive = Duration.ofSeconds(20);
+
+    /**
+     * The longest time without a keep-alive frame from the PDP server before
+     * the connection counts as dead. Only used with type rsocket.
+     */
     private Duration maxLifeTime = Duration.ofSeconds(90);
 
-    private String key    = "";
+    /**
+     * The user name for Basic authentication.
+     */
+    private String key = "";
+
+    /**
+     * The password for Basic authentication.
+     */
     private String secret = "";
 
+    /**
+     * The bearer token for token authentication, either a SAPL API key or a
+     * static JWT.
+     */
     private String bearerToken = "";
 
+    /**
+     * Forwards the JWT of the caller with each request to the PDP. Only
+     * supported with type http. Cannot be combined with other credentials.
+     */
     private boolean tokenRelay = false;
 
     private Oauth2 oauth2 = new Oauth2();
 
-    // The X25519 public key of the PDP as a JWK file. When set, the secrets of each
-    // subscription are sealed to this key before they are sent.
+    /**
+     * The X25519 public key of the PDP as a JWK file. When set, the secrets of
+     * each subscription are sealed to this key before they are sent.
+     */
     private String sealTo = "";
 
     /**
@@ -136,8 +208,17 @@ public class RemotePDPProperties implements Validator {
     @Data
     public static class Oauth2 {
 
+        /**
+         * The id of the Spring Security OAuth2 client registration. Turns on
+         * the client credentials grant on both transports. Cannot be combined
+         * with other credentials.
+         */
         private String clientRegistrationId = "";
 
+        /**
+         * The principal name under which the authorized client is cached. The
+         * client registration id when empty.
+         */
         private String principalName = "";
     }
 
