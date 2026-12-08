@@ -87,6 +87,7 @@
 
 ### Java API
 
+- The Spring Boot starter needs Spring Boot 4.2. An application on Spring Boot 4.1 has to move to 4.2 with SAPL 5.0.
 - `BlockingPolicyDecisionPoint` is `MultiplexingBlockingPolicyDecisionPoint`.
 - `ProtobufRemoteReactivePolicyDecisionPoint` is `RSocketRemotePolicyDecisionPoint`, and the bean `protobufRSocketServer` is `rsocketPdpServer`.
 - For decision interceptors, `TracedDecision.readSnapshot` is `readAttributeBindings` and `AttributeSnapshot` is `AttributeBinding`.

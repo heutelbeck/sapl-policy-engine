@@ -13,7 +13,7 @@ The flow is straightforward. Your application sends an authorization subscriptio
 
 ## Quick Start
 
-This walkthrough shows how the pieces fit together end to end.
+This walkthrough shows how the pieces fit together end to end. SAPL 5.0 needs Spring Boot 4.2.
 
 **1. Add the SAPL BOM to your `pom.xml`.**
 
