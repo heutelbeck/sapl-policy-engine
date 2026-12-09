@@ -94,14 +94,10 @@ class AttributeRepositoryFactoryTests {
 
     @BeforeEach
     @AfterEach
-    void clearLogAndStores() {
+    void closeInstancesAndClearLogAndStores() {
+        built.forEach(AttributeRepositoryInstances::close);
         getTestLogger(AttributeRepositoryFactory.class).clear();
         TestAttributeRepositoryProvider.STORES.clear();
-    }
-
-    @AfterEach
-    void closeInstances() {
-        built.forEach(AttributeRepositoryInstances::close);
     }
 
     @Nested

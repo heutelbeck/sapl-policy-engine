@@ -249,7 +249,7 @@ public class SecurityConfiguration {
             val principal = authentication.getPrincipal();
             if (principal instanceof UserDetails userDetails) {
                 return userDetailsService.resolveSaplUser(userDetails.getUsername()).map(SaplUser::pdpId)
-                        .orElse(pdpProperties.getDefaultPdpId());
+                        .orElseGet(pdpProperties::getDefaultPdpId);
             }
             return pdpProperties.getDefaultPdpId();
         };
