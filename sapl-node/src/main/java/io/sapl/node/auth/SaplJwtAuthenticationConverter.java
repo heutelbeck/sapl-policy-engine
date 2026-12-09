@@ -38,42 +38,36 @@ import lombok.val;
 @RequiredArgsConstructor
 public class SaplJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
-    static final String ERROR_MISSING_EXPIRY       = "JWT token missing required claim: exp.";
     static final String ERROR_MISSING_PDP_ID_CLAIM = "JWT token missing required claim: %s.";
 
     private final SaplNodeProperties properties;
 
     @Override
     public @NonNull AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
+        return new SaplJwtAuthenticationToken(jwt, PDP_CLIENT_AUTHORITIES, pdpIdOf(jwt, properties));
+    }
+
+    /**
+     * The PDP id a token of a client stands for. Every API of the node that
+     * accepts a JWT takes the PDP id from here.
+     *
+     * @param jwt the token, already verified by the decoder of the node
+     * @param properties the settings of the node
+     * @return the PDP id of the claim of the PDP id, or the default PDP id if
+     * the token has no such claim and the node accepts that
+     * @throws InvalidBearerTokenException if the token has no such claim and
+     * the node rejects tokens without it. The challenge of the refusal says
+     * {@code invalid_token} and names the missing claim.
+     */
+    public static String pdpIdOf(Jwt jwt, SaplNodeProperties properties) {
         val pdpIdClaim = properties.getOauth().getPdpIdClaim();
-        val pdpIdValue = resolveStringClaim(jwt, pdpIdClaim);
-        if (pdpIdValue == null || pdpIdValue.isBlank()) {
-            if (properties.isRejectOnMissingPdpId()) {
-                throw missingPdpIdClaim(pdpIdClaim);
-            }
-            return new SaplJwtAuthenticationToken(jwt, PDP_CLIENT_AUTHORITIES, properties.getDefaultPdpId());
+        val pdpId      = resolveStringClaim(jwt, pdpIdClaim);
+        if (pdpId != null && !pdpId.isBlank()) {
+            return pdpId;
         }
-        return new SaplJwtAuthenticationToken(jwt, PDP_CLIENT_AUTHORITIES, pdpIdValue);
-    }
-
-    /**
-     * The refusal of a token without the claim of the PDP id. The challenge
-     * of the refusal says {@code invalid_token} and names the missing claim.
-     *
-     * @param pdpIdClaim the claim of the PDP id
-     * @return the refusal
-     */
-    public static InvalidBearerTokenException missingPdpIdClaim(String pdpIdClaim) {
-        return new InvalidBearerTokenException(ERROR_MISSING_PDP_ID_CLAIM.formatted(pdpIdClaim));
-    }
-
-    /**
-     * The refusal of a token without an expiry. The challenge of the refusal
-     * says {@code invalid_token} and names the missing claim.
-     *
-     * @return the refusal
-     */
-    public static InvalidBearerTokenException missingExpiry() {
-        return new InvalidBearerTokenException(ERROR_MISSING_EXPIRY);
+        if (properties.isRejectOnMissingPdpId()) {
+            throw new InvalidBearerTokenException(ERROR_MISSING_PDP_ID_CLAIM.formatted(pdpIdClaim));
+        }
+        return properties.getDefaultPdpId();
     }
 }

@@ -35,7 +35,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.Jwt;
-import reactor.core.publisher.Mono;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
@@ -181,43 +181,31 @@ class RSocketSecurityConfigurationTests {
     }
 
     @Nested
-    @DisplayName("JWT expiry (exp claim)")
-    class JwtExpiry {
+    @DisplayName("a JWT the decoder accepted")
+    class AcceptedJwt {
 
         private static final Instant ISSUED_AT = Instant.parse("2026-02-13T00:00:00Z");
+        private static final String  TOKEN     = "header.payload.signature";
 
-        @SuppressWarnings("unchecked")
-        private Mono<RSocketConnectionAuthenticator.AuthenticationResult> extract(SaplNodeProperties properties,
-                Jwt jwt) throws Exception {
-            val config = new RSocketSecurityConfiguration(properties, userLookupService, null);
-            val method = RSocketSecurityConfiguration.class.getDeclaredMethod("extractPdpIdFromJwt", Jwt.class);
-            method.setAccessible(true);
-            return (Mono<RSocketConnectionAuthenticator.AuthenticationResult>) method.invoke(config, jwt);
-        }
-
-        private static Jwt jwtWithoutExpiry() {
-            return Jwt.withTokenValue("t").header("alg", "RS256").claim("sapl_pdp_id", "tenant").issuedAt(ISSUED_AT)
-                    .build();
-        }
+        @Mock
+        private JwtDecoder jwtDecoder;
 
         @Test
-        @DisplayName("a JWT without an exp claim is rejected by default (would grant a non-expiring connection)")
-        void whenJwtWithoutExpiryAndNotAllowedThenRejected() throws Exception {
-            val result = extract(new SaplNodeProperties(), jwtWithoutExpiry());
-
-            StepVerifier.create(result).expectError(BadCredentialsException.class).verify(VERIFY_TIMEOUT);
-        }
-
-        @Test
-        @DisplayName("a JWT without an exp claim is accepted when allow-jwt-without-expiry=true")
-        void whenJwtWithoutExpiryAndAllowedThenAccepted() throws Exception {
+        @DisplayName("without an exp claim gives a connection of its PDP id that does not end with the token")
+        void whenJwtHasNoExpiryThenConnectionOfItsPdpIdWithoutEnd() {
             val properties = new SaplNodeProperties();
-            properties.getOauth().setAllowJwtWithoutExpiry(true);
+            properties.setAllowOauth2Auth(true);
+            when(jwtDecoder.decode(TOKEN)).thenReturn(Jwt.withTokenValue(TOKEN).header("alg", "RS256")
+                    .claim("sapl_pdp_id", "tenant").issuedAt(ISSUED_AT).build());
+            val authenticator = new RSocketSecurityConfiguration(properties, userLookupService, jwtDecoder)
+                    .rsocketConnectionAuthenticator(new NodeApis(true, true, true, true));
+            val metadata      = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT, TOKEN.toCharArray());
 
-            val result = extract(properties, jwtWithoutExpiry());
+            val result = authenticator.authenticate(setupWith(metadata));
 
-            StepVerifier.create(result).expectNextMatches(r -> "tenant".equals(r.pdpId())).expectComplete()
-                    .verify(VERIFY_TIMEOUT);
+            StepVerifier.create(result)
+                    .expectNext(new RSocketConnectionAuthenticator.AuthenticationResult("tenant", null))
+                    .expectComplete().verify(VERIFY_TIMEOUT);
         }
     }
 }

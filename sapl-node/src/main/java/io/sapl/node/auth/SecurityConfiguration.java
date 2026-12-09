@@ -175,6 +175,7 @@ public class SecurityConfiguration {
 
     static final String WARN_ANONYMOUS_ACCESS      = "Server has been configured to reply to requests without authentication.";
     static final String WARN_BASIC_AUTH_CSRF       = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
+    static final String WARN_JWT_WITHOUT_EXPIRY    = "The node accepts JWTs without an exp claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. Such a token grants access that never expires.";
     static final String WARN_NO_API_KEYS           = "API key authentication is enabled but no users with API keys are configured. Add users under io.sapl.node.users with an apiKey field.";
     static final String WARN_OIDC_DISCOVERY_FAILED = "OIDC discovery against issuer {} failed: {}. OAuth2 token validation will retry on the next request.";
 
@@ -380,6 +381,9 @@ public class SecurityConfiguration {
     JwtDecoder jwtDecoder() {
         if (!pdpProperties.isAllowOauth2Auth()) {
             return null;
+        }
+        if (pdpProperties.getOauth().isAllowJwtWithoutExpiry()) {
+            log.warn(WARN_JWT_WITHOUT_EXPIRY);
         }
         return new SupplierJwtDecoder(() -> {
             try {

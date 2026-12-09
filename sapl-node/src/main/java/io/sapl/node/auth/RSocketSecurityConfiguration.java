@@ -17,7 +17,7 @@
  */
 package io.sapl.node.auth;
 
-import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
+import static io.sapl.node.auth.SaplJwtAuthenticationConverter.pdpIdOf;
 
 import java.nio.charset.StandardCharsets;
 
@@ -67,14 +67,11 @@ public class RSocketSecurityConfiguration {
 
     private static final String SAPL_API_KEY_PREFIX = "sapl_";
 
-    static final String ERROR_AUTH_FAILED       = "Authentication failed.";
-    static final String ERROR_INVALID_BEARER    = "Invalid bearer token.";
-    static final String ERROR_MISSING_PDP_CLAIM = "JWT missing required claim: %s.";
-    static final String ERROR_NO_CREDENTIALS    = "No authentication credentials in setup frame.";
+    static final String ERROR_AUTH_FAILED    = "Authentication failed.";
+    static final String ERROR_INVALID_BEARER = "Invalid bearer token.";
+    static final String ERROR_NO_CREDENTIALS = "No authentication credentials in setup frame.";
 
-    static final String WARN_ANONYMOUS_CONNECTIONS  = "RSocket endpoint accepts unauthenticated connections.";
-    static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants a non-expiring connection to the PDP.";
-    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant a non-expiring connection. Set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept it (insecure).";
+    static final String WARN_ANONYMOUS_CONNECTIONS = "RSocket endpoint accepts unauthenticated connections.";
 
     private final SaplNodeProperties   properties;
     private final UserLookupService    userLookupService;
@@ -144,33 +141,15 @@ public class RSocketSecurityConfiguration {
             return authenticateApiKey(token);
         }
         if (jwtDecoder != null && properties.isAllowOauth2Auth()) {
-            return Mono.fromCallable(() -> jwtDecoder.decode(token)).flatMap(this::extractPdpIdFromJwt);
+            return Mono.fromCallable(() -> jwtDecoder.decode(token)).map(this::authenticationOf);
         }
         return Mono.error(new BadCredentialsException(ERROR_AUTH_FAILED));
     }
 
-    private Mono<AuthenticationResult> extractPdpIdFromJwt(Jwt jwt) {
-        val expiresAt = jwt.getExpiresAt();
-        if (expiresAt == null) {
-            if (!properties.getOauth().isAllowJwtWithoutExpiry()) {
-                log.warn(WARN_JWT_NO_EXPIRY_REJECTED);
-                return Mono.error(new BadCredentialsException(ERROR_AUTH_FAILED));
-            }
-            log.warn(WARN_JWT_NO_EXPIRY_ACCEPTED);
-        }
-        val pdpIdClaim = properties.getOauth().getPdpIdClaim();
-        val pdpIdValue = resolveStringClaim(jwt, pdpIdClaim);
-
-        if (pdpIdValue == null || pdpIdValue.isBlank()) {
-            if (properties.isRejectOnMissingPdpId()) {
-                return Mono.error(new BadCredentialsException(ERROR_MISSING_PDP_CLAIM.formatted(pdpIdClaim)));
-            }
-            log.debug("RSocket JWT auth: no {} claim, using default pdpId", pdpIdClaim);
-            return Mono.just(new AuthenticationResult(properties.getDefaultPdpId(), expiresAt));
-        }
-
-        log.debug("RSocket JWT auth: pdpId={}, expires={}", pdpIdValue, expiresAt);
-        return Mono.just(new AuthenticationResult(pdpIdValue, expiresAt));
+    private AuthenticationResult authenticationOf(Jwt jwt) {
+        val result = new AuthenticationResult(pdpIdOf(jwt, properties), jwt.getExpiresAt());
+        log.debug("RSocket JWT auth: pdpId={}, expires={}", result.pdpId(), result.expiresAt());
+        return result;
     }
 
     private Mono<AuthenticationResult> authenticateApiKey(String token) {

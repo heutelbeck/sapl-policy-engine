@@ -17,9 +17,7 @@
  */
 package io.sapl.node.auth.http;
 
-import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
-import static io.sapl.node.auth.SaplJwtAuthenticationConverter.missingExpiry;
-import static io.sapl.node.auth.SaplJwtAuthenticationConverter.missingPdpIdClaim;
+import static io.sapl.node.auth.SaplJwtAuthenticationConverter.pdpIdOf;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +49,6 @@ import io.sapl.node.auth.UserLookupService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
@@ -66,7 +63,6 @@ import lombok.val;
  * {@code negativeTtl} so a transient lookup miss is short-lived without
  * giving an attacker an Argon2 oracle for every brute-force probe.
  */
-@Slf4j
 public final class CachingHttpAuthHandler implements HttpAuthHandler {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -77,9 +73,6 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
     static final String ERROR_MAX_SIZE_NOT_POSITIVE = "The maxSize must be positive, got %d.";
     static final String ERROR_NO_CREDENTIALS        = "Authentication is required.";
     static final String ERROR_SHA_256_NOT_AVAILABLE = "SHA-256 not available.";
-
-    static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants non-expiring access to the PDP.";
-    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant non-expiring access. Set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept it (insecure).";
 
     private final SaplNodeProperties       properties;
     private final UserLookupService        userLookupService;
@@ -230,23 +223,12 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
             // Fail closed rather than letting it escape as a 500.
             throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS, e);
         }
-        val pdpIdClaim = properties.getOauth().getPdpIdClaim();
-        val pdpIdValue = resolveStringClaim(jwt, pdpIdClaim);
-        val expiresAt  = jwt.getExpiresAt();
-        if (expiresAt == null) {
-            if (!properties.getOauth().isAllowJwtWithoutExpiry()) {
-                log.warn(WARN_JWT_NO_EXPIRY_REJECTED);
-                throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS, missingExpiry());
-            }
-            log.warn(WARN_JWT_NO_EXPIRY_ACCEPTED);
+        val expiresAt = jwt.getExpiresAt();
+        try {
+            return new Outcome.Success(new HttpAuthResult(pdpIdOf(jwt, properties), expiresAt), expiresAt);
+        } catch (InvalidBearerTokenException e) {
+            throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS, e);
         }
-        if (pdpIdValue == null || pdpIdValue.isBlank()) {
-            if (properties.isRejectOnMissingPdpId()) {
-                throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS, missingPdpIdClaim(pdpIdClaim));
-            }
-            return new Outcome.Success(new HttpAuthResult(properties.getDefaultPdpId(), expiresAt), expiresAt);
-        }
-        return new Outcome.Success(new HttpAuthResult(pdpIdValue, expiresAt), expiresAt);
     }
 
     private static String sha256(String header) {
