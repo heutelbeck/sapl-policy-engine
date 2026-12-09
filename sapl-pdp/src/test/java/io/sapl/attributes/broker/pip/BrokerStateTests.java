@@ -18,8 +18,10 @@
 package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocationOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Duration;
@@ -83,7 +85,7 @@ class BrokerStateTests {
         final List<SourceStart>                         started      = new ArrayList<>();
         final List<GraceStart>                          graces       = new ArrayList<>();
         final List<Subscription>                        subscribing  = new ArrayList<>();
-        final List<AttributeAddress>                    unsubscribed = new ArrayList<>();
+        final List<Unsubscription>                      unsubscribed = new ArrayList<>();
         final List<Long>                                requested    = new ArrayList<>();
         private long                                    seconds;
 
@@ -111,10 +113,13 @@ class BrokerStateTests {
             effects.released.forEach(Driven::close);
             started.addAll(effects.start);
             graces.addAll(effects.grace);
-            if (!effects.subscribe.isEmpty()) {
-                subscribing.add(new Subscription(effects.subscription, Set.copyOf(effects.subscribe)));
-            }
-            unsubscribed.addAll(effects.unsubscribe);
+            effects.subscribe.forEach((pdpId, addresses) -> {
+                if (!addresses.isEmpty()) {
+                    subscribing.add(new Subscription(effects.subscription, pdpId, Set.copyOf(addresses)));
+                }
+            });
+            effects.unsubscribe.forEach((pdpId, addresses) -> addresses
+                    .forEach(address -> unsubscribed.add(new Unsubscription(pdpId, address))));
             requested.addAll(effects.notify);
         }
 
@@ -177,7 +182,9 @@ class BrokerStateTests {
         /** The subscription at the repository that was asked for last for the address of an invocation. */
         Subscription subscriptionOf(AttributeFinderInvocation invocation) {
             val address = AttributeAddress.fromInvocation(invocation);
-            return subscribing.reversed().stream().filter(subscription -> subscription.addresses().contains(address))
+            return subscribing.reversed().stream()
+                    .filter(subscription -> subscription.pdpId().equals(invocation.pdpId())
+                            && subscription.addresses().contains(address))
                     .findFirst().orElseThrow();
         }
 
@@ -188,12 +195,13 @@ class BrokerStateTests {
 
         /** The repository answers a subscription with the values of several invocations. */
         void answer(Subscription subscription, Map<AttributeFinderInvocation, AttributeValue> values) {
-            carryOut(state.repositoryAnswered(subscription.number(), byAddress(values), now()));
+            carryOut(state.repositoryAnswered(subscription.number(), subscription.pdpId(), byAddress(values), now()));
         }
 
-        /** The repository tells a change. */
+        /** The repository tells a change of the PDP id of the invocations. */
         void change(Map<AttributeFinderInvocation, AttributeValue> changed) {
-            carryOut(state.repositoryChanged(byAddress(changed), now()));
+            val pdpId = changed.keySet().iterator().next().pdpId();
+            carryOut(state.repositoryChanged(pdpId, byAddress(changed), now()));
         }
 
         private static Map<AttributeAddress, AttributeValue> byAddress(
@@ -273,8 +281,15 @@ class BrokerStateTests {
         return new Present(value(text));
     }
 
-    /** A subscription at the repository: its number and the addresses it subscribes. */
-    private record Subscription(long number, Set<AttributeAddress> addresses) {}
+    /** A subscription at the repository: its number, its PDP id and the addresses it subscribes. */
+    private record Subscription(long number, String pdpId, Set<AttributeAddress> addresses) {}
+
+    /** An address whose subscription at the repository was taken back under a PDP id. */
+    private record Unsubscription(String pdpId, AttributeAddress address) {}
+
+    private static Unsubscription unsubscriptionOf(AttributeFinderInvocation invocation) {
+        return new Unsubscription(invocation.pdpId(), AttributeAddress.fromInvocation(invocation));
+    }
 
     @Nested
     @DisplayName("when a subscriber is notified")
@@ -500,7 +515,7 @@ class BrokerStateTests {
             driven.answer(earlier, Map.of(X, present("earlier")));
             val afterTheEarlierAnswer = driven.notifications(subscriber);
             driven.answer(X, present("latest"));
-            assertThat(driven.unsubscribed).containsExactly(AttributeAddress.fromInvocation(X));
+            assertThat(driven.unsubscribed).containsExactly(unsubscriptionOf(X));
             assertThat(afterTheEarlierAnswer).isEmpty();
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("latest")));
         }
@@ -523,7 +538,7 @@ class BrokerStateTests {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
             val answeredAt = driven.now();
-            driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(),
+            driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(), X.pdpId(),
                     Map.of(AttributeAddress.fromInvocation(X), present("x1")), answeredAt));
             assertThat(driven.state.startNotification(subscriber)).isNotNull()
                     .extracting(BrokerState.Notification::bindings)
@@ -725,7 +740,7 @@ class BrokerStateTests {
             driven.load(A);
             val afterLoading = driven.notifications(subscriber);
             driven.deliver(A, value("found"));
-            assertThat(driven.unsubscribed).containsExactly(AttributeAddress.fromInvocation(A));
+            assertThat(driven.unsubscribed).containsExactly(unsubscriptionOf(A));
             assertThat(driven.sourceOf(A).retained()).isTrue();
             assertThat(afterLoading).isEmpty();
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
@@ -892,10 +907,98 @@ class BrokerStateTests {
             assertThat(source.running().isReleased()).isTrue();
             assertThat(driven.sourceOf(withGrace).running().isReleased()).isTrue();
             assertThat(driven.graces.getFirst().running().isReleased()).isTrue();
-            assertThat(driven.unsubscribed).containsExactly(AttributeAddress.fromInvocation(X));
+            assertThat(driven.unsubscribed).containsExactly(unsubscriptionOf(X));
             assertThat(driven.state.attributeSubscriptionCount()).isZero();
             assertThatThrownBy(() -> driven.open(A)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(BrokerState.ERROR_BROKER_CLOSED);
+        }
+    }
+
+    @Nested
+    @DisplayName("when two PDP ids need the same address of the attribute repository")
+    class TwoPdpIdsWithTheSameAddress {
+
+        private static final AttributeFinderInvocation ALPHA   = invocationOf("alpha");
+        private static final AttributeFinderInvocation BETA    = invocationOf("beta");
+        private static final AttributeAddress          ADDRESS = AttributeAddress.fromInvocation(ALPHA);
+
+        @Test
+        @DisplayName("the invocations of both PDP ids have the same address")
+        void whenInvocationsDifferOnlyInPdpIdThenTheirAddressIsTheSame() {
+            assertThat(AttributeAddress.fromInvocation(BETA)).isEqualTo(ADDRESS);
+        }
+
+        @Test
+        @DisplayName("the address is subscribed once under each PDP id")
+        void whenBothPdpIdsNeedTheAddressThenItIsSubscribedUnderEach() {
+            val driven = Driven.withRepositoryServing();
+            driven.open(ALPHA);
+            driven.open(BETA);
+            assertThat(driven.subscribing).extracting(Subscription::pdpId, Subscription::addresses)
+                    .containsExactly(tuple("alpha", Set.of(ADDRESS)), tuple("beta", Set.of(ADDRESS)));
+        }
+
+        @Test
+        @DisplayName("one state transition that needs the address under both PDP ids subscribes it under each")
+        void whenOneStateTransitionNeedsTheAddressUnderBothPdpIdsThenItIsSubscribedUnderEach() {
+            val driven = Driven.withRepositoryServing();
+            driven.open(ALPHA, BETA);
+            assertThat(driven.subscribing).extracting(Subscription::pdpId, Subscription::addresses)
+                    .containsExactlyInAnyOrder(tuple("alpha", Set.of(ADDRESS)), tuple("beta", Set.of(ADDRESS)));
+        }
+
+        @Test
+        @DisplayName("the answer under one PDP id binds nothing under the other")
+        void whenTheRepositoryAnswersUnderOnePdpIdThenTheOtherIsNotBound() {
+            val driven = Driven.withRepositoryServing();
+            val alpha  = driven.open(ALPHA);
+            val beta   = driven.open(BETA);
+            driven.answer(ALPHA, present("of alpha"));
+            val betaAfterTheAnswerOfAlpha = driven.notifications(beta);
+            driven.answer(BETA, present("of beta"));
+            assertThat(betaAfterTheAnswerOfAlpha).isEmpty();
+            assertThat(driven.notifications(alpha)).containsExactly(Map.of(ALPHA, value("of alpha")));
+            assertThat(driven.notifications(beta)).containsExactly(Map.of(BETA, value("of beta")));
+        }
+
+        @Test
+        @DisplayName("a change under one PDP id binds nothing under the other")
+        void whenTheRepositoryTellsAChangeUnderOnePdpIdThenTheOtherIsNotBound() {
+            val driven = Driven.withRepositoryServing();
+            val alpha  = driven.open(ALPHA);
+            val beta   = driven.open(BETA);
+            driven.answer(ALPHA, present("of alpha"));
+            driven.answer(BETA, present("of beta"));
+            driven.notifications(alpha);
+            driven.notifications(beta);
+            driven.change(Map.of(ALPHA, present("changed")));
+            assertThat(driven.notifications(beta)).isEmpty();
+            assertThat(driven.notifications(alpha)).containsExactly(Map.of(ALPHA, value("changed")));
+        }
+
+        @Test
+        @DisplayName("letting go of the address under one PDP id takes back only its subscription, the other keeps its changes")
+        void whenOnePdpIdLetsGoOfTheAddressThenTheOtherKeepsItsSubscription() {
+            val driven = Driven.withRepositoryServing();
+            val alpha  = driven.open(ALPHA);
+            val beta   = driven.open(BETA);
+            driven.answer(ALPHA, present("of alpha"));
+            driven.answer(BETA, present("of beta"));
+            driven.notifications(beta);
+            driven.close(alpha);
+            driven.change(Map.of(BETA, present("changed")));
+            assertThat(driven.unsubscribed).containsExactly(unsubscriptionOf(ALPHA));
+            assertThat(driven.notifications(beta)).containsExactly(Map.of(BETA, value("changed")));
+        }
+
+        @Test
+        @DisplayName("closing the broker takes back the address under each PDP id")
+        void whenTheBrokerIsClosedThenTheAddressIsTakenBackUnderEachPdpId() {
+            val driven = Driven.withRepositoryServing();
+            driven.open(ALPHA);
+            driven.open(BETA);
+            driven.carryOut(driven.state.close());
+            assertThat(driven.unsubscribed).containsExactlyInAnyOrder(unsubscriptionOf(ALPHA), unsubscriptionOf(BETA));
         }
     }
 

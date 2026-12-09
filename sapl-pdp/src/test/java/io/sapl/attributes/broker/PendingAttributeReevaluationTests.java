@@ -54,6 +54,7 @@ import io.sapl.compiler.document.VoteResult;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.util.SaplTesting.followVotes;
@@ -92,7 +93,7 @@ class PendingAttributeReevaluationTests {
                 val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
-            repository.publish(Transaction.of(new Put(aKey, Value.TRUE)));
+            repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.TRUE)));
             try (val subscription = followVotes(broker, "head-with-pending-b", voter::evaluate, context,
                     (vote, inputs) -> {
                         val evaluation = new EvaluationRecord(inputs, vote);
@@ -103,7 +104,7 @@ class PendingAttributeReevaluationTests {
                     }, terminations::add)) {
                 // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
-                repository.publish(Transaction.of(new Put(aKey, Value.FALSE)));
+                repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.FALSE)));
                 assertThat(evaluations).singleElement().satisfies(evaluation -> {
                     assertThat(evaluation.inputs().get(a).value()).isEqualTo(Value.TRUE);
                     assertThat(evaluation.result().vote()).isNull();
@@ -126,8 +127,8 @@ class PendingAttributeReevaluationTests {
         val items = group.iterator();
         val first = items.next().subscriptionId();
         val last  = items.next().subscriptionId();
-        val gate  = new AttributeAddress(null, "access.open", List.of(), "default");
-        val label = new AttributeAddress(null, "labels.value", List.of(), "default");
+        val gate  = new AttributeAddress(null, "access.open", List.of());
+        val label = new AttributeAddress(null, "labels.value", List.of());
         val limit = Duration.ofSeconds(5);
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
@@ -136,16 +137,17 @@ class PendingAttributeReevaluationTests {
             components.pdpVoterSource().loadConfiguration(configuration("""
                     policy "approval" permit subject == "%s"; <access.open> || %s;""".formatted(first, PENDING_B), """
                     policy "label" permit subject == "%s"; advice |<labels.value>""".formatted(last)));
-            repository.publish(Transaction.of(new Put(gate, Value.TRUE), new Put(label, Value.of("original"))));
+            repository.publish(
+                    Transaction.of(DEFAULT_PDP_ID, new Put(gate, Value.TRUE), new Put(label, Value.of("original"))));
             try (val stream = components.pdp().decideAll(group)) {
                 val initial = stream.awaitNext(limit);
                 assertThat(initial.getDecisionType(first)).isEqualTo(Decision.PERMIT);
                 assertThat(initial.getDecision(last).advice()).containsExactly(Value.of("original"));
                 assertThat(pip.opened).hasValue(0);
 
-                repository.put(gate, Value.FALSE);
+                repository.put(DEFAULT_PDP_ID, gate, Value.FALSE);
                 await().atMost(limit).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
-                repository.put(label, Value.of("updated"));
+                repository.put(DEFAULT_PDP_ID, label, Value.of("updated"));
                 assertThat(stream.tryNext()).isEqualTo(Poll.empty());
                 pip.emit(Value.FALSE);
 
@@ -173,7 +175,7 @@ class PendingAttributeReevaluationTests {
         val a = initial.attributeDependencies().invocations().iterator().next();
         assertThat(a.attributeName().full()).isEqualTo("access.a");
         val aKey         = AttributeAddress.fromInvocation(a);
-        val cKey         = new AttributeAddress(null, "access.c", List.of(), context.pdpId());
+        val cKey         = new AttributeAddress(null, "access.c", List.of());
         val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
@@ -190,7 +192,7 @@ class PendingAttributeReevaluationTests {
                 val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
-            repository.publish(Transaction.of(new Put(aKey, initialA), new Put(cKey, Value.TRUE)));
+            repository.publish(Transaction.of(context.pdpId(), new Put(aKey, initialA), new Put(cKey, Value.TRUE)));
             try (val subscription = followVotes(broker, "pending-b", voter::evaluate, context, (result, inputs) -> {
                 val evaluation = new EvaluationRecord(inputs, result);
                 evaluations.add(evaluation);
@@ -209,7 +211,7 @@ class PendingAttributeReevaluationTests {
                     // An attribute that is discovered by an evaluation is subscribed at the repository afterwards.
                     await().atMost(Duration.ofSeconds(5))
                             .untilAsserted(() -> assertThat(decisions).containsExactly(Decision.PERMIT));
-                    repository.publish(Transaction.of(new Put(cKey, Value.FALSE)));
+                    repository.publish(Transaction.of(context.pdpId(), new Put(cKey, Value.FALSE)));
                 }
                 // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
@@ -223,7 +225,7 @@ class PendingAttributeReevaluationTests {
                             .doesNotContain("access.b");
                 });
 
-                repository.publish(Transaction.of(new Put(aKey, changedA)));
+                repository.publish(Transaction.of(context.pdpId(), new Put(aKey, changedA)));
                 val withoutB         = beforeB.completeOnTimeout(null, 1, TimeUnit.SECONDS).get(2, TimeUnit.SECONDS);
                 val decisionsBeforeB = List.copyOf(decisions);
                 if (withoutB == null) {

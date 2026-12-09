@@ -252,7 +252,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
             val values  = values(database);
             val changes = new ArrayList<ObjectValue>();
             for (val operation : operations) {
-                changes.add(apply(session, values, operation, next));
+                changes.add(apply(session, values, pdpId, operation, next));
             }
             writeRecord(session, database, pdpId, next, changes);
             receipts(database).insertOne(session, new Document(ID, transactionId.toString())
@@ -264,10 +264,10 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     /** Writes one operation of a transaction and returns its change for the record. */
-    private static ObjectValue apply(ClientSession session, MongoCollection<Document> values,
+    private static ObjectValue apply(ClientSession session, MongoCollection<Document> values, String pdpId,
             AttributeOperation operation, Next next) {
         val address = operation.address();
-        val id      = valueId(address);
+        val id      = valueId(pdpId, address);
         val key     = id.getString(KEY);
         return switch (operation) {
         case Put(var ignored, var value, var timeToLive) -> {
@@ -390,7 +390,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
     public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
         return inTransaction(WRITING, (session, database) -> {
             val point = point(session, database, pdpId);
-            return new StoreRead(point.sequenceNumber(), valuesAt(session, database, addresses, point));
+            return new StoreRead(point.sequenceNumber(), valuesAt(session, database, pdpId, addresses, point));
         });
     }
 
@@ -402,7 +402,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
             val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
             for (val document : values(database).find(session, selection).sort(Sorts.ascending(ID_KEY)).skip(offset)
                     .limit(limit)) {
-                val address = AttributeEncoding.addressFromText(document.get(ID, Document.class).getString(KEY), pdpId);
+                val address = AttributeEncoding.addressFromText(document.get(ID, Document.class).getString(KEY));
                 if (address != null) {
                     page.put(address, document.get(VALUE) instanceof String text ? AttributeEncoding.valueFromText(text)
                             : AttributeEncoding.MALFORMED);
@@ -684,7 +684,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
                     || !(document.get(CHANGES) instanceof String text)) {
                 return RecordedTransactions.MISSING;
             }
-            val changes = RecordEncoding.decodeChanges(text, pdpId, point.nowMicros());
+            val changes = RecordEncoding.decodeChanges(text, point.nowMicros());
             if (number != expected || changes == null) {
                 return RecordedTransactions.MISSING;
             }
@@ -702,13 +702,13 @@ public final class MongoRepositoryStore implements RepositoryStore {
      * into a document of {@value #MOST_DOCUMENT_BYTES} bytes can never have
      * been stored, so it is absent without asking the database.
      */
-    private Map<AttributeAddress, StoredValue> valuesAt(ClientSession session, MongoDatabase database,
+    private Map<AttributeAddress, StoredValue> valuesAt(ClientSession session, MongoDatabase database, String pdpId,
             Set<AttributeAddress> addresses, Point point) {
         val byKey  = new HashMap<String, AttributeAddress>();
         val ids    = new ArrayList<Document>();
         val result = new HashMap<AttributeAddress, StoredValue>();
         addresses.forEach(address -> {
-            val id = valueId(address);
+            val id = valueId(pdpId, address);
             result.put(address, StoredValue.ABSENT);
             if (bytesOf(id) < MOST_DOCUMENT_BYTES) {
                 byKey.put(id.getString(KEY), address);
@@ -758,8 +758,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
         return batches;
     }
 
-    private static Document valueId(AttributeAddress address) {
-        return new Document(PDP_ID, address.pdpId()).append(KEY, AttributeEncoding.addressText(address));
+    private static Document valueId(String pdpId, AttributeAddress address) {
+        return new Document(PDP_ID, pdpId).append(KEY, AttributeEncoding.addressText(address));
     }
 
     /** A positive time to live below one millisecond still lives one millisecond. */

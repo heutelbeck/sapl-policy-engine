@@ -19,8 +19,6 @@ package io.sapl.attributes.broker.pip;
 
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -475,19 +473,18 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (repository == null) {
             return;
         }
-        for (val addresses : byPdpId(effects.unsubscribe)) {
-            repository.unsubscribe(addresses);
-        }
+        effects.unsubscribe.forEach((pdpId, addresses) -> {
+            if (!addresses.isEmpty()) {
+                repository.unsubscribe(pdpId, Set.copyOf(addresses));
+            }
+        });
         val subscription = effects.subscription;
-        for (val addresses : byPdpId(effects.subscribe)) {
-            repository.subscribe(addresses, answer -> repositoryAnswered(subscription, answer));
-        }
-    }
-
-    private static Collection<Set<AttributeAddress>> byPdpId(Set<AttributeAddress> addresses) {
-        val groups = new HashMap<String, Set<AttributeAddress>>();
-        addresses.forEach(address -> groups.computeIfAbsent(address.pdpId(), pdpId -> new HashSet<>()).add(address));
-        return groups.values().stream().map(Set::copyOf).toList();
+        effects.subscribe.forEach((pdpId, addresses) -> {
+            if (!addresses.isEmpty()) {
+                repository.subscribe(pdpId, Set.copyOf(addresses),
+                        answer -> repositoryAnswered(subscription, pdpId, answer));
+            }
+        });
     }
 
     private void carryOut(Effects effects) {
@@ -573,14 +570,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private void repositoryAnswered(long subscription, Map<AttributeAddress, AttributeValue> answer) {
+    private void repositoryAnswered(long subscription, String pdpId, Map<AttributeAddress, AttributeValue> answer) {
         val now = now();
-        tell(() -> state.repositoryAnswered(subscription, answer, now));
+        tell(() -> state.repositoryAnswered(subscription, pdpId, answer, now));
     }
 
-    private void repositoryChanged(Map<AttributeAddress, AttributeValue> changes) {
+    private void repositoryChanged(String pdpId, Map<AttributeAddress, AttributeValue> changes) {
         val now = now();
-        tell(() -> state.repositoryChanged(changes, now));
+        tell(() -> state.repositoryChanged(pdpId, changes, now));
     }
 
     /**

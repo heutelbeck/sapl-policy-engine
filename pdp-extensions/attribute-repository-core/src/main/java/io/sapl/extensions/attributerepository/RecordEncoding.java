@@ -125,13 +125,11 @@ public class RecordEncoding {
      * value.
      *
      * @param json the text of the record
-     * @param pdpId the PDP id of the record
      * @param nowMicros the time of the database clock when the record was read
      * @return the value of every changed address afterwards, or {@code null}
      * if the record or one of its changes cannot be read
      */
-    public static @Nullable Map<AttributeAddress, StoredValue> decodeChanges(String json, String pdpId,
-            long nowMicros) {
+    public static @Nullable Map<AttributeAddress, StoredValue> decodeChanges(String json, long nowMicros) {
         if (!(AttributeEncoding.fromJson(json) instanceof ArrayValue written)) {
             return null;
         }
@@ -140,7 +138,7 @@ public class RecordEncoding {
             if (!(change instanceof ObjectValue object) || !(object.get(ADDRESS) instanceof TextValue(var text))) {
                 return null;
             }
-            val address = AttributeEncoding.addressFromText(text, pdpId);
+            val address = AttributeEncoding.addressFromText(text);
             if (address == null) {
                 return null;
             }

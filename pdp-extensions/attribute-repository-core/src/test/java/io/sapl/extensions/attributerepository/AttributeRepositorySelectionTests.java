@@ -76,6 +76,9 @@ class AttributeRepositorySelectionTests {
     private static final String   KUNDEB     = "kundeb";
     private static final String   DISABLED   = "disabled";
 
+    /** The one address of these tests. Only the PDP id tells its values apart. */
+    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of());
+
     private InMemoryAttributeRepository     volatileRepository;
     private InMemoryAttributeRepository     kundea;
     private InMemoryAttributeRepository     kundeb;
@@ -167,7 +170,7 @@ class AttributeRepositorySelectionTests {
             selection.commit(ALPHA, configuration(ALPHA, KUNDEB));
             assertThat(publish(ALPHA, 2)).isEqualTo(APPLIED);
 
-            assertThat(List.of(kundea.get(address(ALPHA)), kundeb.get(address(ALPHA)), answerOf(ALPHA)))
+            assertThat(List.of(kundea.get(ALPHA, ADDRESS), kundeb.get(ALPHA, ADDRESS), answerOf(ALPHA)))
                     .containsExactly(present(1), present(2), present(2));
         }
 
@@ -181,7 +184,7 @@ class AttributeRepositorySelectionTests {
 
             assertThat(answerOf(ALPHA)).isInstanceOf(Unavailable.class);
             assertThat(publish(ALPHA, 3)).isEqualTo(new PublishResult.Rejected(CLOSED));
-            assertThat(List.of(volatileRepository.get(address(ALPHA)), kundea.get(address(ALPHA))))
+            assertThat(List.of(volatileRepository.get(ALPHA, ADDRESS), kundea.get(ALPHA, ADDRESS)))
                     .containsExactly(AttributeValue.ABSENT, present(1));
         }
     }
@@ -205,7 +208,7 @@ class AttributeRepositorySelectionTests {
                                 .contains(ERROR_NOT_AN_INSTANCE.formatted(ALPHA, "unknown")));
                 assertThat(source.getCurrentConfiguration(ALPHA)).containsSame(before.orElseThrow());
                 assertThat(publish(ALPHA, 1)).isEqualTo(APPLIED);
-                assertThat(kundea.get(address(ALPHA))).isEqualTo(present(1));
+                assertThat(kundea.get(ALPHA, ADDRESS)).isEqualTo(present(1));
             }
         }
 
@@ -218,7 +221,7 @@ class AttributeRepositorySelectionTests {
                 assertThat(source.getCurrentConfiguration("gamma")).isEmpty();
                 assertThat(source.getPdpStatus("gamma")).get().returns(PdpState.ERROR, PdpStatus::state);
                 assertThat(publish("gamma", 1)).isEqualTo(new PublishResult.Rejected(CLOSED));
-                assertThat(volatileRepository.get(address("gamma"))).isEqualTo(AttributeValue.ABSENT);
+                assertThat(volatileRepository.get("gamma", ADDRESS)).isEqualTo(AttributeValue.ABSENT);
             }
         }
     }
@@ -240,18 +243,14 @@ class AttributeRepositorySelectionTests {
 
     private PublishResult publish(String pdpId, long number) {
         val result = new CompletableFuture<PublishResult>();
-        multiplexer.put(address(pdpId), Value.of(number), result::complete);
+        multiplexer.put(pdpId, ADDRESS, Value.of(number), result::complete);
         return result.orTimeout(WAIT.toSeconds(), SECONDS).join();
     }
 
     private AttributeValue answerOf(String pdpId) {
         val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
-        multiplexer.subscribe(Set.of(address(pdpId)), answer::complete);
-        return answer.orTimeout(WAIT.toSeconds(), SECONDS).join().get(address(pdpId));
-    }
-
-    private static AttributeAddress address(String pdpId) {
-        return new AttributeAddress(null, "test.a", List.of(), pdpId);
+        multiplexer.subscribe(pdpId, Set.of(ADDRESS), answer::complete);
+        return answer.orTimeout(WAIT.toSeconds(), SECONDS).join().get(ADDRESS);
     }
 
     private static Present present(long number) {

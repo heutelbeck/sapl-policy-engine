@@ -139,12 +139,12 @@ class PostgresTransportSecurityIT extends TransportSecurityContractTests {
     @Test
     @DisplayName("The connection that applies transactions and the one that listens use TLS, also after the database ended their sessions")
     void whenDatabaseEndsSessionsThenWorkerAndListenerConnectWithTlsAgain() throws SQLException {
-        val address = new AttributeAddress(null, "transport.security", List.of(), "default");
+        val address = new AttributeAddress(null, "transport.security", List.of());
         await().atMost(WAIT).until(() -> sessions().isEmpty());
         try (val repository = new PersistentAttributeRepository(storeWithTrustedTls(), 8, Duration.ofMillis(100),
                 Duration.ofMillis(50), Duration.ofMillis(500))) {
-            repository.registerListener(changes -> {});
-            repository.subscribe(Set.of(address), values -> {});
+            repository.registerListener((pdpId, changes) -> {});
+            repository.subscribe("alpha", Set.of(address), values -> {});
             await().atMost(WAIT).until(() -> sessions().size() >= 2);
             val before = sessions();
 

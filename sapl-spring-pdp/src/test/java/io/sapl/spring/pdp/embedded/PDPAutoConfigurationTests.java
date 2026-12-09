@@ -151,11 +151,12 @@ class PDPAutoConfigurationTests {
                     assertThat(context).hasNotFailed();
                     val repository = context.getBean(AttributeRepository.class);
                     val address = new AttributeAddress(null, "test.capacity", List.of());
-                    val transaction = Transaction.of(new Put(address, Value.TRUE));
+                    val pdpId = "alpha";
+                    val transaction = Transaction.of(pdpId, new Put(address, Value.TRUE));
                     val holding = new CountDownLatch(1);
                     val release = new CountDownLatch(1);
                     // The answer runs on the worker of the repository. While it waits, no transaction is applied.
-                    repository.subscribe(Set.of(address), answer -> {
+                    repository.subscribe(pdpId, Set.of(address), answer -> {
                         holding.countDown();
                         awaitQuietly(release);
                     });

@@ -18,6 +18,7 @@
 package io.sapl.pdp.configuration.source;
 
 import io.sapl.pdp.configuration.PDPConfigurationException;
+import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -32,6 +33,7 @@ import java.util.regex.Pattern;
 @UtilityClass
 public class PdpIdValidator {
 
+    static final String ERROR_INVALID_PDP_ID            = "A PDP id must have 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
     static final String ERROR_PDP_ID_EXCEEDS_MAX_LENGTH = "PDP identifier exceeds maximum length of %d characters.";
     static final String ERROR_PDP_ID_INVALID_CHARACTERS = "PDP identifier contains invalid characters. Only alphanumeric characters, hyphens, underscores, and dots are allowed.";
     static final String ERROR_PDP_ID_NULL_OR_EMPTY      = "PDP identifier must not be null or empty.";
@@ -66,6 +68,30 @@ public class PdpIdValidator {
         if (!VALID_PDP_ID_PATTERN.matcher(pdpId).matches()) {
             throw new PDPConfigurationException(ERROR_PDP_ID_INVALID_CHARACTERS);
         }
+    }
+
+    /**
+     * Refuses a PDP id that is no valid PDP id before it reaches an attribute
+     * repository, so a repository may use a PDP id in the names of its keys.
+     * The rule is the one of {@link #validatePdpId(String)}, which refuses the
+     * PDP id of a configuration with a {@link PDPConfigurationException},
+     * while here an invalid PDP id is the fault of the call.
+     *
+     * @param pdpId
+     * a PDP id
+     *
+     * @return the PDP id
+     *
+     * @throws IllegalArgumentException
+     * if the PDP id is empty, longer than {@link #MAX_PDP_ID_LENGTH} or holds
+     * a character other than a letter, a digit, a dot, a hyphen or an
+     * underscore
+     */
+    public static String requireValidPdpId(@NonNull String pdpId) {
+        if (!isValidPdpId(pdpId)) {
+            throw new IllegalArgumentException(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+        }
+        return pdpId;
     }
 
     /**

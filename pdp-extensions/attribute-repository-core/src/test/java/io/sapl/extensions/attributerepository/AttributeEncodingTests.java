@@ -42,8 +42,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Text of attribute values and addresses in a database")
 class AttributeEncodingTests {
 
-    private static final String PDP_ID = "alpha";
-
     static Stream<Value> values() {
         return Stream.of(Value.of("u"), Value.of("e"), Value.of("'"), Value.of(""), Value.UNDEFINED, Value.NULL,
                 Value.TRUE, Value.of(new BigDecimal("1E+1000")), Value.of(0), Value.ofArray(),
@@ -78,17 +76,16 @@ class AttributeEncodingTests {
     @ParameterizedTest(name = "{0}")
     @DisplayName("An address with the value as entity and argument is read back equal")
     void whenAddressWrittenThenReadBackEqual(Value value) {
-        val address = new AttributeAddress(value, "test.a", List.of(value, Value.of(1)), PDP_ID);
-        assertThat(AttributeEncoding.addressFromText(AttributeEncoding.addressText(address), PDP_ID))
-                .isEqualTo(address);
+        val address = new AttributeAddress(value, "test.a", List.of(value, Value.of(1)));
+        assertThat(AttributeEncoding.addressFromText(AttributeEncoding.addressText(address))).isEqualTo(address);
     }
 
     @Test
     @DisplayName("Different addresses have different texts, an environment attribute and a null entity included")
     void whenAddressesDifferThenTextsDiffer() {
-        val addresses = values().map(value -> new AttributeAddress(value, "test.a", List.of(), PDP_ID))
+        val addresses = values().map(value -> new AttributeAddress(value, "test.a", List.of()))
                 .collect(toCollection(ArrayList::new));
-        addresses.add(new AttributeAddress(null, "test.a", List.of(), PDP_ID));
+        addresses.add(new AttributeAddress(null, "test.a", List.of()));
         val texts = new HashSet<String>();
         addresses.forEach(address -> texts.add(AttributeEncoding.addressText(address)));
         assertThat(texts).hasSameSizeAs(addresses);
@@ -98,9 +95,9 @@ class AttributeEncodingTests {
     @DisplayName("Equal addresses in another notation have the same text")
     void whenAddressesEqualInOtherNotationThenSameText() {
         val written = new AttributeAddress(Value.ofJson("""
-                {"a": 1, "b": [1.0, "x"]}"""), "test.a", List.of(Value.ofJson("1.50")), PDP_ID);
+                {"a": 1, "b": [1.0, "x"]}"""), "test.a", List.of(Value.ofJson("1.50")));
         val read    = new AttributeAddress(Value.ofJson("""
-                {"b": [1, "x"], "a": 1.00}"""), "test.a", List.of(Value.ofJson("1.5")), PDP_ID);
+                {"b": [1, "x"], "a": 1.00}"""), "test.a", List.of(Value.ofJson("1.5")));
         assertThat(AttributeEncoding.addressText(written)).isEqualTo(AttributeEncoding.addressText(read));
     }
 
@@ -119,6 +116,6 @@ class AttributeEncodingTests {
             "{\"name\":\"a\",\"arguments\":[]} 1", "{\"name\":\"a\",\"name\":\"b\",\"arguments\":[]}" })
     @DisplayName("A text not written as an address is read as no address")
     void whenAddressTextMalformedThenNull(String text) {
-        assertThat(AttributeEncoding.addressFromText(text, PDP_ID)).isNull();
+        assertThat(AttributeEncoding.addressFromText(text)).isNull();
     }
 }

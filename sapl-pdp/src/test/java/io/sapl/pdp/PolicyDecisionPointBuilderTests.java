@@ -146,7 +146,7 @@ class PolicyDecisionPointBuilderTests {
     /** A closed repository rejects every transaction as closed, an open one applies an empty one. */
     private static boolean repositoryClosed(AttributeRepository repository) {
         val result = new CompletableFuture<PublishResult>();
-        repository.publish(Transaction.of(), result::complete);
+        repository.publish(Transaction.of(DEFAULT_PDP_ID), result::complete);
         return result.orTimeout(20, SECONDS).join().equals(new Rejected(CLOSED));
     }
 

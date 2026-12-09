@@ -258,7 +258,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         val operations = new ArrayList<AttributeOperation>();
         val addresses  = new ArrayList<AttributeAddress>();
         for (var i = 0; i < count; i++) {
-            val address = new AttributeAddress(null, "test.many", List.of(Value.of(i)), PDP_ID);
+            val address = new AttributeAddress(null, "test.many", List.of(Value.of(i)));
             addresses.add(address);
             operations.add(new Put(address, Value.of(i), new TimeToLive.Limited(Duration.ofMillis(1))));
         }
@@ -290,8 +290,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
             for (var commit = 0; commit < 10; commit++) {
                 val operations = new ArrayList<AttributeOperation>();
                 for (var i = 0; i < 100; i++) {
-                    val address = new AttributeAddress(entity, "test.large", List.of(Value.of(commit * 100 + i)),
-                            PDP_ID);
+                    val address = new AttributeAddress(entity, "test.large", List.of(Value.of(commit * 100 + i)));
                     addresses.add(address);
                     operations.add(new Put(address, Value.of(i), new TimeToLive.Limited(Duration.ofMillis(1))));
                 }
@@ -367,7 +366,7 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         val store = newStore();
         try {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
-            val huge = new AttributeAddress(Value.of("x".repeat(17_500_000)), "test.huge", List.of(), PDP_ID);
+            val huge = new AttributeAddress(Value.of("x".repeat(17_500_000)), "test.huge", List.of());
             assertThat(store.read(PDP_ID, Set.of(A, huge)).values()).isEqualTo(Map.of(A,
                     new RepositoryStore.StoredValue(present(1), null), huge, RepositoryStore.StoredValue.ABSENT));
         } finally {
@@ -385,8 +384,9 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
         val next     = new CompletableFuture<PublishResult>();
         val half     = Value.of("x".repeat(9_000_000));
 
-        writer.publish(Transaction.of(new Put(A, half), new Put(address("test.huge"), half)), tooLarge::complete);
-        writer.publish(Transaction.of(new Put(B, Value.of(1))), next::complete);
+        writer.publish(Transaction.of(PDP_ID, new Put(A, half), new Put(address("test.huge"), half)),
+                tooLarge::complete);
+        writer.publish(Transaction.of(PDP_ID, new Put(B, Value.of(1))), next::complete);
 
         assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));
         assertThat(next).succeedsWithin(WAIT).isEqualTo(APPLIED);

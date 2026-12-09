@@ -348,7 +348,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         }
         val values = new LinkedHashMap<AttributeAddress, AttributeValue>();
         for (var index = 1; index + 1 < items.size(); index += 2) {
-            val address = AttributeEncoding.addressFromText(String.valueOf(items.get(index)), pdpId);
+            val address = AttributeEncoding.addressFromText(String.valueOf(items.get(index)));
             if (address != null) {
                 values.put(address, AttributeEncoding.valueFromText(String.valueOf(items.get(index + 1))));
             }
@@ -422,7 +422,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         val point        = parseLong(parts.get(0));
         val nowMicros    = parseLong(parts.get(1));
         val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                : transactions(pdpId, sequenceNumber, Math.min(point, through), records, nowMicros);
+                : transactions(sequenceNumber, Math.min(point, through), records, nowMicros);
         val stored       = new HashMap<AttributeAddress, StoredValue>();
         for (var index = 0; index < addresses.size(); index++) {
             val text      = values.get(2 * index);
@@ -436,8 +436,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      * Reads the records the script told up to a point. Missing or unreadable
      * records up to it make them incomplete. Records after it are left out.
      */
-    private static RecordedTransactions transactions(String pdpId, long sequenceNumber, long point, List<?> records,
-            long nowMicros) {
+    private static RecordedTransactions transactions(long sequenceNumber, long point, List<?> records, long nowMicros) {
         if (point == sequenceNumber) {
             return RecordedTransactions.NONE;
         }
@@ -453,7 +452,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
             if (number > last) {
                 break;
             }
-            val changes = RecordEncoding.decodeChanges(String.valueOf(records.get(index + 1)), pdpId, nowMicros);
+            val changes = RecordEncoding.decodeChanges(String.valueOf(records.get(index + 1)), nowMicros);
             if (number != expected || changes == null) {
                 return RecordedTransactions.MISSING;
             }

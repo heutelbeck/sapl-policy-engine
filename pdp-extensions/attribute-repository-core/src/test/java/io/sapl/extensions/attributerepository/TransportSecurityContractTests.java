@@ -65,7 +65,7 @@ import lombok.val;
 @TestInstance(Lifecycle.PER_CLASS)
 public abstract class TransportSecurityContractTests {
 
-    private static final String PDP_ID = "default";
+    private static final String PDP_ID = "alpha";
 
     /** An address of the loopback device that the certificate does not name. */
     private static final String HOST_NOT_IN_CERTIFICATE = "127.0.0.2";

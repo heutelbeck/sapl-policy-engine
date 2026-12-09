@@ -38,7 +38,6 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import lombok.val;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -65,8 +64,6 @@ public class AttributeApiController {
 
     /** The path of the Attribute API. */
     static final String ROOT = "/api/attributes";
-
-    private static final String NO_PDP_ID = "";
 
     private static final String DESC_HTTP_204         = "The change took effect.";
     private static final String DESC_HTTP_400         = "The request is invalid. The detail tells why.";
@@ -110,7 +107,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<JsonNode> read(@RequestBody String body) {
-        return ResponseEntity.ok(service.read(currentPdpId(), body));
+        return ResponseEntity.ok(service.read(tenantResolver.resolve(), body));
     }
 
     /**
@@ -128,7 +125,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<Void> write(@RequestBody String body) {
-        service.write(currentPdpId(), body);
+        service.write(tenantResolver.resolve(), body);
         return ResponseEntity.noContent().build();
     }
 
@@ -147,7 +144,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<Void> delete(@RequestBody String body) {
-        service.delete(currentPdpId(), body);
+        service.delete(tenantResolver.resolve(), body);
         return ResponseEntity.noContent().build();
     }
 
@@ -167,7 +164,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<List<JsonNode>> list(@RequestBody(required = false) String body) {
-        return ResponseEntity.ok(service.list(currentPdpId(), body));
+        return ResponseEntity.ok(service.list(tenantResolver.resolve(), body));
     }
 
     /**
@@ -184,7 +181,7 @@ public class AttributeApiController {
             @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
             @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<Long> count(@RequestBody(required = false) String body) {
-        return ResponseEntity.ok(service.count(currentPdpId(), body));
+        return ResponseEntity.ok(service.count(tenantResolver.resolve(), body));
     }
 
     /**
@@ -202,9 +199,4 @@ public class AttributeApiController {
             @Schema(description = "The reason phrase of the status.") String title,
             @Schema(description = "The HTTP status.") Integer status,
             @Schema(description = "Why the request was refused.") String detail) {}
-
-    private String currentPdpId() {
-        val pdpId = tenantResolver.resolve();
-        return pdpId != null ? pdpId : NO_PDP_ID;
-    }
 }

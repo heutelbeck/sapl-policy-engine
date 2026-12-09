@@ -28,6 +28,7 @@ import lombok.SneakyThrows;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
+import static io.sapl.attributes.repository.RepositoryTestSupport.PDP_ID;
 import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
 
 /**
@@ -37,8 +38,8 @@ import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
  */
 final class RecordingListener implements RepositoryListener {
 
-    /** A change as it arrived, with {@link System#nanoTime()} at arrival. */
-    record Received(long nanoTime, Map<AttributeAddress, AttributeValue> changes) {}
+    /** A change as it arrived, with {@link System#nanoTime()} at arrival and the PDP id it was told for. */
+    record Received(long nanoTime, String pdpId, Map<AttributeAddress, AttributeValue> changes) {}
 
     private final List<Received>             received = new CopyOnWriteArrayList<>();
     private final AtomicBoolean              busy     = new AtomicBoolean();
@@ -71,12 +72,12 @@ final class RecordingListener implements RepositoryListener {
 
     @Override
     @SneakyThrows
-    public void onChange(Map<AttributeAddress, AttributeValue> changes) {
+    public void onChange(String pdpId, Map<AttributeAddress, AttributeValue> changes) {
         if (!busy.compareAndSet(false, true)) {
             overlap.set(true);
         }
         try {
-            received.add(new Received(System.nanoTime(), Map.copyOf(changes)));
+            received.add(new Received(System.nanoTime(), pdpId, Map.copyOf(changes)));
             if (holdOn != null && changes.containsKey(holdOn)) {
                 entered.countDown();
                 released.await(WAIT.toMillis(), TimeUnit.MILLISECONDS);
@@ -93,10 +94,20 @@ final class RecordingListener implements RepositoryListener {
         return List.copyOf(received);
     }
 
-    /** The attribute values reported for one address, in order of arrival. */
+    /** The attribute values reported for one address of {@link RepositoryTestSupport#PDP_ID}, in order of arrival. */
     List<AttributeValue> valuesOf(AttributeAddress address) {
-        return received.stream().map(Received::changes).filter(c -> c.containsKey(address)).map(c -> c.get(address))
-                .toList();
+        return valuesOf(PDP_ID, address);
+    }
+
+    /** The attribute values reported for one address of a PDP id, in order of arrival. */
+    List<AttributeValue> valuesOf(String pdpId, AttributeAddress address) {
+        return received.stream().filter(change -> change.pdpId().equals(pdpId)).map(Received::changes)
+                .filter(c -> c.containsKey(address)).map(c -> c.get(address)).toList();
+    }
+
+    /** The changes told for a PDP id, in order of arrival. */
+    List<Map<AttributeAddress, AttributeValue>> changesOf(String pdpId) {
+        return received.stream().filter(change -> change.pdpId().equals(pdpId)).map(Received::changes).toList();
     }
 
     /** The arrival time of the first change that makes the address absent. */

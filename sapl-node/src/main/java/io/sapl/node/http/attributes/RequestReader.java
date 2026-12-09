@@ -104,15 +104,12 @@ final class RequestReader {
 
     private static final Pattern POSITION = Pattern.compile("0|[1-9]\\d{0,9}");
 
-    private final String pdpId;
-    private final int    maxArguments;
+    private final int maxArguments;
 
     /**
-     * @param pdpId the PDP id every address of the request belongs to
      * @param maxArguments how many arguments an address may have at most
      */
-    RequestReader(String pdpId, int maxArguments) {
-        this.pdpId        = pdpId;
+    RequestReader(int maxArguments) {
         this.maxArguments = maxArguments;
     }
 
@@ -189,7 +186,7 @@ final class RequestReader {
         if (arguments.size() > maxArguments) {
             throw new IllegalArgumentException(ERROR_ARGUMENTS_LIMIT.formatted(maxArguments));
         }
-        return new AttributeAddress(entity, name, arguments, pdpId);
+        return new AttributeAddress(entity, name, arguments);
     }
 
     private static TimeToLive timeToLive(ObjectValue operation) {

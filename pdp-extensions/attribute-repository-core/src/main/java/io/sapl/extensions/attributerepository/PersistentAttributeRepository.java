@@ -75,6 +75,7 @@ import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TIMED_OUT;
 import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.requireValidPdpId;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 /**
@@ -101,7 +102,10 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * <p>
  * The order holds per PDP id. Transactions of different PDP ids are
  * independent: the database does not order them against each other. So a
- * transaction and a subscription each belong to one PDP id.
+ * transaction, a subscription and a change each name their one PDP id. An
+ * address does not name its PDP id. The repository therefore holds what is
+ * subscribed and what it remembers per PDP id, and the same address under two
+ * PDP ids is two values with two subscriptions.
  * <p>
  * Before it answers a subscription, the repository reports all transactions of
  * its PDP id it has not seen up to the point of the read, in one go. While it
@@ -115,7 +119,8 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * the database still holds the value, the repository asks again shortly after.
  * <p>
  * If the database cannot be reached, the repository reports every subscribed
- * address unavailable and answers subscriptions so. It holds the published
+ * address unavailable, in one change per PDP id, and answers subscriptions
+ * so. It holds the published
  * transactions and performs them in order once the database can be reached
  * again, each only within its transaction timeout. A transaction whose time
  * has passed is rejected and never performed later, also not if its commit
@@ -200,21 +205,21 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private final RateLimitedLogger   missingRecordsLog  = callbacks.rateLimited();
     private final RateLimitedLogger   refusalLog         = callbacks.rateLimited();
 
-    /** Changed by the worker only. */
-    private final Map<AttributeAddress, Integer>        subscriptionCounts = new HashMap<>();
-    private final Map<AttributeAddress, AttributeValue> attributeValues    = new HashMap<>();
-    private final Map<String, Integer>                  subscribedPerPdpId = new HashMap<>();
-    private final Map<String, Long>                     sequenceNumbers    = new HashMap<>();
-    private final Map<AttributeAddress, Deadline>       deadlines          = new HashMap<>();
-    private final TreeSet<Deadline>                     deadlineOrder      = new TreeSet<>(Deadline.ORDER);
-    private final Deque<Apply>                          held               = new ArrayDeque<>();
-    private final Set<UUID>                             attempted          = new HashSet<>();
-    private boolean                                     reachable          = true;
-    private long                                        deadlinesCreated;
-    private long                                        readStartedAt;
-    private long                                        retryDelay;
-    private long                                        nextRetry;
-    private long                                        nextPoll;
+    /**
+     * Changed by the worker only. What is subscribed per PDP id. A PDP id
+     * without a subscribed address has no entry and no sequence number.
+     */
+    private final Map<String, Subscriptions> subscriptions   = new HashMap<>();
+    private final Map<String, Long>          sequenceNumbers = new HashMap<>();
+    private final TreeSet<Deadline>          deadlineOrder   = new TreeSet<>(Deadline.ORDER);
+    private final Deque<Apply>               held            = new ArrayDeque<>();
+    private final Set<UUID>                  attempted       = new HashSet<>();
+    private boolean                          reachable       = true;
+    private long                             deadlinesCreated;
+    private long                             readStartedAt;
+    private long                             retryDelay;
+    private long                             nextRetry;
+    private long                             nextPoll;
 
     /**
      * A repository with the default capacity and timing.
@@ -358,28 +363,29 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     @Override
-    public void subscribe(@NonNull Set<AttributeAddress> addresses,
+    public void subscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
         callbacks.requireListener();
-        AttributeAddress.pdpIdOf(addresses);
-        val subscription = new Subscribe(Set.copyOf(addresses), answer);
+        requireValidPdpId(pdpId);
+        val subscription = new Subscribe(pdpId, Set.copyOf(addresses), answer);
         if (!jobs.handOverUnlessStopped(subscription)) {
             callbacks.tellOnCaller(answer, allOf(subscription.addresses(), CLOSED_VALUE));
         }
     }
 
     @Override
-    public void unsubscribe(@NonNull Set<AttributeAddress> addresses) {
+    public void unsubscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses) {
         callbacks.requireListener();
-        AttributeAddress.pdpIdOf(addresses);
-        jobs.handOverUnlessClosed(new Unsubscribe(Set.copyOf(addresses)));
+        requireValidPdpId(pdpId);
+        jobs.handOverUnlessClosed(new Unsubscribe(pdpId, Set.copyOf(addresses)));
     }
 
     @Override
-    public AttributeValue get(@NonNull AttributeAddress address) {
+    public AttributeValue get(@NonNull String pdpId, @NonNull AttributeAddress address) {
+        requireValidPdpId(pdpId);
         try {
             return read(() -> {
-                val stored     = store.read(address.pdpId(), Set.of(address)).values().get(address);
+                val stored     = store.read(pdpId, Set.of(address)).values().get(address);
                 val timeToLive = stored == null ? null : stored.timeToLive();
                 if (stored == null || (timeToLive != null && (timeToLive.isNegative() || timeToLive.isZero()))) {
                     return ABSENT;
@@ -394,7 +400,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     @Override
     public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
             int offset, int limit) {
-        AttributeAddress.requireValidPdpId(pdpId);
+        requireValidPdpId(pdpId);
         if (offset < 0 || limit < 1) {
             throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
         }
@@ -416,7 +422,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     @Override
     public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
-        AttributeAddress.requireValidPdpId(pdpId);
+        requireValidPdpId(pdpId);
         return read(() -> {
             store.endDue(pdpId);
             return store.count(pdpId, filter);
@@ -561,7 +567,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 return;
             }
             try {
-                val pdpId = pdpIdOf(operations);
+                val pdpId = apply.transaction().pdpId();
                 if (!catchUpThrough(pdpId, sequenceNumber)) {
                     readAgainAfterMissingRecords(pdpId);
                 }
@@ -586,7 +592,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         attempted.add(apply.id());
         final long sequenceNumber;
         try {
-            sequenceNumber = store.commit(apply.id(), pdpIdOf(operations), lastOperationPerAddress(operations));
+            sequenceNumber = store.commit(apply.id(), apply.transaction().pdpId(), lastOperationPerAddress(operations));
         } catch (TransactionRefusedException e) {
             attempted.remove(apply.id());
             held.removeFirst();
@@ -619,31 +625,23 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         return List.copyOf(last.values());
     }
 
-    private static String pdpIdOf(List<AttributeOperation> operations) {
-        return operations.getFirst().address().pdpId();
-    }
-
     private void subscribe(Subscribe subscription) {
-        val read   = new HashMap<AttributeAddress, StoredValue>();
-        val readAt = new HashMap<String, Long>();
-        if (reachable) {
-            for (val group : byPdpId(subscription.addresses()).entrySet()) {
-                if (!readAtOnePoint(group.getKey(), group.getValue(), read, readAt)) {
-                    break;
+        val pdpId     = subscription.pdpId();
+        val addresses = subscription.addresses();
+        val answer    = new HashMap<AttributeAddress, AttributeValue>();
+        if (!addresses.isEmpty()) {
+            val read       = new HashMap<AttributeAddress, StoredValue>();
+            val readAt     = reachable ? readAtOnePoint(pdpId, addresses, read) : 0L;
+            val subscribed = subscriptions.computeIfAbsent(pdpId, Subscriptions::new);
+            for (val address : addresses) {
+                subscribed.counts.merge(address, 1, Integer::sum);
+                if (reachable) {
+                    remember(subscribed, address, read.getOrDefault(address, StoredValue.ABSENT), readAt);
+                } else {
+                    subscribed.values.put(address, UNREACHABLE);
                 }
+                answer.put(address, subscribed.values.get(address));
             }
-        }
-        val answer = new HashMap<AttributeAddress, AttributeValue>();
-        for (val address : subscription.addresses()) {
-            if (subscriptionCounts.merge(address, 1, Integer::sum) == 1) {
-                subscribedPerPdpId.merge(address.pdpId(), 1, Integer::sum);
-            }
-            if (reachable) {
-                remember(address, read.getOrDefault(address, StoredValue.ABSENT), readAt.get(address.pdpId()));
-            } else {
-                attributeValues.put(address, UNREACHABLE);
-            }
-            answer.put(address, attributeValues.get(address));
         }
         callbacks.tell(subscription.answer(), Map.copyOf(answer));
     }
@@ -654,16 +652,19 @@ public final class PersistentAttributeRepository implements AttributeRepository,
      * subscribed before. If records up to this point are missing, it reads the
      * addresses subscribed before together with the new ones at a later point
      * instead, and reports the values of the addresses subscribed before as
-     * changes.
+     * changes. If the database cannot be reached, the repository is
+     * unreachable afterwards and nothing was read.
      *
-     * @return false if the database could not be reached
+     * @param read takes the values read
+     * @return when the read started, as a {@link System#nanoTime()} value
      */
-    private boolean readAtOnePoint(String pdpId, Set<AttributeAddress> addresses,
-            Map<AttributeAddress, StoredValue> read, Map<String, Long> readAt) {
+    private long readAtOnePoint(String pdpId, Set<AttributeAddress> addresses,
+            Map<AttributeAddress, StoredValue> read) {
+        var startedAt = System.nanoTime();
         try {
             store.endDue(pdpId);
-            var startedAt = System.nanoTime();
-            var result    = store.read(pdpId, addresses);
+            startedAt = System.nanoTime();
+            var result = store.read(pdpId, addresses);
             if (!sequenceNumbers.containsKey(pdpId)) {
                 sequenceNumbers.put(pdpId, result.sequenceNumber());
             } else if (reachable && !catchUpThrough(pdpId, result.sequenceNumber())) {
@@ -674,18 +675,15 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 readStartedAt = startedAt;
                 result        = store.read(pdpId, together);
                 sequenceNumbers.put(pdpId, result.sequenceNumber());
-                reportChanges(result.values());
+                reportChanges(pdpId, result.values());
             }
-            if (!reachable) {
-                return false;
+            if (reachable) {
+                read.putAll(result.values());
             }
-            read.putAll(result.values());
-            readAt.put(pdpId, startedAt);
-            return true;
         } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
-            return false;
         }
+        return startedAt;
     }
 
     /**
@@ -706,24 +704,27 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     private void unsubscribe(Unsubscribe unsubscribe) {
+        val pdpId      = unsubscribe.pdpId();
+        val subscribed = subscriptions.get(pdpId);
+        if (subscribed == null) {
+            return;
+        }
         for (val address : unsubscribe.addresses()) {
-            val count = subscriptionCounts.get(address);
+            val count = subscribed.counts.get(address);
             if (count == null) {
                 continue;
             }
             if (count > 1) {
-                subscriptionCounts.put(address, count - 1);
+                subscribed.counts.put(address, count - 1);
                 continue;
             }
-            subscriptionCounts.remove(address);
-            attributeValues.remove(address);
-            forgetDeadline(address);
-            val pdpId     = address.pdpId();
-            val remaining = subscribedPerPdpId.merge(pdpId, -1, Integer::sum);
-            if (remaining == 0) {
-                subscribedPerPdpId.remove(pdpId);
-                sequenceNumbers.remove(pdpId);
-            }
+            subscribed.counts.remove(address);
+            subscribed.values.remove(address);
+            forgetDeadline(subscribed, address);
+        }
+        if (subscribed.counts.isEmpty()) {
+            subscriptions.remove(pdpId);
+            sequenceNumbers.remove(pdpId);
         }
     }
 
@@ -801,7 +802,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         readStartedAt = System.nanoTime();
         val result = store.read(pdpId, subscribedAddressesOf(pdpId));
         sequenceNumbers.put(pdpId, result.sequenceNumber());
-        reportChanges(result.values());
+        reportChanges(pdpId, result.values());
     }
 
     private void endDue(String pdpId) {
@@ -821,8 +822,8 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         val pdpIds = new HashSet<String>();
         while (!deadlineOrder.isEmpty() && deadlineOrder.first().at() - now <= 0) {
             val due = deadlineOrder.first();
-            pdpIds.add(due.address().pdpId());
-            setDeadline(due.address(), now + DUE_AGAIN_DELAY.toNanos());
+            pdpIds.add(due.pdpId());
+            setDeadline(subscriptions.get(due.pdpId()), due.address(), now + DUE_AGAIN_DELAY.toNanos());
         }
         for (val pdpId : pdpIds) {
             if (!reachable) {
@@ -833,15 +834,15 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         }
     }
 
-    private void setDeadline(AttributeAddress address, long at) {
-        forgetDeadline(address);
-        val deadline = new Deadline(at, deadlinesCreated++, address);
-        deadlines.put(address, deadline);
+    private void setDeadline(Subscriptions subscribed, AttributeAddress address, long at) {
+        forgetDeadline(subscribed, address);
+        val deadline = new Deadline(at, deadlinesCreated++, subscribed.pdpId, address);
+        subscribed.deadlines.put(address, deadline);
         deadlineOrder.add(deadline);
     }
 
-    private void forgetDeadline(AttributeAddress address) {
-        val deadline = deadlines.remove(address);
+    private void forgetDeadline(Subscriptions subscribed, AttributeAddress address) {
+        val deadline = subscribed.deadlines.remove(address);
         if (deadline != null) {
             deadlineOrder.remove(deadline);
         }
@@ -849,28 +850,33 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     /**
      * Holds the published transactions until the database can be reached
-     * again, and reports every subscribed address unavailable.
+     * again, and reports every subscribed address unavailable, in one change
+     * per PDP id.
      */
     private void becomeUnreachable(Throwable failure) {
         if (reachable) {
             reachable  = false;
             retryDelay = firstRetryDelay;
             sequenceNumbers.clear();
-            deadlines.clear();
             deadlineOrder.clear();
-            val changes = new HashMap<AttributeAddress, AttributeValue>();
-            for (val entry : attributeValues.entrySet()) {
-                if (!UNREACHABLE.equals(entry.getValue())) {
-                    changes.put(entry.getKey(), UNREACHABLE);
-                    entry.setValue(UNREACHABLE);
-                }
-            }
-            callbacks.report(Map.copyOf(changes));
+            subscriptions.values().forEach(this::reportUnreachable);
         } else {
             retryDelay = Math.min(retryDelay * 2, maxRetryDelay);
         }
         nextRetry = System.nanoTime() + retryDelay;
         logDatabaseFailure(failure);
+    }
+
+    private void reportUnreachable(Subscriptions subscribed) {
+        subscribed.deadlines.clear();
+        val changes = new HashMap<AttributeAddress, AttributeValue>();
+        for (val entry : subscribed.values.entrySet()) {
+            if (!UNREACHABLE.equals(entry.getValue())) {
+                changes.put(entry.getKey(), UNREACHABLE);
+                entry.setValue(UNREACHABLE);
+            }
+        }
+        callbacks.report(subscribed.pdpId, Map.copyOf(changes));
     }
 
     /**
@@ -895,27 +901,26 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     /**
      * Performs the held transactions in order, reads the attribute values of
-     * all subscribed addresses and reports what changed.
+     * all subscribed addresses and reports what changed, in one change per
+     * PDP id.
      */
     private void recover() {
         val committed = new ArrayList<Apply>();
         try {
             commitHeld(committed);
             val reads = new ArrayList<GroupRead>();
-            for (val group : byPdpId(subscriptionCounts.keySet()).entrySet()) {
-                store.endDue(group.getKey());
+            for (val pdpId : subscriptions.keySet()) {
+                store.endDue(pdpId);
                 val readAt = System.nanoTime();
-                reads.add(new GroupRead(group.getKey(), readAt, store.read(group.getKey(), group.getValue())));
+                reads.add(new GroupRead(pdpId, readAt, store.read(pdpId, subscribedAddressesOf(pdpId))));
             }
             reachable = true;
             nextPoll  = System.nanoTime() + pollInterval;
-            val changes = new HashMap<AttributeAddress, AttributeValue>();
             for (val groupRead : reads) {
                 sequenceNumbers.put(groupRead.pdpId(), groupRead.read().sequenceNumber());
                 readStartedAt = groupRead.readAt();
-                takeOver(groupRead.read().values(), changes);
+                reportChanges(groupRead.pdpId(), groupRead.read().values());
             }
-            callbacks.report(Map.copyOf(changes));
         } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
         } finally {
@@ -966,46 +971,37 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     private Set<AttributeAddress> subscribedAddressesOf(String pdpId) {
-        val addresses = new HashSet<AttributeAddress>();
-        for (val address : subscriptionCounts.keySet()) {
-            if (address.pdpId().equals(pdpId)) {
-                addresses.add(address);
-            }
-        }
-        return addresses;
-    }
-
-    private static Map<String, Set<AttributeAddress>> byPdpId(Collection<AttributeAddress> addresses) {
-        val groups = new HashMap<String, Set<AttributeAddress>>();
-        addresses.forEach(address -> groups.computeIfAbsent(address.pdpId(), ignored -> new HashSet<>()).add(address));
-        return groups;
+        val subscribed = subscriptions.get(pdpId);
+        return subscribed == null ? Set.of() : Set.copyOf(subscribed.counts.keySet());
     }
 
     /** Takes over a recorded transaction and reports what it changed. */
     private void report(String pdpId, RecordedTransaction transaction) {
         sequenceNumbers.put(pdpId, transaction.sequenceNumber());
-        reportChanges(transaction.values());
+        reportChanges(pdpId, transaction.values());
     }
 
-    /** Takes over stored values of addresses and reports those of subscribed addresses that changed. */
-    private void reportChanges(Map<AttributeAddress, StoredValue> values) {
+    /**
+     * Takes over stored values of addresses of a PDP id and reports those of
+     * its subscribed addresses that changed.
+     */
+    private void reportChanges(String pdpId, Map<AttributeAddress, StoredValue> values) {
+        val subscribed = subscriptions.get(pdpId);
+        if (subscribed == null) {
+            return;
+        }
         val changes = new HashMap<AttributeAddress, AttributeValue>();
-        takeOver(values, changes);
-        callbacks.report(Map.copyOf(changes));
-    }
-
-    /** Takes over stored values of subscribed addresses and collects those that changed. */
-    private void takeOver(Map<AttributeAddress, StoredValue> values, Map<AttributeAddress, AttributeValue> changes) {
         values.forEach((address, stored) -> {
-            if (subscriptionCounts.containsKey(address)) {
-                val before = attributeValues.get(address);
-                remember(address, stored, readStartedAt);
-                val after = attributeValues.get(address);
+            if (subscribed.counts.containsKey(address)) {
+                val before = subscribed.values.get(address);
+                remember(subscribed, address, stored, readStartedAt);
+                val after = subscribed.values.get(address);
                 if (!after.equals(before)) {
                     changes.put(address, after);
                 }
             }
         });
+        callbacks.report(pdpId, Map.copyOf(changes));
     }
 
     /**
@@ -1015,33 +1011,31 @@ public final class PersistentAttributeRepository implements AttributeRepository,
      * A value whose time to live has passed is absent, and the repository
      * asks the database to end it.
      */
-    private void remember(AttributeAddress address, StoredValue stored, long readAt) {
+    private void remember(Subscriptions subscribed, AttributeAddress address, StoredValue stored, long readAt) {
         val timeToLive = stored.timeToLive();
         if (timeToLive == null) {
-            attributeValues.put(address, stored.value());
-            forgetDeadline(address);
+            subscribed.values.put(address, stored.value());
+            forgetDeadline(subscribed, address);
         } else if (timeToLive.isNegative() || timeToLive.isZero()) {
-            attributeValues.put(address, ABSENT);
-            setDeadline(address, readAt);
+            subscribed.values.put(address, ABSENT);
+            setDeadline(subscribed, address, readAt);
         } else {
-            attributeValues.put(address, stored.value());
-            setDeadline(address, readAt + cappedNanos(timeToLive));
+            subscribed.values.put(address, stored.value());
+            setDeadline(subscribed, address, readAt + cappedNanos(timeToLive));
         }
     }
 
     /**
-     * Reports every subscribed address unavailable and tries the held
-     * transactions once more. Closes the database and refuses every
-     * transaction that stays held. The worker ends after it and refuses every
-     * job still waiting.
+     * Reports every subscribed address unavailable, in one last change per
+     * PDP id, and tries the held transactions once more. Closes the database
+     * and refuses every transaction that stays held. The worker ends after it
+     * and refuses every job still waiting.
      */
     private void closeDown() {
-        callbacks.report(allOf(subscriptionCounts.keySet(), CLOSED_VALUE));
-        subscriptionCounts.clear();
-        attributeValues.clear();
-        subscribedPerPdpId.clear();
+        subscriptions.forEach(
+                (pdpId, subscribed) -> callbacks.report(pdpId, allOf(subscribed.counts.keySet(), CLOSED_VALUE)));
+        subscriptions.clear();
         sequenceNumbers.clear();
-        deadlines.clear();
         deadlineOrder.clear();
         val committed = new ArrayList<Apply>();
         try {
@@ -1072,7 +1066,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         try {
             if (job instanceof Apply apply) {
                 answer(apply, REJECTED_CLOSED);
-            } else if (job instanceof Subscribe(var addresses, var answer)) {
+            } else if (job instanceof Subscribe(var ignored, var addresses, var answer)) {
                 callbacks.tell(answer, allOf(addresses, CLOSED_VALUE));
             } else if (job instanceof Read<?> read) {
                 read.fail(ERROR_CLOSED);
@@ -1108,10 +1102,26 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     /**
-     * When the value at an address is due, as a {@link System#nanoTime()}
-     * value, ordered by time and then by creation.
+     * What is subscribed for one PDP id, and what the repository remembers of
+     * it: how often each address is subscribed, its attribute value, and when
+     * that value is due. Changed by the worker only.
      */
-    private record Deadline(long at, long created, AttributeAddress address) {
+    private static final class Subscriptions {
+        private final String                                pdpId;
+        private final Map<AttributeAddress, Integer>        counts    = new HashMap<>();
+        private final Map<AttributeAddress, AttributeValue> values    = new HashMap<>();
+        private final Map<AttributeAddress, Deadline>       deadlines = new HashMap<>();
+
+        private Subscriptions(String pdpId) {
+            this.pdpId = pdpId;
+        }
+    }
+
+    /**
+     * When the value at an address of a PDP id is due, as a
+     * {@link System#nanoTime()} value, ordered by time and then by creation.
+     */
+    private record Deadline(long at, long created, String pdpId, AttributeAddress address) {
 
         static final Comparator<Deadline> ORDER = (first, second) -> {
             val byTime = Long.signum(first.at - second.at);
@@ -1131,10 +1141,12 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         }
     }
 
-    private record Subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer)
-            implements Job {}
+    private record Subscribe(
+            String pdpId,
+            Set<AttributeAddress> addresses,
+            Consumer<Map<AttributeAddress, AttributeValue>> answer) implements Job {}
 
-    private record Unsubscribe(Set<AttributeAddress> addresses) implements Job {}
+    private record Unsubscribe(String pdpId, Set<AttributeAddress> addresses) implements Job {}
 
     /** The values of the subscribed addresses of a PDP id, read when the read started. */
     private record GroupRead(String pdpId, long readAt, StoreRead read) {}

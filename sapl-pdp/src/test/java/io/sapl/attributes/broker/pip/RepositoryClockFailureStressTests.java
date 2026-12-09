@@ -60,6 +60,7 @@ import java.util.function.Consumer;
 @DisplayName("A clock that fails while a repository publishes under load")
 class RepositoryClockFailureStressTests {
 
+    private static final String   PDP_ID                     = "hospital";
     private static final int      NUMBER_OF_INVOCATIONS      = 16;
     private static final int      INVOCATIONS_PER_SUBSCRIBER = 4;
     private static final int      STABLE_SUBSCRIBERS         = 200;
@@ -144,7 +145,7 @@ class RepositoryClockFailureStressTests {
         val context     = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val invocations = new ArrayList<AttributeFinderInvocation>();
         for (int i = 0; i < NUMBER_OF_INVOCATIONS; i++) {
-            invocations.add(new AttributeFinderInvocation("tenant", "ward.bed" + i, List.of(),
+            invocations.add(new AttributeFinderInvocation(PDP_ID, "ward.bed" + i, List.of(),
                     new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, Duration.ZERO, 0L, false),
                     context));
         }
@@ -229,7 +230,7 @@ class RepositoryClockFailureStressTests {
         }
 
         void publish(Value value) {
-            delegate.publish(new Transaction(
+            delegate.publish(new Transaction(PDP_ID,
                     addresses.stream().map(address -> (AttributeOperation) new Put(address, value)).toList()));
         }
 
@@ -249,19 +250,19 @@ class RepositoryClockFailureStressTests {
         }
 
         @Override
-        public void subscribe(Set<AttributeAddress> subscribedAddresses,
+        public void subscribe(String pdpId, Set<AttributeAddress> subscribedAddresses,
                 Consumer<Map<AttributeAddress, AttributeValue>> answer) {
             subscribed.addAndGet(subscribedAddresses.size());
-            delegate.subscribe(subscribedAddresses, answer);
+            delegate.subscribe(pdpId, subscribedAddresses, answer);
         }
 
         @Override
-        public void unsubscribe(Set<AttributeAddress> unsubscribedAddresses) {
+        public void unsubscribe(String pdpId, Set<AttributeAddress> unsubscribedAddresses) {
             unsubscribed.addAndGet(unsubscribedAddresses.size());
             if (!subscribersLeave.get()) {
                 unsubscribedWhileNeeded.addAll(unsubscribedAddresses);
             }
-            delegate.unsubscribe(unsubscribedAddresses);
+            delegate.unsubscribe(pdpId, unsubscribedAddresses);
         }
 
         @Override

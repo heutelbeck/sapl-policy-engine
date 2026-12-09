@@ -35,18 +35,21 @@ import static io.sapl.attributes.repository.RepositoryTestSupport.B;
 import static io.sapl.attributes.repository.RepositoryTestSupport.C;
 import static io.sapl.attributes.repository.RepositoryTestSupport.DEEPER_THAN_A_STACK;
 import static io.sapl.attributes.repository.RepositoryTestSupport.HELD;
+import static io.sapl.attributes.repository.RepositoryTestSupport.OTHER_PDP_ID;
+import static io.sapl.attributes.repository.RepositoryTestSupport.PDP_ID;
 import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
 import static io.sapl.attributes.repository.RepositoryTestSupport.address;
 import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
 import static io.sapl.attributes.repository.RepositoryTestSupport.present;
 import static io.sapl.attributes.repository.RepositoryTestSupport.publishAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.putAndWait;
+import static io.sapl.attributes.repository.RepositoryTestSupport.removeAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.subscribeAndWait;
-import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -85,6 +88,7 @@ import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.RecordingListener.Received;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -131,14 +135,14 @@ class InMemoryAttributeRepositoryTests {
     /** Holds the worker in the listener until {@link RecordingListener#release()}. */
     private void holdWorker() {
         subscribeAndWait(repository, HELD);
-        repository.put(HELD, Value.of(1));
+        repository.put(PDP_ID, HELD, Value.of(1));
         listener.awaitHeld();
     }
 
     /** Waits until the time to live of a fresh value at C has passed. */
     private void letTimeToLivePass() {
         subscribeAndWait(repository, C);
-        repository.put(C, Value.of(1), new Limited(TIME_TO_LIVE));
+        repository.put(PDP_ID, C, Value.of(1), new Limited(TIME_TO_LIVE));
         await().atMost(WAIT).until(() -> listener.valuesOf(C).contains(ABSENT));
     }
 
@@ -152,7 +156,7 @@ class InMemoryAttributeRepositoryTests {
             val caller = Thread.currentThread();
             val answer = new AtomicReference<Map<AttributeAddress, AttributeValue>>();
             val thread = new AtomicReference<Thread>();
-            stopping.subscribe(Set.of(A, B), a -> {
+            stopping.subscribe(PDP_ID, Set.of(A, B), a -> {
                 thread.set(Thread.currentThread());
                 answer.set(a);
             });
@@ -185,7 +189,8 @@ class InMemoryAttributeRepositoryTests {
             subscribeAndWait(repository, A);
             val changesSeenByCallback = new CompletableFuture<Integer>();
 
-            repository.put(A, Value.of(1), result -> changesSeenByCallback.complete(listener.received().size()));
+            repository.put(PDP_ID, A, Value.of(1),
+                    result -> changesSeenByCallback.complete(listener.received().size()));
 
             assertThat(changesSeenByCallback).succeedsWithin(WAIT).isEqualTo(1);
         }
@@ -199,8 +204,8 @@ class InMemoryAttributeRepositoryTests {
             for (var i = 0; i < 10; i++) {
                 val result = results.get(i);
                 val answer = answers.get(i);
-                repository.put(A, Value.of(i), r -> result.incrementAndGet());
-                repository.subscribe(Set.of(A, B), a -> answer.incrementAndGet());
+                repository.put(PDP_ID, A, Value.of(i), r -> result.incrementAndGet());
+                repository.subscribe(PDP_ID, Set.of(A, B), a -> answer.incrementAndGet());
             }
             putAndWait(repository, C, 1);
             pause();
@@ -215,10 +220,10 @@ class InMemoryAttributeRepositoryTests {
         void whenPutValueNestedBeyondLimitThenRefusedAtAttemptAndNothingChanged(int levelsBeyond) {
             val beyond = nested(MAX_DEPTH + levelsBeyond);
 
-            assertThatThrownBy(() -> repository.put(A, beyond, result -> {}))
+            assertThatThrownBy(() -> repository.put(PDP_ID, A, beyond, result -> {}))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(Put.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH));
-            assertThat(((AttributeRepositoryReader) repository).get(A)).isEqualTo(ABSENT);
+            assertThat(((AttributeRepositoryReader) repository).get(PDP_ID, A)).isEqualTo(ABSENT);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -226,10 +231,10 @@ class InMemoryAttributeRepositoryTests {
         @DisplayName("a put with a text or a member name longer than a repository reads back is refused at the attempt and changes nothing")
         void whenPutHoldsTextBeyondReadLimitThenRefusedAtAttemptAndNothingChanged(String description,
                 AttributeAddress address, Value value) {
-            assertThatThrownBy(() -> repository.put(address, value, result -> {}))
+            assertThatThrownBy(() -> repository.put(PDP_ID, address, value, result -> {}))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(Put.ERROR_TEXT_TOO_LONG.formatted(MAX_TEXT_LENGTH, MAX_MEMBER_NAME_LENGTH));
-            assertThat(((AttributeRepositoryReader) repository).get(address)).isEqualTo(ABSENT);
+            assertThat(((AttributeRepositoryReader) repository).get(PDP_ID, address)).isEqualTo(ABSENT);
         }
 
         static Stream<Arguments> putsBeyondTextLimits() {
@@ -252,10 +257,10 @@ class InMemoryAttributeRepositoryTests {
             val address = new AttributeAddress(value, "test.long", List.of(value));
             subscribeAndWait(repository, address);
 
-            val put = publishAndWait(repository, Transaction.of(new Put(address, value)));
+            val put = publishAndWait(repository, Transaction.of(PDP_ID, new Put(address, value)));
 
             assertThat(put).isEqualTo(APPLIED);
-            assertThat(((AttributeRepositoryReader) repository).get(address)).isEqualTo(new Present(value));
+            assertThat(((AttributeRepositoryReader) repository).get(PDP_ID, address)).isEqualTo(new Present(value));
         }
 
         @Test
@@ -264,12 +269,13 @@ class InMemoryAttributeRepositoryTests {
             val address = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)));
             val equal   = new AttributeAddress(nested(MAX_DEPTH), "test.nested", List.of(nested(MAX_DEPTH)));
             subscribeAndWait(repository, address);
-            publishAndWait(repository, Transaction.of(new Put(address, nested(MAX_DEPTH))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(address, nested(MAX_DEPTH))));
 
-            val putAgain = publishAndWait(repository, Transaction.of(new Put(equal, nested(MAX_DEPTH))));
+            val putAgain = publishAndWait(repository, Transaction.of(PDP_ID, new Put(equal, nested(MAX_DEPTH))));
 
             assertThat(putAgain).isEqualTo(APPLIED);
-            assertThat(((AttributeRepositoryReader) repository).get(equal)).isEqualTo(new Present(nested(MAX_DEPTH)));
+            assertThat(((AttributeRepositoryReader) repository).get(PDP_ID, equal))
+                    .isEqualTo(new Present(nested(MAX_DEPTH)));
         }
 
         @Test
@@ -278,7 +284,7 @@ class InMemoryAttributeRepositoryTests {
             subscribeAndWait(repository, A);
             putAndWait(repository, A, 1);
 
-            val result = publishAndWait(repository, Transaction.of(new Remove(A)));
+            val result = publishAndWait(repository, Transaction.of(PDP_ID, new Remove(A)));
 
             assertThat(result).isEqualTo(APPLIED);
             assertThat(listener.valuesOf(A)).containsExactly(present(1), ABSENT);
@@ -289,19 +295,22 @@ class InMemoryAttributeRepositoryTests {
         void whenTransactionChangesSeveralAddressesThenOneChange() {
             subscribeAndWait(repository, A, B);
 
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1)), new Put(B, Value.of(2))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1)), new Put(B, Value.of(2))));
 
             assertThat(listener.received()).singleElement()
                     .satisfies(r -> assertThat(r.changes()).isEqualTo(Map.of(A, present(1), B, present(2))));
         }
 
         static Stream<Arguments> transactionsAndTheirNetChange() {
-            return Stream.of(arguments("a later put on the same address wins",
-                    Transaction.of(new Put(A, Value.of(1)), new Put(A, Value.of(2))), List.of(Map.of(A, present(2)))),
+            return Stream.of(
+                    arguments("a later put on the same address wins",
+                            Transaction.of(PDP_ID, new Put(A, Value.of(1)), new Put(A, Value.of(2))),
+                            List.of(Map.of(A, present(2)))),
                     arguments("a put removed in the same transaction changes nothing",
-                            Transaction.of(new Put(A, Value.of(1)), new Remove(A)), List.of()),
-                    arguments("removing an absent value changes nothing", Transaction.of(new Remove(A)), List.of()),
-                    arguments("an empty transaction changes nothing", Transaction.of(), List.of()));
+                            Transaction.of(PDP_ID, new Put(A, Value.of(1)), new Remove(A)), List.of()),
+                    arguments("removing an absent value changes nothing", Transaction.of(PDP_ID, new Remove(A)),
+                            List.of()),
+                    arguments("an empty transaction changes nothing", Transaction.of(PDP_ID), List.of()));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -314,7 +323,7 @@ class InMemoryAttributeRepositoryTests {
             val result = publishAndWait(repository, transaction);
 
             assertThat(result).isEqualTo(APPLIED);
-            assertThat(listener.received()).extracting(RecordingListener.Received::changes).isEqualTo(expectedChanges);
+            assertThat(listener.received()).extracting(Received::changes).isEqualTo(expectedChanges);
         }
 
         static Stream<Arguments> callsWithNull() {
@@ -322,22 +331,30 @@ class InMemoryAttributeRepositoryTests {
             return Stream.of(
                     arguments("publish without transaction", (Consumer<AttributeRepository>) r -> r.publish(null)),
                     arguments("publish without callback",
-                            (Consumer<AttributeRepository>) r -> r.publish(Transaction.of(), null)),
-                    arguments("put without address", (Consumer<AttributeRepository>) r -> r.put(null, Value.of(1))),
-                    arguments("put without value", (Consumer<AttributeRepository>) r -> r.put(A, null)),
+                            (Consumer<AttributeRepository>) r -> r.publish(Transaction.of(PDP_ID), null)),
+                    arguments("put without PDP id", (Consumer<AttributeRepository>) r -> r.put(null, A, Value.of(1))),
+                    arguments("put without address",
+                            (Consumer<AttributeRepository>) r -> r.put(PDP_ID, null, Value.of(1))),
+                    arguments("put without value", (Consumer<AttributeRepository>) r -> r.put(PDP_ID, A, null)),
                     arguments("put without time to live",
-                            (Consumer<AttributeRepository>) r -> r.put(A, Value.of(1), (TimeToLive) null)),
+                            (Consumer<AttributeRepository>) r -> r.put(PDP_ID, A, Value.of(1), (TimeToLive) null)),
                     arguments("put without callback",
-                            (Consumer<AttributeRepository>) r -> r.put(A, Value.of(1), (Consumer<PublishResult>) null)),
+                            (Consumer<AttributeRepository>) r -> r.put(PDP_ID, A, Value.of(1),
+                                    (Consumer<PublishResult>) null)),
                     arguments("remove without address",
-                            (Consumer<AttributeRepository>) r -> r.remove((AttributeAddress) null)),
-                    arguments("remove without callback", (Consumer<AttributeRepository>) r -> r.remove(A, null)),
+                            (Consumer<AttributeRepository>) r -> r.remove(PDP_ID, (AttributeAddress) null)),
+                    arguments("remove without callback",
+                            (Consumer<AttributeRepository>) r -> r.remove(PDP_ID, A, null)),
+                    arguments("subscribe without PDP id",
+                            (Consumer<AttributeRepository>) r -> r.subscribe(null, Set.of(A), ignoreAnswer)),
+                    arguments("unsubscribe without PDP id",
+                            (Consumer<AttributeRepository>) r -> r.unsubscribe(null, Set.of(A))),
                     arguments("subscribe without addresses",
-                            (Consumer<AttributeRepository>) r -> r.subscribe(null, ignoreAnswer)),
+                            (Consumer<AttributeRepository>) r -> r.subscribe(PDP_ID, null, ignoreAnswer)),
                     arguments("subscribe without answer",
-                            (Consumer<AttributeRepository>) r -> r.subscribe(Set.of(A), null)),
+                            (Consumer<AttributeRepository>) r -> r.subscribe(PDP_ID, Set.of(A), null)),
                     arguments("unsubscribe without addresses",
-                            (Consumer<AttributeRepository>) r -> r.unsubscribe(null)),
+                            (Consumer<AttributeRepository>) r -> r.unsubscribe(PDP_ID, null)),
                     arguments("register without listener",
                             (Consumer<AttributeRepository>) r -> r.registerListener(null)));
         }
@@ -361,13 +378,13 @@ class InMemoryAttributeRepositoryTests {
         @DisplayName("a transaction whose effect fails to be worked out on the worker changes nothing, is rejected as refused, and the next one applies")
         void whenWorkingOutTheEffectFailsOnWorkerThenNothingChangedRejectedAsRefusedAndNextApplied() {
             subscribeAndWait(repository, A);
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1))));
             // Comparing the new value at A with the one before fails.
-            val failing = Transaction.of(new Put(B, Value.of(2)), new Put(A, failingValue()));
+            val failing = Transaction.of(PDP_ID, new Put(B, Value.of(2)), new Put(A, failingValue()));
 
             val refused   = publishAndWait(repository, failing);
-            val unchanged = ((AttributeRepositoryReader) repository).get(B);
-            val next      = publishAndWait(repository, Transaction.of(new Put(B, Value.of(3))));
+            val unchanged = ((AttributeRepositoryReader) repository).get(PDP_ID, B);
+            val next      = publishAndWait(repository, Transaction.of(PDP_ID, new Put(B, Value.of(3))));
 
             assertThat(List.of(refused, unchanged, next)).containsExactly(new Rejected(REFUSED), ABSENT, APPLIED);
         }
@@ -392,7 +409,7 @@ class InMemoryAttributeRepositoryTests {
             val runs = new AtomicInteger();
             subscribeAndWait(repository, A);
 
-            repository.put(B, Value.of(1), result -> counted(runs, failure));
+            repository.put(PDP_ID, B, Value.of(1), result -> counted(runs, failure));
 
             assertThat(putAndWait(repository, A, 1)).isEqualTo(APPLIED);
             assertThat(runs).hasValue(1);
@@ -405,7 +422,7 @@ class InMemoryAttributeRepositoryTests {
         void whenAnswerCallbackMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
             val runs = new AtomicInteger();
 
-            repository.subscribe(Set.of(A), answer -> counted(runs, failure));
+            repository.subscribe(PDP_ID, Set.of(A), answer -> counted(runs, failure));
 
             assertThat(putAndWait(repository, A, 1)).isEqualTo(APPLIED);
             assertThat(runs).hasValue(1);
@@ -436,7 +453,7 @@ class InMemoryAttributeRepositoryTests {
             val runs = new AtomicInteger();
             repository.close();
 
-            assertThatCode(() -> repository.put(A, Value.of(1), result -> counted(runs, failure)))
+            assertThatCode(() -> repository.put(PDP_ID, A, Value.of(1), result -> counted(runs, failure)))
                     .doesNotThrowAnyException();
             val callerLeftInterrupted = Thread.interrupted();
 
@@ -451,7 +468,7 @@ class InMemoryAttributeRepositoryTests {
             repository.close();
             Thread.currentThread().interrupt();
 
-            repository.put(A, Value.of(1), callback);
+            repository.put(PDP_ID, A, Value.of(1), callback);
 
             assertThat(Thread.interrupted()).isTrue();
         }
@@ -469,7 +486,7 @@ class InMemoryAttributeRepositoryTests {
             subscribeAndWait(withFailer, A);
             val callbackSawInterrupt = new CompletableFuture<Boolean>();
 
-            withFailer.put(A, Value.of(1),
+            withFailer.put(PDP_ID, A, Value.of(1),
                     result -> callbackSawInterrupt.complete(Thread.currentThread().isInterrupted()));
 
             assertThat(callbackSawInterrupt).succeedsWithin(WAIT).isEqualTo(false);
@@ -515,9 +532,9 @@ class InMemoryAttributeRepositoryTests {
         void fillQueue() {
             small = open(1, holding);
             subscribeAndWait(small, HELD, A, B, C);
-            small.put(HELD, Value.of(1));
+            small.put(PDP_ID, HELD, Value.of(1));
             holding.awaitHeld();
-            small.put(A, Value.of(1));
+            small.put(PDP_ID, A, Value.of(1));
         }
 
         @AfterEach
@@ -531,7 +548,7 @@ class InMemoryAttributeRepositoryTests {
             val result       = new AtomicReference<PublishResult>();
             val resultThread = new AtomicReference<Thread>();
 
-            small.put(B, Value.of(2), r -> {
+            small.put(PDP_ID, B, Value.of(2), r -> {
                 result.set(r);
                 resultThread.set(Thread.currentThread());
             });
@@ -545,7 +562,7 @@ class InMemoryAttributeRepositoryTests {
         @Test
         @DisplayName("publish without callback returns while the worker is still held, and the transaction never takes effect")
         void whenQueueFullAndNoCallbackThenReturnsAndNeverApplied() {
-            small.put(B, Value.of(2));
+            small.put(PDP_ID, B, Value.of(2));
 
             assertThat(holding.isHeld()).isTrue();
             holding.release();
@@ -557,12 +574,12 @@ class InMemoryAttributeRepositoryTests {
         void whenQueueFullThenSubscribeAndUnsubscribeTakeEffect() {
             val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
 
-            small.subscribe(Set.of(B), answer::complete);
-            small.unsubscribe(Set.of(C));
+            small.subscribe(PDP_ID, Set.of(B), answer::complete);
+            small.unsubscribe(PDP_ID, Set.of(C));
             holding.release();
 
             assertThat(answer).succeedsWithin(WAIT).isEqualTo(Map.of(B, ABSENT));
-            small.unsubscribe(Set.of(B));
+            small.unsubscribe(PDP_ID, Set.of(B));
             assertThat(putAndWait(small, B, 1)).isEqualTo(APPLIED);
             assertThat(putAndWait(small, C, 1)).isEqualTo(APPLIED);
             assertThat(holding.valuesOf(B)).containsExactly(present(1));
@@ -587,7 +604,7 @@ class InMemoryAttributeRepositoryTests {
             small.close();
             val result = new AtomicReference<PublishResult>();
 
-            small.put(B, Value.of(2), result::set);
+            small.put(PDP_ID, B, Value.of(2), result::set);
 
             assertThat(result.get()).isEqualTo(new Rejected(CLOSED));
         }
@@ -599,7 +616,7 @@ class InMemoryAttributeRepositoryTests {
             val answer              = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
             val changesBeforeAnswer = new AtomicReference<List<AttributeValue>>();
 
-            small.subscribe(Set.of(A), a -> {
+            small.subscribe(PDP_ID, Set.of(A), a -> {
                 changesBeforeAnswer.set(holding.valuesOf(A));
                 answer.complete(a);
             });
@@ -617,11 +634,11 @@ class InMemoryAttributeRepositoryTests {
             small.close();
             val answered = new ConcurrentLinkedQueue<String>();
 
-            small.subscribe(Set.of(A), a -> {
+            small.subscribe(PDP_ID, Set.of(A), a -> {
                 answered.add("first");
-                small.subscribe(Set.of(A), later -> answered.add("third"));
+                small.subscribe(PDP_ID, Set.of(A), later -> answered.add("third"));
             });
-            small.subscribe(Set.of(B), b -> answered.add("second"));
+            small.subscribe(PDP_ID, Set.of(B), b -> answered.add("second"));
             holding.release();
 
             await().atMost(WAIT).until(() -> answered.size() == 3);
@@ -657,16 +674,17 @@ class InMemoryAttributeRepositoryTests {
         void whenSubscribedDuringPublishingThenAnswerAndChangesAreGapless() {
             val last     = present(500);
             val timeline = new ConcurrentLinkedQueue<Told>();
-            val watched  = open(InMemoryAttributeRepository.DEFAULT_CAPACITY, changes -> {
+            val watched  = open(InMemoryAttributeRepository.DEFAULT_CAPACITY, (pdpId, changes) -> {
                              val change = changes.get(A);
                              if (change != null) {
                                  timeline.add(new Told(false, change));
                              }
                          });
             try (val publisher = Executors.newSingleThreadExecutor()) {
-                publisher.submit(() -> LongStream.rangeClosed(1, 500).forEach(n -> watched.put(A, Value.of(n))));
+                publisher
+                        .submit(() -> LongStream.rangeClosed(1, 500).forEach(n -> watched.put(PDP_ID, A, Value.of(n))));
 
-                watched.subscribe(Set.of(A), answer -> timeline.add(new Told(true, answer.get(A))));
+                watched.subscribe(PDP_ID, Set.of(A), answer -> timeline.add(new Told(true, answer.get(A))));
 
                 await().atMost(WAIT).until(() -> timeline.stream().anyMatch(told -> told.value().equals(last)));
                 val told = List.copyOf(timeline);
@@ -704,7 +722,7 @@ class InMemoryAttributeRepositoryTests {
             subscribeAndWait(repository, A);
             subscribeAndWait(repository, A);
             for (var i = 0; i < unsubscriptions; i++) {
-                repository.unsubscribe(Set.of(A));
+                repository.unsubscribe(PDP_ID, Set.of(A));
             }
 
             putAndWait(repository, A, 1);
@@ -712,20 +730,11 @@ class InMemoryAttributeRepositoryTests {
             assertThat(listener.received()).hasSize(unsubscriptions == 1 ? 1 : 0);
         }
 
-        @Test
-        @DisplayName("a value under one PDP id is absent under another")
-        void whenValueUnderOnePdpIdThenAbsentUnderAnother() {
-            val first  = new AttributeAddress(null, "test.a", List.of(), "first");
-            val second = new AttributeAddress(null, "test.a", List.of(), "second");
-            publishAndWait(repository, Transaction.of(new Put(first, Value.of(1))));
-
-            assertThat(subscribeAndWait(repository, second)).isEqualTo(Map.of(second, ABSENT));
-        }
-
         static Stream<Arguments> subscriptionCalls() {
             return Stream.of(
-                    arguments("subscribe", (Consumer<AttributeRepository>) r -> r.subscribe(Set.of(A), answer -> {})),
-                    arguments("unsubscribe", (Consumer<AttributeRepository>) r -> r.unsubscribe(Set.of(A))));
+                    arguments("subscribe",
+                            (Consumer<AttributeRepository>) r -> r.subscribe(PDP_ID, Set.of(A), answer -> {})),
+                    arguments("unsubscribe", (Consumer<AttributeRepository>) r -> r.unsubscribe(PDP_ID, Set.of(A))));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -740,18 +749,17 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("subscriptionCallsOfTwoPdpIds")
-        @DisplayName("addresses of several PDP ids in one call are a programming error")
-        void whenAddressesOfSeveralPdpIdsThenThrows(String call, Consumer<AttributeRepository> invocation) {
-            assertThatThrownBy(() -> invocation.accept(repository)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(AttributeAddress.ERROR_SEVERAL_PDP_IDS);
+        @MethodSource("subscriptionCallsWithInvalidPdpId")
+        @DisplayName("a PDP id the configuration would reject is a programming error")
+        void whenPdpIdInvalidThenThrows(String call, Consumer<AttributeRepository> invocation) {
+            assertThatThrownBy(() -> invocation.accept(repository)).isInstanceOf(IllegalArgumentException.class);
         }
 
-        static Stream<Arguments> subscriptionCallsOfTwoPdpIds() {
-            val twoPdpIds = Set.of(A, new AttributeAddress(null, A.name(), List.of(), "other"));
+        static Stream<Arguments> subscriptionCallsWithInvalidPdpId() {
             return Stream.of(
-                    arguments("subscribe", (Consumer<AttributeRepository>) r -> r.subscribe(twoPdpIds, answer -> {})),
-                    arguments("unsubscribe", (Consumer<AttributeRepository>) r -> r.unsubscribe(twoPdpIds)));
+                    arguments("subscribe",
+                            (Consumer<AttributeRepository>) r -> r.subscribe("a:b", Set.of(A), answer -> {})),
+                    arguments("unsubscribe", (Consumer<AttributeRepository>) r -> r.unsubscribe("a:b", Set.of(A))));
         }
 
         @Test
@@ -766,7 +774,7 @@ class InMemoryAttributeRepositoryTests {
         @Test
         @DisplayName("unsubscribing an address never subscribed has no effect")
         void whenUnsubscribedWithoutSubscriptionThenNoEffect() {
-            repository.unsubscribe(Set.of(A));
+            repository.unsubscribe(PDP_ID, Set.of(A));
             subscribeAndWait(repository, A);
 
             putAndWait(repository, A, 1);
@@ -797,7 +805,7 @@ class InMemoryAttributeRepositoryTests {
         void whenTransactionChangesUnsubscribedAddressThenItIsLeftOut() {
             subscribeAndWait(repository, A);
 
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1)), new Put(B, Value.of(2))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1)), new Put(B, Value.of(2))));
 
             assertThat(listener.received()).singleElement()
                     .satisfies(r -> assertThat(r.changes()).isEqualTo(Map.of(A, present(1))));
@@ -819,7 +827,7 @@ class InMemoryAttributeRepositoryTests {
             subscribeAndWait(repository, A);
             subscribeAndWait(repository, B);
 
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1)), new Put(B, Value.of(2))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1)), new Put(B, Value.of(2))));
 
             assertThat(listener.received()).singleElement()
                     .satisfies(r -> assertThat(r.changes()).isEqualTo(Map.of(A, present(1), B, present(2))));
@@ -860,7 +868,7 @@ class InMemoryAttributeRepositoryTests {
             try (val publishers = Executors.newFixedThreadPool(PUBLISHERS)) {
                 for (val publisherAddress : addresses) {
                     publishers.submit(() -> LongStream.rangeClosed(1, VALUES_EACH)
-                            .forEach(n -> repository.put(publisherAddress, Value.of(n), results::add)));
+                            .forEach(n -> repository.put(PDP_ID, publisherAddress, Value.of(n), results::add)));
                 }
             }
             await().atMost(WAIT).until(() -> results.size() == PUBLISHERS * VALUES_EACH);
@@ -878,7 +886,7 @@ class InMemoryAttributeRepositoryTests {
         void whenTimeToLivePassedSinceEffectThenAddressAbsent() {
             subscribeAndWait(repository, A);
             holdWorker();
-            repository.put(A, Value.of(1), new Limited(TIME_TO_LIVE));
+            repository.put(PDP_ID, A, Value.of(1), new Limited(TIME_TO_LIVE));
             await().pollDelay(TIME_TO_LIVE).atMost(WAIT).until(() -> true);
             val beforeEffect = System.nanoTime();
 
@@ -893,11 +901,11 @@ class InMemoryAttributeRepositoryTests {
         @DisplayName("putting an equal value again silently starts its time to live anew from that put")
         void whenEqualValuePutAgainThenTimeToLiveRestarts() {
             subscribeAndWait(repository, A);
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1), new Limited(LONG_TIME_TO_LIVE))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1), new Limited(LONG_TIME_TO_LIVE))));
             pause();
             val beforeSecondPut = System.nanoTime();
 
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1), new Limited(TIME_TO_LIVE))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1), new Limited(TIME_TO_LIVE))));
 
             await().atMost(WAIT).until(() -> listener.valuesOf(A).contains(ABSENT));
             assertThat(listener.valuesOf(A)).containsExactly(present(1), ABSENT);
@@ -909,8 +917,8 @@ class InMemoryAttributeRepositoryTests {
         void whenOtherValuePutThenOldTimeToLiveEndsNothing() {
             subscribeAndWait(repository, A);
             holdWorker();
-            repository.put(A, Value.of(1), new Limited(TIME_TO_LIVE));
-            repository.put(A, Value.of(2));
+            repository.put(PDP_ID, A, Value.of(1), new Limited(TIME_TO_LIVE));
+            repository.put(PDP_ID, A, Value.of(2));
             listener.release();
 
             letTimeToLivePass();
@@ -923,8 +931,8 @@ class InMemoryAttributeRepositoryTests {
         void whenLaterPutInSameTransactionUnlimitedThenValueStays() {
             subscribeAndWait(repository, A);
 
-            publishAndWait(repository,
-                    Transaction.of(new Put(A, Value.of(1), new Limited(TIME_TO_LIVE)), new Put(A, Value.of(2))));
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1), new Limited(TIME_TO_LIVE)),
+                    new Put(A, Value.of(2))));
             letTimeToLivePass();
 
             assertThat(listener.valuesOf(A)).containsExactly(present(2));
@@ -935,8 +943,8 @@ class InMemoryAttributeRepositoryTests {
         void whenRemovedBeforeTimeToLiveThenNoSecondAbsent() {
             subscribeAndWait(repository, A);
             holdWorker();
-            repository.put(A, Value.of(1), new Limited(TIME_TO_LIVE));
-            repository.remove(A);
+            repository.put(PDP_ID, A, Value.of(1), new Limited(TIME_TO_LIVE));
+            repository.remove(PDP_ID, A);
             listener.release();
             putAndWait(repository, B, 1);
             assertThat(listener.valuesOf(A)).containsExactly(present(1), ABSENT);
@@ -964,7 +972,7 @@ class InMemoryAttributeRepositoryTests {
             val limited = new Limited(TIME_TO_LIVE);
 
             publishAndWait(repository,
-                    Transaction.of(new Put(A, Value.of(1), limited), new Put(B, Value.of(2), limited)));
+                    Transaction.of(PDP_ID, new Put(A, Value.of(1), limited), new Put(B, Value.of(2), limited)));
 
             await().atMost(WAIT).until(() -> listener.valuesOf(A).contains(ABSENT));
             assertThat(listener.received()).last()
@@ -976,7 +984,8 @@ class InMemoryAttributeRepositoryTests {
         void whenLongestTimeToLiveThenValueStays() {
             subscribeAndWait(repository, A);
 
-            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1), new Limited(TimeToLive.Limited.MAX))));
+            publishAndWait(repository,
+                    Transaction.of(PDP_ID, new Put(A, Value.of(1), new Limited(TimeToLive.Limited.MAX))));
             letTimeToLivePass();
 
             assertThat(listener.valuesOf(A)).containsExactly(present(1));
@@ -994,10 +1003,10 @@ class InMemoryAttributeRepositoryTests {
             val failingToHash = Set.of(new AttributeAddress(failingValue(), "test.failing", List.of()));
             holdWorker();
             repository.close();
-            repository.subscribe(failingToHash, answer -> {});
+            repository.subscribe(PDP_ID, failingToHash, answer -> {});
             listener.release();
 
-            val read = CompletableFuture.supplyAsync(() -> ((AttributeRepositoryReader) repository).get(A),
+            val read = CompletableFuture.supplyAsync(() -> ((AttributeRepositoryReader) repository).get(PDP_ID, A),
                     Thread::startVirtualThread);
 
             assertThat(read).succeedsWithin(WAIT).isInstanceOf(Unavailable.class);
@@ -1020,7 +1029,7 @@ class InMemoryAttributeRepositoryTests {
         void whenClosedThenPublishRejected() {
             repository.close();
 
-            assertThat(publishAndWait(repository, Transaction.of(new Put(A, Value.of(1)))))
+            assertThat(publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1)))))
                     .isEqualTo(new Rejected(CLOSED));
         }
 
@@ -1042,7 +1051,7 @@ class InMemoryAttributeRepositoryTests {
             holdWorker();
             repository.close();
 
-            repository.unsubscribe(Set.of(A));
+            repository.unsubscribe(PDP_ID, Set.of(A));
             listener.release();
 
             await().atMost(WAIT).until(() -> listener.valuesOf(A).size() == 1);
@@ -1063,10 +1072,112 @@ class InMemoryAttributeRepositoryTests {
     }
 
     @Nested
+    @DisplayName("two PDP ids with the same address")
+    class TwoPdpIdsWithTheSameAddress {
+
+        private AttributeRepositoryReader reader() {
+            return (AttributeRepositoryReader) repository;
+        }
+
+        @Test
+        @DisplayName("a value written under one PDP id is absent under the other, when read and when subscribed")
+        void whenWrittenUnderOnePdpIdThenAbsentUnderTheOther() {
+            putAndWait(repository, PDP_ID, A, 1);
+
+            assertThat(List.of(reader().get(PDP_ID, A), reader().get(OTHER_PDP_ID, A))).containsExactly(present(1),
+                    ABSENT);
+            assertThat(subscribeAndWait(repository, OTHER_PDP_ID, A)).isEqualTo(Map.of(A, ABSENT));
+        }
+
+        @Test
+        @DisplayName("each PDP id holds its own value and is told its own change")
+        void whenWrittenUnderBothPdpIdsThenEachIsToldItsOwnChange() {
+            subscribeAndWait(repository, PDP_ID, A);
+            subscribeAndWait(repository, OTHER_PDP_ID, A);
+
+            putAndWait(repository, PDP_ID, A, 1);
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
+
+            assertThat(listener.received()).extracting(Received::pdpId, Received::changes)
+                    .containsExactly(tuple(PDP_ID, Map.of(A, present(1))), tuple(OTHER_PDP_ID, Map.of(A, present(2))));
+            assertThat(List.of(reader().get(PDP_ID, A), reader().get(OTHER_PDP_ID, A))).containsExactly(present(1),
+                    present(2));
+        }
+
+        @Test
+        @DisplayName("a subscription under one PDP id is told nothing of a change under the other")
+        void whenSubscribedUnderOnePdpIdThenChangeUnderTheOtherIsNotTold() {
+            subscribeAndWait(repository, PDP_ID, A);
+
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
+
+            assertThat(listener.received()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("removing under one PDP id leaves the value of the other and tells it nothing")
+        void whenRemovedUnderOnePdpIdThenValueOfTheOtherStays() {
+            subscribeAndWait(repository, PDP_ID, A);
+            subscribeAndWait(repository, OTHER_PDP_ID, A);
+            putAndWait(repository, PDP_ID, A, 1);
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
+
+            removeAndWait(repository, PDP_ID, A);
+
+            assertThat(List.of(reader().get(PDP_ID, A), reader().get(OTHER_PDP_ID, A))).containsExactly(ABSENT,
+                    present(2));
+            assertThat(List.of(listener.valuesOf(PDP_ID, A), listener.valuesOf(OTHER_PDP_ID, A)))
+                    .containsExactly(List.of(present(1), ABSENT), List.of(present(2)));
+        }
+
+        @Test
+        @DisplayName("unsubscribing under one PDP id leaves the subscription of the other")
+        void whenUnsubscribedUnderOnePdpIdThenTheOtherStaysSubscribed() {
+            subscribeAndWait(repository, PDP_ID, A);
+            subscribeAndWait(repository, OTHER_PDP_ID, A);
+
+            repository.unsubscribe(PDP_ID, Set.of(A));
+            putAndWait(repository, PDP_ID, A, 1);
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
+
+            assertThat(listener.received()).extracting(Received::pdpId, Received::changes)
+                    .containsExactly(tuple(OTHER_PDP_ID, Map.of(A, present(2))));
+        }
+
+        @Test
+        @DisplayName("the end of a time to live under one PDP id leaves the value of the other")
+        void whenTimeToLiveEndsUnderOnePdpIdThenValueOfTheOtherStays() {
+            subscribeAndWait(repository, PDP_ID, A);
+            subscribeAndWait(repository, OTHER_PDP_ID, A);
+            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1), new Limited(TIME_TO_LIVE))));
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
+
+            await().atMost(WAIT).until(() -> listener.valuesOf(PDP_ID, A).contains(ABSENT));
+
+            assertThat(reader().get(OTHER_PDP_ID, A)).isEqualTo(present(2));
+            assertThat(listener.valuesOf(OTHER_PDP_ID, A)).containsExactly(present(2));
+        }
+
+        @Test
+        @DisplayName("close tells each PDP id its own subscribed addresses unavailable")
+        void whenClosedThenEachPdpIdIsToldItsOwnAddressesUnavailable() {
+            subscribeAndWait(repository, PDP_ID, A);
+            subscribeAndWait(repository, OTHER_PDP_ID, B);
+
+            repository.close();
+
+            await().atMost(WAIT).until(() -> listener.received().size() == 2);
+            assertThat(List.of(listener.changesOf(PDP_ID), listener.changesOf(OTHER_PDP_ID))).allSatisfy(
+                    changes -> assertThat(changes).singleElement().satisfies(change -> assertThat(change).hasSize(1)
+                            .allSatisfy((address, value) -> assertThat(value).isInstanceOf(Unavailable.class))));
+            assertThat(List.of(listener.changesOf(PDP_ID).getFirst().keySet(),
+                    listener.changesOf(OTHER_PDP_ID).getFirst().keySet())).containsExactly(Set.of(A), Set.of(B));
+        }
+    }
+
+    @Nested
     @DisplayName("reading")
     class Reading {
-
-        private static final AttributeAddress OTHER = new AttributeAddress(null, "test.a", List.of(), "other");
 
         private AttributeRepositoryReader reader() {
             return (AttributeRepositoryReader) repository;
@@ -1077,16 +1188,16 @@ class InMemoryAttributeRepositoryTests {
         void whenReadThenPresentOrAbsent() {
             putAndWait(repository, A, 1);
 
-            assertThat(List.of(reader().get(A), reader().get(B))).containsExactly(present(1), ABSENT);
+            assertThat(List.of(reader().get(PDP_ID, A), reader().get(PDP_ID, B))).containsExactly(present(1), ABSENT);
         }
 
         @Test
         @DisplayName("a read reflects every transaction published before it, also one still waiting")
         void whenTransactionWaitingThenReadReflectsIt() {
             holdWorker();
-            repository.put(A, Value.of(1));
+            repository.put(PDP_ID, A, Value.of(1));
 
-            val read = CompletableFuture.supplyAsync(() -> reader().get(A),
+            val read = CompletableFuture.supplyAsync(() -> reader().get(PDP_ID, A),
                     Executors.newVirtualThreadPerTaskExecutor());
             pause();
             listener.release();
@@ -1097,39 +1208,40 @@ class InMemoryAttributeRepositoryTests {
         @Test
         @DisplayName("the values of a PDP id are listed page by page in a fixed order and counted, without those of another PDP id")
         void whenListedThenPagesInOrderOfOnePdpId() {
-            for (val address : List.of(C, A, OTHER, B)) {
+            for (val address : List.of(C, A, B)) {
                 putAndWait(repository, address, 1);
             }
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
 
-            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(A.pdpId(), ALL, 0, 2),
-                    reader().list(A.pdpId(), ALL, 2, 2)))
+            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(PDP_ID, ALL, 0, 2),
+                    reader().list(PDP_ID, ALL, 2, 2)))
                     .containsExactly(Map.of(A, Value.of(1), B, Value.of(1)), Map.of(C, Value.of(1)));
-            assertThat(List.copyOf(reader().list(A.pdpId(), ALL, 0, 3).keySet())).containsExactly(A, B, C);
-            assertThat(List.of(reader().count(A.pdpId(), ALL), reader().count(OTHER.pdpId(), ALL))).containsExactly(3L,
-                    1L);
+            assertThat(List.copyOf(reader().list(PDP_ID, ALL, 0, 3).keySet())).containsExactly(A, B, C);
+            assertThat(List.of(reader().count(PDP_ID, ALL), reader().count(OTHER_PDP_ID, ALL))).containsExactly(3L, 1L);
         }
 
         @Test
         @DisplayName("a filter selects the listed and counted values, and its pages list every selected value once")
         void whenFilteredThenOnlySelectedValuesListedAndCounted() {
-            for (val address : List.of(C, A, OTHER, B)) {
+            for (val address : List.of(C, A, B)) {
                 putAndWait(repository, address, 1);
             }
+            putAndWait(repository, OTHER_PDP_ID, A, 2);
             val onlyB = ALL.withName(B.name());
             val all   = ALL.withLibrary("test");
 
-            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(A.pdpId(), all, 0, 2),
-                    reader().list(A.pdpId(), all, 2, 2), reader().list(A.pdpId(), onlyB, 0, 5))).containsExactly(
+            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(PDP_ID, all, 0, 2),
+                    reader().list(PDP_ID, all, 2, 2), reader().list(PDP_ID, onlyB, 0, 5))).containsExactly(
                             Map.of(A, Value.of(1), B, Value.of(1)), Map.of(C, Value.of(1)), Map.of(B, Value.of(1)));
-            assertThat(List.of(reader().count(A.pdpId(), onlyB), reader().count(OTHER.pdpId(), onlyB)))
-                    .containsExactly(1L, 0L);
+            assertThat(List.of(reader().count(PDP_ID, onlyB), reader().count(OTHER_PDP_ID, onlyB))).containsExactly(1L,
+                    0L);
         }
 
         @MethodSource("invalidPages")
         @ParameterizedTest(name = "offset {0} and limit {1}")
         @DisplayName("a page with a negative offset or a limit below one is a programming error")
         void whenPageInvalidThenThrows(int offset, int limit) {
-            val pdpId  = A.pdpId();
+            val pdpId  = PDP_ID;
             val reader = reader();
 
             assertThatThrownBy(() -> reader.list(pdpId, ALL, offset, limit))
@@ -1143,14 +1255,14 @@ class InMemoryAttributeRepositoryTests {
 
         @ParameterizedTest(name = "\"{0}\"")
         @ValueSource(strings = { "", "a\u0000b", "a:b" })
-        @DisplayName("listing and counting under a PDP id that no address can hold are refused")
-        void whenPdpIdInvalidThenListingAndCountingRefused(String pdpId) {
+        @DisplayName("reading, listing and counting under a PDP id the configuration would reject are refused")
+        void whenPdpIdInvalidThenReadingListingAndCountingRefused(String pdpId) {
             val reader = reader();
 
-            assertThat(Arrays.asList(catchThrowable(() -> reader.list(pdpId, ALL, 0, 1)),
+            assertThat(Arrays.asList(catchThrowable(() -> reader.get(pdpId, A)),
+                    catchThrowable(() -> reader.list(pdpId, ALL, 0, 1)),
                     catchThrowable(() -> reader.count(pdpId, ALL)))).isNotEmpty()
-                    .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class)
-                            .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH)));
+                    .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class));
         }
 
         @Test
@@ -1159,10 +1271,10 @@ class InMemoryAttributeRepositoryTests {
             putAndWait(repository, A, 1);
             repository.close();
             awaitStopped(repository);
-            val pdpId  = A.pdpId();
+            val pdpId  = PDP_ID;
             val reader = reader();
 
-            assertThat(reader.get(A)).isInstanceOf(Unavailable.class);
+            assertThat(reader.get(PDP_ID, A)).isInstanceOf(Unavailable.class);
             assertThatThrownBy(() -> reader.list(pdpId, ALL, 0, 1))
                     .isInstanceOf(AttributeRepositoryUnavailableException.class)
                     .hasMessage(InMemoryAttributeRepository.ERROR_CLOSED);
@@ -1177,7 +1289,7 @@ class InMemoryAttributeRepositoryTests {
             holdWorker();
             repository.close();
 
-            val read = CompletableFuture.supplyAsync(() -> reader().get(A),
+            val read = CompletableFuture.supplyAsync(() -> reader().get(PDP_ID, A),
                     Executors.newVirtualThreadPerTaskExecutor());
             pause();
             listener.release();

@@ -174,7 +174,7 @@ class AttributeSourceReplacementTests {
         val second        = Value.of(2);
         val notifications = new CopyOnWriteArrayList<List<Optional<Value>>>();
         try (val repository = new InMemoryAttributeRepository()) {
-            repository.put(AttributeAddress.fromInvocation(color), BLUE);
+            repository.put(color.pdpId(), AttributeAddress.fromInvocation(color), BLUE);
             try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
                 broker.load(new Ticker(() -> ticks));
                 ticks.put(first);
@@ -209,22 +209,22 @@ class AttributeSourceReplacementTests {
     @Test
     @DisplayName("a PIP that is unloaded hands the attributes of several PDP ids back to the repository at once, each with its own value")
     void whenAPipServingSeveralPdpIdsIsUnloadedThenEachGetsItsRepositoryValue() {
-        val ofTenant = invocationOf("tenant");
-        val ofOther  = invocationOf("other");
+        val ofHospital = invocationOf("hospital");
+        val ofOther    = invocationOf("other");
         try (val repository = new InMemoryAttributeRepository()) {
-            repository.put(AttributeAddress.fromInvocation(ofTenant), BLUE);
-            repository.put(AttributeAddress.fromInvocation(ofOther), RED);
+            repository.put(ofHospital.pdpId(), AttributeAddress.fromInvocation(ofHospital), BLUE);
+            repository.put(ofOther.pdpId(), AttributeAddress.fromInvocation(ofOther), RED);
             try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-                val palette      = broker.load(publishing(Value.of("from the PIP")));
-                val tenantValues = new CopyOnWriteArrayList<Value>();
-                val otherValues  = new CopyOnWriteArrayList<Value>();
-                try (val tenant = broker.open("tenant", Set.of(ofTenant), recording(ofTenant, tenantValues));
+                val palette        = broker.load(publishing(Value.of("from the PIP")));
+                val hospitalValues = new CopyOnWriteArrayList<Value>();
+                val otherValues    = new CopyOnWriteArrayList<Value>();
+                try (val hospital = broker.open("hospital", Set.of(ofHospital), recording(ofHospital, hospitalValues));
                         val other = broker.open("other", Set.of(ofOther), recording(ofOther, otherValues))) {
-                    await().atMost(LIMIT).untilAsserted(() -> assertThat(List.of(tenantValues, otherValues))
+                    await().atMost(LIMIT).untilAsserted(() -> assertThat(List.of(hospitalValues, otherValues))
                             .allSatisfy(values -> assertThat(values).contains(Value.of("from the PIP"))));
                     palette.unload();
                     await().atMost(LIMIT).untilAsserted(() -> {
-                        assertThat(tenantValues).last().isEqualTo(BLUE);
+                        assertThat(hospitalValues).last().isEqualTo(BLUE);
                         assertThat(otherValues).last().isEqualTo(RED);
                     });
                 }
@@ -305,8 +305,8 @@ class AttributeSourceReplacementTests {
 
     static AttributeFinderInvocation invocation(String attribute, Duration gracePeriod) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new AttributeFinderInvocation("tenant", attribute, List.of(), new AttributeOptions(Duration.ofMinutes(1),
-                Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
+        return new AttributeFinderInvocation("hospital", attribute, List.of(), new AttributeOptions(
+                Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
     }
 
     private static Palette publishing(Value value) {

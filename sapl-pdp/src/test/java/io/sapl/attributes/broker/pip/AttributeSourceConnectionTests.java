@@ -356,7 +356,7 @@ class AttributeSourceConnectionTests {
                 return physical;
             }));
             val flag = AttributeAddress.fromInvocation(enabled);
-            repository.put(flag, Value.TRUE);
+            repository.put(enabled.pdpId(), flag, Value.TRUE);
             try (val subscriber = broker.open("access", Set.of(enabled), inputs -> {
                 val current = inputs.get(enabled).value();
                 values.add(current);
@@ -368,7 +368,7 @@ class AttributeSourceConnectionTests {
             })) {
                 try {
                     entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    repository.put(flag, Value.FALSE);
+                    repository.put(enabled.pdpId(), flag, Value.FALSE);
                     withdrawn.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 } finally {
                     release.complete(null);

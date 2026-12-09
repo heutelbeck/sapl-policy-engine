@@ -62,7 +62,8 @@ final class FakeDatabase {
     /** Few, so that catching up takes several answers. */
     private static final int PAGE_SIZE = 2;
 
-    private final Map<AttributeAddress, Row>                rows            = new HashMap<>();
+    /** The rows per PDP id, since a database keeps the PDP id beside the address. */
+    private final Map<String, Map<AttributeAddress, Row>>   rows            = new HashMap<>();
     private final Map<String, TreeMap<Long, RecordedEntry>> records         = new HashMap<>();
     private final Map<String, Long>                         sequenceNumbers = new HashMap<>();
     private final Map<UUID, Long>                           committed       = new HashMap<>();
@@ -98,9 +99,13 @@ final class FakeDatabase {
         return records.getOrDefault(pdpId, new TreeMap<>()).size();
     }
 
-    synchronized AttributeValue valueAt(AttributeAddress address) {
-        val row = rows.get(address);
+    synchronized AttributeValue valueAt(String pdpId, AttributeAddress address) {
+        val row = rowsOf(pdpId).get(address);
         return row == null ? AttributeValue.ABSENT : new Present(row.value().value());
+    }
+
+    private Map<AttributeAddress, Row> rowsOf(String pdpId) {
+        return rows.computeIfAbsent(pdpId, ignored -> new HashMap<>());
     }
 
     private long commit(UUID id, String pdpId, List<AttributeOperation> operations, boolean hint) {
@@ -115,11 +120,11 @@ final class FakeDatabase {
             switch (operation) {
             case Put(var address, var value, var timeToLive) -> {
                 val expiresAt = timeToLive instanceof Limited(var duration) ? now + duration.toNanos() : null;
-                rows.put(address, new Row(new Present(value), expiresAt));
+                rowsOf(pdpId).put(address, new Row(new Present(value), expiresAt));
                 changed.put(address, expiresAt);
             }
             case Remove(var address)                         -> {
-                rows.remove(address);
+                rowsOf(pdpId).remove(address);
                 changed.put(address, null);
             }
             }
@@ -135,20 +140,20 @@ final class FakeDatabase {
 
     private void recordTransaction(String pdpId, long sequenceNumber, Set<AttributeAddress> addresses) {
         val values = new HashMap<AttributeAddress, @Nullable Row>();
-        addresses.forEach(address -> values.put(address, rows.get(address)));
+        addresses.forEach(address -> values.put(address, rowsOf(pdpId).get(address)));
         records.computeIfAbsent(pdpId, ignored -> new TreeMap<>()).put(sequenceNumber,
                 new RecordedEntry(sequenceNumber, values));
     }
 
     private synchronized void endDue(String pdpId) {
         val now = System.nanoTime();
-        val due = rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId))
-                .filter(entry -> entry.getValue().isDue(now)).map(Map.Entry::getKey).toList();
+        val due = rowsOf(pdpId).entrySet().stream().filter(entry -> entry.getValue().isDue(now)).map(Map.Entry::getKey)
+                .toList();
         if (due.isEmpty()) {
             return;
         }
         val sequenceNumber = sequenceNumbers.merge(pdpId, 1L, Long::sum);
-        due.forEach(rows::remove);
+        due.forEach(rowsOf(pdpId)::remove);
         recordTransaction(pdpId, sequenceNumber, Set.copyOf(due));
         watchers.forEach(watcher -> watcher.recorded(pdpId));
     }
@@ -171,22 +176,21 @@ final class FakeDatabase {
     private synchronized StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
         val now    = System.nanoTime();
         val values = new HashMap<AttributeAddress, StoredValue>();
-        addresses.forEach(address -> values.put(address, Row.stored(rows.get(address), now)));
+        addresses.forEach(address -> values.put(address, Row.stored(rowsOf(pdpId).get(address), now)));
         return new StoreRead(sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION), values);
     }
 
     private synchronized SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter,
             int offset, int limit) {
         val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
-        rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId) && filter.matches(entry.getKey()))
+        rowsOf(pdpId).entrySet().stream().filter(entry -> filter.matches(entry.getKey()))
                 .sorted(Comparator.comparing(entry -> AttributeEncoding.addressText(entry.getKey()))).skip(offset)
                 .limit(limit).forEach(entry -> page.put(entry.getKey(), entry.getValue().value()));
         return page;
     }
 
     private synchronized long count(String pdpId, AttributeFilter filter) {
-        return rows.keySet().stream().filter(address -> address.pdpId().equals(pdpId) && filter.matches(address))
-                .count();
+        return rowsOf(pdpId).keySet().stream().filter(filter::matches).count();
     }
 
     private record Row(Present value, @Nullable Long expiresAt) {

@@ -37,8 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Changes listed in the record of a transaction")
 class RecordEncodingTests {
 
-    private static final String           PDP_ID  = "alpha";
-    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of(), PDP_ID);
+    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of());
     private static final String           TEXT    = AttributeEncoding.addressText(ADDRESS);
 
     @Test
@@ -46,7 +45,7 @@ class RecordEncodingTests {
     void whenChangesWrittenThenReadBack() {
         val encoded = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, Value.of(1), 2_000_000L),
                 RecordEncoding.change(TEXT, null, null), RecordEncoding.change(TEXT, Value.of(2), 3_000_000L)));
-        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 1_000_000L))
+        assertThat(RecordEncoding.decodeChanges(encoded, 1_000_000L))
                 .isEqualTo(Map.of(ADDRESS, new StoredValue(new Present(Value.of(2)), Duration.ofSeconds(2))));
     }
 
@@ -54,7 +53,7 @@ class RecordEncodingTests {
     @DisplayName("A removal is read as absent")
     void whenRemovalWrittenThenAbsent() {
         val encoded = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, null, null)));
-        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 0)).isEqualTo(Map.of(ADDRESS, StoredValue.ABSENT));
+        assertThat(RecordEncoding.decodeChanges(encoded, 0)).isEqualTo(Map.of(ADDRESS, StoredValue.ABSENT));
     }
 
     @Test
@@ -68,7 +67,7 @@ class RecordEncodingTests {
     @DisplayName("A record with a change whose time to live cannot be told cannot be read as a whole")
     void whenTimeToLiveOfChangeCannotBeToldThenRecordUnreadable() {
         val encoded = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, Value.of(1), Long.MIN_VALUE)));
-        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 1L)).isNull();
+        assertThat(RecordEncoding.decodeChanges(encoded, 1L)).isNull();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -84,6 +83,6 @@ class RecordEncodingTests {
     @DisplayName("A record with a change that cannot be read cannot be read as a whole")
     void whenChangeMalformedThenRecordUnreadable(String template) {
         val encoded = template.formatted(TEXT.replace("\"", "\\\""));
-        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 0)).isNull();
+        assertThat(RecordEncoding.decodeChanges(encoded, 0)).isNull();
     }
 }

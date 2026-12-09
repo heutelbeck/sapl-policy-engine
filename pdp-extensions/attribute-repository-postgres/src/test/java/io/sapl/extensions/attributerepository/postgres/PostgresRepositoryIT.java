@@ -103,10 +103,10 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
         val longest   = Value.of("x".repeat(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS.getMaxStringLength()));
         val addresses = Stream.of("a", "b", "c").map(name -> address("test.huge_" + name)).toList();
 
-        writer.publish(Transaction
-                .of(addresses.stream().map(address -> new Put(address, longest)).toArray(AttributeOperation[]::new)),
+        writer.publish(Transaction.of(PDP_ID,
+                addresses.stream().map(address -> new Put(address, longest)).toArray(AttributeOperation[]::new)),
                 tooLarge::complete);
-        writer.publish(Transaction.of(new Put(B, Value.of(1))), next::complete);
+        writer.publish(Transaction.of(PDP_ID, new Put(B, Value.of(1))), next::complete);
 
         assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));
         assertThat(next).succeedsWithin(WAIT).isEqualTo(APPLIED);
@@ -386,8 +386,9 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
                 statement.execute(sql("UPDATE {p}_values SET value = value WHERE pdp_id = '" + PDP_ID + "'"));
             }
             val started = System.nanoTime();
-            val other   = new AttributeAddress(null, "test.other", List.of(), OTHER_PDP_ID);
-            assertThat(application(ContractRecorder.recording()).subscribe(other)).isEqualTo(Map.of(other, ABSENT));
+            val other   = new AttributeAddress(null, "test.other", List.of());
+            assertThat(application(ContractRecorder.recording()).subscribe(OTHER_PDP_ID, other))
+                    .isEqualTo(Map.of(other, ABSENT));
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
             holding.rollback();
         }
@@ -554,7 +555,7 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
         application.subscribe(A);
 
         assertThat(application).satisfies(a -> assertThat(a.recorder().changesOf(B)).isEmpty(),
-                a -> assertThat(a.repository().get(B)).isEqualTo(present(2)));
+                a -> assertThat(a.repository().get(PDP_ID, B)).isEqualTo(present(2)));
     }
 
     @ParameterizedTest(name = "expires_at {0}")

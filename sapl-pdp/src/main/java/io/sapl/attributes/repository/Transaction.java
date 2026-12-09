@@ -20,7 +20,8 @@ package io.sapl.attributes.repository;
 import java.util.List;
 
 import lombok.NonNull;
-import lombok.val;
+
+import static io.sapl.pdp.configuration.source.PdpIdValidator.requireValidPdpId;
 
 /**
  * Operations on addresses of one PDP id that take effect together. The
@@ -28,14 +29,14 @@ import lombok.val;
  * address decides its attribute value. A transaction without operations
  * changes nothing.
  *
+ * @param pdpId the PDP id the addresses of all operations hold in
  * @param operations the operations in the order they are applied (defensively
  * copied)
  *
  * @since 5.0.0
  */
-public record Transaction(@NonNull List<AttributeOperation> operations) {
+public record Transaction(@NonNull String pdpId, @NonNull List<AttributeOperation> operations) {
 
-    static final String ERROR_SEVERAL_PDP_IDS = "All operations of a transaction must belong to one PDP id.";
     static final String ERROR_TOO_MANY_OPERATIONS = "A transaction must have at most %d operations, but has %d.";
 
     /**
@@ -50,35 +51,30 @@ public record Transaction(@NonNull List<AttributeOperation> operations) {
     public static final int MAX_OPERATIONS = 100_000;
 
     /**
+     * @param pdpId the PDP id the addresses of all operations hold in
      * @param operations the operations in the order they are applied
-     * @throws IllegalArgumentException if the operations belong to several PDP
-     * ids or are more than {@link #MAX_OPERATIONS}
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id or the
+     * operations are more than {@link #MAX_OPERATIONS}
      * @throws NullPointerException if an operation is {@code null}
      */
     public Transaction {
+        requireValidPdpId(pdpId);
         if (operations.size() > MAX_OPERATIONS) {
             throw new IllegalArgumentException(ERROR_TOO_MANY_OPERATIONS.formatted(MAX_OPERATIONS, operations.size()));
         }
         operations = List.copyOf(operations);
-        if (!operations.isEmpty()) {
-            val pdpId = operations.getFirst().address().pdpId();
-            for (val operation : operations) {
-                if (!pdpId.equals(operation.address().pdpId())) {
-                    throw new IllegalArgumentException(ERROR_SEVERAL_PDP_IDS);
-                }
-            }
-        }
     }
 
     /**
      * A transaction of the given operations.
      *
+     * @param pdpId the PDP id the addresses of all operations hold in
      * @param operations the operations in the order they are applied
      * @return the transaction
-     * @throws IllegalArgumentException if the operations belong to several PDP
-     * ids or are more than {@link #MAX_OPERATIONS}
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id or the
+     * operations are more than {@link #MAX_OPERATIONS}
      */
-    public static Transaction of(@NonNull AttributeOperation... operations) {
-        return new Transaction(List.of(operations));
+    public static Transaction of(@NonNull String pdpId, @NonNull AttributeOperation... operations) {
+        return new Transaction(pdpId, List.of(operations));
     }
 }

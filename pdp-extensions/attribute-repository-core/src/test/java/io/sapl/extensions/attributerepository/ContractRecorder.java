@@ -48,8 +48,8 @@ public final class ContractRecorder implements RepositoryListener {
         Map<AttributeAddress, AttributeValue> values();
     }
 
-    /** A change reported to the listener. */
-    public record Change(Map<AttributeAddress, AttributeValue> values) implements Told {}
+    /** A change reported to the listener for a PDP id. */
+    public record Change(String pdpId, Map<AttributeAddress, AttributeValue> values) implements Told {}
 
     /** The answer to a subscription. */
     public record Answer(Map<AttributeAddress, AttributeValue> values) implements Told {}
@@ -77,12 +77,12 @@ public final class ContractRecorder implements RepositoryListener {
 
     @Override
     @SneakyThrows
-    public void onChange(Map<AttributeAddress, AttributeValue> changes) {
+    public void onChange(String pdpId, Map<AttributeAddress, AttributeValue> changes) {
         if (!busy.compareAndSet(false, true)) {
             overlap.set(true);
         }
         try {
-            told.add(new Change(Map.copyOf(changes)));
+            told.add(new Change(pdpId, Map.copyOf(changes)));
             if (holdOn != null && changes.containsKey(holdOn) && entered.getCount() == 1) {
                 entered.countDown();
                 released.await(WAIT.toMillis(), TimeUnit.MILLISECONDS);
@@ -102,10 +102,17 @@ public final class ContractRecorder implements RepositoryListener {
         return List.copyOf(told);
     }
 
-    /** The attribute values reported for one address by changes, in order. */
+    /** The attribute values reported for one address by changes of any PDP id, in order. */
     public List<AttributeValue> changesOf(AttributeAddress address) {
         return told.stream().filter(Change.class::isInstance).map(Told::values)
                 .filter(values -> values.containsKey(address)).map(values -> values.get(address)).toList();
+    }
+
+    /** The attribute values reported for one address by changes of one PDP id, in order. */
+    public List<AttributeValue> changesOf(String pdpId, AttributeAddress address) {
+        return told.stream().filter(Change.class::isInstance).map(Change.class::cast)
+                .filter(change -> change.pdpId().equals(pdpId) && change.values().containsKey(address))
+                .map(change -> change.values().get(address)).toList();
     }
 
     /** Whether two calls of the listener overlapped. */

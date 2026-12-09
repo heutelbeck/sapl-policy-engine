@@ -51,14 +51,18 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
+import static io.sapl.pdp.configuration.source.PdpIdValidator.requireValidPdpId;
+
 /**
  * An attribute repository that routes each PDP id to the attribute repository
  * instance it uses. The instances belong to the node, which builds them at
  * start. Several PDP ids share an instance. A PDP id without an accepted
  * configuration uses no instance: its attributes are unavailable, its
  * transactions are rejected, and no instance gets anything of it. A
- * transaction and a subscription belong to one PDP id, so each goes to
- * exactly one instance.
+ * transaction, a subscription and a change name their PDP id, so each goes to
+ * or comes from exactly one instance. An address does not name its PDP id.
+ * What is subscribed is therefore held per PDP id, and the same address under
+ * two PDP ids is two subscriptions.
  * <p>
  * The instance {@value AttributeRepositoryInstances#VOLATILE} keeps its values
  * in memory and does not limit their size itself. A transaction for it with a
@@ -105,7 +109,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     /** Guarded by {@link #lock}. */
     private boolean closed;
 
-    /** Guarded by {@link #lock}. Set once every repository has told its last change after close. */
+    /** Guarded by {@link #lock}. Set once the instance of every PDP id has told everything from before close. */
     private boolean deliveryStopped;
 
     /**
@@ -116,9 +120,9 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         this.instances = instances;
         for (val instance : instances.all()) {
             val repository = instance.repository();
-            repository.registerListener(changes -> changed(repository, changes));
+            repository.registerListener((pdpId, changes) -> changed(repository, pdpId, changes));
         }
-        closedRepository.registerListener(changes -> changed(closedRepository, changes));
+        closedRepository.registerListener((pdpId, changes) -> changed(closedRepository, pdpId, changes));
         closedRepository.close();
     }
 
@@ -132,7 +136,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
      * instance is not one of the multiplexer
      */
     public void use(@NonNull String pdpId, @NonNull AttributeRepositoryInstance instance) {
-        AttributeAddress.requireValidPdpId(pdpId);
+        requireValidPdpId(pdpId);
         if (!instances.all().contains(instance)) {
             throw new IllegalArgumentException(ERROR_NOT_AN_INSTANCE.formatted(instance.name()));
         }
@@ -157,7 +161,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
      * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
     public void remove(@NonNull String pdpId) {
-        AttributeAddress.requireValidPdpId(pdpId);
+        requireValidPdpId(pdpId);
         lock.lock();
         try {
             val before = routes.remove(pdpId);
@@ -173,8 +177,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
         lock.lock();
         try {
-            val pdpId      = pdpIdOf(transaction);
-            val repository = repositoryOf(pdpId);
+            val repository = repositoryOf(transaction.pdpId());
             val tooLarge   = tooLargeForVolatile(repository, transaction);
             if (tooLarge != null) {
                 deliver(() -> callbacks.tell(callback, tooLarge));
@@ -190,8 +193,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     public void publish(@NonNull Transaction transaction) {
         lock.lock();
         try {
-            val pdpId      = pdpIdOf(transaction);
-            val repository = repositoryOf(pdpId);
+            val repository = repositoryOf(transaction.pdpId());
             val tooLarge   = tooLargeForVolatile(repository, transaction);
             if (tooLarge != null) {
                 callbacks.logRejection(tooLarge);
@@ -209,34 +211,29 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     }
 
     @Override
-    public void subscribe(@NonNull Set<AttributeAddress> addresses,
+    public void subscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
         callbacks.requireListener();
-        val pdpId = AttributeAddress.pdpIdOf(addresses);
+        requireValidPdpId(pdpId);
         lock.lock();
         try {
-            val repository = repositoryOf(pdpId);
-            if (pdpId == null) {
-                repository.subscribe(addresses, values -> deliver(() -> callbacks.tell(answer, values)));
-                return;
-            }
             val subscribed = subscriptions.computeIfAbsent(pdpId, absent -> new Subscriptions());
             addresses.forEach(address -> subscribed.counts.merge(address, 1, Integer::sum));
             val pending = new Pending(Set.copyOf(addresses), answer, subscribed.generation);
             subscribed.pending.add(pending);
-            repository.subscribe(addresses, values -> answered(subscribed, pending, values));
+            repositoryOf(pdpId).subscribe(pdpId, addresses, values -> answered(subscribed, pending, values));
         } finally {
             lock.unlock();
         }
     }
 
     @Override
-    public void unsubscribe(@NonNull Set<AttributeAddress> addresses) {
+    public void unsubscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses) {
         callbacks.requireListener();
-        val pdpId = AttributeAddress.pdpIdOf(addresses);
+        requireValidPdpId(pdpId);
         lock.lock();
         try {
-            if (closed || pdpId == null) {
+            if (closed) {
                 return;
             }
             val subscribed = subscriptions.get(pdpId);
@@ -244,14 +241,19 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
                 addresses.forEach(address -> subscribed.counts.computeIfPresent(address,
                         (unused, count) -> count == 1 ? null : count - 1));
             }
-            repositoryOf(pdpId).unsubscribe(addresses);
+            repositoryOf(pdpId).unsubscribe(pdpId, addresses);
         } finally {
             lock.unlock();
         }
     }
 
     /**
-     * Closes every instance. Their last changes still reach the listener.
+     * Closes every instance. Their last changes still reach the listener, in
+     * order. The multiplexer learns that an instance told everything about a
+     * PDP id from a subscription without an address under that PDP id, which
+     * the closed instance answers after all it told before. It asks so for
+     * every PDP id that has an instance or subscribed something, at the
+     * instance the PDP id uses.
      */
     @Override
     public void close() {
@@ -265,10 +267,15 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
             instances.all().forEach(instance -> all.add(instance.repository()));
             all.add(closedRepository);
             all.forEach(AttributeRepository::close);
-            // A subscription after close is answered once the repository told everything before it.
-            val telling = new AtomicInteger(all.size());
-            for (val repository : all) {
-                repository.subscribe(Set.of(), told -> {
+            val pdpIds = new HashSet<>(routes.keySet());
+            pdpIds.addAll(subscriptions.keySet());
+            if (pdpIds.isEmpty()) {
+                stopDelivery();
+                return;
+            }
+            val telling = new AtomicInteger(pdpIds.size());
+            for (val pdpId : pdpIds) {
+                repositoryOf(pdpId).subscribe(pdpId, Set.of(), told -> {
                     if (telling.decrementAndGet() == 0) {
                         stopDelivery();
                     }
@@ -302,14 +309,14 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         if (toAnswer.isEmpty()) {
             return;
         }
-        after.subscribe(Set.copyOf(toAnswer), values -> caughtUp(subscribed, generation, values));
+        after.subscribe(pdpId, Set.copyOf(toAnswer), values -> caughtUp(pdpId, subscribed, generation, values));
         if (!onlyOpen.isEmpty()) {
-            after.unsubscribe(onlyOpen);
+            after.unsubscribe(pdpId, onlyOpen);
         }
         for (var level = 1; level < levels.size(); level++) {
-            after.subscribe(levels.get(level), ignored -> {});
+            after.subscribe(pdpId, levels.get(level), ignored -> {});
         }
-        levels.forEach(before::unsubscribe);
+        levels.forEach(level -> before.unsubscribe(pdpId, level));
     }
 
     /** The addresses of the subscriptions without an answer that are no longer subscribed. */
@@ -353,9 +360,10 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     /**
      * The answer of a repository that replaced another. It answers the
      * subscriptions the replaced ones left open and tells every subscribed
-     * address as a change, unless a later replacement came since.
+     * address of the PDP id as a change, unless a later replacement came since.
      */
-    private void caughtUp(Subscriptions subscribed, int generation, Map<AttributeAddress, AttributeValue> values) {
+    private void caughtUp(String pdpId, Subscriptions subscribed, int generation,
+            Map<AttributeAddress, AttributeValue> values) {
         lock.lock();
         try {
             if (generation != subscribed.generation) {
@@ -370,7 +378,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
             }
             val change = restricted(values, subscribed.counts.keySet());
             if (!change.isEmpty()) {
-                deliver(() -> callbacks.report(change));
+                deliver(() -> callbacks.report(pdpId, change));
             }
         } finally {
             lock.unlock();
@@ -389,19 +397,13 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         return Map.copyOf(restricted);
     }
 
-    /** A change one repository tells. Only the addresses of the PDP ids it serves reach the listener. */
-    private void changed(AttributeRepository source, Map<AttributeAddress, AttributeValue> changes) {
+    /** A change one repository tells for a PDP id. It reaches the listener only if the repository serves the PDP id. */
+    private void changed(AttributeRepository source, String pdpId, Map<AttributeAddress, AttributeValue> changes) {
         lock.lock();
         try {
-            val served = new HashMap<AttributeAddress, AttributeValue>();
-            changes.forEach((address, value) -> {
-                if (repositoryOf(address.pdpId()) == source) {
-                    served.put(address, value);
-                }
-            });
-            if (!served.isEmpty()) {
-                val change = Map.copyOf(served);
-                deliver(() -> callbacks.report(change));
+            if (repositoryOf(pdpId) == source) {
+                val change = Map.copyOf(changes);
+                deliver(() -> callbacks.report(pdpId, change));
             }
         } finally {
             lock.unlock();
@@ -409,10 +411,10 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     }
 
     /**
-     * Hands something to tell to the one thread that tells in order. Once every
-     * repository told its last change after close, only answers to
-     * subscriptions after close are left, and each is told on a thread of its
-     * own.
+     * Hands something to tell to the one thread that tells in order. Once the
+     * instance of every PDP id told everything from before close, only answers
+     * and results that come later are left, and each is told on a thread of
+     * its own.
      */
     private void deliver(Runnable telling) {
         lock.lock();
@@ -438,9 +440,9 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     }
 
     @Override
-    public AttributeValue get(@NonNull AttributeAddress address) {
+    public AttributeValue get(@NonNull String pdpId, @NonNull AttributeAddress address) {
         try {
-            return readerOf(address.pdpId()).get(address);
+            return readerOf(requireValidPdpId(pdpId)).get(pdpId, address);
         } catch (AttributeRepositoryUnavailableException e) {
             return new Unavailable(Value.error(e.getMessage()));
         }
@@ -449,12 +451,12 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     @Override
     public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
             int offset, int limit) {
-        return readerOf(AttributeAddress.requireValidPdpId(pdpId)).list(pdpId, filter, offset, limit);
+        return readerOf(requireValidPdpId(pdpId)).list(pdpId, filter, offset, limit);
     }
 
     @Override
     public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
-        return readerOf(AttributeAddress.requireValidPdpId(pdpId)).count(pdpId, filter);
+        return readerOf(requireValidPdpId(pdpId)).count(pdpId, filter);
     }
 
     /**
@@ -479,11 +481,10 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
 
     /**
      * The instance a PDP id uses, or the closed repository for a PDP id
-     * without one and for nothing of a PDP id. Guarded by {@link #lock}.
+     * without one. Guarded by {@link #lock}.
      */
-    private AttributeRepository repositoryOf(@Nullable String pdpId) {
-        val route = pdpId == null ? null : routes.get(pdpId);
-        return route == null ? closedRepository : route;
+    private AttributeRepository repositoryOf(String pdpId) {
+        return routes.getOrDefault(pdpId, closedRepository);
     }
 
     /**
@@ -500,11 +501,6 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
             return null;
         }
         return new ValueTooLarge(maxValueBytes);
-    }
-
-    private static @Nullable String pdpIdOf(Transaction transaction) {
-        val operations = transaction.operations();
-        return operations.isEmpty() ? null : operations.getFirst().address().pdpId();
     }
 
     /** What is subscribed for one PDP id. Guarded by {@link #lock}. */

@@ -109,10 +109,10 @@ class RedisRepositoryIT extends AttributeRepositoryContractTests {
         val longest   = Value.of("x".repeat(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS.getMaxStringLength()));
         val addresses = Stream.of("a", "b", "c", "d", "e", "f").map(name -> address("test.huge_" + name)).toList();
 
-        writer.publish(Transaction
-                .of(addresses.stream().map(address -> new Put(address, longest)).toArray(AttributeOperation[]::new)),
+        writer.publish(Transaction.of(PDP_ID,
+                addresses.stream().map(address -> new Put(address, longest)).toArray(AttributeOperation[]::new)),
                 tooLarge::complete);
-        writer.publish(Transaction.of(new Put(B, Value.of(1))), next::complete);
+        writer.publish(Transaction.of(PDP_ID, new Put(B, Value.of(1))), next::complete);
 
         assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));
         assertThat(next).succeedsWithin(WAIT).isEqualTo(APPLIED);
@@ -215,7 +215,7 @@ class RedisRepositoryIT extends AttributeRepositoryContractTests {
         val operations = new ArrayList<AttributeOperation>();
         val addresses  = new ArrayList<AttributeAddress>();
         for (var i = 0; i < 2_500; i++) {
-            val address = new AttributeAddress(null, "test.many", List.of(Value.of(i)), PDP_ID);
+            val address = new AttributeAddress(null, "test.many", List.of(Value.of(i)));
             addresses.add(address);
             operations.add(new Put(address, Value.of(i), new TimeToLive.Limited(Duration.ofMillis(1))));
         }
@@ -293,7 +293,7 @@ class RedisRepositoryIT extends AttributeRepositoryContractTests {
         val store  = new RedisAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText());
         try (val repository = new PersistentAttributeRepository(store)) {
             val result = new CompletableFuture<PublishResult>();
-            repository.publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+            repository.publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), result::complete);
             assertThat(result).succeedsWithin(WAIT).isEqualTo(PublishResult.APPLIED);
         }
         val values = "{" + prefix + ":" + PDP_ID + "}:values";

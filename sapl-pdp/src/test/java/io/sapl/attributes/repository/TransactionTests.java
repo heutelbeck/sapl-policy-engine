@@ -40,8 +40,8 @@ import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
 import static io.sapl.attributes.repository.RepositoryTestSupport.A;
 import static io.sapl.attributes.repository.RepositoryTestSupport.B;
 import static io.sapl.attributes.repository.RepositoryTestSupport.DEEPER_THAN_A_STACK;
+import static io.sapl.attributes.repository.RepositoryTestSupport.PDP_ID;
 import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
-import static io.sapl.attributes.repository.Transaction.ERROR_SEVERAL_PDP_IDS;
 import static io.sapl.attributes.repository.Transaction.ERROR_TOO_MANY_OPERATIONS;
 import static io.sapl.attributes.repository.Transaction.MAX_OPERATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,14 +51,19 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("Transaction")
 class TransactionTests {
 
-    @Test
-    @DisplayName("operations under several PDP ids are a programming error")
-    void whenOperationsUnderSeveralPdpIdsThenRejected() {
-        val first  = new Put(new AttributeAddress(null, "test.a", List.of(), "first"), Value.of(1));
-        val second = new Remove(new AttributeAddress(null, "test.a", List.of(), "second"));
+    @ParameterizedTest(name = "\"{0}\" is rejected")
+    @ValueSource(strings = { "", "a:b", "a b", "{a}" })
+    @DisplayName("a PDP id the configuration would reject is rejected before a repository sees the transaction")
+    void whenPdpIdInvalidThenRejected(String pdpId) {
+        val remove = new Remove(A);
 
-        assertThatThrownBy(() -> Transaction.of(first, second)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(ERROR_SEVERAL_PDP_IDS);
+        assertThatThrownBy(() -> Transaction.of(pdpId, remove)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("names the PDP id its addresses hold in")
+    void whenCreatedThenNamesItsPdpId() {
+        assertThat(Transaction.of("alpha", new Remove(A)).pdpId()).isEqualTo("alpha");
     }
 
     @Test
@@ -66,7 +71,7 @@ class TransactionTests {
     void whenMoreOperationsThanTheMostThenRejected() {
         val tooMany = Collections.nCopies(MAX_OPERATIONS + 1, (AttributeOperation) new Remove(A));
 
-        assertThatThrownBy(() -> new Transaction(tooMany)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> new Transaction(PDP_ID, tooMany)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(ERROR_TOO_MANY_OPERATIONS.formatted(MAX_OPERATIONS, MAX_OPERATIONS + 1));
     }
 
@@ -75,7 +80,7 @@ class TransactionTests {
     void whenTheMostOperationsThenAccepted() {
         val most = Collections.nCopies(MAX_OPERATIONS, (AttributeOperation) new Remove(A));
 
-        assertThat(new Transaction(most).operations()).hasSize(MAX_OPERATIONS);
+        assertThat(new Transaction(PDP_ID, most).operations()).hasSize(MAX_OPERATIONS);
     }
 
     @Test
@@ -85,7 +90,7 @@ class TransactionTests {
         val remove     = new Remove(B);
         val operations = new ArrayList<AttributeOperation>(List.of(put, remove));
 
-        val transaction = new Transaction(operations);
+        val transaction = new Transaction(PDP_ID, operations);
         operations.clear();
 
         assertThat(transaction.operations()).containsExactly(put, remove);
@@ -94,7 +99,7 @@ class TransactionTests {
     @Test
     @DisplayName("a transaction without operations is allowed")
     void whenNoOperationsThenAllowed() {
-        assertThat(Transaction.of().operations()).isEmpty();
+        assertThat(Transaction.of(PDP_ID).operations()).isEmpty();
     }
 
     @Test
@@ -102,7 +107,7 @@ class TransactionTests {
     void whenOperationNullThenRejected() {
         val operations = Arrays.<AttributeOperation>asList(new Put(A, Value.of(1)), null);
 
-        assertThatThrownBy(() -> new Transaction(operations)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Transaction(PDP_ID, operations)).isInstanceOf(NullPointerException.class);
     }
 
     @MethodSource("putsWithError")
@@ -161,6 +166,6 @@ class TransactionTests {
     void whenRemoveAddressHoldsNulThenAllowed() {
         val address = new AttributeAddress(Value.of("a\u0000b"), "test.a", List.of());
 
-        assertThat(Transaction.of(new Remove(address)).operations()).containsExactly(new Remove(address));
+        assertThat(Transaction.of(PDP_ID, new Remove(address)).operations()).containsExactly(new Remove(address));
     }
 }

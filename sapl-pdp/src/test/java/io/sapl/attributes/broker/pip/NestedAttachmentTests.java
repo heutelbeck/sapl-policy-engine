@@ -109,7 +109,7 @@ class NestedAttachmentTests {
         val nested     = new AtomicReference<Thread>();
         val received   = new CompletableFuture<Value>();
         val repository = new SlowRepository(entered, release);
-        repository.delegate.put(AttributeAddress.fromInvocation(BED), Value.TRUE);
+        repository.delegate.put(BED.pdpId(), AttributeAddress.fromInvocation(BED), Value.TRUE);
         try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ward(() -> {
                 nested.set(Thread.currentThread());
@@ -304,8 +304,9 @@ class NestedAttachmentTests {
         }
 
         @Override
-        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
-            delegate.subscribe(addresses, told -> {
+        public void subscribe(String pdpId, Set<AttributeAddress> addresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            delegate.subscribe(pdpId, addresses, told -> {
                 entered.countDown();
                 awaitLatch(release);
                 answer.accept(told);
@@ -313,8 +314,8 @@ class NestedAttachmentTests {
         }
 
         @Override
-        public void unsubscribe(Set<AttributeAddress> addresses) {
-            delegate.unsubscribe(addresses);
+        public void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
+            delegate.unsubscribe(pdpId, addresses);
         }
 
         @Override

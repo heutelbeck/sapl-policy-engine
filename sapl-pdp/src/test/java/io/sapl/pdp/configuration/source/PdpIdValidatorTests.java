@@ -135,6 +135,31 @@ class PdpIdValidatorTests {
                 arguments("MyPdp123", "mixed alphanumeric"));
     }
 
+    @ParameterizedTest(name = "\"{0}\" is refused")
+    @ValueSource(strings = { "", "a:b", "a b", "{a}", "a/b", "ä", "a\u0000b" })
+    @DisplayName("when require valid pdp id with an invalid pdp id then refused as an invalid argument")
+    void whenRequireValidPdpIdWithInvalidPdpIdThenIllegalArgument(String pdpId) {
+        assertThatThrownBy(() -> requireValidPdpId(pdpId)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+    }
+
+    @Test
+    @DisplayName("when require valid pdp id with a pdp id exceeding max length then refused as an invalid argument")
+    void whenRequireValidPdpIdExceedingMaxLengthThenIllegalArgument() {
+        val tooLong = "a".repeat(MAX_PDP_ID_LENGTH + 1);
+
+        assertThatThrownBy(() -> requireValidPdpId(tooLong)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+    }
+
+    @Test
+    @DisplayName("when require valid pdp id with a pdp id of max length then returns it")
+    void whenRequireValidPdpIdAtMaxLengthThenReturnsIt() {
+        val longest = "a".repeat(MAX_PDP_ID_LENGTH);
+
+        assertThat(requireValidPdpId(longest)).isEqualTo(longest);
+    }
+
     @Test
     @DisplayName("when default pdp id constant then is valid")
     void whenDefaultPdpIdConstantThenIsValid() {

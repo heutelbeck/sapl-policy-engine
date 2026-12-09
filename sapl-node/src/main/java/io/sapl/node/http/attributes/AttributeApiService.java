@@ -84,7 +84,7 @@ class AttributeApiService {
 
     /**
      * @param repository the attribute repository of the node
-     * @param properties the limits of a request and the default PDP id
+     * @param properties the limits of a request
      */
     @Autowired
     AttributeApiService(AttributeRepository repository, SaplNodeProperties properties) {
@@ -104,7 +104,7 @@ class AttributeApiService {
     /**
      * Reads the value at an address.
      *
-     * @param pdpId the PDP id of the caller, or {@code null} for the default
+     * @param pdpId the PDP id of the caller
      * @param body the address: {@code name}, and {@code entity} and
      * {@code arguments} if it has them
      * @return the value as JSON
@@ -113,8 +113,8 @@ class AttributeApiService {
      * @throws AttributeRepositoryUnavailableException if the repository cannot
      * be read
      */
-    public JsonNode read(@Nullable String pdpId, String body) {
-        return switch (reader().get(requestReader(pdpId).address(body))) {
+    public JsonNode read(String pdpId, String body) {
+        return switch (reader().get(pdpId, requestReader().address(body))) {
         case Present(var value)      -> ValueJsonMarshaller.toJsonNodeLenient(value);
         case Absent ignored          -> throw new NoSuchElementException();
         case Unavailable(var reason) -> throw new AttributeRepositoryUnavailableException(reason.message());
@@ -125,7 +125,7 @@ class AttributeApiService {
      * Writes and deletes values in one transaction: all operations take
      * effect, or none.
      *
-     * @param pdpId the PDP id of the caller, or {@code null} for the default
+     * @param pdpId the PDP id of the caller
      * @param body the {@code operations}, each an address with a {@code value}
      * and an optional {@code ttl} in seconds, or with {@code "op":"delete"}
      * @throws IllegalArgumentException if the request is invalid
@@ -134,15 +134,15 @@ class AttributeApiService {
      * @throws AttributeRepositoryUnavailableException if the repository does
      * not accept the operations now
      */
-    public void write(@Nullable String pdpId, String body) {
-        publish(requestReader(pdpId).operations(body));
+    public void write(String pdpId, String body) {
+        publish(pdpId, requestReader().operations(body));
     }
 
     /**
      * Removes the values at addresses in one transaction. Removing where there
      * is no value changes nothing and is no error.
      *
-     * @param pdpId the PDP id of the caller, or {@code null} for the default
+     * @param pdpId the PDP id of the caller
      * @param body the {@code addresses}
      * @throws IllegalArgumentException if the request is invalid
      * @throws TransactionTooLargeException if the repository can never store
@@ -150,8 +150,8 @@ class AttributeApiService {
      * @throws AttributeRepositoryUnavailableException if the repository does
      * not accept the removals now
      */
-    public void delete(@Nullable String pdpId, String body) {
-        publish(requestReader(pdpId).removes(body));
+    public void delete(String pdpId, String body) {
+        publish(pdpId, requestReader().removes(body));
     }
 
     /**
@@ -159,7 +159,7 @@ class AttributeApiService {
      * The repository decides the order, which stays the same while the values
      * do not change.
      *
-     * @param pdpId the PDP id of the caller, or {@code null} for the default
+     * @param pdpId the PDP id of the caller
      * @param body an optional {@code filter}, {@code limit} and
      * {@code offset}, or {@code null} for the first page of all values
      * @return the address and the value of each listed attribute
@@ -167,10 +167,10 @@ class AttributeApiService {
      * @throws AttributeRepositoryUnavailableException if the repository cannot
      * be read
      */
-    public List<JsonNode> list(@Nullable String pdpId, @Nullable String body) {
-        val page   = requestReader(pdpId).page(body, properties.getAttributeApi().getMaxLimit());
+    public List<JsonNode> list(String pdpId, @Nullable String body) {
+        val page   = requestReader().page(body, properties.getAttributeApi().getMaxLimit());
         val listed = new ArrayList<JsonNode>();
-        reader().list(resolvePdpId(pdpId), page.filter(), page.offset(), page.limit())
+        reader().list(pdpId, page.filter(), page.offset(), page.limit())
                 .forEach((address, value) -> listed.add(toJsonNode(address, value)));
         return listed;
     }
@@ -178,15 +178,15 @@ class AttributeApiService {
     /**
      * Counts the values a filter selects.
      *
-     * @param pdpId the PDP id of the caller, or {@code null} for the default
+     * @param pdpId the PDP id of the caller
      * @param body an optional {@code filter}, or {@code null} for all values
      * @return the number of values
      * @throws IllegalArgumentException if the request is invalid
      * @throws AttributeRepositoryUnavailableException if the repository cannot
      * be read
      */
-    public long count(@Nullable String pdpId, @Nullable String body) {
-        return reader().count(resolvePdpId(pdpId), requestReader(pdpId).filter(body));
+    public long count(String pdpId, @Nullable String body) {
+        return reader().count(pdpId, requestReader().filter(body));
     }
 
     /**
@@ -199,9 +199,9 @@ class AttributeApiService {
      * @throws AttributeRepositoryUnavailableException if the repository
      * rejects the transaction for now or does not tell its result in time
      */
-    private void publish(List<AttributeOperation> operations) {
+    private void publish(String pdpId, List<AttributeOperation> operations) {
         val result = new CompletableFuture<PublishResult>();
-        repository.publish(new Transaction(operations), result::complete);
+        repository.publish(new Transaction(pdpId, operations), result::complete);
         final PublishResult told;
         try {
             told = result.get(publishWait.toMillis(), TimeUnit.MILLISECONDS);
@@ -236,12 +236,8 @@ class AttributeApiService {
         throw new AttributeRepositoryUnavailableException(ERROR_NOT_READABLE);
     }
 
-    private RequestReader requestReader(@Nullable String pdpId) {
-        return new RequestReader(resolvePdpId(pdpId), properties.getAttributeApi().getMaxArguments());
-    }
-
-    private String resolvePdpId(@Nullable String pdpId) {
-        return pdpId == null || pdpId.isBlank() ? properties.getDefaultPdpId() : pdpId;
+    private RequestReader requestReader() {
+        return new RequestReader(properties.getAttributeApi().getMaxArguments());
     }
 
     private static JsonNode toJsonNode(AttributeAddress address, Value value) {

@@ -53,6 +53,7 @@ import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.requireValidPdpId;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 /**
@@ -67,8 +68,11 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * job is always accepted. A read waits for the worker, so a listener or a
  * callback of this repository never reads from it.
  * <p>
- * It lists the values of a PDP id ordered by attribute name, then by entity,
- * then by arguments.
+ * It holds the values and the subscriptions of each PDP id apart. The same
+ * address under two PDP ids is two values, and a transaction, a subscription
+ * or the end of a time to live under one PDP id changes and tells nothing
+ * under another. It lists the values of a PDP id ordered by attribute name,
+ * then by entity, then by arguments.
  * <p>
  * Every transaction gets a sequence number, and every value carries the
  * sequence number of the transaction that put it. A second thread waits for
@@ -116,10 +120,14 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     private final RateLimitedLogger   interruptLog  = callbacks.rateLimited();
     private final Thread              timeToLiveWorker;
 
-    /** Changed by the worker only. */
-    private final Map<AttributeAddress, StoredValue> values             = new HashMap<>();
-    private final Map<AttributeAddress, Integer>     subscriptionCounts = new HashMap<>();
-    private long                                     sequenceNumber;
+    /**
+     * Changed by the worker only. Values and subscriptions are held per PDP
+     * id, since an address does not name the PDP id it holds in. A PDP id
+     * without values or without subscriptions has no entry.
+     */
+    private final Map<String, Map<AttributeAddress, StoredValue>> values             = new HashMap<>();
+    private final Map<String, Map<AttributeAddress, Integer>>     subscriptionCounts = new HashMap<>();
+    private long                                                  sequenceNumber;
 
     /**
      * A repository that accepts {@link #DEFAULT_CAPACITY} waiting transactions.
@@ -159,32 +167,33 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     }
 
     @Override
-    public void subscribe(@NonNull Set<AttributeAddress> addresses,
+    public void subscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
         callbacks.requireListener();
-        AttributeAddress.pdpIdOf(addresses);
-        val subscription = new Subscribe(Set.copyOf(addresses), answer);
+        requireValidPdpId(pdpId);
+        val subscription = new Subscribe(pdpId, Set.copyOf(addresses), answer);
         if (!jobs.handOverUnlessStopped(subscription)) {
             callbacks.tellOnCaller(answer, unavailable(subscription.addresses()));
         }
     }
 
     @Override
-    public void unsubscribe(@NonNull Set<AttributeAddress> addresses) {
+    public void unsubscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses) {
         callbacks.requireListener();
-        AttributeAddress.pdpIdOf(addresses);
-        jobs.handOverUnlessClosed(new Unsubscribe(Set.copyOf(addresses)));
+        requireValidPdpId(pdpId);
+        jobs.handOverUnlessClosed(new Unsubscribe(pdpId, Set.copyOf(addresses)));
     }
 
     @Override
-    public AttributeValue get(@NonNull AttributeAddress address) {
-        return read(() -> valueAt(address)).orElse(UNAVAILABLE);
+    public AttributeValue get(@NonNull String pdpId, @NonNull AttributeAddress address) {
+        requireValidPdpId(pdpId);
+        return read(() -> valueAt(pdpId, address)).orElse(UNAVAILABLE);
     }
 
     @Override
     public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
             int offset, int limit) {
-        AttributeAddress.requireValidPdpId(pdpId);
+        requireValidPdpId(pdpId);
         if (offset < 0 || limit < 1) {
             throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
         }
@@ -194,7 +203,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
 
     @Override
     public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
-        AttributeAddress.requireValidPdpId(pdpId);
+        requireValidPdpId(pdpId);
         return read(() -> selected(pdpId, filter).count()).orElseThrow(InMemoryAttributeRepository::unavailableToRead);
     }
 
@@ -217,14 +226,19 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     }
 
     private SequencedMap<AttributeAddress, Value> page(String pdpId, AttributeFilter filter, int offset, int limit) {
-        val page = new LinkedHashMap<AttributeAddress, Value>();
+        val page    = new LinkedHashMap<AttributeAddress, Value>();
+        val ofPdpId = valuesOf(pdpId);
         selected(pdpId, filter).sorted(ORDER).skip(offset).limit(limit)
-                .forEach(address -> page.put(address, values.get(address).value()));
+                .forEach(address -> page.put(address, ofPdpId.get(address).value()));
         return Collections.unmodifiableSequencedMap(page);
     }
 
     private Stream<AttributeAddress> selected(String pdpId, AttributeFilter filter) {
-        return values.keySet().stream().filter(address -> address.pdpId().equals(pdpId) && filter.matches(address));
+        return valuesOf(pdpId).keySet().stream().filter(filter::matches);
+    }
+
+    private Map<AttributeAddress, StoredValue> valuesOf(String pdpId) {
+        return values.getOrDefault(pdpId, Map.of());
     }
 
     private static AttributeRepositoryUnavailableException unavailableToRead() {
@@ -293,25 +307,35 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
             callbacks.tell(apply.callback(), REJECTED_REFUSED);
             return;
         }
+        val pdpId    = apply.transaction().pdpId();
         val sequence = ++sequenceNumber;
+        val ofPdpId  = values.computeIfAbsent(pdpId, absent -> new HashMap<>());
         effect.after().forEach((address, value) -> {
             if (value instanceof Present(var present)) {
-                values.put(address, new StoredValue(present, sequence));
+                ofPdpId.put(address, new StoredValue(present, sequence));
             } else {
-                values.remove(address);
+                ofPdpId.remove(address);
             }
         });
-        scheduleEnds(effect.limited(), sequence);
-        callbacks.report(effect.changes());
+        forgetIfEmpty(values, pdpId);
+        scheduleEnds(pdpId, effect.limited(), sequence);
+        callbacks.report(pdpId, effect.changes());
         callbacks.tell(apply.callback(), APPLIED);
+    }
+
+    /** Drops the entry of a PDP id that holds nothing any more. */
+    private static <T> void forgetIfEmpty(Map<String, Map<AttributeAddress, T>> perPdpId, String pdpId) {
+        perPdpId.computeIfPresent(pdpId, (ignored, ofPdpId) -> ofPdpId.isEmpty() ? null : ofPdpId);
     }
 
     /**
      * Works out what a transaction changes, without changing anything: the
      * attribute value of each of its addresses afterwards, the limited times
-     * to live, and what the listener is to be told.
+     * to live, and what the listener is to be told. All of it holds in the PDP
+     * id of the transaction.
      */
     private Effect effectOf(Transaction transaction) {
+        val pdpId   = transaction.pdpId();
         val after   = new HashMap<AttributeAddress, AttributeValue>();
         val limited = new HashMap<AttributeAddress, Duration>();
         for (val operation : transaction.operations()) {
@@ -333,7 +357,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         }
         val changes = new HashMap<AttributeAddress, AttributeValue>();
         after.forEach((address, value) -> {
-            if (subscriptionCounts.containsKey(address) && !value.equals(valueAt(address))) {
+            if (isSubscribed(pdpId, address) && !value.equals(valueAt(pdpId, address))) {
                 changes.put(address, value);
             }
         });
@@ -344,47 +368,63 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
      * Schedules one end per distinct time to live of the transaction, counted
      * from now, the moment the transaction takes effect.
      */
-    private void scheduleEnds(Map<AttributeAddress, Duration> limited, long sequence) {
+    private void scheduleEnds(String pdpId, Map<AttributeAddress, Duration> limited, long sequence) {
         val byDuration = new HashMap<Duration, Set<AttributeAddress>>();
         limited.forEach((address, duration) -> byDuration.computeIfAbsent(duration, d -> new HashSet<>()).add(address));
         val now = System.nanoTime();
         byDuration.forEach((duration, addresses) -> expiries
-                .add(new Expiry(now + duration.toNanos(), sequence, Set.copyOf(addresses))));
+                .add(new Expiry(now + duration.toNanos(), sequence, pdpId, Set.copyOf(addresses))));
     }
 
     private void expire(Expire expire) {
+        val pdpId   = expire.pdpId();
+        val ofPdpId = values.get(pdpId);
+        if (ofPdpId == null) {
+            return;
+        }
         val before = new HashMap<AttributeAddress, AttributeValue>();
         for (val address : expire.addresses()) {
-            val stored = values.get(address);
+            val stored = ofPdpId.get(address);
             if (stored != null && stored.sequenceNumber() == expire.sequenceNumber()) {
                 before.put(address, new Present(stored.value()));
-                values.remove(address);
+                ofPdpId.remove(address);
             }
         }
-        callbacks.report(changesSince(before));
+        forgetIfEmpty(values, pdpId);
+        callbacks.report(pdpId, changesSince(pdpId, before));
     }
 
     private void subscribe(Subscribe subscription) {
+        val pdpId  = subscription.pdpId();
+        val counts = subscriptionCounts.computeIfAbsent(pdpId, absent -> new HashMap<>());
         val answer = new HashMap<AttributeAddress, AttributeValue>();
         for (val address : subscription.addresses()) {
-            subscriptionCounts.merge(address, 1, Integer::sum);
-            answer.put(address, valueAt(address));
+            counts.merge(address, 1, Integer::sum);
+            answer.put(address, valueAt(pdpId, address));
         }
+        forgetIfEmpty(subscriptionCounts, pdpId);
         callbacks.tell(subscription.answer(), Map.copyOf(answer));
     }
 
     private void unsubscribe(Unsubscribe unsubscribe) {
-        for (val address : unsubscribe.addresses()) {
-            subscriptionCounts.computeIfPresent(address, (ignored, count) -> count > 1 ? count - 1 : null);
+        val pdpId  = unsubscribe.pdpId();
+        val counts = subscriptionCounts.get(pdpId);
+        if (counts == null) {
+            return;
         }
+        for (val address : unsubscribe.addresses()) {
+            counts.computeIfPresent(address, (ignored, count) -> count > 1 ? count - 1 : null);
+        }
+        forgetIfEmpty(subscriptionCounts, pdpId);
     }
 
     /**
-     * Reports every subscribed address unavailable and stops the time to live
-     * thread. The worker ends after it and refuses every job still waiting.
+     * Reports the subscribed addresses of every PDP id unavailable, one last
+     * change per PDP id, and stops the time to live thread. The worker ends
+     * after it and refuses every job still waiting.
      */
     private void closeDown() {
-        callbacks.report(unavailable(subscriptionCounts.keySet()));
+        subscriptionCounts.forEach((pdpId, counts) -> callbacks.report(pdpId, unavailable(counts.keySet())));
         subscriptionCounts.clear();
         values.clear();
         expiries.clear();
@@ -401,7 +441,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
             if (job instanceof Apply(var ignored, var callback)) {
                 jobs.transactionDone();
                 callbacks.tell(callback, REJECTED_CLOSED);
-            } else if (job instanceof Subscribe(var addresses, var answer)) {
+            } else if (job instanceof Subscribe(var ignoredPdpId, var addresses, var answer)) {
                 callbacks.tell(answer, unavailable(addresses));
             } else if (job instanceof Read<?> read) {
                 read.refuse();
@@ -411,20 +451,25 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         }
     }
 
-    private AttributeValue valueAt(AttributeAddress address) {
-        val stored = values.get(address);
+    private AttributeValue valueAt(String pdpId, AttributeAddress address) {
+        val stored = valuesOf(pdpId).get(address);
         return stored == null ? ABSENT : new Present(stored.value());
     }
 
+    private boolean isSubscribed(String pdpId, AttributeAddress address) {
+        return subscriptionCounts.getOrDefault(pdpId, Map.of()).containsKey(address);
+    }
+
     /**
-     * @return the new attribute value of every subscribed address whose value
-     * differs from the one before
+     * @return the new attribute value of every subscribed address of the PDP
+     * id whose value differs from the one before
      */
-    private Map<AttributeAddress, AttributeValue> changesSince(Map<AttributeAddress, AttributeValue> before) {
+    private Map<AttributeAddress, AttributeValue> changesSince(String pdpId,
+            Map<AttributeAddress, AttributeValue> before) {
         val changes = new HashMap<AttributeAddress, AttributeValue>();
         before.forEach((address, previous) -> {
-            if (subscriptionCounts.containsKey(address)) {
-                val current = valueAt(address);
+            if (isSubscribed(pdpId, address)) {
+                val current = valueAt(pdpId, address);
                 if (!current.equals(previous)) {
                     changes.put(address, current);
                 }
@@ -447,7 +492,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         try {
             while (true) {
                 val due = expiries.take();
-                if (!jobs.handOverUnlessClosed(new Expire(due.addresses(), due.sequenceNumber()))) {
+                if (!jobs.handOverUnlessClosed(new Expire(due.pdpId(), due.addresses(), due.sequenceNumber()))) {
                     return;
                 }
             }
@@ -469,12 +514,14 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
 
     private record Apply(Transaction transaction, Consumer<PublishResult> callback) implements Job {}
 
-    private record Subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer)
-            implements Job {}
+    private record Subscribe(
+            String pdpId,
+            Set<AttributeAddress> addresses,
+            Consumer<Map<AttributeAddress, AttributeValue>> answer) implements Job {}
 
-    private record Unsubscribe(Set<AttributeAddress> addresses) implements Job {}
+    private record Unsubscribe(String pdpId, Set<AttributeAddress> addresses) implements Job {}
 
-    private record Expire(Set<AttributeAddress> addresses, long sequenceNumber) implements Job {}
+    private record Expire(String pdpId, Set<AttributeAddress> addresses, long sequenceNumber) implements Job {}
 
     /**
      * A read whose result the caller waits for. The result is always completed,
@@ -503,7 +550,8 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
      * Ordered by deadline, then by sequence number. Deadlines are
      * {@link System#nanoTime()} values and are compared by their difference.
      */
-    private record Expiry(long deadline, long sequenceNumber, Set<AttributeAddress> addresses) implements Delayed {
+    private record Expiry(long deadline, long sequenceNumber, String pdpId, Set<AttributeAddress> addresses)
+            implements Delayed {
 
         @Override
         public long getDelay(TimeUnit unit) {
@@ -512,7 +560,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
 
         @Override
         public int compareTo(Delayed other) {
-            if (other instanceof Expiry(var otherDeadline, var otherSequenceNumber, var ignored)) {
+            if (other instanceof Expiry(var otherDeadline, var otherSequenceNumber, var ignoredPdpId, var ignored)) {
                 val byDeadline = Long.signum(deadline - otherDeadline);
                 return byDeadline == 0 ? Long.compare(sequenceNumber, otherSequenceNumber) : byDeadline;
             }

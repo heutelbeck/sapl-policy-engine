@@ -91,6 +91,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("PolicyInformationPointAttributeBroker")
 class PolicyInformationPointAttributeBrokerTests {
 
+    private static final String PDP_ID = "test-pdp";
+
     private PolicyInformationPointAttributeBroker broker;
 
     @BeforeEach
@@ -113,7 +115,7 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     private static AttributeFinderInvocation envInvocation(String fqn, boolean fresh, List<Value> arguments) {
-        return new AttributeFinderInvocation("test-pdp", fqn, arguments,
+        return new AttributeFinderInvocation(PDP_ID, fqn, arguments,
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
                         Duration.ZERO, 0L, fresh),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
@@ -185,11 +187,11 @@ class PolicyInformationPointAttributeBrokerTests {
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
             repository.publish(
-                    Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
+                    Transaction.of(PDP_ID, new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
             try (val existingSubscription = scoped.open("existing", attributeDependencies, recorder.asListener())) {
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 1);
-                repository.publish(
-                        Transaction.of(new Put(departmentKey, Value.of("IT")), new Put(clearanceKey, Value.of(1))));
+                repository.publish(Transaction.of(PDP_ID, new Put(departmentKey, Value.of("IT")),
+                        new Put(clearanceKey, Value.of(1))));
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 2);
                 try (val joined = scoped.open("new", attributeDependencies, recorder.asListener())) {
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 3);
@@ -225,7 +227,7 @@ class PolicyInformationPointAttributeBrokerTests {
                     .get(scoped);
             scoped.load(new ControllablePip());
             repository.publish(
-                    Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
+                    Transaction.of(PDP_ID, new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
             try (val existingSubscription = scoped.open("active", attributeDependencies, existing.asListener())) {
                 ControllablePip.awaitOpened(1);
                 ControllablePip.emitToAll(Value.of("before"));
@@ -235,8 +237,8 @@ class PolicyInformationPointAttributeBrokerTests {
                 // new subscriber all wait to enter it.
                 lock.lock();
                 try {
-                    repository.publish(
-                            Transaction.of(new Put(departmentKey, Value.of("IT")), new Put(clearanceKey, Value.of(1))));
+                    repository.publish(Transaction.of(PDP_ID, new Put(departmentKey, Value.of("IT")),
+                            new Put(clearanceKey, Value.of(1))));
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> lock.getQueueLength() == 1);
                     ControllablePip.emitToAll(Value.of("during"));
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> lock.getQueueLength() == 2);
@@ -278,8 +280,9 @@ class PolicyInformationPointAttributeBrokerTests {
         val newRecorder      = new Recorder(Set.of(later));
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(Transaction.of(new Put(AttributeAddress.fromInvocation(existing), Value.of("IT")),
-                    new Put(AttributeAddress.fromInvocation(later), Value.of(5))));
+            repository
+                    .publish(Transaction.of(PDP_ID, new Put(AttributeAddress.fromInvocation(existing), Value.of("IT")),
+                            new Put(AttributeAddress.fromInvocation(later), Value.of(5))));
             try (val existingSubscription = scoped.open("existing", Set.of(existing), existingRecorder.asListener())) {
                 repository.close();
                 try (val joined = scoped.open("joined", Set.of(later), newRecorder.asListener())) {
@@ -309,7 +312,7 @@ class PolicyInformationPointAttributeBrokerTests {
         val joined    = new Recorder(Set.of(second));
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.put(secondKey, Value.TRUE);
+            repository.put(PDP_ID, secondKey, Value.TRUE);
             try (val slow = scoped.open("slow", Set.of(first), bindings -> {
                 if (Value.TRUE.equals(bindings.get(first).value())) {
                     blocked.countDown();
@@ -325,9 +328,9 @@ class PolicyInformationPointAttributeBrokerTests {
                 return Set.of(first);
             }); val following = scoped.open("live", Set.of(second), current.asListener())) {
                 try {
-                    repository.put(firstKey, Value.TRUE);
+                    repository.put(PDP_ID, firstKey, Value.TRUE);
                     assertThat(blocked.await(2, TimeUnit.SECONDS)).isTrue();
-                    repository.put(secondKey, Value.FALSE);
+                    repository.put(PDP_ID, secondKey, Value.FALSE);
                     Awaitility.await().atMost(Duration.ofSeconds(2))
                             .untilAsserted(() -> assertThat(current.notifications).last()
                                     .satisfies(notification -> assertThat(notification.get(second).value())
@@ -364,8 +367,8 @@ class PolicyInformationPointAttributeBrokerTests {
             val timeToLive = new Limited(Duration.ofMillis(20));
             try (val repository = new InMemoryAttributeRepository();
                     val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-                repository
-                        .publish(Transaction.of(new Put(departmentKey, Value.TRUE), new Put(clearanceKey, Value.TRUE)));
+                repository.publish(
+                        Transaction.of(PDP_ID, new Put(departmentKey, Value.TRUE), new Put(clearanceKey, Value.TRUE)));
                 try (val slow = scoped.open("department", Set.of(department), inputs -> {
                     if (Value.UNDEFINED.equals(inputs.get(department).value())) {
                         entered.complete(null);
@@ -379,9 +382,9 @@ class PolicyInformationPointAttributeBrokerTests {
                     return Set.of(clearance);
                 })) {
                     try {
-                        repository.put(departmentKey, Value.TRUE, timeToLive);
+                        repository.put(PDP_ID, departmentKey, Value.TRUE, timeToLive);
                         entered.get(5, TimeUnit.SECONDS);
-                        repository.put(clearanceKey, Value.TRUE, timeToLive);
+                        repository.put(PDP_ID, clearanceKey, Value.TRUE, timeToLive);
                         assertThat(expired).as("live clearance subscriber after confirmed repository expiry")
                                 .succeedsWithin(Duration.ofSeconds(5));
                         try (val later = scoped.open("joined", Set.of(clearance), inputs -> {
@@ -410,16 +413,16 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
             try (val repository = new InMemoryAttributeRepository();
                     val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-                repository.publish(
-                        Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
+                repository.publish(Transaction.of(PDP_ID, new Put(departmentKey, Value.of("HR")),
+                        new Put(clearanceKey, Value.of(5))));
                 try (val ignored = scoped.open("lazy", Set.of(department), bindings -> {
                     recorder.add(bindings);
                     return Value.of("HR").equals(bindings.get(department).value()) ? Set.of(department) : both;
                 })) {
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !recorder.isEmpty());
-                    repository.publish(
-                            Transaction.of(new Put(departmentKey, Value.of("IT")), new Put(clearanceKey, Value.of(1))));
-                    repository.publish(Transaction.of(new Put(departmentKey, Value.of("legal")),
+                    repository.publish(Transaction.of(PDP_ID, new Put(departmentKey, Value.of("IT")),
+                            new Put(clearanceKey, Value.of(1))));
+                    repository.publish(Transaction.of(PDP_ID, new Put(departmentKey, Value.of("legal")),
                             new Put(clearanceKey, Value.of(2))));
                     Awaitility.await().atMost(Duration.ofSeconds(2))
                             .untilAsserted(() -> assertThat(recorder).last().satisfies(bindings -> {
@@ -532,7 +535,8 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Override
-        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+        public void subscribe(String pdpId, Set<AttributeAddress> addresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
             val told = new HashMap<AttributeAddress, AttributeValue>();
             for (val address : addresses) {
                 val value = initial.get(address);
@@ -542,12 +546,12 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Override
-        public void unsubscribe(Set<AttributeAddress> addresses) {
+        public void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
             // The test tells only what it means to.
         }
 
         void deliver(Map<AttributeAddress, AttributeValue> changes) {
-            worker.execute(() -> receiver.onChange(changes));
+            worker.execute(() -> receiver.onChange(PDP_ID, changes));
         }
 
         @Override

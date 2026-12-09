@@ -21,8 +21,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -40,10 +38,8 @@ import io.sapl.api.model.Value;
 import lombok.val;
 
 import static io.sapl.api.model.ValueJsonMarshaller.MAX_DEPTH;
-import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.attributes.repository.RepositoryTestSupport.DEEPER_THAN_A_STACK;
 import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
-import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -65,12 +61,6 @@ class AttributeAddressTests {
         assertThat(address.arguments()).containsExactly(Value.of(1));
     }
 
-    @Test
-    @DisplayName("without a PDP id belongs to the default PDP id")
-    void whenNoPdpIdThenDefault() {
-        assertThat(new AttributeAddress(null, "test.a", List.of()).pdpId()).isEqualTo(DEFAULT_PDP_ID);
-    }
-
     @ParameterizedTest(name = "\"{0}\" is rejected")
     @DisplayName("an invalid attribute name is rejected")
     @ValueSource(strings = { "", "a", "a.", ".a", "a b.c" })
@@ -79,25 +69,6 @@ class AttributeAddressTests {
 
         assertThatThrownBy(() -> new AttributeAddress(null, name, noArguments))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @ParameterizedTest(name = "\"{0}\" is rejected")
-    @ValueSource(strings = { "", "a:b", "a b", "{a}", "a/b", "ä" })
-    @DisplayName("a PDP id the configuration would reject is rejected, so a repository can use it in its keys")
-    void whenPdpIdInvalidThenRejected(String pdpId) {
-        val noArguments = List.<Value>of();
-
-        assertThatThrownBy(() -> new AttributeAddress(null, "test.a", noArguments, pdpId))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
-    }
-
-    @ParameterizedTest(name = "\"{0}\" is rejected")
-    @ValueSource(strings = { "", "a:b", "a\u0000b", "{a}" })
-    @DisplayName("a PDP id that a repository is asked to read is checked as the PDP id of an address is")
-    void whenPdpIdToReadInvalidThenRejected(String pdpId) {
-        assertThatThrownBy(() -> AttributeAddress.requireValidPdpId(pdpId)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
     }
 
     static Stream<Arguments> errorsInAddresses() {
@@ -157,17 +128,7 @@ class AttributeAddressTests {
     }
 
     @Test
-    @DisplayName("a PDP id longer than the configuration allows is rejected")
-    void whenPdpIdTooLongThenRejected() {
-        val noArguments = List.<Value>of();
-        val tooLong     = "a".repeat(MAX_PDP_ID_LENGTH + 1);
-
-        assertThatThrownBy(() -> new AttributeAddress(null, "test.a", noArguments, tooLong))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    @DisplayName("invocations that differ only in their options have the same address, under their PDP id")
+    @DisplayName("invocations that differ only in their options have the same address")
     void whenInvocationsDifferOnlyInOptionsThenSameAddress() {
         val slow = invocation(new AttributeOptions(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(1),
                 Duration.ZERO, 3L, false));
@@ -175,32 +136,25 @@ class AttributeAddressTests {
                 Duration.ofSeconds(1), 1L, true));
 
         assertThat(AttributeAddress.fromInvocation(slow)).isEqualTo(AttributeAddress.fromInvocation(fast))
-                .isEqualTo(new AttributeAddress(Value.of("weber"), "test.a", List.of(Value.of(1)), "tenant"));
+                .isEqualTo(new AttributeAddress(Value.of("weber"), "test.a", List.of(Value.of(1))));
     }
 
     @Test
-    @DisplayName("addresses of one PDP id have it in common, no address has none")
-    void whenAddressesOfOnePdpIdThenItIsTheirs() {
-        val first  = new AttributeAddress(null, "test.a", List.of(), "tenant");
-        val second = new AttributeAddress(Value.of("weber"), "test.b", List.of(), "tenant");
+    @DisplayName("invocations of two PDP ids with the same name, entity and arguments have the same address")
+    void whenInvocationsDifferOnlyInPdpIdThenSameAddress() {
+        val options = new AttributeOptions(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(1),
+                Duration.ZERO, 3L, false);
 
-        assertThat(List.of(Optional.ofNullable(AttributeAddress.pdpIdOf(Set.of(first, second))),
-                Optional.ofNullable(AttributeAddress.pdpIdOf(Set.of()))))
-                .containsExactly(Optional.of("tenant"), Optional.empty());
-    }
-
-    @Test
-    @DisplayName("addresses of several PDP ids have none in common")
-    void whenAddressesOfSeveralPdpIdsThenRejected() {
-        val severalPdpIds = Set.of(new AttributeAddress(null, "test.a", List.of(), "tenant"),
-                new AttributeAddress(null, "test.a", List.of(), "other"));
-
-        assertThatThrownBy(() -> AttributeAddress.pdpIdOf(severalPdpIds)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(AttributeAddress.ERROR_SEVERAL_PDP_IDS);
+        assertThat(AttributeAddress.fromInvocation(invocation("alpha", options)))
+                .isEqualTo(AttributeAddress.fromInvocation(invocation("beta", options)));
     }
 
     private static AttributeFinderInvocation invocation(AttributeOptions options) {
-        return new AttributeFinderInvocation("tenant", "test.a", Value.of("weber"), List.of(Value.of(1)), options,
+        return invocation("alpha", options);
+    }
+
+    private static AttributeFinderInvocation invocation(String pdpId, AttributeOptions options) {
+        return new AttributeFinderInvocation(pdpId, "test.a", Value.of("weber"), List.of(Value.of(1)), options,
                 CONTEXT);
     }
 }

@@ -37,7 +37,7 @@ import lombok.val;
 class MongoOutageIT {
 
     private static final Duration WITHIN_SECONDS = Duration.ofSeconds(15);
-    private static final String   PDP_ID         = "default";
+    private static final String   PDP_ID         = "alpha";
 
     @Test
     @DisplayName("A read after the database went down fails within seconds, so the subscribed values become unavailable while the database is down")

@@ -83,73 +83,81 @@ public interface AttributeRepository extends AutoCloseable {
     /**
      * Puts a value without a limit to its time to live at an address.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      * @param value the value
      */
-    default void put(@NonNull AttributeAddress address, @NonNull Value value) {
-        publish(Transaction.of(new Put(address, value)));
+    default void put(@NonNull String pdpId, @NonNull AttributeAddress address, @NonNull Value value) {
+        publish(Transaction.of(pdpId, new Put(address, value)));
     }
 
     /**
      * Puts a value without a limit to its time to live at an address and tells
      * the result.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      * @param value the value
      * @param callback receives the result once
      */
-    default void put(@NonNull AttributeAddress address, @NonNull Value value,
+    default void put(@NonNull String pdpId, @NonNull AttributeAddress address, @NonNull Value value,
             @NonNull Consumer<PublishResult> callback) {
-        publish(Transaction.of(new Put(address, value)), callback);
+        publish(Transaction.of(pdpId, new Put(address, value)), callback);
     }
 
     /**
      * Puts a value at an address.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      * @param value the value
      * @param timeToLive how long the value lives
      */
-    default void put(@NonNull AttributeAddress address, @NonNull Value value, @NonNull TimeToLive timeToLive) {
-        publish(Transaction.of(new Put(address, value, timeToLive)));
+    default void put(@NonNull String pdpId, @NonNull AttributeAddress address, @NonNull Value value,
+            @NonNull TimeToLive timeToLive) {
+        publish(Transaction.of(pdpId, new Put(address, value, timeToLive)));
     }
 
     /**
      * Puts a value at an address and tells the result.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      * @param value the value
      * @param timeToLive how long the value lives
      * @param callback receives the result once
      */
-    default void put(@NonNull AttributeAddress address, @NonNull Value value, @NonNull TimeToLive timeToLive,
-            @NonNull Consumer<PublishResult> callback) {
-        publish(Transaction.of(new Put(address, value, timeToLive)), callback);
+    default void put(@NonNull String pdpId, @NonNull AttributeAddress address, @NonNull Value value,
+            @NonNull TimeToLive timeToLive, @NonNull Consumer<PublishResult> callback) {
+        publish(Transaction.of(pdpId, new Put(address, value, timeToLive)), callback);
     }
 
     /**
      * Removes the value at an address.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      */
-    default void remove(@NonNull AttributeAddress address) {
-        publish(Transaction.of(new Remove(address)));
+    default void remove(@NonNull String pdpId, @NonNull AttributeAddress address) {
+        publish(Transaction.of(pdpId, new Remove(address)));
     }
 
     /**
      * Removes the value at an address and tells the result.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      * @param callback receives the result once
      */
-    default void remove(@NonNull AttributeAddress address, @NonNull Consumer<PublishResult> callback) {
-        publish(Transaction.of(new Remove(address)), callback);
+    default void remove(@NonNull String pdpId, @NonNull AttributeAddress address,
+            @NonNull Consumer<PublishResult> callback) {
+        publish(Transaction.of(pdpId, new Remove(address)), callback);
     }
 
     /**
      * Registers the one listener of this repository. It receives the changes
-     * of the attribute values at subscribed addresses. It is registered before
-     * the first subscription.
+     * of the attribute values at subscribed addresses, each with the PDP id the
+     * addresses hold in. It is registered before the first subscription.
      *
      * @param listener receives the changes
      * @throws IllegalStateException if a listener is already registered
@@ -157,7 +165,7 @@ public interface AttributeRepository extends AutoCloseable {
     void registerListener(@NonNull RepositoryListener listener);
 
     /**
-     * Subscribes addresses and tells their attribute values.
+     * Subscribes addresses of one PDP id and tells their attribute values.
      * <p>
      * The answer contains every given address, also one without a value and
      * one that was subscribed before. It arrives once, at the place of the
@@ -174,36 +182,33 @@ public interface AttributeRepository extends AutoCloseable {
      * them, the answer arrives at once on the caller.
      * <p>
      * Without a registered listener it throws, also after {@code close}.
-     * <p>
-     * All addresses of one subscription belong to one PDP id, as the
-     * operations of a transaction do, so that the answer belongs to one place
-     * in the order of that PDP id.
      *
-     * @param addresses the addresses, all of one PDP id
+     * @param pdpId the PDP id the addresses hold in
+     * @param addresses the addresses
      * @param answer receives the attribute value per given address once
      * (unmodifiable)
      * @throws IllegalStateException if no listener is registered
-     * @throws IllegalArgumentException if the addresses belong to several PDP
-     * ids
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
-    void subscribe(@NonNull Set<AttributeAddress> addresses,
+    void subscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer);
 
     /**
-     * Unsubscribes addresses once. An address whose subscriptions are all
-     * unsubscribed is no longer reported to the listener. After
-     * {@link #close()} nothing happens.
+     * Unsubscribes addresses of one PDP id once. An address whose
+     * subscriptions are all unsubscribed is no longer reported to the
+     * listener. After {@link #close()} nothing happens.
      *
-     * @param addresses the addresses, all of one PDP id
+     * @param pdpId the PDP id the addresses hold in
+     * @param addresses the addresses
      * @throws IllegalStateException if no listener is registered
-     * @throws IllegalArgumentException if the addresses belong to several PDP
-     * ids
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
-    void unsubscribe(@NonNull Set<AttributeAddress> addresses);
+    void unsubscribe(@NonNull String pdpId, @NonNull Set<AttributeAddress> addresses);
 
     /**
-     * Closes the repository. The listener receives a last change that makes
-     * every subscribed address {@link AttributeValue.Unavailable unavailable}.
+     * Closes the repository. The listener receives a last change per PDP id
+     * that makes every subscribed address
+     * {@link AttributeValue.Unavailable unavailable}.
      * Afterwards every transaction is rejected as
      * {@link PublishResult.Reason#CLOSED closed}.
      */

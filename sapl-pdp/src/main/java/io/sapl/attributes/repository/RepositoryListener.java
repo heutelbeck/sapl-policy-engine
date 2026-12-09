@@ -43,10 +43,12 @@ import lombok.NonNull;
 public interface RepositoryListener {
 
     /**
-     * Called with the changes one transaction caused.
+     * Called with the changes one transaction caused. A transaction changes
+     * addresses of one PDP id, so every call belongs to one PDP id.
      *
+     * @param pdpId the PDP id the changed addresses hold in
      * @param changes the new attribute value per changed subscribed address
      * (unmodifiable, never empty)
      */
-    void onChange(@NonNull Map<AttributeAddress, AttributeValue> changes);
+    void onChange(@NonNull String pdpId, @NonNull Map<AttributeAddress, AttributeValue> changes);
 }

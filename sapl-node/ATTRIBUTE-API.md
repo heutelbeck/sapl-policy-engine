@@ -33,7 +33,7 @@ An address names one attribute value with three members:
 | `entity` | no | Any JSON value, for example `"alice"` or `{"id": 7}`. Without it, the address is an environment attribute. |
 | `arguments` | no | A JSON array of at most `io.sapl.node.attribute-api.max-arguments` values. Without it, the attribute has no arguments. |
 
-The PDP id of an address is the PDP id of the request. Two addresses are the same if their values are equal as SAPL values, so `42` and `42.0` address the same argument.
+An address holds within the PDP id of the request, so the same address under another PDP id names another value. Two addresses are the same if their values are equal as SAPL values, so `42` and `42.0` address the same argument.
 
 ### Write and delete values
 

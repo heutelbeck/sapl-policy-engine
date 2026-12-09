@@ -283,7 +283,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 statement.setInt(next + 1, limit);
                 try (val result = statement.executeQuery()) {
                     while (result.next()) {
-                        val address = AttributeEncoding.addressFromText(result.getString(1), pdpId);
+                        val address = AttributeEncoding.addressFromText(result.getString(1));
                         if (address != null) {
                             page.put(address, AttributeEncoding.valueFromText(result.getString(2)));
                         }
@@ -695,7 +695,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 var expected = sequenceNumber + 1;
                 while (result.next()) {
                     val number  = result.getLong(1);
-                    val changes = RecordEncoding.decodeChanges(result.getString(2), pdpId, point.nowMicros());
+                    val changes = RecordEncoding.decodeChanges(result.getString(2), point.nowMicros());
                     if (number != expected || changes == null) {
                         return RecordedTransactions.MISSING;
                     }

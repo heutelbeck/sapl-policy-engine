@@ -84,7 +84,8 @@ import tools.jackson.databind.JsonNode;
 @DisplayName("AttributeApiService")
 class AttributeApiServiceTests {
 
-    private static final String   PDP_ID         = "tenant";
+    private static final String   PDP_ID         = "alpha";
+    private static final String   OTHER_PDP_ID   = "beta";
     private static final Duration SHORT_WAIT     = Duration.ofMillis(100);
     private static final Request  WRITE_REQUEST  = (service, pdpId, body) -> {
                                                      service.write(pdpId, body);
@@ -121,6 +122,22 @@ class AttributeApiServiceTests {
     @Nested
     @DisplayName("checking a request")
     class Checking {
+
+        @MethodSource("requestsUnderAnEmptyPdpId")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a request under an empty PDP id is refused, since the caller names the PDP id")
+        void whenPdpIdEmptyThenRefused(String operation, Consumer<AttributeApiService> request) {
+            assertThatIllegalArgumentException().isThrownBy(() -> request.accept(service));
+        }
+
+        static Stream<Arguments> requestsUnderAnEmptyPdpId() {
+            return Stream.of(arguments("read", (Consumer<AttributeApiService>) service -> service.read("", ADDRESS)),
+                    arguments("write", (Consumer<AttributeApiService>) service -> service.write("", WRITE)),
+                    arguments("delete", (Consumer<AttributeApiService>) service -> service.delete("", """
+                            {"addresses":[{"name":"sapl.attribute"}]}""")),
+                    arguments("list", (Consumer<AttributeApiService>) service -> service.list("", null)),
+                    arguments("count", (Consumer<AttributeApiService>) service -> service.count("", null)));
+        }
 
         @MethodSource("requests")
         @ParameterizedTest(name = "{0}")
@@ -341,14 +358,13 @@ class AttributeApiServiceTests {
     class Changing {
 
         @Test
-        @DisplayName("a value written is in the repository, under the default PDP id when the caller has none")
-        void whenWrittenWithoutPdpIdThenUnderTheDefault() {
-            service.write(null, """
+        @DisplayName("a value written is in the repository, under the PDP id of the caller")
+        void whenWrittenThenUnderThePdpIdOfTheCaller() {
+            service.write(PDP_ID, """
                     {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"}]}""");
 
-            val address = new AttributeAddress(Value.of("alice"), "sapl.attribute", List.of(Value.of(42)),
-                    properties.getDefaultPdpId());
-            assertThat(repository.get(address)).isEqualTo(new Present(Value.of("x")));
+            val address = new AttributeAddress(Value.of("alice"), "sapl.attribute", List.of(Value.of(42)));
+            assertThat(repository.get(PDP_ID, address)).isEqualTo(new Present(Value.of("x")));
         }
 
         @Test
@@ -360,8 +376,8 @@ class AttributeApiServiceTests {
                             .formatted(exact, exact, exact));
 
             val address = new AttributeAddress(Value.of(new BigDecimal(exact)), "sapl.attribute",
-                    List.of(Value.of(new BigDecimal(exact))), PDP_ID);
-            assertThat(repository.get(address)).isEqualTo(new Present(ValueJsonMarshaller.json(exact)));
+                    List.of(Value.of(new BigDecimal(exact))));
+            assertThat(repository.get(PDP_ID, address)).isEqualTo(new Present(ValueJsonMarshaller.json(exact)));
         }
 
         @Test
@@ -501,7 +517,7 @@ class AttributeApiServiceTests {
             service.write(PDP_ID, """
                     {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"},
                                    {"name":"sapl.environment","value":"y"}]}""");
-            service.write("other", WRITE);
+            service.write(OTHER_PDP_ID, WRITE);
 
             assertThat(service.list(PDP_ID, null)).map(JsonNode::toString).containsExactlyInAnyOrder("""
                     {"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"}""", """
@@ -575,6 +591,73 @@ class AttributeApiServiceTests {
         }
     }
 
+    @Nested
+    @DisplayName("two PDP ids with the same address")
+    class TwoPdpIdsWithTheSameAddress {
+
+        private static final String DELETE = """
+                {"addresses":[{"name":"sapl.attribute"}]}""";
+
+        @Test
+        @DisplayName("each PDP id reads, lists and counts only its own value")
+        void whenWrittenUnderBothPdpIdsThenEachReadsListsAndCountsItsOwnValue() {
+            service.write(PDP_ID, writing(1));
+            service.write(OTHER_PDP_ID, writing(2));
+
+            assertThat(service).satisfies(actual -> assertThat(actual.read(PDP_ID, ADDRESS)).hasToString("1"),
+                    actual -> assertThat(actual.read(OTHER_PDP_ID, ADDRESS)).hasToString("2"),
+                    actual -> assertThat(actual.list(PDP_ID, null)).map(entry -> entry.get("value").asInt())
+                            .containsExactly(1),
+                    actual -> assertThat(actual.list(OTHER_PDP_ID, null)).map(entry -> entry.get("value").asInt())
+                            .containsExactly(2),
+                    actual -> assertThat(actual.count(PDP_ID, null)).isOne(),
+                    actual -> assertThat(actual.count(OTHER_PDP_ID, null)).isOne());
+        }
+
+        @Test
+        @DisplayName("a value written under one PDP id is not found under the other")
+        void whenWrittenUnderOnePdpIdThenNotFoundUnderTheOther() {
+            service.write(PDP_ID, writing(1));
+
+            assertThat(service).satisfies(
+                    actual -> assertThatExceptionOfType(NoSuchElementException.class)
+                            .isThrownBy(() -> actual.read(OTHER_PDP_ID, ADDRESS)),
+                    actual -> assertThat(actual.list(OTHER_PDP_ID, null)).isEmpty(),
+                    actual -> assertThat(actual.count(OTHER_PDP_ID, null)).isZero());
+        }
+
+        @Test
+        @DisplayName("a delete under one PDP id leaves the value of the other")
+        void whenDeletedUnderOnePdpIdThenTheValueOfTheOtherStays() {
+            service.write(PDP_ID, writing(1));
+            service.write(OTHER_PDP_ID, writing(2));
+
+            service.delete(PDP_ID, DELETE);
+
+            assertThat(service).satisfies(
+                    actual -> assertThatExceptionOfType(NoSuchElementException.class)
+                            .isThrownBy(() -> actual.read(PDP_ID, ADDRESS)),
+                    actual -> assertThat(actual.read(OTHER_PDP_ID, ADDRESS)).hasToString("2"));
+        }
+
+        @Test
+        @DisplayName("a write under one PDP id does not change the value of the other")
+        void whenWrittenAgainUnderOnePdpIdThenTheValueOfTheOtherStays() {
+            service.write(PDP_ID, writing(1));
+            service.write(OTHER_PDP_ID, writing(2));
+
+            service.write(PDP_ID, writing(3));
+
+            assertThat(service).satisfies(actual -> assertThat(actual.read(PDP_ID, ADDRESS)).hasToString("3"),
+                    actual -> assertThat(actual.read(OTHER_PDP_ID, ADDRESS)).hasToString("2"));
+        }
+
+        private static String writing(int value) {
+            return """
+                    {"operations":[{"name":"sapl.attribute","value":%d}]}""".formatted(value);
+        }
+    }
+
     /** A request with a body. */
     @FunctionalInterface
     interface Request {
@@ -612,12 +695,13 @@ class AttributeApiServiceTests {
         }
 
         @Override
-        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+        public void subscribe(String pdpId, Set<AttributeAddress> addresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
             // never answers
         }
 
         @Override
-        public void unsubscribe(Set<AttributeAddress> addresses) {
+        public void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
             // nothing is subscribed
         }
 

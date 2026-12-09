@@ -91,17 +91,18 @@ public final class RepositoryCallbacks {
     }
 
     /**
-     * Reports changes to the listener, on the worker. Does nothing for no
-     * changes.
+     * Reports changes of one PDP id to the listener, on the worker. Does
+     * nothing for no changes.
      *
+     * @param pdpId the PDP id the changed addresses hold in
      * @param changes the new attribute values of the changed addresses
      */
-    public void report(Map<AttributeAddress, AttributeValue> changes) {
+    public void report(String pdpId, Map<AttributeAddress, AttributeValue> changes) {
         if (changes.isEmpty()) {
             return;
         }
         try {
-            listener.get().onChange(changes);
+            listener.get().onChange(pdpId, changes);
         } catch (Throwable e) { // foreign code must not stop the worker, an Error included
             logContained(listenerFailureLog, ERROR_LISTENER_THREW, e);
         }

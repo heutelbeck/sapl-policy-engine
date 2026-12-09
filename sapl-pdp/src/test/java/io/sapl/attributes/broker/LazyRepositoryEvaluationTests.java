@@ -90,7 +90,7 @@ class LazyRepositoryEvaluationTests {
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository);
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
-            repository.publish(Transaction.of(new Put(aKey, Value.TRUE), new Put(bKey, Value.FALSE)));
+            repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.TRUE), new Put(bKey, Value.FALSE)));
             val opening = worker.submit(() -> followVotes(broker, "lazy-attribute-swap", policy.voter()::evaluate,
                     policy.context(), (result, attributes) -> {
                         evaluations.add(new EvaluationRecord(attributes, result));
@@ -111,7 +111,7 @@ class LazyRepositoryEvaluationTests {
                     assertThat(evaluation.result().vote()).isNull();
                     assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a, b);
                 });
-                repository.publish(Transaction.of(new Put(aKey, Value.FALSE), new Put(bKey, Value.TRUE)));
+                repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.FALSE), new Put(bKey, Value.TRUE)));
             } finally {
                 resume.complete(null);
             }
@@ -129,7 +129,7 @@ class LazyRepositoryEvaluationTests {
                     assertThat(evaluation.attributes()).containsKey(b);
                     assertThat(evaluation.attributes().get(b).value()).isEqualTo(Value.TRUE);
                 });
-                repository.publish(Transaction.of(new Put(aKey, Value.TRUE), new Put(bKey, Value.TRUE)));
+                repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.TRUE), new Put(bKey, Value.TRUE)));
                 // B is discovered again and subscribed at the repository. Its binding arrives after that.
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(decisions).last().isEqualTo(Decision.PERMIT));
                 assertThat(decisions).containsOnly(Decision.NOT_APPLICABLE, Decision.PERMIT);

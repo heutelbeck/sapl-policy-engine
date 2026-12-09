@@ -160,10 +160,9 @@ public class AttributeEncoding {
     /**
      * @param text the text of an address as {@link #addressText(AttributeAddress)}
      * writes it
-     * @param pdpId the PDP id the database keeps beside it
      * @return the address, or {@code null} if the text is not written so
      */
-    public static @Nullable AttributeAddress addressFromText(String text, String pdpId) {
+    public static @Nullable AttributeAddress addressFromText(String text) {
         try (val parser = READER.createParser(text)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 return null;
@@ -190,7 +189,7 @@ public class AttributeEncoding {
             if (name == null || arguments == null || arguments.contains(null) || parser.nextToken() != null) {
                 return null;
             }
-            return new AttributeAddress(entity, name, arguments, pdpId);
+            return new AttributeAddress(entity, name, arguments);
         } catch (JacksonException | IllegalArgumentException | MalformedText e) {
             return null;
         }

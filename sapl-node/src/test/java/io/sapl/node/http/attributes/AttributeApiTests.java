@@ -99,7 +99,7 @@ class AttributeApiTests {
         val removes = reader.list(DEFAULT_PDP_ID, AttributeFilter.ALL, 0, Integer.MAX_VALUE).keySet().stream()
                 .map(address -> (AttributeOperation) new Remove(address)).toArray(AttributeOperation[]::new);
         val done    = new CompletableFuture<Object>();
-        repository.publish(Transaction.of(removes), done::complete);
+        repository.publish(Transaction.of(DEFAULT_PDP_ID, removes), done::complete);
         assertThat(done).succeedsWithin(Duration.ofSeconds(20));
     }
 

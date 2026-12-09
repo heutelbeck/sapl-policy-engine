@@ -35,14 +35,16 @@ import lombok.NonNull;
 public interface AttributeRepositoryReader {
 
     /**
-     * Reads the attribute value at an address.
+     * Reads the attribute value at an address of a PDP id.
      *
+     * @param pdpId the PDP id the address holds in
      * @param address the address
      * @return the value present at the address, {@link AttributeValue#ABSENT}
      * if there is none, or {@link AttributeValue.Unavailable unavailable} if
      * the repository cannot read
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
-    AttributeValue get(@NonNull AttributeAddress address);
+    AttributeValue get(@NonNull String pdpId, @NonNull AttributeAddress address);
 
     /**
      * Reads one page of the values of a PDP id whose addresses the filter

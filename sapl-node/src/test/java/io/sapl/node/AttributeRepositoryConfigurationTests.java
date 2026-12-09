@@ -62,7 +62,8 @@ class AttributeRepositoryConfigurationTests {
 
     private static final String           PASSWORD = "s3cret-of-the-database";
     private static final Duration         WAIT     = Duration.ofSeconds(20);
-    private static final AttributeAddress ADDRESS  = new AttributeAddress(null, "test.a", List.of(), "alpha");
+    private static final String           PDP_ID   = "alpha";
+    private static final AttributeAddress ADDRESS  = new AttributeAddress(null, "test.a", List.of());
 
     /** The repository of the instance volatile that the failing bean of a context saw. */
     private static final AtomicReference<AttributeRepository> SEEN = new AtomicReference<>();
@@ -79,7 +80,7 @@ class AttributeRepositoryConfigurationTests {
         try (val multiplexer = configuration.attributeRepository(instances)) {
             assertThat(instances.all()).extracting(AttributeRepositoryInstance::name).containsExactly("kundea",
                     "kundeb", AttributeRepositoryInstances.VOLATILE);
-            assertThat(instances.select("alpha", null)).isInstanceOfSatisfying(
+            assertThat(instances.select(PDP_ID, null)).isInstanceOfSatisfying(
                     AttributeRepositoryInstances.Selection.Selected.class,
                     selected -> assertThat(selected.instance().name()).isEqualTo("kundea"));
         }
@@ -134,7 +135,7 @@ class AttributeRepositoryConfigurationTests {
                     AttributeRepositoryConfiguration.class).close());
             val seen    = SEEN.getAndSet(null);
             if (failingBean == FailsBeforeTheMultiplexer.class) {
-                seen.registerListener(changes -> {});
+                seen.registerListener((pdpId, changes) -> {});
             }
 
             assertThat(failure).isNotNull();
@@ -150,7 +151,7 @@ class AttributeRepositoryConfigurationTests {
         /** The value the repository tells for an address, unavailable once it is closed. */
         private static AttributeValue answerOf(AttributeRepository repository) {
             val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
-            repository.subscribe(Set.of(ADDRESS), answer::complete);
+            repository.subscribe(PDP_ID, Set.of(ADDRESS), answer::complete);
             return answer.orTimeout(WAIT.toSeconds(), SECONDS).join().get(ADDRESS);
         }
     }

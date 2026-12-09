@@ -64,6 +64,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -83,6 +84,8 @@ import lombok.val;
 @Timeout(20)
 @DisplayName("Following the attribute repository")
 class RepositoryUpdateTests {
+    private static final String PDP_ID = invocation().pdpId();
+
     private static final Value FOUND  = Value.of("found by the PIP");
     private static final Value STORED = Value.of("stored in the repository");
     private static final Value NEWER  = Value.of("put by a later transaction");
@@ -163,7 +166,7 @@ class RepositoryUpdateTests {
                     return Set.of(invocation);
                 })) {
             try {
-                repository.put(AttributeAddress.fromInvocation(invocation), STORED);
+                repository.put(PDP_ID, AttributeAddress.fromInvocation(invocation), STORED);
 
                 assertThat(holding.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(seen).contains(STORED));
@@ -180,7 +183,7 @@ class RepositoryUpdateTests {
         val address    = AttributeAddress.fromInvocation(invocation);
         val values     = new CopyOnWriteArrayList<Value>();
         val repository = new AnsweringOnTheCallerRepository();
-        repository.put(address, STORED);
+        repository.put(PDP_ID, address, STORED);
         try (val carriers = new BusyCarriers();
                 val broker = new PolicyInformationPointAttributeBroker(repository);
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
@@ -190,7 +193,7 @@ class RepositoryUpdateTests {
             // The repository answered on this thread, inside the state transition that subscribed.
             // The broker takes such an answer over on a virtual thread, which cannot run while
             // every carrier is busy. So the change of the next transaction reaches the broker first.
-            repository.put(address, NEWER);
+            repository.put(PDP_ID, address, NEWER);
             carriers.release();
 
             await().atMost(LIMIT).untilAsserted(() -> assertThat(values).last().isEqualTo(NEWER));
@@ -239,7 +242,7 @@ class RepositoryUpdateTests {
         val values   = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.put(AttributeAddress.fromInvocation(served), STORED);
+            repository.put(PDP_ID, AttributeAddress.fromInvocation(served), STORED);
             // Whatever the broker makes of the first subscriber, it serves the next one.
             catchThrowable(() -> broker.open("first", together, inputs -> together));
 
@@ -262,7 +265,7 @@ class RepositoryUpdateTests {
         val values  = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.put(AttributeAddress.fromInvocation(served), STORED);
+            repository.put(PDP_ID, AttributeAddress.fromInvocation(served), STORED);
 
             assertThatThrownBy(() -> broker.open("deep", initial, inputs -> initial))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -315,7 +318,7 @@ class RepositoryUpdateTests {
                     values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
                 })) {
-            repository.put(AttributeAddress.fromInvocation(invocation), STORED);
+            repository.put(PDP_ID, AttributeAddress.fromInvocation(invocation), STORED);
             await().atMost(LIMIT).untilAsserted(() -> assertThat(values).contains(STORED));
 
             repository.close();
@@ -338,8 +341,8 @@ class RepositoryUpdateTests {
                 })) {
             await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.UNDEFINED));
 
-            repository.put(address, Value.UNDEFINED);
-            repository.put(address, STORED);
+            repository.put(PDP_ID, address, Value.UNDEFINED);
+            repository.put(PDP_ID, address, STORED);
 
             await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.UNDEFINED, STORED));
         }
@@ -395,9 +398,9 @@ class RepositoryUpdateTests {
             await().atMost(LIMIT).untilAsserted(() -> assertThat(bindings).hasSize(1));
             failOnRepository.set(true);
 
-            repository.put(address, Value.FALSE);
+            repository.put(PDP_ID, address, Value.FALSE);
             await().atMost(LIMIT).untilAsserted(() -> assertThat(bindings).hasSize(2));
-            repository.put(address, Value.TRUE);
+            repository.put(PDP_ID, address, Value.TRUE);
 
             await().atMost(LIMIT)
                     .untilAsserted(() -> assertThat(bindings).containsExactly(
@@ -428,10 +431,10 @@ class RepositoryUpdateTests {
                     return Set.of(fast);
                 })) {
             try {
-                repository.put(AttributeAddress.fromInvocation(slow), STORED);
+                repository.put(PDP_ID, AttributeAddress.fromInvocation(slow), STORED);
                 assertThat(awaitLatch(held)).isTrue();
 
-                repository.put(AttributeAddress.fromInvocation(fast), STORED);
+                repository.put(PDP_ID, AttributeAddress.fromInvocation(fast), STORED);
 
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(fastValues).contains(STORED));
             } finally {
@@ -448,7 +451,7 @@ class RepositoryUpdateTests {
         val pairs = new CopyOnWriteArrayList<List<Value>>();
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(Transaction.of(new Put(AttributeAddress.fromInvocation(left), STORED),
+            repository.publish(Transaction.of(PDP_ID, new Put(AttributeAddress.fromInvocation(left), STORED),
                     new Put(AttributeAddress.fromInvocation(right), STORED)));
             val pip = broker.load(new Pair());
             try (val subscriber = broker.open("subscriber", Set.of(left, right), inputs -> {
@@ -461,6 +464,83 @@ class RepositoryUpdateTests {
                         () -> assertThat(pairs).containsExactly(List.of(FOUND, FOUND), List.of(STORED, STORED)));
             }
         }
+    }
+
+    @Test
+    @DisplayName("two PDP ids that need the same address each get the value stored under their own PDP id")
+    void whenTwoPdpIdsNeedTheSameAddressThenEachGetsItsOwnValue() {
+        val ofAlpha     = invocationOf("alpha");
+        val ofBeta      = invocationOf("beta");
+        val address     = AttributeAddress.fromInvocation(ofAlpha);
+        val alphaValues = new CopyOnWriteArrayList<Value>();
+        val betaValues  = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            repository.put("alpha", address, STORED);
+            repository.put("beta", address, NEWER);
+            try (val alpha = broker.open("alpha", Set.of(ofAlpha), recordingInto(ofAlpha, alphaValues));
+                    val beta = broker.open("beta", Set.of(ofBeta), recordingInto(ofBeta, betaValues))) {
+                await().atMost(LIMIT).untilAsserted(() -> {
+                    assertThat(alphaValues).containsExactly(STORED);
+                    assertThat(betaValues).containsExactly(NEWER);
+                });
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a value put or removed under one PDP id is not told to a subscriber of the same address under another PDP id")
+    void whenAValueChangesUnderOnePdpIdThenASubscriberOfAnotherPdpIdIsToldNothing() {
+        val ofAlpha     = invocationOf("alpha");
+        val ofBeta      = invocationOf("beta");
+        val address     = AttributeAddress.fromInvocation(ofAlpha);
+        val alphaValues = new CopyOnWriteArrayList<Value>();
+        val betaValues  = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val alpha = broker.open("alpha", Set.of(ofAlpha), recordingInto(ofAlpha, alphaValues));
+                val beta = broker.open("beta", Set.of(ofBeta), recordingInto(ofBeta, betaValues))) {
+            await().atMost(LIMIT).untilAsserted(() -> {
+                assertThat(alphaValues).containsExactly(Value.UNDEFINED);
+                assertThat(betaValues).containsExactly(Value.UNDEFINED);
+            });
+            repository.put("alpha", address, STORED);
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(alphaValues).last().isEqualTo(STORED));
+            repository.put("beta", address, NEWER);
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(betaValues).last().isEqualTo(NEWER));
+            repository.remove("alpha", address);
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(alphaValues).last().isEqualTo(Value.UNDEFINED));
+
+            assertThat(alphaValues).containsExactly(Value.UNDEFINED, STORED, Value.UNDEFINED);
+            assertThat(betaValues).containsExactly(Value.UNDEFINED, NEWER);
+        }
+    }
+
+    @Test
+    @DisplayName("a PDP id that lets go of an address leaves the subscription of the same address under another PDP id")
+    void whenOnePdpIdLetsGoOfAnAddressThenAnotherPdpIdStillGetsItsChanges() {
+        val ofAlpha    = invocationOf("alpha");
+        val ofBeta     = invocationOf("beta");
+        val address    = AttributeAddress.fromInvocation(ofAlpha);
+        val betaValues = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val beta = broker.open("beta", Set.of(ofBeta), recordingInto(ofBeta, betaValues))) {
+            broker.open("alpha", Set.of(ofAlpha), inputs -> Set.of(ofAlpha)).close();
+            repository.put("alpha", address, STORED);
+            repository.put("beta", address, NEWER);
+
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(betaValues).last().isEqualTo(NEWER));
+            assertThat(betaValues).containsExactly(Value.UNDEFINED, NEWER);
+        }
+    }
+
+    /** Records each value of one attribute dependency and keeps depending on it. */
+    private static AttributeBindingsListener recordingInto(AttributeFinderInvocation invocation, List<Value> values) {
+        return inputs -> {
+            values.add(inputs.get(invocation).value());
+            return Set.of(invocation);
+        };
     }
 
     private static AttributeFinderInvocation withEntityAndArguments(Value entity, List<Value> arguments) {
@@ -538,9 +618,10 @@ class RepositoryUpdateTests {
         }
 
         @Override
-        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+        public void subscribe(String pdpId, Set<AttributeAddress> addresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
             subscribed.addAndGet(addresses.size());
-            delegate.subscribe(addresses, told -> {
+            delegate.subscribe(pdpId, addresses, told -> {
                 answering.countDown();
                 awaitLatch(release);
                 answer.accept(told);
@@ -548,9 +629,9 @@ class RepositoryUpdateTests {
         }
 
         @Override
-        public void unsubscribe(Set<AttributeAddress> addresses) {
+        public void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
             unsubscribed.addAndGet(addresses.size());
-            delegate.unsubscribe(addresses);
+            delegate.unsubscribe(pdpId, addresses);
         }
 
         @Override
@@ -596,12 +677,12 @@ class RepositoryUpdateTests {
      * A repository that performs every job on the thread that hands it over,
      * one after the other. It answers a subscription before {@code subscribe}
      * returns and tells the change of a transaction before {@code publish}
-     * returns.
+     * returns. It serves the one PDP id of these tests.
      */
     private static final class AnsweringOnTheCallerRepository implements AttributeRepository {
         private final Map<AttributeAddress, Value> values     = new HashMap<>();
         private final Set<AttributeAddress>        subscribed = new HashSet<>();
-        private RepositoryListener                 listener   = changes -> {};
+        private RepositoryListener                 listener   = (pdpId, changes) -> {};
 
         @Override
         public synchronized void publish(Transaction transaction, Consumer<PublishResult> callback) {
@@ -617,7 +698,7 @@ class RepositoryUpdateTests {
                 }
             }
             if (!changes.isEmpty()) {
-                listener.onChange(Map.copyOf(changes));
+                listener.onChange(transaction.pdpId(), Map.copyOf(changes));
             }
             callback.accept(PublishResult.APPLIED);
         }
@@ -633,7 +714,7 @@ class RepositoryUpdateTests {
         }
 
         @Override
-        public synchronized void subscribe(Set<AttributeAddress> addresses,
+        public synchronized void subscribe(String pdpId, Set<AttributeAddress> addresses,
                 Consumer<Map<AttributeAddress, AttributeValue>> answer) {
             val told = new HashMap<AttributeAddress, AttributeValue>();
             for (val address : addresses) {
@@ -644,7 +725,7 @@ class RepositoryUpdateTests {
         }
 
         @Override
-        public synchronized void unsubscribe(Set<AttributeAddress> addresses) {
+        public synchronized void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
             subscribed.removeAll(addresses);
         }
 

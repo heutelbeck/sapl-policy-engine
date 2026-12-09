@@ -77,6 +77,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("PolicyInformationPointAttributeBroker stress")
 class PolicyInformationPointAttributeBrokerStressTests {
 
+    private static final String PDP_ID = "test-pdp";
+
     private static final int NUMBER_OF_PIPS       = 10;
     private static final int SUBSCRIBERS_BASELINE = 2_000;
     private static final int SUBSCRIBERS_LARGE    = 10_000;
@@ -319,7 +321,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
                 for (int pipIndex = 0; pipIndex < NUMBER_OF_PIPS; pipIndex++) {
                     for (val attr : StressPip.ATTRIBUTES) {
                         val fqn = fqn(pipIndex, attr);
-                        repository.put(AttributeAddress.fromInvocation(invocation(fqn)), Value.of("repo-" + n));
+                        repository.put(PDP_ID, AttributeAddress.fromInvocation(invocation(fqn)), Value.of("repo-" + n));
                     }
                 }
                 n++;
@@ -389,7 +391,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         val sentinelRepo = Value.of("FINAL-REPO");
         for (int pipIndex = 0; pipIndex < NUMBER_OF_PIPS; pipIndex++) {
             for (val attr : StressPip.ATTRIBUTES) {
-                repository.put(AttributeAddress.fromInvocation(invocation(fqn(pipIndex, attr))), sentinelRepo);
+                repository.put(PDP_ID, AttributeAddress.fromInvocation(invocation(fqn(pipIndex, attr))), sentinelRepo);
             }
         }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
@@ -647,7 +649,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn) {
-        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(Duration.ofSeconds(10),
+        return new AttributeFinderInvocation(PDP_ID, fqn, List.of(), new AttributeOptions(Duration.ofSeconds(10),
                 Duration.ofSeconds(30), Duration.ofMillis(50), Duration.ZERO, 1L, false), EMPTY_CTX);
     }
 

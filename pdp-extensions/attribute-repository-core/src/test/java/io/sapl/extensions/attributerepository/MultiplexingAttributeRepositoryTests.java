@@ -25,7 +25,6 @@ import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.entry;
 import static org.awaitility.Awaitility.await;
@@ -68,12 +67,16 @@ class MultiplexingAttributeRepositoryTests {
 
     private static final Duration WAIT = Duration.ofSeconds(20);
 
-    private static final AttributeAddress ALPHA = address("alpha");
-    private static final AttributeAddress BETA  = address("beta");
-    private static final AttributeAddress GAMMA = address("gamma");
-    private static final Present          ONE   = present(1);
-    private static final Present          TWO   = present(2);
-    private static final Present          THREE = present(3);
+    private static final String ALPHA = "alpha";
+    private static final String BETA  = "beta";
+    private static final String GAMMA = "gamma";
+
+    /** The one address of these tests. Every PDP id uses it, so only the PDP id tells their values apart. */
+    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of());
+
+    private static final Present ONE   = present(1);
+    private static final Present TWO   = present(2);
+    private static final Present THREE = present(3);
 
     private InMemoryAttributeRepository     shared;
     private InMemoryAttributeRepository     own;
@@ -105,8 +108,8 @@ class MultiplexingAttributeRepositoryTests {
                         AttributeRepositoryInstances.VOLATILE, volatileMaxValueBytes));
         recorder       = ContractRecorder.recording();
         multiplexer.registerListener(recorder);
-        multiplexer.use("alpha", sharedInstance);
-        multiplexer.use("beta", sharedInstance);
+        multiplexer.use(ALPHA, sharedInstance);
+        multiplexer.use(BETA, sharedInstance);
     }
 
     @AfterEach
@@ -120,7 +123,7 @@ class MultiplexingAttributeRepositoryTests {
         assertThat(List.of(publish(own, ALPHA, TWO), publish(shared, ALPHA, ONE), publish(shared, BETA, ONE)))
                 .containsOnly(APPLIED);
 
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
 
         assertThat(List.of(answerOf(ALPHA), answerOf(BETA))).containsExactly(TWO, ONE);
     }
@@ -131,11 +134,11 @@ class MultiplexingAttributeRepositoryTests {
         assertThat(List.of(publish(own, ALPHA, TWO), publish(shared, ALPHA, ONE), publish(shared, BETA, ONE)))
                 .containsOnly(APPLIED);
 
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
 
-        assertThat(List.of(multiplexer.get(ALPHA), multiplexer.get(BETA))).containsExactly(TWO, ONE);
-        assertThat(multiplexer.list("alpha", ALL, 0, 10)).containsExactly(entry(ALPHA, TWO.value()));
-        assertThat(List.of(multiplexer.count("alpha", ALL), multiplexer.count("beta", ALL))).containsExactly(1L, 1L);
+        assertThat(List.of(multiplexer.get(ALPHA, ADDRESS), multiplexer.get(BETA, ADDRESS))).containsExactly(TWO, ONE);
+        assertThat(multiplexer.list(ALPHA, ALL, 0, 10)).containsExactly(entry(ADDRESS, TWO.value()));
+        assertThat(List.of(multiplexer.count(ALPHA, ALL), multiplexer.count(BETA, ALL))).containsExactly(1L, 1L);
     }
 
     @Test
@@ -145,7 +148,7 @@ class MultiplexingAttributeRepositoryTests {
             val strangerInstance = new AttributeRepositoryInstance("stranger", stranger, PdpIds.ALL);
             assertThat(Arrays.asList(catchThrowable(() -> multiplexer.use("a\u0000b", ownInstance)),
                     catchThrowable(() -> multiplexer.remove("")),
-                    catchThrowable(() -> multiplexer.use("alpha", strangerInstance)))).isNotEmpty()
+                    catchThrowable(() -> multiplexer.use(ALPHA, strangerInstance)))).isNotEmpty()
                     .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class));
         }
     }
@@ -157,13 +160,13 @@ class MultiplexingAttributeRepositoryTests {
                 new WriteOnly(new InMemoryAttributeRepository()), PdpIds.ALL);
         val instances = new AttributeRepositoryInstances(List.of(instance), AttributeRepositoryInstances.VOLATILE,
                 ValueLimit.DEFAULT_MAX_VALUE_BYTES);
-        val message   = MultiplexingAttributeRepository.ERROR_NOT_READABLE.formatted("alpha");
+        val message   = MultiplexingAttributeRepository.ERROR_NOT_READABLE.formatted(ALPHA);
         try (val writeOnly = new MultiplexingAttributeRepository(instances)) {
-            writeOnly.use("alpha", instance);
+            writeOnly.use(ALPHA, instance);
 
-            assertThat(writeOnly.get(ALPHA)).isEqualTo(new Unavailable(Value.error(message)));
+            assertThat(writeOnly.get(ALPHA, ADDRESS)).isEqualTo(new Unavailable(Value.error(message)));
             assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
-                    .isThrownBy(() -> writeOnly.count("alpha", ALL)).withMessage(message);
+                    .isThrownBy(() -> writeOnly.count(ALPHA, ALL)).withMessage(message);
         }
     }
 
@@ -186,13 +189,14 @@ class MultiplexingAttributeRepositoryTests {
         }
 
         @Override
-        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
-            repository.subscribe(addresses, answer);
+        public void subscribe(String pdpId, Set<AttributeAddress> addresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            repository.subscribe(pdpId, addresses, answer);
         }
 
         @Override
-        public void unsubscribe(Set<AttributeAddress> addresses) {
-            repository.unsubscribe(addresses);
+        public void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
+            repository.unsubscribe(pdpId, addresses);
         }
 
         @Override
@@ -204,10 +208,10 @@ class MultiplexingAttributeRepositoryTests {
     @Test
     @DisplayName("A transaction reaches the instance of its PDP id and no other")
     void whenPublishedThenOnlyTheInstanceOfItsPdpIdHoldsIt() {
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
 
         assertThat(List.of(publish(multiplexer, ALPHA, ONE), publish(multiplexer, BETA, TWO))).containsOnly(APPLIED);
-        multiplexer.use("alpha", sharedInstance);
+        multiplexer.use(ALPHA, sharedInstance);
 
         assertThat(List.of(answerOf(ALPHA), answerOf(BETA))).containsExactly(ABSENT, TWO);
     }
@@ -215,13 +219,13 @@ class MultiplexingAttributeRepositoryTests {
     @Test
     @DisplayName("Two PDP ids share an instance, and each reads only its own values")
     void whenTwoPdpIdsShareAnInstanceThenEachReadsItsOwnValues() {
-        multiplexer.use("alpha", ownInstance);
-        multiplexer.use("beta", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
+        multiplexer.use(BETA, ownInstance);
 
         assertThat(List.of(publish(multiplexer, ALPHA, ONE), publish(multiplexer, BETA, TWO))).containsOnly(APPLIED);
-        multiplexer.use("beta", secondInstance);
+        multiplexer.use(BETA, secondInstance);
 
-        assertThat(List.of(answerOf(ALPHA), answerOf(BETA), own.get(BETA))).containsExactly(ONE, ABSENT, TWO);
+        assertThat(List.of(answerOf(ALPHA), answerOf(BETA), own.get(BETA, ADDRESS))).containsExactly(ONE, ABSENT, TWO);
     }
 
     @Test
@@ -230,7 +234,7 @@ class MultiplexingAttributeRepositoryTests {
         val small = 64;
         multiplexer.close();
         create(small);
-        multiplexer.use("beta", ownInstance);
+        multiplexer.use(BETA, ownInstance);
 
         assertThat(List.of(publish(multiplexer, ALPHA, new Present(textOfBytes(small))),
                 publish(multiplexer, ALPHA, new Present(textOfBytes(small + 1))),
@@ -245,7 +249,7 @@ class MultiplexingAttributeRepositoryTests {
         multiplexer.close();
         create(small);
 
-        multiplexer.publish(Transaction.of(new Put(ALPHA, textOfBytes(small + 1))));
+        multiplexer.publish(Transaction.of(ALPHA, new Put(ADDRESS, textOfBytes(small + 1))));
 
         assertThat(answerOf(ALPHA)).isEqualTo(ABSENT);
     }
@@ -253,14 +257,15 @@ class MultiplexingAttributeRepositoryTests {
     @Test
     @DisplayName("A PDP id without an accepted configuration finds its attributes unavailable and its transactions rejected, and no instance gets anything of it")
     void whenNoAcceptedConfigurationThenUnavailableAndNoInstanceGetsAnything() {
-        assertThat(List.of(answerOf(GAMMA), multiplexer.get(GAMMA))).hasSize(2)
+        assertThat(List.of(answerOf(GAMMA), multiplexer.get(GAMMA, ADDRESS))).hasSize(2)
                 .allSatisfy(value -> assertThat(value).isInstanceOf(Unavailable.class));
         assertThat(publish(multiplexer, GAMMA, ONE)).isEqualTo(new Rejected(CLOSED));
-        assertThat(List.of(shared.get(GAMMA), own.get(GAMMA), second.get(GAMMA))).containsOnly(ABSENT);
+        assertThat(List.of(shared.get(GAMMA, ADDRESS), own.get(GAMMA, ADDRESS), second.get(GAMMA, ADDRESS)))
+                .containsOnly(ABSENT);
         assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
-                .isThrownBy(() -> multiplexer.count("gamma", ALL));
+                .isThrownBy(() -> multiplexer.count(GAMMA, ALL));
 
-        multiplexer.use("gamma", ownInstance);
+        multiplexer.use(GAMMA, ownInstance);
 
         assertThat(publish(multiplexer, GAMMA, TWO)).isEqualTo(APPLIED);
         assertThat(answerOf(GAMMA)).isEqualTo(TWO);
@@ -269,17 +274,17 @@ class MultiplexingAttributeRepositoryTests {
     @Test
     @DisplayName("A PDP id whose configuration was removed finds its subscribed attributes unavailable and its transactions rejected, and its values stay in the instance it used")
     void whenConfigurationRemovedThenUnavailableAndValuesStay() {
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
         assertThat(publish(multiplexer, ALPHA, TWO)).isEqualTo(APPLIED);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
         await().atMost(WAIT).until(() -> recorder.told().size() == 1);
 
-        multiplexer.remove("alpha");
+        multiplexer.remove(ALPHA);
 
-        await().atMost(WAIT)
-                .untilAsserted(() -> assertThat(recorder.changesOf(ALPHA)).last().isInstanceOf(Unavailable.class));
+        await().atMost(WAIT).untilAsserted(
+                () -> assertThat(recorder.changesOf(ALPHA, ADDRESS)).last().isInstanceOf(Unavailable.class));
         assertThat(publish(multiplexer, ALPHA, ONE)).isEqualTo(new Rejected(CLOSED));
-        assertThat(List.of(own.get(ALPHA), shared.get(ALPHA))).containsExactly(TWO, ABSENT);
+        assertThat(List.of(own.get(ALPHA, ADDRESS), shared.get(ALPHA, ADDRESS))).containsExactly(TWO, ABSENT);
     }
 
     @Test
@@ -288,17 +293,17 @@ class MultiplexingAttributeRepositoryTests {
         publish(shared, ALPHA, ONE);
         publish(own, ALPHA, TWO);
         publish(second, ALPHA, THREE);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
         await().atMost(WAIT).until(() -> recorder.told().size() == 1);
 
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
         await().atMost(WAIT).until(() -> recorder.told().size() == 2);
-        multiplexer.use("alpha", secondInstance);
+        multiplexer.use(ALPHA, secondInstance);
         publish(shared, ALPHA, TWO);
         publish(own, ALPHA, ONE);
 
-        val expected = List.of(new Answer(Map.of(ALPHA, ONE)), new Change(Map.of(ALPHA, TWO)),
-                new Change(Map.of(ALPHA, THREE)));
+        val expected = List.of(new Answer(Map.of(ADDRESS, ONE)), new Change(ALPHA, Map.of(ADDRESS, TWO)),
+                new Change(ALPHA, Map.of(ADDRESS, THREE)));
         await().during(Duration.ofMillis(300)).atMost(WAIT)
                 .untilAsserted(() -> assertThat(recorder.told()).isEqualTo(expected));
     }
@@ -309,11 +314,11 @@ class MultiplexingAttributeRepositoryTests {
         publish(own, ALPHA, TWO);
         val released = hold(shared, ALPHA, ONE);
 
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.use(ALPHA, ownInstance);
         released.countDown();
 
-        val answeredOnce = List.of(new Answer(Map.of(ALPHA, TWO)), new Change(Map.of(ALPHA, TWO)));
+        val answeredOnce = List.of(new Answer(Map.of(ADDRESS, TWO)), new Change(ALPHA, Map.of(ADDRESS, TWO)));
         await().during(Duration.ofMillis(300)).atMost(WAIT)
                 .untilAsserted(() -> assertThat(recorder.told()).isEqualTo(answeredOnce));
     }
@@ -323,14 +328,14 @@ class MultiplexingAttributeRepositoryTests {
     void whenInstanceBeforeAnswersFirstThenItsAnswerIsDropped() throws InterruptedException {
         val sharedHeld = hold(shared, ALPHA, ONE);
         val ownHeld    = hold(own, ALPHA, TWO);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.use(ALPHA, ownInstance);
 
         sharedHeld.countDown();
         await().during(Duration.ofMillis(300)).atMost(WAIT).until(() -> recorder.told().isEmpty());
         ownHeld.countDown();
 
-        val answeredOnce = List.of(new Answer(Map.of(ALPHA, TWO)), new Change(Map.of(ALPHA, TWO)));
+        val answeredOnce = List.of(new Answer(Map.of(ADDRESS, TWO)), new Change(ALPHA, Map.of(ADDRESS, TWO)));
         await().during(Duration.ofMillis(300)).atMost(WAIT)
                 .untilAsserted(() -> assertThat(recorder.told()).isEqualTo(answeredOnce));
     }
@@ -340,18 +345,18 @@ class MultiplexingAttributeRepositoryTests {
     void whenLeftInstanceAnswersAfterAnotherChangeThenNothingIsTold() throws InterruptedException {
         publish(own, ALPHA, TWO);
         publish(second, ALPHA, THREE);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
         await().atMost(WAIT).until(() -> recorder.told().size() == 1);
         val ownHeld = hold(own, BETA, ONE);
 
-        multiplexer.use("alpha", ownInstance);
-        multiplexer.unsubscribe(Set.of(ALPHA));
-        multiplexer.use("alpha", secondInstance);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
+        multiplexer.use(ALPHA, ownInstance);
+        multiplexer.unsubscribe(ALPHA, Set.of(ADDRESS));
+        multiplexer.use(ALPHA, secondInstance);
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
         await().atMost(WAIT).until(() -> recorder.told().size() == 2);
         ownHeld.countDown();
 
-        val onlyAnswers = List.of(new Answer(Map.of(ALPHA, ABSENT)), new Answer(Map.of(ALPHA, THREE)));
+        val onlyAnswers = List.of(new Answer(Map.of(ADDRESS, ABSENT)), new Answer(Map.of(ADDRESS, THREE)));
         await().during(Duration.ofMillis(300)).atMost(WAIT)
                 .untilAsserted(() -> assertThat(recorder.told()).isEqualTo(onlyAnswers));
     }
@@ -361,15 +366,15 @@ class MultiplexingAttributeRepositoryTests {
     void whenUnsubscribedBeforeAnsweringThenAnsweredFromTheNewInstanceOnly() throws InterruptedException {
         publish(own, ALPHA, TWO);
         val sharedHeld = hold(shared, ALPHA, ONE);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
-        multiplexer.unsubscribe(Set.of(ALPHA));
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.unsubscribe(ALPHA, Set.of(ADDRESS));
 
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
         sharedHeld.countDown();
         await().atMost(WAIT).until(() -> !recorder.told().isEmpty());
         publish(own, ALPHA, THREE);
 
-        val answeredOnce = List.of(new Answer(Map.of(ALPHA, TWO)));
+        val answeredOnce = List.of(new Answer(Map.of(ADDRESS, TWO)));
         await().during(Duration.ofMillis(300)).atMost(WAIT)
                 .untilAsserted(() -> assertThat(recorder.told()).isEqualTo(answeredOnce));
     }
@@ -377,48 +382,91 @@ class MultiplexingAttributeRepositoryTests {
     @Test
     @DisplayName("No instance is closed when a PDP id changes to another, and its values stay there")
     void whenInstanceChangedThenNoInstanceClosedAndValuesStay() {
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.use(ALPHA, ownInstance);
         assertThat(publish(multiplexer, ALPHA, ONE)).isEqualTo(APPLIED);
 
-        multiplexer.use("alpha", secondInstance);
-        multiplexer.remove("alpha");
+        multiplexer.use(ALPHA, secondInstance);
+        multiplexer.remove(ALPHA);
 
         assertThat(List.of(publish(own, BETA, ONE), publish(second, BETA, ONE), publish(shared, BETA, ONE)))
                 .containsOnly(APPLIED);
-        assertThat(own.get(ALPHA)).isEqualTo(ONE);
+        assertThat(own.get(ALPHA, ADDRESS)).isEqualTo(ONE);
     }
 
     @Test
     @DisplayName("An address subscribed twice stays subscribed at a new repository until it is unsubscribed twice")
     void whenSubscribedTwiceThenStaysSubscribedAtTheNewRepositoryUntilUnsubscribedTwice() {
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
-        multiplexer.use("alpha", ownInstance);
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.use(ALPHA, ownInstance);
 
-        multiplexer.unsubscribe(Set.of(ALPHA));
+        multiplexer.unsubscribe(ALPHA, Set.of(ADDRESS));
         publish(multiplexer, ALPHA, ONE);
-        multiplexer.unsubscribe(Set.of(ALPHA));
+        multiplexer.unsubscribe(ALPHA, Set.of(ADDRESS));
         publish(multiplexer, ALPHA, TWO);
 
-        assertThat(recorder.changesOf(ALPHA)).containsExactly(ABSENT, ONE);
+        assertThat(recorder.changesOf(ALPHA, ADDRESS)).containsExactly(ABSENT, ONE);
     }
 
     @Test
     @DisplayName("Closing closes every instance and makes the addresses unavailable, and a later change of an instance changes nothing")
     void whenClosedThenEveryInstanceClosedAndAddressesUnavailable() {
-        multiplexer.use("alpha", ownInstance);
-        multiplexer.subscribe(Set.of(ALPHA), recorder.answer());
-        multiplexer.subscribe(Set.of(BETA), recorder.answer());
+        multiplexer.use(ALPHA, ownInstance);
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.subscribe(BETA, Set.of(ADDRESS), recorder.answer());
         await().atMost(WAIT).until(() -> recorder.told().size() == 2);
 
         multiplexer.close();
-        multiplexer.use("beta", secondInstance);
+        multiplexer.use(BETA, secondInstance);
 
-        await().atMost(WAIT).untilAsserted(() -> assertThat(List.of(ALPHA, BETA))
-                .allSatisfy(address -> assertThat(recorder.changesOf(address)).last().isInstanceOf(Unavailable.class)));
+        await().atMost(WAIT).untilAsserted(() -> assertThat(List.of(ALPHA, BETA)).allSatisfy(
+                pdpId -> assertThat(recorder.changesOf(pdpId, ADDRESS)).last().isInstanceOf(Unavailable.class)));
         assertThat(List.of(publish(multiplexer, ALPHA, ONE), publish(multiplexer, BETA, ONE),
                 publish(shared, BETA, ONE), publish(own, BETA, ONE), publish(second, BETA, ONE)))
                 .containsOnly(new Rejected(CLOSED));
+    }
+
+    @Test
+    @DisplayName("Closing tells the last changes and then ends the thread that tells")
+    void whenClosedThenLastChangesAreToldAndTheTellingThreadEnds() {
+        val telling = new CompletableFuture<Thread>();
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), answer -> telling.complete(Thread.currentThread()));
+        val thread = telling.orTimeout(WAIT.toSeconds(), SECONDS).join();
+
+        multiplexer.close();
+
+        await().atMost(WAIT).until(() -> !thread.isAlive());
+        assertThat(recorder.changesOf(ALPHA, ADDRESS)).last().isInstanceOf(Unavailable.class);
+    }
+
+    @Test
+    @DisplayName("Closing ends the thread that tells also if no PDP id subscribed an address")
+    void whenClosedWithoutSubscriptionsThenTheTellingThreadEnds() {
+        val telling = new CompletableFuture<Thread>();
+        multiplexer.put(ALPHA, ADDRESS, ONE.value(), result -> telling.complete(Thread.currentThread()));
+        val thread = telling.orTimeout(WAIT.toSeconds(), SECONDS).join();
+
+        multiplexer.close();
+
+        await().atMost(WAIT).until(() -> !thread.isAlive());
+    }
+
+    @Test
+    @DisplayName("Closing ends the thread that tells also if no PDP id uses an instance")
+    void whenClosedWithoutPdpIdsThenTheTellingThreadEnds() {
+        val instance  = new AttributeRepositoryInstance(AttributeRepositoryInstances.VOLATILE,
+                new InMemoryAttributeRepository(), PdpIds.ALL);
+        val instances = new AttributeRepositoryInstances(List.of(instance), AttributeRepositoryInstances.VOLATILE,
+                ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        val telling   = new CompletableFuture<Thread>();
+        try (val unused = new MultiplexingAttributeRepository(instances)) {
+            unused.put(GAMMA, ADDRESS, ONE.value(), result -> telling.complete(Thread.currentThread()));
+            val thread = telling.orTimeout(WAIT.toSeconds(), SECONDS).join();
+
+            unused.close();
+
+            await().atMost(WAIT).until(() -> !thread.isAlive());
+        }
     }
 
     @Test
@@ -430,22 +478,66 @@ class MultiplexingAttributeRepositoryTests {
     }
 
     @Test
-    @DisplayName("A subscription over addresses of several PDP ids is refused")
-    void whenAddressesOfSeveralPdpIdsThenRefused() {
-        val severalPdpIds = Set.of(ALPHA, BETA);
+    @DisplayName("A subscription, an unsubscription and a read under a PDP id the configuration would reject are refused")
+    void whenPdpIdInvalidThenSubscriptionUnsubscriptionAndReadRefused() {
+        val addresses = Set.of(ADDRESS);
 
-        assertThatIllegalArgumentException().isThrownBy(() -> multiplexer.subscribe(severalPdpIds, answer -> {}));
+        assertThat(Arrays.asList(catchThrowable(() -> multiplexer.subscribe("a:b", addresses, answer -> {})),
+                catchThrowable(() -> multiplexer.unsubscribe("a:b", addresses)),
+                catchThrowable(() -> multiplexer.get("a:b", ADDRESS)))).isNotEmpty()
+                .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class));
     }
 
-    private AttributeValue answerOf(AttributeAddress address) {
+    @Test
+    @DisplayName("Two PDP ids that subscribe the same address at one instance are each told only their own changes, also once one of them uses another instance")
+    void whenTwoPdpIdsSubscribeTheSameAddressThenEachIsToldOnlyItsOwnChanges() {
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.subscribe(BETA, Set.of(ADDRESS), recorder.answer());
+        publish(multiplexer, ALPHA, ONE);
+        publish(multiplexer, BETA, TWO);
+
+        multiplexer.use(ALPHA, ownInstance);
+        publish(multiplexer, ALPHA, THREE);
+        publish(shared, ALPHA, TWO);
+        assertThat(remove(multiplexer, BETA)).isEqualTo(APPLIED);
+
+        assertThat(recorder.told()).containsExactly(new Answer(Map.of(ADDRESS, ABSENT)),
+                new Answer(Map.of(ADDRESS, ABSENT)), new Change(ALPHA, Map.of(ADDRESS, ONE)),
+                new Change(BETA, Map.of(ADDRESS, TWO)), new Change(ALPHA, Map.of(ADDRESS, ABSENT)),
+                new Change(ALPHA, Map.of(ADDRESS, THREE)), new Change(BETA, Map.of(ADDRESS, ABSENT)));
+        assertThat(List.of(multiplexer.get(ALPHA, ADDRESS), multiplexer.get(BETA, ADDRESS), shared.get(ALPHA, ADDRESS),
+                shared.get(BETA, ADDRESS))).containsExactly(THREE, ABSENT, TWO, ABSENT);
+    }
+
+    @Test
+    @DisplayName("A PDP id that unsubscribes an address leaves the subscription of another PDP id to the same address at the same instance")
+    void whenOnePdpIdUnsubscribesThenTheOtherStaysSubscribedToTheSameAddress() {
+        multiplexer.subscribe(ALPHA, Set.of(ADDRESS), recorder.answer());
+        multiplexer.subscribe(BETA, Set.of(ADDRESS), recorder.answer());
+
+        multiplexer.unsubscribe(ALPHA, Set.of(ADDRESS));
+        publish(multiplexer, ALPHA, ONE);
+        publish(multiplexer, BETA, TWO);
+
+        assertThat(List.of(recorder.changesOf(ALPHA, ADDRESS), recorder.changesOf(BETA, ADDRESS)))
+                .containsExactly(List.of(), List.of(TWO));
+    }
+
+    private AttributeValue answerOf(String pdpId) {
         val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
-        multiplexer.subscribe(Set.of(address), answer::complete);
-        return answer.orTimeout(WAIT.toSeconds(), SECONDS).join().get(address);
+        multiplexer.subscribe(pdpId, Set.of(ADDRESS), answer::complete);
+        return answer.orTimeout(WAIT.toSeconds(), SECONDS).join().get(ADDRESS);
     }
 
-    private static PublishResult publish(AttributeRepository repository, AttributeAddress address, Present value) {
+    private static PublishResult publish(AttributeRepository repository, String pdpId, Present value) {
         val result = new CompletableFuture<PublishResult>();
-        repository.put(address, value.value(), result::complete);
+        repository.put(pdpId, ADDRESS, value.value(), result::complete);
+        return result.orTimeout(WAIT.toSeconds(), SECONDS).join();
+    }
+
+    private static PublishResult remove(AttributeRepository repository, String pdpId) {
+        val result = new CompletableFuture<PublishResult>();
+        repository.remove(pdpId, ADDRESS, result::complete);
         return result.orTimeout(WAIT.toSeconds(), SECONDS).join();
     }
 
@@ -453,11 +545,11 @@ class MultiplexingAttributeRepositoryTests {
      * Puts a value and holds the worker of the repository in the callback,
      * until the returned latch is counted down.
      */
-    private static CountDownLatch hold(AttributeRepository repository, AttributeAddress address, Present value)
+    private static CountDownLatch hold(AttributeRepository repository, String pdpId, Present value)
             throws InterruptedException {
         val held     = new CountDownLatch(1);
         val released = new CountDownLatch(1);
-        repository.put(address, value.value(), result -> {
+        repository.put(pdpId, ADDRESS, value.value(), result -> {
             held.countDown();
             awaitQuietly(released);
         });
@@ -473,10 +565,6 @@ class MultiplexingAttributeRepositoryTests {
     /** A text value whose text for the database has so many bytes: its tag, two quotes and the text. */
     static Value textOfBytes(int bytes) {
         return Value.of("x".repeat(bytes - 3));
-    }
-
-    private static AttributeAddress address(String pdpId) {
-        return new AttributeAddress(null, "test.a", List.of(), pdpId);
     }
 
     private static Present present(long number) {

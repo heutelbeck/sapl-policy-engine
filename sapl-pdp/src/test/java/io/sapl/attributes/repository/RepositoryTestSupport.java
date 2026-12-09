@@ -43,6 +43,12 @@ class RepositoryTestSupport {
     /** So many levels of nesting that a check recursing through all of them overflows the stack. */
     static final int DEEPER_THAN_A_STACK = 100_000;
 
+    /** The PDP id of the tests that use one PDP id. */
+    static final String PDP_ID = "alpha";
+
+    /** Another PDP id, for the tests that tell two apart. */
+    static final String OTHER_PDP_ID = "beta";
+
     static final AttributeAddress A = address("test.a");
     static final AttributeAddress B = address("test.b");
     static final AttributeAddress C = address("test.c");
@@ -83,15 +89,30 @@ class RepositoryTestSupport {
     }
 
     static PublishResult putAndWait(AttributeRepository repository, AttributeAddress address, long number) {
-        return publishAndWait(repository, Transaction.of(new AttributeOperation.Put(address, Value.of(number))));
+        return putAndWait(repository, PDP_ID, address, number);
     }
 
-    /** Subscribes addresses and waits for the answer. */
-    @SneakyThrows
+    static PublishResult putAndWait(AttributeRepository repository, String pdpId, AttributeAddress address,
+            long number) {
+        return publishAndWait(repository, Transaction.of(pdpId, new AttributeOperation.Put(address, Value.of(number))));
+    }
+
+    static PublishResult removeAndWait(AttributeRepository repository, String pdpId, AttributeAddress address) {
+        return publishAndWait(repository, Transaction.of(pdpId, new AttributeOperation.Remove(address)));
+    }
+
+    /** Subscribes addresses of {@link #PDP_ID} and waits for the answer. */
     static Map<AttributeAddress, AttributeValue> subscribeAndWait(AttributeRepository repository,
             AttributeAddress... addresses) {
+        return subscribeAndWait(repository, PDP_ID, addresses);
+    }
+
+    /** Subscribes addresses of a PDP id and waits for the answer. */
+    @SneakyThrows
+    static Map<AttributeAddress, AttributeValue> subscribeAndWait(AttributeRepository repository, String pdpId,
+            AttributeAddress... addresses) {
         val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
-        repository.subscribe(Set.of(addresses), answer::complete);
+        repository.subscribe(pdpId, Set.of(addresses), answer::complete);
         return answer.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 }

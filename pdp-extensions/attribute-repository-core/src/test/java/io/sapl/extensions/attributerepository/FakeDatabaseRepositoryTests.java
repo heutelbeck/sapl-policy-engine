@@ -98,15 +98,15 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         val application = application(ContractRecorder.holdingOn(HELD));
         val repository  = application.repository();
         // One element, so that handing it over hashes nothing before the worker does.
-        val failingToHash = Set.of(new AttributeAddress(failingValue(), "test.failing", List.of(), PDP_ID));
+        val failingToHash = Set.of(new AttributeAddress(failingValue(), "test.failing", List.of()));
         application.subscribe(HELD);
-        repository.publish(Transaction.of(new Put(HELD, Value.of(1))));
+        repository.publish(Transaction.of(PDP_ID, new Put(HELD, Value.of(1))));
         application.recorder().awaitHeld();
         repository.close();
-        repository.subscribe(failingToHash, answer -> {});
+        repository.subscribe(PDP_ID, failingToHash, answer -> {});
         application.recorder().release();
 
-        val read = CompletableFuture.supplyAsync(() -> repository.get(A), Thread::startVirtualThread);
+        val read = CompletableFuture.supplyAsync(() -> repository.get(PDP_ID, A), Thread::startVirtualThread);
 
         assertThat(read).succeedsWithin(WAIT).isInstanceOf(Unavailable.class);
     }
@@ -175,7 +175,8 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         application.repository().close();
         Thread.currentThread().interrupt();
         try {
-            application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result -> Thread.interrupted());
+            application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))),
+                    result -> Thread.interrupted());
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
             Thread.interrupted();
@@ -220,18 +221,18 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         application.subscribe(B);
         store.unreachable.set(true);
         val first = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), first::complete);
         await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
         store.commitGate.set(gate);
         store.unreachable.set(false);
         assertThat(store.commitEntered.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
         val second = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(B, Value.of(2))), second::complete);
         assertThat(second).isCompletedWithValue(new Rejected(QUEUE_FULL));
         gate.countDown();
         assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
         val third = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(B, Value.of(3))), third::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(B, Value.of(3))), third::complete);
         assertThat(third).succeedsWithin(WAIT).isEqualTo(APPLIED);
     }
 
@@ -243,7 +244,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         application.subscribe(B);
         store.unreachable.set(true);
         val result = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), result::complete);
         await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
         store.commitError.set(new AssertionError("The test failed the commit with an error."));
         store.unreachable.set(false);
@@ -258,8 +259,8 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         store.commitError.set(new AssertionError("The test failed the commit with an error."));
         val first  = new CompletableFuture<PublishResult>();
         val second = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
-        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), first::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(B, Value.of(2))), second::complete);
         assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(application(ContractRecorder.recording()).subscribe(A, B))
@@ -317,8 +318,8 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         store.unreachable.set(true);
         val first  = new CompletableFuture<PublishResult>();
         val second = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
-        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), first::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(B, Value.of(2))), second::complete);
         await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
         store.refuseNext.set(true);
         store.unreachable.set(false);
@@ -337,7 +338,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         application.subscribe(B);
         store.unreachable.set(true);
         val result = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), result::complete);
 
         assertThat(result).succeedsWithin(WAIT).isEqualTo(new Rejected(TIMED_OUT));
         store.unreachable.set(false);
@@ -353,7 +354,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         application.subscribe(B);
         store.loseNextAnswer.set(true);
         val result = new CompletableFuture<PublishResult>();
-        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+        application.repository().publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), result::complete);
 
         assertThat(result).succeedsWithin(WAIT).isEqualTo(new Rejected(TIMED_OUT));
         store.unreachable.set(false);

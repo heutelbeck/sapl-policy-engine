@@ -78,7 +78,10 @@ class RedisClusterRepositoryIT {
     private static final int           SLOTS     = 16_384;
     private static final Duration      WAIT      = Duration.ofSeconds(20);
     private static final AtomicInteger INSTANCES = new AtomicInteger();
-    private static final String        PDP_ID    = "default";
+    private static final String        PDP_ID    = "alpha";
+
+    /** The one address of these tests. Only the PDP id tells its values apart. */
+    private static final AttributeAddress ADDRESS = new AttributeAddress(Value.of("alice"), "user.role", List.of());
 
     private static GenericContainer<?> cluster;
     private static int                 seedPort;
@@ -133,7 +136,7 @@ class RedisClusterRepositoryIT {
     @AfterEach
     void closeRepositoriesAndDeleteKeys() {
         repositories.forEach(PersistentAttributeRepository::close);
-        repositories.forEach(repository -> repository.get(address(PDP_ID)));
+        repositories.forEach(repository -> repository.get(PDP_ID, ADDRESS));
         val client = RedisClusterClient.create(RedisURI.create("127.0.0.1", seedPort));
         try (val connection = client.connect()) {
             val commands = connection.sync();
@@ -152,10 +155,9 @@ class RedisClusterRepositoryIT {
         val repository = repository();
 
         for (val pdpId : pdpIdsOnEveryMaster()) {
-            val address = address(pdpId);
-            assertThat(publish(repository, new Put(address, Value.of(pdpId)))).isEqualTo(APPLIED);
+            assertThat(publish(repository, pdpId, new Put(ADDRESS, Value.of(pdpId)))).isEqualTo(APPLIED);
 
-            assertThat(repository.get(address)).isEqualTo(new Present(Value.of(pdpId)));
+            assertThat(repository.get(pdpId, ADDRESS)).isEqualTo(new Present(Value.of(pdpId)));
             assertThat(repository.list(pdpId, AttributeFilter.ALL.withName("user.role"), 0, 10)).hasSize(1);
             assertThat(repository.count(pdpId, AttributeFilter.ALL.withLibrary("user"))).isOne();
         }
@@ -170,17 +172,17 @@ class RedisClusterRepositoryIT {
         reader.registerListener(recorder);
         val pdpIds = pdpIdsOnEveryMaster();
         for (val pdpId : pdpIds) {
-            reader.subscribe(Set.of(address(pdpId)), recorder.answer());
+            reader.subscribe(pdpId, Set.of(ADDRESS), recorder.answer());
         }
         await().atMost(WAIT).until(() -> recorder.told().stream().filter(ContractRecorder.Answer.class::isInstance)
                 .count() == pdpIds.size());
 
         for (val pdpId : pdpIds) {
-            assertThat(publish(writer, new Put(address(pdpId), Value.of(1)))).isEqualTo(APPLIED);
+            assertThat(publish(writer, pdpId, new Put(ADDRESS, Value.of(1)))).isEqualTo(APPLIED);
         }
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(pdpIds).allSatisfy(
-                pdpId -> assertThat(recorder.changesOf(address(pdpId))).contains(new Present(Value.of(1)))));
+                pdpId -> assertThat(recorder.changesOf(pdpId, ADDRESS)).contains(new Present(Value.of(1)))));
     }
 
     @Test
@@ -189,13 +191,12 @@ class RedisClusterRepositoryIT {
         val repository = repository();
         val pdpIds     = pdpIdsOnEveryMaster();
         for (val pdpId : pdpIds) {
-            assertThat(publish(repository,
-                    new Put(address(pdpId), Value.of(1), new TimeToLive.Limited(Duration.ofSeconds(1)))))
-                    .isEqualTo(APPLIED);
+            assertThat(publish(repository, pdpId,
+                    new Put(ADDRESS, Value.of(1), new TimeToLive.Limited(Duration.ofSeconds(1))))).isEqualTo(APPLIED);
         }
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(pdpIds)
-                .allSatisfy(pdpId -> assertThat(repository.get(address(pdpId))).isEqualTo(ABSENT)));
+                .allSatisfy(pdpId -> assertThat(repository.get(pdpId, ADDRESS)).isEqualTo(ABSENT)));
     }
 
     private PersistentAttributeRepository repository() {
@@ -213,7 +214,7 @@ class RedisClusterRepositoryIT {
         for (var master = 0; master < MASTERS; master++) {
             val first = master * SLOTS / MASTERS;
             val last  = (master + 1) * SLOTS / MASTERS - 1;
-            pdpIds.add(IntStream.iterate(0, i -> i + 1).mapToObj(i -> "tenant" + i).filter(pdpId -> {
+            pdpIds.add(IntStream.iterate(0, i -> i + 1).mapToObj(i -> "pdp" + i).filter(pdpId -> {
                 val slot = SlotHash.getSlot(prefix + ":" + pdpId);
                 return slot >= first + 1 && slot <= last - 1;
             }).findFirst().orElseThrow());
@@ -221,13 +222,9 @@ class RedisClusterRepositoryIT {
         return pdpIds;
     }
 
-    private static AttributeAddress address(String pdpId) {
-        return new AttributeAddress(Value.of("alice"), "user.role", List.of(), pdpId);
-    }
-
-    private static PublishResult publish(PersistentAttributeRepository repository, Put put) {
+    private static PublishResult publish(PersistentAttributeRepository repository, String pdpId, Put put) {
         val result = new CompletableFuture<PublishResult>();
-        repository.publish(Transaction.of(put), result::complete);
+        repository.publish(Transaction.of(pdpId, put), result::complete);
         return result.orTimeout(WAIT.toSeconds(), TimeUnit.SECONDS).join();
     }
 

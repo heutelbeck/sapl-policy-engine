@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("The limit of the text of the operations of a transaction")
 class ValueLimitTests {
 
-    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of(), "alpha");
+    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of());
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("texts")

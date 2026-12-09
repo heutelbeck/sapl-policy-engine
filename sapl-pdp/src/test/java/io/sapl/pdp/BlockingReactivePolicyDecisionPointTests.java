@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -233,7 +234,7 @@ class BlockingReactivePolicyDecisionPointTests {
     void whenMultiSubscriptionEntryChangesRepeatedlyBeforeNextConsumeThenNextBundleContainsLatestState()
             throws Exception {
         val attribute = environmentAttribute("test.flag");
-        repository.put(attribute, Value.of("initial"));
+        repository.put(DEFAULT_PDP_ID, attribute, Value.of("initial"));
         loadConfiguration(DENY_OVERRIDES, """
                 policy "first permitted unless stale"
                 permit
@@ -260,8 +261,8 @@ class BlockingReactivePolicyDecisionPointTests {
             assertDecision(initial, "second", Decision.PERMIT);
             assertObligation(initial, "first", "initial");
 
-            repository.put(attribute, Value.of("stale"));
-            repository.put(attribute, Value.of("latest"));
+            repository.put(DEFAULT_PDP_ID, attribute, Value.of("stale"));
+            repository.put(DEFAULT_PDP_ID, attribute, Value.of("latest"));
             Thread.sleep(Duration.ofMillis(100L));
 
             val latest = stream.awaitNext(Duration.ofSeconds(2L));
@@ -371,7 +372,8 @@ class BlockingReactivePolicyDecisionPointTests {
     void whenDepartmentAndClearanceChangeTogetherThenEveryTransferVoteDenies() throws Exception {
         val department = environmentAttribute("work.department");
         val clearance  = environmentAttribute("work.clearance");
-        repository.publish(Transaction.of(new Put(department, Value.of("HR")), new Put(clearance, Value.of(5))));
+        repository.publish(
+                Transaction.of(DEFAULT_PDP_ID, new Put(department, Value.of("HR")), new Put(clearance, Value.of(5))));
         loadConfiguration(DENY_UNLESS_PERMIT, """
                 policy "allow IT at clearance five"
                 permit
@@ -381,10 +383,11 @@ class BlockingReactivePolicyDecisionPointTests {
         try (val rounds = pdp.decideWithCoverage(employee)) {
             assertThat(rounds.awaitNext().vote().authorizationDecision().decision()).isEqualTo(Decision.DENY);
 
-            repository.publish(Transaction.of(new Put(department, Value.of("IT")), new Put(clearance, Value.of(1))));
+            repository.publish(Transaction.of(DEFAULT_PDP_ID, new Put(department, Value.of("IT")),
+                    new Put(clearance, Value.of(1))));
             assertThat(rounds.awaitNext().vote().authorizationDecision().decision()).isEqualTo(Decision.DENY);
 
-            repository.put(clearance, Value.of(5));
+            repository.put(DEFAULT_PDP_ID, clearance, Value.of(5));
             assertThat(rounds.awaitNext().vote().authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
         }
     }

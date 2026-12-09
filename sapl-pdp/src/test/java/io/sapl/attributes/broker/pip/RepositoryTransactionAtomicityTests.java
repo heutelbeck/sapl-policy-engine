@@ -82,7 +82,7 @@ class RepositoryTransactionAtomicityTests {
         val transactions  = 2000;
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(Transaction.of(new Put(aKey, Value.of(0)), new Put(cKey, Value.of(0))));
+            repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.of(0)), new Put(cKey, Value.of(0))));
             try (val subscription = broker.open("lazy", Set.of(a), bindings -> {
                 val seenA = bindings.get(a);
                 val seenC = bindings.get(c);
@@ -101,7 +101,8 @@ class RepositoryTransactionAtomicityTests {
                     val value = Value.of(transaction);
                     // Each transaction is applied before the next one, so the queue of the repository never fills up.
                     val result = new CompletableFuture<PublishResult>();
-                    repository.publish(Transaction.of(new Put(aKey, value), new Put(cKey, value)), result::complete);
+                    repository.publish(Transaction.of(a.pdpId(), new Put(aKey, value), new Put(cKey, value)),
+                            result::complete);
                     assertThat(result).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(PublishResult.APPLIED);
                 }
                 await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
