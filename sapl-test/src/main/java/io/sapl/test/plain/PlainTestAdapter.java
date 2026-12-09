@@ -17,6 +17,7 @@
  */
 package io.sapl.test.plain;
 
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.QueueStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.test.coverage.TestCoverageRecord;
@@ -94,7 +95,7 @@ public class PlainTestAdapter {
      */
     public Stream<TestEvent> executeStreaming(@NonNull TestConfiguration config) {
         val stream   = new QueueStream<TestEvent>();
-        val producer = Thread.ofVirtual().name("sapl-test-run").start(() -> {
+        val producer = EngineThreads.virtual().name("sapl-test-run").start(() -> {
                          try {
                              runScenarios(config, stream::put);
                          } finally {

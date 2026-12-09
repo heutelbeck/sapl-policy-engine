@@ -22,6 +22,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import lombok.RequiredArgsConstructor;
@@ -218,7 +219,7 @@ public class BlockingWebClient {
         return Streams.fromCallback((emit, complete) -> {
             val stopped = new AtomicBoolean(false);
             val bodyRef = new AtomicReference<InputStream>();
-            val thread  = Thread.startVirtualThread(() -> {
+            val thread  = EngineThreads.startVirtual(() -> {
                             try {
                                 val response = httpClient.send(request, BodyHandlers.ofInputStream());
                                 // Open the body before the status check to release the connection on the error

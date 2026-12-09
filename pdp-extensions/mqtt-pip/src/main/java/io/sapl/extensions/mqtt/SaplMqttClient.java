@@ -34,6 +34,7 @@ import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.stream.Cancellable;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.RealTimeScheduler;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
@@ -250,7 +251,7 @@ public class SaplMqttClient implements Closeable {
             val onDisconnect = registerDisconnectListener(cached, emitAtRetry, closed, emit);
             val timerCancel  = scheduleDefaultResponse(timeoutMs, defaultValue, firstMessage, closed, emit);
 
-            Thread.startVirtualThread(() -> connectAndSubscribe(ctx, owner, firstMessage, emit, complete,
+            EngineThreads.startVirtual(() -> connectAndSubscribe(ctx, owner, firstMessage, emit, complete,
                     () -> teardown(cacheKey, ctx, timerCancel, onDisconnect, teardownDone)));
 
             return () -> teardown(cacheKey, ctx, timerCancel, onDisconnect, teardownDone);

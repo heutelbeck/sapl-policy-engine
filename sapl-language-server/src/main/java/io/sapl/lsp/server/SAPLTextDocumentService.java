@@ -19,6 +19,7 @@ package io.sapl.lsp.server;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionList;
@@ -51,6 +52,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
 import org.eclipse.lsp4j.services.TextDocumentService;
 
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.lsp.configuration.ConfigurationManager;
 import io.sapl.lsp.core.document.DocumentManager;
 import lombok.extern.slf4j.Slf4j;
@@ -75,6 +77,9 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 public class SAPLTextDocumentService implements TextDocumentService {
+
+    // Each request runs on a virtual thread of its own.
+    private static final Executor REQUESTS = EngineThreads::startVirtual;
 
     private final SAPLLanguageServer   server;
     private final DocumentManager      documentManager;
@@ -171,7 +176,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             }
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideSemanticTokens(document);
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -186,7 +191,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             }
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideFormatting(document);
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -203,7 +208,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideDocumentSymbols(document).stream()
                     .map(Either::<SymbolInformation, DocumentSymbol>forRight).toList();
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -218,7 +223,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             }
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideFoldingRanges(document);
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -233,7 +238,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             }
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideSelectionRanges(document, params.getPositions());
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -249,7 +254,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             }
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideHover(document, position, configurationManager);
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -270,7 +275,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
                 return null;
             }
             return Either3.forSecond(result);
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -287,7 +292,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             }
             var grammarSupport = documentManager.getGrammarSupportForUri(uri);
             return grammarSupport.provideRename(document, position, newName);
-        });
+        }, REQUESTS);
     }
 
     @Override
@@ -308,7 +313,7 @@ public class SAPLTextDocumentService implements TextDocumentService {
             var items          = grammarSupport.provideCompletions(document, position, configurationManager);
             log.debug("Completion: returning {} items", items.size());
             return Either.forLeft(items);
-        });
+        }, REQUESTS);
     }
 
     /**

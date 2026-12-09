@@ -18,6 +18,7 @@
 package io.sapl.api.test.stream;
 
 import io.sapl.api.model.Poll;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.Stream;
 import lombok.val;
 import org.assertj.core.api.AbstractAssert;
@@ -137,7 +138,7 @@ public final class StreamAssertions<T> extends AbstractAssert<StreamAssertions<T
     public StreamAssertions<T> awaitsCompletion() {
         val completed = new AtomicBoolean(false);
         val emitted   = new AtomicReference<T>();
-        val waiter    = Thread.startVirtualThread(() -> {
+        val waiter    = EngineThreads.startVirtual(() -> {
                           try {
                               T v = actual.awaitNext();
                               if (v == null) {

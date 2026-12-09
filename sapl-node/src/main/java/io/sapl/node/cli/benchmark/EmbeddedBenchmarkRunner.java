@@ -40,6 +40,7 @@ import org.HdrHistogram.Histogram;
 
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -320,7 +321,7 @@ public class EmbeddedBenchmarkRunner {
         val completeLatch  = new CountDownLatch(threadCount);
         val threads        = new Thread[threadCount];
         for (int t = 0; t < threadCount; t++) {
-            threads[t] = new Thread(() -> {
+            threads[t] = EngineThreads.platform().daemon().unstarted(() -> {
                 if (!awaitStart(startBarrier)) {
                     return;
                 }
@@ -335,7 +336,6 @@ public class EmbeddedBenchmarkRunner {
                 totalOps.addAndGet(localOps);
                 completeLatch.countDown();
             });
-            threads[t].setDaemon(true);
             threads[t].start();
         }
         awaitCompletion(completeLatch, seconds);
@@ -352,7 +352,7 @@ public class EmbeddedBenchmarkRunner {
         val perThread      = new Histogram[threadCount];
         for (int t = 0; t < threadCount; t++) {
             val threadIndex = t;
-            threads[t] = new Thread(() -> {
+            threads[t] = EngineThreads.platform().daemon().unstarted(() -> {
                 if (!awaitStart(startBarrier)) {
                     return;
                 }
@@ -368,7 +368,6 @@ public class EmbeddedBenchmarkRunner {
                 perThread[threadIndex] = localHistogram;
                 completeLatch.countDown();
             });
-            threads[t].setDaemon(true);
             threads[t].start();
         }
         awaitCompletion(completeLatch, seconds);

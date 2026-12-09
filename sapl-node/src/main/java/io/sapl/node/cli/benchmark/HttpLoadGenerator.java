@@ -40,6 +40,8 @@ import javax.net.ssl.X509TrustManager;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.stream.EngineThreads;
+
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import reactor.core.publisher.Flux;
@@ -86,7 +88,7 @@ public class HttpLoadGenerator {
                 .POST(BodyPublishers.ofByteArray(body)).version(Version.HTTP_1_1).build();
 
         val builder = HttpClient.newBuilder().version(Version.HTTP_1_1)
-                .executor(Executors.newVirtualThreadPerTaskExecutor());
+                .executor(Executors.newThreadPerTaskExecutor(EngineThreads.virtual().factory()));
         if (insecure) {
             builder.sslContext(insecureSslContext());
         }

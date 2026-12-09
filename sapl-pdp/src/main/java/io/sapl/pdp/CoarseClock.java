@@ -18,6 +18,7 @@
 package io.sapl.pdp;
 
 import io.sapl.api.stream.EngineThreads;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 import java.time.Instant;
@@ -26,6 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 /**
  * A high-performance clock that caches UTC ISO timestamps to avoid frequent
@@ -61,13 +63,20 @@ import java.util.concurrent.atomic.AtomicReference;
  * clock.close();
  * }</pre>
  */
+@Slf4j
 public final class CoarseClock implements InstantSource, AutoCloseable {
+
+    static final String ERROR_UPDATE_FAILED = "The coarse clock failed to update its time. It keeps the last time until an update succeeds.";
 
     private static final long DEFAULT_UPDATE_INTERVAL_MS = 10;
 
     private final AtomicReference<Instant> cachedInstant   = new AtomicReference<>();
     private final AtomicReference<String>  cachedTimestamp = new AtomicReference<>();
+    private final LongSupplier             epochMillis;
     private final ScheduledExecutorService scheduler;
+
+    // Only the thread of the scheduler reads and writes it.
+    private boolean isFailing;
 
     /**
      * Creates a clock with the default 10ms update interval.
@@ -85,6 +94,18 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
      * overhead
      */
     public CoarseClock(long updateIntervalMilliseconds) {
+        this(updateIntervalMilliseconds, System::currentTimeMillis);
+    }
+
+    /**
+     * Creates a clock that reads the time from the given source.
+     *
+     * @param updateIntervalMilliseconds the interval between timestamp updates
+     * in milliseconds
+     * @param epochMillis the source of the time in milliseconds since the epoch
+     */
+    CoarseClock(long updateIntervalMilliseconds, LongSupplier epochMillis) {
+        this.epochMillis = epochMillis;
         updateTimestamp();
         scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             val thread = new Thread(runnable, "CoarseClock-updater");
@@ -92,7 +113,7 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
             thread.setUncaughtExceptionHandler(EngineThreads.uncaughtFailureLogger());
             return thread;
         });
-        scheduler.scheduleAtFixedRate(this::updateTimestamp, updateIntervalMilliseconds, updateIntervalMilliseconds,
+        scheduler.scheduleAtFixedRate(this::updateRepeatedly, updateIntervalMilliseconds, updateIntervalMilliseconds,
                 TimeUnit.MILLISECONDS);
     }
 
@@ -126,8 +147,25 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
         return cachedInstant.get();
     }
 
+    /**
+     * Updates the time on the thread of the scheduler. A failure that left the
+     * task would end all later updates without a trace, so the clock would stand
+     * still. It is caught and logged once until an update succeeds again.
+     */
+    private void updateRepeatedly() {
+        try {
+            updateTimestamp();
+            isFailing = false;
+        } catch (RuntimeException | Error failure) {
+            if (!isFailing) {
+                isFailing = true;
+                log.error(ERROR_UPDATE_FAILED, failure);
+            }
+        }
+    }
+
     void updateTimestamp() {
-        val instant = Instant.ofEpochMilli(System.currentTimeMillis());
+        val instant = Instant.ofEpochMilli(epochMillis.getAsLong());
         cachedInstant.set(instant);
         cachedTimestamp.set(instant.toString());
     }

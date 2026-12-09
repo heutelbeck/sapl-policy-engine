@@ -104,10 +104,10 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     /**
      * Sends a request and tells the outcome. The body of a successful answer
      * goes to the output as it arrives, so its size is not limited. Without an
-     * output it is not read. A change the repository accepted but still holds
-     * for its database is a success with a warning, which {@code -q} leaves
-     * out. A rejected request is told on the error output. A URL without TLS
-     * is refused, and nothing is sent, unless {@code --insecure} is given.
+     * output it is not read. The node answers a change with success only
+     * once it took effect, else it rejects the change. A rejected request is
+     * told on the error output. A URL without TLS is
+     * refused, and nothing is sent, unless {@code --insecure} is given.
      *
      * @param operation the operation, such as {@code read}
      * @param body the body of the request

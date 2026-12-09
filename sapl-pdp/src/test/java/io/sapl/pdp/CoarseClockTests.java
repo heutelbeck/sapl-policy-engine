@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -104,6 +106,21 @@ class CoarseClockTests {
             }
 
             assertThat(errors[0]).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("an update that fails, such as on a full heap, does not stop the updates after it")
+    void whenAnUpdateFailsThenLaterUpdatesStillAdvanceTheClock() {
+        var                reads       = new AtomicInteger();
+        final LongSupplier epochMillis = () -> switch (reads.incrementAndGet()) {
+                                       case 1  -> 1_000L;
+                                       case 2  -> throw new OutOfMemoryError();
+                                       default -> 2_000L;
+                                       };
+        try (var clock = new CoarseClock(1, epochMillis)) {
+            await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(clock.instant()).isEqualTo(Instant.ofEpochMilli(2_000L)));
         }
     }
 

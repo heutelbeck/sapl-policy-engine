@@ -54,6 +54,16 @@ public class EngineThreads {
     }
 
     /**
+     * A builder of platform threads that log an uncaught failure, for threads
+     * of the engine that must not be virtual.
+     *
+     * @return the builder
+     */
+    public Thread.Builder.OfPlatform platform() {
+        return Thread.ofPlatform().uncaughtExceptionHandler(UNCAUGHT_FAILURE_LOGGER);
+    }
+
+    /**
      * The handler that logs an uncaught failure, for threads of the engine
      * that are not virtual.
      *

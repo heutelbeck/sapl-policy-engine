@@ -31,6 +31,7 @@ import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.lsp.server.SAPLLanguageServer;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -87,7 +88,8 @@ public class SAPLLanguageServerLauncher {
      */
     public static void startSocketServer(int port) throws Exception {
         log.info("Starting SAPL Language Server on port {}", port);
-        val executor = Executors.newCachedThreadPool();
+        val executor = Executors
+                .newCachedThreadPool(EngineThreads.platform().name("sapl-lsp-connection-", 0).daemon(false).factory());
         try (var serverSocket = new ServerSocket(port, 50, InetAddress.getLoopbackAddress())) {
             log.info("Waiting for client connection on port {}...", port);
             while (true) {

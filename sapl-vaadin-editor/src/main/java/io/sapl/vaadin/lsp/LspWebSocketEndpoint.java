@@ -19,6 +19,7 @@ package io.sapl.vaadin.lsp;
 
 import static java.lang.Thread.currentThread;
 
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.lsp.server.SAPLLanguageServer;
 import lombok.val;
 import lombok.extern.slf4j.Slf4j;
@@ -89,7 +90,8 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
      */
     public LspWebSocketEndpoint(LspWebSocketProperties properties) {
         this.properties = properties;
-        this.executor   = Executors.newFixedThreadPool(Math.max(1, properties.getMaxConcurrentSessions()));
+        this.executor   = Executors.newFixedThreadPool(Math.max(1, properties.getMaxConcurrentSessions()),
+                EngineThreads.platform().name("sapl-lsp-session-", 0).daemon(false).factory());
     }
 
     @Override

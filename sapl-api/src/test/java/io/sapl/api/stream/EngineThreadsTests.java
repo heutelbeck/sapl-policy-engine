@@ -63,11 +63,13 @@ class EngineThreadsTests {
     @DisplayName("an uncaught failure of an engine thread goes to the logging backend, not to the default handler")
     void whenAnEngineThreadEndsWithAnUncaughtFailureThenTheDefaultHandlerIsNotReached(Throwable failure)
             throws Exception {
-        val started = EngineThreads.startVirtual(() -> sneakyThrow(failure));
-        val built   = EngineThreads.virtual().factory().newThread(() -> sneakyThrow(failure));
+        val started  = EngineThreads.startVirtual(() -> sneakyThrow(failure));
+        val built    = EngineThreads.virtual().factory().newThread(() -> sneakyThrow(failure));
+        val platform = EngineThreads.platform().factory().newThread(() -> sneakyThrow(failure));
         built.start();
+        platform.start();
 
-        assertThat(List.of(started.join(TIMEOUT), built.join(TIMEOUT))).containsOnly(true);
+        assertThat(List.of(started.join(TIMEOUT), built.join(TIMEOUT), platform.join(TIMEOUT))).containsOnly(true);
         assertThat(reachedTheDefaultHandler).isEmpty();
     }
 
