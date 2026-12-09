@@ -28,9 +28,11 @@ import java.util.stream.Stream;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.Position;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.lsp.configuration.ConfigurationManager;
@@ -130,6 +132,20 @@ class StandardLibraryCompletionIntegrationTests {
         var labels      = extractLabels(completions);
 
         assertThat(labels).contains(expectedAttribute);
+    }
+
+    @ParameterizedTest(name = "<http.{0}> after {1}")
+    @DisplayName("an environment attribute of the HTTP PIP is offered with its documentation")
+    @CsvSource({ "get, <", "post, <", "put, <", "patch, <", "delete, <", "websocket, <", "get, |<", "websocket, |<" })
+    void whenInEnvironmentAttributeContextThenHttpAttributeOfferedWithItsDocumentation(String attribute,
+            String opening) {
+        var document = "policy \"test\" permit " + opening;
+        var label    = "<http." + attribute + ">";
+
+        var completions = getCompletions(document, positionAtEnd(document));
+
+        assertThat(completions).filteredOn(item -> label.equals(item.getLabel())).isNotEmpty()
+                .allSatisfy(item -> assertThat(item.getDocumentation().getRight().getValue()).isNotBlank());
     }
 
     @Test

@@ -24,6 +24,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.api.attributes.AttributeAccessContext;
+import io.sapl.api.attributes.EnvironmentAttribute;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.attributes.libraries.HttpPolicyInformationPoint;
 import io.sapl.lsp.configuration.ConfigurationManager;
 
 @DisplayName("SAPL hover provider")
@@ -83,6 +87,24 @@ class SAPLHoverProviderTests {
 
             assertThat(hover).isNotNull();
             assertThat(hover.getContents().getRight().getValue()).contains("now");
+        }
+
+        @Test
+        @DisplayName("shows the documentation of an environment attribute of the HTTP PIP")
+        void whenHoveringOverHttpEnvironmentAttributeThenShowsItsDocumentation() throws NoSuchMethodException {
+            var documentation = HttpPolicyInformationPoint.class
+                    .getMethod("get", AttributeAccessContext.class, ObjectValue.class)
+                    .getAnnotation(EnvironmentAttribute.class).docs();
+            var document      = new SAPLParsedDocument("test.sapl", """
+                    policy "test"
+                    permit
+                        <http.get({"baseUrl": "https://example.com"})>.status == 200;
+                    """);
+
+            var hover = provider.provideHover(document, new Position(2, 11), configurationManager);
+
+            assertThat(hover).isNotNull().extracting(shown -> shown.getContents().getRight().getValue()).asString()
+                    .contains(documentation.strip());
         }
 
     }
