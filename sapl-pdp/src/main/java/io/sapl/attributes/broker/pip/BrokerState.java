@@ -1188,8 +1188,9 @@ final class BrokerState {
             return invocation;
         }
         return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
-                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
-                        options.backoff(), options.gracePeriod(), options.retries(), false),
-                invocation.ctx());
+                invocation.arguments(),
+                new AttributeOptions(options.initialTimeOut(), options.pollInterval(), options.backoff(),
+                        options.gracePeriod(), options.retries(), false),
+                invocation.ctx(), invocation.attributeRepository());
     }
 }

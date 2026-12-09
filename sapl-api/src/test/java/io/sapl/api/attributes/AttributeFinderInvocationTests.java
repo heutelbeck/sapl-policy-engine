@@ -27,8 +27,11 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import lombok.val;
 
 @DisplayName("AttributeFinderInvocation")
@@ -39,8 +42,37 @@ class AttributeFinderInvocationTests {
     private static final AttributeAccessContext CONTEXT = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
 
+    private static final FullyQualifiedName NAME = new FullyQualifiedName("test.attribute");
+
     private static AttributeFinderInvocation invocationWith(List<Value> arguments) {
         return new AttributeFinderInvocation("pdp", "test.attribute", arguments, OPTIONS, CONTEXT);
+    }
+
+    private static AttributeFinderInvocation invocationReadFrom(String attributeRepository) {
+        return new AttributeFinderInvocation("pdp", NAME, null, List.of(), OPTIONS, CONTEXT, attributeRepository);
+    }
+
+    @Test
+    @DisplayName("an invocation created without an attribute repository instance names none")
+    void whenCreatedWithoutAttributeRepositoryThenItNamesNone() {
+        val invocation = new AttributeFinderInvocation("pdp", NAME, null, List.of(), OPTIONS, CONTEXT);
+        assertThat(invocation).isEqualTo(invocationReadFrom(null))
+                .extracting(AttributeFinderInvocation::attributeRepository).isNull();
+    }
+
+    @Test
+    @DisplayName("invocations that differ only in the attribute repository instance they name are two keys")
+    void whenOnlyTheAttributeRepositoryDiffersThenTheInvocationsAreTwoKeys() {
+        assertThat(invocationReadFrom("redis")).isEqualTo(invocationReadFrom("redis"))
+                .isNotEqualTo(invocationReadFrom("volatile")).isNotEqualTo(invocationReadFrom(null));
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is refused")
+    @ValueSource(strings = { "", " ", "\t" })
+    @DisplayName("an attribute repository instance without a name is refused when the invocation is created")
+    void whenTheAttributeRepositoryIsBlankThenCreationIsRefused(String attributeRepository) {
+        assertThatThrownBy(() -> invocationReadFrom(attributeRepository)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(AttributeFinderInvocation.ERROR_ATTRIBUTE_REPOSITORY_BLANK);
     }
 
     @Test

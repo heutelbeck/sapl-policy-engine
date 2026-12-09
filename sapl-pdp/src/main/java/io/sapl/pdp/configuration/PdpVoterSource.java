@@ -45,6 +45,9 @@ import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.pdp.CompiledPdp;
 import io.sapl.compiler.pdp.PdpCompiler;
 import io.sapl.compiler.util.CompilationErrorFormatter;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution.Refused;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution.Resolved;
 import io.sapl.pdp.configuration.PreparationResult.Rejected;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent;
 import io.sapl.pdp.plugins.PluginsBundle;
@@ -80,6 +83,8 @@ public class PdpVoterSource implements AutoCloseable {
     static final String ERROR_EXTENSIONS_PREPARATION_FAILED         = "Extension preparation failed with %s: %s";
     static final String ERROR_EXTENSIONS_PREPARATION_RESULT_MISSING = "The extension processor for pdpId '%s' returned no preparation result.";
     static final String ERROR_RECOMPILE_FAILED                      = "Recompilation failed: %s";
+    static final String ERROR_REPOSITORY_NAME_RESOLUTION_FAILED     = "Resolving the attribute repository instance failed with %s";
+    static final String ERROR_REPOSITORY_NAME_RESOLUTION_MISSING    = "The attribute repository name resolver for pdpId '%s' returned no resolution.";
     static final String ERROR_UNEXPECTED_CONFIGURATION_FAILURE      = "Configuration update failed with %s";
     static final String WARN_CONFIGURATION_EXPIRED                  = "Configuration expired, failing closed:\n{}";
     static final String WARN_CONFIGURATION_REJECTED                 = "Configuration rejected:\n{}";
@@ -95,6 +100,8 @@ public class PdpVoterSource implements AutoCloseable {
     private final PluginsSource       pluginsSource;
     private final ExtensionsProcessor extensionsProcessor;
 
+    private final AttributeRepositoryNameResolver attributeRepositoryNameResolver;
+
     private final ReentrantLock            stateLock      = new ReentrantLock();
     private final ConfigurationUpdateQueue updates        = new ConfigurationUpdateQueue(stateLock);
     private final Consumer<PluginsBundle>  pluginListener = this::onPluginsChanged;
@@ -102,13 +109,22 @@ public class PdpVoterSource implements AutoCloseable {
     private volatile boolean               closed         = false;
 
     /**
-     * Per-pdpId most recently submitted source configuration. A plugins snapshot
+     * Per-pdpId most recently submitted source configuration, with the resolved
+     * name of its attribute repository instance. A plugins snapshot
      * recompiles this retained config for the affected pdpId. The served voter
      * remains the last successfully-compiled one until a recompile succeeds.
      * Removed when the configuration source emits a
      * {@link ConfigurationEvent.ConfigurationRemoved}. Mutated only under {@link #stateLock}.
      */
-    private final Map<String, PDPConfiguration> retainedConfigurations = new HashMap<>();
+    private final Map<String, RetainedConfiguration> retainedConfigurations = new HashMap<>();
+
+    /**
+     * @param configuration the configuration as submitted
+     * @param attributeRepository the resolved name of its attribute repository
+     * instance, or null in a PDP that has one attribute repository and no
+     * instances
+     */
+    private record RetainedConfiguration(PDPConfiguration configuration, @Nullable String attributeRepository) {}
 
     /**
      * Monotonic plugins-snapshot counter, bumped under {@link #stateLock} on each
@@ -145,9 +161,25 @@ public class PdpVoterSource implements AutoCloseable {
     }
 
     public PdpVoterSource(PluginsSource pluginsSource, Clock clock, ExtensionsProcessor extensionsProcessor) {
-        this.clock               = clock;
-        this.pluginsSource       = pluginsSource;
-        this.extensionsProcessor = extensionsProcessor;
+        this(pluginsSource, clock, extensionsProcessor, new NoAttributeRepositoryInstances());
+    }
+
+    /**
+     * @param pluginsSource the source of the plugins a configuration is
+     * compiled against
+     * @param clock the clock of the status timestamps
+     * @param extensionsProcessor deploys the extensions of a configuration
+     * @param attributeRepositoryNameResolver resolves the name of the attribute
+     * repository instance of a configuration before it is compiled
+     */
+    public PdpVoterSource(PluginsSource pluginsSource,
+            Clock clock,
+            ExtensionsProcessor extensionsProcessor,
+            AttributeRepositoryNameResolver attributeRepositoryNameResolver) {
+        this.clock                           = clock;
+        this.pluginsSource                   = pluginsSource;
+        this.extensionsProcessor             = extensionsProcessor;
+        this.attributeRepositoryNameResolver = attributeRepositoryNameResolver;
         pluginsSource.subscribe(pluginListener);
     }
 
@@ -193,13 +225,13 @@ public class PdpVoterSource implements AutoCloseable {
             // generation, or the source is closing.
             return;
         }
-        val config  = retainedConfigurations.get(pdpId);
-        val plugins = currentPlugins;
-        if (config == null || plugins == null) {
+        val retained = retainedConfigurations.get(pdpId);
+        val plugins  = currentPlugins;
+        if (retained == null || plugins == null) {
             return;
         }
         val wasLoaded = getStatusRef(pdpId).get().state() == PdpState.LOADED;
-        loadConfigurationLocked(config, OnCompileError.FAIL_CLOSED, plugins, !wasLoaded);
+        loadConfigurationLocked(retained, OnCompileError.FAIL_CLOSED, plugins, !wasLoaded);
     }
 
     /**
@@ -245,6 +277,19 @@ public class PdpVoterSource implements AutoCloseable {
                     ERROR_CONFIGURATION_REJECTED.formatted(pdpConfiguration.configurationId(), pdpId, versionError));
             return;
         }
+        // The configuration goes live only if the name of its attribute repository
+        // instance resolves. A refusal keeps the last-good configuration and compiles
+        // and swaps nothing.
+        final RetainedConfiguration retained;
+        switch (resolveAttributeRepository(pdpId, pdpConfiguration)) {
+        case Refused(var reason)               -> {
+            reportConfigurationErrorLocked(pdpId,
+                    ERROR_CONFIGURATION_REJECTED.formatted(pdpConfiguration.configurationId(), pdpId, reason));
+            return;
+        }
+        case Resolved(var attributeRepository) ->
+            retained = new RetainedConfiguration(pdpConfiguration, attributeRepository);
+        }
         // The configuration goes live only if the runtime environment accepts its
         // extension slice. A rejection keeps the last-good configuration and compiles
         // and swaps nothing.
@@ -255,13 +300,13 @@ public class PdpVoterSource implements AutoCloseable {
         }
         val plugins = currentPlugins;
         if (plugins == null) {
-            retainedConfigurations.put(pdpId, pdpConfiguration);
+            retainedConfigurations.put(pdpId, retained);
             getStatusRef(pdpId).set(new PdpStatus(PdpState.AWAITING_PLUGINS, pdpConfiguration.configurationId(),
                     pdpConfiguration.combiningAlgorithm(), pdpConfiguration.saplDocuments().size(), null, null, null));
             log.warn(WARN_DEFERRED_CONFIGURATION, pdpId);
             return;
         }
-        loadConfigurationLocked(pdpConfiguration, OnCompileError.RETAIN_LAST_GOOD, plugins, true);
+        loadConfigurationLocked(retained, OnCompileError.RETAIN_LAST_GOOD, plugins, true);
     }
 
     static @Nullable String engineVersionError(String engineVersion, @Nullable String requirement) {
@@ -293,14 +338,15 @@ public class PdpVoterSource implements AutoCloseable {
     private record ServedState(Optional<CompiledPdp> configuration, PdpStatus status, @Nullable Long generation) {}
 
     /** Call under {@link #stateLock}. */
-    private void loadConfigurationLocked(PDPConfiguration pdpConfiguration, OnCompileError onCompileError,
+    private void loadConfigurationLocked(RetainedConfiguration retained, OnCompileError onCompileError,
             PluginsBundle plugins, boolean deployExtensions) {
-        val pdpId    = pdpConfiguration.pdpId();
-        val previous = new ServedState(getCurrentConfiguration(pdpId), getStatusRef(pdpId).get(),
+        val pdpConfiguration = retained.configuration();
+        val pdpId            = pdpConfiguration.pdpId();
+        val previous         = new ServedState(getCurrentConfiguration(pdpId), getStatusRef(pdpId).get(),
                 servedGeneration.get(pdpId));
-        retainedConfigurations.put(pdpId, pdpConfiguration);
+        retainedConfigurations.put(pdpId, retained);
         try {
-            compileConfigurationLocked(pdpConfiguration, onCompileError, plugins);
+            compileConfigurationLocked(retained, onCompileError, plugins);
             if (deployExtensions && getStatusRef(pdpId).get().state() == PdpState.LOADED) {
                 commitExtensions(pdpId, pdpConfiguration);
             }
@@ -316,10 +362,12 @@ public class PdpVoterSource implements AutoCloseable {
     }
 
     /** Call under {@link #stateLock}. */
-    private void compileConfigurationLocked(PDPConfiguration pdpConfiguration, OnCompileError onCompileError,
+    private void compileConfigurationLocked(RetainedConfiguration retained, OnCompileError onCompileError,
             PluginsBundle plugins) {
+        val pdpConfiguration   = retained.configuration();
         val compilationContext = new CompilationContext(pdpConfiguration.pdpId(), pdpConfiguration.configurationId(),
                 pdpConfiguration.data(), plugins.functionBroker());
+        compilationContext.setAttributeRepository(retained.attributeRepository());
 
         CompiledPdp newConfiguration;
         try {
@@ -451,6 +499,22 @@ public class PdpVoterSource implements AutoCloseable {
             markError(pdpId, now, reason);
         }
         log.warn(WARN_CONFIGURATION_REJECTED, reason);
+    }
+
+    // The resolver is host code. Its call is isolated so a throw never crashes the
+    // configuration path. A throw and a missing answer fail closed as a refusal.
+    private Resolution resolveAttributeRepository(String pdpId, PDPConfiguration configuration) {
+        try {
+            val resolution = attributeRepositoryNameResolver.resolve(pdpId, configuration.attributeRepository());
+            if (resolution == null) {
+                return new Refused(ERROR_REPOSITORY_NAME_RESOLUTION_MISSING.formatted(pdpId));
+            }
+            return resolution;
+        } catch (RuntimeException | AssertionError e) {
+            val reason = ERROR_REPOSITORY_NAME_RESOLUTION_FAILED.formatted(exceptionDetail(e));
+            log.warn("{}", ERROR_CONFIGURATION_REJECTED.formatted(configuration.configurationId(), pdpId, reason), e);
+            return new Refused(reason);
+        }
     }
 
     // The extension processor is host code. Its calls are isolated so a throw never

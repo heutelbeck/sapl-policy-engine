@@ -124,8 +124,8 @@ public class AttributeCompiler {
             compiledArgs.add(compiled);
         }
 
-        return new Attribute(name, compiledEntity, ctx.getData(), compiledArgs, options, head ? HeadKey.nextId() : null,
-                location);
+        return new Attribute(name, compiledEntity, ctx.getData(), ctx.getAttributeRepository(), compiledArgs, options,
+                head ? HeadKey.nextId() : null, location);
     }
 
     /**
@@ -260,6 +260,7 @@ public class AttributeCompiler {
             FullyQualifiedName attributeName,
             @Nullable CompiledExpression entity,
             PdpData pdpData,
+            @Nullable String attributeRepository,
             List<CompiledExpression> arguments,
             AttributeOptions options,
             @Nullable Long headId,
@@ -342,8 +343,8 @@ public class AttributeCompiler {
                 EvaluationContext ctx) {
             val accessCtx = new AttributeAccessContext(pdpData.variables(), pdpData.secrets(),
                     ctx.authorizationSubscription().secrets());
-            return new AttributeFinderInvocation(ctx.pdpId(), attributeName, entityValue, argValues, options,
-                    accessCtx);
+            return new AttributeFinderInvocation(ctx.pdpId(), attributeName, entityValue, argValues, options, accessCtx,
+                    attributeRepository);
         }
     }
 }

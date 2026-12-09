@@ -22,6 +22,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import com.heutelbeck.rustregex4j.RegexLimits;
 
 import io.sapl.api.functions.FunctionBroker;
@@ -52,6 +54,11 @@ import lombok.val;
 public class CompilationContext {
     private String                              pdpId                    = "defaultPdp";
     private String                              configurationId          = "defaultConfiguration";
+    /**
+     * The name of the attribute repository instance of the configuration, or
+     * null for a PDP that has one attribute repository and no instances.
+     */
+    private @Nullable String                    attributeRepository;
     final FunctionBroker                        functionBroker;
     final PdpData                               data;
     private Map<String, CompiledExpression>     documentVariablesInScope = new HashMap<>();

@@ -24,6 +24,11 @@ import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.Transaction;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution.Refused;
+import io.sapl.pdp.configuration.PdpState;
+import io.sapl.pdp.configuration.PdpStatus;
+import io.sapl.pdp.configuration.PdpVoterSource;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import io.sapl.reactive.pdp.DelegatingReactivePolicyDecisionPoint;
 import io.sapl.secrets.SecretSealing;
@@ -172,6 +177,34 @@ class PDPAutoConfigurationTests {
                     } finally {
                         release.countDown();
                     }
+                });
+    }
+
+    @Test
+    @DisplayName("a pdp.json that names an attribute repository instance is rejected, since the embedded PDP has one attribute repository and no instances")
+    void whenPdpJsonNamesAttributeRepositoryThenConfigurationRejected() throws IOException {
+        Files.writeString(temporaryDirectory.resolve("pdp.json"), """
+                {"algorithm": {"votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE"},
+                 "attributeRepository": "redis"}""");
+
+        contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=DIRECTORY",
+                "io.sapl.pdp.embedded.policiesPath=" + temporaryDirectory).run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(PdpVoterSource.class).getAllPdpStatuses().values())
+                            .extracting(PdpStatus::state).containsExactly(PdpState.ERROR);
+                });
+    }
+
+    @Test
+    @DisplayName("a resolver of the application decides which configuration is accepted")
+    void whenAttributeRepositoryNameResolverProvidedThenItDecides() {
+        contextRunner
+                .withBean(AttributeRepositoryNameResolver.class,
+                        () -> (pdpId, attributeRepository) -> new Refused("No instance is for this PDP id."))
+                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(PdpVoterSource.class).getAllPdpStatuses().values())
+                            .extracting(PdpStatus::state).containsExactly(PdpState.ERROR);
                 });
     }
 

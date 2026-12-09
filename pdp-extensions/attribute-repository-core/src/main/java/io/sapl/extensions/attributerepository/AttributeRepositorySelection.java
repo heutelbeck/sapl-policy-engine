@@ -20,15 +20,18 @@ package io.sapl.extensions.attributerepository;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.extensions.attributerepository.AttributeRepositoryInstances.Selection.Refused;
 import io.sapl.extensions.attributerepository.AttributeRepositoryInstances.Selection.Selected;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
 import io.sapl.pdp.configuration.PreparationResult;
-import io.sapl.pdp.configuration.PreparationResult.Rejected;
 import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Gives each PDP id the attribute repository instance its configuration
  * names in the field {@code attributeRepository} of {@code pdp.json}, or the
- * default instance if it names none. A configuration whose instance is not
+ * default instance if it names none. Before a configuration is compiled, the
+ * name of its instance is resolved, so every attribute of the configuration
+ * names a concrete instance. A configuration whose instance is not
  * enabled or does not allow its PDP id is rejected, so the configuration
  * before stays active. An accepted configuration only changes the instance
  * the PDP id uses. Nothing is built or closed.
@@ -37,7 +40,7 @@ import lombok.NonNull;
  *
  * @since 5.0.0
  */
-public final class AttributeRepositorySelection implements ExtensionsProcessor {
+public final class AttributeRepositorySelection implements ExtensionsProcessor, AttributeRepositoryNameResolver {
 
     private final AttributeRepositoryInstances    instances;
     private final MultiplexingAttributeRepository multiplexer;
@@ -58,10 +61,15 @@ public final class AttributeRepositorySelection implements ExtensionsProcessor {
     }
 
     @Override
+    public Resolution resolve(String pdpId, @Nullable String attributeRepository) {
+        return switch (instances.select(pdpId, attributeRepository)) {
+        case Selected(var instance) -> new Resolution.Resolved(instance.name());
+        case Refused(var reason)    -> new Resolution.Refused(reason);
+        };
+    }
+
+    @Override
     public PreparationResult prepare(String pdpId, PDPConfiguration configuration) {
-        if (instances.select(pdpId, configuration.attributeRepository()) instanceof Refused(var reason)) {
-            return new Rejected(reason);
-        }
         return extensions.prepare(pdpId, configuration);
     }
 

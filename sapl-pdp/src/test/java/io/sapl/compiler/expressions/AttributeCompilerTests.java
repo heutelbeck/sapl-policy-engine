@@ -19,6 +19,7 @@ package io.sapl.compiler.expressions;
 
 import java.time.Instant;
 import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.StreamOperator;
@@ -139,6 +140,30 @@ class AttributeCompilerTests {
         val invocation = evaluate("<test.attr(1, \"arg\")>").with("test.attr", Value.of("ok")).onlyInvocation();
 
         assertThat(invocation.arguments()).containsExactly(Value.of(1), Value.of("arg"));
+    }
+
+    @Test
+    @DisplayName("when the compilation context names an attribute repository instance then every invocation of the compiled attribute names it")
+    void whenCompilationContextNamesAttributeRepositoryThenEveryInvocationNamesIt() {
+        val ctx = compilationContext();
+        ctx.setAttributeRepository("redis");
+        val attribute = (StreamOperator) compileExpression("subject.<test.attr(<inner.attr>)>", ctx);
+        ctx.setAttributeRepository("volatile");
+
+        val inner  = attribute.evaluate(evaluationContext()).attributeDependencies().invocations();
+        val bound  = Map.of(inner.iterator().next(), new AttributeBinding(Value.of(1), Instant.EPOCH));
+        val second = attribute.evaluate(evaluationContext().withAttributeBindings(bound)).attributeDependencies();
+
+        assertThat(second.invocations()).hasSize(2).extracting(AttributeFinderInvocation::attributeRepository)
+                .containsOnly("redis");
+    }
+
+    @Test
+    @DisplayName("when the compilation context names no attribute repository instance then the invocation names none")
+    void whenCompilationContextNamesNoAttributeRepositoryThenInvocationNamesNone() {
+        val invocation = evaluate("<test.attr>").with("test.attr", Value.of("ok")).onlyInvocation();
+
+        assertThat(invocation.attributeRepository()).isNull();
     }
 
     @Test

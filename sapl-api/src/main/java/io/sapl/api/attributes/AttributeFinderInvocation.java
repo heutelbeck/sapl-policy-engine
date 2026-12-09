@@ -19,6 +19,8 @@ package io.sapl.api.attributes;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import io.sapl.api.model.Value;
 import io.sapl.api.shared.FullyQualifiedName;
 import lombok.NonNull;
@@ -40,6 +42,9 @@ import lombok.val;
  * invocation does not change once created
  * @param options how the attribute is fetched
  * @param ctx what the policy information point may use besides the arguments
+ * @param attributeRepository the name of the attribute repository instance
+ * the attribute is read from if no policy information point serves it, or
+ * null for a PDP that has one attribute repository and no instances
  */
 public record AttributeFinderInvocation(
         @NonNull String pdpId,
@@ -47,15 +52,18 @@ public record AttributeFinderInvocation(
         Value entity,
         @NonNull List<Value> arguments,
         @NonNull AttributeOptions options,
-        @NonNull AttributeAccessContext ctx) {
+        @NonNull AttributeAccessContext ctx,
+        @Nullable String attributeRepository) {
 
     static final String ERROR_ARGUMENT_NULL = "An argument of an attribute finder invocation must not be null.";
+    static final String ERROR_ATTRIBUTE_REPOSITORY_BLANK = "The name of the attribute repository instance of an attribute finder invocation must not be blank.";
 
     /**
      * Copies the arguments. An invocation is a key the attribute broker shares
      * attribute subscriptions by, so it must not change once created.
      *
-     * @throws IllegalArgumentException if an argument is null
+     * @throws IllegalArgumentException if an argument is null, or if the name
+     * of the attribute repository instance is given and blank
      */
     public AttributeFinderInvocation {
         for (val argument : arguments) {
@@ -63,7 +71,33 @@ public record AttributeFinderInvocation(
                 throw new IllegalArgumentException(ERROR_ARGUMENT_NULL);
             }
         }
+        if (attributeRepository != null && attributeRepository.isBlank()) {
+            throw new IllegalArgumentException(ERROR_ATTRIBUTE_REPOSITORY_BLANK);
+        }
         arguments = List.copyOf(arguments);
+    }
+
+    /**
+     * Creates the read of an attribute that names no attribute repository
+     * instance.
+     *
+     * @param pdpId the id of the PDP the attribute is read for
+     * @param attributeName the fully qualified name of the attribute
+     * @param entity the entity whose attribute is read, or null for an
+     * environment attribute
+     * @param arguments the values of the arguments
+     * @param options how the attribute is fetched
+     * @param ctx what the policy information point may use besides the
+     * arguments
+     * @throws IllegalArgumentException if an argument is null
+     */
+    public AttributeFinderInvocation(@NonNull String pdpId,
+            @NonNull FullyQualifiedName attributeName,
+            Value entity,
+            @NonNull List<Value> arguments,
+            @NonNull AttributeOptions options,
+            @NonNull AttributeAccessContext ctx) {
+        this(pdpId, attributeName, entity, arguments, options, ctx, null);
     }
 
     /**

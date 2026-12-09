@@ -71,7 +71,10 @@ import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.CoarseClock;
 import io.sapl.pdp.IdFactory;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver;
+import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
+import io.sapl.pdp.configuration.NoAttributeRepositoryInstances;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.configuration.source.BundlePDPConfigurationSource;
@@ -263,14 +266,17 @@ public class PDPAutoConfiguration {
     PdpVoterSource pdpVoterSource(PluginsSource pluginsSource, Clock clock,
             ObjectProvider<PDPConfigurationSource> sourceProvider,
             ObjectProvider<ExtensionsProcessor> extensionsProcessorProvider,
+            ObjectProvider<AttributeRepositoryNameResolver> attributeRepositoryNameResolverProvider,
             SecretsKeyringConfiguration secretsConfiguration) {
         // An ExtensionsProcessor bean, when the host provides one, coordinates the deployment of host
         // extensions declared in a configuration with the configuration's activation.
-        val extensionsProcessor = extensionsProcessorProvider.getIfAvailable();
-        val voterSource         = extensionsProcessor != null
-                ? new PdpVoterSource(pluginsSource, clock, extensionsProcessor)
-                : new PdpVoterSource(pluginsSource, clock);
-        val source              = sourceProvider.getIfAvailable();
+        val extensionsProcessor = extensionsProcessorProvider.getIfAvailable(EmptyExtensionsProcessor::new);
+        // An AttributeRepositoryNameResolver bean, when the host provides one, resolves the name of the
+        // attribute repository instance of a configuration. Without one, the PDP has one attribute
+        // repository and no instances.
+        val nameResolver = attributeRepositoryNameResolverProvider.getIfAvailable(NoAttributeRepositoryInstances::new);
+        val voterSource  = new PdpVoterSource(pluginsSource, clock, extensionsProcessor, nameResolver);
+        val source       = sourceProvider.getIfAvailable();
         if (source != null) {
             if (secretsConfiguration.hasKeys()) {
                 new SecretsUnsealingSource(source, secretsConfiguration.keyring(),

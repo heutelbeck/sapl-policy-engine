@@ -268,9 +268,16 @@ class BrokerStateTests {
     static AttributeFinderInvocation fresh(AttributeFinderInvocation invocation) {
         val options = invocation.options();
         return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
-                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
-                        options.backoff(), options.gracePeriod(), options.retries(), true),
-                invocation.ctx());
+                invocation.arguments(),
+                new AttributeOptions(options.initialTimeOut(), options.pollInterval(), options.backoff(),
+                        options.gracePeriod(), options.retries(), true),
+                invocation.ctx(), invocation.attributeRepository());
+    }
+
+    /** The invocation, read from the attribute repository instance of the given name. */
+    static AttributeFinderInvocation readFrom(String attributeRepository, AttributeFinderInvocation invocation) {
+        return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
+                invocation.arguments(), invocation.options(), invocation.ctx(), attributeRepository);
     }
 
     private static Value value(String text) {
@@ -639,6 +646,25 @@ class BrokerStateTests {
             driven.open(A);
             assertThat(afterFresh).isEqualTo(2);
             assertThat(driven.started).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("invocations that differ only in the attribute repository instance they name share no attribute subscription")
+        void whenInvocationsNameDifferentAttributeRepositoriesThenEachGetsItsOwnSource() {
+            val driven = Driven.serving(A);
+            driven.open(readFrom("redis", A));
+            driven.open(readFrom("volatile", A));
+            driven.open(A);
+            assertThat(driven.started).hasSize(3);
+        }
+
+        @Test
+        @DisplayName("an invocation that names an attribute repository instance and asks for a fresh attribute subscription is shared by a later one that names the same instance")
+        void whenAFreshInvocationNamesAnAttributeRepositoryThenALaterOneOfThatInstanceSharesIt() {
+            val driven = Driven.serving(A);
+            driven.open(fresh(readFrom("redis", A)));
+            driven.open(readFrom("redis", A));
+            assertThat(driven.started).hasSize(1);
         }
 
         @Test

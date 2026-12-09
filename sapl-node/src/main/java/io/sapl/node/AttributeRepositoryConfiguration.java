@@ -29,7 +29,6 @@ import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.MultiplexingAttributeRepository;
 import io.sapl.node.boot.SaplStartupConfigurationException;
 import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
-import io.sapl.pdp.configuration.ExtensionsProcessor;
 import io.sapl.spring.pdp.embedded.EmbeddedPDPProperties;
 
 /**
@@ -68,9 +67,13 @@ class AttributeRepositoryConfiguration {
         return new MultiplexingAttributeRepository(instances);
     }
 
-    /** Lets each configuration choose its instance as part of its deployment. */
+    /**
+     * Resolves the name of the instance of each configuration before it is
+     * compiled and lets the configuration choose its instance as part of its
+     * deployment.
+     */
     @Bean
-    ExtensionsProcessor attributeRepositorySelection(AttributeRepositoryInstances instances,
+    AttributeRepositorySelection attributeRepositorySelection(AttributeRepositoryInstances instances,
             MultiplexingAttributeRepository attributeRepository) {
         return new AttributeRepositorySelection(instances, attributeRepository, new EmptyExtensionsProcessor());
     }

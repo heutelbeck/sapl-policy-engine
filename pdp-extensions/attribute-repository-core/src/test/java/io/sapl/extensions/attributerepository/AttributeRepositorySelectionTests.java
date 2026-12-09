@@ -44,7 +44,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.Value;
+import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -56,6 +59,8 @@ import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.functions.DefaultFunctionBroker;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution.Refused;
+import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution.Resolved;
 import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
 import io.sapl.pdp.configuration.PdpState;
 import io.sapl.pdp.configuration.PdpStatus;
@@ -107,29 +112,30 @@ class AttributeRepositorySelectionTests {
     }
 
     @Nested
-    @DisplayName("prepares a configuration")
-    class Prepares {
+    @DisplayName("resolves the name of the instance of a configuration")
+    class Resolves {
 
         @MethodSource("acceptedChoices")
         @ParameterizedTest(name = "{0}")
-        @DisplayName("and accepts it if its instance is enabled and allows the PDP id")
-        void whenInstanceEnabledAndAllowsPdpIdThenAccepted(String description, String pdpId, @Nullable String choice) {
-            assertThat(selection.prepare(pdpId, configuration(pdpId, choice))).isInstanceOf(Accepted.class);
+        @DisplayName("to the name of the instance if the instance is enabled and allows the PDP id")
+        void whenInstanceEnabledAndAllowsPdpIdThenResolvedToItsName(String description, String pdpId,
+                @Nullable String choice, String name) {
+            assertThat(selection.resolve(pdpId, choice)).isEqualTo(new Resolved(name));
         }
 
         static Stream<Arguments> acceptedChoices() {
-            return Stream.of(arguments("no choice, so the default instance", ALPHA, null),
-                    arguments("the default instance by name", ALPHA, VOLATILE),
-                    arguments("an instance whose allow names the PDP id", ALPHA, KUNDEA),
-                    arguments("an instance whose deny does not name the PDP id", ALPHA, KUNDEB));
+            return Stream.of(arguments("no choice, so the default instance", ALPHA, null, VOLATILE),
+                    arguments("the default instance by name", ALPHA, VOLATILE, VOLATILE),
+                    arguments("an instance whose allow names the PDP id", ALPHA, KUNDEA, KUNDEA),
+                    arguments("an instance whose deny does not name the PDP id", ALPHA, KUNDEB, KUNDEB));
         }
 
         @MethodSource("refusedChoices")
         @ParameterizedTest(name = "{0}")
-        @DisplayName("and rejects it with a message that names the PDP id and the instance")
-        void whenInstanceNotEnabledOrNotAllowedThenRejectedNamingPdpIdAndInstance(String description, String pdpId,
+        @DisplayName("and refuses it with a message that names the PDP id and the instance")
+        void whenInstanceNotEnabledOrNotAllowedThenRefusedNamingPdpIdAndInstance(String description, String pdpId,
                 @Nullable String choice, String reason) {
-            assertThat(selection.prepare(pdpId, configuration(pdpId, choice))).isEqualTo(new Rejected(reason));
+            assertThat(selection.resolve(pdpId, choice)).isEqualTo(new Refused(reason));
         }
 
         static Stream<Arguments> refusedChoices() {
@@ -147,13 +153,25 @@ class AttributeRepositorySelectionTests {
                             ERROR_NOT_AN_INSTANCE.formatted(ALPHA, "KundeA")));
         }
 
+    }
+
+    @Nested
+    @DisplayName("prepares a configuration")
+    class Prepares {
+
         @Test
-        @DisplayName("and leaves its extensions to the processor it wraps, which rejects a required one it does not support")
+        @DisplayName("by leaving its extensions to the processor it wraps, which rejects a required one it does not support")
         void whenRequiredExtensionUnsupportedThenRejectedByWrappedProcessor() {
             val configuration = new PDPConfiguration(ALPHA, "cfg", CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
                     List.of(), EMPTY_DATA, Map.of("upstreams", Value.EMPTY_OBJECT), Map.of(), Set.of("upstreams"));
 
             assertThat(selection.prepare(ALPHA, configuration)).isInstanceOf(Rejected.class);
+        }
+
+        @Test
+        @DisplayName("and accepts one whose extensions the wrapped processor accepts")
+        void whenExtensionsAcceptedThenAccepted() {
+            assertThat(selection.prepare(ALPHA, configuration(ALPHA, KUNDEA))).isInstanceOf(Accepted.class);
         }
     }
 
@@ -193,6 +211,29 @@ class AttributeRepositorySelectionTests {
     @DisplayName("in a PDP")
     class InAPdp {
 
+        @MethodSource("namedInstances")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("lets every attribute of a configuration name the resolved instance")
+        void whenConfigurationActiveThenItsAttributesNameTheResolvedInstance(String description,
+                @Nullable String choice, String name) {
+            try (val source = voterSource()) {
+                source.loadConfiguration(configuration(ALPHA, choice));
+
+                val context = EvaluationContext.of(
+                        ALPHA, "cfg", "subscription", AuthorizationSubscription.of(Value.of("subject"),
+                                Value.of("action"), Value.of("resource"), Value.UNDEFINED),
+                        new DefaultFunctionBroker());
+                assertThat(source.getCurrentConfiguration(ALPHA).orElseThrow().voter().evaluate(context)
+                        .attributeDependencies().invocations())
+                        .extracting(AttributeFinderInvocation::attributeRepository).containsExactly(name);
+            }
+        }
+
+        static Stream<Arguments> namedInstances() {
+            return Stream.of(arguments("a configuration without a choice names the default instance", null, VOLATILE),
+                    arguments("a configuration with a choice names the chosen instance", KUNDEA, KUNDEA));
+        }
+
         @Test
         @DisplayName("keeps the configuration before and its instance active when a new configuration names an instance it cannot use")
         void whenNewConfigurationRefusedThenConfigurationBeforeAndItsInstanceStayActive() {
@@ -228,7 +269,7 @@ class AttributeRepositorySelectionTests {
 
     private PdpVoterSource voterSource() {
         return new PdpVoterSource(new StaticPluginsSource(new PluginsBundle(new DefaultFunctionBroker())),
-                Clock.systemUTC(), selection);
+                Clock.systemUTC(), selection, selection);
     }
 
     private static PDPConfiguration configuration(String pdpId, @Nullable String choice) {
@@ -237,8 +278,8 @@ class AttributeRepositorySelectionTests {
 
     private static PDPConfiguration configuration(String pdpId, @Nullable String choice, String configurationId) {
         return new PDPConfiguration(pdpId, configurationId, CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
-                List.of("policy \"p\" permit"), EMPTY_DATA, Map.of(), Map.of(), Set.of(), UnknownProvenance.INSTANCE,
-                null, choice);
+                List.of("policy \"p\" permit <test.a>;"), EMPTY_DATA, Map.of(), Map.of(), Set.of(),
+                UnknownProvenance.INSTANCE, null, choice);
     }
 
     private PublishResult publish(String pdpId, long number) {
