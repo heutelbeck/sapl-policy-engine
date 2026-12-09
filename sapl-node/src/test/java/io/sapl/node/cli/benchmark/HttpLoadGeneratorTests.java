@@ -66,12 +66,11 @@ class HttpLoadGeneratorTests {
     @DisplayName("ends the threads that pace a run at a target rate when the run is over")
     void whenPacedRunIsOverThenItsPacerThreadsHaveEnded() throws Exception {
         val server = serverAnswering(200);
-        try {
+        try (val out = new PrintWriter(new StringWriter())) {
             val baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             val before  = PacerThreads.alive();
 
-            HttpLoadGenerator.run(baseUrl, "{}".getBytes(UTF_8), 2, 0, 1, 10, false,
-                    new PrintWriter(new StringWriter()));
+            HttpLoadGenerator.run(baseUrl, "{}".getBytes(UTF_8), 2, 0, 1, 10, false, out);
 
             await().atMost(Duration.ofSeconds(10))
                     .untilAsserted(() -> assertThat(PacerThreads.alive()).isSubsetOf(before));

@@ -131,8 +131,9 @@ expect_no_reflection_errors() {
 # attribute_api <operation> <body>: prints the body of the answer and its status
 # on a last line.
 attribute_api() {
-    curl -sS -X POST -H 'Content-Type: application/json' -d "$2" -w '\n%{http_code}' \
-        "http://localhost:$PORT/api/attributes/$1" 2>&1
+    local operation="$1" body="$2"
+    curl -sS -X POST -H 'Content-Type: application/json' -d "$body" -w '\n%{http_code}' \
+        "http://localhost:$PORT/api/attributes/$operation" 2>&1
     return
 }
 

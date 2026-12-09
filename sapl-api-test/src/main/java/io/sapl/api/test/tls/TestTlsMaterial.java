@@ -85,9 +85,9 @@ public record TestTlsMaterial(Path keyStoreFile, Path certificateFile, KeyStore 
 
     static final String ERROR_GENERATION_FAILED = "The TLS material for the test cannot be created: %s";
 
-    private static final String CERTIFICATE = "CERTIFICATE";
+    private static final String PEM_LABEL_CERTIFICATE = "CERTIFICATE";
     private static final Duration CLOCK_SKEW = Duration.ofHours(1);
-    private static final String PRIVATE_KEY = "PRIVATE KEY";
+    private static final String PEM_LABEL_PRIVATE_KEY = "PRIVATE KEY";
     private static final String HOST_NAME = "localhost";
     private static final String HOST_IP = "127.0.0.1";
     private static final Duration VALIDITY = Duration.ofDays(1);
@@ -126,9 +126,10 @@ public record TestTlsMaterial(Path keyStoreFile, Path certificateFile, KeyStore 
                 keyStore.store(out, PASSWORD.toCharArray());
             }
             val certificateFile = directory.resolve(CERTIFICATE_FILE_NAME);
-            Files.writeString(certificateFile, pem(CERTIFICATE, certificate.getEncoded()), StandardCharsets.US_ASCII);
+            Files.writeString(certificateFile, pem(PEM_LABEL_CERTIFICATE, certificate.getEncoded()),
+                    StandardCharsets.US_ASCII);
             Files.writeString(directory.resolve(PRIVATE_KEY_FILE_NAME),
-                    pem(PRIVATE_KEY, keyPair.getPrivate().getEncoded()), StandardCharsets.US_ASCII);
+                    pem(PEM_LABEL_PRIVATE_KEY, keyPair.getPrivate().getEncoded()), StandardCharsets.US_ASCII);
             return new TestTlsMaterial(keyStoreFile, certificateFile, keyStore, certificate);
         } catch (GeneralSecurityException | OperatorCreationException | IOException e) {
             throw new IllegalStateException(ERROR_GENERATION_FAILED.formatted(e.getMessage()), e);
