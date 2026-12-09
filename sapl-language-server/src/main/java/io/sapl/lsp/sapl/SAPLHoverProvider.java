@@ -17,6 +17,9 @@
  */
 package io.sapl.lsp.sapl;
 
+import static java.util.Comparator.comparingInt;
+import static java.util.stream.Collectors.joining;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,6 +33,7 @@ import org.eclipse.lsp4j.Position;
 import io.sapl.api.documentation.EntryDocumentation;
 import io.sapl.api.documentation.EntryType;
 import io.sapl.api.documentation.LibraryDocumentation;
+import io.sapl.grammar.antlr.SAPLParser.ArgumentsContext;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
@@ -62,59 +66,77 @@ class SAPLHoverProvider {
             if (node instanceof FunctionIdentifierContext funcId) {
                 val qualifiedName = extractQualifiedName(funcId);
                 val parent        = funcId.getParent();
+                val arguments     = argumentCount(parent);
                 if (parent instanceof BasicFunctionContext) {
-                    return findFunctionHover(qualifiedName, bundle.functionLibraries());
+                    return findHover(qualifiedName, EntryType.FUNCTION, arguments, bundle.functionLibraries());
                 }
                 if (parent instanceof BasicEnvironmentAttributeContext
-                        || parent instanceof BasicEnvironmentHeadAttributeContext
-                        || parent instanceof AttributeFinderStepContext
-                        || parent instanceof HeadAttributeFinderStepContext) {
-                    return findAttributeHover(qualifiedName, bundle.policyInformationPoints());
+                        || parent instanceof BasicEnvironmentHeadAttributeContext) {
+                    return findHover(qualifiedName, EntryType.ENVIRONMENT_ATTRIBUTE, arguments,
+                            bundle.policyInformationPoints());
                 }
-                return findFunctionHover(qualifiedName, bundle.functionLibraries());
+                if (parent instanceof AttributeFinderStepContext || parent instanceof HeadAttributeFinderStepContext) {
+                    return findHover(qualifiedName, EntryType.ATTRIBUTE, arguments, bundle.policyInformationPoints());
+                }
+                // A filter hands the filtered value to its function as the first argument.
+                return findHover(qualifiedName, EntryType.FUNCTION, arguments + 1, bundle.functionLibraries());
             }
         }
         return null;
     }
 
-    private Hover findFunctionHover(String qualifiedName, List<LibraryDocumentation> libraries) {
+    private Hover findHover(String qualifiedName, EntryType type, int argumentCount,
+            List<LibraryDocumentation> libraries) {
         val name = splitQualifiedName(qualifiedName);
         if (name == null) {
             return null;
         }
         for (val library : libraries) {
             if (library.name().equals(name.libraryName())) {
-                val entry = library.findEntry(name.entryName());
-                if (entry != null && entry.type() == EntryType.FUNCTION) {
-                    return createHover(library, entry);
+                val named = library.entries().stream()
+                        .filter(entry -> entry.type() == type && entry.name().equals(name.entryName())).toList();
+                if (!named.isEmpty()) {
+                    return createHover(library, name.entryName(), entriesToShow(named, argumentCount));
                 }
             }
         }
         return null;
     }
 
-    private Hover findAttributeHover(String qualifiedName, List<LibraryDocumentation> libraries) {
-        val name = splitQualifiedName(qualifiedName);
-        if (name == null) {
-            return null;
-        }
-        for (val library : libraries) {
-            if (library.name().equals(name.libraryName())) {
-                val entry = library.findEntry(name.entryName());
-                if (entry != null) {
-                    return createHover(library, entry);
-                }
-            }
-        }
-        return null;
+    /**
+     * A library can hold several entries of one name and type that differ in
+     * their parameters. The hover shows the ones that take the given number of
+     * arguments. If none does, as in an expression that is not complete, it
+     * shows all of them. The entries of a library have no defined order, so the
+     * shown ones are sorted.
+     */
+    private static List<EntryDocumentation> entriesToShow(List<EntryDocumentation> named, int argumentCount) {
+        val taking = named.stream().filter(entry -> takes(entry, argumentCount)).toList();
+        val shown  = taking.isEmpty() ? named : taking;
+        return shown.stream().sorted(comparingInt(entry -> entry.parameters().size())).toList();
     }
 
-    private Hover createHover(LibraryDocumentation library, EntryDocumentation entry) {
+    private static boolean takes(EntryDocumentation entry, int argumentCount) {
+        val parameters = entry.parameters();
+        if (!parameters.isEmpty() && parameters.getLast().varArgs()) {
+            return argumentCount >= parameters.size() - 1;
+        }
+        return argumentCount == parameters.size();
+    }
+
+    private static int argumentCount(ParserRuleContext identifierParent) {
+        val given = identifierParent.getRuleContext(ArgumentsContext.class, 0);
+        if (given == null) {
+            return 0;
+        }
+        return given.args.size();
+    }
+
+    private Hover createHover(LibraryDocumentation library, String entryName, List<EntryDocumentation> entries) {
         val sb = new StringBuilder();
-        sb.append("**").append(library.name()).append('.').append(entry.name()).append("**\n\n");
-        if (entry.documentation() != null && !entry.documentation().isEmpty()) {
-            sb.append(entry.documentation());
-        }
+        sb.append("**").append(library.name()).append('.').append(entryName).append("**\n\n");
+        sb.append(entries.stream().map(EntryDocumentation::documentation)
+                .filter(documentation -> documentation != null && !documentation.isEmpty()).collect(joining("\n\n")));
         val content = new MarkupContent(MarkupKind.MARKDOWN, sb.toString());
         return new Hover(content);
     }
