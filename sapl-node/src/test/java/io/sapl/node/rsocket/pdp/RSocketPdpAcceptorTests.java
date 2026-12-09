@@ -41,13 +41,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.springframework.test.util.TestSocketUtils;
 
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
 import io.rsocket.core.RSocketConnector;
 import io.rsocket.core.RSocketServer;
 import io.rsocket.transport.netty.client.TcpClientTransport;
+import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.rsocket.util.DefaultPayload;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -57,7 +57,6 @@ import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator.AuthenticationResult;
 import lombok.val;
-import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -72,8 +71,8 @@ class RSocketPdpAcceptorTests {
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     class ConnectionAuthTests {
 
-        private final int  port = TestSocketUtils.findAvailableTcpPort();
-        private Disposable server;
+        private int              port;
+        private CloseableChannel server;
 
         @BeforeAll
         void startServer() {
@@ -92,7 +91,8 @@ class RSocketPdpAcceptorTests {
                 }
                 return Mono.error(new RuntimeException("Invalid token"));
             });
-            server = RSocketServer.create(acceptor).bindNow(TcpServerTransport.create(port));
+            server = RSocketServer.create(acceptor).bindNow(TcpServerTransport.create(0));
+            port   = server.address().getPort();
         }
 
         @AfterAll
@@ -212,8 +212,8 @@ class RSocketPdpAcceptorTests {
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     class UnauthenticatedTests {
 
-        private final int  port = TestSocketUtils.findAvailableTcpPort();
-        private Disposable server;
+        private int              port;
+        private CloseableChannel server;
 
         @BeforeAll
         void startServer() {
@@ -224,7 +224,8 @@ class RSocketPdpAcceptorTests {
                     .thenReturn(Flux.just(AuthorizationDecision.PERMIT, AuthorizationDecision.DENY));
 
             val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS);
-            server = RSocketServer.create(acceptor).bindNow(TcpServerTransport.create(port));
+            server = RSocketServer.create(acceptor).bindNow(TcpServerTransport.create(0));
+            port   = server.address().getPort();
         }
 
         @AfterAll

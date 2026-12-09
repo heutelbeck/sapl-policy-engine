@@ -38,7 +38,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 
-import java.net.ServerSocket;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -145,14 +146,14 @@ class MqttPolicyInformationPointIT {
     @Test
     @DisplayName("an unreachable broker yields an error value and the failed client is evicted from the cache by the failure path, not leaked until close")
     void whenBrokerUnreachableThenErrorValueAndCacheEvicted() throws Exception {
-        final int closedPort;
-        try (val probe = new ServerSocket(0)) {
-            closedPort = probe.getLocalPort();
-        } // Closed here. The port is now free, so a connect attempt is refused.
+        // Bound and never listening: no other process gets the port, and a connect
+        // attempt is refused for as long as the socket is open.
+        val reserved = new Socket();
+        reserved.bind(new InetSocketAddress(0));
 
         val before   = saplMqttClient.cache().size();
         val sawError = new AtomicBoolean(false);
-        val stream   = pip.messages(Value.of("test/unreachable"), ctxForPort(closedPort));
+        val stream   = pip.messages(Value.of("test/unreachable"), ctxForPort(reserved.getLocalPort()));
         val drainer  = Thread.startVirtualThread(() -> {
                          try {
                              Value value;
@@ -175,6 +176,7 @@ class MqttPolicyInformationPointIT {
         } finally {
             stream.close();
             drainer.interrupt();
+            reserved.close();
         }
     }
 

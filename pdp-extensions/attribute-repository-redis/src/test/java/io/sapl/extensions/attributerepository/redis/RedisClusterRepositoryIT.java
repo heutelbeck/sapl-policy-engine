@@ -25,6 +25,9 @@ import static org.awaitility.Awaitility.await;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.channels.FileChannel;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,6 +83,21 @@ class RedisClusterRepositoryIT {
     private static final AtomicInteger INSTANCES = new AtomicInteger();
     private static final String        PDP_ID    = "alpha";
 
+    /**
+     * The ports the masters may get. They and their cluster bus ports lie
+     * below the ephemeral ports, so neither the operating system nor Docker
+     * gives one of them to a socket that asked for any port.
+     */
+    private static final int FIRST_RESERVABLE_PORT = 14_000;
+    private static final int LAST_RESERVABLE_PORT  = 15_999;
+    private static final int BUS_PORT_OFFSET       = 10_000;
+
+    private static final String PORT_LOCK_FILE           = "sapl-java-test-port-%d.lock";
+    private static final String ERROR_TOO_FEW_FREE_PORTS = "Fewer than %d ports are free for the masters of the Redis Cluster.";
+
+    /** The locks of the reserved ports, held until the cluster is stopped. */
+    private static final List<FileChannel> PORT_LOCKS = new ArrayList<>();
+
     /** The one address of these tests. Only the PDP id tells its values apart. */
     private static final AttributeAddress ADDRESS = new AttributeAddress(Value.of("alice"), "user.role", List.of());
 
@@ -91,7 +109,7 @@ class RedisClusterRepositoryIT {
 
     @BeforeAll
     static void startCluster() throws Exception {
-        val ports = freePorts();
+        val ports = reservePorts();
         seedPort = ports.getFirst();
         val servers = ports.stream().map(
                 port -> "redis-server --port %d --cluster-enabled yes --cluster-config-file nodes-%d.conf --bind 127.0.0.1 --cluster-bus-port-protected-mode no --appendonly no --save '' --daemonize yes"
@@ -122,10 +140,14 @@ class RedisClusterRepositoryIT {
     }
 
     @AfterAll
-    static void stopCluster() {
+    static void stopCluster() throws IOException {
         if (cluster != null) {
             cluster.stop();
         }
+        for (val lock : PORT_LOCKS) {
+            lock.close();
+        }
+        PORT_LOCKS.clear();
     }
 
     /**
@@ -228,17 +250,70 @@ class RedisClusterRepositoryIT {
         return result.orTimeout(WAIT.toSeconds(), TimeUnit.SECONDS).join();
     }
 
-    /** Ports whose cluster bus ports, ten thousand above, are valid as well. */
-    private static List<Integer> freePorts() throws IOException {
+    /**
+     * Reserves a port per master, each free together with its cluster bus port.
+     * A reserved port stays reserved until the cluster is stopped, so no other
+     * test process gets it, also not between the choice and the start of the
+     * masters. Choosing a free port alone would not do that.
+     */
+    private static List<Integer> reservePorts() throws IOException {
         val ports = new ArrayList<Integer>();
-        while (ports.size() < MASTERS) {
-            try (val socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-                val port = socket.getLocalPort();
-                if (port + 10_000 <= 65_535 && !ports.contains(port)) {
-                    ports.add(port);
-                }
+        for (var port = FIRST_RESERVABLE_PORT; port <= LAST_RESERVABLE_PORT && ports.size() < MASTERS; port++) {
+            if (reserve(port)) {
+                ports.add(port);
             }
         }
+        if (ports.size() < MASTERS) {
+            throw new IllegalStateException(ERROR_TOO_FEW_FREE_PORTS.formatted(MASTERS));
+        }
         return ports;
+    }
+
+    /**
+     * Takes the locks of a port and of its cluster bus port, unless another
+     * process holds one of them or listens on one of the ports.
+     */
+    private static boolean reserve(int port) throws IOException {
+        val lock = portLock(port);
+        if (lock == null) {
+            return false;
+        }
+        val busLock = portLock(port + BUS_PORT_OFFSET);
+        if (busLock == null) {
+            lock.close();
+            return false;
+        }
+        if (isFree(port) && isFree(port + BUS_PORT_OFFSET)) {
+            PORT_LOCKS.add(lock);
+            PORT_LOCKS.add(busLock);
+            return true;
+        }
+        lock.close();
+        busLock.close();
+        return false;
+    }
+
+    /**
+     * The locked file of a port, or {@code null} if another process holds its
+     * lock. The operating system releases the lock when the process ends, so a
+     * file left behind never blocks a later run.
+     */
+    private static FileChannel portLock(int port) throws IOException {
+        val file    = Path.of(System.getProperty("java.io.tmpdir"), PORT_LOCK_FILE.formatted(port));
+        val channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        if (channel.tryLock() == null) {
+            channel.close();
+            return null;
+        }
+        return channel;
+    }
+
+    /** Whether no socket listens on the port of the loopback interface. */
+    private static boolean isFree(int port) {
+        try (val socket = new ServerSocket(port, 1, InetAddress.getLoopbackAddress())) {
+            return socket.isBound();
+        } catch (IOException e) {
+            return false;
+        }
     }
 }

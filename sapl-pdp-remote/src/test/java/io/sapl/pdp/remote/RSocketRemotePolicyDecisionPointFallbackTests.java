@@ -38,7 +38,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.test.util.TestSocketUtils;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -271,14 +270,15 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
         private final Knows            knows;
         private final List<String>     setups      = new CopyOnWriteArrayList<>();
         private final List<RSocket>    connections = new CopyOnWriteArrayList<>();
-        private final int              port        = TestSocketUtils.findAvailableTcpPort();
         private final CloseableChannel server;
+        private final int              port;
 
         FormatNode(Knows knows) {
             this.knows  = knows;
             this.server = RSocketServer.create(this)
                     .interceptors(registry -> registry.forConnection(new UnsupportedSetupRelay()))
-                    .bindNow(TcpServerTransport.create("localhost", port));
+                    .bindNow(TcpServerTransport.create("localhost", 0));
+            this.port   = server.address().getPort();
         }
 
         List<String> setups() {

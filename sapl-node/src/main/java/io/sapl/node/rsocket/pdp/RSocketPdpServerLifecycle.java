@@ -65,6 +65,8 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
      */
     static final int PROTOCOL_PAYLOAD_CEILING = 16_777_215;
 
+    static final String ERROR_NOT_LISTENING_ON_TCP = "The RSocket server does not listen on a TCP port.";
+
     static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. io.sapl.node.rsocket.max-inbound-payload-size is %d, must be at least %d.";
     private static final String ACTION_PAYLOAD_SIZE = """
             Set io.sapl.node.rsocket.max-inbound-payload-size to at least %d,
@@ -147,10 +149,10 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
             if (socketPath != null) {
                 log.debug("RSocket PDP server started on Unix socket {} ({})", socketPath, scheme);
             } else {
-                log.debug("RSocket PDP server started on {}:{} ({})", bindAddress, port, scheme);
+                log.debug("RSocket PDP server started on {}:{} ({})", bindAddress, boundPort(), scheme);
             }
             if (sslContext == null && socketPath == null) {
-                log.warn(WARN_NO_TLS, bindAddress, port);
+                log.warn(WARN_NO_TLS, bindAddress, boundPort());
             }
         } finally {
             lifecycleLock.unlock();
@@ -196,6 +198,25 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
     @Override
     public boolean isAutoStartup() {
         return enabled;
+    }
+
+    /**
+     * @return the TCP port the server listens on. With the configured port
+     * zero it is the port the operating system chose
+     * @throws IllegalStateException if the server is not started or listens
+     * on a Unix socket
+     */
+    int boundPort() {
+        lifecycleLock.lock();
+        try {
+            val current = server;
+            if (current == null || socketPath != null) {
+                throw new IllegalStateException(ERROR_NOT_LISTENING_ON_TCP);
+            }
+            return current.address().getPort();
+        } finally {
+            lifecycleLock.unlock();
+        }
     }
 
     private CloseableChannel bind(SocketAcceptor acceptor, TcpServerTransport transport) {

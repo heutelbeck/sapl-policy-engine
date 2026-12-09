@@ -38,9 +38,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.TestSocketUtils;
 
 import io.rsocket.core.RSocketServer;
+import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -51,7 +51,6 @@ import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint.Builder;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
-import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -61,6 +60,7 @@ import reactor.test.StepVerifier;
 class RSocketWireFormatInteroperabilityTests {
 
     private static final String   HOST                    = "127.0.0.1";
+    private static final int      ANY_PORT                = 0;
     private static final int      MAX_INBOUND_PAYLOAD     = RSocketPdpServerLifecycle.PROTOCOL_PAYLOAD_CEILING;
     private static final int      MAX_MULTI_SUBSCRIPTIONS = 256;
     private static final Duration PATIENCE                = Duration.ofSeconds(10);
@@ -73,10 +73,8 @@ class RSocketWireFormatInteroperabilityTests {
     @Mock
     private ReactivePolicyDecisionPoint pdp;
 
-    private final int port = TestSocketUtils.findAvailableTcpPort();
-
     private RSocketPdpServerLifecycle        node;
-    private Disposable                       protobufOnlyNode;
+    private CloseableChannel                 protobufOnlyNode;
     private RSocketRemotePolicyDecisionPoint client;
 
     @AfterEach
@@ -102,10 +100,10 @@ class RSocketWireFormatInteroperabilityTests {
     @DisplayName("a client gets the decisions of the node on one-shot and stream routes")
     void whenClientConnectsToTheNodeThenItGetsTheDecisionsOfTheNode(String format, UnaryOperator<Builder> configure) {
         stubDecisions();
-        node = new RSocketPdpServerLifecycle(true, HOST, port, null, MAX_INBOUND_PAYLOAD, MAX_MULTI_SUBSCRIPTIONS,
+        node = new RSocketPdpServerLifecycle(true, HOST, ANY_PORT, null, MAX_INBOUND_PAYLOAD, MAX_MULTI_SUBSCRIPTIONS,
                 blockingPdp, pdp, NODE_WITHOUT_KEYS, null, null, null);
         node.start();
-        client = configure.apply(clientBuilder()).build();
+        client = configure.apply(clientBuilder(node.boundPort())).build();
 
         val decisions = client.decideOnce(SUBSCRIPTION).concatWith(client.decide(SUBSCRIPTION).take(2));
         StepVerifier.create(decisions)
@@ -122,8 +120,8 @@ class RSocketWireFormatInteroperabilityTests {
         protobufOnlyNode = RSocketServer.create((setup, sendingSocket) -> {
                              setups.add(setup.dataMimeType());
                              return acceptor.accept(protobufSetup(), sendingSocket);
-                         }).bindNow(TcpServerTransport.create(HOST, port));
-        client           = clientBuilder().build();
+                         }).bindNow(TcpServerTransport.create(HOST, ANY_PORT));
+        client           = clientBuilder(protobufOnlyNode.address().getPort()).build();
 
         val decisions = client.decideOnce(SUBSCRIPTION).concatWith(client.decide(SUBSCRIPTION).take(2));
         StepVerifier.create(decisions)
@@ -139,7 +137,7 @@ class RSocketWireFormatInteroperabilityTests {
                 Flux.just(AuthorizationDecision.PERMIT, AuthorizationDecision.DENY).concatWith(Flux.never()));
     }
 
-    private Builder clientBuilder() {
+    private Builder clientBuilder(int port) {
         return RSocketRemotePolicyDecisionPoint.builder().host(HOST).port(port).allowInsecureTransport();
     }
 }

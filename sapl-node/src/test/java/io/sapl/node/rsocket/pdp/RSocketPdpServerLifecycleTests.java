@@ -62,6 +62,7 @@ class RSocketPdpServerLifecycleTests {
 
     private static final String BIND_ADDRESS            = "127.0.0.1";
     private static final int    PORT                    = 7000;
+    private static final int    ANY_PORT                = 0;
     private static final int    VALID_PAYLOAD           = 16_777_215;
     private static final int    INVALID_PAYLOAD         = 0;
     private static final int    MAX_MULTI_SUBSCRIPTIONS = 256;
@@ -151,17 +152,36 @@ class RSocketPdpServerLifecycleTests {
 
         @Test
         @DisplayName("the protocol payload ceiling is the smallest legal value and passes the startup guard")
-        void whenEnabledAndPayloadSizeAtProtocolCeilingThenGuardPasses() throws IOException {
-            final int freePort;
-            try (val probe = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
-                freePort = probe.getLocalPort();
-            }
-            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, freePort, null, PROTOCOL_PAYLOAD_CEILING,
+        void whenEnabledAndPayloadSizeAtProtocolCeilingThenGuardPasses() {
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, ANY_PORT, null, PROTOCOL_PAYLOAD_CEILING,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticator, null, null);
 
             assertThatCode(sut::start).doesNotThrowAnyException();
             assertThat(sut.isRunning()).isTrue();
             sut.stop();
+        }
+
+        @Test
+        @DisplayName("a server started on port zero tells the port the operating system chose")
+        void whenStartedOnPortZeroThenBoundPortIsTheChosenPort() {
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, ANY_PORT, null, PROTOCOL_PAYLOAD_CEILING,
+                    MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticator, null, null);
+            sut.start();
+            try {
+                assertThat(sut.boundPort()).isPositive();
+            } finally {
+                sut.stop();
+            }
+        }
+
+        @Test
+        @DisplayName("a server that is not started tells no port")
+        void whenNotStartedThenBoundPortIsRefused() {
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, ANY_PORT, null, PROTOCOL_PAYLOAD_CEILING,
+                    MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticator, null, null);
+
+            assertThatThrownBy(sut::boundPort).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(RSocketPdpServerLifecycle.ERROR_NOT_LISTENING_ON_TCP);
         }
 
         @Test

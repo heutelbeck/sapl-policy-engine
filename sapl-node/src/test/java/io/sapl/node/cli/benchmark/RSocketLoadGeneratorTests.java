@@ -22,10 +22,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.InetAddress;
-import java.net.ServerSocket;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.time.Duration;
 import java.util.stream.Stream;
 
@@ -67,20 +69,22 @@ class RSocketLoadGeneratorTests {
     @Timeout(30)
     @DisplayName("returns null with a clean error and no stack trace when the server is unreachable")
     void whenServerUnreachableThenReturnsNullWithCleanError() throws Exception {
-        val port = freePort();
-        val sw   = new StringWriter();
-        val out  = new PrintWriter(sw);
+        val sw  = new StringWriter();
+        val out = new PrintWriter(sw);
+        try (val reserved = portWithoutListener()) {
+            val port = reserved.getLocalPort();
 
-        val outcome = RSocketLoadGenerator.run("127.0.0.1", port, null, null, new byte[] { 1 }, 1, 1, 0, 1, 0, out);
-        out.flush();
+            val outcome = RSocketLoadGenerator.run("127.0.0.1", port, null, null, new byte[] { 1 }, 1, 1, 0, 1, 0, out);
+            out.flush();
 
-        assertThat(outcome).satisfies(actual -> {
-            assertThat(actual.result()).isNull();
-            assertThat(actual.failures()).isZero();
-        });
-        assertThat(sw.toString())
-                .contains(RSocketLoadGenerator.ERROR_CONNECT_FAILED.formatted("rsocket://127.0.0.1:" + port))
-                .doesNotContain("Exception");
+            assertThat(outcome).satisfies(actual -> {
+                assertThat(actual.result()).isNull();
+                assertThat(actual.failures()).isZero();
+            });
+            assertThat(sw.toString())
+                    .contains(RSocketLoadGenerator.ERROR_CONNECT_FAILED.formatted("rsocket://127.0.0.1:" + port))
+                    .doesNotContain("Exception");
+        }
     }
 
     @Test
@@ -153,9 +157,14 @@ class RSocketLoadGeneratorTests {
                 .hasMessage(RSocketLoadGenerator.ERROR_FORMAT_REFUSED.formatted(format, otherOption));
     }
 
-    private static int freePort() throws Exception {
-        try (val socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
-            return socket.getLocalPort();
-        }
+    /**
+     * A socket bound to a port of the loopback interface that never listens.
+     * While it is open, no other process gets the port and a connection to it
+     * is refused.
+     */
+    private static Socket portWithoutListener() throws IOException {
+        val socket = new Socket();
+        socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+        return socket;
     }
 }
