@@ -33,6 +33,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeEncoding;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -91,6 +92,19 @@ public class RecordEncoding {
      */
     public static String jsonArray(List<ObjectValue> changes) {
         return AttributeEncoding.toJson(Value.ofArray(new ArrayList<Value>(changes)));
+    }
+
+    /**
+     * Tells whether the text of the operations of a transaction, as
+     * {@link #operationsText} writes it for the database, has at most so many
+     * bytes in UTF-8.
+     *
+     * @param operations the operations of a transaction
+     * @param maxBytes the most bytes of the text of the operations
+     * @return whether the text of the operations has at most so many bytes
+     */
+    public static boolean operationsFit(List<AttributeOperation> operations, long maxBytes) {
+        return AttributeEncoding.fitsIn(operationsText(operations), maxBytes);
     }
 
     /**

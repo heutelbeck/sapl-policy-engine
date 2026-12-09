@@ -51,8 +51,7 @@ class AttributeRepositoryInstancesTests {
         val twice = List.of(new AttributeRepositoryInstance(KUNDEA, volatileRepository, PdpIds.ALL),
                 new AttributeRepositoryInstance(KUNDEA, kundea, PdpIds.ALL));
 
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> new AttributeRepositoryInstances(twice, KUNDEA, ValueLimit.DEFAULT_MAX_VALUE_BYTES))
+        assertThatIllegalArgumentException().isThrownBy(() -> new AttributeRepositoryInstances(twice, KUNDEA))
                 .withMessage(AttributeRepositoryInstances.ERROR_DUPLICATE_INSTANCE.formatted(KUNDEA));
     }
 
@@ -61,23 +60,18 @@ class AttributeRepositoryInstancesTests {
     void whenDefaultNamesNoInstanceThenRefused() {
         val instances = List.of(new AttributeRepositoryInstance(VOLATILE, volatileRepository, PdpIds.ALL));
 
-        assertThatIllegalArgumentException()
-                .isThrownBy(
-                        () -> new AttributeRepositoryInstances(instances, KUNDEA, ValueLimit.DEFAULT_MAX_VALUE_BYTES))
+        assertThatIllegalArgumentException().isThrownBy(() -> new AttributeRepositoryInstances(instances, KUNDEA))
                 .withMessage(AttributeRepositoryInstances.ERROR_DEFAULT_NOT_AN_INSTANCE.formatted(KUNDEA));
     }
 
     @Test
-    @DisplayName("Closing the instances closes the repository of each, and only the repository of volatile is the volatile one")
+    @DisplayName("Closing the instances closes the repository of each")
     void whenClosedThenTheRepositoryOfEveryInstanceClosed() {
         val instances = new AttributeRepositoryInstances(
                 List.of(new AttributeRepositoryInstance(VOLATILE, volatileRepository, PdpIds.ALL),
                         new AttributeRepositoryInstance(KUNDEA, kundea, PdpIds.ALL)),
-                VOLATILE, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+                VOLATILE);
 
-        assertThat(instances).returns(true, all -> all.isVolatile(volatileRepository))
-                .returns(false, all -> all.isVolatile(kundea))
-                .returns(ValueLimit.DEFAULT_MAX_VALUE_BYTES, AttributeRepositoryInstances::volatileMaxValueBytes);
         instances.close();
 
         verify(volatileRepository).close();

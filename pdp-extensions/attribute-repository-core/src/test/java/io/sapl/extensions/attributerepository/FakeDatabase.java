@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeEncoding;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;

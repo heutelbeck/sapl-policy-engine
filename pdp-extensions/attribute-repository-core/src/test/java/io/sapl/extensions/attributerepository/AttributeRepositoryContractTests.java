@@ -52,11 +52,13 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeEncoding;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Present;
@@ -259,7 +261,8 @@ public abstract class AttributeRepositoryContractTests {
 
     protected Application application(ContractRecorder recorder, int capacity, Duration pollInterval,
             Duration transactionTimeout) {
-        return application(recorder, capacity, pollInterval, transactionTimeout, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        return application(recorder, capacity, pollInterval, transactionTimeout,
+                AttributeRepository.DEFAULT_MAX_VALUE_BYTES);
     }
 
     protected Application applicationWithMaxValueBytes(ContractRecorder recorder, int maxValueBytes) {

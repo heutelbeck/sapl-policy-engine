@@ -163,23 +163,19 @@ public class AttributeRepositoryFactory {
     }
 
     private static AttributeRepositoryInstances build(List<Definition> definitions, String defaultName, int capacity) {
-        val built         = new ArrayList<AttributeRepositoryInstance>();
-        val waiting       = new ArrayDeque<>(definitions);
-        var volatileBytes = ValueLimit.DEFAULT_MAX_VALUE_BYTES;
+        val built   = new ArrayList<AttributeRepositoryInstance>();
+        val waiting = new ArrayDeque<>(definitions);
         try {
             while (!waiting.isEmpty()) {
                 val definition = waiting.element();
                 if (definition.enabled()) {
                     built.add(instanceOf(definition, capacity));
-                    if (definition.store() == null) {
-                        volatileBytes = definition.maxValueBytes();
-                    }
                 } else {
                     definition.closeStore();
                 }
                 waiting.remove();
             }
-            return new AttributeRepositoryInstances(built, defaultName, volatileBytes);
+            return new AttributeRepositoryInstances(built, defaultName);
         } catch (RuntimeException e) {
             built.forEach(instance -> instance.repository().close());
             waiting.forEach(Definition::closeStore);
@@ -213,7 +209,7 @@ public class AttributeRepositoryFactory {
     private static AttributeRepository repositoryOf(Definition definition, int capacity) {
         val store = definition.store();
         if (store == null) {
-            return new InMemoryAttributeRepository(capacity);
+            return new InMemoryAttributeRepository(capacity, definition.maxValueBytes());
         }
         return new PersistentAttributeRepository(store, capacity, PersistentAttributeRepository.DEFAULT_POLL_INTERVAL,
                 PersistentAttributeRepository.DEFAULT_FIRST_RETRY_DELAY,
@@ -439,7 +435,7 @@ public class AttributeRepositoryFactory {
 
         private static int maxValueBytesOf(String name, @Nullable Integer maxValueBytes, int mostValueBytes) {
             if (maxValueBytes == null) {
-                return Math.min(ValueLimit.DEFAULT_MAX_VALUE_BYTES, mostValueBytes);
+                return Math.min(AttributeRepository.DEFAULT_MAX_VALUE_BYTES, mostValueBytes);
             }
             if (maxValueBytes < 1 || maxValueBytes > mostValueBytes) {
                 throw new InvalidSettingsException(ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE.formatted(name, mostValueBytes));

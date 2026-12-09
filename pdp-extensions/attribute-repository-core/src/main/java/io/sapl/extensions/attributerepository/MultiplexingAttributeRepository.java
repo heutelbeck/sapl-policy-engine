@@ -30,8 +30,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
-import org.jspecify.annotations.Nullable;
-
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeAddress;
@@ -43,7 +41,6 @@ import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
-import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.RepositoryCallbacks;
 import io.sapl.attributes.repository.RepositoryListener;
 import io.sapl.attributes.repository.Transaction;
@@ -63,13 +60,6 @@ import static io.sapl.pdp.configuration.source.PdpIdValidator.requireValidPdpId;
  * or comes from exactly one instance. An address does not name its PDP id.
  * What is subscribed is therefore held per PDP id, and the same address under
  * two PDP ids is two subscriptions.
- * <p>
- * The instance {@value AttributeRepositoryInstances#VOLATILE} keeps its values
- * in memory and does not limit their size itself. A transaction for it with a
- * value larger than its limit, counted in bytes of the text of a value for
- * the database in UTF-8, is rejected as {@link PublishResult.ValueTooLarge}
- * before it reaches the instance. Every other instance limits its values
- * itself.
  * <p>
  * The instance of a PDP id can change while it runs. The subscribed addresses
  * of the PDP id are then subscribed at the new instance, and its answer
@@ -177,13 +167,8 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
         lock.lock();
         try {
-            val repository = repositoryOf(transaction.pdpId());
-            val tooLarge   = tooLargeForVolatile(repository, transaction);
-            if (tooLarge != null) {
-                deliver(() -> callbacks.tell(callback, tooLarge));
-                return;
-            }
-            repository.publish(transaction, result -> deliver(() -> callbacks.tell(callback, result)));
+            repositoryOf(transaction.pdpId()).publish(transaction,
+                    result -> deliver(() -> callbacks.tell(callback, result)));
         } finally {
             lock.unlock();
         }
@@ -193,13 +178,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     public void publish(@NonNull Transaction transaction) {
         lock.lock();
         try {
-            val repository = repositoryOf(transaction.pdpId());
-            val tooLarge   = tooLargeForVolatile(repository, transaction);
-            if (tooLarge != null) {
-                callbacks.logRejection(tooLarge);
-                return;
-            }
-            repository.publish(transaction);
+            repositoryOf(transaction.pdpId()).publish(transaction);
         } finally {
             lock.unlock();
         }
@@ -485,22 +464,6 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
      */
     private AttributeRepository repositoryOf(String pdpId) {
         return routes.getOrDefault(pdpId, closedRepository);
-    }
-
-    /**
-     * The rejection of a transaction that goes to the instance
-     * {@value AttributeRepositoryInstances#VOLATILE} and holds a value larger
-     * than its limit, else {@code null}. Guarded by {@link #lock}.
-     */
-    private @Nullable ValueTooLarge tooLargeForVolatile(AttributeRepository repository, Transaction transaction) {
-        if (!instances.isVolatile(repository)) {
-            return null;
-        }
-        val maxValueBytes = instances.volatileMaxValueBytes();
-        if (ValueLimit.fits(transaction.operations(), maxValueBytes)) {
-            return null;
-        }
-        return new ValueTooLarge(maxValueBytes);
     }
 
     /** What is subscribed for one PDP id. Guarded by {@link #lock}. */

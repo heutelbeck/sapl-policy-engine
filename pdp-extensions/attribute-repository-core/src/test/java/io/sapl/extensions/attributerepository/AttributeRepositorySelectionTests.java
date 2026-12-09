@@ -95,12 +95,10 @@ class AttributeRepositorySelectionTests {
         volatileRepository = new InMemoryAttributeRepository();
         kundea             = new InMemoryAttributeRepository();
         kundeb             = new InMemoryAttributeRepository();
-        val instances = new AttributeRepositoryInstances(
-                List.of(new AttributeRepositoryInstance(VOLATILE, volatileRepository,
-                        new PdpIds(null, Set.of("denied"))),
-                        new AttributeRepositoryInstance(KUNDEA, kundea, new PdpIds(Set.of(ALPHA, "beta"), null)),
-                        new AttributeRepositoryInstance(KUNDEB, kundeb, new PdpIds(null, Set.of("beta")))),
-                VOLATILE, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        val instances = new AttributeRepositoryInstances(List.of(
+                new AttributeRepositoryInstance(VOLATILE, volatileRepository, new PdpIds(null, Set.of("denied"))),
+                new AttributeRepositoryInstance(KUNDEA, kundea, new PdpIds(Set.of(ALPHA, "beta"), null)),
+                new AttributeRepositoryInstance(KUNDEB, kundeb, new PdpIds(null, Set.of("beta")))), VOLATILE);
         multiplexer = new MultiplexingAttributeRepository(instances);
         multiplexer.registerListener(ContractRecorder.recording());
         selection = new AttributeRepositorySelection(instances, multiplexer, new EmptyExtensionsProcessor());

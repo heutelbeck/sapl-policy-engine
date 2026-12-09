@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.extensions.attributerepository;
+package io.sapl.attributes.repository;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -31,7 +31,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import lombok.val;

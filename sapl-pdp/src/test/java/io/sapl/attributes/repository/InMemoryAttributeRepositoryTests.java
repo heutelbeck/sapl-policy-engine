@@ -67,6 +67,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
@@ -88,6 +89,7 @@ import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.RecordingListener.Received;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import lombok.SneakyThrows;
@@ -250,17 +252,21 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("a put with texts and member names as long as a repository reads back is applied and read")
+        @DisplayName("a put with texts and member names as long as a repository reads back is applied and read, if the value limit lets it in")
         void whenPutHoldsTextsAtReadLimitThenAppliedAndRead() {
             val value   = Value
                     .ofObject(Map.of("n".repeat(MAX_MEMBER_NAME_LENGTH), Value.of("a".repeat(MAX_TEXT_LENGTH))));
             val address = new AttributeAddress(value, "test.long", List.of(value));
-            subscribeAndWait(repository, address);
+            val roomy   = new InMemoryAttributeRepository(InMemoryAttributeRepository.DEFAULT_CAPACITY,
+                    Integer.MAX_VALUE);
+            opened.add(roomy);
+            roomy.registerListener(recording());
+            subscribeAndWait(roomy, address);
 
-            val put = publishAndWait(repository, Transaction.of(PDP_ID, new Put(address, value)));
+            val put = publishAndWait(roomy, Transaction.of(PDP_ID, new Put(address, value)));
 
             assertThat(put).isEqualTo(APPLIED);
-            assertThat(((AttributeRepositoryReader) repository).get(PDP_ID, address)).isEqualTo(new Present(value));
+            assertThat(roomy.get(PDP_ID, address)).isEqualTo(new Present(value));
         }
 
         @Test
@@ -367,6 +373,53 @@ class InMemoryAttributeRepositoryTests {
             opened.add(fresh);
 
             assertThatThrownBy(() -> invocation.accept(fresh)).isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("the value limit")
+    class TheValueLimit {
+
+        private static final int SMALL_MAX_VALUE_BYTES = 64;
+
+        @MethodSource("valueLimits")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a value whose text has as many bytes as the value limit is applied, and a transaction with a value of a byte more is rejected as too large and changes nothing")
+        void whenValueOneByteOverLimitThenTransactionRejectedAsTooLargeAndNothingChanged(String limit,
+                Supplier<AttributeRepository> opening, int maxValueBytes) {
+            val limited = opening.get();
+            opened.add(limited);
+            limited.registerListener(recording());
+            // The text of a text value is its tag, two quotes and the text.
+            val atLimit = Value.of("x".repeat(maxValueBytes - 3));
+            // The same number of characters, but one of two bytes in UTF-8.
+            val overLimit = Value.of("\u00e4" + "x".repeat(maxValueBytes - 4));
+
+            assertThat(List.of(publishAndWait(limited, Transaction.of(PDP_ID, new Put(A, atLimit))),
+                    publishAndWait(limited, Transaction.of(PDP_ID, new Put(C, Value.of(1)), new Put(B, overLimit)))))
+                    .containsExactly(APPLIED, new ValueTooLarge(maxValueBytes));
+            assertThat(subscribeAndWait(limited, A, B, C))
+                    .isEqualTo(Map.of(A, new Present(atLimit), B, ABSENT, C, ABSENT));
+        }
+
+        static Stream<Arguments> valueLimits() {
+            return Stream.of(
+                    arguments("the value limit given to a repository",
+                            (Supplier<AttributeRepository>) () -> new InMemoryAttributeRepository(
+                                    InMemoryAttributeRepository.DEFAULT_CAPACITY, SMALL_MAX_VALUE_BYTES),
+                            SMALL_MAX_VALUE_BYTES),
+                    arguments("the default value limit of a repository that is given none",
+                            (Supplier<AttributeRepository>) InMemoryAttributeRepository::new,
+                            AttributeRepository.DEFAULT_MAX_VALUE_BYTES));
+        }
+
+        @ValueSource(ints = { 0, -1 })
+        @ParameterizedTest(name = "a value limit of {0}")
+        @DisplayName("a value limit of less than one is a programming error")
+        void whenValueLimitLessThanOneThenThrows(int maxValueBytes) {
+            assertThatThrownBy(() -> opened.add(new InMemoryAttributeRepository(1, maxValueBytes)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(
+                            InMemoryAttributeRepository.ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
         }
     }
 

@@ -17,18 +17,26 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeEncoding;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.extensions.attributerepository.RepositoryStore.StoredValue;
 import lombok.val;
 
@@ -84,5 +92,22 @@ class RecordEncodingTests {
     void whenChangeMalformedThenRecordUnreadable(String template) {
         val encoded = template.formatted(TEXT.replace("\"", "\\\""));
         assertThat(RecordEncoding.decodeChanges(encoded, 0)).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("texts")
+    @DisplayName("The operations fit a limit of exactly the bytes of their text in UTF-8, and not one byte less")
+    void whenLimitIsBytesOfTextThenOperationsFitAndNotWithOneByteLess(String value) {
+        val operations = List.<AttributeOperation>of(new Put(ADDRESS, Value.of(value), TimeToLive.UNLIMITED),
+                new Remove(ADDRESS));
+        val bytes      = RecordEncoding.operationsText(operations).getBytes(StandardCharsets.UTF_8).length;
+        assertThat(List.of(RecordEncoding.operationsFit(operations, bytes),
+                RecordEncoding.operationsFit(operations, bytes - 1))).containsExactly(true, false);
+    }
+
+    // Characters of one, two and three bytes in UTF-8, and a pair of surrogates of four.
+    static Stream<String> texts() {
+        return Stream.of("plain", "umlaut " + Character.toString(0xE4), "euro " + Character.toString(0x20AC),
+                "pair " + Character.toString(0x1F600));
     }
 }

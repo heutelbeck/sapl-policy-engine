@@ -25,6 +25,7 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import lombok.NonNull;
+import lombok.val;
 
 /**
  * Holds attribute values that applications publish, and tells its listener
@@ -49,6 +50,31 @@ import lombok.NonNull;
  * @since 5.0.0
  */
 public interface AttributeRepository extends AutoCloseable {
+
+    /** The value limit of a repository that is given none, one MiB. */
+    int DEFAULT_MAX_VALUE_BYTES = 1024 * 1024;
+
+    /**
+     * Tells whether a transaction keeps a value limit. A value counts with the
+     * bytes in UTF-8 of its text for a database, as
+     * {@link AttributeEncoding#valueText} writes it, in every repository, also
+     * in one that holds its values in memory. The address does not count.
+     *
+     * @param transaction a transaction
+     * @param maxValueBytes the value limit, the most bytes of the text of a
+     * value
+     * @return whether the value of every put of the transaction has at most
+     * so many bytes
+     */
+    static boolean fits(@NonNull Transaction transaction, int maxValueBytes) {
+        for (val operation : transaction.operations()) {
+            if (operation instanceof Put(var address, var value, var timeToLive)
+                    && !AttributeEncoding.fitsIn(AttributeEncoding.valueText(value), maxValueBytes)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /**
      * Publishes a transaction and tells its result.

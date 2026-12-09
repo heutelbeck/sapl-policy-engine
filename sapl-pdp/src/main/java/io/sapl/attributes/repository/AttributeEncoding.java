@@ -15,10 +15,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.extensions.attributerepository;
+package io.sapl.attributes.repository;
 
 import java.io.Serial;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -37,10 +38,8 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
-import io.sapl.attributes.repository.AttributeValue;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import tools.jackson.core.JacksonException;
@@ -87,6 +86,9 @@ public class AttributeEncoding {
     private static final char UNDEFINED          = 'u';
     private static final char NAME_ESCAPE        = '~';
     private static final int  NAME_ESCAPE_GROWTH = 5;
+
+    /** The most bytes in UTF-8 one character of a text takes. */
+    private static final int MOST_BYTES_PER_CHARACTER = 3;
 
     private static final String NAME      = "name";
     private static final String ENTITY    = "entity";
@@ -196,10 +198,29 @@ public class AttributeEncoding {
     }
 
     /**
+     * Tells whether a text has at most so many bytes in UTF-8. A character
+     * takes one to three bytes, a pair of surrogates four, so a text that fits
+     * or does not fit in any case is not encoded.
+     *
+     * @param text a text
+     * @param maxBytes the most bytes of the text
+     * @return whether the text has at most so many bytes in UTF-8
+     */
+    public static boolean fitsIn(String text, long maxBytes) {
+        if (text.length() > maxBytes) {
+            return false;
+        }
+        if ((long) text.length() * MOST_BYTES_PER_CHARACTER <= maxBytes) {
+            return true;
+        }
+        return text.getBytes(StandardCharsets.UTF_8).length <= maxBytes;
+    }
+
+    /**
      * @param value a value that JSON can express
      * @return its JSON text
      */
-    static String toJson(Value value) {
+    public static String toJson(Value value) {
         return ValueJsonMarshaller.toJsonString(value);
     }
 
@@ -211,7 +232,7 @@ public class AttributeEncoding {
      * @return the value, or {@code null} if the text is not JSON or repeats a
      * member
      */
-    static @Nullable Value fromJson(String json) {
+    public static @Nullable Value fromJson(String json) {
         try (val parser = RECORD_READER.createParser(json)) {
             parser.nextToken();
             val value = read(parser, false);

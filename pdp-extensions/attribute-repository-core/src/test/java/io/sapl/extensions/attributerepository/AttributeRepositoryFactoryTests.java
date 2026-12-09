@@ -44,6 +44,7 @@ import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.
 import static io.sapl.extensions.attributerepository.AttributeRepositoryInstances.VOLATILE;
 import static io.sapl.extensions.attributerepository.TestAttributeRepositoryProvider.MOST_VALUE_BYTES;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -55,6 +56,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -74,7 +76,12 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import lombok.val;
 
 @DisplayName("AttributeRepositoryFactory")
@@ -88,7 +95,8 @@ class AttributeRepositoryFactoryTests {
     private static final String PASSWORD    = "s3cret-of-the-database";
     private static final String PLACEHOLDER = "database.host";
 
-    private static final SslBundle TRUSTED = SslBundle.systemDefault();
+    private static final SslBundle TRUSTED      = SslBundle.systemDefault();
+    private static final long      WAIT_SECONDS = 20;
 
     private final List<AttributeRepositoryInstances> built = new ArrayList<>();
 
@@ -116,7 +124,8 @@ class AttributeRepositoryFactoryTests {
                             .isInstanceOf(InMemoryAttributeRepository.class));
             assertThat(instances.select("alpha", null))
                     .isInstanceOf(AttributeRepositoryInstances.Selection.Selected.class);
-            assertThat(instances.volatileMaxValueBytes()).isEqualTo(ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+            assertThat(resultOfValueOver(instances, AttributeRepository.DEFAULT_MAX_VALUE_BYTES))
+                    .isEqualTo(new ValueTooLarge(AttributeRepository.DEFAULT_MAX_VALUE_BYTES));
         }
 
         @Test
@@ -148,7 +157,7 @@ class AttributeRepositoryFactoryTests {
             val instances = build(Map.of("instances.volatile.max-value-bytes", "64",
                     "instances.volatile.pdp-ids.allow[0]", "alpha", "instances.volatile.pdp-ids.allow[1]", "beta"));
 
-            assertThat(instances.volatileMaxValueBytes()).isEqualTo(64);
+            assertThat(resultOfValueOver(instances, 64)).isEqualTo(new ValueTooLarge(64));
             assertThat(instances.all()).singleElement().extracting(AttributeRepositoryInstance::pdpIds)
                     .isEqualTo(new PdpIds(Set.of("alpha", "beta"), null));
         }
@@ -196,7 +205,7 @@ class AttributeRepositoryFactoryTests {
             val instances   = AttributeRepositoryFactory.instances(environment, "sapl.repositories", bundles(), 1);
             built.add(instances);
 
-            assertThat(instances.volatileMaxValueBytes()).isEqualTo(64);
+            assertThat(resultOfValueOver(instances, 64)).isEqualTo(new ValueTooLarge(64));
         }
 
         @Test
@@ -367,6 +376,20 @@ class AttributeRepositoryFactoryTests {
                     .isThrownBy(() -> AttributeRepositoryFactory.instances(environment, PREFIX, bundles, 0))
                     .withMessage(AttributeRepositoryFactory.ERROR_CAPACITY_NOT_POSITIVE.formatted(0));
         }
+    }
+
+    /**
+     * The result of a put into the instance volatile whose value has one byte
+     * more than given. The text of a text value is its tag, two quotes and the
+     * text.
+     */
+    private static PublishResult resultOfValueOver(AttributeRepositoryInstances instances, int maxValueBytes) {
+        val repository = instances.all().stream().filter(instance -> VOLATILE.equals(instance.name())).findFirst()
+                .orElseThrow().repository();
+        val result     = new CompletableFuture<PublishResult>();
+        repository.put("alpha", new AttributeAddress(null, "test.a", List.of()),
+                Value.of("x".repeat(maxValueBytes - 2)), result::complete);
+        return result.orTimeout(WAIT_SECONDS, SECONDS).join();
     }
 
     private AttributeRepositoryInstances build(Map<String, Object> settings) {

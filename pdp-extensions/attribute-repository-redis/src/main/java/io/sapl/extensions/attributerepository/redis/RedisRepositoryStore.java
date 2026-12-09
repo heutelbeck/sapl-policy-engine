@@ -41,17 +41,16 @@ import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeEncoding;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
-import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
-import io.sapl.extensions.attributerepository.ValueLimit;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -257,7 +256,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      */
     @Override
     public boolean fits(List<AttributeOperation> operations) {
-        return ValueLimit.operationsFit(operations, MOST_OPERATIONS_BYTES);
+        return RecordEncoding.operationsFit(operations, MOST_OPERATIONS_BYTES);
     }
 
     /**

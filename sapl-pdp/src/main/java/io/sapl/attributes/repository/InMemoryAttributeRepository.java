@@ -43,6 +43,7 @@ import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
@@ -67,6 +68,10 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * published transactions count against the capacity of the queue. Every other
  * job is always accepted. A read waits for the worker, so a listener or a
  * callback of this repository never reads from it.
+ * <p>
+ * A transaction with a value larger than the value limit of the repository is
+ * rejected on the caller as {@link PublishResult.ValueTooLarge}. A value
+ * counts as {@link AttributeRepository#fits} tells.
  * <p>
  * It holds the values and the subscriptions of each PDP id apart. The same
  * address under two PDP ids is two values, and a transaction, a subscription
@@ -97,10 +102,11 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
 @Slf4j
 public final class InMemoryAttributeRepository implements AttributeRepository, AttributeRepositoryReader {
 
-    static final String ERROR_CLOSED             = "The attribute repository is closed.";
-    static final String ERROR_INVALID_PAGE       = "The offset must be at least zero and the limit at least one, but they are %d and %d.";
-    static final String ERROR_JOB_FAILED         = "The attribute repository failed to perform a job and goes on with the next one.";
-    static final String ERROR_WORKER_INTERRUPTED = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
+    static final String ERROR_CLOSED                       = "The attribute repository is closed.";
+    static final String ERROR_INVALID_PAGE                 = "The offset must be at least zero and the limit at least one, but they are %d and %d.";
+    static final String ERROR_JOB_FAILED                   = "The attribute repository failed to perform a job and goes on with the next one.";
+    static final String ERROR_MAX_VALUE_BYTES_NOT_POSITIVE = "The most bytes of a value in an attribute repository must be at least one, but they are %d.";
+    static final String ERROR_WORKER_INTERRUPTED           = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
 
     /** The number of waiting transactions a repository accepts by default. */
     public static final int DEFAULT_CAPACITY = 1024;
@@ -114,6 +120,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
             .thenComparing(address -> address.arguments().toString());
 
     private final RepositoryJobs<Job> jobs;
+    private final int                 maxValueBytes;
     private final RepositoryCallbacks callbacks     = new RepositoryCallbacks(log);
     private final DelayQueue<Expiry>  expiries      = new DelayQueue<>();
     private final RateLimitedLogger   jobFailureLog = callbacks.rateLimited();
@@ -130,18 +137,36 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     private long                                                  sequenceNumber;
 
     /**
-     * A repository that accepts {@link #DEFAULT_CAPACITY} waiting transactions.
+     * A repository that accepts {@link #DEFAULT_CAPACITY} waiting transactions
+     * and has the value limit {@link #DEFAULT_MAX_VALUE_BYTES}.
      */
     public InMemoryAttributeRepository() {
         this(DEFAULT_CAPACITY);
     }
 
     /**
+     * A repository with the value limit {@link #DEFAULT_MAX_VALUE_BYTES}.
+     *
      * @param capacity how many waiting transactions the repository accepts
      * @throws IllegalArgumentException if the capacity is less than one
      */
     public InMemoryAttributeRepository(int capacity) {
-        this.jobs             = new RepositoryJobs<>(capacity);
+        this(capacity, DEFAULT_MAX_VALUE_BYTES);
+    }
+
+    /**
+     * @param capacity how many waiting transactions the repository accepts
+     * @param maxValueBytes the value limit, the most bytes in UTF-8 of the
+     * text of a value
+     * @throws IllegalArgumentException if the capacity or the value limit is
+     * less than one
+     */
+    public InMemoryAttributeRepository(int capacity, int maxValueBytes) {
+        this.jobs = new RepositoryJobs<>(capacity);
+        if (maxValueBytes < 1) {
+            throw new IllegalArgumentException(ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
+        }
+        this.maxValueBytes    = maxValueBytes;
         this.timeToLiveWorker = EngineThreads.virtual().name("attribute-repository-time-to-live")
                 .inheritInheritableThreadLocals(false).start(this::handOverDue);
         EngineThreads.virtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false)
@@ -150,6 +175,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
 
     @Override
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
+        if (!AttributeRepository.fits(transaction, maxValueBytes)) {
+            callbacks.tellOnCaller(callback, new ValueTooLarge(maxValueBytes));
+            return;
+        }
         val rejection = jobs.handOverTransaction(new Apply(transaction, callback));
         if (rejection != null) {
             callbacks.tellOnCaller(callback, rejection);

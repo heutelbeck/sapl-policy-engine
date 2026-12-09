@@ -15,40 +15,40 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.extensions.attributerepository;
+package io.sapl.attributes.repository;
+
+import static io.sapl.attributes.repository.RepositoryTestSupport.A;
+import static io.sapl.attributes.repository.RepositoryTestSupport.B;
+import static io.sapl.attributes.repository.RepositoryTestSupport.PDP_ID;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.Value;
-import io.sapl.attributes.repository.AttributeAddress;
-import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
-import io.sapl.attributes.repository.TimeToLive;
 import lombok.val;
 
-import static org.assertj.core.api.Assertions.assertThat;
+@DisplayName("Whether a transaction keeps a value limit")
+class AttributeRepositoryValueLimitTests {
 
-@DisplayName("The limit of the text of the operations of a transaction")
-class ValueLimitTests {
-
-    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of());
-
-    @ParameterizedTest(name = "{0}")
     @MethodSource("texts")
-    @DisplayName("The operations fit a limit of exactly the bytes of their text in UTF-8, and not one byte less")
-    void whenLimitIsBytesOfTextThenOperationsFitAndNotWithOneByteLess(String value) {
-        val operations = List.<AttributeOperation>of(new Put(ADDRESS, Value.of(value), TimeToLive.UNLIMITED),
-                new Remove(ADDRESS));
-        val bytes      = RecordEncoding.operationsText(operations).getBytes(StandardCharsets.UTF_8).length;
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A transaction keeps a limit of exactly the bytes in UTF-8 of the text of its largest value, and not one byte less")
+    void whenLimitIsBytesOfTextOfLargestValueThenKeptAndNotWithOneByteLess(String text) {
+        val largest     = Value.of(text);
+        val transaction = Transaction.of(PDP_ID, new Put(A, Value.of("")), new Put(B, largest));
+        val bytes       = AttributeEncoding.valueText(largest).getBytes(StandardCharsets.UTF_8).length;
+
         assertThat(
-                List.of(ValueLimit.operationsFit(operations, bytes), ValueLimit.operationsFit(operations, bytes - 1)))
+                List.of(AttributeRepository.fits(transaction, bytes), AttributeRepository.fits(transaction, bytes - 1)))
                 .containsExactly(true, false);
     }
 
@@ -56,5 +56,11 @@ class ValueLimitTests {
     static Stream<String> texts() {
         return Stream.of("plain", "umlaut " + Character.toString(0xE4), "euro " + Character.toString(0x20AC),
                 "pair " + Character.toString(0x1F600));
+    }
+
+    @Test
+    @DisplayName("A transaction that only removes keeps every value limit, since an address does not count")
+    void whenTransactionOnlyRemovesThenEveryLimitKept() {
+        assertThat(AttributeRepository.fits(Transaction.of(PDP_ID, new Remove(A)), 1)).isTrue();
     }
 }

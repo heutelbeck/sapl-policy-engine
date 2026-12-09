@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import io.sapl.attributes.repository.AttributeEncoding;
 import org.springframework.boot.context.properties.bind.Binder;
 
 /**

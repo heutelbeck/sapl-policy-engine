@@ -89,23 +89,23 @@ class MultiplexingAttributeRepositoryTests {
 
     @BeforeEach
     void setUp() {
-        create(ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        create(AttributeRepository.DEFAULT_MAX_VALUE_BYTES);
     }
 
     /**
      * A multiplexer on new instances, the default one volatile with the given
-     * largest value. The PDP ids alpha and beta use the default instance.
+     * value limit. The PDP ids alpha and beta use the default instance.
      */
     private void create(int volatileMaxValueBytes) {
-        shared         = new InMemoryAttributeRepository();
+        shared         = new InMemoryAttributeRepository(InMemoryAttributeRepository.DEFAULT_CAPACITY,
+                volatileMaxValueBytes);
         own            = new InMemoryAttributeRepository();
         second         = new InMemoryAttributeRepository();
         sharedInstance = new AttributeRepositoryInstance(AttributeRepositoryInstances.VOLATILE, shared, PdpIds.ALL);
         ownInstance    = new AttributeRepositoryInstance("own", own, PdpIds.ALL);
         secondInstance = new AttributeRepositoryInstance("second", second, PdpIds.ALL);
-        multiplexer    = new MultiplexingAttributeRepository(
-                new AttributeRepositoryInstances(List.of(sharedInstance, ownInstance, secondInstance),
-                        AttributeRepositoryInstances.VOLATILE, volatileMaxValueBytes));
+        multiplexer    = new MultiplexingAttributeRepository(new AttributeRepositoryInstances(
+                List.of(sharedInstance, ownInstance, secondInstance), AttributeRepositoryInstances.VOLATILE));
         recorder       = ContractRecorder.recording();
         multiplexer.registerListener(recorder);
         multiplexer.use(ALPHA, sharedInstance);
@@ -158,8 +158,7 @@ class MultiplexingAttributeRepositoryTests {
     void whenInstanceCannotBeReadThenReadsUnavailable() {
         val instance  = new AttributeRepositoryInstance(AttributeRepositoryInstances.VOLATILE,
                 new WriteOnly(new InMemoryAttributeRepository()), PdpIds.ALL);
-        val instances = new AttributeRepositoryInstances(List.of(instance), AttributeRepositoryInstances.VOLATILE,
-                ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        val instances = new AttributeRepositoryInstances(List.of(instance), AttributeRepositoryInstances.VOLATILE);
         val message   = MultiplexingAttributeRepository.ERROR_NOT_READABLE.formatted(ALPHA);
         try (val writeOnly = new MultiplexingAttributeRepository(instances)) {
             writeOnly.use(ALPHA, instance);
@@ -229,7 +228,7 @@ class MultiplexingAttributeRepositoryTests {
     }
 
     @Test
-    @DisplayName("The largest value of the instance volatile applies to every PDP id that uses it and to no other")
+    @DisplayName("The value limit of an instance applies to every PDP id that uses it and to no other")
     void whenLargestValueOfVolatileThenAppliedToItsPdpIdsOnly() {
         val small = 64;
         multiplexer.close();
@@ -243,7 +242,7 @@ class MultiplexingAttributeRepositoryTests {
     }
 
     @Test
-    @DisplayName("A value over the largest value of the instance volatile published without a callback changes nothing")
+    @DisplayName("A value over the value limit of its instance published without a callback changes nothing")
     void whenValueOverLargestPublishedWithoutCallbackThenNothingChanged() {
         val small = 64;
         multiplexer.close();
@@ -456,8 +455,7 @@ class MultiplexingAttributeRepositoryTests {
     void whenClosedWithoutPdpIdsThenTheTellingThreadEnds() {
         val instance  = new AttributeRepositoryInstance(AttributeRepositoryInstances.VOLATILE,
                 new InMemoryAttributeRepository(), PdpIds.ALL);
-        val instances = new AttributeRepositoryInstances(List.of(instance), AttributeRepositoryInstances.VOLATILE,
-                ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        val instances = new AttributeRepositoryInstances(List.of(instance), AttributeRepositoryInstances.VOLATILE);
         val telling   = new CompletableFuture<Thread>();
         try (val unused = new MultiplexingAttributeRepository(instances)) {
             unused.put(GAMMA, ADDRESS, ONE.value(), result -> telling.complete(Thread.currentThread()));

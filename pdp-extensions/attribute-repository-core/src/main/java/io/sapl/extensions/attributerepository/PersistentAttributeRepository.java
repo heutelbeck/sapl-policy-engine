@@ -273,7 +273,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             @NonNull Duration maxRetryDelay,
             @NonNull Duration transactionTimeout) {
         this(store, capacity, pollInterval, firstRetryDelay, maxRetryDelay, transactionTimeout,
-                ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+                DEFAULT_MAX_VALUE_BYTES);
     }
 
     /**
@@ -337,7 +337,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     @Override
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
-        if (!ValueLimit.fits(transaction.operations(), maxValueBytes)) {
+        if (!AttributeRepository.fits(transaction, maxValueBytes)) {
             callbacks.tellOnCaller(callback, new ValueTooLarge(maxValueBytes));
             return;
         }

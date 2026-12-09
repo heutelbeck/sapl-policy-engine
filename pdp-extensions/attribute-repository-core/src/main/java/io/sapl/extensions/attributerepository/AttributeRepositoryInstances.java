@@ -24,7 +24,6 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
-import io.sapl.attributes.repository.AttributeRepository;
 import lombok.val;
 
 /**
@@ -46,20 +45,15 @@ public final class AttributeRepositoryInstances implements AutoCloseable {
 
     private final Map<String, AttributeRepositoryInstance> instances = new LinkedHashMap<>();
     private final String                                   defaultInstance;
-    private final int                                      volatileMaxValueBytes;
 
     /**
      * @param instances the enabled instances
      * @param defaultInstance the name of the instance of a PDP id whose
      * configuration names none
-     * @param volatileMaxValueBytes the most bytes of a value in the instance
-     * {@value #VOLATILE}, which does not limit its values itself
      * @throws IllegalArgumentException if two instances have the same name or
      * the default names none of them
      */
-    AttributeRepositoryInstances(Collection<AttributeRepositoryInstance> instances,
-            String defaultInstance,
-            int volatileMaxValueBytes) {
+    AttributeRepositoryInstances(Collection<AttributeRepositoryInstance> instances, String defaultInstance) {
         for (val instance : instances) {
             if (this.instances.putIfAbsent(instance.name(), instance) != null) {
                 throw new IllegalArgumentException(ERROR_DUPLICATE_INSTANCE.formatted(instance.name()));
@@ -68,8 +62,7 @@ public final class AttributeRepositoryInstances implements AutoCloseable {
         if (!this.instances.containsKey(defaultInstance)) {
             throw new IllegalArgumentException(ERROR_DEFAULT_NOT_AN_INSTANCE.formatted(defaultInstance));
         }
-        this.defaultInstance       = defaultInstance;
-        this.volatileMaxValueBytes = volatileMaxValueBytes;
+        this.defaultInstance = defaultInstance;
     }
 
     /**
@@ -98,22 +91,6 @@ public final class AttributeRepositoryInstances implements AutoCloseable {
      */
     public List<AttributeRepositoryInstance> all() {
         return List.copyOf(instances.values());
-    }
-
-    /**
-     * @param repository a repository
-     * @return whether it is the repository of the instance {@value #VOLATILE}
-     */
-    boolean isVolatile(AttributeRepository repository) {
-        val instance = instances.get(VOLATILE);
-        return instance != null && instance.repository() == repository;
-    }
-
-    /**
-     * @return the most bytes of a value in the instance {@value #VOLATILE}
-     */
-    int volatileMaxValueBytes() {
-        return volatileMaxValueBytes;
     }
 
     /**
