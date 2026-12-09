@@ -104,11 +104,11 @@ class SaplNodeSettingsBindingTests {
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("keep their defaults when a section is left empty")
     @ValueSource(strings = { "io.sapl.node.pdp-api", "io.sapl.node.openid-authz-api", "io.sapl.node.attribute-api",
             "io.sapl.node.http", "io.sapl.node.http.sse", "io.sapl.node.http.auth-cache", "io.sapl.node.limits",
             "io.sapl.node.limits.http", "io.sapl.node.limits.http.sse", "io.sapl.node.limits.rsocket",
             "io.sapl.node.rsocket", "io.sapl.node.rsocket.ssl", "io.sapl.node.scalar" })
-    @DisplayName("keep their defaults when a section is left empty")
     void whenSectionIsEmptyThenDefaultsApply(String section) {
         contextRunner.withPropertyValues(section + "=").run(context -> assertThat(context).hasNotFailed()
                 .getBean(SaplNodeProperties.class).usingRecursiveComparison().isEqualTo(new SaplNodeProperties()));

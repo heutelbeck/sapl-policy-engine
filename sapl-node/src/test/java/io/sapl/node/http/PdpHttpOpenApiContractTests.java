@@ -52,8 +52,8 @@ class PdpHttpOpenApiContractTests {
     @ValueSource(strings = { "MalformedSubscription", "Unauthorized" })
     @DisplayName("a refused request is described as the problem detail with title, status and detail the client receives")
     void whenRequestIsRefusedThenProblemDetailIsDescribed(String response) {
-        final Map<String, Object> responses = (Map<String, Object>) components().get("responses");
-        final Map<String, Object> schemas   = (Map<String, Object>) components().get("schemas");
+        val responses = (Map<String, Object>) components().get("responses");
+        val schemas   = (Map<String, Object>) components().get("schemas");
 
         assertThat(responses).extractingByKey(response).asInstanceOf(MAP).extractingByKey("content").isEqualTo(Map.of(
                 "application/problem+json", Map.of("schema", Map.of("$ref", "#/components/schemas/ProblemDetail"))));
@@ -63,8 +63,8 @@ class PdpHttpOpenApiContractTests {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> authorizationDecisionSchema() {
-        final Map<String, Object> schemas      = (Map<String, Object>) components().get("schemas");
-        val                       authDecision = (Map<String, Object>) schemas.get("AuthorizationDecision");
+        val schemas      = (Map<String, Object>) components().get("schemas");
+        val authDecision = (Map<String, Object>) schemas.get("AuthorizationDecision");
         assertThat(authDecision).as("AuthorizationDecision schema must be declared").isNotNull();
         return authDecision;
     }

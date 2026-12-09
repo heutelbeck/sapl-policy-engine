@@ -35,12 +35,18 @@ public class TestAttributeRepositoryProvider implements AttributeRepositoryProvi
     static final String TYPE              = "test";
     static final String FAILING_HOST      = "failing";
     static final String DRIVER_CREDENTIAL = "password=secret";
+    static final int    MOST_VALUE_BYTES  = 16 * 1024 * 1024;
 
     static final AtomicReference<FakeDatabase.Store> LAST_STORE = new AtomicReference<>();
 
     @Override
     public String type() {
         return TYPE;
+    }
+
+    @Override
+    public int mostValueBytes() {
+        return MOST_VALUE_BYTES;
     }
 
     @Override

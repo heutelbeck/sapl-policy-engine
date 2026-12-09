@@ -77,6 +77,8 @@ public record PdpSetup(
 
     static final String DEFAULT_HTTP_URL = "https://localhost:8443";
 
+    private static final String HTTPS_PREFIX = "https://";
+
     static final String ERROR_BASIC_AUTH_FORMAT = "Error: --basic-auth must be in format 'user:password'.";
     static final String ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED = "Refusing to load bundles with signature verification disabled without an explicit opt-in.";
     static final String ERROR_EVALUATION_FAILED = "Error: Evaluation failed: %s";
@@ -228,7 +230,7 @@ public record PdpSetup(
 
     private static PdpSetup openHttp(RemoteConnectionOptions remote) throws SSLException {
         val url = resolveUrl(remote.url, System.getenv("SAPL_URL"), DEFAULT_HTTP_URL);
-        if (!remote.insecure && !url.regionMatches(true, 0, "https://", 0, "https://".length())) {
+        if (!remote.insecure && !url.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length())) {
             throw new IllegalArgumentException(ERROR_HTTP_WITHOUT_TLS);
         }
         val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(url);

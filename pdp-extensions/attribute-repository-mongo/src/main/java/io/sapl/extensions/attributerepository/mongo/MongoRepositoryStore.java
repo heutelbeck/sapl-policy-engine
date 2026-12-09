@@ -61,9 +61,9 @@ import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 import io.sapl.attributes.repository.AttributeOperation;
-import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.InvalidSettingsException;
@@ -160,6 +160,9 @@ public final class MongoRepositoryStore implements RepositoryStore {
     /** Room in a document for its member names, ids, numbers and dates beside its texts. */
     private static final long     DOCUMENT_MEMBERS_BYTES = 4L * 1024;
     private static final long     ID_OVERHEAD_BYTES      = 64;
+    /** The most bytes of the text of a value, which the document of its address holds. */
+    static final int              MOST_VALUE_BYTES       = Math
+            .toIntExact(MOST_DOCUMENT_BYTES - DOCUMENT_MEMBERS_BYTES);
     /**
      * How long a transaction is tried again after a conflict the database
      * answered. A database that does not answer fails the transaction at once.

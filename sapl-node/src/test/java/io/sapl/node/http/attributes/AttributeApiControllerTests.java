@@ -111,8 +111,8 @@ class AttributeApiControllerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("an invalid request answers a problem detail of 400 with the reason")
     @ValueSource(strings = { "read", "write", "delete", "list", "count" })
+    @DisplayName("an invalid request answers a problem detail of 400 with the reason")
     void whenRequestInvalidThenBadRequestWithReason(String operation) throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
         doThrow(new IllegalArgumentException(INVALID)).when(service).write(any(), eq(BODY));

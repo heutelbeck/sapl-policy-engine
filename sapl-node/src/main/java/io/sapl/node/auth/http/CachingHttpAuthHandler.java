@@ -31,10 +31,13 @@ import java.util.HexFormat;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoderInitializationException;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -124,23 +127,36 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         val key     = sha256(header);
         val outcome = cache.get(key, k -> resolveOutcome(header));
         return switch (outcome) {
-        case Outcome.Success(var result, var ignored) -> result;
-        case Outcome.Failure(var message)             -> throw new HttpAuthenticationException(message);
+        case Outcome.Success(var result, var ignored)       -> result;
+        case Outcome.Failure(var message, var tokenRefusal) ->
+            throw new HttpAuthenticationException(message, tokenRefusal);
         };
     }
 
     @Override
-    public void challenge(HttpServletRequest request, HttpServletResponse response)
+    public void challenge(HttpServletRequest request, HttpServletResponse response, HttpAuthenticationException refusal)
             throws IOException, ServletException {
-        challenges.addTo(request, response);
+        val tokenRefusal = tokenRefusalOf(refusal);
+        if (tokenRefusal != null) {
+            challenges.addTo(request, response, tokenRefusal);
+        } else {
+            challenges.addTo(request, response);
+        }
     }
 
     private Outcome resolveOutcome(String header) {
         try {
             return verify(header);
         } catch (HttpAuthenticationException e) {
-            return new Outcome.Failure(e.getMessage());
+            return new Outcome.Failure(e.getMessage(), tokenRefusalOf(e));
         }
+    }
+
+    private static @Nullable OAuth2AuthenticationException tokenRefusalOf(HttpAuthenticationException refusal) {
+        if (refusal.getCause() instanceof OAuth2AuthenticationException tokenRefusal) {
+            return tokenRefusal;
+        }
+        return null;
     }
 
     private Outcome.Success verify(String header) {
@@ -201,6 +217,11 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         final Jwt jwt;
         try {
             jwt = jwtDecoder.decode(token);
+        } catch (BadJwtException e) {
+            // As the OAuth2 resource server of the other APIs: the challenge
+            // says invalid_token and why the token was refused.
+            throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS,
+                    new InvalidBearerTokenException(e.getMessage(), e));
         } catch (JwtException | JwtDecoderInitializationException e) {
             // JwtDecoderInitializationException (a RuntimeException, not a
             // JwtException) is thrown when the issuer is unreachable at decode time.
@@ -247,7 +268,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
 
         record Success(HttpAuthResult result, @Nullable Instant expiresAt) implements Outcome {}
 
-        record Failure(String message) implements Outcome {}
+        record Failure(String message, @Nullable OAuth2AuthenticationException tokenRefusal) implements Outcome {}
     }
 
     static final class TtlExpiry implements Expiry<String, Outcome> {

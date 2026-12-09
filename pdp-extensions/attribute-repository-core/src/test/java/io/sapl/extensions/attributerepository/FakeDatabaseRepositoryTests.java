@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.github.valfirst.slf4jtest.LoggingEvent;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
@@ -40,23 +41,23 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
-import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
-import static io.sapl.extensions.attributerepository.FailingNumber.failingValue;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TIMED_OUT;
+import static io.sapl.extensions.attributerepository.FailingNumber.failingValue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("Persistent attribute repository on a database in memory")
 class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
@@ -188,6 +189,18 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         val store = database.store();
         assertThatThrownBy(() -> new PersistentAttributeRepository(store, 1, poll, firstRetry, maxRetry))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ValueSource(ints = { 0, -1 })
+    @ParameterizedTest(name = "{0} bytes")
+    @DisplayName("A repository refuses a largest value of less than one byte")
+    void whenMaxValueBytesNotPositiveThenRefused(int maxValueBytes) {
+        val store  = database.store();
+        val second = Duration.ofSeconds(1);
+        assertThatThrownBy(
+                () -> new PersistentAttributeRepository(store, 1, second, second, second, second, maxValueBytes))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(PersistentAttributeRepository.ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
     }
 
     static Stream<Arguments> invalidTimings() {

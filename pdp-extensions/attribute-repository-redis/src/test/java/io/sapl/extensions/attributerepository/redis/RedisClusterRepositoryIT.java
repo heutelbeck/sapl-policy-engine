@@ -57,8 +57,8 @@ import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
-import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import io.sapl.extensions.attributerepository.ContractRecorder;
+import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import lombok.val;
 
 /**

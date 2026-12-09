@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.DeeplyNestedDecisionFixtures.permitWithObligationDeeperThanTheWireFormats;
 import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,7 +26,6 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -39,10 +39,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
 import io.rsocket.util.DefaultPayload;
-import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
@@ -107,15 +103,6 @@ class DeeplyNestedDecisionOverRSocketTests {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private static AuthorizationDecision permitWithObligationDeeperThanTheWireFormats() {
-        Value value = Value.of(1);
-        for (int level = 0; level <= ValueJsonMarshaller.MAX_DEPTH; level++) {
-            value = ObjectValue.builder().put("k", value).build();
-        }
-        return new AuthorizationDecision(Decision.PERMIT, new ArrayValue(List.of(value)), Value.EMPTY_ARRAY,
-                Value.UNDEFINED);
     }
 
     @Test

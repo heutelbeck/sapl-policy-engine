@@ -178,7 +178,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
             tokenExpiresAt = authResult.expiresAt();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            authHandler.challenge(request, response);
+            authHandler.challenge(request, response, e);
             sendProblem(request, response, HttpServletResponse.SC_UNAUTHORIZED,
                     HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;

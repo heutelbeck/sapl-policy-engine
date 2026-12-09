@@ -87,6 +87,11 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         return TYPE;
     }
 
+    @Override
+    public int mostValueBytes() {
+        return RedisRepositoryStore.MOST_VALUE_BYTES;
+    }
+
     /**
      * Creates the access to the Redis database with the given settings. It connects when it
      * first needs the database, so a database that cannot be reached yet makes

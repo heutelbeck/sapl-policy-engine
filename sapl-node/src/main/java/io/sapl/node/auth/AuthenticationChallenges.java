@@ -100,8 +100,14 @@ public final class AuthenticationChallenges {
      * Adds the challenges for a refusal to the response, and sets nothing else.
      * An entry point that knows the refusal, such as OAuth2 for a refused
      * token, says in its challenge why.
+     *
+     * @param request the refused request
+     * @param response the response to the refused request
+     * @param refusal why the credentials were refused
+     * @throws IOException if an entry point fails to write
+     * @throws ServletException if an entry point fails
      */
-    void addTo(HttpServletRequest request, HttpServletResponse response, AuthenticationException refusal)
+    public void addTo(HttpServletRequest request, HttpServletResponse response, AuthenticationException refusal)
             throws IOException, ServletException {
         val challenges = new ChallengesOnlyResponse(response);
         for (val scheme : schemes) {

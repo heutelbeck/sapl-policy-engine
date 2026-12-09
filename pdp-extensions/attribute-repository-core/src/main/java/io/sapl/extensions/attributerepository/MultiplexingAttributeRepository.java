@@ -32,15 +32,16 @@ import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
-import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryReader;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.RepositoryCallbacks;
 import io.sapl.attributes.repository.RepositoryListener;
 import io.sapl.attributes.repository.Transaction;
@@ -48,11 +49,19 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
+
 /**
  * An attribute repository that holds one repository per PDP id. A PDP id with
  * a repository of its own, for example on a database, uses it. Every other PDP
  * id uses the shared repository. A transaction and a subscription belong to one
  * PDP id, so each goes to exactly one repository.
+ * <p>
+ * A PDP id in the shared repository puts values up to a size of its own,
+ * counted in bytes of the text of a value for the database in UTF-8, by
+ * default one MiB. A transaction with a larger value is rejected as
+ * {@link PublishResult.Reason#TOO_LARGE} before it reaches the shared
+ * repository.
  * <p>
  * The repository of a PDP id can be replaced while it runs. The subscribed
  * addresses of the PDP id are then subscribed at the new repository, and its
@@ -76,6 +85,8 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
 
     static final String ERROR_NOT_READABLE = "The attribute repository of the PDP id %s cannot be read.";
 
+    private static final PublishResult REJECTED_TOO_LARGE = new Rejected(TOO_LARGE);
+
     private final AttributeRepository shared;
     private final RepositoryCallbacks callbacks = new RepositoryCallbacks(log);
     private final ReentrantLock       lock      = new ReentrantLock();
@@ -83,6 +94,12 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
 
     /** Guarded by {@link #lock}. The repository of every PDP id that has one of its own. */
     private final Map<String, AttributeRepository> own = new HashMap<>();
+
+    /**
+     * Guarded by {@link #lock}. The most bytes of a value of every PDP id in
+     * the shared repository whose size is not the default.
+     */
+    private final Map<String, Integer> sharedMaxValueBytes = new HashMap<>();
 
     /** Guarded by {@link #lock}. What is subscribed per PDP id. */
     private final Map<String, Subscriptions> subscriptions = new HashMap<>();
@@ -123,22 +140,48 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
             }
             replace(pdpId, repositoryOf(pdpId), repository);
             own.put(pdpId, repository);
+            sharedMaxValueBytes.remove(pdpId);
         } finally {
             lock.unlock();
         }
     }
 
     /**
-     * Lets a PDP id use the shared repository from now on. The repository of
-     * its own is closed.
+     * Lets a PDP id use the shared repository from now on, with values up to
+     * the default size. The repository of its own is closed.
      *
      * @param pdpId the PDP id
      * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
     public void useShared(@NonNull String pdpId) {
+        useShared(pdpId, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+    }
+
+    /**
+     * Lets a PDP id use the shared repository from now on, with values up to
+     * the given size. The repository of its own is closed. The values the PDP
+     * id has in the shared repository stay.
+     *
+     * @param pdpId the PDP id
+     * @param maxValueBytes the most bytes in UTF-8 of the text of a value for
+     * the database. A transaction of the PDP id with a larger value is rejected
+     * as {@link PublishResult.Reason#TOO_LARGE} and changes nothing
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id, or the
+     * most bytes of a value is less than one
+     */
+    public void useShared(@NonNull String pdpId, int maxValueBytes) {
         AttributeAddress.requireValidPdpId(pdpId);
+        if (maxValueBytes < 1) {
+            throw new IllegalArgumentException(
+                    PersistentAttributeRepository.ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
+        }
         lock.lock();
         try {
+            if (maxValueBytes == ValueLimit.DEFAULT_MAX_VALUE_BYTES) {
+                sharedMaxValueBytes.remove(pdpId);
+            } else {
+                sharedMaxValueBytes.put(pdpId, maxValueBytes);
+            }
             val before = own.remove(pdpId);
             if (before != null && !closed) {
                 replace(pdpId, before, shared);
@@ -152,8 +195,13 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
         lock.lock();
         try {
-            repositoryOf(pdpIdOf(transaction)).publish(transaction,
-                    result -> deliver(() -> callbacks.tell(callback, result)));
+            val pdpId      = pdpIdOf(transaction);
+            val repository = repositoryOf(pdpId);
+            if (tooLargeForShared(repository, pdpId, transaction)) {
+                deliver(() -> callbacks.tell(callback, REJECTED_TOO_LARGE));
+                return;
+            }
+            repository.publish(transaction, result -> deliver(() -> callbacks.tell(callback, result)));
         } finally {
             lock.unlock();
         }
@@ -163,7 +211,13 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     public void publish(@NonNull Transaction transaction) {
         lock.lock();
         try {
-            repositoryOf(pdpIdOf(transaction)).publish(transaction);
+            val pdpId      = pdpIdOf(transaction);
+            val repository = repositoryOf(pdpId);
+            if (tooLargeForShared(repository, pdpId, transaction)) {
+                callbacks.logRejection(REJECTED_TOO_LARGE);
+                return;
+            }
+            repository.publish(transaction);
         } finally {
             lock.unlock();
         }
@@ -434,6 +488,18 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
             return shared;
         }
         return own.getOrDefault(pdpId, shared);
+    }
+
+    /**
+     * Whether a transaction goes to the shared repository and holds a value
+     * larger than its PDP id puts there. Guarded by {@link #lock}.
+     */
+    private boolean tooLargeForShared(AttributeRepository repository, @Nullable String pdpId, Transaction transaction) {
+        if (repository != shared || pdpId == null) {
+            return false;
+        }
+        val maxValueBytes = sharedMaxValueBytes.getOrDefault(pdpId, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        return !ValueLimit.fits(transaction.operations(), maxValueBytes);
     }
 
     private static @Nullable String pdpIdOf(Transaction transaction) {

@@ -49,14 +49,17 @@ public interface HttpAuthHandler {
     /**
      * Asks a refused request for credentials: adds to the response the
      * challenges in {@code WWW-Authenticate} of every kind of credentials the
-     * node accepts, as the other APIs of the node send them.
+     * node accepts, as the other APIs of the node send them. A refused bearer
+     * token is told why, as OAuth2 tells it on the other APIs.
      *
      * @param request the refused request
      * @param response the response to the refused request
+     * @param refusal the refusal of {@link #authenticate}
      * @throws IOException if a challenge cannot be written
      * @throws ServletException if a challenge cannot be built
      */
-    void challenge(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException;
+    void challenge(HttpServletRequest request, HttpServletResponse response, HttpAuthenticationException refusal)
+            throws IOException, ServletException;
 
     /**
      * Result of a successful authentication.

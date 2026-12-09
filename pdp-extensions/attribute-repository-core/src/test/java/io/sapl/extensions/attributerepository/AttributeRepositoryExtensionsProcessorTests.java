@@ -17,11 +17,12 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import static com.github.valfirst.slf4jtest.LoggingEvent.error;
+import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
-import static com.github.valfirst.slf4jtest.LoggingEvent.error;
-import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_BUILD_FAILED;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_INVALID_SETTINGS;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_NOT_AN_OBJECT;
@@ -67,7 +68,10 @@ class AttributeRepositoryExtensionsProcessorTests {
 
     private static final String           PDP_ID    = "alpha";
     private static final AttributeAddress ADDRESS   = new AttributeAddress(null, "test.a", List.of(), PDP_ID);
+    private static final AttributeAddress OTHER     = new AttributeAddress(null, "test.a", List.of(), "beta");
     private static final Present          ONE       = new Present(Value.of(1));
+    private static final ObjectValue      IN_MEMORY = ObjectValue.builder()
+            .put("type", Value.of(AttributeRepositoryFactory.MEMORY)).build();
     private static final ObjectValue      ON_HOST_A = ObjectValue.builder()
             .put("type", Value.of(TestAttributeRepositoryProvider.TYPE)).put("host", Value.of("a")).build();
     private static final ObjectValue      ON_HOST_B = ObjectValue.builder()
@@ -100,15 +104,72 @@ class AttributeRepositoryExtensionsProcessorTests {
             val withoutType = ObjectValue.builder().put("host", Value.of("a")).build();
             val type        = ObjectValue.builder().put("type", Value.of(TestAttributeRepositoryProvider.TYPE)).build();
             val notAnObject = new PreparationResult.Rejected(ERROR_NOT_AN_OBJECT.formatted(EXTENSION));
+            val memoryCased = ObjectValue.builder().put("type", Value.of("Memory")).build();
+            val memoryMore  = ObjectValue.builder().putAll(IN_MEMORY).put("host", Value.of("a")).build();
+            val password    = ObjectValue.builder().put("password", Value.of("secret")).build();
             return Stream.of(arguments("without the extension", configuration(null, null), new Accepted()),
                     arguments("naming an available type", configuration(type, null), new Accepted()),
+                    arguments("naming memory", configuration(IN_MEMORY, null), new Accepted()),
+                    arguments("naming memory in another case", configuration(memoryCased, null), new Accepted()),
+                    arguments("naming memory with a setting it does not use and secrets",
+                            configuration(memoryMore, password), new Accepted()),
+                    arguments("a largest value for memory as large as memory takes",
+                            withMaxValueBytes(AttributeRepositoryFactory.MEMORY,
+                                    Value.of(AttributeRepositoryFactory.MOST_MEMORY_VALUE_BYTES)),
+                            new Accepted()),
                     arguments("naming an unavailable type", configuration(unknownType, null),
                             new PreparationResult.Rejected(AttributeRepositoryFactory.ERROR_UNKNOWN_TYPE
                                     .formatted("cassandra", AttributeRepositoryFactory.availableTypes()))),
                     arguments("naming no type", configuration(withoutType, null),
                             new PreparationResult.Rejected(ProviderFields.ERROR_MISSING_SETTING.formatted("type"))),
                     arguments("an extension that is no object", configuration(Value.of("postgres"), null), notAnObject),
-                    arguments("secrets that are no object", configuration(type, Value.of("secret")), notAnObject));
+                    arguments("secrets that are no object", configuration(type, Value.of("secret")), notAnObject),
+                    arguments("a largest value of one byte", withMaxValueBytes(Value.of(1)), new Accepted()),
+                    arguments("a largest value as large as the database holds",
+                            withMaxValueBytes(Value.of(TestAttributeRepositoryProvider.MOST_VALUE_BYTES)),
+                            new Accepted()),
+                    arguments("a largest value written as a text", withMaxValueBytes(Value.of("2048")),
+                            new Accepted()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("invalidMaxValueBytes")
+        @DisplayName("rejects a largest value that is no whole number from one to what the type holds")
+        void whenMaxValueBytesInvalidThenRejected(String description, String type, int mostValueBytes,
+                Value maxValueBytes) {
+            assertThat(processor.prepare(PDP_ID, withMaxValueBytes(type, maxValueBytes)))
+                    .isEqualTo(new PreparationResult.Rejected(ProviderFields.ERROR_INVALID_NUMBER
+                            .formatted(AttributeRepositoryFactory.MAX_VALUE_BYTES, 1, mostValueBytes)));
+        }
+
+        static Stream<Arguments> invalidMaxValueBytes() {
+            return Stream.concat(
+                    invalidMaxValueBytes(TestAttributeRepositoryProvider.TYPE,
+                            TestAttributeRepositoryProvider.MOST_VALUE_BYTES),
+                    invalidMaxValueBytes(AttributeRepositoryFactory.MEMORY,
+                            AttributeRepositoryFactory.MOST_MEMORY_VALUE_BYTES));
+        }
+
+        private static Stream<Arguments> invalidMaxValueBytes(String type, int mostValueBytes) {
+            return Stream.of(invalid("zero", type, mostValueBytes, Value.of(0)),
+                    invalid("negative", type, mostValueBytes, Value.of(-1)),
+                    invalid("a fraction", type, mostValueBytes, Value.of(1.5)),
+                    invalid("a text that is no number", type, mostValueBytes, Value.of("1 MiB")),
+                    invalid("a boolean", type, mostValueBytes, Value.TRUE),
+                    invalid("larger than the type holds", type, mostValueBytes, Value.of(mostValueBytes + 1L)));
+        }
+
+        private static Arguments invalid(String description, String type, int mostValueBytes, Value maxValueBytes) {
+            return arguments(description + " for " + type, type, mostValueBytes, maxValueBytes);
+        }
+
+        private static PDPConfiguration withMaxValueBytes(Value maxValueBytes) {
+            return withMaxValueBytes(TestAttributeRepositoryProvider.TYPE, maxValueBytes);
+        }
+
+        private static PDPConfiguration withMaxValueBytes(String type, Value maxValueBytes) {
+            return configuration(ObjectValue.builder().put("type", Value.of(type))
+                    .put(AttributeRepositoryFactory.MAX_VALUE_BYTES, maxValueBytes).build(), null);
         }
     }
 
@@ -205,9 +266,77 @@ class AttributeRepositoryExtensionsProcessorTests {
                     .containsExactly(error(ERROR_BUILD_FAILED, PDP_ID, IllegalStateException.class.getName()));
         }
 
+        @MethodSource("largestValues")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("lets the repository of a PDP id take a value as large as its settings allow and reject one byte more as too large")
+        void whenValueOneByteOverLargestThenRejectedAsTooLarge(String description, ObjectValue settings,
+                int maxValueBytes) {
+            processor.commit(PDP_ID, configuration(settings, null));
+
+            assertThat(List.of(publish(repositories, textOfBytes(maxValueBytes)),
+                    publish(repositories, textOfBytes(maxValueBytes + 1))))
+                    .containsExactly(APPLIED, new Rejected(TOO_LARGE));
+        }
+
+        static Stream<Arguments> largestValues() {
+            val small = 64;
+            val large = ValueLimit.DEFAULT_MAX_VALUE_BYTES + small;
+            return Stream.of(
+                    arguments("the largest value of the settings",
+                            ObjectValue.builder().putAll(ON_HOST_A)
+                                    .put(AttributeRepositoryFactory.MAX_VALUE_BYTES, Value.of(small)).build(),
+                            small),
+                    arguments("the default without the setting", ON_HOST_A, ValueLimit.DEFAULT_MAX_VALUE_BYTES),
+                    arguments("the largest value of memory", inMemory(small), small),
+                    arguments("a largest value of memory above the default", inMemory(large), large),
+                    arguments("the default of memory without the setting", IN_MEMORY,
+                            ValueLimit.DEFAULT_MAX_VALUE_BYTES));
+        }
+
+        @Test
+        @DisplayName("applies the largest value of memory to its PDP id only, the other PDP ids in memory keep the default")
+        void whenLargestValueOfMemoryThenOtherPdpIdsKeepDefault() {
+            val small = 64;
+            processor.commit(PDP_ID, configuration(inMemory(small), null));
+
+            assertThat(List.of(publish(repositories, ADDRESS, textOfBytes(small + 1)),
+                    publish(repositories, OTHER, textOfBytes(small + 1))))
+                    .containsExactly(new Rejected(TOO_LARGE), APPLIED);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("movesWithinMemory")
+        @DisplayName("keeps the values of a PDP id in the shared repository when its configuration moves between no extension and memory")
+        void whenMovedWithinMemoryThenValuesKept(String description, ObjectValue before, ObjectValue after) {
+            processor.commit(PDP_ID, configuration(before, null));
+            publish(repositories);
+
+            processor.commit(PDP_ID, configuration(after, null));
+
+            assertThat(List.of(answerOf(repositories), answerOf(shared))).containsExactly(ONE, ONE);
+        }
+
+        static Stream<Arguments> movesWithinMemory() {
+            return Stream.of(arguments("from no extension to memory", null, inMemory(64)),
+                    arguments("from memory to no extension", inMemory(64), null),
+                    arguments("from one largest value of memory to another", inMemory(64), inMemory(128)));
+        }
+
         @MethodSource("endings")
         @ParameterizedTest(name = "{0}")
-        @DisplayName("lets a PDP id use the shared repository again once its configuration has no extension or is removed")
+        @DisplayName("lets a PDP id take values up to the default again once its configuration that names memory has no extension or is removed")
+        void whenMemoryExtensionGoneThenDefaultLargestValueAgain(String description, Ending ending) {
+            val small = 64;
+            processor.commit(PDP_ID, configuration(inMemory(small), null));
+
+            ending.end(processor);
+
+            assertThat(publish(repositories, textOfBytes(small + 1))).isEqualTo(APPLIED);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("endingsOfADatabase")
+        @DisplayName("lets a PDP id use the shared repository again once its configuration has no extension, is removed or names memory")
         void whenExtensionGoneThenSharedRepositoryAgain(String description, Ending ending) {
             processor.commit(PDP_ID, configuration(ON_HOST_A, null));
 
@@ -222,6 +351,24 @@ class AttributeRepositoryExtensionsProcessorTests {
                     arguments("without the extension",
                             (Ending) processor -> processor.commit(PDP_ID, configuration(null, null))),
                     arguments("removed", (Ending) processor -> processor.remove(PDP_ID)));
+        }
+
+        static Stream<Arguments> endingsOfADatabase() {
+            return Stream.concat(endings(), Stream.of(arguments("naming memory",
+                    (Ending) processor -> processor.commit(PDP_ID, configuration(IN_MEMORY, null)))));
+        }
+
+        @Test
+        @DisplayName("gives a PDP id that named memory its own repository once its configuration names a database, and the values in memory back once it names memory again")
+        void whenMovedBetweenMemoryAndDatabaseThenValuesOfEachKept() {
+            processor.commit(PDP_ID, configuration(IN_MEMORY, null));
+            publish(repositories);
+
+            processor.commit(PDP_ID, configuration(ON_HOST_A, null));
+            val onDatabase = answerOf(repositories);
+            processor.commit(PDP_ID, configuration(IN_MEMORY, null));
+
+            assertThat(List.of(onDatabase, answerOf(repositories))).containsExactly(ABSENT, ONE);
         }
     }
 
@@ -239,9 +386,27 @@ class AttributeRepositoryExtensionsProcessorTests {
     }
 
     private static PublishResult publish(AttributeRepository repository) {
+        return publish(repository, ONE.value());
+    }
+
+    static PublishResult publish(AttributeRepository repository, Value value) {
+        return publish(repository, ADDRESS, value);
+    }
+
+    private static PublishResult publish(AttributeRepository repository, AttributeAddress address, Value value) {
         val result = new CompletableFuture<PublishResult>();
-        repository.put(ADDRESS, ONE.value(), result::complete);
+        repository.put(address, value, result::complete);
         return result.orTimeout(20, SECONDS).join();
+    }
+
+    private static ObjectValue inMemory(int maxValueBytes) {
+        return ObjectValue.builder().putAll(IN_MEMORY)
+                .put(AttributeRepositoryFactory.MAX_VALUE_BYTES, Value.of(maxValueBytes)).build();
+    }
+
+    /** A text whose text for the database has the given bytes in UTF-8: its tag and two quotes, then the text. */
+    static Value textOfBytes(int bytes) {
+        return Value.of("x".repeat(bytes - 3));
     }
 
     private static AttributeValue answerOf(AttributeRepository repository) {

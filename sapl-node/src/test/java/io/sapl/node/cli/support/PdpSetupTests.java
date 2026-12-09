@@ -134,12 +134,11 @@ class PdpSetupTests {
             options.remoteConnection.rsocketHost = "localhost";
             val err = new StringWriter();
             assertThat(PdpSetup.open(options, new PrintWriter(err, true))).isNull();
-            assertThat(err.toString().strip()).isEqualTo(rsocket ? RemoteConnectionOptions.ERROR_URL_WITH_RSOCKET
-                    : RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
+            assertThat(err.toString().strip()).isNotBlank().isEqualTo(options.remoteConnection.transportConflict());
         }
 
-        @MethodSource("plaintextConnections")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("plaintextConnections")
         @DisplayName("a connection without TLS is refused without --insecure, with or without credentials, and the error says what to do")
         void whenNoTlsWithoutInsecureThenFailsClosedWithRemedy(String name, boolean rsocket,
                 RemoteConnectionOptions.@Nullable AuthOptions auth) {
@@ -149,8 +148,8 @@ class PdpSetupTests {
                     .hasMessage(rsocket ? PdpSetup.ERROR_RSOCKET_WITHOUT_TLS : PdpSetup.ERROR_HTTP_WITHOUT_TLS);
         }
 
-        @MethodSource("plaintextConnections")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("plaintextConnections")
         @DisplayName("a connection without TLS is permitted with --insecure, with or without credentials")
         void whenNoTlsWithInsecureThenBuilds(String name, boolean rsocket,
                 RemoteConnectionOptions.@Nullable AuthOptions auth) throws SSLException {

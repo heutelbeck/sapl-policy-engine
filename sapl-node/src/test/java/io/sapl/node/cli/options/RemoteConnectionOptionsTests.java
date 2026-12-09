@@ -87,9 +87,9 @@ class RemoteConnectionOptionsTests {
         }
 
         @ParameterizedTest(name = "{0} {1}")
+        @DisplayName("two transport options exclude each other")
         @CsvSource({ "--json, --rsocket", "--json, --protobuf", "--json, --binary", "--rsocket, --protobuf",
                 "--rsocket, --binary", "--protobuf, --binary" })
-        @DisplayName("two transport options exclude each other")
         void whenTwoTransportOptionsThenParsingFails(String first, String second) {
             assertThatThrownBy(() -> parse("--remote", first, second))
                     .isInstanceOf(MutuallyExclusiveArgsException.class);
@@ -141,8 +141,8 @@ class RemoteConnectionOptionsTests {
     @DisplayName("RSocket TLS flag wiring")
     class RsocketTlsFlag {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("tlsChoices")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("RSocket uses TLS unless --no-rsocket-tls turns it off, and --insecure does not turn it off")
         void whenRsocketTlsOptionsThenTlsAsChosen(String name, String[] options, boolean tls, boolean insecure) {
             assertThat(parse(options)).satisfies(

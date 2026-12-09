@@ -41,8 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * a bearer token, so a request without a valid one is asked for one.
  */
 @DirtiesContext
-@DisplayName("A node with API keys only refusing a request without valid credentials")
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@DisplayName("A node with API keys only refusing a request without valid credentials")
 class ApiKeyOnlyErrorsTests extends RefusedCredentialsTestSupport {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();

@@ -74,6 +74,11 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
         return TYPE;
     }
 
+    @Override
+    public int mostValueBytes() {
+        return MongoRepositoryStore.MOST_VALUE_BYTES;
+    }
+
     /**
      * Creates the access to the MongoDB database with the given settings. It connects when it
      * first needs the database.

@@ -27,8 +27,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @DirtiesContext
-@DisplayName("A node with API keys and HTTP Basic refusing a request without valid credentials")
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@DisplayName("A node with API keys and HTTP Basic refusing a request without valid credentials")
 class ApiKeyAndBasicErrorsTests extends RefusedCredentialsTestSupport {
 
     @DynamicPropertySource

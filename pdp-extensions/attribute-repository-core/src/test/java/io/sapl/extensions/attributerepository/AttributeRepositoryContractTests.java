@@ -22,6 +22,7 @@ import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
 import static io.sapl.attributes.repository.AttributeFilter.ALL;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,6 +73,7 @@ import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -105,15 +107,16 @@ public abstract class AttributeRepositoryContractTests {
     protected static final AttributeAddress B    = address("test.b");
     protected static final AttributeAddress HELD = address("test.held");
 
-    private static final Duration NEVER          = Duration.ofHours(1);
-    private static final Duration FIRST_RETRY    = Duration.ofMillis(50);
-    private static final Duration MAX_RETRY      = Duration.ofMillis(200);
-    private static final Duration TIME_TO_LIVE   = Duration.ofSeconds(1);
-    private static final int      SMALL_CAPACITY = 2;
-    protected static final int    USUAL_CAPACITY = 64;
-    private static final int      MANY           = 300;
-    private static final Present  ONE            = present(1);
-    private static final Present  TWO            = present(2);
+    private static final Duration NEVER                 = Duration.ofHours(1);
+    private static final Duration FIRST_RETRY           = Duration.ofMillis(50);
+    private static final Duration MAX_RETRY             = Duration.ofMillis(200);
+    private static final Duration TIME_TO_LIVE          = Duration.ofSeconds(1);
+    private static final int      SMALL_CAPACITY        = 2;
+    protected static final int    USUAL_CAPACITY        = 64;
+    private static final int      SMALL_MAX_VALUE_BYTES = 1024;
+    private static final int      MANY                  = 300;
+    private static final Present  ONE                   = present(1);
+    private static final Present  TWO                   = present(2);
 
     private static final List<AttributeAddress> FILTERED = List.of(
             new AttributeAddress(null, "site.mode", List.of(), PDP_ID),
@@ -243,9 +246,19 @@ public abstract class AttributeRepositoryContractTests {
 
     protected Application application(ContractRecorder recorder, int capacity, Duration pollInterval,
             Duration transactionTimeout) {
+        return application(recorder, capacity, pollInterval, transactionTimeout, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+    }
+
+    protected Application applicationWithMaxValueBytes(ContractRecorder recorder, int maxValueBytes) {
+        return application(recorder, USUAL_CAPACITY, NEVER, PersistentAttributeRepository.DEFAULT_TRANSACTION_TIMEOUT,
+                maxValueBytes);
+    }
+
+    private Application application(ContractRecorder recorder, int capacity, Duration pollInterval,
+            Duration transactionTimeout, int maxValueBytes) {
         val store      = newStore();
         val repository = new PersistentAttributeRepository(store, capacity, pollInterval, FIRST_RETRY, MAX_RETRY,
-                transactionTimeout);
+                transactionTimeout, maxValueBytes);
         repository.registerListener(recorder);
         applications.add(repository);
         return new Application(repository, store, recorder, callbacks);
@@ -290,6 +303,25 @@ public abstract class AttributeRepositoryContractTests {
         val reader = application(ContractRecorder.recording());
         assertThat(writer.publish(put(A, ONE))).isEqualTo(APPLIED);
         assertThat(reader.subscribe(A, B)).isEqualTo(Map.of(A, ONE, B, ABSENT));
+    }
+
+    @Test
+    @DisplayName("A value whose text for the database has as many bytes as the limit takes effect, one with a byte more is rejected as too large and changes nothing")
+    void whenValueOneByteOverLimitThenRejectedAsTooLargeAndNothingChanged() {
+        val application = applicationWithMaxValueBytes(ContractRecorder.recording(), SMALL_MAX_VALUE_BYTES);
+        // The same number of characters, but one of two bytes in UTF-8.
+        val atLimit   = new Present(Value.of("x".repeat(SMALL_MAX_VALUE_BYTES - 3)));
+        val overLimit = new Present(Value.of("\u00e4" + "x".repeat(SMALL_MAX_VALUE_BYTES - 4)));
+        assertThat(List.of(bytesOf(atLimit), bytesOf(overLimit))).containsExactly(SMALL_MAX_VALUE_BYTES,
+                SMALL_MAX_VALUE_BYTES + 1);
+
+        assertThat(List.of(application.publish(put(A, atLimit)), application.publish(put(B, overLimit))))
+                .containsExactly(APPLIED, new Rejected(TOO_LARGE));
+        assertThat(application.subscribe(A, B)).isEqualTo(Map.of(A, atLimit, B, ABSENT));
+    }
+
+    private static int bytesOf(Present value) {
+        return AttributeEncoding.valueText(value.value()).getBytes(StandardCharsets.UTF_8).length;
     }
 
     @Test
@@ -663,9 +695,9 @@ public abstract class AttributeRepositoryContractTests {
         val filter  = ALL.withEntity(new EntityCondition.EqualTo(nested(MAX_DEPTH))).withArgument(0, nested(MAX_DEPTH));
         application(ContractRecorder.recording()).publish(new Put(address, nested(MAX_DEPTH)));
         val reader = application(ContractRecorder.recording());
-        assertThat(reader.subscribe(equal)).isEqualTo(Map.of(address, value));
-        assertThat(reader.repository().get(equal)).isEqualTo(value);
-        assertThat(reader.repository().list(PDP_ID, filter, 0, 10)).isEqualTo(Map.of(address, value.value()));
+        assertThat(List.of(reader.subscribe(equal), reader.repository().get(equal),
+                reader.repository().list(PDP_ID, filter, 0, 10)))
+                .containsExactly(Map.of(address, value), value, Map.of(address, value.value()));
     }
 
     @ValueSource(ints = { 1, DEEPER_THAN_A_STACK })
@@ -827,8 +859,8 @@ public abstract class AttributeRepositoryContractTests {
         assertThat(reader.count(PDP_ID, ALL)).isOne();
     }
 
-    @MethodSource("readsWithInputNoDatabaseHolds")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("readsWithInputNoDatabaseHolds")
     @DisplayName("A list or count with input no database can hold is refused at the call and every subscriber stays served")
     void whenReadWithInputNoDatabaseHoldsThenRefusedAndSubscribersStayServed(String description,
             Consumer<PersistentAttributeRepository> read) {

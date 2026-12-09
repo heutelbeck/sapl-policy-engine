@@ -73,8 +73,9 @@ class AttributeRepositoryFactoryTests {
     }
 
     @Test
-    @DisplayName("lists the types of the providers on the class path")
-    void whenTypesListedThenTestTypeIncluded() {
-        assertThat(AttributeRepositoryFactory.availableTypes()).containsExactly(TestAttributeRepositoryProvider.TYPE);
+    @DisplayName("lists memory and the types of the providers on the class path")
+    void whenTypesListedThenMemoryAndTestTypeIncluded() {
+        assertThat(AttributeRepositoryFactory.availableTypes()).containsExactly(AttributeRepositoryFactory.MEMORY,
+                TestAttributeRepositoryProvider.TYPE);
     }
 }

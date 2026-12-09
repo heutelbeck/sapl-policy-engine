@@ -560,7 +560,7 @@ class CachingHttpAuthHandlerTests {
         @DisplayName("failure uses the configured negative TTL")
         void whenFailureThenNegativeTtlApplies() {
             val expiry  = new TtlExpiry(POSITIVE, NEGATIVE);
-            val outcome = new Outcome.Failure("denied");
+            val outcome = new Outcome.Failure("denied", null);
 
             assertThat(expiry.expireAfterCreate("k", outcome, 0L)).isEqualTo(NEGATIVE.toNanos());
         }

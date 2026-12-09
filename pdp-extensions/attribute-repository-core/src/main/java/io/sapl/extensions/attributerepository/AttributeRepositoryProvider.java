@@ -36,6 +36,17 @@ public interface AttributeRepositoryProvider {
     String type();
 
     /**
+     * The most bytes the text of one value can have in the database at all,
+     * in UTF-8 as {@link AttributeEncoding#valueText} writes it. The setting
+     * {@code maxValueBytes} of a repository on the database may not be
+     * larger. A transaction the database cannot hold as a whole is still
+     * rejected by {@link RepositoryStore#fits}.
+     *
+     * @return the most bytes of the text of a value
+     */
+    int mostValueBytes();
+
+    /**
      * Creates the access to the database. It connects only when it first needs
      * the database, so that a database that cannot be reached yet does not
      * keep the application from starting.

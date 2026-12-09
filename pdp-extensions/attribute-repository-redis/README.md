@@ -69,6 +69,7 @@ Before the repository of an application answers a subscription, it reports every
     | `cluster` | no | `false` | `true` for a Redis Cluster. Then `host` and `port` name one of its nodes, from which the repository learns the others |
     | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
     | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
+    | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `268435456`, the most the operations of one transaction take in Redis |
 
 ### Examples
 

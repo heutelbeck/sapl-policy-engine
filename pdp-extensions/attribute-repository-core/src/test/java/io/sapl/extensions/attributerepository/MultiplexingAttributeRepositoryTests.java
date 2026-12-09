@@ -22,6 +22,8 @@ import static io.sapl.attributes.repository.AttributeFilter.ALL;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
+import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessorTests.textOfBytes;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Present;
@@ -51,6 +54,7 @@ import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.ContractRecorder.Answer;
 import io.sapl.extensions.attributerepository.ContractRecorder.Change;
 import lombok.SneakyThrows;
@@ -129,6 +133,37 @@ class MultiplexingAttributeRepositoryTests {
         multiplexer.useShared("alpha");
 
         assertThat(List.of(answerOf(ALPHA), answerOf(BETA))).containsExactly(ABSENT, TWO);
+    }
+
+    @Test
+    @DisplayName("A PDP id in the shared repository takes values up to its own largest value, every other one up to the default")
+    void whenLargestValueOfPdpIdInSharedRepositoryThenAppliedToItOnly() {
+        val small = 64;
+        multiplexer.useShared("alpha", small);
+
+        assertThat(List.of(publish(multiplexer, ALPHA, new Present(textOfBytes(small))),
+                publish(multiplexer, ALPHA, new Present(textOfBytes(small + 1))),
+                publish(multiplexer, BETA, new Present(textOfBytes(ValueLimit.DEFAULT_MAX_VALUE_BYTES))),
+                publish(multiplexer, BETA, new Present(textOfBytes(ValueLimit.DEFAULT_MAX_VALUE_BYTES + 1)))))
+                .containsExactly(APPLIED, new Rejected(TOO_LARGE), APPLIED, new Rejected(TOO_LARGE));
+    }
+
+    @Test
+    @DisplayName("A value over the largest value of its PDP id published without a callback changes nothing")
+    void whenValueOverLargestPublishedWithoutCallbackThenNothingChanged() {
+        val small = 64;
+        multiplexer.useShared("alpha", small);
+
+        multiplexer.publish(Transaction.of(new Put(ALPHA, textOfBytes(small + 1))));
+
+        assertThat(answerOf(ALPHA)).isEqualTo(ABSENT);
+    }
+
+    @Test
+    @DisplayName("A largest value of less than one byte is refused")
+    void whenLargestValueNotPositiveThenRefused() {
+        assertThatIllegalArgumentException().isThrownBy(() -> multiplexer.useShared("alpha", 0))
+                .withMessage(PersistentAttributeRepository.ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(0));
     }
 
     @Test

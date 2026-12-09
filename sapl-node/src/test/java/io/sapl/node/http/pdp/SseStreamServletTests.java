@@ -25,6 +25,7 @@ import static io.sapl.node.http.pdp.SseStreamServlet.ERROR_MALFORMED_SUBSCRIPTIO
 import static io.sapl.node.http.pdp.TooLargeInputStream.oversizedRequest;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -57,9 +58,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -306,17 +311,18 @@ class SseStreamServletTests {
         verifyNoInteractions(pdp, pumpExecutor, connectionRegistry);
     }
 
-    @Test
+    @MethodSource
+    @ParameterizedTest(name = "{0} becomes {1}")
     @DisplayName("keep-alive cannot be disabled: a non-positive interval falls back to the default and a sub-floor one is raised")
-    void whenKeepAliveIntervalConfiguredThenNormalized() {
-        assertThat(SseStreamServlet.effectiveKeepAliveInterval(Duration.ZERO)).isEqualTo(Duration.ofSeconds(15));
-        assertThat(SseStreamServlet.effectiveKeepAliveInterval(Duration.ofSeconds(-5)))
-                .isEqualTo(Duration.ofSeconds(15));
-        assertThat(SseStreamServlet.effectiveKeepAliveInterval(null)).isEqualTo(Duration.ofSeconds(15));
-        assertThat(SseStreamServlet.effectiveKeepAliveInterval(Duration.ofMillis(200)))
-                .isEqualTo(Duration.ofSeconds(1));
-        assertThat(SseStreamServlet.effectiveKeepAliveInterval(Duration.ofSeconds(30)))
-                .isEqualTo(Duration.ofSeconds(30));
+    void whenKeepAliveIntervalConfiguredThenNormalized(@Nullable Duration configured, Duration effective) {
+        assertThat(SseStreamServlet.effectiveKeepAliveInterval(configured)).isEqualTo(effective);
+    }
+
+    static List<Arguments> whenKeepAliveIntervalConfiguredThenNormalized() {
+        return List.of(arguments(Duration.ZERO, Duration.ofSeconds(15)),
+                arguments(Duration.ofSeconds(-5), Duration.ofSeconds(15)), arguments(null, Duration.ofSeconds(15)),
+                arguments(Duration.ofMillis(200), Duration.ofSeconds(1)),
+                arguments(Duration.ofSeconds(30), Duration.ofSeconds(30)));
     }
 
     @Test

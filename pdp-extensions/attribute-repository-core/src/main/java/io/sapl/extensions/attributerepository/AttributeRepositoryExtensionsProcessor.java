@@ -44,12 +44,16 @@ import static io.sapl.extensions.attributerepository.ProviderFields.requiredText
  * {@code type} and holds its settings. Its secrets, for example the
  * credentials of the database, are in
  * {@code ext-attributerepository-secrets.json} or its sealed form. Both are
- * merged into the settings of the database, the secrets last.
+ * merged into the settings of the database, the secrets last. The setting
+ * {@code maxValueBytes} limits the size of a value for every type.
  * <p>
  * A PDP id whose configuration has no such extension uses the shared
- * repository. A repository whose settings did not change is kept. A repository
- * that cannot be built makes the attributes of its PDP id unavailable until a
- * configuration replaces it.
+ * repository in memory, which takes values up to the default of this setting.
+ * The type {@code memory} keeps the PDP id in the shared repository and sets
+ * the size of its values there. So its values stay when its configuration
+ * moves between no extension and this type. A repository whose settings did
+ * not change is kept. A repository that cannot be built makes the attributes
+ * of its PDP id unavailable until a configuration replaces it.
  *
  * @since 5.0.0
  */
@@ -79,15 +83,17 @@ public final class AttributeRepositoryExtensionsProcessor implements ExtensionsP
 
     /**
      * Accepts a configuration without the extension, and one whose extension
-     * names a type of database on the class path. The settings of the database
-     * itself are checked when it is built.
+     * names {@value AttributeRepositoryFactory#MEMORY} or a type of database on
+     * the class path and, if it has one, a valid setting
+     * {@value AttributeRepositoryFactory#MAX_VALUE_BYTES}. The settings of the
+     * database itself are checked when it is built.
      */
     @Override
     public PreparationResult prepare(String pdpId, PDPConfiguration configuration) {
         try {
             val settings = settingsOf(configuration);
             if (settings != null) {
-                AttributeRepositoryFactory.providerOf(requiredText(settings, TYPE));
+                AttributeRepositoryFactory.maxValueBytesOf(requiredText(settings, TYPE), settings);
             }
             return new Accepted();
         } catch (InvalidSettingsException e) {
@@ -113,7 +119,12 @@ public final class AttributeRepositoryExtensionsProcessor implements ExtensionsP
         }
         final AttributeRepository repository;
         try {
-            repository = AttributeRepositoryFactory.create(requiredText(settings, TYPE), settings, capacity);
+            val type = requiredText(settings, TYPE);
+            if (AttributeRepositoryFactory.isMemory(type)) {
+                repositories.useShared(pdpId, AttributeRepositoryFactory.maxValueBytesOf(type, settings));
+                return;
+            }
+            repository = AttributeRepositoryFactory.create(type, settings, capacity);
         } catch (RuntimeException e) {
             unavailable(pdpId, e);
             return;

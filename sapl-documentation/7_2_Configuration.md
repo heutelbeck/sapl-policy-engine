@@ -196,7 +196,18 @@ A turned off API answers `404` and is left out of the API reference at `/scalar`
 sapl server --no-pdp-api
 ```
 
-A PDP id without a database in `ext-attributerepository.json` keeps its attribute values in the memory of the node. A node with the Attribute API but without the PDP API warns about this at start, since no client gets a decision from these values there.
+A PDP id without a database in `ext-attributerepository.json` keeps its attribute values in the memory of the node: without the file, and with the file and the type `memory`. Both keep the values in the same place, so a PDP id that changes between them keeps its values. A PDP id that changes to a database reads the values of the database, and its values in memory are back when it changes to memory again. A node with the Attribute API but without the PDP API warns about this at start, since no client gets a decision from these values there.
+
+Every subscription that reads an attribute value gets all of it, so the attribute repository of a PDP id takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. The setting `maxValueBytes` in `ext-attributerepository.json` sets another limit, a whole number from `1` to what the database holds: 268435456 for Redis, 134217728 for PostgreSQL and 16773120 for MongoDB. For a PDP id in memory it is set by a file with only the type and the limit, a whole number from `1` to 2147483647:
+
+```json
+{
+  "type": "memory",
+  "maxValueBytes": 65536
+}
+```
+
+The type `memory` needs no secrets file and ignores the settings it does not know, as the databases do. The limit counts for this PDP id only. Another PDP id in memory keeps its own. A configuration with an invalid `maxValueBytes` is rejected, and the PDP id keeps its last configuration. A PDP id without the file keeps the default. A write of a larger value answers `413`, and nothing takes effect.
 
 Every request of the Attribute API is a `POST` with a JSON object as body to `/api/attributes/read`, `write`, `delete`, `list` or `count`. A member the operation does not know is rejected with `400`. `write` and `delete` apply all their operations in one transaction. `list` and `count` take a filter on the name, the library, the entity, the arguments and their number. `ATTRIBUTE-API.md` of `sapl-node` describes every member.
 

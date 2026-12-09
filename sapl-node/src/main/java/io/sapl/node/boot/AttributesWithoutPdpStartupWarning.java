@@ -39,8 +39,9 @@ class AttributesWithoutPdpStartupWarning {
 
     static final String WARN_ATTRIBUTES_IN_MEMORY_WITHOUT_PDP = """
             The Attribute API is enabled but the PDP API is disabled. A PDP id \
-            without the extension attributerepository keeps its attribute values \
-            in the memory of this node, and no client can get a decision from it. \
+            whose extension attributerepository names no database keeps its \
+            attribute values in the memory of this node, and no client can get a \
+            decision from it. \
             Name a database in ext-attributerepository.json for each PDP id, so \
             other nodes read the values.""";
 

@@ -54,8 +54,8 @@ public sealed interface PublishResult {
          */
         QUEUE_FULL,
         /**
-         * The transaction is larger than the repository can store. Trying again
-         * never succeeds.
+         * The transaction, or a value in it, is larger than the repository can
+         * store or lets in. Trying again never succeeds.
          */
         TOO_LARGE,
         /**

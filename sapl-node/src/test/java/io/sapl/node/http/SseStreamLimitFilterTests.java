@@ -87,9 +87,11 @@ class SseStreamLimitFilterTests {
         assertThat(blocker).isNotNull();
         val response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(POST, PATH), response, chain);
-        assertThat(response.getHeader(SseStreamLimitFilter.HEADER_RETRY_AFTER))
-                .isEqualTo(SseStreamLimitFilter.RETRY_AFTER_SECONDS);
-        assertProblemDetail(response, HttpStatus.SERVICE_UNAVAILABLE, SseStreamLimitFilter.ERROR_STREAM_LIMIT_EXCEEDED);
+        assertThat(response).satisfies(
+                actual -> assertThat(actual.getHeader(SseStreamLimitFilter.HEADER_RETRY_AFTER))
+                        .isEqualTo(SseStreamLimitFilter.RETRY_AFTER_SECONDS),
+                actual -> assertProblemDetail(actual, HttpStatus.SERVICE_UNAVAILABLE,
+                        SseStreamLimitFilter.ERROR_STREAM_LIMIT_EXCEEDED));
         verify(chain, never()).doFilter(any(), any());
     }
 

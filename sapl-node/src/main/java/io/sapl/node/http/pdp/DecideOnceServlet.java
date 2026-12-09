@@ -75,7 +75,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             pdpId = authHandler.authenticate(request).pdpId();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            authHandler.challenge(request, response);
+            authHandler.challenge(request, response, e);
             sendProblem(request, response, HttpServletResponse.SC_UNAUTHORIZED,
                     HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;

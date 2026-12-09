@@ -26,7 +26,7 @@ import picocli.CommandLine.Option;
 
 public class RemoteConnectionOptions {
 
-    public static final String ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET = "Error: --host, --port, --rsocket-tls and --no-rsocket-tls require --rsocket, --protobuf or --binary.";
+    static final String        ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET = "Error: --host, --port, --rsocket-tls and --no-rsocket-tls require --rsocket, --protobuf or --binary.";
     public static final String ERROR_URL_WITH_RSOCKET               = "Error: --url cannot be used with --rsocket, --protobuf or --binary.";
 
     static final String DEFAULT_RSOCKET_HOST = "localhost";

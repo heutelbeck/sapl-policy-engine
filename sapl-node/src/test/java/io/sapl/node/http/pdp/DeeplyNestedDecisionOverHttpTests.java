@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.DeeplyNestedDecisionFixtures.permitWithObligationDeeperThanTheWireFormats;
 import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,7 +33,6 @@ import java.io.ByteArrayInputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Duration;
-import java.util.List;
 import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.DisplayName;
@@ -44,10 +44,6 @@ import org.springframework.mock.web.DelegatingServletInputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
@@ -67,8 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
  * nested more deeply than any wire format takes. The HTTP endpoints of SAPL
  * Node must still answer the subscriber with a decision.
  */
-@DisplayName("Deeply nested decisions over HTTP")
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Deeply nested decisions over HTTP")
 class DeeplyNestedDecisionOverHttpTests {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
@@ -96,15 +92,6 @@ class DeeplyNestedDecisionOverHttpTests {
     private SseConnectionRegistry connectionRegistry;
 
     private final JsonMapper mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-
-    private static AuthorizationDecision permitWithObligationDeeperThanTheWireFormats() {
-        Value value = Value.of(1);
-        for (int level = 0; level <= ValueJsonMarshaller.MAX_DEPTH; level++) {
-            value = ObjectValue.builder().put("k", value).build();
-        }
-        return new AuthorizationDecision(Decision.PERMIT, new ArrayValue(List.of(value)), Value.EMPTY_ARRAY,
-                Value.UNDEFINED);
-    }
 
     @Test
     @DisplayName("a streamed decision that cannot be written is sent as INDETERMINATE and the stream goes on")

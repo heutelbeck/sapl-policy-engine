@@ -160,8 +160,8 @@ class FrameworkErrorsTests {
     void whenSaplHttpApiRefusesMethodThenAllowNamesPost() throws Exception {
         val response = send("GET", PdpHttpPaths.DECIDE_ONCE, NO_CREDENTIALS, null);
 
-        assertProblemDetail(response, HttpStatus.METHOD_NOT_ALLOWED, null);
-        assertThat(response.headers().allValues(HttpHeaders.ALLOW)).containsExactly("POST");
+        assertThat(response).satisfies(actual -> assertProblemDetail(actual, HttpStatus.METHOD_NOT_ALLOWED, null),
+                actual -> assertThat(actual.headers().allValues(HttpHeaders.ALLOW)).containsExactly("POST"));
     }
 
     @Test

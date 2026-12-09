@@ -139,18 +139,19 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
 @Slf4j
 public final class PersistentAttributeRepository implements AttributeRepository, AttributeRepositoryReader {
 
-    static final String ERROR_CLOSED                 = "The attribute repository is closed.";
-    static final String ERROR_DATABASE_FAILED        = "The attribute repository cannot use its database and tries again in {} ms: {}";
-    static final String ERROR_DATABASE_UNREACHABLE   = "The database of the attribute repository cannot be reached.";
-    static final String ERROR_DURATION_NOT_POSITIVE  = "The %s of an attribute repository must be longer than zero.";
-    static final String ERROR_INVALID_PAGE           = "The offset must be at least zero and the limit at least one, but they are %d and %d.";
-    static final String ERROR_JOB_FAILED             = "The attribute repository failed to perform a job and goes on with the next one.";
-    static final String ERROR_OUTCOME_UNKNOWN        = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
-    static final String ERROR_RETRY_DELAYS_UNORDERED = "The first retry delay of an attribute repository must not be longer than the longest.";
-    static final String ERROR_STORE_CLOSE_FAILED     = "The database of the attribute repository failed to close.";
-    static final String ERROR_WORKER_INTERRUPTED     = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
-    static final String WARN_RECORDS_MISSING         = "The database no longer holds transactions of PDP id {} the attribute repository has not seen, or cannot read one. It reports the current attribute values instead.";
-    static final String WARN_TRANSACTION_REFUSED     = "The database of the attribute repository refuses a transaction for its data and rejects it: {}";
+    static final String ERROR_CLOSED                       = "The attribute repository is closed.";
+    static final String ERROR_DATABASE_FAILED              = "The attribute repository cannot use its database and tries again in {} ms: {}";
+    static final String ERROR_DATABASE_UNREACHABLE         = "The database of the attribute repository cannot be reached.";
+    static final String ERROR_DURATION_NOT_POSITIVE        = "The %s of an attribute repository must be longer than zero.";
+    static final String ERROR_INVALID_PAGE                 = "The offset must be at least zero and the limit at least one, but they are %d and %d.";
+    static final String ERROR_JOB_FAILED                   = "The attribute repository failed to perform a job and goes on with the next one.";
+    static final String ERROR_MAX_VALUE_BYTES_NOT_POSITIVE = "The most bytes of a value in an attribute repository must be at least one, but they are %d.";
+    static final String ERROR_OUTCOME_UNKNOWN              = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
+    static final String ERROR_RETRY_DELAYS_UNORDERED       = "The first retry delay of an attribute repository must not be longer than the longest.";
+    static final String ERROR_STORE_CLOSE_FAILED           = "The database of the attribute repository failed to close.";
+    static final String ERROR_WORKER_INTERRUPTED           = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
+    static final String WARN_RECORDS_MISSING               = "The database no longer holds transactions of PDP id {} the attribute repository has not seen, or cannot read one. It reports the current attribute values instead.";
+    static final String WARN_TRANSACTION_REFUSED           = "The database of the attribute repository refuses a transaction for its data and rejects it: {}";
 
     /** The number of waiting transactions a repository accepts by default. */
     public static final int DEFAULT_CAPACITY = 1024;
@@ -185,6 +186,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private final long                firstRetryDelay;
     private final long                maxRetryDelay;
     private final long                transactionTimeout;
+    private final int                 maxValueBytes;
     private final RepositoryJobs<Job> jobs;
     private final RepositoryCallbacks callbacks          = new RepositoryCallbacks(log);
     private final Set<String>         hintedPdpIds       = ConcurrentHashMap.newKeySet();
@@ -263,6 +265,35 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             @NonNull Duration firstRetryDelay,
             @NonNull Duration maxRetryDelay,
             @NonNull Duration transactionTimeout) {
+        this(store, capacity, pollInterval, firstRetryDelay, maxRetryDelay, transactionTimeout,
+                ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+    }
+
+    /**
+     * @param store the database. The repository closes it when it is closed
+     * @param capacity how many waiting transactions the repository accepts
+     * @param pollInterval how often the repository looks for new transactions
+     * without a hint of the database
+     * @param firstRetryDelay how long the repository waits before it tries an
+     * unreachable database again, at first. The wait doubles with each failure
+     * @param maxRetryDelay the longest wait before the next try. A duration
+     * longer than a year counts as a year
+     * @param transactionTimeout how long a transaction may wait for its
+     * database. After it, the transaction is rejected and never takes effect
+     * @param maxValueBytes the most bytes in UTF-8 of the text of a value for
+     * the database. A transaction with a larger value is rejected as
+     * {@link PublishResult.Reason#TOO_LARGE} and changes nothing
+     * @throws IllegalArgumentException if the capacity or the most bytes of a
+     * value is less than one, a duration is not longer than zero, or the first
+     * retry delay is longer than the longest
+     */
+    public PersistentAttributeRepository(@NonNull RepositoryStore store,
+            int capacity,
+            @NonNull Duration pollInterval,
+            @NonNull Duration firstRetryDelay,
+            @NonNull Duration maxRetryDelay,
+            @NonNull Duration transactionTimeout,
+            int maxValueBytes) {
         this.jobs = new RepositoryJobs<>(capacity);
         requirePositive(pollInterval, "poll interval");
         requirePositive(transactionTimeout, "transaction timeout");
@@ -271,7 +302,11 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         if (firstRetryDelay.compareTo(maxRetryDelay) > 0) {
             throw new IllegalArgumentException(ERROR_RETRY_DELAYS_UNORDERED);
         }
+        if (maxValueBytes < 1) {
+            throw new IllegalArgumentException(ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
+        }
         this.store              = store;
+        this.maxValueBytes      = maxValueBytes;
         this.pollInterval       = cappedNanos(pollInterval);
         this.firstRetryDelay    = cappedNanos(firstRetryDelay);
         this.maxRetryDelay      = cappedNanos(maxRetryDelay);
@@ -294,7 +329,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     @Override
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
-        if (!store.fits(transaction.operations())) {
+        if (!ValueLimit.fits(transaction.operations(), maxValueBytes) || !store.fits(transaction.operations())) {
             callbacks.tellOnCaller(callback, REJECTED_TOO_LARGE);
             return;
         }

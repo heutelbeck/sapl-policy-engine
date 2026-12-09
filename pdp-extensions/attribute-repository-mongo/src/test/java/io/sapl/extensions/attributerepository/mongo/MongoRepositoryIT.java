@@ -49,16 +49,16 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
-import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
-import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
+import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 

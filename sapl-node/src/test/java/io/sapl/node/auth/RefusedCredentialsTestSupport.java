@@ -99,8 +99,11 @@ abstract class RefusedCredentialsTestSupport {
     void whenNoCredentialsThenProblemDetailWithEveryChallenge(String path) throws IOException, InterruptedException {
         val response = NodeRequests.send(port, "POST", path, BODY);
 
-        assertProblemDetail(response, HttpStatus.UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-        assertThat(response.headers().allValues(HttpHeaders.WWW_AUTHENTICATE)).containsExactlyElementsOf(challenges());
+        assertThat(response).satisfies(
+                actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
+                        HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
+                actual -> assertThat(actual.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
+                        .containsExactlyElementsOf(challenges()));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -110,9 +113,11 @@ abstract class RefusedCredentialsTestSupport {
             throws IOException, InterruptedException {
         val response = NodeRequests.send(port, "POST", path, BODY, "X-Requested-With", "XMLHttpRequest");
 
-        assertProblemDetail(response, HttpStatus.UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-        assertThat(response.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
-                .containsExactlyElementsOf(challengesOfScript());
+        assertThat(response).satisfies(
+                actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
+                        HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
+                actual -> assertThat(actual.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
+                        .containsExactlyElementsOf(challengesOfScript()));
     }
 
     @MethodSource("refusedCredentials")

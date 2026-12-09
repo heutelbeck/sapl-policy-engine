@@ -106,8 +106,8 @@ class DecideOnceServletTests {
         new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS)
                 .service(new MockHttpServletRequest("GET", "/api/pdp/decide-once"), response);
 
-        assertProblemDetail(response, HttpStatus.METHOD_NOT_ALLOWED, null);
-        assertThat(response.getHeaders(HttpHeaders.ALLOW)).containsExactly("POST");
+        assertThat(response).satisfies(actual -> assertProblemDetail(actual, HttpStatus.METHOD_NOT_ALLOWED, null),
+                actual -> assertThat(actual.getHeaders(HttpHeaders.ALLOW)).containsExactly("POST"));
         verifyNoInteractions(pdp, authHandler);
     }
 

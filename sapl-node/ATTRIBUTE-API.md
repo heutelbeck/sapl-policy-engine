@@ -13,8 +13,8 @@ Both switches are read when the node starts, so they also work in its native ima
 
 The API publishes every change to the attribute repository of the PDP id of the request and reads from it. Which repository that is, the configuration of the PDP decides:
 
-- A PDP id with an `ext-attributerepository.json` uses the database it names: PostgreSQL, MongoDB or Redis. See the READMEs of `pdp-extensions/attribute-repository-core`, `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis`.
-- A PDP id without it keeps its values in the memory of the node. They are lost on restart, and only the PDPs of the same node read them. A node with the Attribute API but without the PDP API warns about this at start.
+- A PDP id whose `ext-attributerepository.json` names a database uses it: PostgreSQL, MongoDB or Redis. See the READMEs of `pdp-extensions/attribute-repository-core`, `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis`.
+- A PDP id without it, or with the type `memory` in it, keeps its values in the memory of the node. The type `memory` only sets `maxValueBytes` there, and a PDP id that changes between no file and `memory` keeps its values. They are lost on restart, and only the PDPs of the same node read them. A node with the Attribute API but without the PDP API warns about this at start.
 
 ## Requests
 
@@ -48,7 +48,7 @@ curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: app
 curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: application/json" -d '{"addresses": [{"entity": "alice", "name": "user.role"}, {"name": "site.mode", "arguments": [42]}]}' http://localhost:8080/api/attributes/delete
 ```
 
-A transaction the database of the repository can never store, such as a MongoDB document beyond 16 MB, is rejected with `413` at once. A transaction the database refuses for its data, such as a value a constraint of the database forbids, is rejected with `422` at once and holds up no later change.
+A transaction the database of the repository can never store, such as a MongoDB document beyond 16 MB, or with a value larger than `maxValueBytes` of the repository, by default 1 MiB, is rejected with `413` at once. A transaction the database refuses for its data, such as a value a constraint of the database forbids, is rejected with `422` at once and holds up no later change.
 
 ### Read a value
 
@@ -91,7 +91,7 @@ All conditions of a filter must hold:
 | Request | Status | Meaning |
 |---------|--------|---------|
 | `write`, `delete` | `204` | The change took effect. A `delete` where there was no value also answers `204`. |
-| `write`, `delete` | `413` | The change is too large for the database of the repository to ever store. Nothing took effect. |
+| `write`, `delete` | `413` | The change is too large for the database of the repository to ever store, or holds a value larger than `maxValueBytes` of the repository. Nothing took effect. |
 | any | `413` | The body is larger than `io.sapl.node.attribute-api.max-request-body-bytes`. The node stops reading it at the limit, and nothing reaches the repository. |
 | `write`, `delete` | `422` | The database of the repository refuses the change for its data. Nothing took effect, and sending it again does not help. |
 | `read`, `list`, `count` | `200` | The value, the page or the number. |

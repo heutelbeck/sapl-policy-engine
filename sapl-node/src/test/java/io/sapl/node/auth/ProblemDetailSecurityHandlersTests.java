@@ -56,8 +56,8 @@ class ProblemDetailSecurityHandlersTests {
     @DisplayName("a failed authentication")
     class FailedAuthentication {
 
-        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#entryPoints")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#entryPoints")
         @DisplayName("is a problem detail with the status and the challenge of the entry point of Spring Security")
         void whenAuthenticationFailsThenProblemDetailWithStandardChallenge(String name,
                 AuthenticationEntryPoint standard) throws Exception {
@@ -68,14 +68,15 @@ class ProblemDetailSecurityHandlersTests {
 
             new ProblemDetailAuthenticationEntryPoint(standard).commence(request(ATTRIBUTE_API), response, exception);
 
-            assertProblemDetail(response, HttpStatus.UNAUTHORIZED,
-                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-            assertThat(response.getHeaders(HttpHeaders.WWW_AUTHENTICATE))
-                    .isEqualTo(expected.getHeaders(HttpHeaders.WWW_AUTHENTICATE)).isNotEmpty();
+            assertThat(response).satisfies(
+                    actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
+                            HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
+                    actual -> assertThat(actual.getHeaders(HttpHeaders.WWW_AUTHENTICATE))
+                            .isEqualTo(expected.getHeaders(HttpHeaders.WWW_AUTHENTICATE)).isNotEmpty());
         }
 
-        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#entryPoints")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#entryPoints")
         @DisplayName("on the OpenID Authorization API is answered by the entry point of Spring Security alone")
         void whenAuthenticationFailsOnOpenIdAuthorizationApiThenStandardAnswer(String name,
                 AuthenticationEntryPoint standard) throws Exception {
@@ -94,8 +95,8 @@ class ProblemDetailSecurityHandlersTests {
     @DisplayName("a denied access")
     class DeniedAccess {
 
-        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#accessDeniedHandlers")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#accessDeniedHandlers")
         @DisplayName("is a problem detail with the status and the headers of the handler of Spring Security")
         void whenAccessDeniedThenProblemDetailWithStandardHeaders(String name, AccessDeniedHandler standard)
                 throws Exception {
@@ -106,13 +107,13 @@ class ProblemDetailSecurityHandlersTests {
 
             new ProblemDetailAccessDeniedHandler(standard).handle(request(ATTRIBUTE_API), response, exception);
 
-            assertProblemDetail(response, HttpStatus.FORBIDDEN, null);
-            assertThat(response.getHeaders(HttpHeaders.WWW_AUTHENTICATE))
-                    .isEqualTo(expected.getHeaders(HttpHeaders.WWW_AUTHENTICATE));
+            assertThat(response).satisfies(actual -> assertProblemDetail(actual, HttpStatus.FORBIDDEN, null),
+                    actual -> assertThat(actual.getHeaders(HttpHeaders.WWW_AUTHENTICATE))
+                            .isEqualTo(expected.getHeaders(HttpHeaders.WWW_AUTHENTICATE)));
         }
 
-        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#accessDeniedHandlers")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.node.auth.ProblemDetailSecurityHandlersTests#accessDeniedHandlers")
         @DisplayName("on the OpenID Authorization API is answered by the handler of Spring Security alone")
         void whenAccessDeniedOnOpenIdAuthorizationApiThenStandardAnswer(String name, AccessDeniedHandler standard)
                 throws Exception {

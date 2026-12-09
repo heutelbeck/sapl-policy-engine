@@ -22,11 +22,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import java.net.http.HttpResponse;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpHeaders;
@@ -40,13 +43,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import io.sapl.node.auth.http.HttpAuthenticationException;
 import io.sapl.node.http.NodeRequests;
+import io.sapl.node.http.PdpHttpPaths;
 import lombok.val;
 
 @DirtiesContext
-@DisplayName("A node with HTTP Basic and OAuth2 refusing a request without valid credentials")
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@DisplayName("A node with HTTP Basic and OAuth2 refusing a request without valid credentials")
 class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
 
+    private static final String ATTRIBUTE_API     = "/api/attributes/read";
     private static final String BODY              = """
             {"name": "test.value"}""";
     private static final String INVALID_TOKEN     = "Bearer not.a.token";
@@ -82,15 +87,24 @@ class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
         return List.of(BEARER_CHALLENGE.formatted(port));
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { ATTRIBUTE_API, PdpHttpPaths.DECIDE_ONCE, PdpHttpPaths.MULTI_DECIDE_ALL_ONCE,
+            PdpHttpPaths.DECIDE })
     @DisplayName("an invalid bearer token gets a problem detail of 401 that names HTTP Basic and why OAuth2 refused the token")
-    void whenBearerTokenInvalidThenProblemDetailWithBasicAndInvalidTokenChallenge() throws Exception {
-        val response = NodeRequests.send(port, "POST", "/api/attributes/read", BODY, HttpHeaders.AUTHORIZATION,
+    void whenBearerTokenInvalidThenProblemDetailWithBasicAndInvalidTokenChallenge(String path) throws Exception {
+        val response = NodeRequests.send(port, "POST", path, BODY, HttpHeaders.AUTHORIZATION, INVALID_TOKEN);
+
+        assertInvalidTokenRefused(response);
+    }
+
+    @Test
+    @DisplayName("an invalid bearer token sent again to the SAPL HTTP API is still told why OAuth2 refused it")
+    void whenBearerTokenInvalidAgainThenStillInvalidTokenChallenge() throws Exception {
+        NodeRequests.send(port, "POST", PdpHttpPaths.DECIDE_ONCE, BODY, HttpHeaders.AUTHORIZATION, INVALID_TOKEN);
+        val again = NodeRequests.send(port, "POST", PdpHttpPaths.DECIDE_ONCE, BODY, HttpHeaders.AUTHORIZATION,
                 INVALID_TOKEN);
 
-        assertProblemDetail(response, HttpStatus.UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-        assertThat(response.headers().allValues(HttpHeaders.WWW_AUTHENTICATE)).containsExactly(BASIC_CHALLENGE,
-                INVALID_CHALLENGE.formatted(port));
+        assertInvalidTokenRefused(again);
     }
 
     @Test
@@ -105,5 +119,13 @@ class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
                     INVALID_CHALLENGE.formatted(port));
             assertThat(actual.body()).isEmpty();
         });
+    }
+
+    private void assertInvalidTokenRefused(HttpResponse<String> response) {
+        assertThat(response).satisfies(
+                actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
+                        HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
+                actual -> assertThat(actual.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
+                        .containsExactly(BASIC_CHALLENGE, INVALID_CHALLENGE.formatted(port)));
     }
 }

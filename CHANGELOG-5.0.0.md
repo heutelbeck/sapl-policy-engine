@@ -6,6 +6,8 @@
 - The Attribute API of SAPL Node writes, reads, deletes, lists and counts the attribute values of the PDP id of the client. It is on by default, `sapl server --no-attribute-api` turns it off. `io.sapl.node.attribute-api.max-request-body-bytes` limits its request bodies, by default to 1 MiB.
 - `sapl attributes read`, `write`, `delete`, `list` and `count` call the Attribute API.
 - An attribute value is not written to an address whose entity or arguments hold the character U+0000, which PostgreSQL cannot store. The Attribute API refuses such a write with `400`.
+- The attribute repository of a PDP id takes a value of at most 1 MiB by default, counted in bytes of UTF-8 as the database stores it. `maxValueBytes` in `ext-attributerepository.json` sets another limit, up to what the database holds. A larger value is rejected as too large, and the Attribute API answers `413`.
+- The type `memory` in `ext-attributerepository.json` keeps the attribute values of a PDP id in memory, as without the file, and sets their `maxValueBytes` for this PDP id. Changing between no file and `memory` keeps the values.
 - `sapl server --no-pdp-api` turns off the PDP APIs, so a node only administers attribute values.
 - Secrets in PDP configurations can be sealed as JWE tokens and are unsealed when the configuration loads.
 - The secrets of an authorization subscription can be sealed for SAPL Node with `sapl secrets seal`. The node unseals them before the PDP decides.
@@ -98,6 +100,7 @@
 - The module `sapl-api-proto` is `sapl-api-codecs`.
 - `Matchers.textMatching` and `text with regex` match the whole text.
 - `Secrets` prints the names of the secrets with every value as `REDACTED`, instead of `SECRETS REDACTED` or `NO SECRETS`.
+- A database extension of the attribute repository names in `AttributeRepositoryProvider.mostValueBytes()` the most bytes of a value its database holds.
 
 ## Fixes and improvements
 

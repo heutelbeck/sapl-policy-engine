@@ -70,6 +70,11 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
         return TYPE;
     }
 
+    @Override
+    public int mostValueBytes() {
+        return PostgresRepositoryStore.MOST_VALUE_BYTES;
+    }
+
     /**
      * Creates the access to the PostgreSQL database with the given settings. It connects when
      * it first needs the database, so a database that cannot be reached yet

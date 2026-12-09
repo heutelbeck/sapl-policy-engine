@@ -67,8 +67,8 @@ class AttributeApiAuthenticationTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("refuses a request without credentials with a problem detail of 401 that asks for a bearer token")
     @ValueSource(strings = { "read", "write", "delete", "list", "count" })
+    @DisplayName("refuses a request without credentials with a problem detail of 401 that asks for a bearer token")
     void whenNoCredentialsThenUnauthorized(String operation) throws Exception {
         mockMvc.perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(

@@ -41,7 +41,8 @@ public class AttributeRepositoryAutoConfiguration {
 
     /**
      * @return the attribute repository of the PDP, with an in-memory repository
-     * for every PDP id without one of its own
+     * for every PDP id without one of its own, which lets in values up to the
+     * default of the setting {@value AttributeRepositoryFactory#MAX_VALUE_BYTES}
      */
     @Bean
     @ConditionalOnMissingBean(AttributeRepository.class)

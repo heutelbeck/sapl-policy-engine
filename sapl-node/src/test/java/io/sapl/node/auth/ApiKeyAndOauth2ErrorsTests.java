@@ -29,8 +29,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @DirtiesContext
-@DisplayName("A node with API keys and OAuth2 refusing a request without valid credentials")
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@DisplayName("A node with API keys and OAuth2 refusing a request without valid credentials")
 class ApiKeyAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
 
     private static final String BEARER_CHALLENGE = "Bearer resource_metadata=\"http://localhost:%d/.well-known/oauth-protected-resource\"";

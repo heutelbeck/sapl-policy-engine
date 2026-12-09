@@ -121,15 +121,11 @@ class AttributeCommandsTests {
             assertThat(err.toString().strip()).isEqualTo(ERROR_LINE.formatted(ERROR_NO_VALUE));
         }
 
-        @MethodSource("io.sapl.node.cli.commands.AttributeCommandsTests#notFoundWithoutTypeOfNoValue")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.node.cli.commands.AttributeCommandsTests#notFoundWithoutTypeOfNoValue")
         @DisplayName("a 404 that does not say there is no value means the node offers no Attribute API there")
         void whenNotFoundWithoutTypeOfNoValueThenNoAttributeApi(String answer, String body, boolean problem) {
-            if (problem) {
-                api.respondWithProblem(404, body);
-            } else {
-                api.respondWith(404, body);
-            }
+            respond(404, body, problem);
 
             assertThat(run(new ReadAttributeCommand(), "--name", "time.zone")).isOne();
             assertThat(err.toString().strip())
@@ -405,11 +401,7 @@ class AttributeCommandsTests {
     @DisplayName("a rejection without a detail prints the reason phrase of its status")
     void whenRejectionHasNoDetailThenReasonPhraseOfStatus(String description, int status, String body,
             boolean problem) {
-        if (problem) {
-            api.respondWithProblem(status, body);
-        } else {
-            api.respondWith(status, body);
-        }
+        respond(status, body, problem);
 
         assertThat(run(new CountAttributeCommand())).isOne();
         assertThat(err.toString().strip()).isEqualTo(
@@ -429,6 +421,14 @@ class AttributeCommandsTests {
                 {"title": "Not Found", "status": 404, "detail": "The node offers nothing at this path."}""", true),
                 arguments("the error body of an older node", """
                         {"status": 404, "error": "Not Found", "path": "/api/attributes/read"}""", false));
+    }
+
+    private void respond(int status, String body, boolean problem) {
+        if (problem) {
+            api.respondWithProblem(status, body);
+        } else {
+            api.respondWith(status, body);
+        }
     }
 
     private int run(Callable<Integer> command, String... arguments) {

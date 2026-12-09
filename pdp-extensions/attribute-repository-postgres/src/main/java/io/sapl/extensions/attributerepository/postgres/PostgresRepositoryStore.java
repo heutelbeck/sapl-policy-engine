@@ -116,6 +116,9 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      */
     private static final long MOST_OPERATIONS_BYTES = 128L * 1024 * 1024;
 
+    /** The most bytes of the text of a value, which the operations of its transaction hold. */
+    static final int MOST_VALUE_BYTES = Math.toIntExact(MOST_OPERATIONS_BYTES);
+
     private final DataSource         dataSource;
     private final PostgresStatements statements;
     private final long               retentionMillis;

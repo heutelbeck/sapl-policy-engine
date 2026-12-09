@@ -17,6 +17,8 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -24,6 +26,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,11 +36,13 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
 import io.sapl.spring.pdp.embedded.PDPAutoConfiguration;
-import tools.jackson.databind.json.JsonMapper;
 import lombok.val;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("AttributeRepositoryAutoConfiguration")
 class AttributeRepositoryAutoConfigurationTests {
@@ -51,6 +56,18 @@ class AttributeRepositoryAutoConfigurationTests {
         runner.run(context -> assertThat(context).hasSingleBean(AttributeRepository.class)
                 .hasSingleBean(MultiplexingAttributeRepository.class).getBean(ExtensionsProcessor.class)
                 .isInstanceOf(AttributeRepositoryExtensionsProcessor.class));
+    }
+
+    @Test
+    @DisplayName("lets the shared repository of the PDP ids without one of their own take a value of the default largest size and reject one byte more as too large")
+    void whenNoRepositoryOfItsOwnThenDefaultLargestValueApplies() {
+        runner.run(context -> {
+            val repository = context.getBean(MultiplexingAttributeRepository.class);
+            repository.registerListener(changes -> {});
+            assertThat(List.of(put(repository, ValueLimit.DEFAULT_MAX_VALUE_BYTES),
+                    put(repository, ValueLimit.DEFAULT_MAX_VALUE_BYTES + 1)))
+                    .containsExactly(APPLIED, new Rejected(TOO_LARGE));
+        });
     }
 
     @Test
@@ -92,5 +109,10 @@ class AttributeRepositoryAutoConfigurationTests {
         val provided = new EmptyExtensionsProcessor();
         runner.withBean(ExtensionsProcessor.class, () -> provided)
                 .run(context -> assertThat(context).getBean(ExtensionsProcessor.class).isSameAs(provided));
+    }
+
+    private static PublishResult put(AttributeRepository repository, int valueBytes) {
+        return AttributeRepositoryExtensionsProcessorTests.publish(repository,
+                AttributeRepositoryExtensionsProcessorTests.textOfBytes(valueBytes));
     }
 }

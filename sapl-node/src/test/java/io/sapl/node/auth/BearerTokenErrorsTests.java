@@ -99,9 +99,11 @@ class BearerTokenErrorsTests {
             String challengeOnPort) throws Exception {
         val response = send("/api/attributes/read", authorization);
 
-        assertProblemDetail(response, HttpStatus.UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
-        assertThat(response.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
-                .containsExactly(challengeOnPort.formatted(port));
+        assertThat(response).satisfies(
+                actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
+                        HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
+                actual -> assertThat(actual.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
+                        .containsExactly(challengeOnPort.formatted(port)));
     }
 
     @MethodSource("refusals")
