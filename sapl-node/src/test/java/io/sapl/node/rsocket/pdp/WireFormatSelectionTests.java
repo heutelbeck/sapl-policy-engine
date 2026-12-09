@@ -38,7 +38,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.TestSocketUtils;
 
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
@@ -47,6 +46,7 @@ import io.rsocket.core.RSocketServer;
 import io.rsocket.exceptions.InvalidException;
 import io.rsocket.exceptions.UnsupportedSetupException;
 import io.rsocket.transport.netty.client.TcpClientTransport;
+import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.rsocket.util.DefaultPayload;
 import io.sapl.api.binary.SaplBinaryCodec;
@@ -56,7 +56,6 @@ import io.sapl.api.proto.SaplProtobufCodec;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
-import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -79,8 +78,7 @@ class WireFormatSelectionTests {
     @Mock
     private ReactivePolicyDecisionPoint pdp;
 
-    private final int  port = TestSocketUtils.findAvailableTcpPort();
-    private Disposable server;
+    private CloseableChannel server;
 
     @BeforeEach
     void startServer() {
@@ -89,7 +87,7 @@ class WireFormatSelectionTests {
                 .thenReturn(Flux.just(AuthorizationDecision.PERMIT, AuthorizationDecision.DENY));
         server = RSocketServer.create(new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS))
                 .interceptors(registry -> registry.forConnection(new UnsupportedSetupInterceptor()))
-                .bindNow(TcpServerTransport.create(port));
+                .bindNow(TcpServerTransport.create(0));
     }
 
     @AfterEach
@@ -190,8 +188,8 @@ class WireFormatSelectionTests {
     }
 
     private RSocket connect(String dataMimeType) {
-        return RSocketConnector.create().dataMimeType(dataMimeType).connect(TcpClientTransport.create(port))
-                .block(PATIENCE);
+        return RSocketConnector.create().dataMimeType(dataMimeType)
+                .connect(TcpClientTransport.create(server.address().getPort())).block(PATIENCE);
     }
 
     private static Payload request(String route, byte[] data) {
