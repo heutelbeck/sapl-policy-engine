@@ -38,6 +38,7 @@ import lombok.val;
 @RequiredArgsConstructor
 public class SaplJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
+    static final String ERROR_MISSING_EXPIRY       = "JWT token missing required claim: exp.";
     static final String ERROR_MISSING_PDP_ID_CLAIM = "JWT token missing required claim: %s.";
 
     private final SaplNodeProperties properties;
@@ -64,5 +65,15 @@ public class SaplJwtAuthenticationConverter implements Converter<Jwt, AbstractAu
      */
     public static InvalidBearerTokenException missingPdpIdClaim(String pdpIdClaim) {
         return new InvalidBearerTokenException(ERROR_MISSING_PDP_ID_CLAIM.formatted(pdpIdClaim));
+    }
+
+    /**
+     * The refusal of a token without an expiry. The challenge of the refusal
+     * says {@code invalid_token} and names the missing claim.
+     *
+     * @return the refusal
+     */
+    public static InvalidBearerTokenException missingExpiry() {
+        return new InvalidBearerTokenException(ERROR_MISSING_EXPIRY);
     }
 }

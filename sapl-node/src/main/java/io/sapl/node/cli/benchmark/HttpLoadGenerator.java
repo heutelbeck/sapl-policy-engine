@@ -26,6 +26,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +47,7 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
 /**
@@ -87,12 +89,8 @@ public class HttpLoadGenerator {
         val request = HttpRequest.newBuilder().uri(URI.create(url)).header("Content-Type", "application/json")
                 .POST(BodyPublishers.ofByteArray(body)).version(Version.HTTP_1_1).build();
 
-        val builder = HttpClient.newBuilder().version(Version.HTTP_1_1)
-                .executor(Executors.newThreadPerTaskExecutor(EngineThreads.virtual().factory()));
-        if (insecure) {
-            builder.sslContext(insecureSslContext());
-        }
-        try (val client = builder.build()) {
+        try (val executor = Executors.newThreadPerTaskExecutor(EngineThreads.virtual().factory());
+                val client = client(executor, insecure)) {
 
             if (warmupSeconds > 0) {
                 warmupUntilConverged(client, request, concurrency, out);
@@ -155,6 +153,14 @@ public class HttpLoadGenerator {
         }).repeat(running::get), concurrency).blockLast();
     }
 
+    private static HttpClient client(ExecutorService executor, boolean insecure) {
+        val builder = HttpClient.newBuilder().version(Version.HTTP_1_1).executor(executor);
+        if (insecure) {
+            builder.sslContext(insecureSslContext());
+        }
+        return builder.build();
+    }
+
     private static void runPacedPhase(HttpClient client, HttpRequest request, int concurrency, int seconds,
             int targetRate, AtomicLong ops, AtomicLong failures, LatencyCollector latency) {
         val workerCount = Math.min(concurrency, Runtime.getRuntime().availableProcessors());
@@ -167,19 +173,21 @@ public class HttpLoadGenerator {
         val concPerWorker    = Math.max(1, concurrency / workerCount);
 
         Flux.range(0, workerCount)
-                .flatMap(worker -> Flux
-                        .interval(Duration.ofNanos(workerIntervalNs), Schedulers.newSingle("pacer-" + worker, true))
-                        .take(ticksPerWorker).onBackpressureDrop().flatMap(tick -> Mono.defer(() -> {
-                            val sendTime = System.nanoTime();
-                            return sendAsync(client, request).onErrorResume(e -> Mono.just(false)).doOnNext(success -> {
-                                if (Boolean.TRUE.equals(success)) {
-                                    latency.addSample(System.nanoTime() - sendTime);
-                                    ops.incrementAndGet();
-                                } else {
-                                    failures.incrementAndGet();
-                                }
-                            });
-                        }), concPerWorker), workerCount)
+                .flatMap(worker -> Flux.using(() -> Schedulers.newSingle("pacer-" + worker, true),
+                        pacer -> Flux.interval(Duration.ofNanos(workerIntervalNs), pacer).take(ticksPerWorker)
+                                .onBackpressureDrop().flatMap(tick -> Mono.defer(() -> {
+                                    val sendTime = System.nanoTime();
+                                    return sendAsync(client, request).onErrorResume(e -> Mono.just(false))
+                                            .doOnNext(success -> {
+                                                if (Boolean.TRUE.equals(success)) {
+                                                    latency.addSample(System.nanoTime() - sendTime);
+                                                    ops.incrementAndGet();
+                                                } else {
+                                                    failures.incrementAndGet();
+                                                }
+                                            });
+                                }), concPerWorker),
+                        Scheduler::dispose), workerCount)
                 .blockLast();
     }
 

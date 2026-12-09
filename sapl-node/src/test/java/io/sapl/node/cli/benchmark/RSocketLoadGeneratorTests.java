@@ -19,6 +19,7 @@ package io.sapl.node.cli.benchmark;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.PrintWriter;
@@ -103,6 +104,26 @@ class RSocketLoadGeneratorTests {
             assertThat(actual.result()).isNotNull().satisfies(result -> assertThat(result.mean()).isPositive());
             assertThat(actual.failures()).isZero();
         });
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("ends the threads that pace a run at a target rate when the run is over")
+    void whenPacedRunIsOverThenItsPacerThreadsHaveEnded() {
+        server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
+            @Override
+            public Mono<Payload> requestResponse(Payload payload) {
+                payload.release();
+                return Mono.just(DefaultPayload.create("permit"));
+            }
+        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
+        assertThat(server).isNotNull();
+        val before = PacerThreads.alive();
+
+        RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, null, new byte[] { 1 }, 2, 1, 0, 1, 10,
+                new PrintWriter(new StringWriter()));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(PacerThreads.alive()).isSubsetOf(before));
     }
 
     static Stream<Arguments> refusedFormats() {

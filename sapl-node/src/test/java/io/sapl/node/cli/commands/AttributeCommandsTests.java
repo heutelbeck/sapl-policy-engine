@@ -36,6 +36,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -55,6 +56,7 @@ import org.springframework.http.HttpStatus;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.test.tls.TestTlsMaterial;
 import io.sapl.node.http.attributes.AttributeApiController;
 import lombok.val;
 import picocli.CommandLine;
@@ -417,6 +419,40 @@ class AttributeCommandsTests {
 
         assertThat(runAt(url, new CountAttributeCommand())).isEqualTo(ERROR);
         assertThat(err.toString()).contains(ERROR_UNREACHABLE.formatted(url));
+    }
+
+    @Nested
+    @DisplayName("a node whose TLS certificate the client does not trust")
+    class UntrustedCertificate {
+
+        private AttributeApiStub tlsApi;
+
+        @BeforeEach
+        void setUp(@TempDir Path directory) throws IOException, GeneralSecurityException {
+            tlsApi = AttributeApiStub.withTls(TestTlsMaterial.generate(directory));
+            tlsApi.respondWith(200, "7");
+        }
+
+        @AfterEach
+        void tearDown() {
+            tlsApi.close();
+        }
+
+        @Test
+        @DisplayName("is not talked to without --insecure, so nothing is sent")
+        void whenNotInsecureThenUnreachableAndNothingSent() {
+            assertThat(runAt(tlsApi.url(), new CountAttributeCommand())).isEqualTo(ERROR);
+            assertThat(tlsApi.requests()).isEmpty();
+            assertThat(err.toString()).contains(ERROR_UNREACHABLE.formatted(tlsApi.url()));
+        }
+
+        @Test
+        @DisplayName("is talked to with --insecure, so the request goes out and is answered")
+        void whenInsecureThenRequestGoesOut() {
+            assertThat(runAt(tlsApi.url(), new CountAttributeCommand(), "--insecure")).isZero();
+            assertThat(tlsApi.requests()).hasSize(1);
+            assertThat(out.toString().strip()).endsWith("7");
+        }
     }
 
     @Test

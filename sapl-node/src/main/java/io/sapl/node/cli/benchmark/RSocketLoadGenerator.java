@@ -42,6 +42,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 import reactor.netty.tcp.TcpClient;
 
@@ -248,18 +249,19 @@ public class RSocketLoadGenerator {
         val concPerWorker    = Math.max(1, totalConcurrency / workerCount);
 
         Flux.range(0, workerCount)
-                .flatMap(worker -> Flux
-                        .interval(Duration.ofNanos(workerIntervalNs), Schedulers.newSingle("pacer-" + worker, true))
-                        .take(ticksPerWorker).onBackpressureDrop().flatMap(tick -> Mono.defer(() -> {
-                            val sendTime = System.nanoTime();
-                            return sendOnce(res, worker).doOnSuccess(ignored -> {
-                                latency.addSample(System.nanoTime() - sendTime);
-                                ops.incrementAndGet();
-                            }).onErrorResume(e -> {
-                                failures.incrementAndGet();
-                                return Mono.empty();
-                            });
-                        }), concPerWorker), workerCount)
+                .flatMap(worker -> Flux.using(() -> Schedulers.newSingle("pacer-" + worker, true),
+                        pacer -> Flux.interval(Duration.ofNanos(workerIntervalNs), pacer).take(ticksPerWorker)
+                                .onBackpressureDrop().flatMap(tick -> Mono.defer(() -> {
+                                    val sendTime = System.nanoTime();
+                                    return sendOnce(res, worker).doOnSuccess(ignored -> {
+                                        latency.addSample(System.nanoTime() - sendTime);
+                                        ops.incrementAndGet();
+                                    }).onErrorResume(e -> {
+                                        failures.incrementAndGet();
+                                        return Mono.empty();
+                                    });
+                                }), concPerWorker),
+                        Scheduler::dispose), workerCount)
                 .blockLast();
     }
 

@@ -19,10 +19,13 @@ package io.sapl.node.cli.benchmark;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,12 +42,7 @@ class HttpLoadGeneratorTests {
     @Timeout(30)
     @DisplayName("counts non-2xx responses as failures so the run reports failure")
     void whenServerReturnsErrorStatusThenFailuresCounted() throws Exception {
-        val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            exchange.sendResponseHeaders(403, -1);
-            exchange.close();
-        });
-        server.start();
+        val server = serverAnswering(403);
         try {
             val baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             val sw      = new StringWriter();
@@ -61,5 +59,34 @@ class HttpLoadGeneratorTests {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("ends the threads that pace a run at a target rate when the run is over")
+    void whenPacedRunIsOverThenItsPacerThreadsHaveEnded() throws Exception {
+        val server = serverAnswering(200);
+        try {
+            val baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            val before  = PacerThreads.alive();
+
+            HttpLoadGenerator.run(baseUrl, "{}".getBytes(UTF_8), 2, 0, 1, 10, false,
+                    new PrintWriter(new StringWriter()));
+
+            await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(PacerThreads.alive()).isSubsetOf(before));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static HttpServer serverAnswering(int status) throws IOException {
+        val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.start();
+        return server;
     }
 }

@@ -21,10 +21,17 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import javax.net.ssl.SSLContext;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+
+import io.sapl.api.test.tls.TestTlsMaterial;
 
 import lombok.val;
 
@@ -32,6 +39,7 @@ final class AttributeApiStub implements AutoCloseable {
     record ApiRequest(String method, URI uri, Headers headers, String body) {}
 
     private final HttpServer       apiServer;
+    private final String           scheme;
     private final List<ApiRequest> requests     = new CopyOnWriteArrayList<>();
     private volatile int           status       = 200;
     private volatile String        responseBody = "";
@@ -39,7 +47,24 @@ final class AttributeApiStub implements AutoCloseable {
     private volatile boolean       brokenOff;
 
     AttributeApiStub() throws IOException {
-        apiServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        this(HttpServer.create(new InetSocketAddress("localhost", 0), 0), "http");
+    }
+
+    /**
+     * An Attribute API that answers over TLS with the certificate of the given
+     * material, which no client trusts that was not given it.
+     */
+    static AttributeApiStub withTls(TestTlsMaterial tls) throws IOException, GeneralSecurityException {
+        val sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(tls.keyManagerFactory().getKeyManagers(), null, null);
+        val server = HttpsServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(sslContext));
+        return new AttributeApiStub(server, "https");
+    }
+
+    private AttributeApiStub(HttpServer server, String scheme) {
+        this.apiServer = server;
+        this.scheme    = scheme;
         apiServer.createContext("/", httpContext -> {
             val body = new String(httpContext.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             requests.add(new ApiRequest(httpContext.getRequestMethod(), httpContext.getRequestURI(),
@@ -67,7 +92,7 @@ final class AttributeApiStub implements AutoCloseable {
     }
 
     String url() {
-        return "http://localhost:" + apiServer.getAddress().getPort();
+        return scheme + "://localhost:" + apiServer.getAddress().getPort();
     }
 
     void respondWith(int status, String body) {

@@ -65,7 +65,8 @@ class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
             + "\", error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\", " + METADATA;
     private static final String PDP_ID_CLAIM      = "sapl_pdp_id";
     private static final String NO_PDP_ID_TOKEN   = "valid.token.without-pdp-id";
-    private static final String NO_PDP_ID_REFUSAL = "Bearer error=\"invalid_token\", error_description=\"%s\", error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\", "
+    private static final String NO_EXPIRY_TOKEN   = "valid.token.without-expiry";
+    private static final String REASONED_REFUSAL  = "Bearer error=\"invalid_token\", error_description=\"%s\", error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\", "
             + METADATA;
 
     @MockitoBean
@@ -126,13 +127,32 @@ class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
         val first = NodeRequests.send(port, "POST", path, BODY, HttpHeaders.AUTHORIZATION, "Bearer " + NO_PDP_ID_TOKEN);
         val again = NodeRequests.send(port, "POST", path, BODY, HttpHeaders.AUTHORIZATION, "Bearer " + NO_PDP_ID_TOKEN);
 
-        val challenge = NO_PDP_ID_REFUSAL
+        val challenge = REASONED_REFUSAL
                 .formatted(SaplJwtAuthenticationConverter.ERROR_MISSING_PDP_ID_CLAIM.formatted(PDP_ID_CLAIM), port);
         assertThat(List.of(first, again)).allSatisfy(response -> assertThat(response).satisfies(
                 actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
                         HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
                 actual -> assertThat(actual.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
                         .containsExactly(BASIC_CHALLENGE, challenge)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { PdpHttpPaths.DECIDE_ONCE, PdpHttpPaths.MULTI_DECIDE_ALL_ONCE, PdpHttpPaths.DECIDE })
+    @DisplayName("a token without an expiry that the decoder let through is told why the SAPL HTTP API refuses it")
+    void whenTokenWithoutExpiryThenInvalidTokenChallenge(String path) throws Exception {
+        doReturn(Jwt.withTokenValue(NO_EXPIRY_TOKEN).header("alg", "RS256").subject("alice")
+                .claim(PDP_ID_CLAIM, "default").issuedAt(Instant.now()).build()).when(jwtDecoder)
+                .decode(NO_EXPIRY_TOKEN);
+
+        val response = NodeRequests.send(port, "POST", path, BODY, HttpHeaders.AUTHORIZATION,
+                "Bearer " + NO_EXPIRY_TOKEN);
+
+        val challenge = REASONED_REFUSAL.formatted(SaplJwtAuthenticationConverter.ERROR_MISSING_EXPIRY, port);
+        assertThat(response).satisfies(
+                actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,
+                        HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED),
+                actual -> assertThat(actual.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
+                        .containsExactly(BASIC_CHALLENGE, challenge));
     }
 
     @Test

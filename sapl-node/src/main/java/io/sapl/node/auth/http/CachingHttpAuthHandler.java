@@ -18,6 +18,7 @@
 package io.sapl.node.auth.http;
 
 import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
+import static io.sapl.node.auth.SaplJwtAuthenticationConverter.missingExpiry;
 import static io.sapl.node.auth.SaplJwtAuthenticationConverter.missingPdpIdClaim;
 
 import java.io.IOException;
@@ -235,7 +236,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         if (expiresAt == null) {
             if (!properties.getOauth().isAllowJwtWithoutExpiry()) {
                 log.warn(WARN_JWT_NO_EXPIRY_REJECTED);
-                throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS);
+                throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS, missingExpiry());
             }
             log.warn(WARN_JWT_NO_EXPIRY_ACCEPTED);
         }
