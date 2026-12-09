@@ -20,6 +20,8 @@ package io.sapl.attributes.libraries;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.documentation.EntryDocumentation;
+import io.sapl.api.documentation.EntryType;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.stream.Stream;
@@ -518,6 +520,21 @@ class HttpPolicyInformationPointTests {
                 assertThat(handle.pipName()).isEqualTo("http");
                 assertThat(handle.isLoaded()).isTrue();
                 assertThat(broker.catalog()).containsExactly(handle);
+            }
+        }
+
+        @Test
+        @DisplayName("documents its environment attributes as environment attributes, and every attribute with its documentation")
+        void whenLoadedThenEveryAttributeIsDocumentedAsTheKindItIs() {
+            try (val broker = new PolicyInformationPointAttributeBroker()) {
+                val mapper    = JsonMapper.builder().build();
+                val webClient = new BlockingWebClient(mapper, HttpClient.newHttpClient());
+                val entries   = broker.load(new HttpPolicyInformationPoint(webClient)).documentation().entries();
+
+                assertThat(entries).noneMatch(entry -> entry.documentation().isBlank())
+                        .filteredOn(entry -> entry.type() == EntryType.ENVIRONMENT_ATTRIBUTE)
+                        .extracting(EntryDocumentation::name)
+                        .containsExactlyInAnyOrder("get", "post", "put", "patch", "delete", "websocket");
             }
         }
     }

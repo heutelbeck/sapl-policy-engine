@@ -17,6 +17,7 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import io.sapl.api.attributes.Attribute;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
@@ -744,6 +745,17 @@ class PolicyInformationPointAttributeBrokerTests {
 
             assertThatThrownBy(() -> broker.load(hidden)).isInstanceOf(PipLoadException.class)
                     .hasMessage(PipCatalog.ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC.formatted("hidden", "secret"));
+            assertThat(broker.catalog()).containsExactly(handle);
+        }
+
+        @Test
+        @DisplayName("a PIP with a method annotated as attribute and as environment attribute is refused, because a method declares one of the two")
+        void whenAMethodIsAnnotatedAsAttributeAndAsEnvironmentAttributeThenLoadIsRefusedAndCatalogUnchanged() {
+            val handle = broker.load(new StaticPip());
+            val both   = new AttributeOfBothKindsPip();
+
+            assertThatThrownBy(() -> broker.load(both)).isInstanceOf(PipLoadException.class)
+                    .hasMessage(PipCatalog.ERROR_ATTRIBUTE_METHOD_OF_BOTH_KINDS.formatted("bothKinds", "echo"));
             assertThat(broker.catalog()).containsExactly(handle);
         }
 
@@ -1709,6 +1721,15 @@ class PolicyInformationPointAttributeBrokerTests {
         @EnvironmentAttribute
         private static Value secret() {
             return Value.of("secret");
+        }
+    }
+
+    @PolicyInformationPoint(name = "bothKinds")
+    static class AttributeOfBothKindsPip {
+        @Attribute
+        @EnvironmentAttribute
+        public static Value echo(Value argument) {
+            return argument;
         }
     }
 

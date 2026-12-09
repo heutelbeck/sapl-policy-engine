@@ -56,6 +56,10 @@ public class AttributeMethods {
         return method.isAnnotationPresent(Attribute.class) || method.isAnnotationPresent(EnvironmentAttribute.class);
     }
 
+    static boolean declaresBothKinds(Method method) {
+        return method.isAnnotationPresent(Attribute.class) && method.isAnnotationPresent(EnvironmentAttribute.class);
+    }
+
     /**
      * Whether a method is a bridge method that forwards to another of the public
      * methods, which declares the attribute. The compiler copies the annotations

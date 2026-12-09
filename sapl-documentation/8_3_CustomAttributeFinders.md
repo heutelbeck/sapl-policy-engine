@@ -34,7 +34,7 @@ SAPL distinguishes two kinds of attribute access:
 
 - **Environment attributes** are called without a left-hand value: `<time.now>`. Use the `@EnvironmentAttribute` annotation.
 
-A method can carry both `@Attribute` and `@EnvironmentAttribute` to support both calling conventions from a single implementation.
+A method carries exactly one of the two annotations. A PIP with a method that carries both is not loaded. To offer an attribute under the same name as an entity attribute and as an environment attribute, declare one method for each.
 
 ### Declaring Attributes
 
@@ -237,19 +237,23 @@ public Stream<Value> messages(Value topic, AttributeAccessContext ctx, Value qos
 
 The entity (`topic`) is the left-hand value, `ctx` is injected, and `qos` is the bracket argument from the policy.
 
-**Dual annotation (works as both entity and environment attribute):**
+**Same name as environment attribute and as entity attribute:**
 
 ```java
-/* Environment: <http.get(requestSettings)> */
-/* Entity:      "https://api.example.com".<http.get(requestSettings)> */
-@Attribute
+/* <http.get(requestSettings)> */
 @EnvironmentAttribute(docs = "Performs an HTTP GET request.")
 public Stream<Value> get(AttributeAccessContext ctx, ObjectValue requestSettings) {
     return webClient.httpRequest(HttpMethod.GET, mergeHeaders(ctx, requestSettings));
 }
+
+/* "https://api.example.com".<http.get(requestSettings)> */
+@Attribute(docs = "Performs an HTTP GET request to the URL of the entity.")
+public Stream<Value> get(TextValue resourceUrl, AttributeAccessContext ctx, ObjectValue requestSettings) {
+    return get(ctx, withBaseUrl(resourceUrl, requestSettings));
+}
 ```
 
-When both annotations are present, the method is registered for both calling conventions. The entity value, if present, is passed as the first policy parameter.
+Each method declares one attribute. The two do not collide, because one is called on an entity and the other is not.
 
 **Variable arguments:**
 

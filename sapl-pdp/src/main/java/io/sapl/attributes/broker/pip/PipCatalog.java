@@ -46,12 +46,13 @@ import lombok.val;
 @Slf4j
 final class PipCatalog {
 
-    static final String ERROR_ANNOTATION_MISSING          = "PIP class %s is not annotated with @PolicyInformationPoint.";
-    static final String ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC = "Cannot register PIP '%s': the attribute method '%s' is not public.";
-    static final String ERROR_CATALOG_INVARIANT           = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this.";
-    static final String ERROR_LOAD_PROCESSOR_FAILED       = "Failed to register PIP '%s': %s";
-    static final String ERROR_SPEC_COLLISION              = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
-    static final String ERROR_SPEC_DECLARED_TWICE         = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) is declared more than once.";
+    static final String ERROR_ANNOTATION_MISSING             = "PIP class %s is not annotated with @PolicyInformationPoint.";
+    static final String ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC    = "Cannot register PIP '%s': the attribute method '%s' is not public.";
+    static final String ERROR_ATTRIBUTE_METHOD_OF_BOTH_KINDS = "Cannot register PIP '%s': the method '%s' is annotated with @Attribute and @EnvironmentAttribute. A method declares either an attribute or an environment attribute.";
+    static final String ERROR_CATALOG_INVARIANT              = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this.";
+    static final String ERROR_LOAD_PROCESSOR_FAILED          = "Failed to register PIP '%s': %s";
+    static final String ERROR_SPEC_COLLISION                 = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
+    static final String ERROR_SPEC_DECLARED_TWICE            = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) is declared more than once.";
 
     // In the order the PIPs were loaded.
     private final Map<PipHandle, List<AttributeFinderSpecification>> loaded = new LinkedHashMap<>();
@@ -84,11 +85,12 @@ final class PipCatalog {
     /**
      * The attribute finders a PIP offers.
      *
-     * @throws PipLoadException if an annotated method has an invalid signature
-     * or is not public
+     * @throws PipLoadException if an annotated method has an invalid signature,
+     * is not public, or is annotated as attribute and as environment attribute
      */
     static List<AttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
         requireEveryAttributeMethodPublic(instance.getClass(), namespace);
+        requireEveryAttributeMethodOfOneKind(instance.getClass(), namespace);
         val specs = new ArrayList<AttributeFinderSpecification>();
         for (Method method : AttributeMethods.of(instance.getClass())) {
             try {
@@ -118,6 +120,18 @@ final class PipCatalog {
                     throw new PipLoadException(
                             ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC.formatted(namespace, method.getName()));
                 }
+            }
+        }
+    }
+
+    /**
+     * A method declares either an attribute or an environment attribute. With
+     * both annotations it would be served as environment attribute only.
+     */
+    private static void requireEveryAttributeMethodOfOneKind(Class<?> pipClass, String namespace) {
+        for (val method : AttributeMethods.of(pipClass)) {
+            if (AttributeMethods.declaresBothKinds(method)) {
+                throw new PipLoadException(ERROR_ATTRIBUTE_METHOD_OF_BOTH_KINDS.formatted(namespace, method.getName()));
             }
         }
     }
