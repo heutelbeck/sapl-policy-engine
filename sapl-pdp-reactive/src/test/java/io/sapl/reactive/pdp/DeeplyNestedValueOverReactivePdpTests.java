@@ -101,8 +101,8 @@ class DeeplyNestedValueOverReactivePdpTests {
     }
 
     static Stream<Arguments> requests() {
-        return Stream.of(arguments("a one-shot request", (Request) (pdp, subscription) -> pdp.decideOnce(subscription)),
-                arguments("a streaming subscription", (Request) (pdp, subscription) -> pdp.decide(subscription)));
+        return Stream.of(arguments("a one-shot request", (Request) DelegatingReactivePolicyDecisionPoint::decideOnce),
+                arguments("a streaming subscription", (Request) DelegatingReactivePolicyDecisionPoint::decide));
     }
 
     @MethodSource("requests")

@@ -17,6 +17,7 @@
  */
 package io.sapl.spring.pdp.remote;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -162,10 +163,10 @@ class RemotePDPSecretsSealingTests {
         Files.writeString(keyFile, withoutKeyId.toJSONString());
         httpPdp("io.sapl.pdp.remote.seal-to=" + keyFile).run(context -> {
             assertThat(context).hasFailed();
-            val explanation = explanationOf(context.getStartupFailure());
+            val explanation = explanationOf(requireNonNull(context.getStartupFailure()));
             assertThat(explanation).isInstanceOf(IllegalStateException.class)
                     .hasMessage(RemotePDPAutoConfiguration.ERROR_SEAL_TO_UNUSABLE.formatted(keyFile,
-                            explanation.getCause().getMessage()));
+                            requireNonNull(explanation.getCause()).getMessage()));
         });
     }
 

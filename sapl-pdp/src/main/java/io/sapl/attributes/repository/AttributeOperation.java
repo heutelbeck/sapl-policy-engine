@@ -23,6 +23,7 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.NonNull;
+import lombok.val;
 
 /**
  * One operation of a {@link Transaction}: it puts a value at an address or
@@ -81,7 +82,8 @@ public sealed interface AttributeOperation {
             if (AttributeAddress.holdsError(value)) {
                 throw new IllegalArgumentException(ERROR_ERROR_VALUE);
             }
-            if (holdsTextTooLong(value) || address.entity() instanceof Value entity && holdsTextTooLong(entity)
+            val entity = address.entity();
+            if (holdsTextTooLong(value) || entity != null && holdsTextTooLong(entity)
                     || address.arguments().stream().anyMatch(Put::holdsTextTooLong)) {
                 throw new IllegalArgumentException(
                         ERROR_TEXT_TOO_LONG.formatted(MAX_TEXT_LENGTH, MAX_MEMBER_NAME_LENGTH));

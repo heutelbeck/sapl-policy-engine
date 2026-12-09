@@ -119,7 +119,7 @@ class MultiplexingAttributeRepositoryTests {
     void whenPdpIdInvalidThenUsingARepositoryForItRefused() {
         try (val own = new InMemoryAttributeRepository()) {
             assertThat(Arrays.asList(catchThrowable(() -> multiplexer.use("a\u0000b", own)),
-                    catchThrowable(() -> multiplexer.useShared(""))))
+                    catchThrowable(() -> multiplexer.useShared("")))).isNotEmpty()
                     .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class));
         }
     }

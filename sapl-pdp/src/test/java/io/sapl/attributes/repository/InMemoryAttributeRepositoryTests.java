@@ -646,7 +646,7 @@ class InMemoryAttributeRepositoryTests {
         void whenAddressNestedDeeperThanStackThenRefusedBeforeSubscribedAndNextAnswered() {
             val deep = nested(DEEPER_THAN_A_STACK);
 
-            assertThatThrownBy(() -> subscribeAndWait(repository, new AttributeAddress(deep, "test.nested", List.of())))
+            assertThatThrownBy(() -> new AttributeAddress(deep, "test.nested", List.of()))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(AttributeAddress.ERROR_NESTED_TOO_DEEPLY.formatted(MAX_DEPTH));
             assertThat(subscribeAndWait(repository, A)).isEqualTo(Map.of(A, ABSENT));
@@ -1148,7 +1148,7 @@ class InMemoryAttributeRepositoryTests {
             val reader = reader();
 
             assertThat(Arrays.asList(catchThrowable(() -> reader.list(pdpId, ALL, 0, 1)),
-                    catchThrowable(() -> reader.count(pdpId, ALL))))
+                    catchThrowable(() -> reader.count(pdpId, ALL)))).isNotEmpty()
                     .allSatisfy(refusal -> assertThat(refusal).isInstanceOf(IllegalArgumentException.class)
                             .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH)));
         }

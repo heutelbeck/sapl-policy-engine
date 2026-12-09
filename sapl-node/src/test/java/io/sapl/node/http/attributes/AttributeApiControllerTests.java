@@ -23,6 +23,7 @@ import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.ERROR_BO
 import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.ERROR_NO_VALUE;
 import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.ERROR_UNEXPECTED;
 import static io.sapl.node.http.attributes.AttributeApiExceptionHandler.RETRY_AFTER;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -198,6 +199,6 @@ class AttributeApiControllerTests {
         val response = mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.IMAGE_PNG).content(BODY)).andReturn().getResponse();
 
-        problemDetailOf(response, HttpStatus.NOT_ACCEPTABLE);
+        assertThat(problemDetailOf(response, HttpStatus.NOT_ACCEPTABLE).path("detail").asString()).isNotBlank();
     }
 }

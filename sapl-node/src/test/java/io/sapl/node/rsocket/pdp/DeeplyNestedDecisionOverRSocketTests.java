@@ -71,19 +71,15 @@ class DeeplyNestedDecisionOverRSocketTests {
 
     private Thread.@Nullable UncaughtExceptionHandler previousHandler;
 
-    @BeforeEach
-    void keepUncaughtErrorsOutOfTheOutput() {
-        previousHandler = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {});
-    }
-
     @AfterEach
     void restoreUncaughtHandler() {
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
     }
 
     @BeforeEach
-    void connect() {
+    void connectWithUncaughtErrorsKeptOutOfTheOutput() {
+        previousHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {});
         node = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS).accept(protobufSetup(), sendingSocket)
                 .block(TIMEOUT);
     }

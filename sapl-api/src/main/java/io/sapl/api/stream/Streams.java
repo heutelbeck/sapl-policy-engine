@@ -497,24 +497,8 @@ public class Streams {
                                 if (value == null) {
                                     return;
                                 }
-                                switch (compare(value, previous)) {
-                                case CHANGED      -> {
-                                    out.put(value);
-                                    uncomparableReported = false;
-                                }
-                                case UNCOMPARABLE -> {
-                                    // Reported once until a value can be compared again, so that a run of
-                                    // such values does not repeat the failure.
-                                    if (!uncomparableReported) {
-                                        out.put(onError.apply(new IllegalStateException(ERROR_VALUES_NOT_COMPARABLE)));
-                                        uncomparableReported = true;
-                                    }
-                                }
-                                case EQUAL        -> {
-                                    // A repetition is suppressed.
-                                }
-                                }
-                                previous = value;
+                                uncomparableReported = passOn(out, value, previous, onError, uncomparableReported);
+                                previous             = value;
                             }
                         } catch (InterruptedException expected) {
                             Thread.currentThread().interrupt();
@@ -531,6 +515,31 @@ public class Streams {
             source.close();
         });
         return out;
+    }
+
+    /**
+     * Puts a value that differs from its predecessor. A value that cannot be
+     * compared is reported once until a value can be compared again, so that a
+     * run of such values does not repeat the failure. A repetition is
+     * suppressed.
+     *
+     * @return whether the failure to compare is reported
+     */
+    private static <T> boolean passOn(LatestSlotStream<T> out, T value, @Nullable T previous,
+            Function<Exception, T> onError, boolean uncomparableReported) {
+        return switch (compare(value, previous)) {
+        case CHANGED      -> {
+            out.put(value);
+            yield false;
+        }
+        case UNCOMPARABLE -> {
+            if (!uncomparableReported) {
+                out.put(onError.apply(new IllegalStateException(ERROR_VALUES_NOT_COMPARABLE)));
+            }
+            yield true;
+        }
+        case EQUAL        -> uncomparableReported;
+        };
     }
 
     private enum Comparison {

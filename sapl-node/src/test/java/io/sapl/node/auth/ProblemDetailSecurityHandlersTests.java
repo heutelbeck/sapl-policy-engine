@@ -143,8 +143,7 @@ class ProblemDetailSecurityHandlersTests {
         return new MockHttpServletRequest("POST", path);
     }
 
-    private static void assertSameAnswer(MockHttpServletResponse response, MockHttpServletResponse expected)
-            throws Exception {
+    private static void assertSameAnswer(MockHttpServletResponse response, MockHttpServletResponse expected) {
         assertThat(response).satisfies(actual -> {
             assertThat(actual.getStatus()).isEqualTo(expected.getStatus());
             assertThat(actual.getErrorMessage()).isEqualTo(expected.getErrorMessage());
