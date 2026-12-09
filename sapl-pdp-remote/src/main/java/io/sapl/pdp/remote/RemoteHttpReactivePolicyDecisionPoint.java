@@ -40,6 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.codec.EncodingException;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.codec.ServerSentEvent;
@@ -233,7 +234,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return Flux
                 .defer(() -> streamSse(DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
                         .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
-                .onErrorResume(error -> Flux.concat(Flux.just(AuthorizationDecision.INDETERMINATE), Flux.error(error)))
+                .onErrorResume(error -> afterFailure(error, AuthorizationDecision.INDETERMINATE))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
 
@@ -264,8 +265,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return Flux
                 .defer(() -> streamSse(MULTI_DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
                         .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
-                .onErrorResume(error -> Flux.concat(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE),
-                        Flux.error(error)))
+                .onErrorResume(error -> afterFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
 
@@ -282,8 +282,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return Flux
                 .defer(() -> streamSse(MULTI_DECIDE_ALL, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
                         .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
-                .onErrorResume(
-                        error -> Flux.concat(Flux.just(MultiAuthorizationDecision.indeterminate()), Flux.error(error)))
+                .onErrorResume(error -> afterFailure(error, MultiAuthorizationDecision.indeterminate()))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
 
@@ -321,6 +320,18 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)),
                         ignored -> Mono.delay(Duration.ofMillis(inactivityTimeoutMillis)))
                 .mapNotNull(ServerSentEvent::data);
+    }
+
+    /**
+     * What a stream does after a failure. It decides indeterminate. Then it
+     * fails, so that it is opened again, unless its subscription has no JSON.
+     * No further attempt can send that one, so its stream ends.
+     */
+    private static <T> Flux<T> afterFailure(Throwable failure, T indeterminate) {
+        if (failure instanceof EncodingException) {
+            return Flux.just(indeterminate);
+        }
+        return Flux.concat(Flux.just(indeterminate), Flux.error(failure));
     }
 
     private Retry createRetrySpec(AtomicLong consecutiveFailures) {

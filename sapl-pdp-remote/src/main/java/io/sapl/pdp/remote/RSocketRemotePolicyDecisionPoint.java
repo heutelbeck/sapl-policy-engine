@@ -112,6 +112,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
     static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({}).";
     static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
+    static final String ERROR_SUBSCRIPTION_UNSENDABLE                    = "The subscription cannot be sent in the format of the connection.";
     static final String WARN_INSECURE_TRANSPORT                          = "Connecting to the remote PDP over a plaintext RSocket connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...) in production.";
 
     static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
@@ -195,16 +196,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
-                return Flux.just(AuthorizationDecision.INDETERMINATE);
+                return Flux.error(new UnsendableSubscriptionException());
             }
         })
                 // Bound the wait for the first decision so a silent server retries. Later items
                 // are not timed, keeping a healthy stream open. Mirrors the HTTP client.
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(), error.getMessage());
-                    return Flux.concat(Flux.just(AuthorizationDecision.INDETERMINATE), Flux.error(error));
-                }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> afterFailure(error, AuthorizationDecision.INDETERMINATE))
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
 
     @Override
@@ -250,16 +250,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
-                return Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE);
+                return Flux.error(new UnsendableSubscriptionException());
             }
         })
                 // Bound the wait for the first decision so a silent server retries. Later items
                 // are not timed, keeping a healthy stream open. Mirrors the single decide().
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(), error.getMessage());
-                    return Flux.concat(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE), Flux.error(error));
-                }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> afterFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
 
     @Override
@@ -279,16 +278,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
-                return Flux.just(MultiAuthorizationDecision.indeterminate());
+                return Flux.error(new UnsendableSubscriptionException());
             }
         })
                 // Bound the wait for the first decision so a silent server retries. Later items
                 // are not timed, keeping a healthy stream open. Mirrors the single decide().
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(), error.getMessage());
-                    return Flux.concat(Flux.just(MultiAuthorizationDecision.indeterminate()), Flux.error(error));
-                }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> afterFailure(error, MultiAuthorizationDecision.indeterminate()))
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
 
     /**
@@ -386,6 +384,28 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         pool.dispose();
         if (clientResources != null) {
             clientResources.close();
+        }
+    }
+
+    /**
+     * What a stream does after a failure. It decides indeterminate. Then it
+     * fails, so that it is opened again, unless its subscription cannot be sent
+     * at all. No further attempt can send that one, so its stream ends.
+     */
+    private static <T> Flux<T> afterFailure(Throwable failure, T indeterminate) {
+        if (failure instanceof UnsendableSubscriptionException) {
+            return Flux.just(indeterminate);
+        }
+        log.debug(ERROR_RSOCKET_CONNECTION, failure.getClass().getSimpleName(), failure.getMessage());
+        return Flux.concat(Flux.just(indeterminate), Flux.error(failure));
+    }
+
+    private static final class UnsendableSubscriptionException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
+
+        UnsendableSubscriptionException() {
+            super(ERROR_SUBSCRIPTION_UNSENDABLE);
         }
     }
 

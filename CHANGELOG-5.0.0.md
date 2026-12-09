@@ -129,3 +129,4 @@
 - Error messages are whole sentences.
 - The API reference of the Attribute API describes the problem detail of a refused request, the answers without a body and the JSON of a read, list and count, without the Java type `JsonNode`.
 - Native executables use GraalVM Community. GeoTools and spatial4j are no longer needed.
+- The HTTP and RSocket clients of a remote PDP end the decision stream of a subscription that cannot be sent, for example one with a value nested deeper than 500 levels. The stream decides `INDETERMINATE` once and completes. It was opened again without end before.
