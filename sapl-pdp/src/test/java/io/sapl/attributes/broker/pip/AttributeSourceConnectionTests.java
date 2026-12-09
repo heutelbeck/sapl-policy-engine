@@ -119,6 +119,9 @@ class AttributeSourceConnectionTests {
                 assertThat(List.of(granted.getDecision("left").decision(), granted.getDecision("right").decision()))
                         .containsExactly(Decision.PERMIT, Decision.PERMIT);
             }
+            // A closed decision stream lets go of its attribute subscription after close returns.
+            // Until then the one-shot decision would share it instead of connecting a source.
+            await().atMost(LIMIT).until(() -> broker.attributeSubscriptionCount() == 0);
             val prior = streams.size();
             val once  = CompletableFuture.supplyAsync(() -> components.pdp().decideOnce(subject),
                     Thread::startVirtualThread);

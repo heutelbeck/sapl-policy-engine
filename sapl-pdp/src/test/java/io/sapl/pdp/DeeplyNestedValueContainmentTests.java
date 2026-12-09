@@ -18,6 +18,7 @@
 package io.sapl.pdp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Duration;
@@ -478,15 +479,15 @@ class DeeplyNestedValueContainmentTests {
                 awaitMarker(first, 0);
                 awaitMarker(second, 0);
                 pip.value.emit(() -> hashedOnALargeStack(deepObject(BEYOND_EVERY_WALK)));
-                pip.marker.emit(1);
-                awaitMarker(first, 1);
-                awaitMarker(second, 1);
 
-                assertThat(warningsAndErrors())
-                        .anySatisfy(
+                // No decision shows that the broker has compared the deep entities. The broker compares
+                // them only when it takes up the attribute dependencies of an evaluation, so the test
+                // waits for the warning itself.
+                await().atMost(ANSWER_TIMEOUT)
+                        .untilAsserted(() -> assertThat(warningsAndErrors()).anySatisfy(
                                 event -> assertThat(event.getFormattedMessage()).contains("test.echo", "test.value"))
-                        .allSatisfy(event -> assertThat(event.getFormattedMessage())
-                                .doesNotContain("\"" + DEEP_MEMBER + "\""));
+                                .allSatisfy(event -> assertThat(event.getFormattedMessage())
+                                        .doesNotContain("\"" + DEEP_MEMBER + "\"")));
             }
         }
     }
