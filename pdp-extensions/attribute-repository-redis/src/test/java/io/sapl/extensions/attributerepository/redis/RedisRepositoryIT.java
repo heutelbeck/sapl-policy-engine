@@ -36,6 +36,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -69,6 +71,8 @@ import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.RepositoryStore.RecordedTransaction;
+import io.sapl.extensions.attributerepository.TransportSecurity;
+
 import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
@@ -284,9 +288,9 @@ class RedisRepositoryIT extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A repository created from a configuration keeps its values in the configured Redis database")
     void whenDatabaseConfiguredThenValuesKeptThere() {
-        val config = Value.ofObject(Map.of("host", Value.of(REDIS.getHost()), "port",
-                Value.of(REDIS.getFirstMappedPort()), "database", Value.of(3), "keyPrefix", Value.of(prefix)));
-        val store  = new RedisAttributeRepositoryProvider().createStore(config);
+        val fields = new Binder(new MapConfigurationPropertySource(Map.of("host", REDIS.getHost(), "port",
+                REDIS.getFirstMappedPort(), "database", 3, "key-prefix", prefix)));
+        val store  = new RedisAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText());
         try (val repository = new PersistentAttributeRepository(store)) {
             val result = new CompletableFuture<PublishResult>();
             repository.publish(Transaction.of(new Put(A, Value.of(1))), result::complete);

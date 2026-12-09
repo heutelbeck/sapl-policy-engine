@@ -20,26 +20,30 @@ package io.sapl.extensions.attributerepository.redis;
 import java.time.Duration;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.ssl.SslBundle;
+
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.SocketOptions;
+import io.lettuce.core.SslOptions;
+import io.lettuce.core.SslVerifyMode;
 import io.lettuce.core.TimeoutOptions;
 import io.lettuce.core.cluster.ClusterClientOptions;
 import io.lettuce.core.cluster.ClusterTopologyRefreshOptions;
 import io.lettuce.core.cluster.RedisClusterClient;
-import io.sapl.api.model.BooleanValue;
-import io.sapl.api.model.ObjectValue;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
 import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.TransportSecurity;
 import lombok.val;
 
-import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
-import static io.sapl.extensions.attributerepository.ProviderFields.requiredWholeNumber;
+import static io.sapl.extensions.attributerepository.ProviderFields.bind;
+import static io.sapl.extensions.attributerepository.ProviderFields.inRange;
+import static io.sapl.extensions.attributerepository.ProviderFields.required;
 import static io.sapl.extensions.attributerepository.ProviderFields.retention;
-import static io.sapl.extensions.attributerepository.ProviderFields.text;
-import static io.sapl.extensions.attributerepository.ProviderFields.wholeNumber;
 
 /**
  * Provider for a Redis attribute repository with the type {@code redis}. It's
@@ -51,19 +55,20 @@ import static io.sapl.extensions.attributerepository.ProviderFields.wholeNumber;
  * <p>
  * Required fields are {@code host} and {@code port}. The optional field
  * {@code password} enables authentication, {@code database} selects the Redis
- * database index and defaults to {@code 0}, {@code keyPrefix} is the prefix of
- * every key and defaults to {@code sapl_attributes}, {@code receiptRetention}
- * says as an ISO-8601 duration how long Redis recognizes a repeated
- * transaction and defaults to {@code P7D}. With {@code cluster} set to
- * {@code true}, {@code host} and {@code port} name one node of a Redis Cluster,
- * from which the repository learns the others. A cluster has only the
- * database {@code 0}.
+ * database index and defaults to {@code 0}, {@code key-prefix} is the prefix
+ * of every key and defaults to {@code sapl_attributes},
+ * {@code receipt-retention} says as an ISO-8601 duration how long Redis
+ * recognizes a repeated transaction and defaults to {@code P7D}. With
+ * {@code cluster} set to {@code true}, {@code host} and {@code port} name one
+ * node of a Redis Cluster, from which the repository learns the others. A
+ * cluster has only the database {@code 0}. A connection with TLS verifies the
+ * certificate of the server with the trust of its SSL bundle and the host
+ * name.
  *
  * @since 5.0.0
  */
 public class RedisAttributeRepositoryProvider implements AttributeRepositoryProvider {
 
-    static final String ERROR_CLUSTER_NOT_BOOLEAN = "The setting 'cluster' must be true or false.";
     static final String ERROR_DATABASE_IN_CLUSTER = "A Redis Cluster has only the database 0.";
 
     private static final String   TYPE             = "redis";
@@ -75,12 +80,29 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String   HOST_FIELD       = "host";
     private static final String   PORT_FIELD       = "port";
     private static final String   DATABASE_FIELD   = "database";
-    private static final String   PASSWORD_FIELD   = "password";
-    private static final String   PREFIX_FIELD     = "keyPrefix";
-    private static final String   RECEIPT_FIELD    = "receiptRetention";
-    private static final String   CLUSTER_FIELD    = "cluster";
+    private static final String   RECEIPT_FIELD    = "receipt-retention";
     private static final int      MAX_PORT         = 65_535;
     private static final int      MAX_DATABASE     = 1_000_000;
+
+    /**
+     * The fields of a Redis instance.
+     *
+     * @param host the host of the database or of one node of the cluster
+     * @param port the port of the database or of the node
+     * @param database the index of the Redis database
+     * @param password the password of the database
+     * @param keyPrefix the prefix of every key
+     * @param receiptRetention how long the receipt of a transaction is kept
+     * @param cluster whether the host is a node of a Redis Cluster
+     */
+    record RedisFields(
+            @Nullable String host,
+            @Nullable Integer port,
+            @Nullable Integer database,
+            @Nullable String password,
+            @Nullable String keyPrefix,
+            @Nullable String receiptRetention,
+            @Nullable Boolean cluster) {}
 
     @Override
     public String type() {
@@ -93,77 +115,104 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     }
 
     /**
-     * Creates the access to the Redis database with the given settings. It connects when it
-     * first needs the database, so a database that cannot be reached yet makes
-     * the subscribed addresses unavailable until it can.
+     * Creates the access to the Redis database with the given fields. It
+     * connects when it first needs the database, so a database that cannot be
+     * reached yet makes the subscribed addresses unavailable until it can.
      *
-     * @param settings the settings of the database
+     * @param settings the fields of the instance
+     * @param transport how the access connects to the database
      * @return the access to the Redis database
-     * @throws NullPointerException if a required setting is missing. The message names the setting.
-     * @throws IllegalArgumentException if {@code port} or {@code database} is not a whole number in its range,
-     * a text field is not a text, {@code receiptRetention} is not a valid retention, {@code keyPrefix} is not
-     * a valid prefix, {@code cluster} is not true or false, or a cluster has a database other than 0. Nothing is
-     * connected or started then.
+     * @throws InvalidSettingsException if a required field is missing,
+     * {@code port} or {@code database} is not in its range,
+     * {@code receipt-retention} is not a valid retention, {@code key-prefix} is
+     * not a valid prefix, or a cluster has a database other than 0. Nothing is
+     * connected or started then
      */
     @Override
-    public RepositoryStore createStore(ObjectValue settings) {
-        val host             = requiredText(settings, HOST_FIELD);
-        val port             = requiredWholeNumber(settings, PORT_FIELD, 1, MAX_PORT);
-        val password         = text(settings, PASSWORD_FIELD);
-        val database         = Objects.requireNonNullElse(wholeNumber(settings, DATABASE_FIELD, 0, MAX_DATABASE), 0);
-        val prefix           = Objects.requireNonNullElse(text(settings, PREFIX_FIELD), DEFAULT_PREFIX);
-        val receiptRetention = retention(settings, RECEIPT_FIELD, RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
-        val cluster          = cluster(settings);
+    public RepositoryStore createStore(Binder settings, TransportSecurity transport) {
+        val fields           = bind(settings, RedisFields.class);
+        val host             = required(fields.host(), HOST_FIELD);
+        val port             = inRange(required(fields.port(), PORT_FIELD), PORT_FIELD, 1, MAX_PORT);
+        val database         = inRange(Objects.requireNonNullElse(fields.database(), 0), DATABASE_FIELD, 0,
+                MAX_DATABASE);
+        val prefix           = Objects.requireNonNullElse(fields.keyPrefix(), DEFAULT_PREFIX);
+        val receiptRetention = retention(fields.receiptRetention(), RECEIPT_FIELD,
+                RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        val cluster          = Boolean.TRUE.equals(fields.cluster());
         RedisRepositoryStore.requireValidPrefix(prefix);
         if (cluster && database != 0) {
             throw new InvalidSettingsException(ERROR_DATABASE_IN_CLUSTER);
         }
-        val uri = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
-                .withTimeout(COMMAND_TIMEOUT);
+        val sslBundle = transport.sslBundle();
+        val uri       = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
+                .withTimeout(COMMAND_TIMEOUT).withSsl(sslBundle != null);
+        if (sslBundle != null) {
+            uri.withVerifyPeer(SslVerifyMode.FULL);
+        }
+        val password = fields.password();
         if (password != null && !password.isBlank()) {
             uri.withPassword(password.toCharArray());
         }
-        return new RedisRepositoryStore(cluster ? clusterConnections(uri.build()) : connections(uri.build()), prefix,
+        val options = clientOptions(sslBundle);
+        return new RedisRepositoryStore(
+                cluster ? clusterConnections(uri.build(), options) : connections(uri.build(), options), prefix,
                 RedisRepositoryStore.DEFAULT_RETENTION, receiptRetention);
     }
 
-    private static RedisRepositoryStore.Connections connections(RedisURI uri) {
+    private static RedisRepositoryStore.Connections connections(RedisURI uri, ClientOptions options) {
         val client = RedisClient.create(uri);
-        client.setOptions(clientOptions());
+        client.setOptions(options);
         return RedisRepositoryStore.connectionsOf(client);
     }
 
     /**
      * Connections to a Redis Cluster that learn its nodes from the given one and
      * follow the cluster when its slots move: on a redirect, which the client
-     * follows by default, and at a fixed period.
+     * follows by default, and at a fixed period. The nodes it learns are
+     * connected like the given one.
      */
-    private static RedisRepositoryStore.Connections clusterConnections(RedisURI seed) {
+    private static RedisRepositoryStore.Connections clusterConnections(RedisURI seed, ClientOptions options) {
         val client = RedisClusterClient.create(seed);
-        client.setOptions(ClusterClientOptions.builder(clientOptions())
+        client.setOptions(ClusterClientOptions.builder(options)
                 .topologyRefreshOptions(
                         ClusterTopologyRefreshOptions.builder().enablePeriodicRefresh(TOPOLOGY_REFRESH).build())
                 .build());
         return RedisRepositoryStore.connectionsOf(client);
     }
 
-    private static boolean cluster(ObjectValue settings) {
-        return switch (settings.get(CLUSTER_FIELD)) {
-        case null                      -> false;
-        case BooleanValue(var cluster) -> cluster;
-        default                        -> throw new InvalidSettingsException(ERROR_CLUSTER_NOT_BOOLEAN);
-        };
-    }
-
     /**
-     * Options under which a connection never reconnects by itself and every
-     * command ends after a bounded time.
+     * Options under which a connection in clear text never reconnects by
+     * itself and every command ends after a bounded time.
      *
      * @return the options
      */
     static ClientOptions clientOptions() {
-        return ClientOptions.builder().autoReconnect(false)
+        return clientOptions(null);
+    }
+
+    /**
+     * Options under which a connection never reconnects by itself, every
+     * command ends after a bounded time, and TLS trusts the SSL bundle and
+     * enables only the cipher suites and protocols its options name.
+     */
+    private static ClientOptions clientOptions(@Nullable SslBundle sslBundle) {
+        val options = ClientOptions.builder().autoReconnect(false)
                 .socketOptions(SocketOptions.builder().connectTimeout(CONNECT_TIMEOUT).keepAlive(true).build())
-                .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT)).build();
+                .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT));
+        if (sslBundle != null) {
+            val managers  = sslBundle.getManagers();
+            val ssl       = SslOptions.builder().jdkSslProvider().trustManager(managers.getTrustManagerFactory())
+                    .keyManager(managers.getKeyManagerFactory());
+            val ciphers   = sslBundle.getOptions().getCiphers();
+            val protocols = sslBundle.getOptions().getEnabledProtocols();
+            if (ciphers != null) {
+                ssl.cipherSuites(ciphers);
+            }
+            if (protocols != null) {
+                ssl.protocols(protocols);
+            }
+            options.sslOptions(ssl.build());
+        }
+        return options.build();
     }
 }

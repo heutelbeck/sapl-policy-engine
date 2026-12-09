@@ -21,32 +21,30 @@ import static io.sapl.node.http.ProblemDetailAssertions.problemDetail;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.IOException;
-
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import lombok.val;
 
 /**
- * The Attribute API of a node whose PDP id keeps its attribute values in
- * memory and names a largest value for them.
+ * The Attribute API of a node whose PDP id keeps its attribute values in the
+ * instance volatile, in memory, with a largest value.
  */
 @DirtiesContext
 @SpringBootTest
 @AutoConfigureMockMvc
-@DisplayName("The Attribute API of a PDP id that keeps its attribute values in memory with a largest value")
+@DisplayName("The Attribute API of a PDP id that keeps its attribute values in the instance volatile with a largest value")
 class AttributeApiMemoryValueLimitTests extends AttributeApiValueLimitTestSupport {
 
-    @BeforeAll
-    static void nameLargestValue() throws IOException {
-        nameRepository("""
-                {"type": "memory", "maxValueBytes": %d}""".formatted(MAX_VALUE_BYTES));
+    @DynamicPropertySource
+    static void volatileLargestValue(DynamicPropertyRegistry registry) {
+        registry.add(INSTANCES + "volatile.max-value-bytes", () -> MAX_VALUE_BYTES);
     }
 
     @Test

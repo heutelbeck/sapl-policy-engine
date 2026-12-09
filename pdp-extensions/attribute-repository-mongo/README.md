@@ -13,7 +13,7 @@ The repository creates its indexes when it connects. Every collection name start
 | `<prefix>_values` | The attribute values, one document per address and PDP id |
 | `<prefix>_transactions` | The record of every transaction, kept for one hour |
 | `<prefix>_sequence_numbers` | The last sequence number per PDP id |
-| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receiptRetention` |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receipt-retention` |
 
 The database decides when a time to live ends, but by a recorded transaction, not by a TTL index. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never delete documents of the collections directly. A value deleted without a record stays with every instance that watches it.
 
@@ -50,62 +50,62 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Place an `ext-attributerepository.json` in the folder of the PDP. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.node.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
-    | Field | Required | Default | Description |
-    |-------|----------|---------|-------------|
-    | `type` | yes | | Must be `mongo` for this extension |
-    | `host` | yes | | Hostname of the MongoDB server |
+    | Property | Required | Default | Description |
+    |----------|----------|---------|-------------|
+    | `type` | no | the name | Must be `mongo` for this extension. An instance named `mongo` needs none |
+    | `host` | yes | | Host name of the MongoDB server |
     | `port` | yes | | Port of the MongoDB server |
-    | `username` | no | | User for authentication. |
-    | `password` | no | | Password of the user. Only mandatory when user is set. |
+    | `username` | no | | User for authentication |
+    | `password` | no | | Password of the user. Only mandatory when `username` is set |
     | `database` | yes | | Database that stores the attributes |
-    | `authDatabase` | no | | Database that authenticates the user, Only used with `username`. If not set, `database` is used as default. |
-    | `collectionName` | no | `sapl_attributes` | Prefix of the collections, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
-    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
-    | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `16773120`, the most a MongoDB document holds beside its other members |
+    | `auth-database` | no | | Database that authenticates the user, only used with `username`. If not set, `database` is used as default |
+    | `collection-name` | no | `sapl_attributes` | Prefix of the collections, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
+    | `receipt-retention` | no | `7d` | How long the database recognizes a repeated transaction, a duration with its unit such as `7d`, `12h` or `P7D`. Longer than zero and at most ten years |
+    | `max-value-bytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `16773120`, the most a MongoDB document holds beside its other members |
+    | `ssl-bundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
+    | `allow-insecure-transport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `ssl-bundle` |
+    | `enabled`, `pdp-ids` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
 
-#### Extension
+#### Instance
 
-A minimal configuration:
+A minimal configuration, which connects with TLS and trusts the certificate through the trust store of the JVM:
 
-**`ext-attributerepository.json`**
-```json
-{
-    "type": "mongo",
-    "host": "localhost",
-    "port": 27017,
-    "database": "sapl"
-}
+```yaml
+io.sapl.node.attribute-repositories:
+  default: mongo
+  instances:
+    mongo:
+      host: mongo.example.com
+      port: 27017
+      database: sapl
 ```
 
-A full and recommended configuration. The credentials are stored in the secrets file below.
+A full and recommended configuration with a certificate authority in a PEM file:
 
-**`ext-attributerepository.json`**
-```json
-{
-    "type": "mongo",
-    "host": "localhost",
-    "port": 27017,
-    "database": "sapl",
-    "authDatabase": "admin",
-    "collectionName": "sapl_attributes"
-}
+```yaml
+io.sapl.node.attribute-repositories:
+  default: mongo
+  instances:
+    mongo:
+      host: mongo.example.com
+      port: 27017
+      database: sapl
+      username: sapl
+      password: ${SAPL_MONGO_PASSWORD}
+      auth-database: admin
+      collection-name: sapl_attributes
+      ssl-bundle: attribute-db
+
+spring.ssl.bundle.pem.attribute-db:
+  truststore:
+    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
-Secrets should be sealed. You can find more here: [PDP Configuration](https://github.com/heutelbeck/sapl-policy-engine/blob/master/sapl-documentation/2_2_PDPConfiguration.md).
-
-A cleartext secrets file is only for development use. You need to set `io.sapl.pdp.embedded.secrets.accept-unencrypted` to `true`. Also see: [Spring integration](https://github.com/heutelbeck/sapl-policy-engine/blob/master/sapl-documentation/6_3_Spring.md). A cleartext example is given here:
-
-**`ext-attributerepository-secrets.json`**
-```json
-{
-    "username": "sapl",
-    "password": "mySecret"
-}
-```
+Secrets such as the password come from an environment variable or another property source through a placeholder and never belong in a file under version control.
 
 #### Docker
 

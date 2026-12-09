@@ -30,29 +30,33 @@ import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.context.properties.bind.BindException;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.boot.ssl.SslBundle;
 
-import io.sapl.api.model.NumberValue;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
 import lombok.val;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The guarantees of every provider of a database for the attribute
  * repository, tested without a database: it is found by its type, it refuses
- * a missing or invalid setting instead of replacing it by a default, and it
- * creates the access to the database without connecting. A subclass provides
- * the provider and its settings.
+ * a missing or invalid field instead of replacing it by a default, and it
+ * creates the access to the database without connecting, with TLS and in
+ * clear text. A subclass provides the provider and its fields.
  */
 @TestInstance(Lifecycle.PER_CLASS)
 public abstract class AttributeRepositoryProviderContractTests {
 
-    /** A generous and a tiny but valid receipt retention. */
-    private static final List<String> VALID_RECEIPT_RETENTIONS = List.of("P30D", "PT0.001S");
+    private static final String RECEIPT_RETENTION = "receipt-retention";
+
+    /** A generous and a tiny but valid receipt retention, and the short forms with a unit. */
+    private static final List<String> VALID_RECEIPT_RETENTIONS = List.of("P30D", "PT0.001S", "7d", "12h");
 
     /**
      * @return the provider under test
@@ -65,23 +69,23 @@ public abstract class AttributeRepositoryProviderContractTests {
     protected abstract String type();
 
     /**
-     * @return complete settings with only the required settings, pointing at a
-     * host under {@code .invalid}, which never resolves, so that no test
+     * @return the required fields only, as an operator writes them, pointing
+     * at a host under {@code .invalid}, which never resolves, so that no test
      * reaches a database that happens to run
      */
-    protected abstract Map<String, Value> requiredSettings();
+    protected abstract Map<String, Object> requiredFields();
 
     /**
-     * @return optional settings, each named, that are added to the required
-     * settings
+     * @return optional fields, each named, that are added to the required
+     * fields
      */
-    protected abstract Stream<Arguments> optionalSettings();
+    protected abstract Stream<Arguments> optionalFields();
 
     /**
-     * @return invalid settings, each named, that replace or are added to the
-     * required settings
+     * @return invalid fields, each named, that replace or are added to the
+     * required fields
      */
-    protected abstract Stream<Arguments> invalidSettings();
+    protected abstract Stream<Arguments> invalidFields();
 
     @Test
     @DisplayName("The ServiceLoader finds the provider by its type")
@@ -92,71 +96,119 @@ public abstract class AttributeRepositoryProviderContractTests {
         assertThat(provider().type()).isEqualTo(type());
     }
 
-    @MethodSource("requiredSettingNames")
+    @MethodSource("requiredFieldNames")
     @ParameterizedTest(name = "without {0}")
-    @DisplayName("Settings without a required setting are refused with a message that names it")
-    void whenRequiredSettingMissingThenRefusedAndNamed(String missing) {
-        val settings = new HashMap<>(requiredSettings());
-        settings.remove(missing);
-        val incomplete = Value.ofObject(settings);
-        val provider   = provider();
-        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(incomplete))
-                .withMessage(ProviderFields.ERROR_MISSING_SETTING.formatted(missing));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("invalidSettingsAndRetentions")
-    @DisplayName("An invalid setting is refused instead of replaced by a default")
-    void whenSettingInvalidThenRefused(String description, Map<String, Value> invalid) {
-        val settings = withRequired(invalid);
+    @DisplayName("Fields without a required field are refused with a message that names it")
+    void whenRequiredFieldMissingThenRefusedAndNamed(String missing) {
+        val fields = new HashMap<>(requiredFields());
+        fields.remove(missing);
+        val settings = settings(fields);
         val provider = provider();
-        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings));
+        val tls      = tls();
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings, tls))
+                .withMessage(ProviderFields.ERROR_MISSING_FIELD.formatted(missing));
+    }
+
+    @MethodSource("blankRequiredFields")
+    @ParameterizedTest(name = "{0} {1}")
+    @DisplayName("A required field that is blank is refused with a message that names it")
+    void whenRequiredFieldBlankThenRefusedAndNamed(String field, String description, String blank) {
+        val fields = new HashMap<>(requiredFields());
+        fields.put(field, blank);
+        val settings = settings(fields);
+        val provider = provider();
+        val tls      = tls();
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings, tls))
+                .withMessage(ProviderFields.ERROR_BLANK_FIELD.formatted(field));
+    }
+
+    @MethodSource("retentionsWithoutUnit")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A receipt retention that is no duration with a unit is refused with a message that names the field")
+    void whenReceiptRetentionWithoutUnitThenRefusedAndNamed(String description, Object retention) {
+        val settings = settings(withRequired(Map.of(RECEIPT_RETENTION, retention)));
+        val provider = provider();
+        val tls      = tls();
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings, tls))
+                .withMessage(ProviderFields.ERROR_NOT_A_DURATION.formatted(RECEIPT_RETENTION));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("optionalSettingsAndRetentions")
-    @DisplayName("Valid settings create the access to the database without connecting")
-    void whenSettingsValidThenStoreCreated(String description, Map<String, Value> optional) {
-        assertStoreCreated(withRequired(optional));
+    @MethodSource("invalidFieldsAndRetentions")
+    @DisplayName("An invalid field is refused instead of replaced by a default")
+    void whenFieldInvalidThenRefused(String description, Map<String, Object> invalid) {
+        val settings = settings(withRequired(invalid));
+        val provider = provider();
+        val tls      = tls();
+        assertThat(catchThrowable(() -> provider.createStore(settings, tls)))
+                .isInstanceOfAny(InvalidSettingsException.class, BindException.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("optionalFieldsAndRetentions")
+    @DisplayName("Valid fields create the access to the database without connecting, with TLS and in clear text")
+    void whenFieldsValidThenStoreCreated(String description, Map<String, Object> optional) {
+        val settings = settings(withRequired(optional));
+        val provider = provider();
+        for (val transport : List.of(tls(), TransportSecurity.plainText())) {
+            assertThatCode(() -> provider.createStore(settings, transport).close()).doesNotThrowAnyException();
+        }
     }
 
     @Test
     @DisplayName("Whole numbers may be written as texts, as settings from environment variables are")
     void whenWholeNumbersWrittenAsTextsThenStoreCreated() {
-        val settings = new HashMap<String, Value>();
-        requiredSettings().forEach((name, value) -> settings.put(name,
-                value instanceof NumberValue(var number) ? Value.of(number.toPlainString()) : value));
-        assertStoreCreated(Value.ofObject(settings));
-    }
-
-    Stream<String> requiredSettingNames() {
-        return requiredSettings().keySet().stream().sorted();
-    }
-
-    Stream<Arguments> invalidSettingsAndRetentions() {
-        return Stream.concat(invalidSettings(), Stream.of(
-                arguments("a receipt retention given as a number", Map.of("receiptRetention", Value.of(7))),
-                arguments("a receipt retention that is no duration", Map.of("receiptRetention", Value.of("7 days"))),
-                arguments("a receipt retention of zero", Map.of("receiptRetention", Value.of("PT0S"))),
-                arguments("a negative receipt retention", Map.of("receiptRetention", Value.of("-P1D"))),
-                arguments("a receipt retention beyond ten years", Map.of("receiptRetention", Value.of("P3651D")))));
-    }
-
-    Stream<Arguments> optionalSettingsAndRetentions() {
-        return Stream.concat(
-                Stream.concat(Stream.of(arguments("with the required settings only", Map.of())), optionalSettings()),
-                VALID_RECEIPT_RETENTIONS.stream().map(retention -> arguments("with a receipt retention of " + retention,
-                        Map.of("receiptRetention", Value.of(retention)))));
-    }
-
-    private void assertStoreCreated(ObjectValue settings) {
+        val fields = new HashMap<String, Object>();
+        requiredFields().forEach((name, value) -> fields.put(name, String.valueOf(value)));
+        val settings = settings(fields);
         val provider = provider();
-        assertThatCode(() -> provider.createStore(settings).close()).doesNotThrowAnyException();
+        val tls      = tls();
+        assertThatCode(() -> provider.createStore(settings, tls).close()).doesNotThrowAnyException();
     }
 
-    private ObjectValue withRequired(Map<String, Value> settings) {
-        val all = new HashMap<>(requiredSettings());
-        all.putAll(settings);
-        return Value.ofObject(all);
+    Stream<String> requiredFieldNames() {
+        return requiredFields().keySet().stream().sorted();
+    }
+
+    /** The required fields that hold a text. A whole number may be written as a text too, and is none. */
+    Stream<Arguments> blankRequiredFields() {
+        return requiredFields().entrySet().stream()
+                .filter(field -> field.getValue() instanceof String text && !text.chars().allMatch(Character::isDigit))
+                .map(Map.Entry::getKey).sorted()
+                .flatMap(field -> Stream.of(arguments(field, "empty", ""), arguments(field, "of spaces", "  ")));
+    }
+
+    static Stream<Arguments> retentionsWithoutUnit() {
+        return Stream.of(arguments("a number as text", "7"), arguments("a number", 7),
+                arguments("a negative number", "-7"), arguments("a text that is no duration", "7 days"),
+                arguments("no text", ""));
+    }
+
+    Stream<Arguments> invalidFieldsAndRetentions() {
+        return Stream.concat(invalidFields(),
+                Stream.of(arguments("a receipt retention of zero", Map.of(RECEIPT_RETENTION, "PT0S")),
+                        arguments("a negative receipt retention", Map.of(RECEIPT_RETENTION, "-P1D")),
+                        arguments("a receipt retention beyond ten years", Map.of(RECEIPT_RETENTION, "P3651D"))));
+    }
+
+    Stream<Arguments> optionalFieldsAndRetentions() {
+        return Stream.concat(
+                Stream.concat(Stream.of(arguments("with the required fields only", Map.of())), optionalFields()),
+                VALID_RECEIPT_RETENTIONS.stream().map(retention -> arguments("with a receipt retention of " + retention,
+                        Map.of(RECEIPT_RETENTION, retention))));
+    }
+
+    private Map<String, Object> withRequired(Map<String, Object> fields) {
+        val all = new HashMap<>(requiredFields());
+        all.putAll(fields);
+        return all;
+    }
+
+    private static Binder settings(Map<String, Object> fields) {
+        return new Binder(new MapConfigurationPropertySource(fields));
+    }
+
+    private static TransportSecurity tls() {
+        return TransportSecurity.tls(SslBundle.systemDefault());
     }
 }

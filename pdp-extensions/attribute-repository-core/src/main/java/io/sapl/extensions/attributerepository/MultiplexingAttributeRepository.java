@@ -41,6 +41,7 @@ import io.sapl.attributes.repository.AttributeRepositoryReader;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.RepositoryCallbacks;
@@ -51,52 +52,52 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
- * An attribute repository that holds one repository per PDP id. A PDP id with
- * a repository of its own, for example on a database, uses it. Every other PDP
- * id uses the shared repository. A transaction and a subscription belong to one
- * PDP id, so each goes to exactly one repository.
+ * An attribute repository that routes each PDP id to the attribute repository
+ * instance it uses. The instances belong to the node, which builds them at
+ * start. Several PDP ids share an instance. A PDP id without an accepted
+ * configuration uses no instance: its attributes are unavailable, its
+ * transactions are rejected, and no instance gets anything of it. A
+ * transaction and a subscription belong to one PDP id, so each goes to
+ * exactly one instance.
  * <p>
- * A PDP id in the shared repository puts values up to a size of its own,
- * counted in bytes of the text of a value for the database in UTF-8, by
- * default one MiB. A transaction with a larger value is rejected as
- * {@link PublishResult.ValueTooLarge} before it reaches the shared
- * repository.
+ * The instance {@value AttributeRepositoryInstances#VOLATILE} keeps its values
+ * in memory and does not limit their size itself. A transaction for it with a
+ * value larger than its limit, counted in bytes of the text of a value for
+ * the database in UTF-8, is rejected as {@link PublishResult.ValueTooLarge}
+ * before it reaches the instance. Every other instance limits its values
+ * itself.
  * <p>
- * The repository of a PDP id can be replaced while it runs. The subscribed
- * addresses of the PDP id are then subscribed at the new repository, and its
- * answer reaches the listener as a change. A subscription whose answer the
- * replaced repository did not give yet is answered from the new one. From the
- * replacement on, nothing the replaced repository tells reaches the listener
- * any more, and it is closed, unless it is the shared one.
+ * The instance of a PDP id can change while it runs. The subscribed addresses
+ * of the PDP id are then subscribed at the new instance, and its answer
+ * reaches the listener as a change. A subscription whose answer the instance
+ * before did not give yet is answered from the new one. From the change on,
+ * nothing the instance before tells about the PDP id reaches the listener any
+ * more. No instance is closed by a change, and the values of the PDP id stay
+ * in the instance before.
  * <p>
- * The answers, changes and results of all repositories reach the listener and
+ * The answers, changes and results of all instances reach the listener and
  * the callbacks on one thread, in the order the multiplexer took them in. So
- * the answer of a new repository can never overtake what the replaced one told
- * before.
+ * the answer of a new instance can never overtake what the one before told.
  * <p>
- * A read goes to the repository the PDP id uses at the moment. A read that
- * meets a replacement may find its repository closed and fail as unavailable.
+ * A read goes to the instance the PDP id uses at the moment.
  *
  * @since 5.0.0
  */
 @Slf4j
 public final class MultiplexingAttributeRepository implements AttributeRepository, AttributeRepositoryReader {
 
-    static final String ERROR_NOT_READABLE = "The attribute repository of the PDP id %s cannot be read.";
+    static final String ERROR_NOT_AN_INSTANCE = "The attribute repository instance %s is no instance of this multiplexer.";
+    static final String ERROR_NOT_READABLE    = "The attribute repository of the PDP id %s cannot be read.";
 
-    private final AttributeRepository shared;
-    private final RepositoryCallbacks callbacks = new RepositoryCallbacks(log);
-    private final ReentrantLock       lock      = new ReentrantLock();
-    private final ExecutorService     delivery  = Executors.newSingleThreadExecutor(EngineThreads.virtual().factory());
+    private final AttributeRepositoryInstances instances;
+    private final InMemoryAttributeRepository  closedRepository = new InMemoryAttributeRepository(1);
+    private final RepositoryCallbacks          callbacks        = new RepositoryCallbacks(log);
+    private final ReentrantLock                lock             = new ReentrantLock();
+    private final ExecutorService              delivery         = Executors
+            .newSingleThreadExecutor(EngineThreads.virtual().factory());
 
-    /** Guarded by {@link #lock}. The repository of every PDP id that has one of its own. */
-    private final Map<String, AttributeRepository> own = new HashMap<>();
-
-    /**
-     * Guarded by {@link #lock}. The most bytes of a value of every PDP id in
-     * the shared repository whose size is not the default.
-     */
-    private final Map<String, Integer> sharedMaxValueBytes = new HashMap<>();
+    /** Guarded by {@link #lock}. The instance of every PDP id with an accepted configuration. */
+    private final Map<String, AttributeRepository> routes = new HashMap<>();
 
     /** Guarded by {@link #lock}. What is subscribed per PDP id. */
     private final Map<String, Subscriptions> subscriptions = new HashMap<>();
@@ -108,80 +109,60 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     private boolean deliveryStopped;
 
     /**
-     * @param shared the repository of every PDP id without one of its own. The
-     * multiplexer registers its listener and closes it
+     * @param instances the instances, each a repository without a listener.
+     * The multiplexer registers its listener on each and closes them
      */
-    public MultiplexingAttributeRepository(@NonNull AttributeRepository shared) {
-        this.shared = shared;
-        shared.registerListener(changes -> changed(shared, changes));
+    public MultiplexingAttributeRepository(@NonNull AttributeRepositoryInstances instances) {
+        this.instances = instances;
+        for (val instance : instances.all()) {
+            val repository = instance.repository();
+            repository.registerListener(changes -> changed(repository, changes));
+        }
+        closedRepository.registerListener(changes -> changed(closedRepository, changes));
+        closedRepository.close();
     }
 
     /**
-     * Lets a PDP id use a repository of its own from now on. The repository it
-     * used before is closed, unless it is the shared one. After {@link #close()}
-     * the given repository is closed at once.
+     * Lets a PDP id use an instance from now on. The instance it used before
+     * stays open. After {@link #close()} nothing changes.
      *
      * @param pdpId the PDP id
-     * @param repository a repository without a listener. The multiplexer
-     * registers its listener and closes it
-     * @throws IllegalArgumentException if the PDP id is no valid PDP id
+     * @param instance one of the instances of the multiplexer
+     * @throws IllegalArgumentException if the PDP id is no valid PDP id, or the
+     * instance is not one of the multiplexer
      */
-    public void use(@NonNull String pdpId, @NonNull AttributeRepository repository) {
+    public void use(@NonNull String pdpId, @NonNull AttributeRepositoryInstance instance) {
         AttributeAddress.requireValidPdpId(pdpId);
-        repository.registerListener(changes -> changed(repository, changes));
+        if (!instances.all().contains(instance)) {
+            throw new IllegalArgumentException(ERROR_NOT_AN_INSTANCE.formatted(instance.name()));
+        }
         lock.lock();
         try {
             if (closed) {
-                repository.close();
                 return;
             }
-            replace(pdpId, repositoryOf(pdpId), repository);
-            own.put(pdpId, repository);
-            sharedMaxValueBytes.remove(pdpId);
+            replace(pdpId, repositoryOf(pdpId), instance.repository());
+            routes.put(pdpId, instance.repository());
         } finally {
             lock.unlock();
         }
     }
 
     /**
-     * Lets a PDP id use the shared repository from now on, with values up to
-     * the default size. The repository of its own is closed.
+     * Takes the instance from a PDP id whose configuration was removed. Its
+     * subscribed attributes become unavailable, and its values stay in the
+     * instance it used.
      *
      * @param pdpId the PDP id
      * @throws IllegalArgumentException if the PDP id is no valid PDP id
      */
-    public void useShared(@NonNull String pdpId) {
-        useShared(pdpId, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
-    }
-
-    /**
-     * Lets a PDP id use the shared repository from now on, with values up to
-     * the given size. The repository of its own is closed. The values the PDP
-     * id has in the shared repository stay.
-     *
-     * @param pdpId the PDP id
-     * @param maxValueBytes the most bytes in UTF-8 of the text of a value for
-     * the database. A transaction of the PDP id with a larger value is rejected
-     * as {@link PublishResult.ValueTooLarge} and changes nothing
-     * @throws IllegalArgumentException if the PDP id is no valid PDP id, or the
-     * most bytes of a value is less than one
-     */
-    public void useShared(@NonNull String pdpId, int maxValueBytes) {
+    public void remove(@NonNull String pdpId) {
         AttributeAddress.requireValidPdpId(pdpId);
-        if (maxValueBytes < 1) {
-            throw new IllegalArgumentException(
-                    PersistentAttributeRepository.ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
-        }
         lock.lock();
         try {
-            if (maxValueBytes == ValueLimit.DEFAULT_MAX_VALUE_BYTES) {
-                sharedMaxValueBytes.remove(pdpId);
-            } else {
-                sharedMaxValueBytes.put(pdpId, maxValueBytes);
-            }
-            val before = own.remove(pdpId);
+            val before = routes.remove(pdpId);
             if (before != null && !closed) {
-                replace(pdpId, before, shared);
+                replace(pdpId, before, repositoryOf(pdpId));
             }
         } finally {
             lock.unlock();
@@ -194,7 +175,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         try {
             val pdpId      = pdpIdOf(transaction);
             val repository = repositoryOf(pdpId);
-            val tooLarge   = tooLargeForShared(repository, pdpId, transaction);
+            val tooLarge   = tooLargeForVolatile(repository, transaction);
             if (tooLarge != null) {
                 deliver(() -> callbacks.tell(callback, tooLarge));
                 return;
@@ -211,7 +192,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         try {
             val pdpId      = pdpIdOf(transaction);
             val repository = repositoryOf(pdpId);
-            val tooLarge   = tooLargeForShared(repository, pdpId, transaction);
+            val tooLarge   = tooLargeForVolatile(repository, transaction);
             if (tooLarge != null) {
                 callbacks.logRejection(tooLarge);
                 return;
@@ -270,7 +251,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     }
 
     /**
-     * Closes every repository. Their last changes still reach the listener.
+     * Closes every instance. Their last changes still reach the listener.
      */
     @Override
     public void close() {
@@ -280,8 +261,9 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
                 return;
             }
             closed = true;
-            val all = new ArrayList<AttributeRepository>(own.values());
-            all.add(shared);
+            val all = new ArrayList<AttributeRepository>();
+            instances.all().forEach(instance -> all.add(instance.repository()));
+            all.add(closedRepository);
             all.forEach(AttributeRepository::close);
             // A subscription after close is answered once the repository told everything before it.
             val telling = new AtomicInteger(all.size());
@@ -298,32 +280,44 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     }
 
     /**
-     * Subscribes the addresses of a PDP id at the repository that replaces the
-     * one before, as often as each is subscribed, and takes the one before off
-     * them. Guarded by {@link #lock}.
+     * Counts the change of the instance of a PDP id, so that no answer the
+     * instance before still gives counts any more. Subscribes the addresses of
+     * the PDP id at the new instance, as often as each is subscribed, and takes
+     * the instance before off them. The first answer of the new instance also
+     * holds the addresses of the subscriptions the instance before left open
+     * that are no longer subscribed. Guarded by {@link #lock}.
      */
     private void replace(String pdpId, AttributeRepository before, AttributeRepository after) {
-        if (before == after) {
+        val subscribed = subscriptions.get(pdpId);
+        if (before == after || subscribed == null) {
             return;
         }
-        val subscribed = subscriptions.get(pdpId);
-        if (subscribed != null && !subscribed.counts.isEmpty()) {
-            val generation = ++subscribed.generation;
-            val levels     = levels(subscribed.counts);
-            for (var level = 0; level < levels.size(); level++) {
-                if (level == 0) {
-                    after.subscribe(levels.getFirst(), values -> caughtUp(subscribed, generation, values));
-                } else {
-                    after.subscribe(levels.get(level), ignored -> {});
-                }
-                if (before == shared) {
-                    before.unsubscribe(levels.get(level));
-                }
-            }
+        val generation = ++subscribed.generation;
+        val levels     = levels(subscribed.counts);
+        val onlyOpen   = openAddressesNotSubscribed(subscribed);
+        val toAnswer   = new HashSet<>(onlyOpen);
+        if (!levels.isEmpty()) {
+            toAnswer.addAll(levels.getFirst());
         }
-        if (before != shared) {
-            before.close();
+        if (toAnswer.isEmpty()) {
+            return;
         }
+        after.subscribe(Set.copyOf(toAnswer), values -> caughtUp(subscribed, generation, values));
+        if (!onlyOpen.isEmpty()) {
+            after.unsubscribe(onlyOpen);
+        }
+        for (var level = 1; level < levels.size(); level++) {
+            after.subscribe(levels.get(level), ignored -> {});
+        }
+        levels.forEach(before::unsubscribe);
+    }
+
+    /** The addresses of the subscriptions without an answer that are no longer subscribed. */
+    private static Set<AttributeAddress> openAddressesNotSubscribed(Subscriptions subscribed) {
+        val addresses = new HashSet<AttributeAddress>();
+        subscribed.pending.forEach(open -> addresses.addAll(open.addresses));
+        addresses.removeAll(subscribed.counts.keySet());
+        return Set.copyOf(addresses);
     }
 
     /** The addresses subscribed at least once, at least twice, and so on. */
@@ -375,7 +369,9 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
                 }
             }
             val change = restricted(values, subscribed.counts.keySet());
-            deliver(() -> callbacks.report(change));
+            if (!change.isEmpty()) {
+                deliver(() -> callbacks.report(change));
+            }
         } finally {
             lock.unlock();
         }
@@ -481,25 +477,25 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         throw new AttributeRepositoryUnavailableException(ERROR_NOT_READABLE.formatted(pdpId));
     }
 
-    /** Guarded by {@link #lock}. */
+    /**
+     * The instance a PDP id uses, or the closed repository for a PDP id
+     * without one and for nothing of a PDP id. Guarded by {@link #lock}.
+     */
     private AttributeRepository repositoryOf(@Nullable String pdpId) {
-        if (pdpId == null) {
-            return shared;
-        }
-        return own.getOrDefault(pdpId, shared);
+        val route = pdpId == null ? null : routes.get(pdpId);
+        return route == null ? closedRepository : route;
     }
 
     /**
-     * The rejection of a transaction that goes to the shared repository and
-     * holds a value larger than its PDP id puts there, else {@code null}.
-     * Guarded by {@link #lock}.
+     * The rejection of a transaction that goes to the instance
+     * {@value AttributeRepositoryInstances#VOLATILE} and holds a value larger
+     * than its limit, else {@code null}. Guarded by {@link #lock}.
      */
-    private @Nullable ValueTooLarge tooLargeForShared(AttributeRepository repository, @Nullable String pdpId,
-            Transaction transaction) {
-        if (repository != shared || pdpId == null) {
+    private @Nullable ValueTooLarge tooLargeForVolatile(AttributeRepository repository, Transaction transaction) {
+        if (!instances.isVolatile(repository)) {
             return null;
         }
-        val maxValueBytes = sharedMaxValueBytes.getOrDefault(pdpId, ValueLimit.DEFAULT_MAX_VALUE_BYTES);
+        val maxValueBytes = instances.volatileMaxValueBytes();
         if (ValueLimit.fits(transaction.operations(), maxValueBytes)) {
             return null;
         }
@@ -515,7 +511,7 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     private static final class Subscriptions {
         private final Map<AttributeAddress, Integer> counts  = new HashMap<>();
         private final List<Pending>                  pending = new ArrayList<>();
-        /** Counts the replacements of the repository of the PDP id. */
+        /** Counts the changes of the instance of the PDP id. */
         private int                                  generation;
     }
 

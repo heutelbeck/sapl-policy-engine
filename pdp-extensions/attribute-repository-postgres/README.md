@@ -13,7 +13,7 @@ The repository creates its tables and functions when it first connects. A connec
 | `<prefix>_values` | The attribute values, one row per address and PDP id |
 | `<prefix>_transactions` | The record of every transaction, kept for one hour |
 | `<prefix>_sequence_numbers` | The last sequence number per PDP id |
-| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receiptRetention` |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receipt-retention` |
 
 The database decides when a time to live ends. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. The extension `pg_cron` is recommended to end them and to delete old records at an interval, also while no instance runs.
 
@@ -67,60 +67,72 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Place an `ext-attributerepository.json` in the folder of the PDP. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.node.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
-    | Field | Required | Default | Description |
-    |-------|----------|---------|-------------|
-    | `type` | yes | | Must be `postgres` for this extension |
-    | `host` | yes | | Hostname of the PostgreSQL server |
+    | Property | Required | Default | Description |
+    |----------|----------|---------|-------------|
+    | `type` | no | the name | Must be `postgres` for this extension. An instance named `postgres` needs none |
+    | `host` | yes | | Host name of the PostgreSQL server |
     | `port` | yes | | Port of the PostgreSQL server |
     | `username` | yes | | User/Role used by the application |
     | `password` | yes | | Password of the user/role used by the application |
     | `database` | yes | | Database that stores the attributes |
-    | `tableName` | no | `sapl_attributes` | Prefix of the tables and functions. It must match the regex pattern `[a-z_][a-z0-9_]*` and have at most 40 characters |
-    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
-    | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `134217728`, the most the operations of one transaction take in PostgreSQL |
+    | `table-name` | no | `sapl_attributes` | Prefix of the tables and functions. It must match the regex pattern `[a-z_][a-z0-9_]*` and have at most 40 characters |
+    | `receipt-retention` | no | `7d` | How long the database recognizes a repeated transaction, a duration with its unit such as `7d`, `12h` or `P7D`. Longer than zero and at most ten years |
+    | `max-value-bytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `134217728`, the most the operations of one transaction take in PostgreSQL |
+    | `ssl-bundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
+    | `allow-insecure-transport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `ssl-bundle` |
+    | `enabled`, `pdp-ids` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
 
-#### Extension
+#### Instance
 
-A configuration that contains all non-secret fields:
+A configuration with TLS whose certificate authority is in a PEM file, as a property file of the node:
 
-**`ext-attributerepository.json`**
-```json
-{
-  "type": "postgres",
-  "host": "localhost",
-  "port": 5432,
-  "database": "sapl_attributes",
-  "tableName": "sapl_attributes"
-}
+```yaml
+io.sapl.node.attribute-repositories:
+  default: postgres
+  instances:
+    postgres:
+      host: db.example.com
+      port: 5432
+      database: sapl_attributes
+      username: sapl
+      password: ${SAPL_DB_PASSWORD}
+      ssl-bundle: attribute-db
+
+spring.ssl.bundle.pem.attribute-db:
+  truststore:
+    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
-Secrets should be sealed. You can find more here: [PDP Configuration](https://github.com/heutelbeck/sapl-policy-engine/blob/master/sapl-documentation/2_2_PDPConfiguration.md).
+Two instances on two databases for two groups of PDP ids, a local one in clear text for development:
 
-A cleartext secrets file is only for development use. You need to set `io.sapl.pdp.embedded.secrets.accept-unencrypted` to `true`. Also see: [Spring integration](https://github.com/heutelbeck/sapl-policy-engine/blob/master/sapl-documentation/6_3_Spring.md). A cleartext example is given here:
-
-**`ext-attributerepository-secrets.json`**
-```json
-{
-  "username": "sapl",
-  "password": "mySecret"
-}
+```yaml
+io.sapl.node.attribute-repositories:
+  instances:
+    kundea:
+      type: postgres
+      host: db-a.example.com
+      port: 5432
+      database: sapl_attributes
+      username: sapl
+      password: ${KUNDEA_DB_PASSWORD}
+      pdp-ids:
+        allow: [kundea]
+    local:
+      type: postgres
+      host: localhost
+      port: 5432
+      database: sapl_attributes
+      username: sapl
+      password: ${LOCAL_DB_PASSWORD}
+      table-name: sapl_dev_attributes
+      allow-insecure-transport: true
 ```
 
-A configuration without the table name. The secret file is unchanged. By default the prefix is `sapl_attributes`:
-
-**`ext-attributerepository.json`**
-```json
-{
-  "type": "postgres",
-  "host": "localhost",
-  "port": 5432,
-  "database": "sapl_attributes"
-}
-```
+Secrets such as the password come from an environment variable or another property source through a placeholder and never belong in a file under version control.
 
 #### Docker
 

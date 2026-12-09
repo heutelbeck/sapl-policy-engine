@@ -19,8 +19,6 @@ package io.sapl.node.http.attributes;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
@@ -33,11 +31,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * A node without authentication whose PDP id names a largest value for its
- * attribute repository, and the writes of its Attribute API.
+ * A node without authentication whose attribute repository instances name a
+ * largest value, and the writes of its Attribute API.
  */
 abstract class AttributeApiValueLimitTestSupport {
 
+    static final String   INSTANCES       = "io.sapl.node.attribute-repositories.instances.";
     static final int      MAX_VALUE_BYTES = 64;
     static final Duration WAIT            = Duration.ofSeconds(20);
 
@@ -54,16 +53,6 @@ abstract class AttributeApiValueLimitTestSupport {
         registry.add("io.sapl.node.allow-no-auth", () -> "true");
         registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
-    }
-
-    /**
-     * Names the attribute repository of the default PDP id.
-     *
-     * @param configuration the content of {@code ext-attributerepository.json}
-     * @throws IOException if the file cannot be written
-     */
-    static void nameRepository(String configuration) throws IOException {
-        Files.writeString(pdpDirectory.resolve("ext-attributerepository.json"), configuration);
     }
 
     ResultActions write(String text) throws Exception {

@@ -23,11 +23,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyFactory;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -97,6 +101,21 @@ class TestTlsMaterialTests {
         material.certificate().checkValidity();
         assertThat(keyStore.getCertificate(TestTlsMaterial.ALIAS)).isEqualTo(material.certificate());
         assertThat(keyStore.getKey(TestTlsMaterial.ALIAS, TestTlsMaterial.PASSWORD.toCharArray())).isNotNull();
+    }
+
+    @Test
+    @DisplayName("The private key file holds the key of the certificate in PEM form, for a server in a container")
+    void whenGeneratedThenPrivateKeyFileHoldsTheKeyOfTheCertificate() throws Exception {
+        val material = TestTlsMaterial.generate(directory);
+        val pem      = Files.readString(material.privateKeyFile(), StandardCharsets.US_ASCII);
+        val encoded  = Base64.getMimeDecoder()
+                .decode(pem.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", ""));
+        val key      = KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(encoded));
+
+        assertThat(material.privateKeyFile()).hasFileName(TestTlsMaterial.PRIVATE_KEY_FILE_NAME);
+        assertThat(pem).startsWith("-----BEGIN PRIVATE KEY-----\n").endsWith("-----END PRIVATE KEY-----\n");
+        assertThat(key)
+                .isEqualTo(material.keyStore().getKey(TestTlsMaterial.ALIAS, TestTlsMaterial.PASSWORD.toCharArray()));
     }
 
     @Test

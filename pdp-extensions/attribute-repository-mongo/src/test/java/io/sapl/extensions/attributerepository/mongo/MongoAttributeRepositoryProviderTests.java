@@ -23,7 +23,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.provider.Arguments;
 
-import io.sapl.api.model.Value;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProviderContractTests;
 
@@ -47,31 +46,26 @@ class MongoAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
     }
 
     @Override
-    protected Map<String, Value> requiredSettings() {
-        return Map.of("host", Value.of("database.invalid"), "port", Value.of(27017), "database", Value.of("sapl"));
+    protected Map<String, Object> requiredFields() {
+        return Map.of("host", "database.invalid", "port", "27017", "database", "sapl");
     }
 
     @Override
-    protected Stream<Arguments> optionalSettings() {
-        return Stream.of(
-                arguments("with credentials", Map.of("username", Value.of("sapl"), "password", Value.of("secret"))),
+    protected Stream<Arguments> optionalFields() {
+        return Stream.of(arguments("with credentials", Map.of("username", "sapl", "password", "secret")),
                 arguments("with credentials and an authentication database",
-                        Map.of("username", Value.of("sapl"), "password", Value.of("secret"), "authDatabase",
-                                Value.of("admin"))),
-                arguments("with a blank user name and no password", Map.of("username", Value.of(" "))),
-                arguments("with a collection name", Map.of("collectionName", Value.of("my_attributes"))));
+                        Map.of("username", "sapl", "password", "secret", "auth-database", "admin")),
+                arguments("with a blank user name and no password", Map.of("username", " ")),
+                arguments("with a collection name", Map.of("collection-name", "my_attributes")));
     }
 
     @Override
-    protected Stream<Arguments> invalidSettings() {
-        return Stream.of(arguments("a fractional port", Map.of("port", Value.of(5432.5))),
-                arguments("a port beyond its range", Map.of("port", Value.of(70_000))),
-                arguments("a port of zero", Map.of("port", Value.of(0))),
-                arguments("a port written as a fractional text", Map.of("port", Value.of("5432.5"))),
-                arguments("a port written as words", Map.of("port", Value.of("five"))),
-                arguments("a host given as a number", Map.of("host", Value.of(1))),
-                arguments("a user name given as a number", Map.of("username", Value.of(1))),
-                arguments("a collection name given as a number", Map.of("collectionName", Value.of(1))),
-                arguments("an invalid collection name", Map.of("collectionName", Value.of("a-b"))));
+    protected Stream<Arguments> invalidFields() {
+        return Stream.of(arguments("a fractional port", Map.of("port", "5432.5")),
+                arguments("a port beyond its range", Map.of("port", "70000")),
+                arguments("a port of zero", Map.of("port", "0")),
+                arguments("a port written as words", Map.of("port", "five")),
+                arguments("a user name without a password", Map.of("username", "sapl")),
+                arguments("an invalid collection name", Map.of("collection-name", "a-b")));
     }
 }

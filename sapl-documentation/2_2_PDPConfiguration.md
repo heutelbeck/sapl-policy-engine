@@ -54,6 +54,7 @@ In SAPL Node and bundle-based deployments, the PDP configuration is stored as a 
 {
   "requiredEngineVersion": ">=5.0.0 <6.0.0",
   "requiredExtensions": ["upstreams"],
+  "attributeRepository": "kundea",
   "algorithm": {
     "votingMode": "PRIORITY_DENY",
     "defaultDecision": "DENY",
@@ -108,9 +109,15 @@ A rejected update leaves the last working configuration active with status `STAL
 
 Each listed name must have configuration in `ext-<name>.json`, secrets in `ext-<name>-secrets.sealed.json` or both. For the example above, provide `ext-upstreams.json` or the matching secrets file alongside `pdp.json`. The same declaration applies to policy directories and bundles. Extension secrets follow the sealing rules described in [Secrets](#secrets).
 
-A recipient may ignore unsupported extensions that are not listed. It rejects the whole configuration if a required extension is unsupported or cannot be prepared. A rejected update leaves the last working configuration active with status `STALE`. Without a working configuration, the status is `ERROR`. The declaration in `pdp.json` is covered by the bundle signature.
+A recipient may ignore unsupported extensions that are not listed. SAPL Node and the embedded PDP ignore such an extension and log a warning that names the extension and the PDP id. A recipient rejects the whole configuration if a required extension is unsupported or cannot be prepared. A rejected update leaves the last working configuration active with status `STALE`. Without a working configuration, the status is `ERROR`. The declaration in `pdp.json` is covered by the bundle signature.
 
 The Java configuration exposes these names through `PDPConfiguration.requiredExtensions()`. JSON serialization of the complete configuration uses the same `requiredExtensions` field. `BundleBuilder.withRequiredExtension(name)` adds a name to the declaration in `pdp.json` and retains names already declared there.
+
+#### Attribute Repository
+
+<span id="attributeRepository"></span>`attributeRepository`: optional name of the attribute repository instance whose attribute values the PDP id reads and the Attribute API writes. Omitting the field or setting it to `null` uses the instance the host names as default. Other JSON types are rejected.
+
+SAPL Node defines its instances in `io.sapl.node.attribute-repositories` (see [SAPL Node Configuration](../7_2_Configuration/#attribute-repositories)). A configuration that names an unknown or disabled instance, or an instance that does not allow the PDP id, is rejected with a message that names the PDP id and the instance. A rejected update leaves the last working configuration active with status `STALE`. Without a working configuration, the status is `ERROR`. An embedded PDP has the one attribute repository it was built with and ignores the field.
 
 #### Compiler Options
 

@@ -17,18 +17,23 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.sapl.api.model.ObjectValue;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.context.properties.bind.Binder;
+
 import lombok.val;
 
-import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
+import static io.sapl.extensions.attributerepository.ProviderFields.bind;
+import static io.sapl.extensions.attributerepository.ProviderFields.required;
 
 /**
  * A provider of a fake database, registered for the tests. It requires the
- * setting {@code host} and remembers the last store it created. On the host
- * {@link #FAILING_HOST} it fails like a driver whose message carries a
- * credential.
+ * field {@code host} and remembers the stores it created and the transport of
+ * the last one. On the host {@link #FAILING_HOST} it fails like a driver whose
+ * message carries a credential.
  */
 public class TestAttributeRepositoryProvider implements AttributeRepositoryProvider {
 
@@ -37,7 +42,14 @@ public class TestAttributeRepositoryProvider implements AttributeRepositoryProvi
     static final String DRIVER_CREDENTIAL = "password=secret";
     static final int    MOST_VALUE_BYTES  = 16 * 1024 * 1024;
 
-    static final AtomicReference<FakeDatabase.Store> LAST_STORE = new AtomicReference<>();
+    static final List<FakeDatabase.Store>           STORES         = new CopyOnWriteArrayList<>();
+    static final AtomicReference<TransportSecurity> LAST_TRANSPORT = new AtomicReference<>();
+
+    /**
+     * @param host the host of the fake database
+     * @param password a credential of the fake database
+     */
+    record TestFields(@Nullable String host, @Nullable String password) {}
 
     @Override
     public String type() {
@@ -50,12 +62,14 @@ public class TestAttributeRepositoryProvider implements AttributeRepositoryProvi
     }
 
     @Override
-    public RepositoryStore createStore(ObjectValue settings) {
-        if (FAILING_HOST.equals(requiredText(settings, "host"))) {
+    public RepositoryStore createStore(Binder settings, TransportSecurity transport) {
+        val fields = bind(settings, TestFields.class);
+        if (FAILING_HOST.equals(required(fields.host(), "host"))) {
             throw new IllegalStateException(DRIVER_CREDENTIAL);
         }
         val store = new FakeDatabase().store();
-        LAST_STORE.set(store);
+        STORES.add(store);
+        LAST_TRANSPORT.set(transport);
         return store;
     }
 }

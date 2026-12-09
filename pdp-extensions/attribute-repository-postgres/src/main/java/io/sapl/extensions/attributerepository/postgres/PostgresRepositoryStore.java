@@ -126,6 +126,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private final long               receiptRetentionMillis;
     private final RateLimitedLogger  listeningFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
     private final RateLimitedLogger  trimFailureLog      = new RateLimitedLogger(log, LOG_INTERVAL);
+    private final Runnable           released;
 
     /** Used by the worker of the repository only. */
     private @Nullable Connection connection;
@@ -174,10 +175,31 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             @NonNull String prefix,
             @NonNull Duration retention,
             @NonNull Duration receiptRetention) {
-        this.statements             = PostgresStatements.forPrefix(prefix);
-        this.retentionMillis        = Retention.millis(retention);
-        this.receiptRetentionMillis = Retention.millis(receiptRetention);
+        this(dataSource, PostgresStatements.forPrefix(prefix), Retention.millis(retention),
+                Retention.millis(receiptRetention), () -> {});
+    }
+
+    /**
+     * @param dataSource where the connections come from
+     * @param statements the statements for the tables and functions of the
+     * store
+     * @param retentionMillis how long the database keeps the record of a
+     * transaction
+     * @param receiptRetentionMillis how long the database keeps the receipt
+     * of a transaction
+     * @param released runs once the store is closed and opens no connection
+     * any more
+     */
+    PostgresRepositoryStore(DataSource dataSource,
+            PostgresStatements statements,
+            long retentionMillis,
+            long receiptRetentionMillis,
+            Runnable released) {
         this.dataSource             = dataSource;
+        this.statements             = statements;
+        this.retentionMillis        = retentionMillis;
+        this.receiptRetentionMillis = receiptRetentionMillis;
+        this.released               = released;
     }
 
     @Override
@@ -310,6 +332,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
         giveUp(connection, savedTimeouts);
         connection = null;
+        released.run();
     }
 
     /**

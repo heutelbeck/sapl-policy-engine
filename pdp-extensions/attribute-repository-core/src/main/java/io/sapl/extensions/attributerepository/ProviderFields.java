@@ -17,148 +17,120 @@
  */
 package io.sapl.extensions.attributerepository;
 
-import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
+import org.springframework.boot.convert.DurationStyle;
 
-import io.sapl.api.model.NumberValue;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
 /**
- * Reads the settings of an attribute repository strictly: a setting of the
- * wrong kind is refused, never replaced by a default. Every message names the
- * setting. A whole number may also be written as a text, as settings from
- * environment variables are.
+ * Reads the fields of a database instance strictly: a missing or blank
+ * required field or a value out of its range is refused, never replaced by a
+ * default. Every message names the field, but never its value.
  *
  * @since 5.0.0
  */
 @UtilityClass
 public class ProviderFields {
 
-    static final String ERROR_INVALID_DURATION = "The setting %s of the attribute repository must be an ISO-8601 duration such as P7D.";
-    static final String ERROR_INVALID_NUMBER   = "The setting %s of the attribute repository must be a whole number from %d to %d.";
-    static final String ERROR_INVALID_TEXT     = "The setting %s of the attribute repository must be a text.";
-    static final String ERROR_MISSING_SETTING  = "The setting %s of the attribute repository is missing.";
+    static final String ERROR_BLANK_FIELD            = "The field %s must not be blank.";
+    static final String ERROR_MISSING_FIELD          = "The field %s is missing.";
+    static final String ERROR_NOT_A_DURATION         = "The field %s must be a duration with its unit, such as 7d, 12h or P7D.";
+    static final String ERROR_NUMBER_OUT_OF_RANGE    = "The field %s must be a whole number from %d to %d.";
+    static final String ERROR_RETENTION_OUT_OF_RANGE = "The field %s must be longer than zero and at most %d days.";
+
+    /** A number without a unit, which leaves open whether it counts days or milliseconds. */
+    private static final Pattern WITHOUT_UNIT = Pattern.compile("[+-]?\\d+");
 
     /**
-     * @param settings the settings
-     * @param key the name of the setting
-     * @return the text of the setting, or {@code null} if the setting is missing
-     * @throws InvalidSettingsException if the setting is not a text
+     * Binds the fields of an instance to a record. A field the record does not
+     * have is left to the other fields of the instance, and the factory refuses
+     * a field nobody binds.
+     *
+     * @param settings the fields of the instance
+     * @param type the record of the fields
+     * @param <T> the type of the record
+     * @return the record, with {@code null} for every field that is missing
+     * @throws org.springframework.boot.context.properties.bind.BindException if
+     * a field has a value of the wrong type
      */
-    public static @Nullable String text(ObjectValue settings, String key) {
-        val value = settings.get(key);
+    public static <T> T bind(Binder settings, Class<T> type) {
+        return settings.bindOrCreate(ConfigurationPropertyName.EMPTY, Bindable.of(type), null);
+    }
+
+    /**
+     * @param value the value of a field
+     * @param field the name of the field
+     * @param <T> the type of the value
+     * @return the value
+     * @throws InvalidSettingsException if the field is missing, or is a text
+     * that is blank
+     */
+    public static <T> T required(@Nullable T value, String field) {
         if (value == null) {
-            return null;
+            throw new InvalidSettingsException(ERROR_MISSING_FIELD.formatted(field));
         }
-        if (value instanceof TextValue(var text)) {
-            return text;
-        }
-        throw new InvalidSettingsException(ERROR_INVALID_TEXT.formatted(key));
-    }
-
-    /**
-     * @param settings the settings
-     * @param key the name of the setting
-     * @return the text of the setting
-     * @throws InvalidSettingsException if the setting is missing
-     * @throws InvalidSettingsException if the setting is not a text
-     */
-    public static String requiredText(ObjectValue settings, String key) {
-        return required(text(settings, key), key);
-    }
-
-    /**
-     * @param settings the settings
-     * @param key the name of the setting
-     * @param least the least allowed number
-     * @param greatest the greatest allowed number
-     * @return the whole number of the setting, or {@code null} if the setting is
-     * missing
-     * @throws InvalidSettingsException if the setting is not a whole number from
-     * the least to the greatest
-     */
-    public static @Nullable Integer wholeNumber(ObjectValue settings, String key, int least, int greatest) {
-        val value = settings.get(key);
-        if (value == null) {
-            return null;
-        }
-        val whole = switch (value) {
-        case NumberValue(var number) -> wholeOrNull(number);
-        case TextValue(var text)     -> wholeOrNull(text);
-        default                      -> null;
-        };
-        if (whole != null && whole >= least && whole <= greatest) {
-            return whole;
-        }
-        throw new InvalidSettingsException(ERROR_INVALID_NUMBER.formatted(key, least, greatest));
-    }
-
-    /**
-     * @param settings the settings
-     * @param key the name of the setting
-     * @param least the least allowed number
-     * @param greatest the greatest allowed number
-     * @return the whole number of the setting
-     * @throws InvalidSettingsException if the setting is missing
-     * @throws InvalidSettingsException if the setting is not a whole number from
-     * the least to the greatest
-     */
-    public static int requiredWholeNumber(ObjectValue settings, String key, int least, int greatest) {
-        return required(wholeNumber(settings, key, least, greatest), key);
-    }
-
-    private static <T> T required(@Nullable T value, String key) {
-        if (value == null) {
-            throw new InvalidSettingsException(ERROR_MISSING_SETTING.formatted(key));
+        if (value instanceof String text && text.isBlank()) {
+            throw new InvalidSettingsException(ERROR_BLANK_FIELD.formatted(field));
         }
         return value;
     }
 
-    private static @Nullable Integer wholeOrNull(BigDecimal number) {
-        try {
-            return number.intValueExact();
-        } catch (ArithmeticException e) {
-            return null;
+    /**
+     * @param value the value of a field
+     * @param field the name of the field
+     * @param least the least allowed number
+     * @param greatest the greatest allowed number
+     * @return the value
+     * @throws InvalidSettingsException if the value is not from the least to
+     * the greatest
+     */
+    public static int inRange(int value, String field, int least, int greatest) {
+        if (value < least || value > greatest) {
+            throw new InvalidSettingsException(ERROR_NUMBER_OUT_OF_RANGE.formatted(field, least, greatest));
         }
-    }
-
-    private static @Nullable Integer wholeOrNull(String text) {
-        try {
-            return Integer.valueOf(text);
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        return value;
     }
 
     /**
-     * Reads a retention, written as an ISO-8601 duration such as {@code P7D}
-     * or {@code PT12H}.
-     *
-     * @param settings the settings
-     * @param key the name of the setting
-     * @param fallback the retention if the setting is missing
+     * @param text the value of a field, or {@code null} if it is missing: a
+     * duration with its unit, such as {@code 7d}, {@code 12h} or {@code P7D}
+     * @param field the name of the field
+     * @param fallback the retention if the field is missing
      * @return the retention
-     * @throws InvalidSettingsException if the setting is not such a duration, or
-     * not longer than zero or longer than ten years
+     * @throws InvalidSettingsException if the text is no duration or a number
+     * without a unit, or the retention is not longer than zero or longer than
+     * ten years
      */
-    public static Duration retention(ObjectValue settings, String key, Duration fallback) {
-        val text = text(settings, key);
+    public static Duration retention(@Nullable String text, String field, Duration fallback) {
         if (text == null) {
             return fallback;
         }
-        final Duration retention;
+        val retention = durationOf(text, field);
         try {
-            retention = Duration.parse(text);
-        } catch (DateTimeParseException e) {
-            throw new InvalidSettingsException(ERROR_INVALID_DURATION.formatted(key));
+            Retention.millis(retention);
+        } catch (InvalidSettingsException e) {
+            throw new InvalidSettingsException(ERROR_RETENTION_OUT_OF_RANGE.formatted(field, Retention.MAX.toDays()),
+                    e);
         }
-        Retention.millis(retention);
         return retention;
+    }
+
+    private static Duration durationOf(String text, String field) {
+        if (WITHOUT_UNIT.matcher(text).matches()) {
+            throw new InvalidSettingsException(ERROR_NOT_A_DURATION.formatted(field));
+        }
+        try {
+            return DurationStyle.detectAndParse(text);
+        } catch (IllegalArgumentException e) {
+            // The failure holds the text, which is not told, since a setting can hold a credential by mistake.
+            throw new InvalidSettingsException(ERROR_NOT_A_DURATION.formatted(field));
+        }
     }
 }

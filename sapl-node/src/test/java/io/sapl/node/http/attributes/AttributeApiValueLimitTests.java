@@ -21,6 +21,7 @@ import static io.sapl.node.http.ProblemDetailAssertions.problemDetail;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
+import java.nio.file.Files;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -29,25 +30,36 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import lombok.val;
 
 /**
- * The Attribute API of a node whose PDP id names a largest value for its
- * attribute repository. The database of the repository cannot be reached,
- * since a value larger than the limit is rejected before it waits for the
- * database.
+ * The Attribute API of a node whose PDP id uses, by its pdp.json, an attribute
+ * repository instance on a database with a largest value. The database cannot
+ * be reached, since a value larger than the limit is rejected before it waits
+ * for the database.
  */
 @DirtiesContext
 @SpringBootTest
 @AutoConfigureMockMvc
-@DisplayName("The Attribute API of a PDP id with a largest value for its attribute repository")
+@DisplayName("The Attribute API of a PDP id whose pdp.json names an instance on a database with a largest value")
 class AttributeApiValueLimitTests extends AttributeApiValueLimitTestSupport {
 
     @BeforeAll
-    static void nameLargestValue() throws IOException {
-        nameRepository("""
-                {"type": "redis", "host": "localhost", "port": 1, "maxValueBytes": %d}""".formatted(MAX_VALUE_BYTES));
+    static void useInstance() throws IOException {
+        Files.writeString(pdpDirectory.resolve("pdp.json"), """
+                {"attributeRepository": "kundea"}""");
+    }
+
+    @DynamicPropertySource
+    static void instanceOnDatabase(DynamicPropertyRegistry registry) {
+        registry.add(INSTANCES + "kundea.type", () -> "redis");
+        registry.add(INSTANCES + "kundea.host", () -> "localhost");
+        registry.add(INSTANCES + "kundea.port", () -> "1");
+        registry.add(INSTANCES + "kundea.allow-insecure-transport", () -> "true");
+        registry.add(INSTANCES + "kundea.max-value-bytes", () -> MAX_VALUE_BYTES);
     }
 
     @Test

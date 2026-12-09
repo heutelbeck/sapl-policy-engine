@@ -55,8 +55,10 @@ import lombok.val;
  * written to files that a test server and its clients use. A server loads the
  * PKCS12 key store, in a container as well as in process. A client trusts the
  * PEM certificate, so the test checks certificates the way production does
- * instead of switching the check off. The certificate is valid for a day, so
- * material can never outlive the test that created it.
+ * instead of switching the check off. A server in a container that reads no
+ * PKCS12 loads the certificate and the private key in PEM form. The
+ * certificate is valid for a day, so material can never outlive the test that
+ * created it.
  *
  * @param keyStoreFile the PKCS12 key store with the key under {@link #ALIAS},
  * protected by {@link #PASSWORD}
@@ -75,20 +77,26 @@ public record TestTlsMaterial(Path keyStoreFile, Path certificateFile, KeyStore 
     /** The file name of the PKCS12 key store. */
     public static final String KEY_STORE_FILE_NAME = "keystore.p12";
 
+    /** The file name of the private key in unencrypted PKCS8 PEM form. */
+    public static final String PRIVATE_KEY_FILE_NAME = "key.pem";
+
     /** The password of the key store and of the key in it. */
     public static final String PASSWORD = "changeme";
 
     static final String ERROR_GENERATION_FAILED = "The TLS material for the test cannot be created: %s";
 
+    private static final String CERTIFICATE = "CERTIFICATE";
     private static final Duration CLOCK_SKEW = Duration.ofHours(1);
+    private static final String PRIVATE_KEY = "PRIVATE KEY";
     private static final String HOST_NAME = "localhost";
     private static final String HOST_IP = "127.0.0.1";
     private static final Duration VALIDITY = Duration.ofDays(1);
 
     /**
-     * Creates a new key pair and its certificate and writes the key store and the
-     * certificate to the directory, under {@link #KEY_STORE_FILE_NAME} and
-     * {@link #CERTIFICATE_FILE_NAME}.
+     * Creates a new key pair and its certificate and writes the key store, the
+     * certificate and the private key to the directory, under
+     * {@link #KEY_STORE_FILE_NAME}, {@link #CERTIFICATE_FILE_NAME} and
+     * {@link #PRIVATE_KEY_FILE_NAME}.
      *
      * @param directory an existing directory, usually a JUnit {@code @TempDir}
      * @return the material
@@ -118,11 +126,22 @@ public record TestTlsMaterial(Path keyStoreFile, Path certificateFile, KeyStore 
                 keyStore.store(out, PASSWORD.toCharArray());
             }
             val certificateFile = directory.resolve(CERTIFICATE_FILE_NAME);
-            Files.writeString(certificateFile, pem(certificate), StandardCharsets.US_ASCII);
+            Files.writeString(certificateFile, pem(CERTIFICATE, certificate.getEncoded()), StandardCharsets.US_ASCII);
+            Files.writeString(directory.resolve(PRIVATE_KEY_FILE_NAME),
+                    pem(PRIVATE_KEY, keyPair.getPrivate().getEncoded()), StandardCharsets.US_ASCII);
             return new TestTlsMaterial(keyStoreFile, certificateFile, keyStore, certificate);
         } catch (GeneralSecurityException | OperatorCreationException | IOException e) {
             throw new IllegalStateException(ERROR_GENERATION_FAILED.formatted(e.getMessage()), e);
         }
+    }
+
+    /**
+     * Returns the file of the private key in PEM form, beside the key store.
+     *
+     * @return the file of the private key
+     */
+    public Path privateKeyFile() {
+        return keyStoreFile.resolveSibling(PRIVATE_KEY_FILE_NAME);
     }
 
     /**
@@ -178,9 +197,8 @@ public record TestTlsMaterial(Path keyStoreFile, Path certificateFile, KeyStore 
         }
     }
 
-    private static String pem(X509Certificate certificate) throws GeneralSecurityException {
+    private static String pem(String label, byte[] encoded) {
         val encoder = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII));
-        return "-----BEGIN CERTIFICATE-----\n" + encoder.encodeToString(certificate.getEncoded())
-                + "\n-----END CERTIFICATE-----\n";
+        return "-----BEGIN " + label + "-----\n" + encoder.encodeToString(encoded) + "\n-----END " + label + "-----\n";
     }
 }

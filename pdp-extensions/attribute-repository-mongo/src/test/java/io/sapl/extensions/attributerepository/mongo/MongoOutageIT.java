@@ -21,13 +21,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.testcontainers.mongodb.MongoDBContainer;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
+import io.sapl.extensions.attributerepository.TransportSecurity;
+
 import lombok.val;
 
 @DisplayName("MongoDB that goes down")
@@ -41,9 +44,9 @@ class MongoOutageIT {
     void whenDatabaseGoesDownThenReadFailsWithinSeconds() {
         try (val mongo = new MongoDBContainer("mongo:8.0").withReplicaSet()) {
             mongo.start();
-            val settings = ObjectValue.builder().put("host", Value.of(mongo.getHost()))
-                    .put("port", Value.of(mongo.getFirstMappedPort())).put("database", Value.of("sapl")).build();
-            val store    = new MongoAttributeRepositoryProvider().createStore(settings);
+            val fields = new Binder(new MapConfigurationPropertySource(
+                    Map.of("host", mongo.getHost(), "port", mongo.getFirstMappedPort(), "database", "sapl")));
+            val store  = new MongoAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText());
             try {
                 assertThat(store.transactionsAfter(PDP_ID, 0, Long.MAX_VALUE).complete()).isTrue();
                 mongo.stop();

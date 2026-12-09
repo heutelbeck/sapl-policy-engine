@@ -60,7 +60,8 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * }
  * }</pre>
  *
- * The optional requiredEngineVersion field is omitted when null.
+ * The optional requiredEngineVersion and attributeRepository fields are
+ * omitted when null.
  */
 public class PDPConfigurationSerializer extends StdSerializer<PDPConfiguration> {
 
@@ -81,6 +82,9 @@ public class PDPConfigurationSerializer extends StdSerializer<PDPConfiguration> 
         generator.writeStringProperty("configurationId", configuration.configurationId());
         if (configuration.requiredEngineVersion() != null) {
             generator.writeStringProperty("requiredEngineVersion", configuration.requiredEngineVersion());
+        }
+        if (configuration.attributeRepository() != null) {
+            generator.writeStringProperty("attributeRepository", configuration.attributeRepository());
         }
 
         generator.writeName("combiningAlgorithm");

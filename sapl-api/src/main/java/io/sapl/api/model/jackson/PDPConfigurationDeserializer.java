@@ -58,19 +58,22 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  * defaulting to empty objects</li>
  * <li>requiredExtensions: required extension names, defaulting to an empty set</li>
  * <li>requiredEngineVersion: optional engine version range. Defaults to null</li>
+ * <li>attributeRepository: optional name of the attribute repository instance.
+ * Defaults to null</li>
  * </ul>
  */
 public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfiguration> {
 
-    static final String ERROR_COMBINING_ALGORITHM_REQUIRED   = "PDPConfiguration requires combiningAlgorithm field.";
-    static final String ERROR_CONFIGURATION_ID_REQUIRED      = "PDPConfiguration requires configurationId field.";
-    static final String ERROR_EXPECTED_ENGINE_VERSION_STRING = "The requiredEngineVersion must be a string or null.";
-    static final String ERROR_EXPECTED_START_ARRAY           = "Field '%s' must be an array of strings.";
-    static final String ERROR_EXPECTED_START_OBJECT          = "Expected START_OBJECT for PDPConfiguration.";
-    static final String ERROR_EXPECTED_START_OBJECT_MAP      = "Expected START_OBJECT for value map.";
-    static final String ERROR_EXPECTED_STRING_ELEMENT        = "Field '%s' must contain only strings.";
-    static final String ERROR_PDP_ID_REQUIRED                = "PDPConfiguration requires pdpId field.";
-    static final String ERROR_UNKNOWN_FIELD                  = "Unknown PDPConfiguration field '%s'.";
+    static final String ERROR_COMBINING_ALGORITHM_REQUIRED         = "PDPConfiguration requires combiningAlgorithm field.";
+    static final String ERROR_CONFIGURATION_ID_REQUIRED            = "PDPConfiguration requires configurationId field.";
+    static final String ERROR_EXPECTED_ATTRIBUTE_REPOSITORY_STRING = "The attributeRepository must be a string or null.";
+    static final String ERROR_EXPECTED_ENGINE_VERSION_STRING       = "The requiredEngineVersion must be a string or null.";
+    static final String ERROR_EXPECTED_START_ARRAY                 = "Field '%s' must be an array of strings.";
+    static final String ERROR_EXPECTED_START_OBJECT                = "Expected START_OBJECT for PDPConfiguration.";
+    static final String ERROR_EXPECTED_START_OBJECT_MAP            = "Expected START_OBJECT for value map.";
+    static final String ERROR_EXPECTED_STRING_ELEMENT              = "Field '%s' must contain only strings.";
+    static final String ERROR_PDP_ID_REQUIRED                      = "PDPConfiguration requires pdpId field.";
+    static final String ERROR_UNKNOWN_FIELD                        = "Unknown PDPConfiguration field '%s'.";
 
     private static final Set<String> OBJECT_FIELDS = Set.of("compilerOptions", "extensionSecrets", "extensions",
             "secrets", "variables");
@@ -92,6 +95,7 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
         String             pdpId                 = null;
         String             configurationId       = null;
         String             requiredEngineVersion = null;
+        String             attributeRepository   = null;
         CombiningAlgorithm combiningAlgorithm    = null;
         List<String>       saplDocuments         = List.of();
         Set<String>        requiredExtensions    = Set.of();
@@ -111,6 +115,7 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
             case "pdpId"                 -> pdpId = parser.getString();
             case "configurationId"       -> configurationId = parser.getString();
             case "requiredEngineVersion" -> requiredEngineVersion = deserializeEngineRequirement(parser, context);
+            case "attributeRepository"   -> attributeRepository = deserializeAttributeRepository(parser, context);
             case "combiningAlgorithm"    ->
                 combiningAlgorithm = combiningAlgorithmDeserializer.deserialize(parser, context);
             case "saplDocuments"         -> saplDocuments = deserializeStringList(parser, context, fieldName);
@@ -139,7 +144,7 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
                             objectFields.getOrDefault("secrets", Value.EMPTY_OBJECT)),
                     objectFields.getOrDefault("extensions", Value.EMPTY_OBJECT),
                     objectFields.getOrDefault("extensionSecrets", Value.EMPTY_OBJECT), requiredExtensions,
-                    UnknownProvenance.INSTANCE, requiredEngineVersion);
+                    UnknownProvenance.INSTANCE, requiredEngineVersion, attributeRepository);
         } catch (IllegalArgumentException exception) {
             return context.reportInputMismatch(PDPConfiguration.class, exception.getMessage());
         }
@@ -151,6 +156,16 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
         }
         if (parser.currentToken() != JsonToken.VALUE_STRING) {
             return context.reportInputMismatch(PDPConfiguration.class, ERROR_EXPECTED_ENGINE_VERSION_STRING);
+        }
+        return parser.getString();
+    }
+
+    private static @Nullable String deserializeAttributeRepository(JsonParser parser, DeserializationContext context) {
+        if (parser.currentToken() == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (parser.currentToken() != JsonToken.VALUE_STRING) {
+            return context.reportInputMismatch(PDPConfiguration.class, ERROR_EXPECTED_ATTRIBUTE_REPOSITORY_STRING);
         }
         return parser.getString();
     }

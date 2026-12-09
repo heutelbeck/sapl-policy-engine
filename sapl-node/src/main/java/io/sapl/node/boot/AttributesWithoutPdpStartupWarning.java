@@ -27,10 +27,11 @@ import lombok.extern.slf4j.Slf4j;
 import io.sapl.node.NodeApis;
 
 /**
- * Warns when the node offers the Attribute API but no PDP API. A PDP id whose
- * configuration names no database keeps its attribute values in the memory of
- * the node, where only the PDPs of the same node read them. Without the PDP
- * API, those PDPs answer no one, so the values are lost to every client.
+ * Warns when the node offers the Attribute API but no PDP API. A PDP id that
+ * uses the attribute repository instance volatile keeps its attribute values
+ * in the memory of the node, where only the PDPs of the same node read them.
+ * Without the PDP API, those PDPs answer no one, so the values are lost to
+ * every client.
  */
 @Slf4j
 @Component
@@ -39,10 +40,9 @@ class AttributesWithoutPdpStartupWarning {
 
     static final String WARN_ATTRIBUTES_IN_MEMORY_WITHOUT_PDP = """
             The Attribute API is enabled but the PDP API is disabled. A PDP id \
-            whose extension attributerepository names no database keeps its \
+            that uses the attribute repository instance volatile keeps its \
             attribute values in the memory of this node, and no client can get a \
-            decision from it. \
-            Name a database in ext-attributerepository.json for each PDP id, so \
+            decision from it. Let each PDP id use an instance on a database, so \
             other nodes read the values.""";
 
     private final NodeApis apis;

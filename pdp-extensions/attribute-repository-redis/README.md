@@ -15,7 +15,7 @@ Redis 7 or later is needed. No setup of Redis is required. A user restricted by 
 | `{<prefix>:<pdpId>}:expires` | A sorted set of the addresses whose time to live is limited, by its end |
 | `{<prefix>:<pdpId>}:sequence` | The last sequence number. The scripts handle it as a Lua number, which is exact up to 2^53. At a million transactions per second a PDP id reaches it after about 285 years |
 | `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for at least one hour |
-| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days or the configured `receiptRetention` |
+| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days or the configured `receipt-retention` |
 
 The database decides when a time to live ends, but by a recorded transaction, not by an expiry of Redis. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never change these keys directly. A value changed without a record stays with every instance that watches it.
 
@@ -36,7 +36,7 @@ Values under keys of an earlier version of this extension are not taken over.
 
 ### Redis Cluster
 
-With `"cluster": true` the repository works on a Redis Cluster. Every key of a PDP id carries the hash tag `{<prefix>:<pdpId>}`, so all of them lie in one slot and every script of a PDP id runs on the master that holds it. The PDP ids spread over the masters. A change is announced by `PUBLISH`, which the cluster delivers to the subscribers on every node. The repository follows the cluster when its slots move. Let the nodes of the cluster bus talk over TLS (`tls-cluster yes`) or over a network only trusted hosts can reach.
+With `cluster: true` the repository works on a Redis Cluster. Every key of a PDP id carries the hash tag `{<prefix>:<pdpId>}`, so all of them lie in one slot and every script of a PDP id runs on the master that holds it. The PDP ids spread over the masters. A change is announced by `PUBLISH`, which the cluster delivers to the subscribers on every node. The repository follows the cluster when its slots move. Let the nodes of the cluster bus talk over TLS (`tls-cluster yes`) or over a network only trusted hosts can reach.
 
 ### Restoring a backup
 
@@ -57,57 +57,57 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Place an `ext-attributerepository.json` in the folder of the PDP. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.node.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
-    | Field | Required | Default | Description |
-    |-------|----------|---------|-------------|
-    | `type` | yes | | Must be `redis` for this extension |
-    | `host` | yes | | Hostname of the Redis server |
+    | Property | Required | Default | Description |
+    |----------|----------|---------|-------------|
+    | `type` | no | the name | Must be `redis` for this extension. An instance named `redis` needs none |
+    | `host` | yes | | Host name of the Redis server |
     | `port` | yes | | Port of the Redis server |
     | `password` | no | | Password, ignored if blank |
     | `database` | no | `0` | Redis database index. A Redis Cluster has only the database `0` |
-    | `cluster` | no | `false` | `true` for a Redis Cluster. Then `host` and `port` name one of its nodes, from which the repository learns the others |
-    | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
-    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
-    | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `268435456`, the most the operations of one transaction take in Redis |
+    | `cluster` | no | `false` | `true` for a Redis Cluster. Then `host` and `port` name one of its nodes, from which the repository learns the others. It connects to them as to this node |
+    | `key-prefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
+    | `receipt-retention` | no | `7d` | How long the database recognizes a repeated transaction, a duration with its unit such as `7d`, `12h` or `P7D`. Longer than zero and at most ten years |
+    | `max-value-bytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `268435456`, the most the operations of one transaction take in Redis |
+    | `ssl-bundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
+    | `allow-insecure-transport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `ssl-bundle` |
+    | `enabled`, `pdp-ids` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
 
-#### Extension
+#### Instance
 
-A minimal configuration:
+A minimal configuration, which connects with TLS and trusts the certificate through the trust store of the JVM:
 
-**`ext-attributerepository.json`**
-```json
-{
-    "type": "redis",
-    "host": "localhost",
-    "port": 6379
-}
+```yaml
+io.sapl.node.attribute-repositories:
+  default: redis
+  instances:
+    redis:
+      host: redis.example.com
+      port: 6379
 ```
 
-A full and recommended configuration. The password is stored in the secrets file below.
+A full and recommended configuration with a certificate authority in a PEM file:
 
-**`ext-attributerepository.json`**
-```json
-{
-    "type": "redis",
-    "host": "localhost",
-    "port": 6379,
-    "database": 1
-}
+```yaml
+io.sapl.node.attribute-repositories:
+  default: redis
+  instances:
+    redis:
+      host: redis.example.com
+      port: 6379
+      database: 1
+      password: ${SAPL_REDIS_PASSWORD}
+      ssl-bundle: attribute-db
+
+spring.ssl.bundle.pem.attribute-db:
+  truststore:
+    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
-Secrets should be sealed. You can find more here: [PDP Configuration](https://github.com/heutelbeck/sapl-policy-engine/blob/master/sapl-documentation/2_2_PDPConfiguration.md).
-
-A cleartext secrets file is only for development use. You need to set `io.sapl.pdp.embedded.secrets.accept-unencrypted` to `true`. Also see: [Spring integration](https://github.com/heutelbeck/sapl-policy-engine/blob/master/sapl-documentation/6_3_Spring.md). A cleartext example is given here:
-
-**`ext-attributerepository-secrets.json`**
-```json
-{
-    "password": "mySecret"
-}
-```
+Secrets such as the password come from an environment variable or another property source through a placeholder and never belong in a file under version control.
 
 #### Docker
 

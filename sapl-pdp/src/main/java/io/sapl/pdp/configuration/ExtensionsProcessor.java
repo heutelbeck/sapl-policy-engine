@@ -37,7 +37,10 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
  * host's local capabilities and confirms every capability the configuration
  * declares required can be deployed. It must not deploy changes. Returning
  * {@link PreparationResult.Rejected} aborts the whole update and keeps the last
- * working configuration.</li>
+ * working configuration. A processor rejects a configuration that requires an
+ * extension it does not support. An extension it does not support and that
+ * the configuration does not require is ignored, and the processor logs a
+ * warning that names the extension and the PDP id.</li>
  * <li>{@link #commit} is called only after the policies compiled and
  * {@code prepare} accepted. The host then deploys the extension data for the
  * pdpId, reconciling its capabilities internally (load new, update changed,

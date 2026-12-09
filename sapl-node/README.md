@@ -248,7 +248,7 @@ A turned off API answers `404` and is left out of the API reference at `/scalar`
 sapl server --no-pdp-api
 ```
 
-Such a node warns at start that a PDP id without a database in `ext-attributerepository.json` keeps its values in the memory of this node, where no client gets a decision from them. See [ATTRIBUTE-API.md](ATTRIBUTE-API.md) for the requests.
+Such a node warns at start that a PDP id that uses the attribute repository instance `volatile` keeps its values in the memory of this node, where no client gets a decision from them. See [ATTRIBUTE-API.md](ATTRIBUTE-API.md) for the requests.
 
 With `allow-no-auth`, the node warns at start for each transport bound to an address other than loopback. The warning names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both, depending on the APIs that are on.
 

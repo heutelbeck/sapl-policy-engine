@@ -28,6 +28,7 @@ import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +41,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -48,7 +51,6 @@ import io.lettuce.core.ScanArgs;
 import io.lettuce.core.ScanIterator;
 import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.cluster.SlotHash;
-import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
@@ -59,6 +61,8 @@ import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
+import io.sapl.extensions.attributerepository.TransportSecurity;
+
 import lombok.val;
 
 /**
@@ -195,10 +199,10 @@ class RedisClusterRepositoryIT {
     }
 
     private PersistentAttributeRepository repository() {
-        val settings   = ObjectValue.builder().put("type", Value.of("redis")).put("host", Value.of("127.0.0.1"))
-                .put("port", Value.of(seedPort)).put("cluster", Value.TRUE).put("keyPrefix", Value.of(prefix)).build();
+        val fields     = new Binder(new MapConfigurationPropertySource(
+                Map.of("host", "127.0.0.1", "port", seedPort, "cluster", true, "key-prefix", prefix)));
         val repository = new PersistentAttributeRepository(
-                new RedisAttributeRepositoryProvider().createStore(settings));
+                new RedisAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText()));
         repositories.add(repository);
         return repository;
     }

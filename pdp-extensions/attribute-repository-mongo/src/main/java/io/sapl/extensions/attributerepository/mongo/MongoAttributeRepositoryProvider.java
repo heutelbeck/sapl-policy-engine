@@ -21,20 +21,23 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.context.properties.bind.Binder;
+
 import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoCredential;
 import com.mongodb.ServerAddress;
 import com.mongodb.client.MongoClients;
 
-import io.sapl.api.model.ObjectValue;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.TransportSecurity;
 import lombok.val;
 
-import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
-import static io.sapl.extensions.attributerepository.ProviderFields.requiredWholeNumber;
+import static io.sapl.extensions.attributerepository.ProviderFields.bind;
+import static io.sapl.extensions.attributerepository.ProviderFields.inRange;
+import static io.sapl.extensions.attributerepository.ProviderFields.required;
 import static io.sapl.extensions.attributerepository.ProviderFields.retention;
-import static io.sapl.extensions.attributerepository.ProviderFields.text;
 
 /**
  * Provider for a MongoDB attribute repository with the type {@code mongo}.
@@ -46,11 +49,13 @@ import static io.sapl.extensions.attributerepository.ProviderFields.text;
  * <p>
  * Required fields are {@code host}, {@code port} and {@code database}. The
  * optional fields are {@code username} with {@code password}, then required,
- * {@code authDatabase}, which defaults to {@code database},
- * {@code collectionName}, the prefix of every collection name, which defaults
- * to {@code sapl_attributes}, and {@code receiptRetention}, which says as an
- * ISO-8601 duration how long the database recognizes a repeated transaction
- * and defaults to {@code P7D}.
+ * {@code auth-database}, which defaults to {@code database},
+ * {@code collection-name}, the prefix of every collection name, which
+ * defaults to {@code sapl_attributes}, and {@code receipt-retention}, which
+ * says as an ISO-8601 duration how long the database recognizes a repeated
+ * transaction and defaults to {@code P7D}. A connection with TLS verifies the
+ * certificate of the server with the trust of its SSL bundle and the host
+ * name.
  *
  * @since 4.2.0
  */
@@ -64,10 +69,29 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String PORT_FIELD              = "port";
     private static final String PASSWORD_FIELD          = "password";
     private static final String DATABASE_FIELD          = "database";
-    private static final String USERNAME_FIELD          = "username";
-    private static final String AUTH_DB_FIELD           = "authDatabase";
-    private static final String COLLECTION_FIELD        = "collectionName";
-    private static final String RECEIPT_RETENTION_FIELD = "receiptRetention";
+    private static final String RECEIPT_RETENTION_FIELD = "receipt-retention";
+
+    /**
+     * The fields of a MongoDB instance.
+     *
+     * @param host the host of the database
+     * @param port the port of the database
+     * @param database the name of the database
+     * @param username the user of the database
+     * @param password the password of the user
+     * @param authDatabase the database the user is defined in
+     * @param collectionName the prefix of the names of the collections
+     * @param receiptRetention how long the receipt of a transaction is kept
+     */
+    record MongoFields(
+            @Nullable String host,
+            @Nullable Integer port,
+            @Nullable String database,
+            @Nullable String username,
+            @Nullable String password,
+            @Nullable String authDatabase,
+            @Nullable String collectionName,
+            @Nullable String receiptRetention) {}
 
     @Override
     public String type() {
@@ -80,35 +104,45 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
     }
 
     /**
-     * Creates the access to the MongoDB database with the given settings. It connects when it
-     * first needs the database.
+     * Creates the access to the MongoDB database with the given fields. It
+     * connects when it first needs the database.
      *
-     * @param settings the settings of the database
+     * @param settings the fields of the instance
+     * @param transport how the access connects to the database
      * @return the access to the MongoDB database
-     * @throws NullPointerException if a required setting is missing. The message names the setting.
-     * @throws IllegalArgumentException if {@code port} is not a whole number in its range, a text field is not
-     * a text, {@code receiptRetention} is not a valid retention or {@code collectionName} is not a valid prefix.
+     * @throws io.sapl.extensions.attributerepository.InvalidSettingsException if
+     * a required field is missing, {@code port} is not in its range,
+     * {@code receipt-retention} is not a valid retention or
+     * {@code collection-name} is not a valid prefix. The message names the
+     * field
      */
     @Override
-    public RepositoryStore createStore(ObjectValue settings) {
-        val host             = requiredText(settings, HOST_FIELD);
-        val port             = requiredWholeNumber(settings, PORT_FIELD, 1, MAX_PORT);
-        val database         = requiredText(settings, DATABASE_FIELD);
-        val username         = text(settings, USERNAME_FIELD);
-        val authDatabase     = text(settings, AUTH_DB_FIELD);
-        val prefix           = Objects.requireNonNullElse(text(settings, COLLECTION_FIELD), DEFAULT_PREFIX);
-        val receiptRetention = retention(settings, RECEIPT_RETENTION_FIELD,
+    public RepositoryStore createStore(Binder settings, TransportSecurity transport) {
+        val fields           = bind(settings, MongoFields.class);
+        val host             = required(fields.host(), HOST_FIELD);
+        val port             = inRange(required(fields.port(), PORT_FIELD), PORT_FIELD, 1, MAX_PORT);
+        val database         = required(fields.database(), DATABASE_FIELD);
+        val prefix           = Objects.requireNonNullElse(fields.collectionName(), DEFAULT_PREFIX);
+        val receiptRetention = retention(fields.receiptRetention(), RECEIPT_RETENTION_FIELD,
                 MongoRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        val sslContext       = transport.sslContext();
         val client           = MongoClientSettings.builder()
                 .applyToClusterSettings(cluster -> cluster.hosts(List.of(new ServerAddress(host, port)))
                         .serverSelectionTimeout(5, TimeUnit.SECONDS))
                 .applyToSocketSettings(
                         socket -> socket.connectTimeout(5, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS))
-                .applyToServerSettings(server -> server.heartbeatFrequency(500, TimeUnit.MILLISECONDS));
+                .applyToServerSettings(server -> server.heartbeatFrequency(500, TimeUnit.MILLISECONDS))
+                .applyToSslSettings(ssl -> {
+                                         ssl.enabled(sslContext != null).invalidHostNameAllowed(false);
+                                         if (sslContext != null) {
+                                             ssl.context(sslContext);
+                                         }
+                                     });
+        val username         = fields.username();
         if (username != null && !username.isBlank()) {
-            val password = requiredText(settings, PASSWORD_FIELD);
             client.credential(MongoCredential.createCredential(username,
-                    Objects.requireNonNullElse(authDatabase, database), password.toCharArray()));
+                    Objects.requireNonNullElse(fields.authDatabase(), database),
+                    required(fields.password(), PASSWORD_FIELD).toCharArray()));
         }
         val clientSettings = client.build();
         return new MongoRepositoryStore(() -> MongoClients.create(clientSettings), database, prefix,

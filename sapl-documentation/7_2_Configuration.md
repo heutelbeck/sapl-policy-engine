@@ -23,7 +23,7 @@ To use a different location, pass the path as a startup argument:
 sapl --spring.config.location=file:/etc/sapl/application.yml
 ```
 
-In containerized deployments, every property can be set via environment variables. Spring Boot converts property names to uppercase with underscores replacing dots and hyphens. For example, `io.sapl.pdp.embedded.pdp-config-type` becomes `IO_SAPL_PDP_EMBEDDED_PDP_CONFIG_TYPE`.
+In containerized deployments, every property can be set via environment variables. Spring Boot converts property names to uppercase with underscores replacing dots and hyphens. For example, `io.sapl.pdp.embedded.pdp-config-type` becomes `IO_SAPL_PDP_EMBEDDED_PDP_CONFIG_TYPE`. The properties of the attribute repository instances are the exception, see [Attribute Repositories](#attribute-repositories).
 
 Configuration values follow Spring Boot's standard precedence: command line arguments override environment variables, and environment variables override values in `application.yml`.
 
@@ -196,18 +196,84 @@ A turned off API answers `404` and is left out of the API reference at `/scalar`
 sapl server --no-pdp-api
 ```
 
-A PDP id without a database in `ext-attributerepository.json` keeps its attribute values in the memory of the node: without the file, and with the file and the type `memory`. Both keep the values in the same place, so a PDP id that changes between them keeps its values. A PDP id that changes to a database reads the values of the database, and its values in memory are back when it changes to memory again. A node with the Attribute API but without the PDP API warns about this at start, since no client gets a decision from these values there.
+A node with the Attribute API but without the PDP API warns at start, since no client gets a decision from the attribute values of a PDP id that uses the instance `volatile` there.
 
-Every subscription that reads an attribute value gets all of it, so the attribute repository of a PDP id takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. The setting `maxValueBytes` in `ext-attributerepository.json` sets another limit, a whole number from `1` to what the database holds: 268435456 for Redis, 134217728 for PostgreSQL and 16773120 for MongoDB. For a PDP id in memory it is set by a file with only the type and the limit, a whole number from `1` to 268435456:
+### Attribute Repositories
 
-```json
-{
-  "type": "memory",
-  "maxValueBytes": 65536
-}
+The attribute values of a PDP id live in an attribute repository instance of the node. The node builds its instances at start from the properties below `io.sapl.node.attribute-repositories`, shares each among every PDP id that uses it and closes them at shutdown. The instance `volatile` always exists. It keeps its values in the memory of the node, and they are lost when the node stops. Further instances keep their values in PostgreSQL (`postgres`), MongoDB (`mongo`) or Redis (`redis`), also a Redis Cluster, each in a database of its own. Several instances can have the same type:
+
+```yaml
+io.sapl.node.attribute-repositories:
+  default: kundeb
+  instances:
+    volatile:
+      max-value-bytes: 65536
+    kundea:
+      type: postgres
+      host: db-a.example.com
+      port: 5432
+      database: sapl
+      username: sapl
+      password: ${KUNDEA_DB_PASSWORD}
+      ssl-bundle: attribute-db
+      pdp-ids:
+        allow: [kundea, kundea-test]
+    kundeb:
+      type: postgres
+      host: db-b.example.com
+      port: 5432
+      database: sapl
+      username: sapl
+      password: ${KUNDEB_DB_PASSWORD}
+      pdp-ids:
+        deny: [kundea]
+    cache:
+      type: redis
+      host: localhost
+      port: 6379
+      allow-insecure-transport: true
+
+spring.ssl.bundle.pem.attribute-db:
+  truststore:
+    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
-The type `memory` needs no secrets file and ignores the settings it does not know, as the databases do. The limit counts for this PDP id only. Another PDP id in memory keeps its own. A configuration with an invalid `maxValueBytes` is rejected, and the PDP id keeps its last configuration. A PDP id without the file keeps the default. A write of a larger value answers `413`, and nothing takes effect.
+| Property | Default | Description |
+|----------|---------|-------------|
+| `default` | `volatile` | The instance of a PDP id whose `pdp.json` names none. It must be enabled. |
+| `instances.<name>` | | An instance. The name is lower case letters and digits and starts with a letter. |
+| `type` | the name | `postgres`, `mongo` or `redis`. An instance named like its type needs none. `volatile` has no type. |
+| `enabled` | `true` | A disabled instance is checked at start but not built, and no PDP id can use it. |
+| `max-value-bytes` | `1048576` | The largest value, a whole number from `1` to what the database holds: 268435456 for Redis and for `volatile`, 134217728 for PostgreSQL and 16773120 for MongoDB. |
+| `pdp-ids.allow` | | Only these PDP ids may use the instance. |
+| `pdp-ids.deny` | | These PDP ids may not use the instance. `allow` and `deny` exclude each other. Without both every PDP id may use it. |
+| `ssl-bundle` | | The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. |
+| `allow-insecure-transport` | `false` | Connects to the database in clear text instead of TLS. |
+
+The other properties of an instance name its database, as the READMEs of `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis` list them. Secrets such as passwords come from environment variables or other property sources through placeholders. The node does not start with an unknown property, a value of the wrong type, a required property that is blank, a placeholder that cannot be resolved, a duration without a unit, an invalid name, an unknown type or one whose module is missing, `allow` and `deny` together, an entry of `allow` or `deny` that cannot be a PDP id, a `max-value-bytes` out of range, a `default` that names no enabled instance or an unknown `ssl-bundle`. The message names the instance and the property, never a value. A database that cannot be reached does not stop the start. The attributes of its instance are unavailable until it can be reached again, and it reconnects by itself.
+
+An instance on a database connects with TLS and verifies the certificate of the database and its host name. Without an `ssl-bundle` the trust store of the JVM verifies the certificate, which the options `-Djavax.net.ssl.trustStore` and `-Djavax.net.ssl.trustStorePassword` replace by another one. The native image of the node carries the CA certificates of the JDK that built it as this trust store and takes the same two options at its start, in front of `server`. Only `allow-insecure-transport: true` lets it connect in clear text, and the node warns at start, naming the instance, that credentials and attribute values cross the network unprotected. `allow-insecure-transport` and `ssl-bundle` exclude each other.
+
+With an `ssl-bundle` the connection enables only the cipher suites and protocols that the options of the bundle name, `spring.ssl.bundle.<type>.<name>.options.ciphers` and `options.enabled-protocols`. Without options the defaults of the JVM apply. The node does not start with options the JVM does not support. A database that shares no protocol or cipher suite with the options gets no connection, and the attributes of the instance are unavailable. The node reads the bundle once at start and does not follow a reload of the bundle, so a changed certificate or option takes effect with the next start. The driver of PostgreSQL reports a failed TLS handshake only as a failed connection with the SQL state `08006`, so the log of the node does not say whether the certificate, the host name or the protocol was refused. The log of the database does.
+
+An environment variable for these properties starts with `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_`, without an underscore between `ATTRIBUTE` and `REPOSITORIES`, and names a property of an instance without its hyphens:
+
+| Property | Environment variable |
+|----------|----------------------|
+| `default` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_DEFAULT` |
+| `instances.kundea.type` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_TYPE` |
+| `instances.kundea.max-value-bytes` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_MAXVALUEBYTES` |
+| `instances.kundea.ssl-bundle` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_SSLBUNDLE` |
+| `instances.kundea.allow-insecure-transport` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_ALLOWINSECURETRANSPORT` |
+| `instances.kundea.pdp-ids.allow` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_PDPIDS_ALLOW`, a list separated by commas |
+
+The node does not start with a setting below `io.sapl.node.attribute.repositories`, which is what `IO_SAPL_NODE_ATTRIBUTE_REPOSITORIES_` stands for, and names the right spelling. A variable that splits the name of a property of an instance, such as `..._KUNDEA_SSL_BUNDLE`, stops the start as an unknown property.
+
+The field `attributeRepository` of the `pdp.json` of a PDP id names its instance, `default` applies without it. A configuration that names an unknown or disabled instance, or one that does not allow its PDP id, is rejected with a message that names the PDP id and the instance, and the PDP id keeps its last configuration. A PDP id without an accepted configuration uses no instance, also not `default`: one whose first configuration was rejected, whose configuration was removed, or that the node does not know. Its attributes are unavailable, the Attribute API answers its requests with `503`, and nothing is written to any instance. A new configuration only changes the instance the PDP id uses. Nothing is built or closed, and the values in the instance before stay there. They are back when the PDP id uses that instance again. PDP ids that use the same instance never see the values of each other.
+
+Every subscription that reads an attribute value gets all of it, so an instance takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. `max-value-bytes` sets another limit for every PDP id that uses the instance. A write of a larger value answers `413`, its detail names the limit in bytes, and nothing takes effect.
+
+### The Attribute API
 
 Every request of the Attribute API is a `POST` with a JSON object as body to `/api/attributes/read`, `write`, `delete`, `list` or `count`. A member the operation does not know is rejected with `400`. `write` and `delete` apply all their operations in one transaction. `list` and `count` take a filter on the name, the library, the entity, the arguments and their number. `ATTRIBUTE-API.md` of `sapl-node` describes every member.
 
