@@ -116,11 +116,11 @@ Only the problem detail of an address without a value has a `type`, `https://sap
 The `sapl attributes` commands of the node send the same requests. Every option that takes JSON must be exactly one JSON value, so a text is written in quotes: `--entity '"alice"'`. Anything else is a usage error, and nothing is sent.
 
 ```bash
-sapl attributes write --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
-sapl attributes read --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
-sapl attributes list --url http://localhost:8080 --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10 --offset 0
-sapl attributes count --url http://localhost:8080 --token sapl_a1b2c3_secret --filter '{"environment":true}'
-sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes write --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
+sapl attributes read --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes list --url https://localhost:8443 --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10 --offset 0
+sapl attributes count --url https://localhost:8443 --token sapl_a1b2c3_secret --filter '{"environment":true}'
+sapl attributes delete --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
 ```
 
 | Command | Options |
@@ -130,7 +130,7 @@ sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --
 | `list` | `--filter` as a JSON object, `--limit` and `--offset`. |
 | `count` | `--filter` as a JSON object. |
 
-`read`, `list` and `count` print the answer of the API, or write it to the file of `--output`. `--url` defaults to the environment variable `SAPL_URL`, else to `http://localhost:8080`. `--basic-auth user:password` authenticates with HTTP Basic instead of a token. Without either, the environment variables `SAPL_BASIC_AUTH` and `SAPL_BEARER_TOKEN` apply.
+`read`, `list` and `count` print the answer of the API, or write it to the file of `--output`. `--url` defaults to the environment variable `SAPL_URL`, else to `https://localhost:8443`. A URL without TLS is refused, since attribute values and credentials can be read and changed on the network. A node without TLS, such as the node on `localhost:8080` out of the box, needs `--insecure` and its `http://` URL given with `--url`. `--insecure` also skips the verification of the TLS certificate. Use it only during development. `--basic-auth user:password` authenticates with HTTP Basic instead of a token. Without either, the environment variables `SAPL_BASIC_AUTH` and `SAPL_BEARER_TOKEN` apply.
 
 A command exits with `0` on success. A command exits with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and prints the reason: the `detail` of the problem detail, else the reason phrase of the status. A `404` without the type of an address without a value is told as a node that offers no Attribute API at the URL. It exits with `2` if the command line is invalid, for example a JSON option that is no JSON, or `write` with both `-f` and `--value`. `sapl attributes <command> --help` shows the options of a command and examples.
 

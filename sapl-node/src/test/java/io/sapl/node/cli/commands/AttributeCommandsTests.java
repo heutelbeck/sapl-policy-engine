@@ -18,6 +18,7 @@
 package io.sapl.node.cli.commands;
 
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_ANSWER_INCOMPLETE;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_HTTP_WITHOUT_TLS;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_LINE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_ATTRIBUTE_API;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
@@ -386,6 +387,38 @@ class AttributeCommandsTests {
         assertThat(err.toString()).contains(ERROR_UNREACHABLE.formatted(url));
     }
 
+    @MethodSource("everyCommand")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a URL without TLS is refused without --insecure, nothing is sent, and the error says what to do")
+    void whenUrlWithoutTlsAndNotInsecureThenRefusedAndNothingSent(String description,
+            Supplier<Callable<Integer>> command, List<String> arguments) {
+        assertThat(runAt(api.url(), command.get(), arguments.toArray(String[]::new))).isEqualTo(ERROR);
+        assertThat(api.requests()).isEmpty();
+        assertThat(err.toString().strip()).isEqualTo(ERROR_LINE.formatted(ERROR_HTTP_WITHOUT_TLS));
+    }
+
+    static Stream<Arguments> everyCommand() {
+        return Stream.of(
+                arguments("read", (Supplier<Callable<Integer>>) ReadAttributeCommand::new,
+                        List.of("--name", "user.role")),
+                arguments("write", (Supplier<Callable<Integer>>) WriteAttributeCommand::new,
+                        List.of("--name", "user.role", "--value", "1")),
+                arguments("delete", (Supplier<Callable<Integer>>) DeleteAttributeCommand::new,
+                        List.of("--name", "user.role")),
+                arguments("list", (Supplier<Callable<Integer>>) ListAttributeCommand::new, List.of()),
+                arguments("count", (Supplier<Callable<Integer>>) CountAttributeCommand::new, List.of()));
+    }
+
+    @Test
+    @DisplayName("a URL with TLS needs no --insecure, so the request goes out to the node")
+    void whenUrlWithTlsAndNotInsecureThenRequestGoesOut() {
+        val url = api.url().replace("http://", "https://");
+        api.close();
+
+        assertThat(runAt(url, new CountAttributeCommand())).isEqualTo(ERROR);
+        assertThat(err.toString()).contains(ERROR_UNREACHABLE.formatted(url));
+    }
+
     @Test
     @DisplayName("a request the API rejects exits with 1 and prints the detail of its problem detail")
     void whenApiRejectsThenExitOneWithDetail() {
@@ -431,9 +464,16 @@ class AttributeCommandsTests {
         }
     }
 
+    // The stub answers without TLS, which a command accepts only with --insecure.
     private int run(Callable<Integer> command, String... arguments) {
+        val args = new ArrayList<>(List.of("--insecure"));
+        args.addAll(List.of(arguments));
+        return runAt(api.url(), command, args.toArray(String[]::new));
+    }
+
+    private int runAt(String url, Callable<Integer> command, String... arguments) {
         val cli  = new CommandLine(command);
-        val args = new ArrayList<>(List.of("--url", api.url()));
+        val args = new ArrayList<>(List.of("--url", url));
         args.addAll(List.of(arguments));
         cli.setOut(new PrintWriter(out, true));
         cli.setErr(new PrintWriter(err, true));

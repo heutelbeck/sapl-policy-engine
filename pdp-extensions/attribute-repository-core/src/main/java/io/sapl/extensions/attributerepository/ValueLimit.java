@@ -35,7 +35,7 @@ import lombok.val;
  * @since 5.0.0
  */
 @UtilityClass
-class ValueLimit {
+public class ValueLimit {
 
     /** The largest value a repository lets in by default, one MiB. */
     static final int DEFAULT_MAX_VALUE_BYTES = 1024 * 1024;
@@ -60,11 +60,24 @@ class ValueLimit {
     }
 
     /**
+     * Tells whether the text of the operations of a transaction, as
+     * {@link RecordEncoding#operationsText} writes it for the database, has at
+     * most so many bytes in UTF-8.
+     *
+     * @param operations the operations of a transaction
+     * @param maxBytes the most bytes of the text of the operations
+     * @return whether the text of the operations has at most so many bytes
+     */
+    public static boolean operationsFit(List<AttributeOperation> operations, long maxBytes) {
+        return fitsIn(RecordEncoding.operationsText(operations), maxBytes);
+    }
+
+    /**
      * Whether a text has at most so many bytes in UTF-8. A character takes one
      * to three bytes, a pair of surrogates four, so a text that fits or does
      * not fit in any case is not encoded.
      */
-    private static boolean fitsIn(String text, int maxBytes) {
+    private static boolean fitsIn(String text, long maxBytes) {
         if (text.length() > maxBytes) {
             return false;
         }

@@ -48,10 +48,21 @@ public class SaplJwtAuthenticationConverter implements Converter<Jwt, AbstractAu
         val pdpIdValue = resolveStringClaim(jwt, pdpIdClaim);
         if (pdpIdValue == null || pdpIdValue.isBlank()) {
             if (properties.isRejectOnMissingPdpId()) {
-                throw new InvalidBearerTokenException(ERROR_MISSING_PDP_ID_CLAIM.formatted(pdpIdClaim));
+                throw missingPdpIdClaim(pdpIdClaim);
             }
             return new SaplJwtAuthenticationToken(jwt, PDP_CLIENT_AUTHORITIES, properties.getDefaultPdpId());
         }
         return new SaplJwtAuthenticationToken(jwt, PDP_CLIENT_AUTHORITIES, pdpIdValue);
+    }
+
+    /**
+     * The refusal of a token without the claim of the PDP id. The challenge
+     * of the refusal says {@code invalid_token} and names the missing claim.
+     *
+     * @param pdpIdClaim the claim of the PDP id
+     * @return the refusal
+     */
+    public static InvalidBearerTokenException missingPdpIdClaim(String pdpIdClaim) {
+        return new InvalidBearerTokenException(ERROR_MISSING_PDP_ID_CLAIM.formatted(pdpIdClaim));
     }
 }

@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.util.RateLimitedLogger;
 import lombok.val;
 
@@ -147,6 +148,8 @@ public final class RepositoryCallbacks {
     public void logRejection(PublishResult result) {
         if (result instanceof Rejected(var reason)) {
             rejectionLog.warn(WARN_TRANSACTION_REJECTED, reason);
+        } else if (result instanceof ValueTooLarge tooLarge) {
+            rejectionLog.warn(WARN_TRANSACTION_REJECTED, tooLarge);
         }
     }
 

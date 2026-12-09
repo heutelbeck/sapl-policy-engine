@@ -43,6 +43,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
@@ -55,6 +56,7 @@ import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.RepositoryCallbacks;
 import io.sapl.attributes.repository.RepositoryJobs;
 import io.sapl.attributes.repository.RepositoryListener;
@@ -282,7 +284,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
      * database. After it, the transaction is rejected and never takes effect
      * @param maxValueBytes the most bytes in UTF-8 of the text of a value for
      * the database. A transaction with a larger value is rejected as
-     * {@link PublishResult.Reason#TOO_LARGE} and changes nothing
+     * {@link PublishResult.ValueTooLarge} and changes nothing
      * @throws IllegalArgumentException if the capacity or the most bytes of a
      * value is less than one, a duration is not longer than zero, or the first
      * retry delay is longer than the longest
@@ -313,7 +315,8 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         this.transactionTimeout = cappedNanos(transactionTimeout);
         this.nextPoll           = System.nanoTime() + this.pollInterval;
         store.watch(hints);
-        Thread.ofVirtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false).start(this::work);
+        EngineThreads.virtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false)
+                .start(this::work);
     }
 
     private static void requirePositive(Duration duration, String name) {
@@ -329,7 +332,11 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     @Override
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
-        if (!ValueLimit.fits(transaction.operations(), maxValueBytes) || !store.fits(transaction.operations())) {
+        if (!ValueLimit.fits(transaction.operations(), maxValueBytes)) {
+            callbacks.tellOnCaller(callback, new ValueTooLarge(maxValueBytes));
+            return;
+        }
+        if (!store.fits(transaction.operations())) {
             callbacks.tellOnCaller(callback, REJECTED_TOO_LARGE);
             return;
         }

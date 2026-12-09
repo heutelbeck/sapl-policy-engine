@@ -46,6 +46,16 @@ public sealed interface PublishResult {
      */
     record Rejected(@NonNull Reason reason) implements PublishResult {}
 
+    /**
+     * The transaction was rejected, because a value in it is larger than the
+     * value limit of the repository for its PDP id. None of its operations
+     * took effect. Trying again never succeeds.
+     *
+     * @param maxValueBytes the value limit, the most bytes of the text of a
+     * value
+     */
+    record ValueTooLarge(int maxValueBytes) implements PublishResult {}
+
     /** Why a transaction was rejected. */
     enum Reason {
         /**
@@ -54,8 +64,8 @@ public sealed interface PublishResult {
          */
         QUEUE_FULL,
         /**
-         * The transaction, or a value in it, is larger than the repository can
-         * store or lets in. Trying again never succeeds.
+         * The transaction is larger than the database of the repository can
+         * store. Trying again never succeeds.
          */
         TOO_LARGE,
         /**

@@ -18,7 +18,6 @@
 package io.sapl.extensions.attributerepository;
 
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
-import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -37,7 +36,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
-import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
 import io.sapl.spring.pdp.embedded.PDPAutoConfiguration;
@@ -66,7 +65,7 @@ class AttributeRepositoryAutoConfigurationTests {
             repository.registerListener(changes -> {});
             assertThat(List.of(put(repository, ValueLimit.DEFAULT_MAX_VALUE_BYTES),
                     put(repository, ValueLimit.DEFAULT_MAX_VALUE_BYTES + 1)))
-                    .containsExactly(APPLIED, new Rejected(TOO_LARGE));
+                    .containsExactly(APPLIED, new ValueTooLarge(ValueLimit.DEFAULT_MAX_VALUE_BYTES));
         });
     }
 

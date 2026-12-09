@@ -17,7 +17,6 @@
  */
 package io.sapl.extensions.attributerepository.redis;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,6 +39,7 @@ import io.lettuce.core.api.sync.RedisScriptingCommands;
 import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
@@ -51,6 +51,7 @@ import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
+import io.sapl.extensions.attributerepository.ValueLimit;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -230,7 +231,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
 
     @Override
     public void watch(Events events) {
-        subscriber = Thread.ofVirtual().name("attribute-repository-redis-subscriber")
+        subscriber = EngineThreads.virtual().name("attribute-repository-redis-subscriber")
                 .inheritInheritableThreadLocals(false).start(() -> subscribe(events));
     }
 
@@ -256,8 +257,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      */
     @Override
     public boolean fits(List<AttributeOperation> operations) {
-        return RecordEncoding.operationsText(operations)
-                .getBytes(StandardCharsets.UTF_8).length <= MOST_OPERATIONS_BYTES;
+        return ValueLimit.operationsFit(operations, MOST_OPERATIONS_BYTES);
     }
 
     /**

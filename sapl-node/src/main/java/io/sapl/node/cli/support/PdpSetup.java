@@ -75,7 +75,7 @@ public record PdpSetup(
         @Nullable AutoCloseable closeable,
         @Nullable SubscriptionSecretsUnsealing secretsUnsealing) {
 
-    static final String DEFAULT_HTTP_URL = "https://localhost:8443";
+    public static final String DEFAULT_HTTP_URL = "https://localhost:8443";
 
     private static final String HTTPS_PREFIX = "https://";
 
@@ -214,11 +214,22 @@ public record PdpSetup(
      * @param defaultValue the built-in default URL
      * @return the resolved URL
      */
-    static String resolveUrl(@Nullable String flagValue, @Nullable String envValue, String defaultValue) {
+    public static String resolveUrl(@Nullable String flagValue, @Nullable String envValue, String defaultValue) {
         if (flagValue != null) {
             return flagValue;
         }
         return envValue != null ? envValue : defaultValue;
+    }
+
+    /**
+     * Tells whether a URL uses TLS, so that a connection to it may carry
+     * credentials without {@code --insecure}.
+     *
+     * @param url the URL
+     * @return whether the URL starts with {@code https://}, in any case
+     */
+    public static boolean usesTls(String url) {
+        return url.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length());
     }
 
     private static PdpSetup openRemote(RemoteConnectionOptions remote) throws SSLException {
@@ -230,7 +241,7 @@ public record PdpSetup(
 
     private static PdpSetup openHttp(RemoteConnectionOptions remote) throws SSLException {
         val url = resolveUrl(remote.url, System.getenv("SAPL_URL"), DEFAULT_HTTP_URL);
-        if (!remote.insecure && !url.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length())) {
+        if (!remote.insecure && !usesTls(url)) {
             throw new IllegalArgumentException(ERROR_HTTP_WITHOUT_TLS);
         }
         val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(url);

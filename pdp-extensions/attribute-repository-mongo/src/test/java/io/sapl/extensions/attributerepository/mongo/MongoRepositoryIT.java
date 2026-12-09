@@ -378,11 +378,14 @@ class MongoRepositoryIT extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction too large for a document of MongoDB is rejected at once, changes nothing, and the next transaction takes effect")
     void whenTransactionTooLargeForDocumentThenRejectedAndNextApplied() {
-        val writer   = application(ContractRecorder.recording()).repository();
+        // Each value is within the value limit, so the size limit of the record decides.
+        val writer   = applicationWithMaxValueBytes(ContractRecorder.recording(), MongoRepositoryStore.MOST_VALUE_BYTES)
+                .repository();
         val tooLarge = new CompletableFuture<PublishResult>();
         val next     = new CompletableFuture<PublishResult>();
+        val half     = Value.of("x".repeat(9_000_000));
 
-        writer.publish(Transaction.of(new Put(A, Value.of("x".repeat(17_000_000)))), tooLarge::complete);
+        writer.publish(Transaction.of(new Put(A, half), new Put(address("test.huge"), half)), tooLarge::complete);
         writer.publish(Transaction.of(new Put(B, Value.of(1))), next::complete);
 
         assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));

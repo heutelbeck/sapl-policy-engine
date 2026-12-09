@@ -62,6 +62,7 @@ import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.ContractRecorder.Answer;
@@ -73,7 +74,6 @@ import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
-import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -316,7 +316,7 @@ public abstract class AttributeRepositoryContractTests {
                 SMALL_MAX_VALUE_BYTES + 1);
 
         assertThat(List.of(application.publish(put(A, atLimit)), application.publish(put(B, overLimit))))
-                .containsExactly(APPLIED, new Rejected(TOO_LARGE));
+                .containsExactly(APPLIED, new ValueTooLarge(SMALL_MAX_VALUE_BYTES));
         assertThat(application.subscribe(A, B)).isEqualTo(Map.of(A, atLimit, B, ABSENT));
     }
 

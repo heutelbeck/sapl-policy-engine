@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
+import io.sapl.node.cli.support.PdpSetup;
 import lombok.val;
 import picocli.CommandLine;
 
@@ -61,7 +62,7 @@ class BaseAttributeCommandTests {
         @Test
         @DisplayName("then basic auth credentials are sent as basic auth header")
         void thenBasicAuthCredentialsAreSentAsBasicAuthorizationHeader() {
-            cmd.execute("--url", apiServer.url(), "--name", NAME, "--basic-auth", "user:pw");
+            cmd.execute("--url", apiServer.url(), "--insecure", "--name", NAME, "--basic-auth", "user:pw");
             assertThat(apiServer).satisfies(actual -> {
                 assertThat(actual.lastRequest().headers().getFirst("Authorization")).isEqualTo(
                         "Basic " + Base64.getEncoder().encodeToString("user:pw".getBytes(StandardCharsets.UTF_8)));
@@ -72,7 +73,7 @@ class BaseAttributeCommandTests {
         @Test
         @DisplayName("then api key auth credentials are sent as bearer")
         void thenApiKeyAuthIsSentAsBearer() {
-            cmd.execute("--url", apiServer.url(), "--name", NAME, "--token", "sapl_somekey12345");
+            cmd.execute("--url", apiServer.url(), "--insecure", "--name", NAME, "--token", "sapl_somekey12345");
             assertThat(apiServer.lastRequest().headers().getFirst("Authorization"))
                     .isEqualTo("Bearer sapl_somekey12345");
         }
@@ -94,7 +95,7 @@ class BaseAttributeCommandTests {
         @Test
         @DisplayName("then the default url is used when nothing is set")
         void thenDefaultURLIsSetWhenNothingIsSet() {
-            assertThat(commandWith(Map.of(), "--name", NAME).resolvedURL()).isEqualTo("http://localhost:8080");
+            assertThat(commandWith(Map.of(), "--name", NAME).resolvedURL()).isEqualTo(PdpSetup.DEFAULT_HTTP_URL);
         }
 
         @Test

@@ -22,7 +22,6 @@ import static io.sapl.attributes.repository.AttributeFilter.ALL;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
-import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessorTests.textOfBytes;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +53,7 @@ import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.ContractRecorder.Answer;
 import io.sapl.extensions.attributerepository.ContractRecorder.Change;
@@ -145,7 +145,8 @@ class MultiplexingAttributeRepositoryTests {
                 publish(multiplexer, ALPHA, new Present(textOfBytes(small + 1))),
                 publish(multiplexer, BETA, new Present(textOfBytes(ValueLimit.DEFAULT_MAX_VALUE_BYTES))),
                 publish(multiplexer, BETA, new Present(textOfBytes(ValueLimit.DEFAULT_MAX_VALUE_BYTES + 1)))))
-                .containsExactly(APPLIED, new Rejected(TOO_LARGE), APPLIED, new Rejected(TOO_LARGE));
+                .containsExactly(APPLIED, new ValueTooLarge(small), APPLIED,
+                        new ValueTooLarge(ValueLimit.DEFAULT_MAX_VALUE_BYTES));
     }
 
     @Test

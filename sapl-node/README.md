@@ -374,7 +374,8 @@ sapl attributes list   [--filter <json object>] [--limit <n>] [--offset <n>]
 sapl attributes count  [--filter <json object>]
 
 Options of every command:
-  --url          URL of the node (defaults to SAPL_URL, else http://localhost:8080)
+  --url          URL of the node (defaults to SAPL_URL, else https://localhost:8443)
+  --insecure     Accept a connection without TLS and skip TLS certificate verification. Development only
   --token        Bearer token for an API key or a JWT (env: SAPL_BEARER_TOKEN)
   --basic-auth   HTTP Basic credentials as user:password (env: SAPL_BASIC_AUTH)
   --output       File for the answer of read, list and count

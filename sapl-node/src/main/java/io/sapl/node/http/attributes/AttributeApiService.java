@@ -44,6 +44,7 @@ import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Reason;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.node.SaplNodeProperties;
 import lombok.val;
@@ -57,12 +58,13 @@ import tools.jackson.databind.JsonNode;
 @Service
 class AttributeApiService {
 
-    static final String ERROR_NO_RESULT      = "The attribute repository did not tell the result of the change in time. The change may still take effect.";
-    static final String ERROR_NOT_READABLE   = "The attribute repository cannot be read.";
-    static final String ERROR_PUBLISH_FAILED = "The attribute repository failed to tell the result of a change.";
-    static final String ERROR_REFUSED        = "The database of the attribute repository refuses the change for its data.";
-    static final String ERROR_REJECTED       = "The attribute repository did not accept the change, because of %s.";
-    static final String ERROR_TOO_LARGE      = "The change is too large for the attribute repository to store.";
+    static final String ERROR_NO_RESULT       = "The attribute repository did not tell the result of the change in time. The change may still take effect.";
+    static final String ERROR_NOT_READABLE    = "The attribute repository cannot be read.";
+    static final String ERROR_PUBLISH_FAILED  = "The attribute repository failed to tell the result of a change.";
+    static final String ERROR_REFUSED         = "The database of the attribute repository refuses the change for its data.";
+    static final String ERROR_REJECTED        = "The attribute repository did not accept the change, because of %s.";
+    static final String ERROR_TOO_LARGE       = "The change is too large for the attribute repository to store.";
+    static final String ERROR_VALUE_TOO_LARGE = "A value is larger than the limit of %d bytes of the attribute repository.";
 
     /**
      * How long a request waits at most for the result of a change. A
@@ -213,6 +215,9 @@ class AttributeApiService {
         }
         if (told instanceof Rejected(var reason)) {
             throw rejection(reason);
+        }
+        if (told instanceof ValueTooLarge(var maxValueBytes)) {
+            throw new TransactionTooLargeException(ERROR_VALUE_TOO_LARGE.formatted(maxValueBytes));
         }
     }
 

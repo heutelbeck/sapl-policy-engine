@@ -44,6 +44,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.api.model.Value;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.pip.AttributeSourceCall.Origin;
@@ -238,7 +239,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         this.timestampSource     = timestampSource;
         this.state               = new BrokerState(attributeRepository != null, catalog::resolve);
         val scheduler = new ScheduledThreadPoolExecutor(1, runnable -> {
-            val thread = Thread.ofVirtual().unstarted(runnable);
+            val thread = EngineThreads.virtual().unstarted(runnable);
             thread.setName("PolicyInformationPointAttributeBroker-grace-period");
             return thread;
         });
@@ -545,7 +546,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             return;
         }
         start.running().attach(wrapper);
-        Thread.startVirtualThread(() -> deliver(start, wrapper));
+        EngineThreads.startVirtual(() -> deliver(start, wrapper));
     }
 
     private void deliver(SourceStart start, ResilientWrappedAttributeFinder wrapper) {
@@ -606,7 +607,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 for (var next = told.poll(); next != null; next = told.poll()) {
                     val effects = transitionUnderLock(next);
                     if (!effects.isEmptyOutsideTheLock()) {
-                        Thread.startVirtualThread(() -> carryOut(effects));
+                        EngineThreads.startVirtual(() -> carryOut(effects));
                     }
                 }
             } finally {
@@ -624,7 +625,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private void awaitGracePeriod(GraceStart grace) {
         try {
             val elapsed = gracePeriodScheduler.schedule(
-                    () -> Thread.startVirtualThread(
+                    () -> EngineThreads.startVirtual(
                             () -> transition(() -> state.graceElapsed(grace.attributeSubscriptionId(), grace.timer()))),
                     TimeUnit.NANOSECONDS.convert(grace.period()), TimeUnit.NANOSECONDS);
             grace.running().attach(() -> elapsed.cancel(false));
@@ -641,7 +642,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * notifications, so a subscriber has one such thread at a time.
      */
     private void requestNotification(long subscriberId) {
-        Thread.startVirtualThread(() -> runNotifications(subscriberId));
+        EngineThreads.startVirtual(() -> runNotifications(subscriberId));
     }
 
     private void runNotifications(long subscriberId) {

@@ -55,7 +55,7 @@ class AttributeApiValueLimitTests extends AttributeApiValueLimitTestSupport {
     void whenValueOneByteOverLargestThenRefusedWith413() {
         // The text of a text value for the database is its tag, two quotes and the text.
         val overLimit = "x".repeat(MAX_VALUE_BYTES + 1 - 3);
-        await().atMost(WAIT).untilAsserted(() -> write(overLimit)
-                .andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE, AttributeApiService.ERROR_TOO_LARGE)));
+        await().atMost(WAIT).untilAsserted(() -> write(overLimit).andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE,
+                AttributeApiService.ERROR_VALUE_TOO_LARGE.formatted(MAX_VALUE_BYTES))));
     }
 }

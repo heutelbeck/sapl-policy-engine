@@ -58,11 +58,10 @@ public class AttributeRepositoryFactory {
     static final String MEMORY = "memory";
 
     /**
-     * The most bytes of the text of a value in memory. No database bounds it,
-     * and the limits of a put bound each text in the value but not the value,
-     * so it is the largest whole number the setting takes.
+     * The most bytes of the text of a value in memory, 256 MiB. No database
+     * bounds it, so it is the bound of the largest database, Redis.
      */
-    static final int MOST_MEMORY_VALUE_BYTES = Integer.MAX_VALUE;
+    static final int MOST_MEMORY_VALUE_BYTES = 256 * 1024 * 1024;
 
     private static final Map<String, AttributeRepositoryProvider> PROVIDERS = loadProviders();
 

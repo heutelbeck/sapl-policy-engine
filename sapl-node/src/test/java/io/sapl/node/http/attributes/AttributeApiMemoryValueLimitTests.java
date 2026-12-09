@@ -54,8 +54,9 @@ class AttributeApiMemoryValueLimitTests extends AttributeApiValueLimitTestSuppor
     void whenValueOneByteOverLargestThenRefusedWith413AndAtLargestWrittenWith204() throws Exception {
         // The text of a text value for the database is its tag, two quotes and the text.
         val atLimit = "x".repeat(MAX_VALUE_BYTES - 3);
-        await().atMost(WAIT).untilAsserted(() -> write(atLimit + "x")
-                .andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE, AttributeApiService.ERROR_TOO_LARGE)));
+        await().atMost(WAIT)
+                .untilAsserted(() -> write(atLimit + "x").andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE,
+                        AttributeApiService.ERROR_VALUE_TOO_LARGE.formatted(MAX_VALUE_BYTES))));
 
         write(atLimit).andExpect(status().isNoContent());
     }

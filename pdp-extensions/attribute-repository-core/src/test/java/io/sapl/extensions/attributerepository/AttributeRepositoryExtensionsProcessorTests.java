@@ -22,7 +22,6 @@ import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
-import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_BUILD_FAILED;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_INVALID_SETTINGS;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_NOT_AN_OBJECT;
@@ -59,6 +58,7 @@ import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.pdp.configuration.PreparationResult;
 import io.sapl.pdp.configuration.PreparationResult.Accepted;
 import lombok.val;
@@ -146,8 +146,12 @@ class AttributeRepositoryExtensionsProcessorTests {
             return Stream.concat(
                     invalidMaxValueBytes(TestAttributeRepositoryProvider.TYPE,
                             TestAttributeRepositoryProvider.MOST_VALUE_BYTES),
-                    invalidMaxValueBytes(AttributeRepositoryFactory.MEMORY,
-                            AttributeRepositoryFactory.MOST_MEMORY_VALUE_BYTES));
+                    Stream.concat(
+                            invalidMaxValueBytes(AttributeRepositoryFactory.MEMORY,
+                                    AttributeRepositoryFactory.MOST_MEMORY_VALUE_BYTES),
+                            Stream.of(invalid("larger than 256 MiB", AttributeRepositoryFactory.MEMORY,
+                                    AttributeRepositoryFactory.MOST_MEMORY_VALUE_BYTES,
+                                    Value.of(256L * 1024 * 1024 + 1)))));
         }
 
         private static Stream<Arguments> invalidMaxValueBytes(String type, int mostValueBytes) {
@@ -275,7 +279,7 @@ class AttributeRepositoryExtensionsProcessorTests {
 
             assertThat(List.of(publish(repositories, textOfBytes(maxValueBytes)),
                     publish(repositories, textOfBytes(maxValueBytes + 1))))
-                    .containsExactly(APPLIED, new Rejected(TOO_LARGE));
+                    .containsExactly(APPLIED, new ValueTooLarge(maxValueBytes));
         }
 
         static Stream<Arguments> largestValues() {
@@ -301,7 +305,7 @@ class AttributeRepositoryExtensionsProcessorTests {
 
             assertThat(List.of(publish(repositories, ADDRESS, textOfBytes(small + 1)),
                     publish(repositories, OTHER, textOfBytes(small + 1))))
-                    .containsExactly(new Rejected(TOO_LARGE), APPLIED);
+                    .containsExactly(new ValueTooLarge(small), APPLIED);
         }
 
         @ParameterizedTest(name = "{0}")

@@ -75,7 +75,6 @@ public class AttributeApiController {
     private static final String DESC_HTTP_413_BODY    = "The body exceeds io.sapl.node.attribute-api.max-request-body-bytes.";
     private static final String DESC_HTTP_422         = "The database of the attribute repository refuses the change for its data. Sending it again does not help.";
     private static final String DESC_HTTP_503         = "The attribute repository is unavailable. Try again after the time in the Retry-After header.";
-    private static final String DESC_PROBLEM          = "A problem detail of RFC 9457. Its detail tells why, its type is about:blank.";
     private static final String DESC_PROBLEM_NO_VALUE = "A problem detail of RFC 9457 with the type "
             + PROBLEM_TYPE_NO_VALUE + ".";
 
@@ -102,23 +101,14 @@ public class AttributeApiController {
     @PostMapping("/read")
     @Operation(summary = "Read the value at an address.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_ADDRESS))), responses = {
             @ApiResponse(responseCode = "200", description = "The bare value.", content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(description = "Any JSON value."))),
-            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
+            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
             @ApiResponse(responseCode = "404", description = DESC_HTTP_404, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM_NO_VALUE), schemaProperties = {
                     @SchemaProperty(name = "type", schema = @Schema(type = "string", format = "uri")),
                     @SchemaProperty(name = "title", schema = @Schema(type = "string")),
                     @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
                     @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })) })
+            @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<JsonNode> read(@RequestBody String body) {
         return ResponseEntity.ok(service.read(currentPdpId(), body));
     }
@@ -133,22 +123,10 @@ public class AttributeApiController {
     @PostMapping("/write")
     @Operation(summary = "Write and delete values in one transaction. An operation without op writes. A ttl is in seconds.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_WRITE))), responses = {
             @ApiResponse(responseCode = "204", description = DESC_HTTP_204, content = @Content),
-            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })) })
+            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<Void> write(@RequestBody String body) {
         service.write(currentPdpId(), body);
         return ResponseEntity.noContent().build();
@@ -164,22 +142,10 @@ public class AttributeApiController {
     @PostMapping("/delete")
     @Operation(summary = "Delete the values at addresses in one transaction.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(EXAMPLE_DELETE))), responses = {
             @ApiResponse(responseCode = "204", description = DESC_HTTP_204, content = @Content),
-            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })) })
+            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "413", description = DESC_HTTP_413, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "422", description = DESC_HTTP_422, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<Void> delete(@RequestBody String body) {
         service.delete(currentPdpId(), body);
         return ResponseEntity.noContent().build();
@@ -197,18 +163,9 @@ public class AttributeApiController {
     @Operation(summary = "List one page of the values a filter selects. All conditions of a filter must hold. Without a body or a filter all values are listed.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, content = @Content(examples = @ExampleObject(EXAMPLE_LIST))), responses = {
             @ApiResponse(responseCode = "200", description = "The listed attributes.", content = @Content(mediaType = APPLICATION_JSON_VALUE, array = @ArraySchema(schema = @Schema(type = "object", description = "The address and the value of an attribute.")), examples = @ExampleObject("""
                     [{"entity": "alice", "name": "user.role", "arguments": ["admin"], "value": true}]"""))),
-            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })) })
+            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<List<JsonNode>> list(@RequestBody(required = false) String body) {
         return ResponseEntity.ok(service.list(currentPdpId(), body));
     }
@@ -223,21 +180,28 @@ public class AttributeApiController {
     @Operation(summary = "Count the values a filter selects. Without a body or a filter all values are counted.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, content = @Content(examples = @ExampleObject("""
             {"filter": {"name": "user.role", "environment": true}}"""))), responses = {
             @ApiResponse(responseCode = "200", description = "The number of values.", content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(type = "integer", format = "int64"))),
-            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })),
-            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(type = "object", description = DESC_PROBLEM), schemaProperties = {
-                    @SchemaProperty(name = "title", schema = @Schema(type = "string")),
-                    @SchemaProperty(name = "status", schema = @Schema(type = "integer")),
-                    @SchemaProperty(name = "detail", schema = @Schema(type = "string")) })) })
+            @ApiResponse(responseCode = "400", description = DESC_HTTP_400, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "413", description = DESC_HTTP_413_BODY, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
+            @ApiResponse(responseCode = "503", description = DESC_HTTP_503, content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))) })
     public ResponseEntity<Long> count(@RequestBody(required = false) String body) {
         return ResponseEntity.ok(service.count(currentPdpId(), body));
     }
+
+    /**
+     * The problem detail of RFC 9457 of a refused request, declared once as
+     * the schema {@code ProblemDetail} of the API. It only describes the
+     * answer.
+     *
+     * @param title the reason phrase of the status
+     * @param status the HTTP status
+     * @param detail why the request was refused
+     */
+    @Schema(name = "ProblemDetail", description = "A problem detail of RFC 9457. It has no type, which stands for about:blank, so the status says what went wrong.", requiredProperties = {
+            "title", "status" })
+    record Problem(
+            @Schema(description = "The reason phrase of the status.") String title,
+            @Schema(description = "The HTTP status.") Integer status,
+            @Schema(description = "Why the request was refused.") String detail) {}
 
     private String currentPdpId() {
         val pdpId = tenantResolver.resolve();

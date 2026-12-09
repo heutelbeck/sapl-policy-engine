@@ -95,7 +95,9 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction too large for a jsonb of PostgreSQL is rejected at once, changes nothing, and the next transaction takes effect")
     void whenTransactionTooLargeForJsonbThenRejectedAndNextApplied() {
-        val writer    = application(ContractRecorder.recording()).repository();
+        // Each value is within the value limit, so the limit of PostgreSQL decides.
+        val writer    = applicationWithMaxValueBytes(ContractRecorder.recording(),
+                PostgresRepositoryStore.MOST_VALUE_BYTES).repository();
         val tooLarge  = new CompletableFuture<PublishResult>();
         val next      = new CompletableFuture<PublishResult>();
         val longest   = Value.of("x".repeat(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS.getMaxStringLength()));

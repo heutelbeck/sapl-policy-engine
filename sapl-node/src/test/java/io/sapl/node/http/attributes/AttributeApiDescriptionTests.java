@@ -23,7 +23,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +55,9 @@ import tools.jackson.databind.json.JsonMapper;
         SpringDocWebMvcConfiguration.class })
 class AttributeApiDescriptionTests {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final JsonMapper JSON                     = JsonMapper.builder().build();
+    private static final String     PROBLEM_DETAIL           = "ProblemDetail";
+    private static final String     PROBLEM_DETAIL_REFERENCE = "#/components/schemas/" + PROBLEM_DETAIL;
 
     @Autowired
     private MockMvc mockMvc;
@@ -68,36 +69,48 @@ class AttributeApiDescriptionTests {
     private BlockingTenantResolver tenantResolver;
 
     @Test
-    @DisplayName("no types of the Java implementation appear as types of the API")
-    void whenDescribedThenNoImplementationTypesAreDescribed() throws Exception {
-        assertThat(description().path("components").path("schemas").propertyNames()).isEmpty();
+    @DisplayName("the problem detail is the only type of the API, and no type of the Java implementation appears")
+    void whenDescribedThenTheProblemDetailIsTheOnlyType() throws Exception {
+        val schemas = description().path("components").path("schemas");
+
+        assertThatObject(schemas).satisfies(
+                actual -> assertThat(actual.propertyNames()).containsExactly(PROBLEM_DETAIL),
+                actual -> assertThat(actual.path(PROBLEM_DETAIL).path("properties").propertyNames())
+                        .containsExactlyInAnyOrder("title", "status", "detail"));
     }
 
     @MethodSource
     @ParameterizedTest(name = "{1} of {0}")
-    @DisplayName("a rejected request is described with the problem detail the client receives")
-    void whenRequestIsRejectedThenTheProblemDetailIsDescribed(String operation, String status, List<String> members)
-            throws Exception {
+    @DisplayName("a rejected request is described with a reference to the problem detail the client receives")
+    void whenRequestIsRejectedThenTheProblemDetailIsReferenced(String operation, String status) throws Exception {
         val content = response(operation, status).path("content");
 
         assertThatObject(content).satisfies(
                 actual -> assertThat(actual.propertyNames()).containsExactly(MediaType.APPLICATION_PROBLEM_JSON_VALUE),
-                actual -> assertThat(actual.path(MediaType.APPLICATION_PROBLEM_JSON_VALUE).path("schema")
-                        .path("properties").propertyNames()).containsExactlyInAnyOrderElementsOf(members));
+                actual -> assertThat(
+                        actual.path(MediaType.APPLICATION_PROBLEM_JSON_VALUE).path("schema").path("$ref").asString())
+                        .isEqualTo(PROBLEM_DETAIL_REFERENCE));
     }
 
-    static Stream<Arguments> whenRequestIsRejectedThenTheProblemDetailIsDescribed() {
-        val problem         = List.of("title", "status", "detail");
-        val problemWithType = List.of("type", "title", "status", "detail");
-        return Stream.of(arguments("read", "400", problem), arguments("read", "404", problemWithType),
-                arguments("read", "413", problem), arguments("read", "503", problem),
-                arguments("write", "400", problem), arguments("write", "413", problem),
-                arguments("write", "422", problem), arguments("write", "503", problem),
-                arguments("delete", "400", problem), arguments("delete", "413", problem),
-                arguments("delete", "422", problem), arguments("delete", "503", problem),
-                arguments("list", "400", problem), arguments("list", "413", problem), arguments("list", "503", problem),
-                arguments("count", "400", problem), arguments("count", "413", problem),
-                arguments("count", "503", problem));
+    static Stream<Arguments> whenRequestIsRejectedThenTheProblemDetailIsReferenced() {
+        return Stream.of(arguments("read", "400"), arguments("read", "413"), arguments("read", "503"),
+                arguments("write", "400"), arguments("write", "413"), arguments("write", "422"),
+                arguments("write", "503"), arguments("delete", "400"), arguments("delete", "413"),
+                arguments("delete", "422"), arguments("delete", "503"), arguments("list", "400"),
+                arguments("list", "413"), arguments("list", "503"), arguments("count", "400"),
+                arguments("count", "413"), arguments("count", "503"));
+    }
+
+    @Test
+    @DisplayName("a read without a value is described with the problem detail whose type tells it apart")
+    void whenReadFindsNoValueThenTheProblemDetailWithTypeIsDescribed() throws Exception {
+        val content = response("read", "404").path("content");
+
+        assertThatObject(content).satisfies(
+                actual -> assertThat(actual.propertyNames()).containsExactly(MediaType.APPLICATION_PROBLEM_JSON_VALUE),
+                actual -> assertThat(actual.path(MediaType.APPLICATION_PROBLEM_JSON_VALUE).path("schema")
+                        .path("properties").propertyNames())
+                        .containsExactlyInAnyOrder("type", "title", "status", "detail"));
     }
 
     @MethodSource

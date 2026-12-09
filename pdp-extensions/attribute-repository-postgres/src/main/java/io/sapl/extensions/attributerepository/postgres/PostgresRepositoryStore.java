@@ -18,7 +18,6 @@
 package io.sapl.extensions.attributerepository.postgres;
 
 import java.io.Serial;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -42,6 +41,7 @@ import org.jspecify.annotations.Nullable;
 import org.postgresql.PGConnection;
 
 import io.sapl.api.SaplVersion;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
@@ -55,6 +55,7 @@ import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
 import io.sapl.extensions.attributerepository.StoreFailedException;
 import io.sapl.extensions.attributerepository.TransactionRefusedException;
+import io.sapl.extensions.attributerepository.ValueLimit;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.experimental.StandardException;
@@ -181,7 +182,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     @Override
     public void watch(Events events) {
-        listener = Thread.ofVirtual().name("attribute-repository-postgres-listener")
+        listener = EngineThreads.virtual().name("attribute-repository-postgres-listener")
                 .inheritInheritableThreadLocals(false).start(() -> listen(events));
     }
 
@@ -215,8 +216,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      */
     @Override
     public boolean fits(List<AttributeOperation> operations) {
-        return RecordEncoding.operationsText(operations)
-                .getBytes(StandardCharsets.UTF_8).length <= MOST_OPERATIONS_BYTES;
+        return ValueLimit.operationsFit(operations, MOST_OPERATIONS_BYTES);
     }
 
     @Override

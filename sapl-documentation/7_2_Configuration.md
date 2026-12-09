@@ -198,7 +198,7 @@ sapl server --no-pdp-api
 
 A PDP id without a database in `ext-attributerepository.json` keeps its attribute values in the memory of the node: without the file, and with the file and the type `memory`. Both keep the values in the same place, so a PDP id that changes between them keeps its values. A PDP id that changes to a database reads the values of the database, and its values in memory are back when it changes to memory again. A node with the Attribute API but without the PDP API warns about this at start, since no client gets a decision from these values there.
 
-Every subscription that reads an attribute value gets all of it, so the attribute repository of a PDP id takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. The setting `maxValueBytes` in `ext-attributerepository.json` sets another limit, a whole number from `1` to what the database holds: 268435456 for Redis, 134217728 for PostgreSQL and 16773120 for MongoDB. For a PDP id in memory it is set by a file with only the type and the limit, a whole number from `1` to 2147483647:
+Every subscription that reads an attribute value gets all of it, so the attribute repository of a PDP id takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. The setting `maxValueBytes` in `ext-attributerepository.json` sets another limit, a whole number from `1` to what the database holds: 268435456 for Redis, 134217728 for PostgreSQL and 16773120 for MongoDB. For a PDP id in memory it is set by a file with only the type and the limit, a whole number from `1` to 268435456:
 
 ```json
 {
@@ -216,15 +216,15 @@ The Attribute API answers a change with `204` once it took effect. A change wait
 Every error of the Attribute API is a problem detail of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) as `application/problem+json`, with the `title` of the status, the `status` and a `detail` that says why. Only the `404` of an address without a value has a `type`, `https://sapl.io/problems/no-attribute-value`. The `404` of a node whose Attribute API is turned off has no type, so a client tells the two apart by the type and not by the status. The `sapl attributes` commands send the same requests:
 
 ```shell
-sapl attributes write --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
-sapl attributes read --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
-sapl attributes list --url http://localhost:8080 --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10
-sapl attributes count --url http://localhost:8080 --token sapl_a1b2c3_secret --filter '{"environment":true}'
-sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
-sapl attributes write --url http://localhost:8080 --token sapl_a1b2c3_secret -f operations.json
+sapl attributes write --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
+sapl attributes read --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes list --url https://localhost:8443 --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10
+sapl attributes count --url https://localhost:8443 --token sapl_a1b2c3_secret --filter '{"environment":true}'
+sapl attributes delete --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes write --url https://localhost:8443 --token sapl_a1b2c3_secret -f operations.json
 ```
 
-Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter` included, must be exactly one JSON value. A text is written in quotes, so `--entity alice` is a usage error and `--entity '"alice"'` is the text `alice`. A usage error exits with `2` and sends nothing. A request the API rejects, or a node that cannot be reached, exits with `1`. A change that waits for the database prints a warning on stderr, which `sapl -q attributes ...` leaves out.
+Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter` included, must be exactly one JSON value. A text is written in quotes, so `--entity alice` is a usage error and `--entity '"alice"'` is the text `alice`. `--url` defaults to the environment variable `SAPL_URL`, else to `https://localhost:8443`. A URL without TLS is refused, since attribute values and credentials can be read and changed on the network. A node without TLS, such as the node on `localhost:8080` out of the box, needs `--insecure` and its `http://` URL given with `--url`. `--insecure` also skips the verification of the TLS certificate. Use it only during development. A usage error exits with `2` and sends nothing. A request the API rejects, or a node that cannot be reached, exits with `1`. A change that waits for the database prints a warning on stderr, which `sapl -q attributes ...` leaves out.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|

@@ -73,6 +73,7 @@ import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Reason;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
 import io.sapl.attributes.repository.RepositoryListener;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.attributes.repository.Transaction;
@@ -437,7 +438,19 @@ class AttributeApiServiceTests {
             val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(TOO_LARGE)), properties);
 
             assertThatExceptionOfType(TransactionTooLargeException.class)
-                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE));
+                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE)).withMessage(AttributeApiService.ERROR_TOO_LARGE);
+        }
+
+        @Test
+        @DisplayName("a change with a value over the value limit is too large, and the message names the limit")
+        void whenRejectedAsValueTooLargeThenTooLargeNamingTheLimit() {
+            val maxValueBytes = 64;
+            val rejecting     = new AttributeApiService(new AnsweringRepository(new ValueTooLarge(maxValueBytes)),
+                    properties);
+
+            assertThatExceptionOfType(TransactionTooLargeException.class)
+                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE))
+                    .withMessage(AttributeApiService.ERROR_VALUE_TOO_LARGE.formatted(maxValueBytes));
         }
 
         @Test

@@ -18,6 +18,7 @@
 package io.sapl.node.auth.http;
 
 import static io.sapl.node.auth.JwtClaimPaths.resolveStringClaim;
+import static io.sapl.node.auth.SaplJwtAuthenticationConverter.missingPdpIdClaim;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -240,7 +241,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
         }
         if (pdpIdValue == null || pdpIdValue.isBlank()) {
             if (properties.isRejectOnMissingPdpId()) {
-                throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS);
+                throw new HttpAuthenticationException(ERROR_BAD_CREDENTIALS, missingPdpIdClaim(pdpIdClaim));
             }
             return new Outcome.Success(new HttpAuthResult(properties.getDefaultPdpId(), expiresAt), expiresAt);
         }

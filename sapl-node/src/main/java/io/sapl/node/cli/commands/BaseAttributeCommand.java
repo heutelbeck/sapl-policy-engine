@@ -43,8 +43,10 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
+import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
 import lombok.AccessLevel;
 import lombok.experimental.StandardException;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
@@ -53,6 +55,7 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import reactor.netty.http.Http11SslContextSpec;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 import tools.jackson.core.JacksonException;
@@ -63,45 +66,48 @@ import tools.jackson.databind.json.JsonMapper;
  * Sends one request to the Attribute API of a running SAPL node. Every request
  * is a POST with a JSON body to {@code /api/attributes/<operation>}.
  */
+@Slf4j
 @Command(exitCodeListHeading = "%nExit codes:%n", exitCodeList = { "0:The request succeeded.",
         "1:A file could not be read, the node could not be reached, or the Attribute API rejected the request or found no value.",
         "2:The command line is invalid." })
 public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     static final String ERROR_ANSWER_INCOMPLETE = "The answer of the node at %s did not arrive whole. Run with -v for the cause.";
+    static final String ERROR_HTTP_WITHOUT_TLS  = "Refusing to connect to the node without TLS. Without TLS, attribute values and credentials can be read and changed on the network. Give an https:// URL with --url or SAPL_URL, or accept the risk for a local node with --insecure.";
     static final String ERROR_LINE              = "Error: %s";
     static final String ERROR_NO_ATTRIBUTE_API  = "The node at %s offers no Attribute API.";
     static final String ERROR_NO_VALUE          = "The address has no value.";
     static final String ERROR_REJECTED          = "The Attribute API answered %d: %s";
     static final String ERROR_UNREACHABLE       = "The node at %s cannot be reached. Run with -v for the cause.";
 
+    static final String WARN_INSECURE = "Connecting to the node at {} with --insecure. Without TLS, or with a TLS certificate that is not verified, attribute values and credentials can be read and changed on the network. Use an https URL with a trusted certificate in production.";
+
     // How many parts of an answer may arrive before the output takes them.
     private static final int PARTS_IN_FLIGHT = 8;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-
-    private static final String DEFAULT_URL = "http://localhost:8080";
 
     Function<String, String> environment = System::getenv;
 
     @Spec
     CommandSpec spec;
 
-    @Option(names = "--url", description = "The URL of the node. Defaults to SAPL_URL, else to http://localhost:8080.")
+    @Option(names = "--url", description = "The URL of the node. Defaults to SAPL_URL, else to https://localhost:8443.")
     String url;
 
     @ArgGroup(exclusive = true)
     RemoteConnectionOptions.AuthOptions auth;
 
-    final WebClient webClient = WebClient.builder()
-            .clientConnector(new ReactorClientHttpConnector(HttpClient.create().protocol(HttpProtocol.HTTP11))).build();
+    @Option(names = "--insecure", description = "Accept a connection without TLS and skip TLS certificate verification. Development only")
+    boolean insecure;
 
     /**
      * Sends a request and tells the outcome. The body of a successful answer
      * goes to the output as it arrives, so its size is not limited. Without an
      * output it is not read. A change the repository accepted but still holds
      * for its database is a success with a warning, which {@code -q} leaves
-     * out. A rejected request is told on the error output.
+     * out. A rejected request is told on the error output. A URL without TLS
+     * is refused, and nothing is sent, unless {@code --insecure} is given.
      *
      * @param operation the operation, such as {@code read}
      * @param body the body of the request
@@ -111,8 +117,12 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      */
     int send(String operation, String body, @Nullable FileMixin output) {
         val nodeUrl = resolvedURL();
+        if (!insecure && !PdpSetup.usesTls(nodeUrl)) {
+            spec.commandLine().getErr().println(ERROR_LINE.formatted(ERROR_HTTP_WITHOUT_TLS));
+            return 1;
+        }
         try {
-            return Objects.requireNonNull(webClient.post().uri(nodeUrl + "/api/attributes/" + operation)
+            return Objects.requireNonNull(webClient(nodeUrl).post().uri(nodeUrl + "/api/attributes/" + operation)
                     .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
                     .exchangeToMono(response -> outcome(nodeUrl, response, output)).block());
         } catch (WebClientRequestException e) {
@@ -131,6 +141,20 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      */
     int send(String operation, ObjectValue body, @Nullable FileMixin output) {
         return send(operation, ValueJsonMarshaller.toJsonString(body), output);
+    }
+
+    /**
+     * A client for one request. With {@code --insecure} it accepts a URL
+     * without TLS and any TLS certificate, and warns about it.
+     */
+    private WebClient webClient(String nodeUrl) {
+        var httpClient = HttpClient.create().protocol(HttpProtocol.HTTP11);
+        if (insecure) {
+            log.warn(WARN_INSECURE, nodeUrl);
+            httpClient = httpClient.secure(ssl -> ssl.sslContext(Http11SslContextSpec.forClient()
+                    .configure(builder -> builder.trustManager(InsecureTrustManagerFactory.INSTANCE))));
+        }
+        return WebClient.builder().clientConnector(new ReactorClientHttpConnector(httpClient)).build();
     }
 
     /**
@@ -250,11 +274,7 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * @return the URL
      */
     String resolvedURL() {
-        if (url != null) {
-            return url;
-        }
-        val env = environment.apply("SAPL_URL");
-        return env != null ? env : DEFAULT_URL;
+        return PdpSetup.resolveUrl(url, environment.apply("SAPL_URL"), PdpSetup.DEFAULT_HTTP_URL);
     }
 
     /**

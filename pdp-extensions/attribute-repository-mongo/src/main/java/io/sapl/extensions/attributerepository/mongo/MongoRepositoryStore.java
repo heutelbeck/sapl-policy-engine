@@ -56,6 +56,7 @@ import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Sorts;
 
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
@@ -236,8 +237,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
 
     @Override
     public void watch(Events events) {
-        watcher = Thread.ofVirtual().name("attribute-repository-mongo-watcher").inheritInheritableThreadLocals(false)
-                .start(() -> watchRecords(events));
+        watcher = EngineThreads.virtual().name("attribute-repository-mongo-watcher")
+                .inheritInheritableThreadLocals(false).start(() -> watchRecords(events));
     }
 
     @Override
