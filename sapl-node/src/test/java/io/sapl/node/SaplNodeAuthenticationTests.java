@@ -17,6 +17,7 @@
  */
 package io.sapl.node;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -144,7 +145,7 @@ class SaplNodeAuthenticationTests {
             val apiKeyService = new ApiKeyService(userLookupService, cacheManager);
             val token         = apiKeyService.getHttpApiKeyAuthenticationConverter().convert(request);
 
-            val authentication = new ApiKeyAuthenticationManager().authenticate(token);
+            val authentication = new ApiKeyAuthenticationManager().authenticate(requireNonNull(token));
 
             assertThat(authentication).isNotNull().satisfies(auth -> assertThat(auth.isAuthenticated()).isTrue());
         }
