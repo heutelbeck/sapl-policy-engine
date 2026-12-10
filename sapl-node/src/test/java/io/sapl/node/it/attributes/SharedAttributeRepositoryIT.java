@@ -80,9 +80,6 @@ class SharedAttributeRepositoryIT extends BaseIntegrationTest {
     private static final String   READ_PATH         = "/api/attributes/shared/read";
     private static final Duration WAIT              = Duration.ofSeconds(30);
 
-    /** Which of the nodes offer the Attribute API, in their order. */
-    private static final List<Boolean> ATTRIBUTE_API_OF_NODES = List.of(true, false, true);
-
     /** The options of the attributes commands that name the address the commands work on. */
     private static final String[] ALICE_ROLE = { "--entity", "\"alice\"", "--name", "user.role" };
 
@@ -170,6 +167,9 @@ class SharedAttributeRepositoryIT extends BaseIntegrationTest {
      * client that keeps what its decisions show.
      */
     private final class Nodes implements AutoCloseable {
+
+        /** Which of the nodes offer the Attribute API, in their order. */
+        private static final List<Boolean> ATTRIBUTE_API_OF_NODES = List.of(true, false, true);
 
         private final Network                   network  = Network.newNetwork();
         private final HttpClient                http     = HttpClient.newHttpClient();

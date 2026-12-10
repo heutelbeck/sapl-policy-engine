@@ -34,6 +34,7 @@ import static io.sapl.attributes.repository.RepositoryTestSupport.WAIT;
 import static io.sapl.attributes.repository.RepositoryTestSupport.present;
 import static io.sapl.attributes.repository.RepositoryTestSupport.putAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.subscribeAndWait;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -175,7 +176,7 @@ class AttributeRepositoryRegistryTests {
         void whenValueOfTheBuiltInstanceVolatileChangesThenListenerIsToldWithTheNameVolatile() {
             try (val registry = AttributeRepositoryRegistry.builder().build()) {
                 registry.registerListener(listener);
-                val repository = repositoryOf(registry, VOLATILE);
+                val repository = requireNonNull(repositoryOf(registry, VOLATILE));
                 subscribeAndWait(repository, A);
 
                 putAndWait(repository, A, 7);
