@@ -186,7 +186,7 @@ class AttributeRepositorySelectionTests {
             selection.commit(ALPHA, configuration(ALPHA, KUNDEB));
             assertThat(publish(ALPHA, 2)).isEqualTo(APPLIED);
 
-            assertThat(List.of(kundea.get(ALPHA, ADDRESS), kundeb.get(ALPHA, ADDRESS), answerOf(ALPHA)))
+            assertThat(List.of(kundea.get(ALPHA, ADDRESS), kundeb.get(ALPHA, ADDRESS), multiplexer.get(ALPHA, ADDRESS)))
                     .containsExactly(present(1), present(2), present(2));
         }
 
@@ -198,7 +198,7 @@ class AttributeRepositorySelectionTests {
 
             selection.remove(ALPHA);
 
-            assertThat(answerOf(ALPHA)).isInstanceOf(Unavailable.class);
+            assertThat(multiplexer.get(ALPHA, ADDRESS)).isInstanceOf(Unavailable.class);
             assertThat(publish(ALPHA, 3)).isEqualTo(new PublishResult.Rejected(CLOSED));
             assertThat(List.of(volatileRepository.get(ALPHA, ADDRESS), kundea.get(ALPHA, ADDRESS)))
                     .containsExactly(AttributeValue.ABSENT, present(1));
@@ -284,12 +284,6 @@ class AttributeRepositorySelectionTests {
         val result = new CompletableFuture<PublishResult>();
         multiplexer.put(pdpId, ADDRESS, Value.of(number), result::complete);
         return result.orTimeout(WAIT.toSeconds(), SECONDS).join();
-    }
-
-    private AttributeValue answerOf(String pdpId) {
-        val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
-        multiplexer.subscribe(pdpId, Set.of(ADDRESS), answer::complete);
-        return answer.orTimeout(WAIT.toSeconds(), SECONDS).join().get(ADDRESS);
     }
 
     private static Present present(long number) {

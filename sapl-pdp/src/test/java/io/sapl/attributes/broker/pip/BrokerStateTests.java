@@ -52,6 +52,7 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.pip.BrokerState.Effects;
 import io.sapl.attributes.broker.pip.BrokerState.GraceStart;
+import io.sapl.attributes.broker.pip.BrokerState.PdpIdInInstance;
 import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeValue;
@@ -113,13 +114,14 @@ class BrokerStateTests {
             effects.released.forEach(Driven::close);
             started.addAll(effects.start);
             graces.addAll(effects.grace);
-            effects.subscribe.forEach((pdpId, addresses) -> {
+            effects.subscribe.forEach((pdpIdInInstance, addresses) -> {
                 if (!addresses.isEmpty()) {
-                    subscribing.add(new Subscription(effects.subscription, pdpId, Set.copyOf(addresses)));
+                    subscribing.add(
+                            new Subscription(effects.subscription, pdpIdInInstance.pdpId(), Set.copyOf(addresses)));
                 }
             });
-            effects.unsubscribe.forEach((pdpId, addresses) -> addresses
-                    .forEach(address -> unsubscribed.add(new Unsubscription(pdpId, address))));
+            effects.unsubscribe.forEach((pdpIdInInstance, addresses) -> addresses
+                    .forEach(address -> unsubscribed.add(new Unsubscription(pdpIdInInstance.pdpId(), address))));
             requested.addAll(effects.notify);
         }
 
@@ -195,13 +197,14 @@ class BrokerStateTests {
 
         /** The repository answers a subscription with the values of several invocations. */
         void answer(Subscription subscription, Map<AttributeFinderInvocation, AttributeValue> values) {
-            carryOut(state.repositoryAnswered(subscription.number(), subscription.pdpId(), byAddress(values), now()));
+            carryOut(state.repositoryAnswered(subscription.number(), new PdpIdInInstance(null, subscription.pdpId()),
+                    byAddress(values), now()));
         }
 
         /** The repository tells a change of the PDP id of the invocations. */
         void change(Map<AttributeFinderInvocation, AttributeValue> changed) {
             val pdpId = changed.keySet().iterator().next().pdpId();
-            carryOut(state.repositoryChanged(pdpId, byAddress(changed), now()));
+            carryOut(state.repositoryChanged(new PdpIdInInstance(null, pdpId), byAddress(changed), now()));
         }
 
         private static Map<AttributeAddress, AttributeValue> byAddress(
@@ -545,8 +548,9 @@ class BrokerStateTests {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
             val answeredAt = driven.now();
-            driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(), X.pdpId(),
-                    Map.of(AttributeAddress.fromInvocation(X), present("x1")), answeredAt));
+            driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(),
+                    new PdpIdInInstance(null, X.pdpId()), Map.of(AttributeAddress.fromInvocation(X), present("x1")),
+                    answeredAt));
             assertThat(driven.state.startNotification(subscriber)).isNotNull()
                     .extracting(BrokerState.Notification::bindings)
                     .isEqualTo(Map.of(X, new AttributeBinding(value("x1"), answeredAt)));

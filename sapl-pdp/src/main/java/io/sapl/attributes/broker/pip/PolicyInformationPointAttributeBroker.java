@@ -51,9 +51,11 @@ import io.sapl.attributes.broker.pip.BrokerState.GraceStart;
 import io.sapl.attributes.broker.pip.BrokerState.NotComparable;
 import io.sapl.attributes.broker.pip.BrokerState.Notification;
 import io.sapl.attributes.broker.pip.BrokerState.Opened;
+import io.sapl.attributes.broker.pip.BrokerState.PdpIdInInstance;
 import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryMultiplexer;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.documentation.LibraryDocumentationExtractor;
 import lombok.NonNull;
@@ -182,9 +184,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final PipCatalog    catalog = new PipCatalog();
     private final BrokerState   state;
 
-    private final ScheduledExecutorService      gracePeriodScheduler;
-    private final @Nullable AttributeRepository attributeRepository;
-    private final InstantSource                 timestampSource;
+    private final ScheduledExecutorService                 gracePeriodScheduler;
+    private final @Nullable AttributeRepositoryMultiplexer attributeRepository;
+    private final InstantSource                            timestampSource;
 
     // What the repository told and the broker has not taken over yet, in the order it was told.
     private final Queue<Supplier<Effects>> told         = new ConcurrentLinkedQueue<>();
@@ -233,7 +235,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      */
     public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository attributeRepository,
             @NonNull InstantSource timestampSource) {
-        this.attributeRepository = attributeRepository;
+        this.attributeRepository = attributeRepository == null ? null
+                : AttributeRepositoryMultiplexer.of(attributeRepository);
         this.timestampSource     = timestampSource;
         this.state               = new BrokerState(attributeRepository != null, catalog::resolve);
         val scheduler = new ScheduledThreadPoolExecutor(1, runnable -> {
@@ -243,8 +246,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         });
         scheduler.setRemoveOnCancelPolicy(true);
         this.gracePeriodScheduler = scheduler;
-        if (attributeRepository != null) {
-            attributeRepository.registerListener(this::repositoryChanged);
+        if (this.attributeRepository != null) {
+            this.attributeRepository.registerListener(this::repositoryChanged);
         }
     }
 
@@ -463,8 +466,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     /**
      * Takes back what the state transition let go of, then subscribes what it
      * needs, in one subscription. The repository takes the addresses of one PDP
-     * id at a time. A change of the catalog can move addresses of several PDP
-     * ids at once, so their subscription is handed over in one part per PDP id.
+     * id in one attribute repository instance at a time. A change of the catalog
+     * can move addresses of several of them at once, so their subscription is
+     * handed over in one part for each.
      * The state takes each part of the answer as it comes, since it binds every
      * address on its own.
      */
@@ -473,16 +477,17 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (repository == null) {
             return;
         }
-        effects.unsubscribe.forEach((pdpId, addresses) -> {
+        effects.unsubscribe.forEach((pdpIdInInstance, addresses) -> {
             if (!addresses.isEmpty()) {
-                repository.unsubscribe(pdpId, Set.copyOf(addresses));
+                repository.unsubscribe(pdpIdInInstance.attributeRepository(), pdpIdInInstance.pdpId(),
+                        Set.copyOf(addresses));
             }
         });
         val subscription = effects.subscription;
-        effects.subscribe.forEach((pdpId, addresses) -> {
+        effects.subscribe.forEach((pdpIdInInstance, addresses) -> {
             if (!addresses.isEmpty()) {
-                repository.subscribe(pdpId, Set.copyOf(addresses),
-                        answer -> repositoryAnswered(subscription, pdpId, answer));
+                repository.subscribe(pdpIdInInstance.attributeRepository(), pdpIdInInstance.pdpId(),
+                        Set.copyOf(addresses), answer -> repositoryAnswered(subscription, pdpIdInInstance, answer));
             }
         });
     }
@@ -570,14 +575,16 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private void repositoryAnswered(long subscription, String pdpId, Map<AttributeAddress, AttributeValue> answer) {
+    private void repositoryAnswered(long subscription, PdpIdInInstance pdpIdInInstance,
+            Map<AttributeAddress, AttributeValue> answer) {
         val now = now();
-        tell(() -> state.repositoryAnswered(subscription, pdpId, answer, now));
+        tell(() -> state.repositoryAnswered(subscription, pdpIdInInstance, answer, now));
     }
 
-    private void repositoryChanged(String pdpId, Map<AttributeAddress, AttributeValue> changes) {
+    private void repositoryChanged(@Nullable String attributeRepository, String pdpId,
+            Map<AttributeAddress, AttributeValue> changes) {
         val now = now();
-        tell(() -> state.repositoryChanged(pdpId, changes, now));
+        tell(() -> state.repositoryChanged(new PdpIdInInstance(attributeRepository, pdpId), changes, now));
     }
 
     /**

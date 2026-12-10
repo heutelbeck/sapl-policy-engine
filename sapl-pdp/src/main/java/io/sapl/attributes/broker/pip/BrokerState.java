@@ -77,9 +77,10 @@ final class BrokerState {
     private final Map<Long, AttributeSubscriptionState>      attributeSubscriptions = new HashMap<>();
     private final Map<AttributeFinderInvocation, List<Long>> byInvocationKey        = new HashMap<>();
     private final Map<Long, SubscriberState>                 subscribers            = new LinkedHashMap<>();
-    // What the broker holds of the repository, per PDP id and subscribed address. An address
-    // does not name its PDP id, so the same address under two PDP ids is held twice.
-    private final Map<String, Map<AttributeAddress, SubscribedAddress>> subscribedAddresses = new HashMap<>();
+    // What the broker holds of the repository, per attribute repository instance, PDP id and
+    // subscribed address. An address names neither, so the same address under two PDP ids or in
+    // two instances is held twice.
+    private final Map<PdpIdInInstance, Map<AttributeAddress, SubscribedAddress>> subscribedAddresses = new HashMap<>();
     // Counts everything that needs a number of its own.
     private long    numbered;
     private boolean closed;
@@ -107,10 +108,11 @@ final class BrokerState {
         final List<SourceStart> start = new ArrayList<>();
         // The grace periods to wait for.
         final List<GraceStart> grace = new ArrayList<>();
-        // The addresses whose subscription at the repository is taken back, per PDP id. Taken back first.
-        final Map<String, Set<AttributeAddress>> unsubscribe = new HashMap<>();
-        // The addresses to subscribe at the repository, per PDP id, each PDP id in one subscription.
-        final Map<String, Set<AttributeAddress>> subscribe = new HashMap<>();
+        // The addresses whose subscription at the repository is taken back, per PDP id in an instance. Taken
+        // back first.
+        final Map<PdpIdInInstance, Set<AttributeAddress>> unsubscribe = new HashMap<>();
+        // The addresses to subscribe at the repository, per PDP id in an instance, each in one subscription.
+        final Map<PdpIdInInstance, Set<AttributeAddress>> subscribe = new HashMap<>();
         // The number of that subscription, to tell its answer from the answer to another one.
         long subscription;
         // The subscribers a notification is needed for.
@@ -242,6 +244,16 @@ final class BrokerState {
         // The address holds in the PDP id of the invocation of the attribute subscription.
         record Repository(AttributeAddress address) implements Source {}
     }
+
+    /**
+     * A PDP id in an attribute repository instance: where the addresses of an
+     * invocation hold.
+     *
+     * @param attributeRepository the name of the attribute repository
+     * instance, or null for a repository without instances
+     * @param pdpId the PDP id
+     */
+    record PdpIdInInstance(@Nullable String attributeRepository, String pdpId) {}
 
     /**
      * An address the broker has subscribed at the repository once, for every
@@ -550,15 +562,15 @@ final class BrokerState {
 
     /**
      * Takes over the answer of the repository to a subscription under a PDP
-     * id: the attribute value at every address it subscribed, all from one
+     * id in an instance: the attribute value at every address it subscribed, all from one
      * moment. An address whose subscription was taken back since, or that a
      * later subscription subscribes again, is left out: that answer is not the
      * one that counts.
      */
-    Effects repositoryAnswered(long subscription, String pdpId, Map<AttributeAddress, AttributeValue> answer,
-            Instant now) {
+    Effects repositoryAnswered(long subscription, PdpIdInInstance pdpIdInInstance,
+            Map<AttributeAddress, AttributeValue> answer, Instant now) {
         val changed = new HashSet<Long>();
-        val ofPdpId = subscribedAddresses.getOrDefault(pdpId, Map.of());
+        val ofPdpId = subscribedAddresses.getOrDefault(pdpIdInInstance, Map.of());
         answer.forEach((address, value) -> {
             val subscribed = ofPdpId.get(address);
             if (subscribed != null && subscribed.subscription == subscription && subscribed.value == null) {
@@ -569,15 +581,16 @@ final class BrokerState {
     }
 
     /**
-     * Takes over a change the repository tells for a PDP id: the new attribute
+     * Takes over a change the repository tells for a PDP id in an instance: the new attribute
      * values of one transaction or of the end of a time to live. All bindings
      * of the change are in place before a notification can capture any of them.
      * An address whose answer has not arrived yet is left out: its answer comes
      * later and is newer.
      */
-    Effects repositoryChanged(String pdpId, Map<AttributeAddress, AttributeValue> changes, Instant now) {
+    Effects repositoryChanged(PdpIdInInstance pdpIdInInstance, Map<AttributeAddress, AttributeValue> changes,
+            Instant now) {
         val changed = new HashSet<Long>();
-        val ofPdpId = subscribedAddresses.getOrDefault(pdpId, Map.of());
+        val ofPdpId = subscribedAddresses.getOrDefault(pdpIdInInstance, Map.of());
         changes.forEach((address, value) -> {
             val subscribed = ofPdpId.get(address);
             if (subscribed != null && subscribed.value != null) {
@@ -598,8 +611,8 @@ final class BrokerState {
             release(attributeSubscription.grace, effects);
         }
         attributeSubscriptions.clear();
-        subscribedAddresses
-                .forEach((pdpId, ofPdpId) -> effects.unsubscribe.put(pdpId, new HashSet<>(ofPdpId.keySet())));
+        subscribedAddresses.forEach((pdpIdInInstance, ofPdpId) -> effects.unsubscribe.put(pdpIdInInstance,
+                new HashSet<>(ofPdpId.keySet())));
         subscribedAddresses.clear();
         return effects;
     }
@@ -976,8 +989,9 @@ final class BrokerState {
             return;
         }
         attributeSubscription.source = new Source.Repository(address);
-        val subscribed = subscribedAddresses.computeIfAbsent(pdpId, absent -> new HashMap<>()).computeIfAbsent(address,
-                absent -> subscribe(pdpId, absent, effects));
+        val pdpIdInInstance = new PdpIdInInstance(attributeSubscription.invocation.attributeRepository(), pdpId);
+        val subscribed      = subscribedAddresses.computeIfAbsent(pdpIdInInstance, absent -> new HashMap<>())
+                .computeIfAbsent(address, absent -> subscribe(pdpIdInInstance, absent, effects));
         subscribed.attributeSubscriptions.add(id);
         if (subscribed.value != null) {
             attributeSubscription.bind(subscribed.value, now);
@@ -993,31 +1007,35 @@ final class BrokerState {
         release(attributeSubscription.running, effects);
         attributeSubscription.running = null;
         if (attributeSubscription.source instanceof Source.Repository(var address)) {
-            val pdpId      = attributeSubscription.invocation.pdpId();
-            val ofPdpId    = subscribedAddresses.getOrDefault(pdpId, Map.of());
-            val subscribed = ofPdpId.get(address);
+            val pdpIdInInstance = pdpIdInInstanceOf(attributeSubscription.invocation);
+            val ofPdpId         = subscribedAddresses.getOrDefault(pdpIdInInstance, Map.of());
+            val subscribed      = ofPdpId.get(address);
             if (subscribed != null && subscribed.attributeSubscriptions.remove(id)
                     && subscribed.attributeSubscriptions.isEmpty()) {
                 ofPdpId.remove(address);
                 if (ofPdpId.isEmpty()) {
-                    subscribedAddresses.remove(pdpId);
+                    subscribedAddresses.remove(pdpIdInInstance);
                 }
                 // Subscribed and let go of within this state transition, the repository need not see it.
-                val toSubscribe = effects.subscribe.get(pdpId);
+                val toSubscribe = effects.subscribe.get(pdpIdInInstance);
                 if (toSubscribe == null || !toSubscribe.remove(address)) {
-                    effects.unsubscribe.computeIfAbsent(pdpId, absent -> new HashSet<>()).add(address);
+                    effects.unsubscribe.computeIfAbsent(pdpIdInInstance, absent -> new HashSet<>()).add(address);
                 }
             }
         }
     }
 
     /** Adds an address to the one subscription at the repository of this state transition. */
-    private SubscribedAddress subscribe(String pdpId, AttributeAddress address, Effects effects) {
+    private SubscribedAddress subscribe(PdpIdInInstance pdpIdInInstance, AttributeAddress address, Effects effects) {
         if (effects.subscription == 0) {
             effects.subscription = nextNumber();
         }
-        effects.subscribe.computeIfAbsent(pdpId, absent -> new HashSet<>()).add(address);
+        effects.subscribe.computeIfAbsent(pdpIdInInstance, absent -> new HashSet<>()).add(address);
         return new SubscribedAddress(effects.subscription);
+    }
+
+    private static PdpIdInInstance pdpIdInInstanceOf(AttributeFinderInvocation invocation) {
+        return new PdpIdInInstance(invocation.attributeRepository(), invocation.pdpId());
     }
 
     /**
@@ -1134,8 +1152,8 @@ final class BrokerState {
             val attributeSubscription = attributeSubscriptions.get(id);
             if (attributeSubscription != null && attributeSubscription.binding != null
                     && attributeSubscription.source instanceof Source.Repository(var address)) {
-                val pdpId      = attributeSubscription.invocation.pdpId();
-                val subscribed = subscribedAddresses.getOrDefault(pdpId, Map.of()).get(address);
+                val subscribed = subscribedAddresses
+                        .getOrDefault(pdpIdInInstanceOf(attributeSubscription.invocation), Map.of()).get(address);
                 if (subscribed != null && subscribed.value == null) {
                     return true;
                 }
