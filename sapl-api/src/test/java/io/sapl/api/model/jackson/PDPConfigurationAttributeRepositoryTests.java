@@ -70,8 +70,8 @@ class PDPConfigurationAttributeRepositoryTests {
     }
 
     @ValueSource(strings = { "42", "true", "[]", "{}" })
-    @ParameterizedTest(name = "Reject the JSON value {0} as choice")
     @DisplayName("A choice in JSON must be a string or null")
+    @ParameterizedTest(name = "Reject the JSON value {0} as choice")
     void whenChoiceHasWrongJsonTypeThenDeserializationRejectsIt(String literal) {
         val configuration = new PDPConfiguration("pdp", "config", CombiningAlgorithm.DEFAULT, List.of(), DATA);
         val document      = (ObjectNode) MAPPER.readTree(MAPPER.writeValueAsString(configuration));

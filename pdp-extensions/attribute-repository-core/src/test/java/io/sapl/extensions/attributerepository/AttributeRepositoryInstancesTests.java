@@ -18,11 +18,11 @@
 package io.sapl.extensions.attributerepository;
 
 import static io.sapl.extensions.attributerepository.AttributeRepositoryInstances.VOLATILE;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.Mockito.verify;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,9 @@ class AttributeRepositoryInstancesTests {
         val twice = List.of(new AttributeRepositoryInstance(KUNDEA, volatileRepository, PdpIds.ALL),
                 new AttributeRepositoryInstance(KUNDEA, kundea, PdpIds.ALL));
 
-        assertThatIllegalArgumentException().isThrownBy(() -> new AttributeRepositoryInstances(twice, KUNDEA))
+        final Supplier<AttributeRepositoryInstances> building = () -> new AttributeRepositoryInstances(twice, KUNDEA);
+
+        assertThatIllegalArgumentException().isThrownBy(building::get)
                 .withMessage(AttributeRepositoryInstances.ERROR_DUPLICATE_INSTANCE.formatted(KUNDEA));
     }
 
@@ -60,7 +62,10 @@ class AttributeRepositoryInstancesTests {
     void whenDefaultNamesNoInstanceThenRefused() {
         val instances = List.of(new AttributeRepositoryInstance(VOLATILE, volatileRepository, PdpIds.ALL));
 
-        assertThatIllegalArgumentException().isThrownBy(() -> new AttributeRepositoryInstances(instances, KUNDEA))
+        final Supplier<AttributeRepositoryInstances> building = () -> new AttributeRepositoryInstances(instances,
+                KUNDEA);
+
+        assertThatIllegalArgumentException().isThrownBy(building::get)
                 .withMessage(AttributeRepositoryInstances.ERROR_DEFAULT_NOT_AN_INSTANCE.formatted(KUNDEA));
     }
 

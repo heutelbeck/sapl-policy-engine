@@ -123,8 +123,8 @@ class AttributeApiServiceTests {
     @DisplayName("checking a request")
     class Checking {
 
-        @MethodSource("requestsUnderAnEmptyPdpId")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("requestsUnderAnEmptyPdpId")
         @DisplayName("a request under an empty PDP id is refused, since the caller names the PDP id")
         void whenPdpIdEmptyThenRefused(String operation, Consumer<AttributeApiService> request) {
             assertThatIllegalArgumentException().isThrownBy(() -> request.accept(service));

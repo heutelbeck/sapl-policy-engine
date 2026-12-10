@@ -117,8 +117,9 @@ import static io.sapl.attributes.broker.EvaluationLoop.guardingTheStack;
  * serves, each address once, and takes the subscription back when the last
  * attribute subscription that needs the address is gone. The addresses one
  * state transition needs are subscribed together, so their answer holds the
- * values of one moment. The repository applies its jobs in one order and tells
- * every answer and every change at its place in that order. The broker takes
+ * values of one moment. An attribute repository instance applies its jobs in
+ * one order and tells every answer and every change at its place in that
+ * order. Nothing orders the jobs of two instances. The broker takes
  * over each of them in the order it was told, in one state transition, and
  * notifies subscribers on threads of their own, so that an evaluation never
  * holds up the repository. All attribute bindings of one change are in place

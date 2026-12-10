@@ -127,16 +127,17 @@ class OptionsSslContextTests {
     void whenOptionsThenTheRestIsOfTheContextOfTheBundle() {
         val context = OptionsSslContext.of(bundle(SslOptions.of(null, Set.of(PROTOCOL))));
 
-        assertThat(context.getSupportedSSLParameters().getProtocols()).contains(PROTOCOL, "TLSv1.3");
-        assertThat(context.getSocketFactory().getSupportedCipherSuites()).contains(CIPHER);
-        assertThat(context.getServerSocketFactory()).isNotNull();
-        assertThat(context.getClientSessionContext()).isNotNull();
-        assertThat(context.getServerSessionContext()).isNotNull();
+        assertThat(context).satisfies(
+                bundled -> assertThat(bundled.getSupportedSSLParameters().getProtocols()).contains(PROTOCOL, "TLSv1.3"),
+                bundled -> assertThat(bundled.getSocketFactory().getSupportedCipherSuites()).contains(CIPHER),
+                bundled -> assertThat(bundled.getServerSocketFactory()).isNotNull(),
+                bundled -> assertThat(bundled.getClientSessionContext()).isNotNull(),
+                bundled -> assertThat(bundled.getServerSessionContext()).isNotNull());
         assertThatCode(() -> context.init(null, null, null)).doesNotThrowAnyException();
     }
 
-    @MethodSource("unsupportedOptions")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("unsupportedOptions")
     @DisplayName("Options that name what the JVM does not support are refused")
     void whenOptionsUnsupportedThenRefused(String description, SslOptions options) {
         val bundle = bundle(options);

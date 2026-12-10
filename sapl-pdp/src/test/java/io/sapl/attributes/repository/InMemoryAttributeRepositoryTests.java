@@ -134,6 +134,12 @@ class InMemoryAttributeRepositoryTests {
         return opening;
     }
 
+    private AttributeRepository openWithValueLimit(int maxValueBytes) {
+        val opening = new InMemoryAttributeRepository(1, maxValueBytes);
+        opened.add(opening);
+        return opening;
+    }
+
     /** Holds the worker in the listener until {@link RecordingListener#release()}. */
     private void holdWorker() {
         subscribeAndWait(repository, HELD);
@@ -417,8 +423,8 @@ class InMemoryAttributeRepositoryTests {
         @ParameterizedTest(name = "a value limit of {0}")
         @DisplayName("a value limit of less than one is a programming error")
         void whenValueLimitLessThanOneThenThrows(int maxValueBytes) {
-            assertThatThrownBy(() -> opened.add(new InMemoryAttributeRepository(1, maxValueBytes)))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessage(
+            assertThatThrownBy(() -> openWithValueLimit(maxValueBytes)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(
                             InMemoryAttributeRepository.ERROR_MAX_VALUE_BYTES_NOT_POSITIVE.formatted(maxValueBytes));
         }
     }

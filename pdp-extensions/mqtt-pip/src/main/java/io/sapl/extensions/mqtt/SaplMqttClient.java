@@ -39,7 +39,6 @@ import io.sapl.api.stream.RealTimeScheduler;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
-import io.sapl.extensions.mqtt.util.DefaultResponseConfig;
 import io.sapl.extensions.mqtt.util.MqttClientValues;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

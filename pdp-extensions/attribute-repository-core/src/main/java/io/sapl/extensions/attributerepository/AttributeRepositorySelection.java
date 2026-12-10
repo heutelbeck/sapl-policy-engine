@@ -76,7 +76,7 @@ public final class AttributeRepositorySelection implements ExtensionsProcessor, 
     @Override
     public void commit(String pdpId, PDPConfiguration configuration) {
         extensions.commit(pdpId, configuration);
-        // The instances never change, so the selection that prepare accepted holds.
+        // The instances never change, so the instance that resolve named before compiling is still selected.
         if (instances.select(pdpId, configuration.attributeRepository()) instanceof Selected(var instance)) {
             multiplexer.use(pdpId, instance);
         }

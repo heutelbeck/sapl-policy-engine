@@ -24,7 +24,6 @@ import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invo
 import static io.sapl.attributes.broker.pip.BrokerStateTests.fresh;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import static java.lang.invoke.MethodHandles.lookup;

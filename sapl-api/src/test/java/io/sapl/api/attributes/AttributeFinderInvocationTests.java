@@ -67,8 +67,8 @@ class AttributeFinderInvocationTests {
                 .isNotEqualTo(invocationReadFrom("volatile")).isNotEqualTo(invocationReadFrom(null));
     }
 
-    @ParameterizedTest(name = "\"{0}\" is refused")
     @ValueSource(strings = { "", " ", "\t" })
+    @ParameterizedTest(name = "\"{0}\" is refused")
     @DisplayName("an attribute repository instance without a name is refused when the invocation is created")
     void whenTheAttributeRepositoryIsBlankThenCreationIsRefused(String attributeRepository) {
         assertThatThrownBy(() -> invocationReadFrom(attributeRepository)).isInstanceOf(IllegalArgumentException.class)

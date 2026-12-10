@@ -58,8 +58,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 class AttributeApiService {
 
-    static final String ERROR_NO_RESULT       = "The attribute repository did not tell the result of the change in time. The change may still take effect.";
     static final String ERROR_NOT_READABLE    = "The attribute repository cannot be read.";
+    static final String ERROR_NO_RESULT       = "The attribute repository did not tell the result of the change in time. The change may still take effect.";
     static final String ERROR_PUBLISH_FAILED  = "The attribute repository failed to tell the result of a change.";
     static final String ERROR_REFUSED         = "The database of the attribute repository refuses the change for its data.";
     static final String ERROR_REJECTED        = "The attribute repository did not accept the change, because of %s.";

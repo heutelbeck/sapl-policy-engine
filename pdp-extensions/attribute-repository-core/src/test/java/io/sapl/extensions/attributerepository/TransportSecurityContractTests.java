@@ -161,8 +161,8 @@ public abstract class TransportSecurityContractTests {
         assertConnected(plainServer, TransportSecurity.plainText());
     }
 
-    @MethodSource("optionsTheDatabaseSharesAndLacks")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("optionsTheDatabaseSharesAndLacks")
     @DisplayName("TLS whose SSL bundle allows only what the database does not offer is refused, though the bundle trusts the certificate")
     void whenOptionsOfBundleExcludeTheDatabaseThenRefused(String description, SslOptions shared, SslOptions lacking) {
         assertConnected(tlsServer, TransportSecurity.tls(SslBundle.of(trustingStores, SslBundleKey.NONE, shared)));

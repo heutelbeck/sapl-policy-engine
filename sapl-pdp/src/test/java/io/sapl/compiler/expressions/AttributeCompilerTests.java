@@ -23,7 +23,6 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.StreamOperator;
-import io.sapl.api.model.StreamResult;
 import io.sapl.api.model.Unbound;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;

@@ -100,8 +100,8 @@ class AttributeRepositoryFactoryTests {
 
     private final List<AttributeRepositoryInstances> built = new ArrayList<>();
 
-    @BeforeEach
     @AfterEach
+    @BeforeEach
     void closeInstancesAndClearLogAndStores() {
         built.forEach(AttributeRepositoryInstances::close);
         getTestLogger(AttributeRepositoryFactory.class).clear();
@@ -344,8 +344,8 @@ class AttributeRepositoryFactoryTests {
                             ERROR_BUILD_FAILED.formatted("test", IllegalStateException.class.getName())));
         }
 
-        @MethodSource("settingsBelowTheSplitPrefix")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("settingsBelowTheSplitPrefix")
         @DisplayName("on a setting below the prefix with a dot for its dash, which nothing reads, with a message that names the spelling that is read")
         void whenSettingBelowSplitPrefixThenRefusedNamingTheSpelling(String description, Map<String, Object> properties,
                 Map<String, Object> environmentVariables, String setting) {

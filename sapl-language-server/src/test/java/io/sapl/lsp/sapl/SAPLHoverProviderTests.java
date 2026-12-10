@@ -156,8 +156,8 @@ class SAPLHoverProviderTests {
             assertThat(hover.getContents().getRight().getValue()).contains("now");
         }
 
-        @ParameterizedTest(name = "{0}, {3}")
         @MethodSource("httpGetHovers")
+        @ParameterizedTest(name = "{0}, {3}")
         @DisplayName("shows the documentation of the attribute under the cursor, whatever the order of the entries of its library")
         void whenAttributesShareOneNameThenHoverShowsTheOneUnderTheCursor(String attribute, String expression,
                 String documentation, String order, Comparator<EntryDocumentation> entryOrder) {

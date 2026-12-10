@@ -56,8 +56,8 @@ class PDPConfigurationLoaderAttributeRepositoryTests {
     }
 
     @MethodSource("choices")
-    @DisplayName("Every loading path preserves a chosen instance, and a missing or null choice stays undeclared")
     @ParameterizedTest(name = "{0} reads {1} as {2}")
+    @DisplayName("Every loading path preserves a chosen instance, and a missing or null choice stays undeclared")
     void whenConfigurationIsLoadedThenChoiceIsPreserved(LoadingPath path, String literal, String expected)
             throws IOException {
         val configuration = load(path, json(literal));

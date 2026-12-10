@@ -122,8 +122,8 @@ public abstract class AttributeRepositoryProviderContractTests {
                 .withMessage(ProviderFields.ERROR_BLANK_FIELD.formatted(field));
     }
 
-    @MethodSource("retentionsWithoutUnit")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("retentionsWithoutUnit")
     @DisplayName("A receipt retention that is no duration with a unit is refused with a message that names the field")
     void whenReceiptRetentionWithoutUnitThenRefusedAndNamed(String description, Object retention) {
         val settings = settings(withRequired(Map.of(RECEIPT_RETENTION, retention)));

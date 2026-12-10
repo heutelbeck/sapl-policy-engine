@@ -94,8 +94,8 @@ class RecordEncodingTests {
         assertThat(RecordEncoding.decodeChanges(encoded, 0)).isNull();
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("texts")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("The operations fit a limit of exactly the bytes of their text in UTF-8, and not one byte less")
     void whenLimitIsBytesOfTextThenOperationsFitAndNotWithOneByteLess(String value) {
         val operations = List.<AttributeOperation>of(new Put(ADDRESS, Value.of(value), TimeToLive.UNLIMITED),

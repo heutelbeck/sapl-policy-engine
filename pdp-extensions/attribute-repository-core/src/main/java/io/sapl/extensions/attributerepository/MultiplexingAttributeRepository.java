@@ -72,9 +72,9 @@ public final class MultiplexingAttributeRepository
         implements AttributeRepository, AttributeRepositoryReader, AttributeRepositoryMultiplexer {
 
     static final String ERROR_LISTENER_ALREADY_REGISTERED = "The attribute repository already has a listener.";
-    static final String ERROR_NO_LISTENER                 = "The attribute repository has no listener. Register one before subscribing.";
     static final String ERROR_NOT_AN_INSTANCE             = "The attribute repository instance %s is no instance of this multiplexer.";
     static final String ERROR_NOT_READABLE                = "The attribute repository of the PDP id %s cannot be read.";
+    static final String ERROR_NO_LISTENER                 = "The attribute repository has no listener. Register one before subscribing.";
 
     private final AttributeRepositoryInstances instances;
     private final InMemoryAttributeRepository  closedRepository = new InMemoryAttributeRepository(1);
