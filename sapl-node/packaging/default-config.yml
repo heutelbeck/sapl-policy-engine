@@ -29,7 +29,7 @@
 # See /var/lib/sapl/README for the quick start workflow.
 #
 # Security progression:
-#   Level 0: Configure public key (or allow-unsigned to opt out)
+#   Level 0: Configure public key (or allowUnsigned to opt out)
 #   Level 1: Enable auth, generate credentials
 #   Level 2: Enable TLS, bind to 0.0.0.0
 #   Level 3: TLS + auth + signed bundles + metrics (production)
@@ -75,25 +75,25 @@ server:
 # --- Client Authentication ---
 #
 # The node supports four authentication modes. Multiple can be enabled
-# simultaneously. With no authentication required (allow-no-auth: true),
+# simultaneously. With no authentication required (allowNoAuth: true),
 # the node is functional out of the box on localhost.
 #
 # WARNING: Enable authentication before exposing the node to a network.
 
 io.sapl:
   node:
-    allow-no-auth: true
-    allow-basic-auth: false
-    allow-api-key-auth: false
-    allow-oauth2-auth: false
+    allowNoAuth: true
+    allowBasicAuth: false
+    allowApiKeyAuth: false
+    allowOauth2Auth: false
 
     # PDP ID routing (multi-tenant)
-    # reject-on-missing-pdp-id: false
-    # default-pdp-id: "default"
+    # rejectOnMissingPdpId: false
+    # defaultPdpId: "default"
 
-    # OAuth2 settings (only relevant if allow-oauth2-auth is true)
+    # OAuth2 settings (only relevant if allowOauth2Auth is true)
     # oauth:
-    #   pdp-id-claim: "sapl_pdp_id"
+    #   pdpIdClaim: "sapl_pdp_id"
 
     # User entries for Basic Auth and API Key authentication.
     # Each user is associated with a pdp-id for multi-tenant routing.
@@ -104,15 +104,15 @@ io.sapl:
     #
     # users:
     #   - id: "my-basic-client"
-    #     pdp-id: "default"
+    #     pdpId: "default"
     #     basic:
     #       username: "my-username"
     #       secret: "$argon2id$..."
     #
     #   - id: "my-apikey-client"
-    #     pdp-id: "default"
-    #     api-key-id: "<10-char-id-from-generator>"
-    #     api-key: "$argon2id$..."
+    #     pdpId: "default"
+    #     apiKeyId: "<10-char-id-from-generator>"
+    #     apiKey: "$argon2id$..."
 
   # --- PDP Policy Source ---
   #
@@ -120,7 +120,7 @@ io.sapl:
   # files from /var/lib/sapl/. Bundles provide atomic policy
   # updates with optional Ed25519 signature verification.
   #
-  # pdp-config-type options:
+  # pdpConfigType options:
   #   BUNDLES          - Monitor directory for .saplbundle files (package default)
   #   DIRECTORY        - Monitor a directory for pdp.json and *.sapl files
   #   MULTI_DIRECTORY  - Subdirectories as tenants (subdir name = pdp-id)
@@ -129,28 +129,28 @@ io.sapl:
 
   pdp.embedded:
     enabled: true
-    pdp-config-type: BUNDLES
-    config-path: /var/lib/sapl
-    policies-path: /var/lib/sapl
-    metrics-enabled: true
+    pdpConfigType: BUNDLES
+    configPath: /var/lib/sapl
+    policiesPath: /var/lib/sapl
+    metricsEnabled: true
 
     # --- Decision Reporting ---
-    # print-trace: false
-    # print-json-report: false
-    # print-text-report: false
-    # pretty-print-reports: false
-    # print-subscription-events: false
-    # print-unsubscription-events: false
+    # printTrace: false
+    # printJsonReport: false
+    # printTextReport: false
+    # prettyPrintReports: false
+    # printSubscriptionEvents: false
+    # printUnsubscriptionEvents: false
 
     # --- Bundle Security ---
     #
     # The node will not start until one of these options is configured.
     # Generate a keypair: sapl bundle keygen -o /etc/sapl/signing
     #
-    # bundle-security:
+    # bundleSecurity:
       # Option 1: Global public key (recommended)
       # All bundles must be signed with the corresponding private key.
-      # public-key-path: /etc/sapl/signing.pub
+      # publicKeyPath: /etc/sapl/signing.pub
 
       # Option 2: Per-tenant key catalogue
       # keys:
@@ -164,8 +164,8 @@ io.sapl:
 
       # Option 3: Allow unsigned bundles (development/evaluation only)
       # The node logs a warning on every startup when this is enabled.
-      # allow-unsigned: true
-      # unsigned-tenants:
+      # allowUnsigned: true
+      # unsignedTenants:
       #   - "development"
 
     # --- Sealed Bundle Secrets ---
@@ -174,30 +174,30 @@ io.sapl:
     # Remove the previous key only after every bundle has been resealed.
     #
     # secrets:
-    #   private-key-paths:
+    #   privateKeyPaths:
     #     - /etc/sapl/bundle-recipient-current.jwk
     #     - /etc/sapl/bundle-recipient-previous.jwk
-    #   accept-unencrypted: false
+    #   acceptUnencrypted: false
 
     # --- Remote Bundles ---
     #
-    # Required when pdp-config-type is REMOTE_BUNDLES.
+    # Required when pdpConfigType is REMOTE_BUNDLES.
     #
-    # remote-bundles:
-    #   base-url: https://pap.example.com/bundles
-    #   pdp-ids:
+    # remoteBundles:
+    #   baseUrl: https://pap.example.com/bundles
+    #   pdpIds:
     #     - default
     #   mode: POLLING
-    #   poll-interval: 5s
-    #   # long-poll-timeout: 30s
-    #   # auth-header-name: Authorization
-    #   # auth-header-value: "Bearer <token>"
-    #   # allow-insecure-http: false
-    #   # follow-redirects: true
+    #   pollInterval: PT5S
+    #   # longPollTimeout: PT30S
+    #   # authHeaderName: Authorization
+    #   # authHeaderValue: "Bearer <token>"
+    #   # allowInsecureHttp: false
+    #   # followRedirects: true
 
 # --- OAuth2 Resource Server ---
 #
-# Required when allow-oauth2-auth is true.
+# Required when allowOauth2Auth is true.
 #
 # spring.security.oauth2:
 #   resourceserver:
@@ -219,14 +219,14 @@ io.sapl:
 # Always on; default 15 seconds. Values below 1 are raised to 1; it cannot
 # be disabled. Keep it below the smallest proxy idle timeout on the path.
 #
-# io.sapl.node.keep-alive: 15
+# io.sapl.node.keepAlive: 15
 
 # --- Multi-Subscription Limit ---
 #
 # Maximum number of entries accepted in a MultiAuthorizationSubscription on
 # public HTTP and RSocket PDP endpoints.
 #
-# io.sapl.node.max-multi-subscription-count: 256
+# io.sapl.node.maxMultiSubscriptionCount: 256
 
 # --- Actuator Endpoints ---
 

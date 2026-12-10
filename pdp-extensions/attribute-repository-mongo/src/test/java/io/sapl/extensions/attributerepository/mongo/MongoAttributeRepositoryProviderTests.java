@@ -54,9 +54,9 @@ class MongoAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
     protected Stream<Arguments> optionalFields() {
         return Stream.of(arguments("with credentials", Map.of("username", "sapl", "password", "secret")),
                 arguments("with credentials and an authentication database",
-                        Map.of("username", "sapl", "password", "secret", "auth-database", "admin")),
+                        Map.of("username", "sapl", "password", "secret", "authDatabase", "admin")),
                 arguments("with a blank user name and no password", Map.of("username", " ")),
-                arguments("with a collection name", Map.of("collection-name", "my_attributes")));
+                arguments("with a collection name", Map.of("collectionName", "my_attributes")));
     }
 
     @Override
@@ -66,6 +66,6 @@ class MongoAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
                 arguments("a port of zero", Map.of("port", "0")),
                 arguments("a port written as words", Map.of("port", "five")),
                 arguments("a user name without a password", Map.of("username", "sapl")),
-                arguments("an invalid collection name", Map.of("collection-name", "a-b")));
+                arguments("an invalid collection name", Map.of("collectionName", "a-b")));
     }
 }

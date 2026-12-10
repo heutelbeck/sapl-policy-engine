@@ -105,7 +105,7 @@ class AnonymousAccessStartupWarningTests {
 
         @ParameterizedTest(name = "{3}")
         @MethodSource("io.sapl.node.boot.AnonymousAccessStartupWarningTests#exposedTransports")
-        @DisplayName("a non-loopback bind logs a factual WARN naming the transport, the address, and allow-no-auth")
+        @DisplayName("a non-loopback bind logs a factual WARN naming the transport, the address, and allowNoAuth")
         void whenTransportBindsNonLoopbackThenWarnNamesTransportAndAddress(String httpAddress, boolean rsocketEnabled,
                 String rsocketAddress, String transport) throws Exception {
             val sut = warning(true, httpAddress, rsocketEnabled, rsocketAddress, null);
@@ -114,8 +114,7 @@ class AnonymousAccessStartupWarningTests {
 
             assertThat(appender.list).hasSize(1).first().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getFormattedMessage()).contains(transport).contains("0.0.0.0")
-                        .contains("allow-no-auth");
+                assertThat(event.getFormattedMessage()).contains(transport).contains("0.0.0.0").contains("allowNoAuth");
             });
         }
 

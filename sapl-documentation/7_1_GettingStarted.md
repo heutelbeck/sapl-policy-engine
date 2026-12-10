@@ -169,7 +169,7 @@ demo/
     application.yml  (optional, overrides built-in defaults)
 ```
 
-Spring Boot automatically loads `config/application.yml` on startup. The `config-path` and `policies-path` properties default to `.` (the working directory). For bundle based deployments, the working directory holds `.saplbundle` files instead of raw `.sapl` files. See [Policy Sources](../7_3_PolicySources/) for the different source types and [Configuration](../7_2_Configuration/) for the full property reference.
+Spring Boot automatically loads `config/application.yml` on startup. The `configPath` and `policiesPath` properties default to `.` (the working directory). For bundle based deployments, the working directory holds `.saplbundle` files instead of raw `.sapl` files. See [Policy Sources](../7_3_PolicySources/) for the different source types and [Configuration](../7_2_Configuration/) for the full property reference.
 
 ### Installing with DEB or RPM
 
@@ -217,8 +217,8 @@ Configure the public key in `/etc/sapl/application.yml`:
 
 ```yaml
 io.sapl.pdp.embedded:
-  bundle-security:
-    public-key-path: /etc/sapl/signing.pub
+  bundleSecurity:
+    publicKeyPath: /etc/sapl/signing.pub
 ```
 
 #### Managing the Service
@@ -247,7 +247,7 @@ journalctl -u sapl --since today
 journalctl -u sapl -p err
 ```
 
-Enable evaluation diagnostics by setting `print-text-report: true` in `/etc/sapl/application.yml` and restarting the service. See [Monitoring](../7_7_Monitoring/) for all diagnostic options.
+Enable evaluation diagnostics by setting `printTextReport: true` in `/etc/sapl/application.yml` and restarting the service. See [Monitoring](../7_7_Monitoring/) for all diagnostic options.
 
 #### Verifying
 
@@ -303,7 +303,7 @@ docker run -p 8443:8443 -v ./policies:/pdp/data:ro -e SERVER_ADDRESS=0.0.0.0 -e 
 
 The `SERVER_ADDRESS=0.0.0.0` override is required so Docker's port mapping can reach the server. The default `127.0.0.1` only accepts connections from within the container.
 
-Environment variables follow Spring Boot's naming convention: dots become underscores, camelCase becomes uppercase. For example, `io.sapl.node.allow-basic-auth` becomes `IO_SAPL_NODE_ALLOWBASICAUTH`. See [Configuration](../7_2_Configuration/) for all available properties.
+Environment variables follow Spring Boot's naming convention: dots become underscores, camelCase becomes uppercase. For example, `io.sapl.node.allowBasicAuth` becomes `IO_SAPL_NODE_ALLOWBASICAUTH`. See [Configuration](../7_2_Configuration/) for all available properties.
 
 You can also mount a full `application.yml` instead of using individual environment variables:
 
@@ -364,7 +364,7 @@ All evaluation commands accept `--remote` to connect to a running SAPL Node inst
 
 A connection without TLS (an `http://` URL, or RSocket with `--no-rsocket-tls`) is refused by default, with or without credentials, since subscriptions, decisions and credentials can be read and decisions forged on the network. The default URL `https://localhost:8443` uses TLS. A node without TLS, such as the node on `localhost:8080` out of the box, needs `--insecure` and its `http://` URL given with `--url`. RSocket uses TLS on the same port by default. The RSocket endpoint of a local node without TLS needs `--rsocket --no-rsocket-tls --insecure`. Use `--insecure` to accept that risk during development. A refused connection names the flags that resolve it.
 
-A subscription that holds secrets (`--secrets`, or `secrets` in the file of `-f`) is sent only with `--seal-to` or `--allow-unsealed-subscription-secrets`. Without both the command fails before anything is sent and names `--seal-to` and `--allow-unsealed-subscription-secrets` in its error. With `--seal-to` every secret is taken as clear text and sealed, also a text that already is an `ENC[...]` token. With `--allow-unsealed-subscription-secrets` and TLS the secrets are protected on the way, but every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. If both flags are given, `--seal-to` wins. The node refuses secrets in clear text unless `io.sapl.node.allow-unsealed-subscription-secrets` is on.
+A subscription that holds secrets (`--secrets`, or `secrets` in the file of `-f`) is sent only with `--seal-to` or `--allow-unsealed-subscription-secrets`. Without both the command fails before anything is sent and names `--seal-to` and `--allow-unsealed-subscription-secrets` in its error. With `--seal-to` every secret is taken as clear text and sealed, also a text that already is an `ENC[...]` token. With `--allow-unsealed-subscription-secrets` and TLS the secrets are protected on the way, but every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. If both flags are given, `--seal-to` wins. The node refuses secrets in clear text unless `io.sapl.node.allowUnsealedSubscriptionSecrets` is on.
 
 Flags take precedence over environment variables. For evaluation command details (`decide`, `decide-once`, `check`), see [Getting Started](../1_2_GettingStarted/). For `test`, see [Testing SAPL Policies](../5_0_TestingSAPLPolicies/).
 

@@ -13,7 +13,7 @@ The repository creates its indexes when it connects. Every collection name start
 | `<prefix>_values` | The attribute values, one document per address and PDP id |
 | `<prefix>_transactions` | The record of every transaction, kept for one hour |
 | `<prefix>_sequence_numbers` | The last sequence number per PDP id |
-| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receipt-retention` |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receiptRetention` |
 
 The database decides when a time to live ends, but by a recorded transaction, not by a TTL index. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never delete documents of the collections directly. A value deleted without a record stays with every instance that watches it.
 
@@ -50,7 +50,7 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Define an instance below `io.sapl.pdp.embedded.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.pdp.embedded.attributeRepositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
     | Property | Required | Default | Description |
     |----------|----------|---------|-------------|
@@ -60,13 +60,13 @@ Before the repository of an application answers a subscription, it reports every
     | `username` | no | | User for authentication |
     | `password` | no | | Password of the user. Only mandatory when `username` is set |
     | `database` | yes | | Database that stores the attributes |
-    | `auth-database` | no | | Database that authenticates the user, only used with `username`. If not set, `database` is used as default |
-    | `collection-name` | no | `sapl_attributes` | Prefix of the collections, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
-    | `receipt-retention` | no | `7d` | How long the database recognizes a repeated transaction, a duration with its unit such as `7d`, `12h` or `P7D`. Longer than zero and at most ten years |
-    | `max-value-bytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `16773120`, the most a MongoDB document holds beside its other members |
-    | `ssl-bundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
-    | `allow-insecure-transport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `ssl-bundle` |
-    | `enabled`, `pdp-ids` | no | | As for every instance, see the SAPL Node configuration |
+    | `authDatabase` | no | | Database that authenticates the user, only used with `username`. If not set, `database` is used as default |
+    | `collectionName` | no | `sapl_attributes` | Prefix of the collections, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
+    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
+    | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `16773120`, the most a MongoDB document holds beside its other members |
+    | `sslBundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
+    | `allowInsecureTransport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `sslBundle` |
+    | `enabled`, `pdpIds` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
 
@@ -75,7 +75,7 @@ Before the repository of an application answers a subscription, it reports every
 A minimal configuration, which connects with TLS and trusts the certificate through the trust store of the JVM:
 
 ```yaml
-io.sapl.pdp.embedded.attribute-repositories:
+io.sapl.pdp.embedded.attributeRepositories:
   default: mongo
   instances:
     mongo:
@@ -87,7 +87,7 @@ io.sapl.pdp.embedded.attribute-repositories:
 A full and recommended configuration with a certificate authority in a PEM file:
 
 ```yaml
-io.sapl.pdp.embedded.attribute-repositories:
+io.sapl.pdp.embedded.attributeRepositories:
   default: mongo
   instances:
     mongo:
@@ -96,9 +96,9 @@ io.sapl.pdp.embedded.attribute-repositories:
       database: sapl
       username: sapl
       password: ${SAPL_MONGO_PASSWORD}
-      auth-database: admin
-      collection-name: sapl_attributes
-      ssl-bundle: attribute-db
+      authDatabase: admin
+      collectionName: sapl_attributes
+      sslBundle: attribute-db
 
 spring.ssl.bundle.pem.attribute-db:
   truststore:

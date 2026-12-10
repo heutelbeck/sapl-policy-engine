@@ -67,9 +67,9 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
 
     static final String ERROR_NOT_LISTENING_ON_TCP = "The RSocket server does not listen on a TCP port.";
 
-    static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. io.sapl.node.rsocket.max-inbound-payload-size is %d, must be at least %d.";
+    static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. io.sapl.node.rsocket.maxInboundPayloadSize is %d, must be at least %d.";
     private static final String ACTION_PAYLOAD_SIZE = """
-            Set io.sapl.node.rsocket.max-inbound-payload-size to at least %d,
+            Set io.sapl.node.rsocket.maxInboundPayloadSize to at least %d,
             the RSocket protocol per frame ceiling. Lower values are not legal
             because a single decision frame can already reach that size.""";
 

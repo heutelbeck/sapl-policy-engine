@@ -83,25 +83,25 @@ import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE
 @UtilityClass
 public class AttributeRepositoryFactory {
 
-    static final String ERROR_ALLOW_AND_DENY                     = "The attribute repository instance %s has both pdp-ids.allow and pdp-ids.deny, but may have only one of them.";
+    static final String ERROR_ALLOW_AND_DENY                     = "The attribute repository instance %s has both pdpIds.allow and pdpIds.deny, but may have only one of them.";
     static final String ERROR_BUILD_FAILED                       = "The attribute repository instance %s cannot be built. It failed with %s.";
     static final String ERROR_CAPACITY_NOT_POSITIVE              = "The capacity of the attribute repository instances must be at least one, but it is %d.";
     static final String ERROR_DEFAULT_NOT_ENABLED                = "The field default of the attribute repositories names %s, which is no enabled attribute repository instance.";
     static final String ERROR_DEFAULT_PLACEHOLDER_UNRESOLVED     = "The field default of the attribute repositories holds a placeholder that cannot be resolved.";
     static final String ERROR_INVALID_INSTANCE                   = "The attribute repository instance %s is invalid: %s";
     static final String ERROR_INVALID_NAME                       = "The name %s of an attribute repository instance must start with a lower case letter and hold only lower case letters and digits.";
-    static final String ERROR_INVALID_PDP_ID                     = "The field pdp-ids of the attribute repository instance %s holds an entry that is no PDP id. A PDP id has 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
+    static final String ERROR_INVALID_PDP_ID                     = "The field pdpIds of the attribute repository instance %s holds an entry that is no PDP id. A PDP id has 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
     static final String ERROR_INVALID_VALUE                      = "The field %s of the attribute repository instance %s has a value of the wrong type.";
-    static final String ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE       = "The field max-value-bytes of the attribute repository instance %s must be from 1 to %d.";
+    static final String ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE       = "The field maxValueBytes of the attribute repository instance %s must be from 1 to %d.";
     static final String ERROR_PLACEHOLDER_UNRESOLVED             = "The field %s of the attribute repository instance %s holds a placeholder that cannot be resolved.";
     static final String ERROR_SETTING_NOT_READ                   = "The setting %s is not read. The settings of the attribute repositories are below %s, and an environment variable for them starts with %s.";
-    static final String ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT = "The attribute repository instance %s has an ssl-bundle and allows insecure transport, but a connection without TLS uses no SSL bundle.";
+    static final String ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT = "The attribute repository instance %s has an sslBundle and allows insecure transport, but a connection without TLS uses no SSL bundle.";
     static final String ERROR_TYPE_MISSING                       = "The attribute repository instance %s has no field type, and its name is no type. Available types: %s.";
     static final String ERROR_TYPE_OF_VOLATILE                   = "The built-in attribute repository instance volatile has no field type.";
     static final String ERROR_TYPE_VOLATILE                      = "The field type of the attribute repository instance %s must not be volatile, since the built-in instance volatile is the only one of this type.";
     static final String ERROR_UNKNOWN_FIELD                      = "The attribute repository instance %s has the unknown field %s.";
     static final String ERROR_UNKNOWN_SETTING                    = "The attribute repositories have the unknown setting %s.";
-    static final String ERROR_UNKNOWN_SSL_BUNDLE                 = "The field ssl-bundle of the attribute repository instance %s names the SSL bundle %s, which does not exist.";
+    static final String ERROR_UNKNOWN_SSL_BUNDLE                 = "The field sslBundle of the attribute repository instance %s names the SSL bundle %s, which does not exist.";
     static final String ERROR_UNKNOWN_TYPE                       = "The field type of the attribute repository instance %s names the type %s, which is not available. Available types: %s.";
     static final String WARN_INSECURE_TRANSPORT                  = "The attribute repository instance {} connects to its database without TLS, since it allows insecure transport. Its credentials and attribute values cross the network in clear text.";
 
@@ -311,7 +311,7 @@ public class AttributeRepositoryFactory {
             if (!notRead.isEmpty()) {
                 val variables = prefix.toString().replace("-", "").replace('.', '_').toUpperCase(Locale.ROOT) + "_";
                 throw new InvalidSettingsException(
-                        ERROR_SETTING_NOT_READ.formatted(notRead.first(), prefix, variables));
+                        ERROR_SETTING_NOT_READ.formatted(camelCase(notRead.first()), camelCase(prefix), variables));
             }
         }
 
@@ -353,7 +353,7 @@ public class AttributeRepositoryFactory {
                 if (nested && INSTANCES.equals(setting)) {
                     names.add(name.getElement(depth + 1, Form.ORIGINAL));
                 } else if (nested || !isDefaultOrEmptyInstances(setting, name)) {
-                    throw new InvalidSettingsException(ERROR_UNKNOWN_SETTING.formatted(name.subName(depth)));
+                    throw new InvalidSettingsException(ERROR_UNKNOWN_SETTING.formatted(camelCase(name.subName(depth))));
                 }
             }
             return names;
@@ -386,7 +386,7 @@ public class AttributeRepositoryFactory {
             val settings = new Binder(scoped, placeholders, ApplicationConversionService.getSharedInstance(), null,
                     bound);
             return bound(() -> definition(name, settings, new Fields(instancePrefix, bound)),
-                    failure -> messageOf(failure).formatted(failure.getName(), name));
+                    failure -> messageOf(failure).formatted(camelCase(failure.getName()), name));
         }
 
         private static String messageOf(BindException failure) {
@@ -498,8 +498,44 @@ public class AttributeRepositoryFactory {
                 }
             }
             if (!unknown.isEmpty()) {
-                throw new InvalidSettingsException(ERROR_UNKNOWN_FIELD.formatted(name, unknown.first()));
+                throw new InvalidSettingsException(ERROR_UNKNOWN_FIELD.formatted(name, camelCase(unknown.first())));
             }
+        }
+
+        /**
+         * The name of a setting in camelCase, the spelling of the documentation,
+         * since the text of a name gives each of its elements in lower case.
+         * An element written in camelCase keeps its spelling, and an element
+         * written in kebab-case is given in camelCase.
+         */
+        private static String camelCase(ConfigurationPropertyName name) {
+            val text = new StringBuilder();
+            for (var i = 0; i < name.getNumberOfElements(); i++) {
+                val element = name.getElement(i, Form.ORIGINAL);
+                if (name.chop(i + 1).isLastElementIndexed()) {
+                    text.append('[').append(element).append(']');
+                } else {
+                    if (i > 0) {
+                        text.append('.');
+                    }
+                    text.append(camelCase(element));
+                }
+            }
+            return text.toString();
+        }
+
+        private static String camelCase(String element) {
+            val text      = new StringBuilder();
+            var upperCase = false;
+            for (val character : element.toCharArray()) {
+                if (character == '-') {
+                    upperCase = true;
+                } else {
+                    text.append(upperCase ? Character.toUpperCase(character) : character);
+                    upperCase = false;
+                }
+            }
+            return text.toString();
         }
 
         private static Set<ConfigurationPropertyName> namesIn(Iterable<ConfigurationPropertySource> sources,

@@ -255,7 +255,7 @@ public class EmbeddedPDPProperties {
          * Example:
          *
          * <pre>
-         * unsigned-tenants:
+         * unsignedTenants:
          *   - development
          *   - staging
          * </pre>

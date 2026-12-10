@@ -40,7 +40,7 @@ public interface AttributeRepositoryProvider {
     /**
      * The most bytes the text of one value can have in the database at all,
      * in UTF-8 as {@link AttributeEncoding#valueText} writes it. The field
-     * {@code max-value-bytes} of an instance on the database may not be
+     * {@code maxValueBytes} of an instance on the database may not be
      * larger. A transaction the database cannot hold as a whole is still
      * rejected by {@link RepositoryStore#fits}.
      *

@@ -57,7 +57,7 @@ import reactor.core.publisher.Mono;
  * result, enabling the server to dispose the connection when the token expires.
  * <p>
  * The authenticator bean is only created when
- * {@code io.sapl.node.rsocket.enabled=true}. If {@code io.sapl.node.allow-no-auth}
+ * {@code io.sapl.node.rsocket.enabled=true}. If {@code io.sapl.node.allowNoAuth}
  * is true, all connections are accepted with the default PDP ID.
  */
 @Slf4j

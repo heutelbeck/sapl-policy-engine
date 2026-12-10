@@ -100,12 +100,12 @@ public class UserLookupService {
      * Finds a user by API key.
      * <p>
      * Wire format: {@code sapl_<id>_<secret>}. The {@code id} segment is looked
-     * up in the user configuration's {@code api-key-id} index, so a match needs
+     * up in the user configuration's {@code apiKeyId} index, so a match needs
      * one index lookup and a single Argon2 verification. A key whose id is not
      * indexed is rejected.
      * <p>
      * The miss path performs a dummy Argon2 verify so response latency does
-     * not reveal whether a given {@code api-key-id} exists in the config.
+     * not reveal whether a given {@code apiKeyId} exists in the config.
      *
      * @param rawApiKey the raw (unencoded) API key
      * @return the user entry if found and credentials match

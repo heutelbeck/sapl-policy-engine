@@ -31,10 +31,10 @@ All endpoints require authentication. SAPL Node supports four authentication mod
 
 | Mode | Header | Configuration |
 |------|--------|--------------|
-| Unauthenticated | (none) | `allow-no-auth: true` (development only) |
-| Basic Auth | `Authorization: Basic ...` | `allow-basic-auth: true` + user entries |
-| API Key | `Authorization: Bearer sapl_...` | `allow-api-key-auth: true` + user entries |
-| OAuth2 / JWT | `Authorization: Bearer <jwt>` | `allow-oauth2-auth: true` + issuer URI |
+| Unauthenticated | (none) | `allowNoAuth: true` (development only) |
+| Basic Auth | `Authorization: Basic ...` | `allowBasicAuth: true` + user entries |
+| API Key | `Authorization: Bearer sapl_...` | `allowApiKeyAuth: true` + user entries |
+| OAuth2 / JWT | `Authorization: Bearer <jwt>` | `allowOauth2Auth: true` + issuer URI |
 
 Generate credentials with the SAPL CLI:
 
@@ -75,7 +75,7 @@ A single authorization subscription is a JSON object with three required fields 
 - **action** (required): What operation is being attempted. Any JSON value.
 - **resource** (required): What is being accessed. Any JSON value.
 - **environment** (optional): Additional context such as time, location, or IP address. Any JSON value.
-- **secrets** (optional): Sensitive data for Policy Information Points (tokens, API keys, credentials). A JSON object, every value sealed for the key of the node with `sapl secrets seal`. Logs and traces show only the names, every value as `REDACTED`. The node answers `400` to secrets that are no object, are partly sealed, cannot be unsealed with its keys, or are in clear text while `allow-unsealed-subscription-secrets` is off. See [The Secrets Field](../2_1_AuthorizationSubscriptions/#the-secrets-field).
+- **secrets** (optional): Sensitive data for Policy Information Points (tokens, API keys, credentials). A JSON object, every value sealed for the key of the node with `sapl secrets seal`. Logs and traces show only the names, every value as `REDACTED`. The node answers `400` to secrets that are no object, are partly sealed, cannot be unsealed with its keys, or are in clear text while `allowUnsealedSubscriptionSecrets` is off. See [The Secrets Field](../2_1_AuthorizationSubscriptions/#the-secrets-field).
 
 For the full subscription format, see [Authorization Subscriptions](../2_1_AuthorizationSubscriptions/).
 
@@ -131,7 +131,7 @@ Content-Type: application/json
 Accept: text/event-stream
 ```
 
-Returns an initial decision, then pushes updated decisions whenever policies, attributes, or conditions change. Each SSE event contains a complete authorization decision in its `data` field. The server may send SSE comment events (`: keep-alive`) to keep the connection alive. The client must close the connection to stop receiving updates.
+Returns an initial decision, then pushes updated decisions whenever policies, attributes, or conditions change. Each SSE event contains a complete authorization decision in its `data` field. The server may send SSE comment events (`: keepAlive`) to keep the connection alive. The client must close the connection to stop receiving updates.
 
 **Request body:**
 
@@ -345,13 +345,13 @@ The node answers a request it refuses with a problem detail of [RFC 9457](https:
 {"title": "Bad Request", "status": 400, "detail": "Malformed authorization subscription."}
 ```
 
-This holds for a subscription that cannot be read (`400`), refused secrets (`400`), failed authentication (`401`), a path the node does not offer (`404`), another method than `POST` (`405`, with an `Allow` header that names `POST`), a body over `max-request-body-bytes` (`413`), the request rate (`429`), the number of streams (`503`) and an unexpected error (`500`), the request rate and the number of streams with a `Retry-After` header. The `detail` is a fixed sentence of the node and never names internals. The OpenID Authorization API under `/access/v1` follows its own specification and answers errors as before, without a problem detail.
+This holds for a subscription that cannot be read (`400`), refused secrets (`400`), failed authentication (`401`), a path the node does not offer (`404`), another method than `POST` (`405`, with an `Allow` header that names `POST`), a body over `maxRequestBodyBytes` (`413`), the request rate (`429`), the number of streams (`503`) and an unexpected error (`500`), the request rate and the number of streams with a `Retry-After` header. The `detail` is a fixed sentence of the node and never names internals. The OpenID Authorization API under `/access/v1` follows its own specification and answers errors as before, without a problem detail.
 
 A `401` of the SAPL HTTP API and of the OpenID Authorization API names in `WWW-Authenticate` every kind of credentials the node accepts, HTTP Basic first, then `Bearer` for OAuth2 and API keys. With OAuth2 the `Bearer` challenge is the one of OAuth2. A request with the header `X-Requested-With: XMLHttpRequest` is not asked for HTTP Basic, so a browser shows no login dialog.
 
 ### Keep-Alive
 
-Streaming connections use periodic SSE comment events (`: keep-alive`) to prevent firewalls and proxies from closing idle connections and to let the server detect clients that drop without closing. A PEP should treat a prolonged absence of any events (decisions or keep-alives) as a connection failure.
+Streaming connections use periodic SSE comment events (`: keepAlive`) to prevent firewalls and proxies from closing idle connections and to let the server detect clients that drop without closing. A PEP should treat a prolonged absence of any events (decisions or keep-alives) as a connection failure.
 
 ### Reverse Proxy Configuration
 
@@ -368,7 +368,7 @@ SAPL Node sends periodic keep-alive frames on idle connections, every 15 seconds
 
 ```yaml
 io.sapl.node:
-  keep-alive: 15
+  keepAlive: 15
 ```
 
 Set the proxy read timeout above this interval (e.g., 60 seconds). Keep-alive is always on and cannot be disabled. See [Configuration](../7_2_Configuration/) for the property reference.

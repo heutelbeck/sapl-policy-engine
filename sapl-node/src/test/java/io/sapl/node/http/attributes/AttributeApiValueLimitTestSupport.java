@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 abstract class AttributeApiValueLimitTestSupport {
 
-    static final String   INSTANCES       = "io.sapl.pdp.embedded.attribute-repositories.instances.";
+    static final String   INSTANCES       = "io.sapl.pdp.embedded.attributeRepositories.instances.";
     static final int      MAX_VALUE_BYTES = 64;
     static final Duration WAIT            = Duration.ofSeconds(20);
 
@@ -48,9 +48,9 @@ abstract class AttributeApiValueLimitTestSupport {
 
     @DynamicPropertySource
     static void node(DynamicPropertyRegistry registry) {
-        registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
-        registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
-        registry.add("io.sapl.node.allow-no-auth", () -> "true");
+        registry.add("io.sapl.pdp.embedded.configPath", pdpDirectory::toString);
+        registry.add("io.sapl.pdp.embedded.policiesPath", pdpDirectory::toString);
+        registry.add("io.sapl.node.allowNoAuth", () -> "true");
         registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
     }

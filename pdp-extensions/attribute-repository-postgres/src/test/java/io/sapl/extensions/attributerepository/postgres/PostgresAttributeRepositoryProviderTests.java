@@ -75,7 +75,7 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
 
     @Override
     protected Stream<Arguments> optionalFields() {
-        return Stream.of(arguments("with a table name", Map.of("table-name", "my_attributes")));
+        return Stream.of(arguments("with a table name", Map.of("tableName", "my_attributes")));
     }
 
     @Override
@@ -84,7 +84,7 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
                 arguments("a port beyond its range", Map.of("port", "70000")),
                 arguments("a port of zero", Map.of("port", "0")),
                 arguments("a port written as words", Map.of("port", "five")),
-                arguments("an invalid table name", Map.of("table-name", "a-b")));
+                arguments("an invalid table name", Map.of("tableName", "a-b")));
     }
 
     @Test
@@ -127,9 +127,9 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
                 Stream.of(arguments("a blank host", requiredFieldsWith("host", " ")),
                         arguments("a port beyond its range", requiredFieldsWith("port", "70000")),
                         arguments("a port of zero", requiredFieldsWith("port", "0")),
-                        arguments("a receipt retention without a unit", requiredFieldsWith("receipt-retention", "7")),
-                        arguments("a receipt retention of zero", requiredFieldsWith("receipt-retention", "PT0S")),
-                        arguments("an invalid table name", requiredFieldsWith("table-name", "a-b"))));
+                        arguments("a receipt retention without a unit", requiredFieldsWith("receiptRetention", "7")),
+                        arguments("a receipt retention of zero", requiredFieldsWith("receiptRetention", "PT0S")),
+                        arguments("an invalid table name", requiredFieldsWith("tableName", "a-b"))));
     }
 
     @Test

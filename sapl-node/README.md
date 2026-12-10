@@ -178,11 +178,11 @@ Key:     sapl_t18oOMEJp8_YN9QHFlgsbZ88lK82HyeoQbEAQU55vHV
 Configuration (application.yml):
 --------------------------------
 io.sapl.node:
-  allow-api-key-auth: true
+  allowApiKeyAuth: true
   users:
     - id: "my-client"
-      pdp-id: "default"
-      api-key: "$argon2id$v=19$m=16384,t=2,p=1$..."
+      pdpId: "default"
+      apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 
 Usage (curl):
 -------------
@@ -208,11 +208,11 @@ Create a `config/application.yml` next to the JAR:
 ```yaml
 io.sapl:
   pdp.embedded:
-    pdp-config-type: BUNDLES
-    policies-path: bundles
+    pdpConfigType: BUNDLES
+    policiesPath: bundles
   node:
-    allow-no-auth: true
-    default-pdp-id: "default"
+    allowNoAuth: true
+    defaultPdpId: "default"
 
 server:
   address: localhost
@@ -237,10 +237,10 @@ The server offers two APIs, both on by default:
 
 | API | Paths | Turn off |
 |-----|-------|----------|
-| PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
-| Attribute API: writes, reads, deletes, lists and counts the attribute values of the PDP ids | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.node.attribute-api.enabled=false` |
+| PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, RSocket port | `--no-pdp-api` or `io.sapl.node.pdpApi.enabled=false` |
+| Attribute API: writes, reads, deletes, lists and counts the attribute values of the PDP ids | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.node.attributeApi.enabled=false` |
 
-The OpenID Authorization API alone is turned off with `io.sapl.node.openid-authz-api.enabled=false`. The SAPL HTTP API and RSocket stay on.
+The OpenID Authorization API alone is turned off with `io.sapl.node.openidAuthzApi.enabled=false`. The SAPL HTTP API and RSocket stay on.
 
 A turned off API answers `404` and is left out of the API reference at `/scalar`. All switches are checked at runtime, so they also work in the native image. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
 
@@ -250,7 +250,7 @@ sapl server --no-pdp-api
 
 Such a node warns at start that a PDP id that uses the attribute repository instance `volatile` keeps its values in the memory of this node, where no client gets a decision from them. See [ATTRIBUTE-API.md](ATTRIBUTE-API.md) for the requests.
 
-With `allow-no-auth`, the node warns at start for each transport bound to an address other than loopback. The warning names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both, depending on the APIs that are on.
+With `allowNoAuth`, the node warns at start for each transport bound to an address other than loopback. The warning names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both, depending on the APIs that are on.
 
 ## CLI Reference
 
@@ -405,8 +405,8 @@ SAPL Node is configured via `application.yml`. Place it in a `config/` directory
 
 ```yaml
 io.sapl.pdp.embedded:
-  pdp-config-type: BUNDLES     # DIRECTORY, MULTI_DIRECTORY, or BUNDLES
-  policies-path: bundles       # path to the policy source directory
+  pdpConfigType: BUNDLES     # DIRECTORY, MULTI_DIRECTORY, or BUNDLES
+  policiesPath: bundles       # path to the policy source directory
 ```
 
 ### Authentication
@@ -415,11 +415,11 @@ SAPL Node supports four authentication modes. Enable one or more in `application
 
 ```yaml
 io.sapl.node:
-  allow-no-auth: false       # allow unauthenticated requests
-  allow-basic-auth: true     # HTTP Basic authentication
-  allow-api-key-auth: false  # Bearer token API keys
-  allow-oauth2-auth: false   # OAuth2/JWT tokens
-  default-pdp-id: "default"  # PDP ID for unauthenticated requests
+  allowNoAuth: false       # allow unauthenticated requests
+  allowBasicAuth: true     # HTTP Basic authentication
+  allowApiKeyAuth: false  # Bearer token API keys
+  allowOauth2Auth: false   # OAuth2/JWT tokens
+  defaultPdpId: "default"  # PDP ID for unauthenticated requests
 ```
 
 **Client credentials** are defined in the `users` list. Use the `generate` CLI commands to create Argon2-encoded secrets:
@@ -428,22 +428,22 @@ io.sapl.node:
 io.sapl.node:
   users:
     - id: "my-client"
-      pdp-id: "default"
+      pdpId: "default"
       basic:
         username: "my-client"
         secret: "$argon2id$v=19$m=16384,t=2,p=1$..."
-      api-key: "$argon2id$v=19$m=16384,t=2,p=1$..."
+      apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 ```
 
-The `pdp-id` field routes the client to a specific tenant's policies. For single-tenant deployments, use `"default"`.
+The `pdpId` field routes the client to a specific tenant's policies. For single-tenant deployments, use `"default"`.
 
 **OAuth2/JWT** requires Spring Security's resource server configuration:
 
 ```yaml
 io.sapl.node:
-  allow-oauth2-auth: true
+  allowOauth2Auth: true
   oauth:
-    pdp-id-claim: "sapl_pdp_id"   # JWT claim for tenant routing
+    pdpIdClaim: "sapl_pdp_id"   # JWT claim for tenant routing
 
 spring.security.oauth2:
   resourceserver:
@@ -467,12 +467,12 @@ server:
 
 ### Bundle Security
 
-Bundles can be signed with Ed25519 keys. Configure verification in `bundle-security`:
+Bundles can be signed with Ed25519 keys. Configure verification in `bundleSecurity`:
 
 ```yaml
-io.sapl.pdp.embedded.bundle-security:
+io.sapl.pdp.embedded.bundleSecurity:
   # Option 1: Global public key (verifies all bundles)
-  public-key-path: "/etc/sapl/public.key"
+  publicKeyPath: "/etc/sapl/public.key"
   # or inline: public-key: "MCowBQYDK2VwAyEA..."
 
   # Option 2: Per-tenant key catalogue
@@ -486,8 +486,8 @@ io.sapl.pdp.embedded.bundle-security:
       - "staging-key"
 
   # Option 3: Allow unsigned bundles (development only)
-  allow-unsigned: true
-  unsigned-tenants:
+  allowUnsigned: true
+  unsignedTenants:
     - "development"
 ```
 
@@ -501,10 +501,10 @@ rotation:
 ```yaml
 io.sapl.pdp.embedded:
   secrets:
-    private-key-paths:
+    privateKeyPaths:
       - "/run/secrets/bundle-recipient-2026.jwk"
       - "/run/secrets/bundle-recipient-2025.jwk"
-    accept-unencrypted: false
+    acceptUnencrypted: false
 ```
 
 Each key requires a unique `kid`. The JWE header on every sealed leaf selects the
@@ -575,7 +575,7 @@ Enable metrics collection in `application.yml`:
 
 ```yaml
 io.sapl.pdp.embedded:
-  metrics-enabled: true
+  metricsEnabled: true
 ```
 
 SAPL Node exposes four custom metrics covering the golden signals for PDP decision traffic:
@@ -589,7 +589,7 @@ SAPL Node exposes four custom metrics covering the golden signals for PDP decisi
 
 These metrics cover both one-shot (`decide-once`) and streaming (`decide`) endpoints. Standard Spring Boot HTTP metrics (`http.server.requests`) are also available for request-level monitoring.
 
-When `metrics-enabled` is `false` (the default in embedded mode), no metrics are recorded and there is zero runtime overhead.
+When `metricsEnabled` is `false` (the default in embedded mode), no metrics are recorded and there is zero runtime overhead.
 
 **Example Prometheus scrape config:**
 

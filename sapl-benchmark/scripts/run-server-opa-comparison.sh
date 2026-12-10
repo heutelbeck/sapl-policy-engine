@@ -296,18 +296,18 @@ for runtime in "${SAPL_RUNTIMES[@]}"; do
         echo "  Starting SAPL $runtime server on CPUs $cpu_range (${pcores} P-cores)"
         if [ "$runtime" = "jvm" ]; then
             taskset -c "$cpu_range" java -XX:ActiveProcessorCount=$((pcores * 2)) -jar "$SAPL_NODE_JAR" server \
-                --io.sapl.node.allow-no-auth=true \
-                --io.sapl.pdp.embedded.metrics-enabled=false \
-                --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/rbac-opa" \
-                --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/rbac-opa" \
+                --io.sapl.node.allowNoAuth=true \
+                --io.sapl.pdp.embedded.metricsEnabled=false \
+                --io.sapl.pdp.embedded.policiesPath="$SCENARIO_DIR/rbac-opa" \
+                --io.sapl.pdp.embedded.configPath="$SCENARIO_DIR/rbac-opa" \
                 --logging.level.root=WARN \
                 >/dev/null 2>&1 &
         else
             taskset -c "$cpu_range" "$SAPL_NATIVE" server \
-                --io.sapl.node.allow-no-auth=true \
-                --io.sapl.pdp.embedded.metrics-enabled=false \
-                --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/rbac-opa" \
-                --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/rbac-opa" \
+                --io.sapl.node.allowNoAuth=true \
+                --io.sapl.pdp.embedded.metricsEnabled=false \
+                --io.sapl.pdp.embedded.policiesPath="$SCENARIO_DIR/rbac-opa" \
+                --io.sapl.pdp.embedded.configPath="$SCENARIO_DIR/rbac-opa" \
                 --logging.level.root=WARN \
                 >/dev/null 2>&1 &
         fi

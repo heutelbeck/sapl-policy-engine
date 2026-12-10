@@ -51,10 +51,10 @@ import lombok.val;
 @DisplayName("OpenAPI security schemes for the Scalar Authorize panel")
 class OpenApiSecuritySchemesCustomizerTests {
 
-    private static final String CLIENT_ID_PROPERTY    = "io.sapl.node.scalar.oauth-client-id";
+    private static final String CLIENT_ID_PROPERTY    = "io.sapl.node.scalar.oauthClientId";
     private static final String DISCOVERY_PATH        = "/.well-known/openid-configuration";
     private static final String ISSUER_PROPERTY       = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
-    private static final String REDIRECT_URI_PROPERTY = "io.sapl.node.scalar.oauth-redirect-uri";
+    private static final String REDIRECT_URI_PROPERTY = "io.sapl.node.scalar.oauthRedirectUri";
     private static final String SCALAR_CLIENT_ID      = "x-scalar-client-id";
     private static final String SCALAR_REDIRECT_URI   = "x-scalar-redirect-uri";
 
@@ -208,7 +208,7 @@ class OpenApiSecuritySchemesCustomizerTests {
     private static ApplicationContextRunner oauthContext(String issuerUri) {
         return new ApplicationContextRunner()
                 .withUserConfiguration(OpenApiSecuritySchemesCustomizer.class, NodeSettings.class)
-                .withPropertyValues("io.sapl.node.allow-oauth2-auth=true", ISSUER_PROPERTY + "=" + issuerUri);
+                .withPropertyValues("io.sapl.node.allowOauth2Auth=true", ISSUER_PROPERTY + "=" + issuerUri);
     }
 
     @EnableConfigurationProperties(SaplNodeProperties.class)

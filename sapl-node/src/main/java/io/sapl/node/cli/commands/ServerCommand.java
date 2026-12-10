@@ -55,13 +55,13 @@ import java.util.concurrent.Callable;
 
         Shortcuts:
           --no-auth           accept unauthenticated requests
-                              (alias for --io.sapl.node.allow-no-auth=true)
+                              (alias for --io.sapl.node.allowNoAuth=true)
           --no-pdp-api        answer no authorization subscriptions: turns off
                               the SAPL HTTP API, the OpenID Authorization API
                               and RSocket
-                              (alias for --io.sapl.node.pdp-api.enabled=false)
+                              (alias for --io.sapl.node.pdpApi.enabled=false)
           --no-attribute-api  turn off the Attribute API at /api/attributes
-                              (alias for --io.sapl.node.attribute-api.enabled=false)
+                              (alias for --io.sapl.node.attributeApi.enabled=false)
 
         Both APIs are on by default. The configuration of the PDPs is loaded
         in any case, so a node with only the Attribute API is administered

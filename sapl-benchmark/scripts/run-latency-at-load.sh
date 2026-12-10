@@ -160,20 +160,20 @@ for runtime in "${RUNTIMES[@]}"; do
             taskset -c "$cpu_range" java $LATENCY_SERVER_GC \
                 -XX:ActiveProcessorCount=$((pcores * 2)) \
                 -jar "$SAPL_NODE_JAR" server \
-                --io.sapl.node.allow-no-auth=true \
-                --io.sapl.pdp.embedded.metrics-enabled=false \
-                --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/$scenario" \
-                --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/$scenario" \
+                --io.sapl.node.allowNoAuth=true \
+                --io.sapl.pdp.embedded.metricsEnabled=false \
+                --io.sapl.pdp.embedded.policiesPath="$SCENARIO_DIR/$scenario" \
+                --io.sapl.pdp.embedded.configPath="$SCENARIO_DIR/$scenario" \
                 --io.sapl.node.rsocket.enabled=true \
                 --io.sapl.node.rsocket.port=7000 \
                 --logging.level.root=WARN \
                 >/dev/null 2>&1 &
         else
             taskset -c "$cpu_range" "$SAPL_NATIVE" server \
-                --io.sapl.node.allow-no-auth=true \
-                --io.sapl.pdp.embedded.metrics-enabled=false \
-                --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/$scenario" \
-                --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/$scenario" \
+                --io.sapl.node.allowNoAuth=true \
+                --io.sapl.pdp.embedded.metricsEnabled=false \
+                --io.sapl.pdp.embedded.policiesPath="$SCENARIO_DIR/$scenario" \
+                --io.sapl.pdp.embedded.configPath="$SCENARIO_DIR/$scenario" \
                 --io.sapl.node.rsocket.enabled=true \
                 --io.sapl.node.rsocket.port=7000 \
                 --logging.level.root=WARN \

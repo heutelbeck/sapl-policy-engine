@@ -316,9 +316,9 @@ class RemoteBundleSourceIT extends BaseIntegrationTest {
                 .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_BASEURL",
                         "http://" + BUNDLE_SERVER_ALIAS + ":" + WIREMOCK_PORT + "/bundles")
                 .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_PDPIDS_0", DEFAULT_PDP_ID)
-                .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_POLLINTERVAL", "2s")
-                .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_FIRSTBACKOFF", "200ms")
-                .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_MAXBACKOFF", "1s")
+                .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_POLLINTERVAL", "PT2S")
+                .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_FIRSTBACKOFF", "PT0.2S")
+                .withEnv("IO_SAPL_PDP_EMBEDDED_REMOTEBUNDLES_MAXBACKOFF", "PT1S")
                 .withEnv("IO_SAPL_PDP_EMBEDDED_BUNDLESECURITY_ALLOWUNSIGNED", "true")
                 .withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "true").withEnv("SERVER_SSL_ENABLED", "false");
     }

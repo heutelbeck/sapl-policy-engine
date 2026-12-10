@@ -110,7 +110,7 @@ class PDPAutoConfigurationTests {
         contextRunner
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies", "io.sapl.pdp.embedded.enabled=true",
                         "io.sapl.pdp.embedded.pdpConfigType=BUNDLES",
-                        "io.sapl.pdp.embedded.bundle-security.keys.signing-key=not-valid-base64!!!")
+                        "io.sapl.pdp.embedded.bundleSecurity.keys.signing-key=not-valid-base64!!!")
                 .run(context -> assertThat(context).hasFailed().getFailure().hasStackTraceContaining(
                         PDPAutoConfiguration.ERROR_FAILED_TO_PARSE_KEY_IN_CATALOGUE.formatted("signing-key")));
     }
@@ -126,9 +126,9 @@ class PDPAutoConfigurationTests {
         Files.writeString(currentPath, current.toJSONString());
 
         contextRunner.withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
-                "io.sapl.pdp.embedded.enabled=true", "io.sapl.pdp.embedded.secrets.accept-unencrypted=true",
-                "io.sapl.pdp.embedded.secrets.private-key-paths[0]=" + currentPath,
-                "io.sapl.pdp.embedded.secrets.private-key-paths[1]=" + previousPath).run(context -> {
+                "io.sapl.pdp.embedded.enabled=true", "io.sapl.pdp.embedded.secrets.acceptUnencrypted=true",
+                "io.sapl.pdp.embedded.secrets.privateKeyPaths[0]=" + currentPath,
+                "io.sapl.pdp.embedded.secrets.privateKeyPaths[1]=" + previousPath).run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(SecretsKeyringConfiguration.class);
                     val configured = context.getBean(SecretsKeyringConfiguration.class);
                     assertThatObject(configured).satisfies(
@@ -143,7 +143,7 @@ class PDPAutoConfigurationTests {
     void whenPluralRecipientKeyListContainsBlankEntryThenStartupFailsClosed() {
         contextRunner
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
-                        "io.sapl.pdp.embedded.secrets.private-key-paths[0]= ")
+                        "io.sapl.pdp.embedded.secrets.privateKeyPaths[0]= ")
                 .run(context -> assertThat(context).hasFailed().getFailure()
                         .hasStackTraceContaining(PDPAutoConfiguration.ERROR_INVALID_SECRETS_KEY_ENTRY));
     }
@@ -162,7 +162,7 @@ class PDPAutoConfigurationTests {
     @DisplayName("the configured capacity of the attribute repository decides how many transactions may wait")
     void whenAttributeRepositoryCapacityConfiguredThenTransactionsBeyondItAreRejected() {
         contextRunner.withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
-                "io.sapl.pdp.embedded.attribute-repository.capacity=1").run(context -> {
+                "io.sapl.pdp.embedded.attributeRepository.capacity=1").run(context -> {
                     assertThat(context).hasNotFailed();
                     val repository = volatileRepositoryOf(context.getBean(AttributeRepositoryRegistry.class));
                     val address = new AttributeAddress(null, "test.capacity", List.of());
@@ -201,7 +201,7 @@ class PDPAutoConfigurationTests {
                         "attributeRepository": "%s"}"""
                         .formatted(attributeRepository));
 
-        contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=DIRECTORY",
+        contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdpConfigType=DIRECTORY",
                 "io.sapl.pdp.embedded.policiesPath=" + temporaryDirectory).run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(PdpVoterSource.class).getAllPdpStatuses().values())
@@ -297,7 +297,7 @@ class PDPAutoConfigurationTests {
     void whenAttributeRepositoryCapacityBelowOneThenStartupFails() {
         contextRunner
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
-                        "io.sapl.pdp.embedded.attribute-repository.capacity=0")
+                        "io.sapl.pdp.embedded.attributeRepository.capacity=0")
                 .run(context -> assertThat(context).hasFailed());
     }
 

@@ -298,14 +298,14 @@ SaplModule.forRoot({
 });
 ```
 
-The key is a JWK with a key id, as `sapl bundle keygen-secrets -o pdp` writes it to `pdp.pub.jwk`. The node holds the private key `pdp.jwk` in `io.sapl.pdp.embedded.secrets.private-key-paths`. The library reads no files, so the application reads the key file.
+The key is a JWK with a key id, as `sapl bundle keygen-secrets -o pdp` writes it to `pdp.pub.jwk`. The node holds the private key `pdp.jwk` in `io.sapl.pdp.embedded.secrets.privateKeyPaths`. The library reads no files, so the application reads the key file.
 
 - Names and nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the PDP can open. The PDP restores a number, a boolean or `null` to its type.
 - The client takes every value as clear text. A text that already looks like `ENC[...]` is sealed like any other text. Hand the client clear secrets.
 - A key that is no X25519 JWK or names no key id fails the start of the application.
 - Secrets that cannot be sealed fail the call, and nothing is sent. `decideOnce` and `multiDecideAllOnce` reject, the streaming methods throw.
 
-Without `secretsSealingKey`, a subscription that holds secrets fails the call in the same way and is not sent. Subscriptions without secrets or with empty secrets are sent. `allowUnsealedSubscriptionSecrets: true` lets secrets leave as given, for a node with `io.sapl.node.allow-unsealed-subscription-secrets` enabled. The client logs a warning when it is built: with TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets, without TLS everyone on the network path. If a key is configured, the key wins.
+Without `secretsSealingKey`, a subscription that holds secrets fails the call in the same way and is not sent. Subscriptions without secrets or with empty secrets are sent. `allowUnsealedSubscriptionSecrets: true` lets secrets leave as given, for a node with `io.sapl.node.allowUnsealedSubscriptionSecrets` enabled. The client logs a warning when it is built: with TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets, without TLS everyone on the network path. If a key is configured, the key wins.
 
 ### Shaping the Deny Response
 

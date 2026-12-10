@@ -31,12 +31,12 @@ service account to protect policy confidentiality.
    sudo sapl bundle create -i /var/lib/sapl/example -o /var/lib/sapl/default.saplbundle -k /etc/sapl/signing.pem
 
 3. Configure the public key in /etc/sapl/application.yml.
-   Uncomment both the "bundle-security:" line AND the
-   "public-key-path:" line beneath it:
+   Uncomment both the "bundleSecurity:" line AND the
+   "publicKeyPath:" line beneath it:
 
    io.sapl.pdp.embedded:
-     bundle-security:
-       public-key-path: /etc/sapl/signing.pub
+     bundleSecurity:
+       publicKeyPath: /etc/sapl/signing.pub
 
 4. Restart the service:
 
@@ -84,8 +84,8 @@ For development or evaluation, you can opt out of signature
 verification. Add to /etc/sapl/application.yml:
 
    io.sapl.pdp.embedded:
-     bundle-security:
-       allow-unsigned: true
+     bundleSecurity:
+       allowUnsigned: true
 
 The node logs a warning on every startup when signature verification
 is disabled. Do not use this setting in production.

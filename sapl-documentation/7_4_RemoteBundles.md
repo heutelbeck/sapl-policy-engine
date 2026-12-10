@@ -23,11 +23,11 @@ Set the PDP configuration type to `REMOTE_BUNDLES`:
 
 ```yaml
 io.sapl.pdp.embedded:
-  pdp-config-type: REMOTE_BUNDLES
+  pdpConfigType: REMOTE_BUNDLES
 
-  remote-bundles:
-    base-url: https://pap.example.com/bundles
-    pdp-ids:
+  remoteBundles:
+    baseUrl: https://pap.example.com/bundles
+    pdpIds:
       - production
       - staging
 ```
@@ -38,24 +38,24 @@ Bundles are addressed by convention: `{baseUrl}/{pdpId}`. The example above reso
 
 ### Configuration Reference
 
-All properties live under `io.sapl.pdp.embedded.remote-bundles`:
+All properties live under `io.sapl.pdp.embedded.remoteBundles`:
 
 | Property               | Type                     | Default      | Description                              |
 |------------------------|--------------------------|--------------|------------------------------------------|
-| `base-url`             | `String`                 | _(required)_ | Base URL of the bundle server.           |
-| `pdp-ids`              | `List<String>`           | _(required)_ | PDP identifiers to fetch bundles for.    |
+| `baseUrl`             | `String`                 | _(required)_ | Base URL of the bundle server.           |
+| `pdpIds`              | `List<String>`           | _(required)_ | PDP identifiers to fetch bundles for.    |
 | `mode`                 | `POLLING` or `LONG_POLL` | `POLLING`    | Change detection mode.                   |
-| `poll-interval`        | `Duration`               | `5s`         | Interval between polls (POLLING mode).   |
-| `long-poll-timeout`    | `Duration`               | `30s`        | Server hold time (LONG_POLL mode).       |
-| `auth-header-name`     | `String`                 | _(none)_     | HTTP header name for authentication.     |
-| `auth-header-value`    | `String`                 | _(none)_     | HTTP header value for authentication.    |
-| `allow-insecure-http`  | `boolean`                | `false`      | Permit auth credentials over plaintext HTTP. |
-| `follow-redirects`     | `boolean`                | `true`       | Follow HTTP 3xx redirects.               |
-| `pdp-id-poll-intervals`| `Map<String, Duration>`  | _(empty)_    | Per-pdpId poll interval overrides.       |
-| `first-backoff`        | `Duration`               | `500ms`      | Initial backoff after a fetch failure.   |
-| `max-backoff`          | `Duration`               | `5s`         | Maximum backoff after repeated failures. |
-| `stale-after-no-contact`     | `Duration`         | _(derived)_  | No-contact duration after which a pdpId is marked stale. |
-| `fail-closed-after-no-contact` | `Duration`       | _(off)_      | No-contact duration after which a pdpId fails closed.    |
+| `pollInterval`        | `Duration`               | `PT5S`       | Interval between polls (POLLING mode).   |
+| `longPollTimeout`    | `Duration`               | `PT30S`      | Server hold time (LONG_POLL mode).       |
+| `authHeaderName`     | `String`                 | _(none)_     | HTTP header name for authentication.     |
+| `authHeaderValue`    | `String`                 | _(none)_     | HTTP header value for authentication.    |
+| `allowInsecureHttp`  | `boolean`                | `false`      | Permit auth credentials over plaintext HTTP. |
+| `followRedirects`     | `boolean`                | `true`       | Follow HTTP 3xx redirects.               |
+| `pdpIdPollIntervals`| `Map<String, Duration>`  | _(empty)_    | Per-pdpId poll interval overrides.       |
+| `firstBackoff`        | `Duration`               | `PT0.5S`     | Initial backoff after a fetch failure.   |
+| `maxBackoff`          | `Duration`               | `PT5S`       | Maximum backoff after repeated failures. |
+| `staleAfterNoContact`     | `Duration`         | _(derived)_  | No-contact duration after which a pdpId is marked stale. |
+| `failClosedAfterNoContact` | `Duration`       | _(off)_      | No-contact duration after which a pdpId fails closed.    |
 
 ### Change Detection
 
@@ -67,9 +67,9 @@ requests (`If-None-Match` with ETag) avoid redundant downloads. The server respo
 
 ```yaml
 io.sapl.pdp.embedded:
-  remote-bundles:
+  remoteBundles:
     mode: POLLING
-    poll-interval: 5s
+    pollInterval: PT5S
 ```
 
 #### Long-Poll (requires server support)
@@ -81,9 +81,9 @@ node reconnects immediately.
 
 ```yaml
 io.sapl.pdp.embedded:
-  remote-bundles:
+  remoteBundles:
     mode: LONG_POLL
-    long-poll-timeout: 30s
+    longPollTimeout: PT30S
 ```
 
 If the server does not support long-polling (responds immediately with 304), the
@@ -95,32 +95,32 @@ The node sends a configurable HTTP header on every request:
 
 ```yaml
 io.sapl.pdp.embedded:
-  remote-bundles:
-    auth-header-name: Authorization
-    auth-header-value: Bearer eyJhbGciOiJSUz...
+  remoteBundles:
+    authHeaderName: Authorization
+    authHeaderValue: Bearer eyJhbGciOiJSUz...
 ```
 
 This covers OAuth2 bearer tokens, static API keys, and custom authentication headers.
-Both `auth-header-name` and `auth-header-value` must be provided together or both omitted.
+Both `authHeaderName` and `authHeaderValue` must be provided together or both omitted.
 When an authentication header is configured, the bundle URL must use `https` by default.
 For trusted local or TLS-terminating deployments that intentionally use plaintext HTTP,
-set `allow-insecure-http: true`. The node logs a warning because the credential is sent
+set `allowInsecureHttp: true`. The node logs a warning because the credential is sent
 in cleartext on that hop.
 
 ### Bundle Security
 
 Remote bundles use the same signature verification as local bundles via the shared
-`bundle-security` configuration block. Signatures are mandatory by default for remote
+`bundleSecurity` configuration block. Signatures are mandatory by default for remote
 bundles.
 
 ```yaml
 io.sapl.pdp.embedded:
-  pdp-config-type: REMOTE_BUNDLES
+  pdpConfigType: REMOTE_BUNDLES
 
-  bundle-security:
-    public-key-path: /path/to/key.pub
+  bundleSecurity:
+    publicKeyPath: /path/to/key.pub
     # OR
-    public-key: MCowBQYDK2VwAyEA...
+    publicKey: MCowBQYDK2VwAyEA...
 
     # Per-tenant key bindings (optional)
     keys:
@@ -129,12 +129,12 @@ io.sapl.pdp.embedded:
       production: [prod-key]
 ```
 
-For individual tenants that should accept unsigned bundles without enabling the global escape hatch, use the `unsigned-tenants` list:
+For individual tenants that should accept unsigned bundles without enabling the global escape hatch, use the `unsignedTenants` list:
 
 ```yaml
-  bundle-security:
-    public-key-path: /path/to/key.pub
-    unsigned-tenants:
+  bundleSecurity:
+    publicKeyPath: /path/to/key.pub
+    unsignedTenants:
       - development
       - staging
 ```
@@ -144,20 +144,20 @@ Tenants listed here may load unsigned bundles while all other tenants still requ
 For development only, disable signature verification globally:
 
 ```yaml
-  bundle-security:
-    allow-unsigned: true
+  bundleSecurity:
+    allowUnsigned: true
 ```
 
 ### Per-pdpId Poll Interval
 
-Each pdpId inherits the global `poll-interval` unless overridden:
+Each pdpId inherits the global `pollInterval` unless overridden:
 
 ```yaml
 io.sapl.pdp.embedded:
-  remote-bundles:
-    poll-interval: 60s
-    pdp-id-poll-intervals:
-      staging: 10s    # Override for staging
+  remoteBundles:
+    pollInterval: PT60S
+    pdpIdPollIntervals:
+      staging: PT10S  # Override for staging
 ```
 
 In this example, `production` polls every 60 seconds while `staging` polls every 10
@@ -184,7 +184,7 @@ Remote bundle responses are limited to 256 MiB. Bundles exceeding this limit are
 ### Retry Behavior
 
 On fetch failure, the node retries with exponential backoff (with jitter). The backoff
-starts at `first-backoff` and caps at `max-backoff`. After recovery, the backoff resets
+starts at `firstBackoff` and caps at `maxBackoff`. After recovery, the backoff resets
 to the initial value.
 
 ### Transport Freshness
@@ -194,13 +194,13 @@ serving an ever more out-of-date configuration without any signal. The node trac
 wall-clock time since the last successful contact per pdpId, where a successful contact
 is a `200` or a `304`. Failures, timeouts, and `4xx` or `5xx` responses do not reset it.
 
-When that time exceeds `stale-after-no-contact`, the pdpId is marked `STALE` and reported
+When that time exceeds `staleAfterNoContact`, the pdpId is marked `STALE` and reported
 in the health endpoint while its last-good configuration keeps serving decisions. When it
-is left unset, a threshold of `max(5 x effective poll cadence, 60s)` is derived from the
+is left unset, a threshold of `max(5 x effective poll cadence, PT60S)` is derived from the
 poll or long-poll cadence. The next successful contact clears the stale mark automatically.
 
-`fail-closed-after-no-contact` is off by default. When set, it must be greater than
-`stale-after-no-contact`. Once the no-contact time exceeds it, the pdpId drops its
+`failClosedAfterNoContact` is off by default. When set, it must be greater than
+`staleAfterNoContact`. Once the no-contact time exceeds it, the pdpId drops its
 last-good configuration and transitions to `ERROR`, so decisions fail closed and deny
 while the pdpId stays visible in the health endpoint. The next successful contact loads a
 fresh configuration and restores service. This trades availability for a hard freshness

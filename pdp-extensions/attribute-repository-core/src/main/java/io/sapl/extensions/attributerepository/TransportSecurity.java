@@ -27,7 +27,7 @@ import org.springframework.boot.ssl.SslBundle;
  * connection uses TLS, trusts the certificates of the bundle, verifies the
  * host name and enables only the cipher suites and protocols the options of
  * the bundle name. Without one the connection is in clear text, which an
- * instance allows only with {@code allow-insecure-transport}.
+ * instance allows only with {@code allowInsecureTransport}.
  *
  * @param sslBundle the trust and the keys of the TLS connection, or
  * {@code null} for a connection in clear text

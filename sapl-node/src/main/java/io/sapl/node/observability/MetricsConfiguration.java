@@ -25,7 +25,7 @@ import io.sapl.spring.pdp.embedded.EmbeddedPDPProperties;
 
 /**
  * Registers the PDP metrics interceptor for Prometheus instrumentation, but
- * only when {@code io.sapl.pdp.embedded.metrics-enabled} is set.
+ * only when {@code io.sapl.pdp.embedded.metricsEnabled} is set.
  *
  * <p>
  * When disabled the bean method returns {@code null}, so no

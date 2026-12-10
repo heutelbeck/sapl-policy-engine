@@ -29,7 +29,7 @@ import org.springframework.test.annotation.DirtiesContext;
 
 @DirtiesContext
 @DisplayName("A node that allows the secrets of subscriptions in clear text")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.allow-unsealed-subscription-secrets=true")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.allowUnsealedSubscriptionSecrets=true")
 class UnsealedSubscriptionSecretsNodeTests extends ApiSwitchTestSupport {
 
     @Test

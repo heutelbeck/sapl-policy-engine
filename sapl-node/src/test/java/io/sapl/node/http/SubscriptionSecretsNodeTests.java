@@ -45,7 +45,7 @@ class SubscriptionSecretsNodeTests extends ApiSwitchTestSupport {
 
     @DynamicPropertySource
     static void nodeKey(DynamicPropertyRegistry registry) {
-        registry.add("io.sapl.pdp.embedded.secrets.private-key-paths[0]", () -> {
+        registry.add("io.sapl.pdp.embedded.secrets.privateKeyPaths[0]", () -> {
             try {
                 val keyFile = pdpDirectory.resolve("node.jwk");
                 Files.writeString(keyFile, NODE_KEY.toJSONString());

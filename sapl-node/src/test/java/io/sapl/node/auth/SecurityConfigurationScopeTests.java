@@ -39,7 +39,7 @@ import lombok.val;
  * is no longer a blanket grant, it must carry a scope minted for PDP access.
  * Without the property, behavior is unchanged.
  */
-@DisplayName("SecurityConfiguration required-scopes gate")
+@DisplayName("SecurityConfiguration requiredScopes gate")
 class SecurityConfigurationScopeTests {
 
     private static final String       ISSUER   = "https://idp.example.org/realms/sapl";

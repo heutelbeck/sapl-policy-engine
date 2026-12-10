@@ -37,7 +37,7 @@ class PluginsSourceAutoConfigurationTests {
     void whenStartingDefaultPdpThenBuiltInContributionsAreAvailable() {
         new ApplicationContextRunner().withBean(JsonMapper.class, JsonMapper::new)
                 .withConfiguration(AutoConfigurations.of(PDPAutoConfiguration.class))
-                .withPropertyValues("io.sapl.pdp.embedded.policies-path=/policies").run(context -> {
+                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(PluginsSource.class);
                     assertThat(context.getBean(PluginsSource.class)).isInstanceOf(StaticPluginsSource.class);
                 });

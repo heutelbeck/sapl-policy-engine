@@ -30,7 +30,7 @@ import io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle;
 
 @DirtiesContext
 @DisplayName("A node without the PDP API")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.pdp-api.enabled=false")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.pdpApi.enabled=false")
 class PdpApiDisabledTests extends ApiSwitchTestSupport {
 
     @Autowired

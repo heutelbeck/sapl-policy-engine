@@ -41,7 +41,7 @@ public class ProviderFields {
 
     static final String ERROR_BLANK_FIELD            = "The field %s must not be blank.";
     static final String ERROR_MISSING_FIELD          = "The field %s is missing.";
-    static final String ERROR_NOT_A_DURATION         = "The field %s must be a duration with its unit, such as 7d, 12h or P7D.";
+    static final String ERROR_NOT_A_DURATION         = "The field %s must be a duration in ISO-8601, such as P7D or PT12H.";
     static final String ERROR_NUMBER_OUT_OF_RANGE    = "The field %s must be a whole number from %d to %d.";
     static final String ERROR_RETENTION_OUT_OF_RANGE = "The field %s must be longer than zero and at most %d days.";
 
@@ -100,7 +100,7 @@ public class ProviderFields {
 
     /**
      * @param text the value of a field, or {@code null} if it is missing: a
-     * duration with its unit, such as {@code 7d}, {@code 12h} or {@code P7D}
+     * duration in ISO-8601, such as {@code P7D} or {@code PT12H}
      * @param field the name of the field
      * @param fallback the retention if the field is missing
      * @return the retention

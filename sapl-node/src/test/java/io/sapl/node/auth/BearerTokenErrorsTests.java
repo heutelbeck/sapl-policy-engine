@@ -79,10 +79,10 @@ class BearerTokenErrorsTests {
 
     @DynamicPropertySource
     static void node(DynamicPropertyRegistry registry) {
-        registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
-        registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
-        registry.add("io.sapl.node.allow-basic-auth", () -> "false");
-        registry.add("io.sapl.node.allow-oauth2-auth", () -> "true");
+        registry.add("io.sapl.pdp.embedded.configPath", pdpDirectory::toString);
+        registry.add("io.sapl.pdp.embedded.policiesPath", pdpDirectory::toString);
+        registry.add("io.sapl.node.allowBasicAuth", () -> "false");
+        registry.add("io.sapl.node.allowOauth2Auth", () -> "true");
         registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
     }

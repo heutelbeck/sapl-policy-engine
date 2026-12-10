@@ -232,7 +232,7 @@ components:
 
             The node refuses with `400` secrets that are not an object, are partly
             sealed, cannot be unsealed with its keys, or are in clear text while
-            `allow-unsealed-subscription-secrets` is off. Sealing keeps the secrets
+            `allowUnsealedSubscriptionSecrets` is off. Sealing keeps the secrets
             from being read on the way. Only TLS up to the node keeps the decisions
             from being forged.
       example:

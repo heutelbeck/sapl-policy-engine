@@ -63,7 +63,7 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
     private static final String PASSWORD_FIELD          = "password";
     private static final String DATABASE_FIELD          = "database";
     private static final String USERNAME_FIELD          = "username";
-    private static final String RECEIPT_RETENTION_FIELD = "receipt-retention";
+    private static final String RECEIPT_RETENTION_FIELD = "receiptRetention";
     private static final String SSL_MODE_DISABLE        = "disable";
     private static final String SSL_MODE_VERIFY_FULL    = "verify-full";
 
@@ -107,7 +107,7 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
      * @return the access to the PostgreSQL database
      * @throws io.sapl.extensions.attributerepository.InvalidSettingsException if
      * a required field is missing, {@code port} is not in its range,
-     * {@code receipt-retention} is not a valid retention or {@code table-name}
+     * {@code receiptRetention} is not a valid retention or {@code tableName}
      * is not a valid prefix. The message names the field
      */
     @Override

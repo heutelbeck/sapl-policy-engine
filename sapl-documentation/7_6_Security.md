@@ -40,19 +40,19 @@ In both contexts, authorization requests without matching policies are denied.
 
 SAPL Node supports four authentication modes. Each mode is controlled by a boolean property under `io.sapl.node`. Multiple modes can be active at the same time. When all four modes are disabled, every request is rejected.
 
-By default all four modes are disabled (fail-closed) and the node does not start until at least one is enabled. For local exploration, `allow-no-auth: true` is the quickest path. Production deployments typically rely on one or more credential-based modes.
+By default all four modes are disabled (fail-closed) and the node does not start until at least one is enabled. For local exploration, `allowNoAuth: true` is the quickest path. Production deployments typically rely on one or more credential-based modes.
 
-A request is authenticated if it matches any enabled mode. The first successful match determines the client identity and PDP routing. The `pdp-id` from the matched credential entry selects which tenant's policies evaluate the request.
+A request is authenticated if it matches any enabled mode. The first successful match determines the client identity and PDP routing. The `pdpId` from the matched credential entry selects which tenant's policies evaluate the request.
 
 ### Unauthenticated Access
 
 ```yaml
 io.sapl.node:
-  allow-no-auth: true
-  default-pdp-id: "default"
+  allowNoAuth: true
+  defaultPdpId: "default"
 ```
 
-When `allow-no-auth` is `true`, requests without credentials are accepted and routed to the `default-pdp-id`. This is intended for development environments or deployments where an API gateway or service mesh handles authentication before requests reach the node.
+When `allowNoAuth` is `true`, requests without credentials are accepted and routed to the `defaultPdpId`. This is intended for development environments or deployments where an API gateway or service mesh handles authentication before requests reach the node.
 
 With this flag, any client that can reach the HTTP or RSocket port can submit authorization subscriptions and receive decisions, so it assumes an outer layer (a gateway, service mesh, or reverse proxy) owns authentication, or that the port is reachable only from trusted callers. If you enable it while a transport is bound to a non-loopback address, the node logs a startup warning naming the transport. See [Interface Binding](#interface-binding).
 
@@ -62,10 +62,10 @@ Enable Basic Auth and define users in the `users` list:
 
 ```yaml
 io.sapl.node:
-  allow-basic-auth: true
+  allowBasicAuth: true
   users:
     - id: "service-a"
-      pdp-id: "default"
+      pdpId: "default"
       basic:
         username: "xwuUaRD65G"
         secret: "$argon2id$v=19$m=16384,t=2,p=1$..."
@@ -85,12 +85,12 @@ API keys are sent as Bearer tokens in the `Authorization` header. The wire forma
 
 ```yaml
 io.sapl.node:
-  allow-api-key-auth: true
+  allowApiKeyAuth: true
   users:
     - id: "service-b"
-      pdp-id: "production"
-      api-key-id: "<from-generator>"
-      api-key: "$argon2id$v=19$m=16384,t=2,p=1$..."
+      pdpId: "production"
+      apiKeyId: "<from-generator>"
+      apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 ```
 
 Generate a key with the CLI:
@@ -99,7 +99,7 @@ Generate a key with the CLI:
 sapl generate apikey --id service-b --pdp-id production
 ```
 
-The command prints three things: the plaintext API key, its public `api-key-id` (the middle segment of the wire format), and the Argon2 encoded hash. Both `api-key-id` and `api-key` go into the user entry. The plaintext is shown once and cannot be recovered from the hash. The `api-key-id` is what the server uses to find the matching user entry. An API key whose id is not configured is rejected.
+The command prints three things: the plaintext API key, its public `apiKeyId` (the middle segment of the wire format), and the Argon2 encoded hash. Both `apiKeyId` and `apiKey` go into the user entry. The plaintext is shown once and cannot be recovered from the hash. The `apiKeyId` is what the server uses to find the matching user entry. An API key whose id is not configured is rejected.
 
 ### OAuth2 and JWT
 
@@ -107,12 +107,12 @@ SAPL Node can validate JWT tokens using Spring Security's resource server suppor
 
 ```yaml
 io.sapl.node:
-  allow-oauth2-auth: true
+  allowOauth2Auth: true
   oauth:
-    pdp-id-claim: "sapl_pdp_id"
+    pdpIdClaim: "sapl_pdp_id"
     audiences:
       - sapl-pdp
-    required-scopes:
+    requiredScopes:
       - sapl:pdp
 
 spring.security.oauth2:
@@ -121,9 +121,9 @@ spring.security.oauth2:
       issuer-uri: https://auth.example.com/realm
 ```
 
-The node fetches the JWKS endpoint from the issuer URI and validates token signatures automatically. The `pdp-id-claim` property specifies which JWT claim contains the PDP identifier for tenant routing. It accepts a plain claim name or a dot-separated path into nested claims, for example `resource_access.sapl.tenant`, and an exact top-level claim always wins over path interpretation. If the claim is absent, the `default-pdp-id` is used.
+The node fetches the JWKS endpoint from the issuer URI and validates token signatures automatically. The `pdpIdClaim` property specifies which JWT claim contains the PDP identifier for tenant routing. It accepts a plain claim name or a dot-separated path into nested claims, for example `resource_access.sapl.tenant`, and an exact top-level claim always wins over path interpretation. If the claim is absent, the `defaultPdpId` is used.
 
-Signature, issuer, and expiry validation authenticate the bearer but do not authorize it. Without further configuration, every workload that can obtain any token from the issuer gets full PDP access, which is rarely intended on a shared corporate IdP. Two opt-in gates close this, enforced identically on the HTTP and RSocket transports. `audiences` requires the token's `aud` claim to contain one of the listed values, the standard resource server posture (RFC 9068). `required-scopes` requires at least one of the listed scopes, read from the space-delimited `scope` claim or the `scp` array, and is the practical alternative on IdPs where per-service audiences are cumbersome, such as a Keycloak client scope. Configure at least one of the two for any deployment on a shared issuer. Tokens failing a gate are rejected as invalid, never routed to a policy decision.
+Signature, issuer, and expiry validation authenticate the bearer but do not authorize it. Without further configuration, every workload that can obtain any token from the issuer gets full PDP access, which is rarely intended on a shared corporate IdP. Two opt-in gates close this, enforced identically on the HTTP and RSocket transports. `audiences` requires the token's `aud` claim to contain one of the listed values, the standard resource server posture (RFC 9068). `requiredScopes` requires at least one of the listed scopes, read from the space-delimited `scope` claim or the `scp` array, and is the practical alternative on IdPs where per-service audiences are cumbersome, such as a Keycloak client scope. Configure at least one of the two for any deployment on a shared issuer. Tokens failing a gate are rejected as invalid, never routed to a policy decision.
 
 ### CSRF Posture
 
@@ -135,26 +135,26 @@ For production deployments prefer API key or OAuth2 JWT. If you add state-mutati
 
 ### Multi Tenant Routing
 
-Every credential entry includes a `pdp-id` that routes the client to a specific tenant's policies. For `MULTI_DIRECTORY` sources, the `pdp-id` maps to a subdirectory name. For `BUNDLES` sources, it maps to a bundle filename without the `.saplbundle` extension.
+Every credential entry includes a `pdpId` that routes the client to a specific tenant's policies. For `MULTI_DIRECTORY` sources, the `pdpId` maps to a subdirectory name. For `BUNDLES` sources, it maps to a bundle filename without the `.saplbundle` extension.
 
 ```yaml
 io.sapl.node:
-  default-pdp-id: "default"
-  reject-on-missing-pdp-id: false
+  defaultPdpId: "default"
+  rejectOnMissingPdpId: false
   users:
     - id: "prod-client"
-      pdp-id: "production"
-      api-key-id: "<from-generator>"
-      api-key: "$argon2id$..."
+      pdpId: "production"
+      apiKeyId: "<from-generator>"
+      apiKey: "$argon2id$..."
     - id: "staging-client"
-      pdp-id: "staging"
-      api-key-id: "<from-generator>"
-      api-key: "$argon2id$..."
+      pdpId: "staging"
+      apiKeyId: "<from-generator>"
+      apiKey: "$argon2id$..."
 ```
 
-When `reject-on-missing-pdp-id` is `false`, any user entry without a `pdp-id` is automatically assigned the `default-pdp-id`. When set to `true`, the node fails at startup if any user entry lacks a `pdp-id`.
+When `rejectOnMissingPdpId` is `false`, any user entry without a `pdpId` is automatically assigned the `defaultPdpId`. When set to `true`, the node fails at startup if any user entry lacks a `pdpId`.
 
-For OAuth2, the PDP identifier is extracted from the JWT claim specified by `oauth.pdp-id-claim`. If the claim is missing and `reject-on-missing-pdp-id` is `false`, the token is routed to `default-pdp-id`.
+For OAuth2, the PDP identifier is extracted from the JWT claim specified by `oauth.pdpIdClaim`. If the claim is missing and `rejectOnMissingPdpId` is `false`, the token is routed to `defaultPdpId`.
 
 ### TLS
 
@@ -246,7 +246,7 @@ io.sapl.node:
 
 For container deployments both transports must reach beyond loopback so Docker port mapping works. The `docker` Spring profile sets both addresses to `0.0.0.0`. You can also override them individually with the `SERVER_ADDRESS` and `IO_SAPL_NODE_RSOCKET_ADDRESS` environment variables.
 
-On a non-loopback address, credentials and decisions travel over the network, so this is the natural point to add TLS and an authentication mode, or to place the node behind a gateway, service mesh, or reverse proxy that terminates both. If `allow-no-auth` is enabled while either transport is bound to a non-loopback address, the node logs a startup warning naming the transport and the address. It still starts, since anonymous access behind an outer trust boundary is a legitimate setup. The warning just makes the exposure visible so it stays a deliberate choice. If you do not use RSocket, `io.sapl.node.rsocket.enabled: false` keeps it off.
+On a non-loopback address, credentials and decisions travel over the network, so this is the natural point to add TLS and an authentication mode, or to place the node behind a gateway, service mesh, or reverse proxy that terminates both. If `allowNoAuth` is enabled while either transport is bound to a non-loopback address, the node logs a startup warning naming the transport and the address. It still starts, since anonymous access behind an outer trust boundary is a legitimate setup. The warning just makes the exposure visible so it stays a deliberate choice. If you do not use RSocket, `io.sapl.node.rsocket.enabled: false` keeps it off.
 
 ### Hardened Configuration Example
 
@@ -255,22 +255,22 @@ This is a complete `application.yml` for production deployments. It enables TLS 
 ```yaml
 io.sapl:
   pdp.embedded:
-    pdp-config-type: BUNDLES
-    policies-path: /opt/sapl/bundles
-    metrics-enabled: true
-    bundle-security:
-      public-key-path: /opt/sapl/keys/signing.pub
+    pdpConfigType: BUNDLES
+    policiesPath: /opt/sapl/bundles
+    metricsEnabled: true
+    bundleSecurity:
+      publicKeyPath: /opt/sapl/keys/signing.pub
 
   node:
-    allow-no-auth: false
-    allow-basic-auth: false
-    allow-api-key-auth: true
-    allow-oauth2-auth: false
+    allowNoAuth: false
+    allowBasicAuth: false
+    allowApiKeyAuth: true
+    allowOauth2Auth: false
     users:
       - id: "service-a"
-        pdp-id: "default"
-        api-key-id: "<from-generator>"
-        api-key: "$argon2id$v=19$m=16384,t=2,p=1$..."
+        pdpId: "default"
+        apiKeyId: "<from-generator>"
+        apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 
 server:
   address: 0.0.0.0
@@ -321,11 +321,11 @@ The key requirements for any reverse proxy in front of SAPL Node:
 
 #### Keep-Alive Frames
 
-SAPL Node sends periodic SSE comment frames (`: keep-alive`) on idle connections, both to keep proxies and firewalls from dropping them and to detect clients that drop without closing. Tune the interval in `application.yml`:
+SAPL Node sends periodic SSE comment frames (`: keepAlive`) on idle connections, both to keep proxies and firewalls from dropping them and to detect clients that drop without closing. Tune the interval in `application.yml`:
 
 ```yaml
 io.sapl.node:
-  keep-alive: 15
+  keepAlive: 15
 ```
 
 This sends a keep-alive frame every 15 seconds (the default). Keep the interval below the smallest idle timeout on the path; that is, set the proxy read timeout above it (60 seconds is typical). Keep-alive is always on and cannot be disabled; an interval below `1` is raised to the default. See [Configuration](../7_2_Configuration/) for the property reference.

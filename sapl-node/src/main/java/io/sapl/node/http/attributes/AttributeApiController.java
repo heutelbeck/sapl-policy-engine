@@ -79,8 +79,8 @@ public class AttributeApiController {
     private static final String DESC_HTTP_400          = "The request is invalid. The detail tells why.";
     private static final String DESC_HTTP_404          = "The address has no value, or the caller gets no attribute repository instance under the name of the path. The type of the problem detail tells the two apart, and both from a node without the Attribute API.";
     private static final String DESC_HTTP_404_INSTANCE = "The caller gets no attribute repository instance under the name of the path. The node has none of the name, or the PDP id of the caller may not use it.";
-    private static final String DESC_HTTP_413          = "The body exceeds io.sapl.node.attribute-api.max-request-body-bytes, or the change is too large for the attribute repository to ever store.";
-    private static final String DESC_HTTP_413_BODY     = "The body exceeds io.sapl.node.attribute-api.max-request-body-bytes.";
+    private static final String DESC_HTTP_413          = "The body exceeds io.sapl.node.attributeApi.maxRequestBodyBytes, or the change is too large for the attribute repository to ever store.";
+    private static final String DESC_HTTP_413_BODY     = "The body exceeds io.sapl.node.attributeApi.maxRequestBodyBytes.";
     private static final String DESC_HTTP_422          = "The database of the attribute repository refuses the change for its data. Sending it again does not help.";
     private static final String DESC_HTTP_503          = "The attribute repository is unavailable. Try again after the time in the Retry-After header.";
     private static final String DESC_PROBLEM_NO_VALUE  = "A problem detail of RFC 9457 with the type "

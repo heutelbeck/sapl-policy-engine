@@ -72,9 +72,8 @@ public class SaplNodeApplication {
     private static final String SERVER_COMMAND = "server";
 
     /** Flags of the server command and the properties they stand for. */
-    static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allow-no-auth=true",
-            "--no-pdp-api", "--io.sapl.node.pdp-api.enabled=false", "--no-attribute-api",
-            "--io.sapl.node.attribute-api.enabled=false");
+    static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allowNoAuth=true", "--no-pdp-api",
+            "--io.sapl.node.pdpApi.enabled=false", "--no-attribute-api", "--io.sapl.node.attributeApi.enabled=false");
 
     private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
 

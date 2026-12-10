@@ -23,7 +23,7 @@ To use a different location, pass the path as a startup argument:
 sapl --spring.config.location=file:/etc/sapl/application.yml
 ```
 
-In containerized deployments, every property can be set via environment variables. Spring Boot converts property names to uppercase with underscores replacing dots and hyphens. For example, `io.sapl.pdp.embedded.pdp-config-type` becomes `IO_SAPL_PDP_EMBEDDED_PDP_CONFIG_TYPE`. The properties of the attribute repository instances are the exception, see [Attribute Repositories](#attribute-repositories).
+In containerized deployments, every property can be set via environment variables. Spring Boot converts property names to uppercase with underscores replacing dots and hyphens. For example, `io.sapl.pdp.embedded.pdpConfigType` becomes `IO_SAPL_PDP_EMBEDDED_PDP_CONFIG_TYPE`. The properties of the attribute repository instances are the exception, see [Attribute Repositories](#attribute-repositories).
 
 Configuration values follow Spring Boot's standard precedence: command line arguments override environment variables, and environment variables override values in `application.yml`.
 
@@ -34,21 +34,21 @@ All properties live under the prefix `io.sapl.pdp.embedded`:
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `enabled` | `boolean` | `true` | Enables the embedded PDP auto configuration. |
-| `pdp-config-type` | `PDPDataSource` | `RESOURCES` | Policy source type. One of `RESOURCES`, `DIRECTORY`, `MULTI_DIRECTORY`, `BUNDLES`, or `REMOTE_BUNDLES`. SAPL Node overrides this to `DIRECTORY` (binary) or `BUNDLES` (packages, Docker). See [Policy Sources](../7_3_PolicySources/). |
-| `config-path` | `String` | `.` | Path to `pdp.json`. For `RESOURCES`, this is relative to the classpath root. For filesystem sources, it is an absolute or relative filesystem path. The SAPL Node default is `.` (current directory). Package installations override this to `/var/lib/sapl`. |
-| `policies-path` | `String` | `.` | Path to `.sapl` files or bundles. Same path resolution rules as `config-path`. The SAPL Node default is `.` (current directory). |
-| `function-cache-size` | `int` | `10000` | Maximum number of entries in the function result cache. SAPL functions are pure and side-effect-free, so results are cached across evaluations using Window-TinyLFU eviction. Set to `0` to disable caching. |
-| `attribute-repository.capacity` | `int` | `1024` | Maximum number of published transactions that may wait in the attribute repository to be applied. A transaction published while this many wait is rejected. Must be at least `1`. In SAPL Node it applies to each attribute repository instance. |
-| `coarse-timestamps` | `boolean` | `false` | Uses a coarse-resolution cached clock for observability timestamps (decision trace and attribute value freshness) instead of the accurate system clock. Cheaper per decision at high throughput, at the cost of coarser timestamp precision. Temporal policy reasoning (time PIP, certificate validity, JWT expiry, scheduling) always uses the accurate clock. |
-| `metrics-enabled` | `boolean` | `false` (code) / `true` (shipped) | Records PDP decision metrics for Prometheus via Micrometer. The engine default is `false`; the node's bundled `application.yml` enables it. See [Monitoring](../7_7_Monitoring/). |
-| `print-trace` | `boolean` | `false` | Logs the full JSON evaluation trace on each decision. |
-| `print-json-report` | `boolean` | `false` | Logs the JSON evaluation report on each decision. |
-| `print-text-report` | `boolean` | `false` | Logs a human readable text evaluation report on each decision. |
-| `pretty-print-reports` | `boolean` | `false` | Pretty prints JSON in logged traces and reports. |
-| `print-subscription-events` | `boolean` | `false` | Logs new authorization subscription lifecycle events. |
-| `print-unsubscription-events` | `boolean` | `false` | Logs ended authorization subscription lifecycle events. |
+| `pdpConfigType` | `PDPDataSource` | `RESOURCES` | Policy source type. One of `RESOURCES`, `DIRECTORY`, `MULTI_DIRECTORY`, `BUNDLES`, or `REMOTE_BUNDLES`. SAPL Node overrides this to `DIRECTORY` (binary) or `BUNDLES` (packages, Docker). See [Policy Sources](../7_3_PolicySources/). |
+| `configPath` | `String` | `.` | Path to `pdp.json`. For `RESOURCES`, this is relative to the classpath root. For filesystem sources, it is an absolute or relative filesystem path. The SAPL Node default is `.` (current directory). Package installations override this to `/var/lib/sapl`. |
+| `policiesPath` | `String` | `.` | Path to `.sapl` files or bundles. Same path resolution rules as `configPath`. The SAPL Node default is `.` (current directory). |
+| `functionCacheSize` | `int` | `10000` | Maximum number of entries in the function result cache. SAPL functions are pure and side-effect-free, so results are cached across evaluations using Window-TinyLFU eviction. Set to `0` to disable caching. |
+| `attributeRepository.capacity` | `int` | `1024` | Maximum number of published transactions that may wait in the attribute repository to be applied. A transaction published while this many wait is rejected. Must be at least `1`. In SAPL Node it applies to each attribute repository instance. |
+| `coarseTimestamps` | `boolean` | `false` | Uses a coarse-resolution cached clock for observability timestamps (decision trace and attribute value freshness) instead of the accurate system clock. Cheaper per decision at high throughput, at the cost of coarser timestamp precision. Temporal policy reasoning (time PIP, certificate validity, JWT expiry, scheduling) always uses the accurate clock. |
+| `metricsEnabled` | `boolean` | `false` (code) / `true` (shipped) | Records PDP decision metrics for Prometheus via Micrometer. The engine default is `false`; the node's bundled `application.yml` enables it. See [Monitoring](../7_7_Monitoring/). |
+| `printTrace` | `boolean` | `false` | Logs the full JSON evaluation trace on each decision. |
+| `printJsonReport` | `boolean` | `false` | Logs the JSON evaluation report on each decision. |
+| `printTextReport` | `boolean` | `false` | Logs a human readable text evaluation report on each decision. |
+| `prettyPrintReports` | `boolean` | `false` | Pretty prints JSON in logged traces and reports. |
+| `printSubscriptionEvents` | `boolean` | `false` | Logs new authorization subscription lifecycle events. |
+| `printUnsubscriptionEvents` | `boolean` | `false` | Logs ended authorization subscription lifecycle events. |
 
-Bundle security sub properties (`bundle-security.*`) and remote bundle sub properties (`remote-bundles.*`) are documented in [Remote Bundles](../7_4_RemoteBundles/).
+Bundle security sub properties (`bundleSecurity.*`) and remote bundle sub properties (`remoteBundles.*`) are documented in [Remote Bundles](../7_4_RemoteBundles/).
 
 ### Node Properties
 
@@ -56,30 +56,30 @@ All properties live under the prefix `io.sapl.node`:
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `allow-no-auth` | `boolean` | `false` | Permits unauthenticated requests. Disabled by default (fail-closed). Set to `true` for local exploration when no upstream authentication is in place. For each transport bound to an address other than loopback, the node then warns at start and names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both. |
-| `allow-basic-auth` | `boolean` | `false` | Enables HTTP Basic authentication. |
-| `allow-api-key-auth` | `boolean` | `false` | Enables API key authentication via Bearer tokens. |
-| `allow-oauth2-auth` | `boolean` | `false` | Enables OAuth2/JWT authentication. |
-| `allow-unsealed-subscription-secrets` | `boolean` | `false` | Accepts the secrets of authorization subscriptions in clear text. By default the node accepts them only sealed for one of its keys (`io.sapl.pdp.embedded.secrets.private-key-paths`, see `sapl secrets seal`) and refuses others. When enabled, only TLS protects the secrets on the way to the node, and the node warns at start. Partly sealed secrets and secrets the node cannot unseal are refused either way. |
-| `reject-on-missing-pdp-id` | `boolean` | `false` | Rejects users at startup if their `pdp-id` is not set. When `false`, missing values default to `default-pdp-id`. |
-| `default-pdp-id` | `String` | `"default"` | Fallback PDP identifier for users without an explicit `pdp-id`. |
+| `allowNoAuth` | `boolean` | `false` | Permits unauthenticated requests. Disabled by default (fail-closed). Set to `true` for local exploration when no upstream authentication is in place. For each transport bound to an address other than loopback, the node then warns at start and names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both. |
+| `allowBasicAuth` | `boolean` | `false` | Enables HTTP Basic authentication. |
+| `allowApiKeyAuth` | `boolean` | `false` | Enables API key authentication via Bearer tokens. |
+| `allowOauth2Auth` | `boolean` | `false` | Enables OAuth2/JWT authentication. |
+| `allowUnsealedSubscriptionSecrets` | `boolean` | `false` | Accepts the secrets of authorization subscriptions in clear text. By default the node accepts them only sealed for one of its keys (`io.sapl.pdp.embedded.secrets.privateKeyPaths`, see `sapl secrets seal`) and refuses others. When enabled, only TLS protects the secrets on the way to the node, and the node warns at start. Partly sealed secrets and secrets the node cannot unseal are refused either way. |
+| `rejectOnMissingPdpId` | `boolean` | `false` | Rejects users at startup if their `pdpId` is not set. When `false`, missing values default to `defaultPdpId`. |
+| `defaultPdpId` | `String` | `"default"` | Fallback PDP identifier for users without an explicit `pdpId`. |
 | `users[].id` | `String` | | Client identifier for logging and diagnostics. |
-| `users[].pdp-id` | `String` | | PDP identifier that routes this client to a specific tenant's policies. |
+| `users[].pdpId` | `String` | | PDP identifier that routes this client to a specific tenant's policies. |
 | `users[].basic.username` | `String` | | Username for HTTP Basic authentication. |
 | `users[].basic.secret` | `String` | | Argon2 encoded password for HTTP Basic authentication. |
-| `users[].api-key-id` | `String` | | Public identifier of the API key (the middle segment of the `sapl_<id>_<secret>` wire format), generated by `sapl generate apikey` and printed alongside the encoded key. Required for every api-key user: the server refuses to start if an `api-key` is configured without its `api-key-id`. Used to route incoming API key requests to the matching user in O(1). |
-| `users[].api-key` | `String` | | Argon2 encoded API key. The client sends the plaintext key as a Bearer token in the `Authorization` header. |
-| `oauth.pdp-id-claim` | `String` | `"sapl_pdp_id"` | JWT claim carrying the PDP identifier for tenant routing. Accepts a top-level claim name or a dot-separated path into nested claims, for example `resource_access.sapl.tenant`. An exact top-level claim wins over path interpretation, so claim names containing literal dots keep working. A malformed value (blank, or empty path segments) refuses startup. |
+| `users[].apiKeyId` | `String` | | Public identifier of the API key (the middle segment of the `sapl_<id>_<secret>` wire format), generated by `sapl generate apikey` and printed alongside the encoded key. Required for every api-key user: the server refuses to start if an `apiKey` is configured without its `apiKeyId`. Used to route incoming API key requests to the matching user in O(1). |
+| `users[].apiKey` | `String` | | Argon2 encoded API key. The client sends the plaintext key as a Bearer token in the `Authorization` header. |
+| `oauth.pdpIdClaim` | `String` | `"sapl_pdp_id"` | JWT claim carrying the PDP identifier for tenant routing. Accepts a top-level claim name or a dot-separated path into nested claims, for example `resource_access.sapl.tenant`. An exact top-level claim wins over path interpretation, so claim names containing literal dots keep working. A malformed value (blank, or empty path segments) refuses startup. |
 | `oauth.audiences` | `List<String>` | `[]` (not checked) | Audience access gate. When non-empty, a token must carry at least one of the listed values in its `aud` claim or it is rejected. Without it, any valid token from the issuer grants PDP access, so set it whenever the IdP is shared with other services and mints per-service audiences. |
-| `oauth.required-scopes` | `List<String>` | `[]` (not checked) | Scope access gate. When non-empty, a token must carry at least one of the listed scopes (space-delimited `scope` claim or `scp` array) or it is rejected. The complement to `audiences` for IdPs where per-service audiences are impractical, for example a Keycloak client scope such as `sapl:pdp`. Blank entries refuse startup. |
-| `scalar.oauth-client-id` | `String` | | OIDC client id pre-filled in the Scalar API reference Authorize dialog. Optional and independent of whether OAuth2 is enabled server-side. |
-| `scalar.oauth-redirect-uri` | `String` | `/scalar` | Redirect URI used by the Scalar API reference OAuth2 flow. |
-| `keep-alive` | `long` | `15` | Seconds between SSE keep-alive frames on idle streaming connections. Prevents proxies and firewalls from dropping inactive connections and lets the server detect clients that drop without closing. Always on and cannot be disabled; values below `1` are raised to the default. Keep it below the smallest proxy idle timeout on the path. See [Reverse Proxy Configuration](../7_6_Security/#reverse-proxy-configuration). |
-| `max-multi-subscription-count` | `int` | `256` | Maximum number of entries accepted in one `MultiAuthorizationSubscription` on public HTTP and RSocket PDP endpoints. Requests above the limit are rejected before PDP fan-out. Raise only for clients that intentionally batch more subscriptions in one request. |
-| `http.sse.keep-alive-pool-size` | `int` | `0` (auto) | Size of the scheduled thread pool that emits SSE keep-alive frames. `0` (or any non-positive value) auto-sizes to `max(2, availableProcessors / 2)`. |
-| `http.auth-cache.positive-ttl` | `Duration` | `5m` | Time successful authentication results stay cached on the bypass-Spring `/api/pdp/*` HTTP path before re-verification. Higher values trade staleness for fewer Argon2 verifications per second. |
-| `http.auth-cache.negative-ttl` | `Duration` | `5s` | Time failed authentication results stay cached. Short by design so a transient lookup miss recovers quickly while still throttling brute-force probes. |
-| `http.auth-cache.max-size` | `long` | `10000` | Maximum number of cached authentication outcomes. Caps memory exposure when a client cycles through many distinct `Authorization` headers. Caffeine evicts least-recently-used entries when the cap is reached. |
+| `oauth.requiredScopes` | `List<String>` | `[]` (not checked) | Scope access gate. When non-empty, a token must carry at least one of the listed scopes (space-delimited `scope` claim or `scp` array) or it is rejected. The complement to `audiences` for IdPs where per-service audiences are impractical, for example a Keycloak client scope such as `sapl:pdp`. Blank entries refuse startup. |
+| `scalar.oauthClientId` | `String` | | OIDC client id pre-filled in the Scalar API reference Authorize dialog. Optional and independent of whether OAuth2 is enabled server-side. |
+| `scalar.oauthRedirectUri` | `String` | `/scalar` | Redirect URI used by the Scalar API reference OAuth2 flow. |
+| `keepAlive` | `long` | `15` | Seconds between SSE keep-alive frames on idle streaming connections. Prevents proxies and firewalls from dropping inactive connections and lets the server detect clients that drop without closing. Always on and cannot be disabled; values below `1` are raised to the default. Keep it below the smallest proxy idle timeout on the path. See [Reverse Proxy Configuration](../7_6_Security/#reverse-proxy-configuration). |
+| `maxMultiSubscriptionCount` | `int` | `256` | Maximum number of entries accepted in one `MultiAuthorizationSubscription` on public HTTP and RSocket PDP endpoints. Requests above the limit are rejected before PDP fan-out. Raise only for clients that intentionally batch more subscriptions in one request. |
+| `http.sse.keepAlivePoolSize` | `int` | `0` (auto) | Size of the scheduled thread pool that emits SSE keep-alive frames. `0` (or any non-positive value) auto-sizes to `max(2, availableProcessors / 2)`. |
+| `http.authCache.positiveTtl` | `Duration` | `PT5M` | Time successful authentication results stay cached on the bypass-Spring `/api/pdp/*` HTTP path before re-verification. Higher values trade staleness for fewer Argon2 verifications per second. |
+| `http.authCache.negativeTtl` | `Duration` | `PT5S` | Time failed authentication results stay cached. Short by design so a transient lookup miss recovers quickly while still throttling brute-force probes. |
+| `http.authCache.maxSize` | `long` | `10000` | Maximum number of cached authentication outcomes. Caps memory exposure when a client cycles through many distinct `Authorization` headers. Caffeine evicts least-recently-used entries when the cap is reached. |
 
 See [Security](../7_6_Security/) for details on each authentication mode and credential generation.
 
@@ -90,10 +90,10 @@ All properties live under the prefix `io.sapl.node.rsocket`. The RSocket endpoin
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `enabled` | `boolean` | `true` | Enables the RSocket PDP endpoint, which speaks the SAPL binary format and protobuf. |
-| `address` | `String` | `127.0.0.1` | Network interface the RSocket endpoint binds to. The default accepts connections from the same host only. Ignored when `socket-path` is set. |
-| `port` | `int` | `7000` | TCP port for RSocket connections. Ignored when `socket-path` is set. |
-| `socket-path` | `String` | | Unix domain socket path. When set, the server binds to this socket instead of TCP. Requires platform support (Linux epoll or macOS kqueue). |
-| `max-inbound-payload-size` | `int` | `16777215` | Maximum size in bytes of an inbound RSocket payload. The RSocket protocol fixes the per-frame ceiling at 16 MB; the configured value must be at least that, since any single frame must fit. Per-IP and per-account caps belong at an upstream load balancer or firewall. |
+| `address` | `String` | `127.0.0.1` | Network interface the RSocket endpoint binds to. The default accepts connections from the same host only. Ignored when `socketPath` is set. |
+| `port` | `int` | `7000` | TCP port for RSocket connections. Ignored when `socketPath` is set. |
+| `socketPath` | `String` | | Unix domain socket path. When set, the server binds to this socket instead of TCP. Requires platform support (Linux epoll or macOS kqueue). |
+| `maxInboundPayloadSize` | `int` | `16777215` | Maximum size in bytes of an inbound RSocket payload. The RSocket protocol fixes the per-frame ceiling at 16 MB; the configured value must be at least that, since any single frame must fit. Per-IP and per-account caps belong at an upstream load balancer or firewall. |
 | `ssl.bundle` | `String` | | Name of a Spring Boot SSL bundle (configured under `spring.ssl.bundle.*`) used to terminate TLS on the RSocket transport. When unset, the server speaks plain TCP. The same bundle definition can be shared with the HTTP server, so a single keystore covers both transports. |
 
 Connection lifetime is soft. JWT credentials are validated at every decision call. Expired tokens are then rejected, and the client is expected to reconnect with a refreshed credential. The server does not maintain a separate hard-disconnect timer.
@@ -115,7 +115,7 @@ Unix domain socket (alternative to TCP):
 io.sapl.node:
   rsocket:
     enabled: true
-    socket-path: /var/run/sapl.sock
+    socketPath: /var/run/sapl.sock
 ```
 
 TLS via a shared SSL bundle (same bundle as the HTTP server):
@@ -148,7 +148,7 @@ io.sapl.node:
 
 CLI clients connect with `--rsocket`, which uses TLS by default (and `--insecure` to skip certificate verification against self-signed dev certificates).
 
-The RSocket endpoint shares the same authentication configuration as the HTTP endpoints (`io.sapl.node.users`, `allow-basic-auth`, `allow-api-key-auth`, `allow-oauth2-auth`). Authentication occurs once at connection setup. See [RSocket API](../6_1_HTTPApi/#rsocket-api) for the wire protocol specification.
+The RSocket endpoint shares the same authentication configuration as the HTTP endpoints (`io.sapl.node.users`, `allowBasicAuth`, `allowApiKeyAuth`, `allowOauth2Auth`). Authentication occurs once at connection setup. See [RSocket API](../6_1_HTTPApi/#rsocket-api) for the wire protocol specification.
 
 ### Admission Limits and Rate Limiting
 
@@ -156,15 +156,15 @@ All properties live under the prefix `io.sapl.node.limits`. Every limit is disab
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `http.sse.max-concurrent-streams` | `int` | `0` (unbounded) | Global cap on concurrently open SSE decision streams across `/api/pdp/decide`, `/api/pdp/multi-decide`, and `/api/pdp/multi-decide-all`. Requests beyond the cap are rejected with `503 Service Unavailable` and a `Retry-After` header before authentication and body parsing. A slot is released when its stream ends, including client disconnects detected by keep-alive frames and closes at credential expiry. |
-| `http.requests-per-second` | `int` | `0` (unbounded) | Global rate limit on the unary HTTP endpoints `/api/pdp/decide-once` and `/api/pdp/multi-decide-all-once`. Allows a burst of up to one second worth of requests, then throttles to the configured steady rate. Requests beyond the rate are rejected with `429 Too Many Requests` and a `Retry-After` header. |
-| `rsocket.max-connections` | `int` | `0` (unbounded) | Global cap on concurrent RSocket connections. Connections beyond the cap are rejected at setup with the RSocket `REJECTED_SETUP` error, which clients treat as retriable. |
-| `rsocket.max-streams-per-connection` | `int` | `0` (unbounded) | Cap on concurrent decision streams for each RSocket connection. Streams beyond the cap are rejected with the RSocket `REJECTED` error. |
-| `rsocket.requests-per-second` | `int` | `0` (unbounded) | Global rate limit on unary RSocket requests (the `decide-once` and `multi-decide-all-once` routes). Requests beyond the rate are rejected with the RSocket `REJECTED` error. |
+| `http.sse.maxConcurrentStreams` | `int` | `0` (unbounded) | Global cap on concurrently open SSE decision streams across `/api/pdp/decide`, `/api/pdp/multi-decide`, and `/api/pdp/multi-decide-all`. Requests beyond the cap are rejected with `503 Service Unavailable` and a `Retry-After` header before authentication and body parsing. A slot is released when its stream ends, including client disconnects detected by keep-alive frames and closes at credential expiry. |
+| `http.requestsPerSecond` | `int` | `0` (unbounded) | Global rate limit on the unary HTTP endpoints `/api/pdp/decide-once` and `/api/pdp/multi-decide-all-once`. Allows a burst of up to one second worth of requests, then throttles to the configured steady rate. Requests beyond the rate are rejected with `429 Too Many Requests` and a `Retry-After` header. |
+| `rsocket.maxConnections` | `int` | `0` (unbounded) | Global cap on concurrent RSocket connections. Connections beyond the cap are rejected at setup with the RSocket `REJECTED_SETUP` error, which clients treat as retriable. |
+| `rsocket.maxStreamsPerConnection` | `int` | `0` (unbounded) | Cap on concurrent decision streams for each RSocket connection. Streams beyond the cap are rejected with the RSocket `REJECTED` error. |
+| `rsocket.requestsPerSecond` | `int` | `0` (unbounded) | Global rate limit on unary RSocket requests (the `decide-once` and `multi-decide-all-once` routes). Requests beyond the rate are rejected with the RSocket `REJECTED` error. |
 
 All rejections fail closed. A shed request never produces an authorization decision, so a client cannot mistake load shedding for a policy outcome. Every rejection increments the `sapl.limits.rejections` counter, tagged with the shedding surface, and emits a rate limited warning in the log. See [Monitoring](../7_7_Monitoring/#decision-metrics).
 
-These limits compose with the existing per request bounds. `max-multi-subscription-count` limits the entries inside one multi subscription, while the admission limits bound how many streams or requests reach the PDP at all.
+These limits compose with the existing per request bounds. `maxMultiSubscriptionCount` limits the entries inside one multi subscription, while the admission limits bound how many streams or requests reach the PDP at all.
 
 Example:
 
@@ -173,12 +173,12 @@ io.sapl.node:
   limits:
     http:
       sse:
-        max-concurrent-streams: 10000
-      requests-per-second: 50000
+        maxConcurrentStreams: 10000
+      requestsPerSecond: 50000
     rsocket:
-      max-connections: 1000
-      max-streams-per-connection: 10000
-      requests-per-second: 50000
+      maxConnections: 1000
+      maxStreamsPerConnection: 10000
+      requestsPerSecond: 50000
 ```
 
 ### APIs of the Node
@@ -187,8 +187,8 @@ The node offers two APIs, both on by default. Each can be turned off on its own:
 
 | API | Paths | Turn off |
 |-----|-------|----------|
-| PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, the RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
-| Attribute API: writes, reads, deletes, lists and counts the attribute values of the attribute repository of the PDP id of the client | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.node.attribute-api.enabled=false` |
+| PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, the RSocket port | `--no-pdp-api` or `io.sapl.node.pdpApi.enabled=false` |
+| Attribute API: writes, reads, deletes, lists and counts the attribute values of the attribute repository of the PDP id of the client | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.node.attributeApi.enabled=false` |
 
 A turned off API answers `404` and is left out of the API reference at `/scalar`. Outside the OpenID Authorization API this `404` is a problem detail without a type, like that of any other path the node does not offer. The switches are checked at runtime, so they also work in the native image. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
 
@@ -200,14 +200,14 @@ A node with the Attribute API but without the PDP API warns at start, since no c
 
 ### Attribute Repositories
 
-The attribute values of a PDP id live in an attribute repository instance of the node. The node builds its instances at start from the properties below `io.sapl.pdp.embedded.attribute-repositories`, shares each among every PDP id that uses it and closes them at shutdown. The instance `volatile` always exists. It keeps its values in the memory of the node, and they are lost when the node stops. Further instances keep their values in PostgreSQL (`postgres`), MongoDB (`mongo`) or Redis (`redis`), also a Redis Cluster, each in a database of its own. Several instances can have the same type:
+The attribute values of a PDP id live in an attribute repository instance of the node. The node builds its instances at start from the properties below `io.sapl.pdp.embedded.attributeRepositories`, shares each among every PDP id that uses it and closes them at shutdown. The instance `volatile` always exists. It keeps its values in the memory of the node, and they are lost when the node stops. Further instances keep their values in PostgreSQL (`postgres`), MongoDB (`mongo`) or Redis (`redis`), also a Redis Cluster, each in a database of its own. Several instances can have the same type:
 
 ```yaml
-io.sapl.pdp.embedded.attribute-repositories:
+io.sapl.pdp.embedded.attributeRepositories:
   default: kundeb
   instances:
     volatile:
-      max-value-bytes: 65536
+      maxValueBytes: 65536
     kundea:
       type: postgres
       host: db-a.example.com
@@ -215,8 +215,8 @@ io.sapl.pdp.embedded.attribute-repositories:
       database: sapl
       username: sapl
       password: ${KUNDEA_DB_PASSWORD}
-      ssl-bundle: attribute-db
-      pdp-ids:
+      sslBundle: attribute-db
+      pdpIds:
         allow: [kundea, kundea-test]
     kundeb:
       type: postgres
@@ -225,13 +225,13 @@ io.sapl.pdp.embedded.attribute-repositories:
       database: sapl
       username: sapl
       password: ${KUNDEB_DB_PASSWORD}
-      pdp-ids:
+      pdpIds:
         deny: [kundea]
     cache:
       type: redis
       host: localhost
       port: 6379
-      allow-insecure-transport: true
+      allowInsecureTransport: true
 
 spring.ssl.bundle.pem.attribute-db:
   truststore:
@@ -244,17 +244,17 @@ spring.ssl.bundle.pem.attribute-db:
 | `instances.<name>` | | An instance. The name is lower case letters and digits and starts with a letter. |
 | `type` | the name | `postgres`, `mongo` or `redis`. An instance named like its type needs none. `volatile` has no type. |
 | `enabled` | `true` | A disabled instance is checked at start but not built, and no PDP id can use it. |
-| `max-value-bytes` | `1048576` | The largest value, a whole number from `1` to what the database holds: 268435456 for Redis and for `volatile`, 134217728 for PostgreSQL and 16773120 for MongoDB. |
-| `pdp-ids.allow` | | Only these PDP ids may use the instance. |
-| `pdp-ids.deny` | | These PDP ids may not use the instance. `allow` and `deny` exclude each other. Without both every PDP id may use it. |
-| `ssl-bundle` | | The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. |
-| `allow-insecure-transport` | `false` | Connects to the database in clear text instead of TLS. |
+| `maxValueBytes` | `1048576` | The largest value, a whole number from `1` to what the database holds: 268435456 for Redis and for `volatile`, 134217728 for PostgreSQL and 16773120 for MongoDB. |
+| `pdpIds.allow` | | Only these PDP ids may use the instance. |
+| `pdpIds.deny` | | These PDP ids may not use the instance. `allow` and `deny` exclude each other. Without both every PDP id may use it. |
+| `sslBundle` | | The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. |
+| `allowInsecureTransport` | `false` | Connects to the database in clear text instead of TLS. |
 
-The other properties of an instance name its database, as the READMEs of `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis` list them. Secrets such as passwords come from environment variables or other property sources through placeholders. The node does not start with an unknown property, a value of the wrong type, a required property that is blank, a placeholder that cannot be resolved, a duration without a unit, an invalid name, an unknown type or one whose module is missing, `allow` and `deny` together, an entry of `allow` or `deny` that cannot be a PDP id, a `max-value-bytes` out of range, a `default` that names no enabled instance or an unknown `ssl-bundle`. The message names the instance and the property, never a value. A database that cannot be reached does not stop the start. The attributes of its instance are unavailable until it can be reached again, and it reconnects by itself.
+The other properties of an instance name its database, as the READMEs of `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis` list them. Secrets such as passwords come from environment variables or other property sources through placeholders. The node does not start with an unknown property, a value of the wrong type, a required property that is blank, a placeholder that cannot be resolved, a duration without a unit, an invalid name, an unknown type or one whose module is missing, `allow` and `deny` together, an entry of `allow` or `deny` that cannot be a PDP id, a `maxValueBytes` out of range, a `default` that names no enabled instance or an unknown `sslBundle`. The message names the instance and the property, never a value. A database that cannot be reached does not stop the start. The attributes of its instance are unavailable until it can be reached again, and it reconnects by itself.
 
-An instance on a database connects with TLS and verifies the certificate of the database and its host name. Without an `ssl-bundle` the trust store of the JVM verifies the certificate, which the options `-Djavax.net.ssl.trustStore` and `-Djavax.net.ssl.trustStorePassword` replace by another one. The native image of the node carries the CA certificates of the JDK that built it as this trust store and takes the same two options at its start, in front of `server`. Only `allow-insecure-transport: true` lets it connect in clear text, and the node warns at start, naming the instance, that credentials and attribute values cross the network unprotected. `allow-insecure-transport` and `ssl-bundle` exclude each other.
+An instance on a database connects with TLS and verifies the certificate of the database and its host name. Without an `sslBundle` the trust store of the JVM verifies the certificate, which the options `-Djavax.net.ssl.trustStore` and `-Djavax.net.ssl.trustStorePassword` replace by another one. The native image of the node carries the CA certificates of the JDK that built it as this trust store and takes the same two options at its start, in front of `server`. Only `allowInsecureTransport: true` lets it connect in clear text, and the node warns at start, naming the instance, that credentials and attribute values cross the network unprotected. `allowInsecureTransport` and `sslBundle` exclude each other.
 
-With an `ssl-bundle` the connection enables only the cipher suites and protocols that the options of the bundle name, `spring.ssl.bundle.<type>.<name>.options.ciphers` and `options.enabled-protocols`. Without options the defaults of the JVM apply. The node does not start with options the JVM does not support. A database that shares no protocol or cipher suite with the options gets no connection, and the attributes of the instance are unavailable. The node reads the bundle once at start and does not follow a reload of the bundle, so a changed certificate or option takes effect with the next start. The driver of PostgreSQL reports a failed TLS handshake only as a failed connection with the SQL state `08006`, so the log of the node does not say whether the certificate, the host name or the protocol was refused. The log of the database does.
+With an `sslBundle` the connection enables only the cipher suites and protocols that the options of the bundle name, `spring.ssl.bundle.<type>.<name>.options.ciphers` and `options.enabled-protocols`. Without options the defaults of the JVM apply. The node does not start with options the JVM does not support. A database that shares no protocol or cipher suite with the options gets no connection, and the attributes of the instance are unavailable. The node reads the bundle once at start and does not follow a reload of the bundle, so a changed certificate or option takes effect with the next start. The driver of PostgreSQL reports a failed TLS handshake only as a failed connection with the SQL state `08006`, so the log of the node does not say whether the certificate, the host name or the protocol was refused. The log of the database does.
 
 An environment variable for these properties starts with `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_`, without an underscore between `ATTRIBUTE` and `REPOSITORIES`, and names a property of an instance without its hyphens:
 
@@ -262,10 +262,10 @@ An environment variable for these properties starts with `IO_SAPL_PDP_EMBEDDED_A
 |----------|----------------------|
 | `default` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_DEFAULT` |
 | `instances.kundea.type` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_TYPE` |
-| `instances.kundea.max-value-bytes` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_MAXVALUEBYTES` |
-| `instances.kundea.ssl-bundle` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_SSLBUNDLE` |
-| `instances.kundea.allow-insecure-transport` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_ALLOWINSECURETRANSPORT` |
-| `instances.kundea.pdp-ids.allow` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_PDPIDS_ALLOW`, a list separated by commas |
+| `instances.kundea.maxValueBytes` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_MAXVALUEBYTES` |
+| `instances.kundea.sslBundle` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_SSLBUNDLE` |
+| `instances.kundea.allowInsecureTransport` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_ALLOWINSECURETRANSPORT` |
+| `instances.kundea.pdpIds.allow` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_PDPIDS_ALLOW`, a list separated by commas |
 
 The node does not start with a setting below `io.sapl.pdp.embedded.attribute.repositories`, which is what `IO_SAPL_PDP_EMBEDDED_ATTRIBUTE_REPOSITORIES_` stands for, and names the right spelling. A variable that splits the name of a property of an instance, such as `..._KUNDEA_SSL_BUNDLE`, stops the start as an unknown property.
 
@@ -275,13 +275,13 @@ A change of the instance of a PDP id takes no values along. As soon as the new c
 
 Several nodes whose instances name the same database share its values. A change that one node writes through the Attribute API reaches the policies of every node, also of a node whose Attribute API is turned off. When several nodes write at once, the database puts the transactions of a PDP id into one order. Every node sees them in this order, and the last one decides the value. A transaction takes effect as a whole at every node. While values change fast, a stream of decisions may skip values in between and continues with the newest. The Attribute API has no conditional write, so two clients that read a value, change it and write it back at the same time lose one of the two changes. The instance `volatile` is not shared: every node has its own.
 
-Every subscription that reads an attribute value gets all of it, so an instance takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. `max-value-bytes` sets another limit for every PDP id that uses the instance. A write of a larger value answers `413`, its detail names the limit in bytes, and nothing takes effect.
+Every subscription that reads an attribute value gets all of it, so an instance takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. `maxValueBytes` sets another limit for every PDP id that uses the instance. A write of a larger value answers `413`, its detail names the limit in bytes, and nothing takes effect.
 
 ### The Attribute API
 
 Every request of the Attribute API is a `POST` with a JSON object as body to `/api/attributes/<instance>/read`, `write`, `delete`, `list` or `count`, for example `/api/attributes/volatile/read`. The instance is the name of an attribute repository instance of the node. The node checks whether the PDP id of the client may use the instance the same way as for a `pdp.json`. A client that gets no instance under the name, because the node has none of this name or its PDP id may not use it, gets `404` with a problem detail of the type `https://sapl.io/problems/no-attribute-repository`, the same in both cases. A member the operation does not know is rejected with `400`. `write` and `delete` apply all their operations in one transaction. `list` and `count` take a filter on the name, the library, the entity, the arguments and their number. `ATTRIBUTE-API.md` of `sapl-node` describes every member.
 
-The Attribute API answers a change with `204` once it took effect. A change waits at most 10 seconds for the database of the repository. If it could not take effect by then, the API answers `503` and the change never takes effect later, so sending it again is safe. Only a change that was on its way to the database when the connection broke may have taken effect before. A change the database can never store answers `413`, as does a body over `io.sapl.node.attribute-api.max-request-body-bytes`, which is refused before anything reaches the repository. A change the database refuses for its data answers `422`. A repository that cannot read or does not accept the change answers `503` with a `Retry-After` header.
+The Attribute API answers a change with `204` once it took effect. A change waits at most 10 seconds for the database of the repository. If it could not take effect by then, the API answers `503` and the change never takes effect later, so sending it again is safe. Only a change that was on its way to the database when the connection broke may have taken effect before. A change the database can never store answers `413`, as does a body over `io.sapl.node.attributeApi.maxRequestBodyBytes`, which is refused before anything reaches the repository. A change the database refuses for its data answers `422`. A repository that cannot read or does not accept the change answers `503` with a `Retry-After` header.
 
 Every error of the Attribute API is a problem detail of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) as `application/problem+json`, with the `title` of the status, the `status` and a `detail` that says why. Two `404` have a `type`: that of an address without a value, `https://sapl.io/problems/no-attribute-value`, and that of an instance the caller does not get, `https://sapl.io/problems/no-attribute-repository`. The `404` of a node whose Attribute API is turned off has no type, so a client tells the three apart by the type and not by the status. The `sapl attributes` commands send the same requests:
 
@@ -298,15 +298,15 @@ Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `io.sapl.node.pdp-api.enabled` | `boolean` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
-| `io.sapl.node.attribute-api.enabled` | `boolean` | `true` | Turns the Attribute API on or off. |
-| `io.sapl.node.attribute-api.max-arguments` | `int` | `50` | The most arguments of one attribute address. More are rejected with `400`. |
-| `io.sapl.node.attribute-api.max-limit` | `int` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
-| `io.sapl.node.attribute-api.max-request-body-bytes` | `long` | `1048576` | The largest request body of the Attribute API in bytes. A larger body is refused with `413` before anything reaches the repository: a declared `Content-Length` over the limit before the body is read, a chunked body once the limit is crossed. The default of 1 MiB fits ordinary attribute values and batches of them. An operator who writes larger values raises it. |
+| `io.sapl.node.pdpApi.enabled` | `boolean` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
+| `io.sapl.node.attributeApi.enabled` | `boolean` | `true` | Turns the Attribute API on or off. |
+| `io.sapl.node.attributeApi.maxArguments` | `int` | `50` | The most arguments of one attribute address. More are rejected with `400`. |
+| `io.sapl.node.attributeApi.maxLimit` | `int` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
+| `io.sapl.node.attributeApi.maxRequestBodyBytes` | `long` | `1048576` | The largest request body of the Attribute API in bytes. A larger body is refused with `413` before anything reaches the repository: a declared `Content-Length` over the limit before the body is read, a chunked body once the limit is crossed. The default of 1 MiB fits ordinary attribute values and batches of them. An operator who writes larger values raises it. |
 
 ### OpenID Authorization API Properties
 
-The OpenID Authorization API binding at `/access/v1/evaluation` is enabled by default and shares the authentication configuration with the rest of the HTTP transport. Use `io.sapl.node.openid-authz-api.enabled=false` to disable it. It is also off while the PDP API is off. A disabled binding answers `404`.
+The OpenID Authorization API binding at `/access/v1/evaluation` is enabled by default and shares the authentication configuration with the rest of the HTTP transport. Use `io.sapl.node.openidAuthzApi.enabled=false` to disable it. It is also off while the PDP API is off. A disabled binding answers `404`.
 
 Before SAPL Node 4.1.0 prerelease builds used `io.sapl.server.openid-authz-api.enabled`. That legacy key is not read anymore. Update deployments to the `io.sapl.node` property before upgrading.
 
@@ -314,15 +314,15 @@ One additional knob caps request body size:
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `io.sapl.node.openid-authz-api.enabled` | `boolean` | `true` | Enables the OpenID Authorization API 1.0 binding. |
-| `io.sapl.node.http.max-request-body-bytes` | `long` | `65536` | Caps the request body size on the HTTP PDP endpoints, covering both `/api/pdp/*` and the OpenID Authorization API on `/access/v1/*`. Requests exceeding the limit are rejected with `413 Content Too Large`: a declared `Content-Length` over the limit is rejected before any body bytes are read, and a chunked body sent without a `Content-Length` is aborted with the same status once the limit is crossed while reading. Authorization subscriptions are small (typically below 1 KiB); raise only when policies routinely receive large `properties` maps. Mirrors the `io.sapl.node.rsocket.max-inbound-payload-size` guard on the RSocket transport. |
+| `io.sapl.node.openidAuthzApi.enabled` | `boolean` | `true` | Enables the OpenID Authorization API 1.0 binding. |
+| `io.sapl.node.http.maxRequestBodyBytes` | `long` | `65536` | Caps the request body size on the HTTP PDP endpoints, covering both `/api/pdp/*` and the OpenID Authorization API on `/access/v1/*`. Requests exceeding the limit are rejected with `413 Content Too Large`: a declared `Content-Length` over the limit is rejected before any body bytes are read, and a chunked body sent without a `Content-Length` is aborted with the same status once the limit is crossed while reading. Authorization subscriptions are small (typically below 1 KiB); raise only when policies routinely receive large `properties` maps. Mirrors the `io.sapl.node.rsocket.maxInboundPayloadSize` guard on the RSocket transport. |
 
 ### CLI Argument Overrides
 
 Any property can be passed as a command line argument using Spring Boot's `--property=value` syntax:
 
 ```shell
-sapl --io.sapl.pdp.embedded.pdp-config-type=BUNDLES --io.sapl.pdp.embedded.policies-path=/opt/bundles
+sapl --io.sapl.pdp.embedded.pdpConfigType=BUNDLES --io.sapl.pdp.embedded.policiesPath=/opt/bundles
 ```
 
 In Docker, set the equivalent environment variable:
@@ -343,7 +343,7 @@ Place a `application-docker.yml` in the config directory. Properties in the prof
 
 ### Default Configuration
 
-SAPL Node ships with a fail-closed default: out of the box no authentication mode is enabled and the server refuses to start. Configure at least one credential mode (or `allow-no-auth: true`) before launching. Place `.sapl` files in the working directory and start the server with the chosen auth setup. The PDP monitors the directory and reloads on changes.
+SAPL Node ships with a fail-closed default: out of the box no authentication mode is enabled and the server refuses to start. Configure at least one credential mode (or `allowNoAuth: true`) before launching. Place `.sapl` files in the working directory and start the server with the chosen auth setup. The PDP monitors the directory and reloads on changes.
 
 The `pdp.json` file is optional. When absent, the PDP uses the default combining algorithm (`PRIORITY_DENY` with `DENY` default and `PROPAGATE` error handling).
 
@@ -352,15 +352,15 @@ The effective defaults are:
 ```yaml
 io.sapl:
   pdp.embedded:
-    pdp-config-type: DIRECTORY
-    config-path: .
-    policies-path: .
-    metrics-enabled: true
+    pdpConfigType: DIRECTORY
+    configPath: .
+    policiesPath: .
+    metricsEnabled: true
   node:
-    allow-no-auth: false
-    allow-basic-auth: false
-    allow-api-key-auth: false
-    allow-oauth2-auth: false
+    allowNoAuth: false
+    allowBasicAuth: false
+    allowApiKeyAuth: false
+    allowOauth2Auth: false
 
 server:
   address: 127.0.0.1
@@ -374,12 +374,12 @@ The server binds to `127.0.0.1` (localhost only). This is safe for development. 
 For local exploration without configuring credentials, override the auth default at startup:
 
 ```shell
-sapl --io.sapl.node.allow-no-auth=true
+sapl --io.sapl.node.allowNoAuth=true
 ```
 
 ### Package and Docker Defaults
 
-Linux packages (DEB/RPM) and the Docker image default to `BUNDLES` mode with signature verification enabled. This is the secure production default. The node will not start until bundle security is configured: either provide a public key for signature verification or explicitly set `bundle-security.allow-unsigned: true`.
+Linux packages (DEB/RPM) and the Docker image default to `BUNDLES` mode with signature verification enabled. This is the secure production default. The node will not start until bundle security is configured: either provide a public key for signature verification or explicitly set `bundleSecurity.allowUnsigned: true`.
 
 To deploy your first bundle:
 
@@ -392,13 +392,13 @@ Then configure the public key in `application.yml`:
 
 ```yaml
 io.sapl.pdp.embedded:
-  bundle-security:
-    public-key-path: /etc/sapl/signing.pub
+  bundleSecurity:
+    publicKeyPath: /etc/sapl/signing.pub
 ```
 
 The PDP detects the new bundle automatically and begins serving decisions.
 
-To opt out of signature verification during evaluation, set `bundle-security.allow-unsigned: true`. The node logs a warning on every startup when signature verification is disabled.
+To opt out of signature verification during evaluation, set `bundleSecurity.allowUnsigned: true`. The node logs a warning on every startup when signature verification is disabled.
 
 ### Production Configuration
 
@@ -407,19 +407,19 @@ This configuration uses signed bundles with API key authentication, TLS, and met
 ```yaml
 io.sapl:
   pdp.embedded:
-    pdp-config-type: BUNDLES
-    policies-path: /opt/sapl/bundles
-    metrics-enabled: true
-    bundle-security:
-      public-key-path: /opt/sapl/keys/signing.pub
+    pdpConfigType: BUNDLES
+    policiesPath: /opt/sapl/bundles
+    metricsEnabled: true
+    bundleSecurity:
+      publicKeyPath: /opt/sapl/keys/signing.pub
 
   node:
-    allow-api-key-auth: true
+    allowApiKeyAuth: true
     users:
       - id: "service-a"
-        pdp-id: "default"
-        api-key-id: "<from-generator>"
-        api-key: "$argon2id$v=19$m=16384,t=2,p=1$..."
+        pdpId: "default"
+        apiKeyId: "<from-generator>"
+        apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 
 server:
   port: 8443

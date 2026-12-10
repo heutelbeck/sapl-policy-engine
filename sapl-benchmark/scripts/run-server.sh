@@ -249,14 +249,14 @@ for runtime in "${RUNTIMES[@]}"; do
                 rsocket_bind="--io.sapl.node.rsocket.port=7000"
                 if [ "$protocol" = "rsocket-uds" ]; then
                     rm -f "$UDS_SOCKET"
-                    rsocket_bind="--io.sapl.node.rsocket.socket-path=$UDS_SOCKET"
+                    rsocket_bind="--io.sapl.node.rsocket.socketPath=$UDS_SOCKET"
                 fi
 
                 taskset -c "$cpu_range" $server_cmd server \
-                    --io.sapl.node.allow-no-auth=true \
-                    --io.sapl.pdp.embedded.metrics-enabled=false \
-                    --io.sapl.pdp.embedded.policies-path="$SCENARIO_DIR/$scenario" \
-                    --io.sapl.pdp.embedded.config-path="$SCENARIO_DIR/$scenario" \
+                    --io.sapl.node.allowNoAuth=true \
+                    --io.sapl.pdp.embedded.metricsEnabled=false \
+                    --io.sapl.pdp.embedded.policiesPath="$SCENARIO_DIR/$scenario" \
+                    --io.sapl.pdp.embedded.configPath="$SCENARIO_DIR/$scenario" \
                     --logging.level.root=WARN \
                     --io.sapl.node.rsocket.enabled=true \
                     $rsocket_bind \

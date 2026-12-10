@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
  * The full SAPL decision (verb, obligations, advice, transformed resource) is
  * surfaced through the response context for SAPL-aware clients.
  * <p>
- * The API is switched off with {@code io.sapl.node.openid-authz-api.enabled}
+ * The API is switched off with {@code io.sapl.node.openidAuthzApi.enabled}
  * at runtime, see {@code ApiSwitchConfiguration}.
  */
 @Slf4j

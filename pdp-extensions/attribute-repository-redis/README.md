@@ -15,7 +15,7 @@ Redis 7 or later is needed. No setup of Redis is required. A user restricted by 
 | `{<prefix>:<pdpId>}:expires` | A sorted set of the addresses whose time to live is limited, by its end |
 | `{<prefix>:<pdpId>}:sequence` | The last sequence number. The scripts handle it as a Lua number, which is exact up to 2^53. At a million transactions per second a PDP id reaches it after about 285 years |
 | `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for at least one hour |
-| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days or the configured `receipt-retention` |
+| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days or the configured `receiptRetention` |
 
 The database decides when a time to live ends, but by a recorded transaction, not by an expiry of Redis. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never change these keys directly. A value changed without a record stays with every instance that watches it.
 
@@ -57,7 +57,7 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Define an instance below `io.sapl.pdp.embedded.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.pdp.embedded.attributeRepositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
     | Property | Required | Default | Description |
     |----------|----------|---------|-------------|
@@ -67,12 +67,12 @@ Before the repository of an application answers a subscription, it reports every
     | `password` | no | | Password, ignored if blank |
     | `database` | no | `0` | Redis database index. A Redis Cluster has only the database `0` |
     | `cluster` | no | `false` | `true` for a Redis Cluster. Then `host` and `port` name one of its nodes, from which the repository learns the others. It connects to them as to this node |
-    | `key-prefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
-    | `receipt-retention` | no | `7d` | How long the database recognizes a repeated transaction, a duration with its unit such as `7d`, `12h` or `P7D`. Longer than zero and at most ten years |
-    | `max-value-bytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `268435456`, the most the operations of one transaction take in Redis |
-    | `ssl-bundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
-    | `allow-insecure-transport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `ssl-bundle` |
-    | `enabled`, `pdp-ids` | no | | As for every instance, see the SAPL Node configuration |
+    | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
+    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
+    | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `268435456`, the most the operations of one transaction take in Redis |
+    | `sslBundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
+    | `allowInsecureTransport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `sslBundle` |
+    | `enabled`, `pdpIds` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
 
@@ -81,7 +81,7 @@ Before the repository of an application answers a subscription, it reports every
 A minimal configuration, which connects with TLS and trusts the certificate through the trust store of the JVM:
 
 ```yaml
-io.sapl.pdp.embedded.attribute-repositories:
+io.sapl.pdp.embedded.attributeRepositories:
   default: redis
   instances:
     redis:
@@ -92,7 +92,7 @@ io.sapl.pdp.embedded.attribute-repositories:
 A full and recommended configuration with a certificate authority in a PEM file:
 
 ```yaml
-io.sapl.pdp.embedded.attribute-repositories:
+io.sapl.pdp.embedded.attributeRepositories:
   default: redis
   instances:
     redis:
@@ -100,7 +100,7 @@ io.sapl.pdp.embedded.attribute-repositories:
       port: 6379
       database: 1
       password: ${SAPL_REDIS_PASSWORD}
-      ssl-bundle: attribute-db
+      sslBundle: attribute-db
 
 spring.ssl.bundle.pem.attribute-db:
   truststore:

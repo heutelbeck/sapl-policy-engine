@@ -49,7 +49,7 @@ class PdpSourceValidationTests {
         @Test
         @DisplayName("rejects RESOURCES as PDP config type")
         void whenResourcesConfiguredThenContextFails() {
-            contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=RESOURCES")
+            contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdpConfigType=RESOURCES")
                     .withBean(PdpSourceValidation.class)
                     .run(context -> assertThat(context).hasFailed().getFailure().rootCause()
                             .isInstanceOf(IllegalStateException.class)
@@ -66,7 +66,7 @@ class PdpSourceValidationTests {
         @ParameterizedTest(name = "{0} is accepted")
         @DisplayName("accepts supported PDP config types")
         void whenSupportedTypeConfiguredThenNoValidationError(String configType) {
-            contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=" + configType)
+            contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdpConfigType=" + configType)
                     .withBean(PdpSourceValidation.class).run(context -> assertThat(context).hasNotFailed());
         }
 

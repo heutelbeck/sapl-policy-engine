@@ -89,12 +89,12 @@ class Oauth2TokenExpiryTests {
     @DynamicPropertySource
     static void nodeTrustingTheIssuer(DynamicPropertyRegistry registry) throws IOException, JOSEException {
         issuer = new TestIssuer();
-        registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
-        registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
-        registry.add("io.sapl.node.allow-no-auth", () -> "false");
-        registry.add("io.sapl.node.allow-api-key-auth", () -> "false");
-        registry.add("io.sapl.node.allow-basic-auth", () -> "false");
-        registry.add("io.sapl.node.allow-oauth2-auth", () -> "true");
+        registry.add("io.sapl.pdp.embedded.configPath", pdpDirectory::toString);
+        registry.add("io.sapl.pdp.embedded.policiesPath", pdpDirectory::toString);
+        registry.add("io.sapl.node.allowNoAuth", () -> "false");
+        registry.add("io.sapl.node.allowApiKeyAuth", () -> "false");
+        registry.add("io.sapl.node.allowBasicAuth", () -> "false");
+        registry.add("io.sapl.node.allowOauth2Auth", () -> "true");
         registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", issuer::url);

@@ -104,7 +104,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle keygen -o signing && \
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle -k signing.pem \
             Then configure the public key in application.yml: \
-            io.sapl.pdp.embedded.bundle-security.public-key-path=signing.pub""";
+            io.sapl.pdp.embedded.bundleSecurity.publicKeyPath=signing.pub""";
     static final String WARN_NO_BUNDLES_UNSIGNED      = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \

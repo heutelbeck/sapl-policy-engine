@@ -76,7 +76,7 @@ class PdpHttpEndpointConfiguration {
         // (subject + action + resource + small context). Operators with very
         // large multi-decide payloads or rich environment maps can raise it.
         // This cap is HTTP only. The RSocket transport is bounded by its protocol
-        // frame ceiling via io.sapl.node.rsocket.max-inbound-payload-size, which
+        // frame ceiling via io.sapl.node.rsocket.maxInboundPayloadSize, which
         // cannot be set below 16 MiB.
         val registration = new FilterRegistrationBean<>(
                 new RequestBodySizeLimitFilter(properties.getHttp().getMaxRequestBodyBytes()));

@@ -74,11 +74,11 @@ class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
     @DynamicPropertySource
     static void basicAndOauth2(DynamicPropertyRegistry registry) {
         node(registry);
-        registry.add("io.sapl.node.allow-api-key-auth", () -> "false");
-        registry.add("io.sapl.node.allow-basic-auth", () -> "true");
-        registry.add("io.sapl.node.allow-oauth2-auth", () -> "true");
-        registry.add("io.sapl.node.reject-on-missing-pdp-id", () -> "true");
-        registry.add("io.sapl.node.oauth.pdp-id-claim", () -> PDP_ID_CLAIM);
+        registry.add("io.sapl.node.allowApiKeyAuth", () -> "false");
+        registry.add("io.sapl.node.allowBasicAuth", () -> "true");
+        registry.add("io.sapl.node.allowOauth2Auth", () -> "true");
+        registry.add("io.sapl.node.rejectOnMissingPdpId", () -> "true");
+        registry.add("io.sapl.node.oauth.pdpIdClaim", () -> PDP_ID_CLAIM);
     }
 
     @BeforeEach

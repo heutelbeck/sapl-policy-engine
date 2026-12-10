@@ -79,7 +79,7 @@ class SecurityConfigurationAudienceTests {
     }
 
     @ValueSource(booleans = { false, true })
-    @ParameterizedTest(name = "allow-jwt-without-expiry: {0}")
+    @ParameterizedTest(name = "allowJwtWithoutExpiry: {0}")
     @DisplayName("a token without an expiry is accepted only when explicitly allowed")
     void whenJwtHasNoExpiryThenNodeValidatorAcceptsTokenOnlyWithInsecureOptIn(boolean allowJwtWithoutExpiry) {
         val validator = jwtValidator(ISSUER, ALLOWED, List.of(), allowJwtWithoutExpiry);

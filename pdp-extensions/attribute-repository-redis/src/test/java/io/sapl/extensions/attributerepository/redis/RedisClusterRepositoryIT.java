@@ -223,7 +223,7 @@ class RedisClusterRepositoryIT {
 
     private PersistentAttributeRepository repository() {
         val fields     = new Binder(new MapConfigurationPropertySource(
-                Map.of("host", "127.0.0.1", "port", seedPort, "cluster", true, "key-prefix", prefix)));
+                Map.of("host", "127.0.0.1", "port", seedPort, "cluster", true, "keyPrefix", prefix)));
         val repository = new PersistentAttributeRepository(
                 new RedisAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText()));
         repositories.add(repository);

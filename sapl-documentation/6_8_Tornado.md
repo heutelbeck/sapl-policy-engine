@@ -209,7 +209,7 @@ The `secrets` field carries sensitive data (tokens, API keys) that the PDP needs
 
 #### Sealed Secrets
 
-SAPL Node 5.0.0 takes the secrets of a subscription only sealed for one of its keys. Give the client the public X25519 key of the node, and it seals the secrets of every subscription before it sends them, on every route and on both transports. `sapl bundle keygen-secrets -o pdp` makes a key pair: the node reads the private key `pdp.jwk` from `io.sapl.pdp.embedded.secrets.private-key-paths`, the client the public key `pdp.pub.jwk`.
+SAPL Node 5.0.0 takes the secrets of a subscription only sealed for one of its keys. Give the client the public X25519 key of the node, and it seals the secrets of every subscription before it sends them, on every route and on both transports. `sapl bundle keygen-secrets -o pdp` makes a key pair: the node reads the private key `pdp.jwk` from `io.sapl.pdp.embedded.secrets.privateKeyPaths`, the client the public key `pdp.pub.jwk`.
 
 ```python
 configure_sapl(SaplConfig(base_url="https://localhost:8443", secrets_sealing_key_file="/etc/sapl/pdp.pub.jwk"))
@@ -227,7 +227,7 @@ The names and the nesting of the secrets stay readable. Every value becomes an `
 
 Without a key the client does not send a subscription that holds secrets, also if only one subscription of a multi-subscription holds them. A one-shot request is `INDETERMINATE`, so the PEP denies. A stream ends at once with a `SecretSealingError` and gives no decision, so `stream_enforce` denies. The client logs `subscription_secrets_not_sealable` without the secrets. The same happens for secrets that cannot be sealed, such as a value that is no text, number, boolean or `None`. Such a subscription is never sent, not on a reconnect either.
 
-`allow_unsealed_subscription_secrets` lets the secrets leave as given, for a node with `io.sapl.node.allow-unsealed-subscription-secrets`. The client logs the warning `unsealed_subscription_secrets_allowed` once when it is configured. With TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets. Without TLS everyone on the network path can. A key wins over this setting.
+`allow_unsealed_subscription_secrets` lets the secrets leave as given, for a node with `io.sapl.node.allowUnsealedSubscriptionSecrets`. The client logs the warning `unsealed_subscription_secrets_allowed` once when it is configured. With TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets. Without TLS everyone on the network path can. A key wins over this setting.
 
 #### @stream_enforce
 

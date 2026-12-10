@@ -64,8 +64,8 @@ docker compose -f "${SCRIPT_DIR}/docker-compose.yml" up -d
 echo "Starting sapl-node..."
 java -jar "${JAR}" \
     --spring.config.additional-location="file:${SCRIPT_DIR}/config/" \
-    --io.sapl.pdp.embedded.config-path="${SCRIPT_DIR}/policies" \
-    --io.sapl.pdp.embedded.policies-path="${SCRIPT_DIR}/policies" \
+    --io.sapl.pdp.embedded.configPath="${SCRIPT_DIR}/policies" \
+    --io.sapl.pdp.embedded.policiesPath="${SCRIPT_DIR}/policies" \
     > /dev/null 2>&1 &
 SAPL_PID=$!
 
@@ -78,8 +78,8 @@ for i in $(seq 1 60); do
     if ! kill -0 "${SAPL_PID}" 2>/dev/null; then
         echo "Error: sapl-node failed to start. Run without start.sh to see logs:"
         echo "  java -jar ${JAR} --spring.config.additional-location=file:${SCRIPT_DIR}/config/ \\"
-        echo "    --io.sapl.pdp.embedded.config-path=${SCRIPT_DIR}/policies \\"
-        echo "    --io.sapl.pdp.embedded.policies-path=${SCRIPT_DIR}/policies"
+        echo "    --io.sapl.pdp.embedded.configPath=${SCRIPT_DIR}/policies \\"
+        echo "    --io.sapl.pdp.embedded.policiesPath=${SCRIPT_DIR}/policies"
         exit 1
     fi
     sleep 1

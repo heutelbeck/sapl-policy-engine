@@ -81,11 +81,13 @@ class RemoteBundleAutoConfigurationTests {
         void whenAllRemoteBundlePropertiesSetThenValuesBound() {
             propertiesRunner.withPropertyValues(PREFIX + "remoteBundles.baseUrl=https://pap.example.com/bundles",
                     PREFIX + "remoteBundles.pdpIds[0]=production", PREFIX + "remoteBundles.pdpIds[1]=staging",
-                    PREFIX + "remoteBundles.mode=LONG_POLL", PREFIX + "remoteBundles.pollInterval=10s",
-                    PREFIX + "remoteBundles.longPollTimeout=60s", PREFIX + "remoteBundles.authHeaderName=Authorization",
+                    PREFIX + "remoteBundles.mode=LONG_POLL", PREFIX + "remoteBundles.pollInterval=PT10S",
+                    PREFIX + "remoteBundles.longPollTimeout=PT60S",
+                    PREFIX + "remoteBundles.authHeaderName=Authorization",
                     PREFIX + "remoteBundles.authHeaderValue=Bearer token123",
                     PREFIX + "remoteBundles.allowInsecureHttp=true", PREFIX + "remoteBundles.followRedirects=false",
-                    PREFIX + "remoteBundles.firstBackoff=1s", PREFIX + "remoteBundles.maxBackoff=30s").run(context -> {
+                    PREFIX + "remoteBundles.firstBackoff=PT1S", PREFIX + "remoteBundles.maxBackoff=PT30S")
+                    .run(context -> {
                         val props = context.getBean(EmbeddedPDPProperties.class).getRemoteBundles();
                         assertThat(props).satisfies(p -> {
                             assertThat(p.getBaseUrl()).isEqualTo("https://pap.example.com/bundles");
@@ -106,8 +108,8 @@ class RemoteBundleAutoConfigurationTests {
         @Test
         @DisplayName("per-pdpId poll interval overrides bind from configuration")
         void whenPdpIdPollIntervalsSetThenMapBinds() {
-            propertiesRunner.withPropertyValues(PREFIX + "remoteBundles.pdpIdPollIntervals.production=5s",
-                    PREFIX + "remoteBundles.pdpIdPollIntervals.staging=60s").run(context -> {
+            propertiesRunner.withPropertyValues(PREFIX + "remoteBundles.pdpIdPollIntervals.production=PT5S",
+                    PREFIX + "remoteBundles.pdpIdPollIntervals.staging=PT60S").run(context -> {
                         val intervals = context.getBean(EmbeddedPDPProperties.class).getRemoteBundles()
                                 .getPdpIdPollIntervals();
                         assertThat(intervals).hasSize(2).containsEntry("production", Duration.ofSeconds(5))

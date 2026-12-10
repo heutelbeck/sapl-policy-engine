@@ -227,9 +227,9 @@ expect_exit "loadtest wired" 0 "${SAPL[@]}" loadtest --help
 # Server and client round trip
 printf '\nStarting server on port %s\n' "$PORT"
 "${SAPL[@]}" server --no-auth --server.port="$PORT" \
-    --io.sapl.pdp.embedded.pdp-config-type=DIRECTORY \
-    --io.sapl.pdp.embedded.config-path="$POLICIES" \
-    --io.sapl.pdp.embedded.policies-path="$POLICIES" >"$WORK/server.log" 2>&1 &
+    --io.sapl.pdp.embedded.pdpConfigType=DIRECTORY \
+    --io.sapl.pdp.embedded.configPath="$POLICIES" \
+    --io.sapl.pdp.embedded.policiesPath="$POLICIES" >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 
 if wait_for_health; then
@@ -287,7 +287,7 @@ attribute_repository_case() {
 spring.ssl.bundle.pem.attribute-db:
   truststore:
     certificate: file:$certs/certificate.pem
-io.sapl.pdp.embedded.attribute-repositories:
+io.sapl.pdp.embedded.attributeRepositories:
   instances:
     smoke:
       type: postgres
@@ -296,9 +296,9 @@ io.sapl.pdp.embedded.attribute-repositories:
       database: postgres
       username: postgres
       password: \${SMOKE_DATABASE_PASSWORD}
-      ssl-bundle: attribute-db
-      receipt-retention: 7d
-      pdp-ids:
+      sslBundle: attribute-db
+      receiptRetention: P7D
+      pdpIds:
         allow: [default]
 YAML
     cp "$POLICIES"/*.sapl "$pdp/"
@@ -312,9 +312,9 @@ JSON
     printf '\nStarting server with an attribute repository instance on PostgreSQL\n'
     SMOKE_DATABASE_PASSWORD="$password" "${SAPL[@]}" server --no-auth --server.port="$PORT" \
         --spring.config.additional-location="file:$config/" \
-        --io.sapl.pdp.embedded.pdp-config-type=DIRECTORY \
-        --io.sapl.pdp.embedded.config-path="$pdp" \
-        --io.sapl.pdp.embedded.policies-path="$pdp" >"$WORK/attribute-server.log" 2>&1 &
+        --io.sapl.pdp.embedded.pdpConfigType=DIRECTORY \
+        --io.sapl.pdp.embedded.configPath="$pdp" \
+        --io.sapl.pdp.embedded.policiesPath="$pdp" >"$WORK/attribute-server.log" 2>&1 &
     SERVER_PID=$!
 
     if wait_for_health; then
@@ -358,9 +358,9 @@ fi
 # reflection errors in the rollback and destroy path.
 printf '\nVerifying fail-closed startup is clean\n'
 timeout 60 "${SAPL[@]}" server --server.port="$PORT" \
-    --io.sapl.pdp.embedded.pdp-config-type=DIRECTORY \
-    --io.sapl.pdp.embedded.config-path="$POLICIES" \
-    --io.sapl.pdp.embedded.policies-path="$POLICIES" >"$WORK/failclosed.log" 2>&1
+    --io.sapl.pdp.embedded.pdpConfigType=DIRECTORY \
+    --io.sapl.pdp.embedded.configPath="$POLICIES" \
+    --io.sapl.pdp.embedded.policiesPath="$POLICIES" >"$WORK/failclosed.log" 2>&1
 expect_no_reflection_errors "fail-closed startup free of native reflection errors" "$WORK/failclosed.log"
 
 printf '\n%s\n' "----------------------------------------"

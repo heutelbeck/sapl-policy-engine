@@ -41,9 +41,9 @@ class ApiKeyAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
     @DynamicPropertySource
     static void apiKeysAndOauth2(DynamicPropertyRegistry registry) {
         node(registry);
-        registry.add("io.sapl.node.allow-api-key-auth", () -> "true");
-        registry.add("io.sapl.node.allow-basic-auth", () -> "false");
-        registry.add("io.sapl.node.allow-oauth2-auth", () -> "true");
+        registry.add("io.sapl.node.allowApiKeyAuth", () -> "true");
+        registry.add("io.sapl.node.allowBasicAuth", () -> "false");
+        registry.add("io.sapl.node.allowOauth2Auth", () -> "true");
     }
 
     @Override

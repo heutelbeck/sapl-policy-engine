@@ -4,13 +4,13 @@
 # container is reachable from outside on both the HTTP and RSocket transports
 # (the base profile defaults to 127.0.0.1 for safer local runs).
 #
-# pdp-config-type=BUNDLES expects signed bundle files at /pdp/data and is
+# pdpConfigType=BUNDLES expects signed bundle files at /pdp/data and is
 # fail-closed by design: bundles must carry a valid signature accepted by
 # the configured public key. Operators relying on unsigned bundles for
-# local development must set io.sapl.pdp.embedded.bundle-security.allow-unsigned=true
+# local development must set io.sapl.pdp.embedded.bundleSecurity.allowUnsigned=true
 # explicitly; the docker profile does not weaken this.
 #
-# Sealed bundles use io.sapl.pdp.embedded.secrets.private-key-paths. Mount
+# Sealed bundles use io.sapl.pdp.embedded.secrets.privateKeyPaths. Mount
 # current and previous X25519 private JWK files read-only and list both paths
 # during a recipient-key rotation. A container restart applies the new keyring.
 
@@ -23,6 +23,6 @@ io.sapl.node:
 
 io.sapl:
   pdp.embedded:
-    pdp-config-type: BUNDLES
-    config-path: /pdp/data
-    policies-path: /pdp/data
+    pdpConfigType: BUNDLES
+    configPath: /pdp/data
+    policiesPath: /pdp/data

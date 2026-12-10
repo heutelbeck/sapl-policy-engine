@@ -45,7 +45,7 @@ import lombok.val;
  * transfer encoding) are wrapped so that the actual number of body bytes read
  * is counted and reading aborts once the limit is exceeded, so chunked uploads
  * cannot bypass the cap. Mirrors the
- * {@code io.sapl.node.rsocket.max-inbound-payload-size} guard on the RSocket
+ * {@code io.sapl.node.rsocket.maxInboundPayloadSize} guard on the RSocket
  * transport. Path scoping is the responsibility of the registration.
  */
 public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {

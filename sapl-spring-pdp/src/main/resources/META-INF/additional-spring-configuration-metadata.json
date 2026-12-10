@@ -95,7 +95,7 @@
     {
       "name": "io.sapl.pdp.embedded.attribute-repositories.instances.postgres.receipt-retention",
       "type": "java.time.Duration",
-      "description": "How long the database recognizes a repeated transaction, a duration with its unit such as 7d, at most ten years.",
+      "description": "How long the database recognizes a repeated transaction, a duration in ISO-8601 such as P7D, at most ten years.",
       "defaultValue": "7d"
     },
     {
@@ -176,7 +176,7 @@
     {
       "name": "io.sapl.pdp.embedded.attribute-repositories.instances.mongo.receipt-retention",
       "type": "java.time.Duration",
-      "description": "How long the database recognizes a repeated transaction, a duration with its unit such as 7d, at most ten years.",
+      "description": "How long the database recognizes a repeated transaction, a duration in ISO-8601 such as P7D, at most ten years.",
       "defaultValue": "7d"
     },
     {
@@ -254,7 +254,7 @@
     {
       "name": "io.sapl.pdp.embedded.attribute-repositories.instances.redis.receipt-retention",
       "type": "java.time.Duration",
-      "description": "How long the database recognizes a repeated transaction, a duration with its unit such as 7d, at most ten years.",
+      "description": "How long the database recognizes a repeated transaction, a duration in ISO-8601 such as P7D, at most ten years.",
       "defaultValue": "7d"
     },
     {

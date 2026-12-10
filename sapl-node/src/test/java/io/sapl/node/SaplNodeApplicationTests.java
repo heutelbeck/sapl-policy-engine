@@ -39,8 +39,8 @@ class SaplNodeApplicationTests {
 
     @DynamicPropertySource
     static void pdpPaths(DynamicPropertyRegistry registry) {
-        registry.add("io.sapl.pdp.embedded.config-path", pdpDir::toString);
-        registry.add("io.sapl.pdp.embedded.policies-path", pdpDir::toString);
+        registry.add("io.sapl.pdp.embedded.configPath", pdpDir::toString);
+        registry.add("io.sapl.pdp.embedded.policiesPath", pdpDir::toString);
         registry.add("io.sapl.node.rsocket.port", () -> "0");
     }
 

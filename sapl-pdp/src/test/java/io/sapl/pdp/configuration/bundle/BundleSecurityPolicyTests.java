@@ -360,7 +360,7 @@ class BundleSecurityPolicyTests {
     class PerTenantUnsignedTests {
 
         @Test
-        @DisplayName("unsigned bundle accepted for tenant in unsigned-tenants list")
+        @DisplayName("unsigned bundle accepted for tenant in unsignedTenants list")
         void whenTenantInUnsignedListThenUnsignedBundleAccepted() {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                     .withPolicy("dev-policy.sapl", "policy \"dev\" permit true;").build();
@@ -374,7 +374,7 @@ class BundleSecurityPolicyTests {
         }
 
         @Test
-        @DisplayName("unsigned bundle rejected for tenant not in unsigned-tenants list")
+        @DisplayName("unsigned bundle rejected for tenant not in unsignedTenants list")
         void whenTenantNotInUnsignedListThenUnsignedBundleRejected() {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                     .withPolicy("prod-policy.sapl", "policy \"prod\" deny true;").build();
@@ -388,7 +388,7 @@ class BundleSecurityPolicyTests {
         }
 
         @Test
-        @DisplayName("empty unsigned-tenants list rejects all unsigned bundles")
+        @DisplayName("empty unsignedTenants list rejects all unsigned bundles")
         void whenEmptyUnsignedListThenAllUnsignedRejected() {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(PERMIT_OVERRIDES)
                     .withPolicy("test.sapl", "policy \"test\" permit true;").build();
@@ -401,7 +401,7 @@ class BundleSecurityPolicyTests {
         }
 
         @Test
-        @DisplayName("global unsigned override still works alongside unsigned-tenants")
+        @DisplayName("global unsigned override still works alongside unsignedTenants")
         void whenGlobalUnsignedEnabledThenOverridesPerTenant() {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                     .withPolicy("global.sapl", "policy \"global\" permit true;").build();
@@ -414,7 +414,7 @@ class BundleSecurityPolicyTests {
         }
 
         @Test
-        @DisplayName("signed bundle still works for tenant in unsigned-tenants list")
+        @DisplayName("signed bundle still works for tenant in unsignedTenants list")
         void whenTenantInUnsignedListThenSignedBundleStillAccepted() {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_UNLESS_PERMIT)
                     .withPolicy("signed-dev.sapl", "policy \"dev\" permit true;")
@@ -429,7 +429,7 @@ class BundleSecurityPolicyTests {
         }
 
         @Test
-        @DisplayName("null unsigned-tenants treated as empty")
+        @DisplayName("null unsignedTenants treated as empty")
         void whenNullUnsignedTenantsThenTreatedAsEmpty() {
             val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).withUnsignedTenants(null).build();
 

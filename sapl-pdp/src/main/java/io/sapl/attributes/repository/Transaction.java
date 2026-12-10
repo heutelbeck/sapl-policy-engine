@@ -44,7 +44,7 @@ public record Transaction(@NonNull String pdpId, @NonNull List<AttributeOperatio
      * transaction as one job of its single worker, and a database writes it in
      * one statement, so a transaction without a bound holds up every other
      * caller. The Attribute API of SAPL Node limits a request in bytes with
-     * {@code io.sapl.node.attribute-api.max-request-body-bytes}, not in
+     * {@code io.sapl.node.attributeApi.maxRequestBodyBytes}, not in
      * operations, so this bound is what limits the operations of one of its
      * requests.
      */

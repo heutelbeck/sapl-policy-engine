@@ -91,6 +91,7 @@ import lombok.val;
 class AttributeRepositoryFactoryTests {
 
     private static final String PREFIX      = "io.sapl.pdp.embedded.attribute-repositories";
+    private static final String SETTINGS    = "io.sapl.pdp.embedded.attributeRepositories";
     private static final String SPLIT       = "io.sapl.pdp.embedded.attribute.repositories";
     private static final String VARIABLE    = "IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_";
     private static final String BUNDLE      = "attribute-db";
@@ -166,8 +167,8 @@ class AttributeRepositoryFactoryTests {
         @Test
         @DisplayName("the largest value and the allowed PDP ids of an instance as its fields name them")
         void whenLargestValueAndPdpIdsGivenThenApplied() {
-            val registry = build(Map.of("instances.volatile.max-value-bytes", "64",
-                    "instances.volatile.pdp-ids.allow[0]", PDP_ID, "instances.volatile.pdp-ids.allow[1]", "beta"));
+            val registry = build(Map.of("instances.volatile.maxValueBytes", "64", "instances.volatile.pdpIds.allow[0]",
+                    PDP_ID, "instances.volatile.pdpIds.allow[1]", "beta"));
 
             assertThat(resultOfValueOver(registry, 64)).isEqualTo(new ValueTooLarge(64));
             assertThat(registered(registry, VOLATILE)).returns(Set.of(PDP_ID, "beta"), Registered::allow).returns(null,
@@ -178,7 +179,7 @@ class AttributeRepositoryFactoryTests {
         @Test
         @DisplayName("the denied PDP ids of an instance as its fields name them")
         void whenDeniedPdpIdsGivenThenApplied() {
-            val registry = build(Map.of("instances.volatile.pdp-ids.deny[0]", "beta"));
+            val registry = build(Map.of("instances.volatile.pdpIds.deny[0]", "beta"));
 
             assertThat(registered(registry, VOLATILE)).returns(null, Registered::allow).returns(Set.of("beta"),
                     Registered::deny);
@@ -190,7 +191,7 @@ class AttributeRepositoryFactoryTests {
         void whenTlsThenTrustFromJvmOrNamedBundle() {
             build(Map.of("instances.test.host", "db.invalid"));
             val withoutBundle = TestAttributeRepositoryProvider.LAST_TRANSPORT.get();
-            build(Map.of("instances.test.host", "db.invalid", "instances.test.ssl-bundle", BUNDLE));
+            build(Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", BUNDLE));
             val withBundle = TestAttributeRepositoryProvider.LAST_TRANSPORT.get();
 
             assertThat(withoutBundle.isPlainText()).isFalse();
@@ -201,11 +202,30 @@ class AttributeRepositoryFactoryTests {
         @Test
         @DisplayName("an instance in clear text only if it allows insecure transport, and warns naming the instance")
         void whenInsecureTransportAllowedThenPlainTextAndWarned() {
-            build(Map.of("instances.test.host", "db.invalid", "instances.test.allow-insecure-transport", "true"));
+            build(Map.of("instances.test.host", "db.invalid", "instances.test.allowInsecureTransport", "true"));
 
             assertThat(TestAttributeRepositoryProvider.LAST_TRANSPORT.get().isPlainText()).isTrue();
             assertThat(getTestLogger(AttributeRepositoryFactory.class).getLoggingEvents())
                     .containsExactly(warn(WARN_INSECURE_TRANSPORT, "test"));
+        }
+
+        @Test
+        @DisplayName("instances from settings in kebab-case, the canonical form of Spring, like from settings in camelCase")
+        void whenSettingsInKebabCaseThenBuilt() {
+            val environment = environment(Map.of(), Map.of());
+            environment.getPropertySources()
+                    .addFirst(new MapPropertySource("kebab",
+                            Map.of(PREFIX + ".default", "test", PREFIX + ".instances.test.host", "db.invalid",
+                                    PREFIX + ".instances.test.allow-insecure-transport", "true",
+                                    PREFIX + ".instances.volatile.max-value-bytes", "64",
+                                    PREFIX + ".instances.volatile.pdp-ids.allow[0]", PDP_ID)));
+            val registry = AttributeRepositoryFactory.registry(environment, PREFIX, bundles(), 1);
+            built.add(registry);
+
+            assertThat(registry.defaultRepositoryName()).isEqualTo("test");
+            assertThat(resultOfValueOver(registry, 64)).isEqualTo(new ValueTooLarge(64));
+            assertThat(registered(registry, VOLATILE)).returns(Set.of(PDP_ID), Registered::allow);
+            assertThat(TestAttributeRepositoryProvider.LAST_TRANSPORT.get().isPlainText()).isTrue();
         }
 
         @Test
@@ -241,7 +261,7 @@ class AttributeRepositoryFactoryTests {
         @Test
         @DisplayName("an instance that no PDP id may use when its allow is empty")
         void whenAllowEmptyThenNoPdpIdMayUseTheInstance() {
-            val registry = build(Map.of("instances.volatile.pdp-ids.allow", ""));
+            val registry = build(Map.of("instances.volatile.pdpIds.allow", ""));
 
             assertThat(registry.repositoryFor(PDP_ID, VOLATILE)).isInstanceOf(None.class);
         }
@@ -288,13 +308,15 @@ class AttributeRepositoryFactoryTests {
                             ERROR_UNKNOWN_FIELD.formatted("test", "hots")),
                     arguments("a field of a database at volatile", Map.of("instances.volatile.host", "db.invalid"),
                             ERROR_UNKNOWN_FIELD.formatted(VOLATILE, "host")),
-                    arguments("an SSL bundle at volatile", Map.of("instances.volatile.ssl-bundle", BUNDLE),
-                            ERROR_UNKNOWN_FIELD.formatted(VOLATILE, "ssl-bundle")),
+                    arguments("an SSL bundle at volatile", Map.of("instances.volatile.sslBundle", BUNDLE),
+                            ERROR_UNKNOWN_FIELD.formatted(VOLATILE, "sslBundle")),
                     arguments("an unknown setting beside the instances", Map.of("capacity", "10"),
                             ERROR_UNKNOWN_SETTING.formatted("capacity")),
+                    arguments("an unknown setting of two words beside the instances", Map.of("maxCapacity", "10"),
+                            ERROR_UNKNOWN_SETTING.formatted("maxCapacity")),
                     arguments("a largest value that is no number",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.max-value-bytes", "many"),
-                            ERROR_INVALID_VALUE.formatted("max-value-bytes", "test")),
+                            Map.of("instances.test.host", "db.invalid", "instances.test.maxValueBytes", "many"),
+                            ERROR_INVALID_VALUE.formatted("maxValueBytes", "test")),
                     arguments("enabled that is no boolean", Map.of("instances.volatile.enabled", "maybe"),
                             ERROR_INVALID_VALUE.formatted("enabled", VOLATILE)),
                     arguments("no type at a name that is no type", Map.of("instances.kundea.host", "db.invalid"),
@@ -309,16 +331,16 @@ class AttributeRepositoryFactoryTests {
                             ERROR_TYPE_VOLATILE.formatted("kundea")),
                     arguments("a type at volatile", Map.of("instances.volatile.type", "test"), ERROR_TYPE_OF_VOLATILE),
                     arguments("allow and deny together",
-                            Map.of("instances.volatile.pdp-ids.allow", "alpha", "instances.volatile.pdp-ids.deny",
+                            Map.of("instances.volatile.pdpIds.allow", "alpha", "instances.volatile.pdpIds.deny",
                                     "beta"),
                             ERROR_ALLOW_AND_DENY.formatted(VOLATILE)),
-                    arguments("a largest value of zero at volatile", Map.of("instances.volatile.max-value-bytes", "0"),
+                    arguments("a largest value of zero at volatile", Map.of("instances.volatile.maxValueBytes", "0"),
                             ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE.formatted(VOLATILE, MOST_VOLATILE_VALUE_BYTES)),
                     arguments("a largest value beyond memory",
-                            Map.of("instances.volatile.max-value-bytes", String.valueOf(MOST_VOLATILE_VALUE_BYTES + 1)),
+                            Map.of("instances.volatile.maxValueBytes", String.valueOf(MOST_VOLATILE_VALUE_BYTES + 1)),
                             ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE.formatted(VOLATILE, MOST_VOLATILE_VALUE_BYTES)),
                     arguments("a largest value beyond the database",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.max-value-bytes",
+                            Map.of("instances.test.host", "db.invalid", "instances.test.maxValueBytes",
                                     String.valueOf(MOST_VALUE_BYTES + 1)),
                             ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE.formatted("test", MOST_VALUE_BYTES)),
                     arguments("a default that is no instance", Map.of("default", "kundea"),
@@ -327,16 +349,16 @@ class AttributeRepositoryFactoryTests {
                             Map.of("default", VOLATILE, "instances.volatile.enabled", "false"),
                             ERROR_DEFAULT_NOT_ENABLED.formatted(VOLATILE)),
                     arguments("an unknown SSL bundle",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.ssl-bundle", "unknown"),
+                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", "unknown"),
                             ERROR_UNKNOWN_SSL_BUNDLE.formatted("test", "unknown")),
                     arguments("an SSL bundle with insecure transport",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.ssl-bundle", BUNDLE,
-                                    "instances.test.allow-insecure-transport", "true"),
+                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", BUNDLE,
+                                    "instances.test.allowInsecureTransport", "true"),
                             ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT.formatted("test")),
                     arguments("an SSL bundle whose options name a protocol the JVM does not support",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.ssl-bundle", UNSUPPORTED),
+                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", UNSUPPORTED),
                             ERROR_INVALID_INSTANCE.formatted("test", OptionsSslContext.ERROR_UNSUPPORTED_OPTIONS)),
-                    arguments("a missing field of the database", Map.of("instances.test.ssl-bundle", BUNDLE),
+                    arguments("a missing field of the database", Map.of("instances.test.sslBundle", BUNDLE),
                             ERROR_INVALID_INSTANCE.formatted("test",
                                     ProviderFields.ERROR_MISSING_FIELD.formatted("host"))),
                     arguments("a blank required field of the database", Map.of("instances.test.host", " "),
@@ -345,6 +367,10 @@ class AttributeRepositoryFactoryTests {
                     arguments("a field with a placeholder that cannot be resolved",
                             Map.of("instances.test.host", "${missing.host}"),
                             ERROR_PLACEHOLDER_UNRESOLVED.formatted("host", "test")),
+                    arguments("a field of two words with a placeholder that cannot be resolved",
+                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle",
+                                    "${missing.bundle}"),
+                            ERROR_PLACEHOLDER_UNRESOLVED.formatted("sslBundle", "test")),
                     arguments("a credential with a placeholder that cannot be resolved",
                             Map.of("instances.test.host", "db.invalid", "instances.test.password",
                                     PASSWORD + "${missing.password}"),
@@ -352,10 +378,10 @@ class AttributeRepositoryFactoryTests {
                     arguments("a default with a placeholder that cannot be resolved",
                             Map.of("default", "${missing.default}"), ERROR_DEFAULT_PLACEHOLDER_UNRESOLVED),
                     arguments("an allowed PDP id that no PDP id can be",
-                            Map.of("instances.volatile.pdp-ids.allow", "kunde a"),
+                            Map.of("instances.volatile.pdpIds.allow", "kunde a"),
                             ERROR_INVALID_PDP_ID.formatted(VOLATILE, MAX_PDP_ID_LENGTH)),
                     arguments("a denied PDP id that no PDP id can be",
-                            Map.of("instances.volatile.pdp-ids.deny[0]", "alpha", "instances.volatile.pdp-ids.deny[1]",
+                            Map.of("instances.volatile.pdpIds.deny[0]", "alpha", "instances.volatile.pdpIds.deny[1]",
                                     "b/c"),
                             ERROR_INVALID_PDP_ID.formatted(VOLATILE, MAX_PDP_ID_LENGTH)),
                     arguments("instances that are a value instead of instances", Map.of("instances", "test"),
@@ -376,7 +402,7 @@ class AttributeRepositoryFactoryTests {
 
             assertThatExceptionOfType(InvalidSettingsException.class)
                     .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, bundles, 1))
-                    .withMessage(ERROR_SETTING_NOT_READ.formatted(setting, PREFIX, VARIABLE))
+                    .withMessage(ERROR_SETTING_NOT_READ.formatted(setting, SETTINGS, VARIABLE))
                     .withMessageNotContaining(PASSWORD);
         }
 
@@ -429,13 +455,14 @@ class AttributeRepositoryFactoryTests {
     }
 
     /**
-     * The settings below the prefix, a setting outside of it for a placeholder,
+     * The settings below the prefix in camelCase, a setting outside of it for a placeholder,
      * and the given environment variables as the only ones.
      */
     private static StandardEnvironment environment(Map<String, Object> settings,
             Map<String, Object> environmentVariables) {
         val properties = new HashMap<String, Object>();
-        settings.forEach((name, value) -> properties.put(PLACEHOLDER.equals(name) ? name : PREFIX + "." + name, value));
+        settings.forEach(
+                (name, value) -> properties.put(PLACEHOLDER.equals(name) ? name : SETTINGS + "." + name, value));
         val environment = new StandardEnvironment();
         environment.getPropertySources().replace(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
                 new SystemEnvironmentPropertySource(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, environmentVariables));

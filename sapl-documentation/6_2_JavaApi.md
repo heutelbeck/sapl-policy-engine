@@ -246,7 +246,7 @@ ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
 | neither option | The request fails with an `UnsealedSubscriptionSecretsException` before anything is sent. This holds for `decide`, `decideOnce` and every multi-subscription request, also when only one of its subscriptions holds secrets. |
 | `allowUnsealedSubscriptionSecrets()` | Sent as given. The client logs a warning when it is built. With TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. |
 
-If both options are set, the key wins and the secrets are sealed. A subscription without secrets is always sent. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allow-unsealed-subscription-secrets`.
+If both options are set, the key wins and the secrets are sealed. A subscription without secrets is always sent. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allowUnsealedSubscriptionSecrets`.
 
 Consume decisions reactively. A streaming subscription keeps receiving updated decisions until you unsubscribe. Use `blockFirst()` or `take(1)` to consume just the first:
 

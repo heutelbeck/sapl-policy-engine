@@ -31,7 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 @Configuration(proxyBeanMethods = false)
 class SubscriptionSecretsConfiguration {
 
-    static final String WARN_UNSEALED_SUBSCRIPTION_SECRETS_ALLOWED = "Secrets of subscriptions are accepted in clear text (allow-unsealed-subscription-secrets). Only TLS protects them on the way to the node. Seal them with sapl secrets seal and turn this off.";
+    static final String WARN_UNSEALED_SUBSCRIPTION_SECRETS_ALLOWED = "Secrets of subscriptions are accepted in clear text (allowUnsealedSubscriptionSecrets). Only TLS protects them on the way to the node. Seal them with sapl secrets seal and turn this off.";
 
     @Bean
     SubscriptionSecretsUnsealing subscriptionSecretsUnsealing(SecretsKeyringConfiguration keys,

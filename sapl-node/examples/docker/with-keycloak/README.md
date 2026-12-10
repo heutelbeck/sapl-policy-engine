@@ -142,7 +142,7 @@ multi-tenant directory routing with OAuth2:
 Configure what happens when the JWT lacks the `sapl_pdp_id` claim:
 
 - `IO_SAPL_NODE_REJECTONMISSINGPDPID=true`: Return 401 Unauthorized
-- `IO_SAPL_NODE_REJECTONMISSINGPDPID=false`: Use `default-pdp-id`
+- `IO_SAPL_NODE_REJECTONMISSINGPDPID=false`: Use `defaultPdpId`
 
 ## Keycloak Administration
 

@@ -66,7 +66,7 @@ class BundlesExampleIT extends BaseIntegrationTest {
 
     private static final String BUNDLE_SECURITY_JSON = """
             {\
-            "io.sapl.pdp.embedded.bundle-security":{\
+            "io.sapl.pdp.embedded.bundleSecurity":{\
             "keys":{\
             "default-key":"MCowBQYDK2VwAyEA4osaQaUcjIK+ljvqWZY3UPq14PTenc5kG+MK6ORQizc=",\
             "production-key":"MCowBQYDK2VwAyEAlmVHWMLuFL3JBp37WPCQHnbsdC/nd6n7MfYzfSJfcus=",\
@@ -77,7 +77,7 @@ class BundlesExampleIT extends BaseIntegrationTest {
             "production":["production-key"],\
             "staging":["staging-key"]\
             },\
-            "unsigned-tenants":["staging"]\
+            "unsignedTenants":["staging"]\
             }\
             }""";
 
@@ -189,7 +189,7 @@ class BundlesExampleIT extends BaseIntegrationTest {
         }
 
         @Test
-        @DisplayName("unsigned staging bundle is accepted (staging is in unsigned-tenants)")
+        @DisplayName("unsigned staging bundle is accepted (staging is in unsignedTenants)")
         void whenUnsignedStagingBundleThenPoliciesWork(@TempDir Path tempDir) throws IOException {
             val bundlesDir = tempDir.resolve("bundles");
             Files.createDirectories(bundlesDir);

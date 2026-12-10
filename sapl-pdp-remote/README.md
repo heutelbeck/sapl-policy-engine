@@ -44,4 +44,4 @@ Without a key and without the opt-in, a request whose subscription holds secrets
 
 With a key every secret is sealed, also a text that already is an `ENC[...]` token, so hand the client clear text. If both the key and the opt-in are set, the key wins and the secrets are sealed.
 
-With `allowUnsealedSubscriptionSecrets()` and TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allow-unsealed-subscription-secrets`.
+With `allowUnsealedSubscriptionSecrets()` and TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allowUnsealedSubscriptionSecrets`.

@@ -147,8 +147,8 @@ class SaplNodePropertiesTests {
 
         @NullSource
         @ValueSource(strings = { "", "   " })
-        @ParameterizedTest(name = "api-key-id = \"{0}\"")
-        @DisplayName("throws when a user has an api-key but no usable api-key-id")
+        @ParameterizedTest(name = "apiKeyId = \"{0}\"")
+        @DisplayName("throws when a user has an api-key but no usable apiKeyId")
         void whenApiKeySetButApiKeyIdMissingThenThrows(String apiKeyId) {
             var user = createUserEntry("api-user", "default");
             user.setApiKey(VALID_API_KEY);
@@ -161,7 +161,7 @@ class SaplNodePropertiesTests {
         }
 
         @Test
-        @DisplayName("accepts a user that has both an api-key and an api-key-id")
+        @DisplayName("accepts a user that has both an api-key and an apiKeyId")
         void whenApiKeyAndApiKeyIdSetThenAccepts() {
             var user = createUserEntry("api-user", "default");
             user.setApiKey(VALID_API_KEY);
@@ -184,14 +184,14 @@ class SaplNodePropertiesTests {
     }
 
     @Nested
-    @DisplayName("index of the users by api-key-id")
+    @DisplayName("index of the users by apiKeyId")
     class ApiKeyIdIndexTests {
 
         @Test
         @DisplayName("is not a setting, so configuration cannot put a user into it")
         void whenConfigurationNamesTheIndexThenItHoldsNoUser() {
             val configuration = new MapConfigurationPropertySource(
-                    Map.of("io.sapl.node.api-key-id-index.7A7ByyQd6U.id", "planted"));
+                    Map.of("io.sapl.node.apiKeyIdIndex.7A7ByyQd6U.id", "planted"));
 
             val properties = new Binder(configuration).bindOrCreate("io.sapl.node", SaplNodeProperties.class);
 

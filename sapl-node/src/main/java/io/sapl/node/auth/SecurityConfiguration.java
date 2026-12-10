@@ -104,25 +104,25 @@ public class SecurityConfiguration {
 
     static final String ERROR_BAD_REQUEST = "Bad request.";
 
-    static final String         ERROR_BLANK_REQUIRED_SCOPE  = "SAPL Node refused to start. io.sapl.node.oauth.required-scopes contains a blank entry.";
+    static final String         ERROR_BLANK_REQUIRED_SCOPE  = "SAPL Node refused to start. io.sapl.node.oauth.requiredScopes contains a blank entry.";
     private static final String ACTION_BLANK_REQUIRED_SCOPE = """
-            Every entry in io.sapl.node.oauth.required-scopes must be a
+            Every entry in io.sapl.node.oauth.requiredScopes must be a
             non-blank scope value, for example:
 
-              io.sapl.node.oauth.required-scopes=sapl:pdp
+              io.sapl.node.oauth.requiredScopes=sapl:pdp
 
             Remove the blank entry, or remove the property entirely to
             disable the scope gate.""";
 
     static final String ERROR_INSUFFICIENT_SCOPE = "The token carries none of the scopes required for PDP access.";
 
-    static final String         ERROR_INVALID_PDP_ID_CLAIM  = "SAPL Node refused to start. io.sapl.node.oauth.pdp-id-claim is not a valid claim name or claim path.";
+    static final String         ERROR_INVALID_PDP_ID_CLAIM  = "SAPL Node refused to start. io.sapl.node.oauth.pdpIdClaim is not a valid claim name or claim path.";
     private static final String ACTION_INVALID_PDP_ID_CLAIM = """
             The value must be a non-blank claim name or a dot-separated path
             into nested claims without empty segments, for example:
 
-              io.sapl.node.oauth.pdp-id-claim=sapl_pdp_id
-              io.sapl.node.oauth.pdp-id-claim=resource_access.sapl.tenant""";
+              io.sapl.node.oauth.pdpIdClaim=sapl_pdp_id
+              io.sapl.node.oauth.pdpIdClaim=resource_access.sapl.tenant""";
 
     static final String         ERROR_JWT_ISSUER_REQUIRED  = "SAPL Node refused to start. OAuth2 is enabled but no JWT issuer URI is configured.";
     private static final String ACTION_JWT_ISSUER_REQUIRED = """
@@ -145,9 +145,9 @@ public class SecurityConfiguration {
 
             Or enable a real auth method, in application.yml or as --property=value:
 
-              io.sapl.node.allow-basic-auth=true     plus users with basic credentials
-              io.sapl.node.allow-api-key-auth=true   plus users with api keys
-              io.sapl.node.allow-oauth2-auth=true    plus spring.security.oauth2.resourceserver.jwt.issuer-uri
+              io.sapl.node.allowBasicAuth=true    plus users with basic credentials
+              io.sapl.node.allowApiKeyAuth=true   plus users with api keys
+              io.sapl.node.allowOauth2Auth=true   plus spring.security.oauth2.resourceserver.jwt.issuer-uri
 
             See https://sapl.io/docs/latest/7_2_Configuration for details.""";
 
@@ -161,7 +161,7 @@ public class SecurityConfiguration {
                   node:
                     users:
                       - id: alice
-                        pdp-id: default
+                        pdpId: default
                         basic:
                           username: alice
                           secret: "{argon2id}<encoded password>"
@@ -174,7 +174,7 @@ public class SecurityConfiguration {
 
     static final String WARN_ANONYMOUS_ACCESS      = "Server has been configured to reply to requests without authentication.";
     static final String WARN_BASIC_AUTH_CSRF       = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
-    static final String WARN_JWT_WITHOUT_EXPIRY    = "The node accepts JWTs without an exp claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. Such a token grants access that never expires.";
+    static final String WARN_JWT_WITHOUT_EXPIRY    = "The node accepts JWTs without an exp claim because io.sapl.node.oauth.allowJwtWithoutExpiry=true. Such a token grants access that never expires.";
     static final String WARN_NO_API_KEYS           = "API key authentication is enabled but no users with API keys are configured. Add users under io.sapl.node.users with an apiKey field.";
     static final String WARN_OIDC_DISCOVERY_FAILED = "OIDC discovery against issuer {} failed: {}. OAuth2 token validation will retry on the next request.";
 

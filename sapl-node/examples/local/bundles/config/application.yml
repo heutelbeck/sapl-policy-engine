@@ -18,14 +18,14 @@
 
 io.sapl:
   pdp.embedded:
-    pdp-config-type: BUNDLES
-    config-path: bundles
-    policies-path: bundles
-    print-trace: true
-    print-json-report: true
-    print-text-report: true
-    pretty-print-reports: true
-    bundle-security:
+    pdpConfigType: BUNDLES
+    configPath: bundles
+    policiesPath: bundles
+    printTrace: true
+    printJsonReport: true
+    printTextReport: true
+    prettyPrintReports: true
+    bundleSecurity:
       # Per-tenant key catalogue: keyId -> base64 public key
       keys:
         default-key: "MCowBQYDK2VwAyEA4osaQaUcjIK+ljvqWZY3UPq14PTenc5kG+MK6ORQizc="
@@ -40,36 +40,36 @@ io.sapl:
         staging:
           - "staging-key"
       # Per-tenant unsigned opt-out: these tenants may load unsigned bundles
-      unsigned-tenants:
+      unsignedTenants:
         - "staging"
   node:
-    allow-no-auth: true
-    allow-basic-auth: true
-    allow-api-key-auth: true
-    allow-oauth2-auth: false
-    reject-on-missing-pdp-id: false
-    default-pdp-id: "default"
+    allowNoAuth: true
+    allowBasicAuth: true
+    allowApiKeyAuth: true
+    allowOauth2Auth: false
+    rejectOnMissingPdpId: false
+    defaultPdpId: "default"
     oauth:
-      pdp-id-claim: "sapl_pdp_id"
+      pdpIdClaim: "sapl_pdp_id"
     users:
       - id: "demo-basic-client"
-        pdp-id: "default"
+        pdpId: "default"
         basic:
           username: "xwuUaRD65G"
           # secret plaintext: 3j_PK71bjy!hN3*xq.xZqveU)t5hKLR_
           secret: "$argon2id$v=19$m=16384,t=2,p=1$sNTVjma/BQZb5dzyIVCS3Q$c1Cy8OfyiEar4iv3Soxycc2jaOTJy6vV7gcMm+/jSRY"
 
       - id: "demo-apikey-client-1"
-        pdp-id: "production"
+        pdpId: "production"
         # API key plaintext: sapl_7A7ByyQd6U_5nTv3KXXLPiZ8JzHQywF9gww2v0iuA3j
-        api-key-id: "7A7ByyQd6U"
-        api-key: "$argon2id$v=19$m=16384,t=2,p=1$FttHTp38SkUUzUA4cA5Epg$QjzIAdvmNGP0auVlkCDpjrgr2LHeM5ul0BYLr7QKwBM"
+        apiKeyId: "7A7ByyQd6U"
+        apiKey: "$argon2id$v=19$m=16384,t=2,p=1$FttHTp38SkUUzUA4cA5Epg$QjzIAdvmNGP0auVlkCDpjrgr2LHeM5ul0BYLr7QKwBM"
 
       - id: "demo-apikey-client-2"
-        pdp-id: "staging"
+        pdpId: "staging"
         # API key plaintext: sapl_oCR3QQ8fhD_XYs3x1dQ3M1NM9FJLjPHlwd1NXiMdZ1f
-        api-key-id: "oCR3QQ8fhD"
-        api-key: "$argon2id$v=19$m=16384,t=2,p=1$EATdeVYu9zNEnS6cnr8x+A$z+sdYbjvms6rFXhCJ6C5a3FtnKu0NBmMSAo9KVIZ42k"
+        apiKeyId: "oCR3QQ8fhD"
+        apiKey: "$argon2id$v=19$m=16384,t=2,p=1$EATdeVYu9zNEnS6cnr8x+A$z+sdYbjvms6rFXhCJ6C5a3FtnKu0NBmMSAo9KVIZ42k"
 
 spring.security.oauth2:
   resourceserver:
@@ -119,13 +119,13 @@ logging.level:
 #
 # Hot-reload test: Replace production bundle with unsigned version:
 #   cp unsigned/production-unsigned.saplbundle bundles/production.saplbundle
-#   # Should be REJECTED (production is NOT in unsigned-tenants)
+#   # Should be REJECTED (production is NOT in unsignedTenants)
 #
 # Per-tenant unsigned test: Replace staging bundle with unsigned version:
 #   java -jar ../../../target/sapl-node-4.1.0.jar \
 #     bundle create -i policies/staging \
 #     -o bundles/staging.saplbundle
-#   # Should be ACCEPTED (staging IS in unsigned-tenants list)
+#   # Should be ACCEPTED (staging IS in unsignedTenants list)
 #
 # Cross-tenant test: Sign production bundle with staging key:
 #   java -jar ../../../target/sapl-node-4.1.0.jar \

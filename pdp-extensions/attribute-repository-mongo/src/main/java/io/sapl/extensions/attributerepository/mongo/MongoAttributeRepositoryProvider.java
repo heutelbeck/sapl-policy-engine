@@ -49,9 +49,9 @@ import static io.sapl.extensions.attributerepository.ProviderFields.retention;
  * <p>
  * Required fields are {@code host}, {@code port} and {@code database}. The
  * optional fields are {@code username} with {@code password}, then required,
- * {@code auth-database}, which defaults to {@code database},
- * {@code collection-name}, the prefix of every collection name, which
- * defaults to {@code sapl_attributes}, and {@code receipt-retention}, which
+ * {@code authDatabase}, which defaults to {@code database},
+ * {@code collectionName}, the prefix of every collection name, which
+ * defaults to {@code sapl_attributes}, and {@code receiptRetention}, which
  * says as an ISO-8601 duration how long the database recognizes a repeated
  * transaction and defaults to {@code P7D}. A connection with TLS verifies the
  * certificate of the server with the trust of its SSL bundle and the host
@@ -69,7 +69,7 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String PORT_FIELD              = "port";
     private static final String PASSWORD_FIELD          = "password";
     private static final String DATABASE_FIELD          = "database";
-    private static final String RECEIPT_RETENTION_FIELD = "receipt-retention";
+    private static final String RECEIPT_RETENTION_FIELD = "receiptRetention";
 
     /**
      * The fields of a MongoDB instance.
@@ -112,8 +112,8 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
      * @return the access to the MongoDB database
      * @throws io.sapl.extensions.attributerepository.InvalidSettingsException if
      * a required field is missing, {@code port} is not in its range,
-     * {@code receipt-retention} is not a valid retention or
-     * {@code collection-name} is not a valid prefix. The message names the
+     * {@code receiptRetention} is not a valid retention or
+     * {@code collectionName} is not a valid prefix. The message names the
      * field
      */
     @Override

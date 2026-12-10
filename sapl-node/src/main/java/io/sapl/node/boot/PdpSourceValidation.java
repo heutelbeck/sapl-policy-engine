@@ -41,9 +41,9 @@ class PdpSourceValidation {
             RESOURCES requires classpath scanning, which the SAPL Node binary
             does not ship. Use one of:
 
-              io.sapl.pdp.embedded.pdp-config-type=DIRECTORY        single-directory layout
-              io.sapl.pdp.embedded.pdp-config-type=MULTI_DIRECTORY  one subdirectory per tenant
-              io.sapl.pdp.embedded.pdp-config-type=BUNDLES          signed bundle files
+              io.sapl.pdp.embedded.pdpConfigType=DIRECTORY        single-directory layout
+              io.sapl.pdp.embedded.pdpConfigType=MULTI_DIRECTORY  one subdirectory per tenant
+              io.sapl.pdp.embedded.pdpConfigType=BUNDLES          signed bundle files
 
             See https://sapl.io/docs/latest/7_2_Configuration for the full
             policy source reference.""";

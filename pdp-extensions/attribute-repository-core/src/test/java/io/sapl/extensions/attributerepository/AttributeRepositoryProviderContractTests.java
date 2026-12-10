@@ -53,7 +53,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @TestInstance(Lifecycle.PER_CLASS)
 public abstract class AttributeRepositoryProviderContractTests {
 
-    private static final String RECEIPT_RETENTION = "receipt-retention";
+    private static final String RECEIPT_RETENTION = "receiptRetention";
 
     /** A generous and a tiny but valid receipt retention, and the short forms with a unit. */
     private static final List<String> VALID_RECEIPT_RETENTIONS = List.of("P30D", "PT0.001S", "7d", "12h");

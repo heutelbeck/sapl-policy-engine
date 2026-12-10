@@ -35,11 +35,11 @@ class BundleSecurityFailureAnalyzer extends AbstractFailureAnalyzer<BundleSecuri
         var action      = "To enable signature verification, generate a keypair and configure the public key:\n\n"
                 + "  sapl-node bundle keygen -o signing\n" + "  sapl-node bundle create -i <policy-dir> -o " + path
                 + "/default.saplbundle -k signing.pem\n\n" + "Then add to your application.yml:\n\n"
-                + "  io.sapl.pdp.embedded:\n" + "    bundle-security:\n" + "      public-key-path: signing.pub\n\n"
+                + "  io.sapl.pdp.embedded:\n" + "    bundleSecurity:\n" + "      publicKeyPath: signing.pub\n\n"
                 + "To opt out of signature verification (development only):\n\n" + "  io.sapl.pdp.embedded:\n"
-                + "    bundle-security:\n" + "      allow-unsigned: true\n\n"
+                + "    bundleSecurity:\n" + "      allowUnsigned: true\n\n"
                 + "Alternatively, if you do not need atomic bundle deploys, you can switch\n"
-                + "the policy source type by setting io.sapl.pdp.embedded.pdp-config-type to\n"
+                + "the policy source type by setting io.sapl.pdp.embedded.pdpConfigType to\n"
                 + "DIRECTORY (watch individual .sapl files) or REMOTE_BUNDLES (fetch bundles\n"
                 + "from an HTTP server). See the configuration reference for details.";
         return new FailureAnalysis(description, action, cause);

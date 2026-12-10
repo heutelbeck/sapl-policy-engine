@@ -92,7 +92,7 @@ Press `Ctrl+C` in the terminal running `start.sh`, or:
 
 The demo uses `config/application.yml` which:
 - Disables TLS and authentication (demo only)
-- Enables PDP metrics (`io.sapl.pdp.embedded.metrics-enabled: true`)
+- Enables PDP metrics (`io.sapl.pdp.embedded.metricsEnabled: true`)
 - Enables text reports for decision logging
 
 Edit the policies in `policies/` while the demo is running to see hot-reload in action.

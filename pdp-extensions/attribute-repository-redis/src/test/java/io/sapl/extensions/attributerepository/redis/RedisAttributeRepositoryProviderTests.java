@@ -54,7 +54,7 @@ class RedisAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
     protected Stream<Arguments> optionalFields() {
         return Stream.of(arguments("with password and database", Map.of("password", "secret", "database", "3")),
                 arguments("with a blank password", Map.of("password", "  ")),
-                arguments("with a key prefix", Map.of("key-prefix", "my_attributes")),
+                arguments("with a key prefix", Map.of("keyPrefix", "my_attributes")),
                 arguments("for a Redis Cluster", Map.of("cluster", "true")),
                 arguments("for a Redis Cluster with the database 0", Map.of("cluster", "true", "database", "0")),
                 arguments("for one Redis", Map.of("cluster", "false")));
@@ -68,7 +68,7 @@ class RedisAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
                 arguments("a port written as words", Map.of("port", "five")),
                 arguments("a negative database", Map.of("database", "-1")),
                 arguments("a database beyond its range", Map.of("database", "1000001")),
-                arguments("an invalid key prefix", Map.of("key-prefix", "a-b")),
+                arguments("an invalid key prefix", Map.of("keyPrefix", "a-b")),
                 arguments("a cluster flag that is no boolean", Map.of("cluster", "maybe")),
                 arguments("a Redis Cluster with a database other than 0", Map.of("cluster", "true", "database", "1")));
     }

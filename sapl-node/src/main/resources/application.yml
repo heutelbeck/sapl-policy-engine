@@ -29,7 +29,7 @@ spring:
     type: caffeine
     caffeine:
       # expireAfterWrite is the auth revocation SLA: a revoked API key keeps working until its
-      # cache entry expires. 5m matches io.sapl.node.http.auth-cache.positive-ttl so both stacks agree.
+      # cache entry expires. 5m matches io.sapl.node.http.authCache.positiveTtl so both stacks agree.
       spec: maximumSize=1000,expireAfterWrite=5m,recordStats
     cache-names:
       - ApiKeyCache
@@ -88,57 +88,57 @@ server:
 # simultaneously. By default the node ships with all four modes disabled
 # (fail-closed) and refuses to start until at least one is configured.
 #
-# For local exploration, set `allow-no-auth: true` to accept unauthenticated
+# For local exploration, set `allowNoAuth: true` to accept unauthenticated
 # requests against the default PDP. Production deployments configure one or
-# more of `allow-basic-auth`, `allow-api-key-auth`, `allow-oauth2-auth` and
+# more of `allowBasicAuth`, `allowApiKeyAuth`, `allowOauth2Auth` and
 # the corresponding credentials.
 
 io.sapl:
   node:
-    allow-no-auth: false
-    allow-basic-auth: false
-    allow-api-key-auth: false
-    allow-oauth2-auth: false
+    allowNoAuth: false
+    allowBasicAuth: false
+    allowApiKeyAuth: false
+    allowOauth2Auth: false
 
     # Secrets of authorization subscriptions are accepted only sealed for a
-    # key of the node (io.sapl.pdp.embedded.secrets.private-key-paths, sealed
+    # key of the node (io.sapl.pdp.embedded.secrets.privateKeyPaths, sealed
     # with `sapl secrets seal`). Set to true to accept them in clear text, so
     # that only TLS protects them on the way. The node warns at start.
-    allow-unsealed-subscription-secrets: false
+    allowUnsealedSubscriptionSecrets: false
 
     # PDP ID routing (multi-tenant)
-    # reject-on-missing-pdp-id: false
-    # default-pdp-id: "default"
+    # rejectOnMissingPdpId: false
+    # defaultPdpId: "default"
 
-    # OAuth2 settings (only relevant if allow-oauth2-auth is true).
-    # pdp-id-claim accepts a claim name or a dot-separated path into
+    # OAuth2 settings (only relevant if allowOauth2Auth is true).
+    # pdpIdClaim accepts a claim name or a dot-separated path into
     # nested claims (an exact top-level claim wins over path reading).
-    # audiences and required-scopes are opt-in access gates: when set, a
+    # audiences and requiredScopes are opt-in access gates: when set, a
     # token must carry one of the listed aud values / scopes (scope or
     # scp claim) or it is rejected. Set at least one on a shared IdP,
     # otherwise any valid token from the issuer grants PDP access.
     # oauth:
-    #   pdp-id-claim: "sapl_pdp_id"
+    #   pdpIdClaim: "sapl_pdp_id"
     #   audiences:
     #     - "sapl-pdp"
-    #   required-scopes:
+    #   requiredScopes:
     #     - "sapl:pdp"
 
     # Scalar OAuth2 client id (optional). When set, the Scalar Authorize
     # dialog presents this id as the suggested OIDC client. Independent
     # of whether OAuth2 is enabled server-side; effective only when
-    # allow-oauth2-auth is true.
+    # allowOauth2Auth is true.
     # scalar:
-    #   oauth-client-id: "sapl-node-scalar"
+    #   oauthClientId: "sapl-node-scalar"
 
     # The PDP API answers authorization subscriptions over the SAPL HTTP API,
     # the OpenID Authorization API and RSocket. Turn it off for a node that
     # only administers attribute values (sapl server --no-pdp-api).
-    # pdp-api:
+    # pdpApi:
     #   enabled: true
 
     # OpenID Authorization API 1.0 binding at /access/v1/evaluation.
-    # openid-authz-api:
+    # openidAuthzApi:
     #   enabled: true
 
     # User entries for Basic Auth and API Key authentication.
@@ -150,15 +150,15 @@ io.sapl:
     #
     # users:
     #   - id: "my-basic-client"
-    #     pdp-id: "default"
+    #     pdpId: "default"
     #     basic:
     #       username: "my-username"
     #       secret: "$argon2id$..."
     #
     #   - id: "my-apikey-client"
-    #     pdp-id: "default"
-    #     api-key-id: "<10-char-id-from-generator>"
-    #     api-key: "$argon2id$..."
+    #     pdpId: "default"
+    #     apiKeyId: "<10-char-id-from-generator>"
+    #     apiKey: "$argon2id$..."
 
     # --- Keep-Alive ---
     #
@@ -166,11 +166,11 @@ io.sapl:
     # streams. Prevents proxies and firewalls from dropping inactive
     # connections and lets the server detect clients that drop without
     # closing. Always on; default 15 seconds (values below 1 are raised).
-    keep-alive: 15
+    keepAlive: 15
 
     # Maximum number of entries accepted in a MultiAuthorizationSubscription
     # on public HTTP and RSocket PDP endpoints.
-    max-multi-subscription-count: 256
+    maxMultiSubscriptionCount: 256
 
     # --- Admission Limits and Rate Limiting ---
     #
@@ -185,12 +185,12 @@ io.sapl:
     # limits:
     #   http:
     #     sse:
-    #       max-concurrent-streams: 10000
-    #     requests-per-second: 50000
+    #       maxConcurrentStreams: 10000
+    #     requestsPerSecond: 50000
     #   rsocket:
-    #     max-connections: 1000
-    #     max-streams-per-connection: 10000
-    #     requests-per-second: 50000
+    #     maxConnections: 1000
+    #     maxStreamsPerConnection: 10000
+    #     requestsPerSecond: 50000
 
     # --- Attribute API ---
     #
@@ -198,14 +198,14 @@ io.sapl:
     # values of the attribute repository. It uses the authentication of the
     # node. Turn it off with sapl server --no-attribute-api.
     #
-    # attribute-api:
+    # attributeApi:
     #   enabled: true
-    #   max-arguments: 50
-    #   max-limit: 1000
+    #   maxArguments: 50
+    #   maxLimit: 1000
 
   # --- PDP Policy Source ---
   #
-  # pdp-config-type options:
+  # pdpConfigType options:
   #   DIRECTORY        - Monitor a directory for pdp.json and *.sapl files
   #   MULTI_DIRECTORY  - Subdirectories as tenants (subdir name = pdp-id)
   #   RESOURCES        - Load from classpath (fixed, no runtime updates)
@@ -214,16 +214,16 @@ io.sapl:
 
   pdp.embedded:
     enabled: true
-    pdp-config-type: DIRECTORY
-    config-path: .
-    policies-path: .
-    metrics-enabled: true
+    pdpConfigType: DIRECTORY
+    configPath: .
+    policiesPath: .
+    metricsEnabled: true
 
     # --- Attribute Repository ---
     #
     # How many published transactions may wait to be applied. A transaction
     # published while this many wait is rejected. Must be at least 1.
-    # attribute-repository:
+    # attributeRepository:
     #   capacity: 1024
 
     # --- Attribute Repositories ---
@@ -233,19 +233,19 @@ io.sapl:
     # values in memory and always exists. The field attributeRepository of
     # pdp.json names the instance of a PDP id, default applies without it.
     # An instance on a database connects with TLS and verifies the certificate
-    # and the host name, with the trust of its ssl-bundle or else of the JVM,
+    # and the host name, with the trust of its sslBundle or else of the JVM,
     # and enables only the cipher suites and protocols the options of the
-    # bundle name. allow-insecure-transport: true connects in clear text, and
+    # bundle name. allowInsecureTransport: true connects in clear text, and
     # the node warns at start. Invalid settings stop the start. An environment
     # variable for these settings starts with
     # IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_ and names a setting of an instance
     # without its hyphens, such as ..._INSTANCES_KUNDEA_SSLBUNDLE.
     #
-    # attribute-repositories:
+    # attributeRepositories:
     #   default: volatile
     #   instances:
     #     volatile:
-    #       max-value-bytes: 1048576
+    #       maxValueBytes: 1048576
     #     kundea:
     #       type: postgres
     #       host: db.example.com
@@ -253,25 +253,25 @@ io.sapl:
     #       database: sapl
     #       username: sapl
     #       password: ${KUNDEA_DB_PASSWORD}
-    #       ssl-bundle: attribute-db
-    #       pdp-ids:
+    #       sslBundle: attribute-db
+    #       pdpIds:
     #         allow: [kundea]
 
     # --- Decision Reporting ---
-    # print-trace: false
-    # print-json-report: false
-    # print-text-report: false
-    # pretty-print-reports: false
-    # print-subscription-events: false
-    # print-unsubscription-events: false
+    # printTrace: false
+    # printJsonReport: false
+    # printTextReport: false
+    # prettyPrintReports: false
+    # printSubscriptionEvents: false
+    # printUnsubscriptionEvents: false
 
     # --- Bundle Security ---
     #
-    # Required when pdp-config-type is BUNDLES or REMOTE_BUNDLES.
+    # Required when pdpConfigType is BUNDLES or REMOTE_BUNDLES.
     #
-    # bundle-security:
+    # bundleSecurity:
     #   # Option 1: Global public key (all bundles verified with this key)
-    #   public-key-path: /path/to/ed25519-public-key.pem
+    #   publicKeyPath: /path/to/ed25519-public-key.pem
     #
     #   # Option 2: Per-tenant key catalogue
     #   keys:
@@ -284,10 +284,10 @@ io.sapl:
     #       - "staging-key"
     #
     #   # Option 3: Allow unsigned bundles (development only)
-    #   allow-unsigned: true
-    #   unsigned-tenants:
+    #   allowUnsigned: true
+    #   unsignedTenants:
     #     - "development"
-    #   # SECURITY: never combine allow-unsigned or unsigned-tenants with
+    #   # SECURITY: never combine allowUnsigned or unsignedTenants with
     #   # REMOTE_BUNDLES. A network-fetched unsigned bundle can be replaced in
     #   # transit to inject arbitrary policy. Use only with local trusted sources.
 
@@ -298,33 +298,33 @@ io.sapl:
     # must have a unique, non-blank kid. Restart the node after changing the list.
     #
     # secrets:
-    #   private-key-paths:
+    #   privateKeyPaths:
     #     - /run/secrets/bundle-recipient-current.jwk
     #     - /run/secrets/bundle-recipient-previous.jwk
     #   # Cleartext bundle secrets remain rejected by default.
-    #   accept-unencrypted: false
+    #   acceptUnencrypted: false
 
     # --- Remote Bundles ---
     #
-    # Required when pdp-config-type is REMOTE_BUNDLES.
+    # Required when pdpConfigType is REMOTE_BUNDLES.
     #
-    # remote-bundles:
-    #   base-url: https://pap.example.com/bundles
-    #   pdp-ids:
+    # remoteBundles:
+    #   baseUrl: https://pap.example.com/bundles
+    #   pdpIds:
     #     - default
     #   mode: POLLING
-    #   poll-interval: 5s
-    #   # long-poll-timeout: 30s
-    #   # auth-header-name: Authorization
-    #   # auth-header-value: "Bearer <token>"
-    #   # allow-insecure-http: false
-    #   # follow-redirects: true
+    #   pollInterval: PT5S
+    #   # longPollTimeout: PT30S
+    #   # authHeaderName: Authorization
+    #   # authHeaderValue: "Bearer <token>"
+    #   # allowInsecureHttp: false
+    #   # followRedirects: true
     #   # Transport freshness: mark a pdpId stale after this long without a
     #   # successful contact (default derived from the poll cadence).
-    #   # stale-after-no-contact: 60s
+    #   # staleAfterNoContact: PT60S
     #   # Fail closed (deny) after this long without contact. Off by default.
-    #   # When set it must be greater than stale-after-no-contact.
-    #   # fail-closed-after-no-contact: 300s
+    #   # When set it must be greater than staleAfterNoContact.
+    #   # failClosedAfterNoContact: PT300S
 
 # --- API Documentation (Scalar UI on top of springdoc-generated OpenAPI) ---
 
@@ -350,7 +350,7 @@ scalar:
 
 # --- OAuth2 Resource Server ---
 #
-# Required when allow-oauth2-auth is true.
+# Required when allowOauth2Auth is true.
 #
 # spring.security.oauth2:
 #   resourceserver:

@@ -52,9 +52,9 @@ abstract class ApiSwitchTestSupport {
 
     @DynamicPropertySource
     static void node(DynamicPropertyRegistry registry) {
-        registry.add("io.sapl.pdp.embedded.config-path", pdpDirectory::toString);
-        registry.add("io.sapl.pdp.embedded.policies-path", pdpDirectory::toString);
-        registry.add("io.sapl.node.allow-no-auth", () -> "true");
+        registry.add("io.sapl.pdp.embedded.configPath", pdpDirectory::toString);
+        registry.add("io.sapl.pdp.embedded.policiesPath", pdpDirectory::toString);
+        registry.add("io.sapl.node.allowNoAuth", () -> "true");
         registry.add("io.sapl.node.rsocket.port", () -> "0");
         registry.add("server.ssl.enabled", () -> "false");
     }

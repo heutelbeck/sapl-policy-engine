@@ -118,7 +118,7 @@ class CachingHttpAuthHandlerTests {
     class NoAuthorizationHeader {
 
         @Test
-        @DisplayName("missing header is rejected when allow-no-auth is false")
+        @DisplayName("missing header is rejected when allowNoAuth is false")
         void whenNoHeaderAndAllowNoAuthFalseThenAuthenticationRequired() {
             when(request.getHeader(AUTHORIZATION)).thenReturn(null);
             when(properties.isAllowNoAuth()).thenReturn(false);
@@ -141,7 +141,7 @@ class CachingHttpAuthHandlerTests {
         }
 
         @Test
-        @DisplayName("missing header is accepted when allow-no-auth is true and routes to the default PDP")
+        @DisplayName("missing header is accepted when allowNoAuth is true and routes to the default PDP")
         void whenNoHeaderAndAllowNoAuthTrueThenDefaultPdp() {
             when(request.getHeader(AUTHORIZATION)).thenReturn(null);
             when(properties.isAllowNoAuth()).thenReturn(true);

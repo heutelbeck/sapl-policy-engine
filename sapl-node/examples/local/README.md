@@ -107,7 +107,7 @@ java -jar ../../../target/sapl-node-4.1.0.jar
 
 **Tenant routing** uses client-to-tenant binding in `application.yml`. Each authenticated
 client is bound to a specific pdp-id. Unauthenticated requests fall back to
-`default-pdp-id: "default"`.
+`defaultPdpId: "default"`.
 
 **Test:**
 
@@ -184,9 +184,9 @@ bundle-security:
 
 - Each tenant is bound to specific signing keys via `tenants`
 - Cross-tenant replay is rejected (a bundle signed with `staging-key` fails for `production`)
-- `unsigned-tenants` lists tenants that may load unsigned bundles (per-tenant opt-out)
-- `staging` is in `unsigned-tenants` -- unsigned staging bundles are accepted
-- `production` and `default` are NOT in `unsigned-tenants` -- must be signed
+- `unsignedTenants` lists tenants that may load unsigned bundles (per-tenant opt-out)
+- `staging` is in `unsignedTenants` -- unsigned staging bundles are accepted
+- `production` and `default` are NOT in `unsignedTenants` -- must be signed
 
 **Start:**
 
@@ -299,7 +299,7 @@ All setups accept three authentication methods:
 
 | Method  | Credentials                                          | Tenant                                         |
 |---------|------------------------------------------------------|------------------------------------------------|
-| No auth | (none)                                               | Routes to `default-pdp-id` ("default")         |
+| No auth | (none)                                               | Routes to `defaultPdpId` ("default")         |
 | Basic   | `xwuUaRD65G` / `3j_PK71bjy!hN3*xq.xZqveU)t5hKLR_`    | default                                        |
 | API key | `sapl_7A7ByyQd6U_5nTv3KXXLPiZ8JzHQywF9gww2v0iuA3j`   | default (single) or production (multi/bundles) |
 | API key | `sapl_oCR3QQ8fhD_XYs3x1dQ3M1NM9FJLjPHlwd1NXiMdZ1f`   | default (single) or staging (multi/bundles)    |

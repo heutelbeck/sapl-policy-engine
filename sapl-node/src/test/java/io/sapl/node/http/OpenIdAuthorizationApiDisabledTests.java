@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @DirtiesContext
 @DisplayName("A node without the OpenID Authorization API")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.openid-authz-api.enabled=false")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.openidAuthzApi.enabled=false")
 class OpenIdAuthorizationApiDisabledTests extends ApiSwitchTestSupport {
 
     private static final JsonMapper JSON                    = JsonMapper.builder().build();

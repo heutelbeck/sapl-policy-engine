@@ -46,8 +46,8 @@ Released SAPL artifacts are available from Maven Central. If you intentionally t
 
 ```properties
 io.sapl.pdp.embedded.enabled=true
-io.sapl.pdp.embedded.pdp-config-type=RESOURCES
-io.sapl.pdp.embedded.policies-path=/policies
+io.sapl.pdp.embedded.pdpConfigType=RESOURCES
+io.sapl.pdp.embedded.policiesPath=/policies
 ```
 
 This tells SAPL to run a PDP inside your application and load policies from `src/main/resources/policies/`.
@@ -949,9 +949,9 @@ The embedded PDP runs inside your application. Policies are loaded from bundled 
 
 ```properties
 io.sapl.pdp.embedded.enabled=true
-io.sapl.pdp.embedded.pdp-config-type=RESOURCES
-io.sapl.pdp.embedded.policies-path=/policies
-io.sapl.pdp.embedded.config-path=/policies
+io.sapl.pdp.embedded.pdpConfigType=RESOURCES
+io.sapl.pdp.embedded.policiesPath=/policies
+io.sapl.pdp.embedded.configPath=/policies
 ```
 
 The full property list.
@@ -959,23 +959,23 @@ The full property list.
 | Property | Default | Description |
 |---|---|---|
 | `io.sapl.pdp.embedded.enabled` | `true` | Enable or disable the embedded PDP. |
-| `io.sapl.pdp.embedded.pdp-config-type` | `RESOURCES` | Source of policies and configuration. See [PDP Data Sources](#pdp-data-sources) below. |
-| `io.sapl.pdp.embedded.policies-path` | `/policies` | Directory containing `.sapl` policy files. |
-| `io.sapl.pdp.embedded.config-path` | `/policies` | Directory containing the `pdp.json` configuration file. |
-| `io.sapl.pdp.embedded.function-cache-size` | `10000` | Maximum number of cached pure-function results. SAPL functions are side-effect-free, so the PDP caches results across evaluations using a Window-TinyLFU policy. Set to `0` to disable caching. |
-| `io.sapl.pdp.embedded.attribute-repository.capacity` | `1024` | Maximum number of published transactions that may wait in an attribute repository instance to be applied. A transaction published while this many wait is rejected. Must be at least `1`. |
-| `io.sapl.pdp.embedded.attribute-repositories.*` | | The attribute repository instances of the embedded PDP, with the same properties as in SAPL Node, see [Attribute Repositories](../7_2_Configuration/#attribute-repositories). Without them the PDP has the instance `volatile`, which keeps its values in memory and takes a value of at most 1 MiB, counted in bytes of UTF-8. `instances.volatile.max-value-bytes` sets another limit. An instance on PostgreSQL, MongoDB or Redis needs the module `attribute-repository-postgres`, `attribute-repository-mongo` or `attribute-repository-redis` as a dependency of the application. Invalid settings stop the start. An application that provides its own `AttributeRepositoryRegistry` bean replaces these instances. |
-| `io.sapl.pdp.embedded.metrics-enabled` | `false` | Record PDP decision metrics for Prometheus through Micrometer. |
-| `io.sapl.pdp.embedded.print-trace` | `false` | Log the full JSON evaluation trace on each decision. Verbose, for debugging. |
-| `io.sapl.pdp.embedded.print-json-report` | `false` | Log the JSON decision report on each decision. |
-| `io.sapl.pdp.embedded.print-text-report` | `false` | Log a human-readable decision report on each decision. |
-| `io.sapl.pdp.embedded.print-subscription-events` | `false` | Log new authorization subscriptions. |
-| `io.sapl.pdp.embedded.print-unsubscription-events` | `false` | Log ended authorization subscriptions. |
-| `io.sapl.pdp.embedded.pretty-print-reports` | `false` | Pretty-print JSON in logged traces and reports. |
+| `io.sapl.pdp.embedded.pdpConfigType` | `RESOURCES` | Source of policies and configuration. See [PDP Data Sources](#pdp-data-sources) below. |
+| `io.sapl.pdp.embedded.policiesPath` | `/policies` | Directory containing `.sapl` policy files. |
+| `io.sapl.pdp.embedded.configPath` | `/policies` | Directory containing the `pdp.json` configuration file. |
+| `io.sapl.pdp.embedded.functionCacheSize` | `10000` | Maximum number of cached pure-function results. SAPL functions are side-effect-free, so the PDP caches results across evaluations using a Window-TinyLFU policy. Set to `0` to disable caching. |
+| `io.sapl.pdp.embedded.attributeRepository.capacity` | `1024` | Maximum number of published transactions that may wait in an attribute repository instance to be applied. A transaction published while this many wait is rejected. Must be at least `1`. |
+| `io.sapl.pdp.embedded.attributeRepositories.*` | | The attribute repository instances of the embedded PDP, with the same properties as in SAPL Node, see [Attribute Repositories](../7_2_Configuration/#attribute-repositories). Without them the PDP has the instance `volatile`, which keeps its values in memory and takes a value of at most 1 MiB, counted in bytes of UTF-8. `instances.volatile.max-value-bytes` sets another limit. An instance on PostgreSQL, MongoDB or Redis needs the module `attribute-repository-postgres`, `attribute-repository-mongo` or `attribute-repository-redis` as a dependency of the application. Invalid settings stop the start. An application that provides its own `AttributeRepositoryRegistry` bean replaces these instances. |
+| `io.sapl.pdp.embedded.metricsEnabled` | `false` | Record PDP decision metrics for Prometheus through Micrometer. |
+| `io.sapl.pdp.embedded.printTrace` | `false` | Log the full JSON evaluation trace on each decision. Verbose, for debugging. |
+| `io.sapl.pdp.embedded.printJsonReport` | `false` | Log the JSON decision report on each decision. |
+| `io.sapl.pdp.embedded.printTextReport` | `false` | Log a human-readable decision report on each decision. |
+| `io.sapl.pdp.embedded.printSubscriptionEvents` | `false` | Log new authorization subscriptions. |
+| `io.sapl.pdp.embedded.printUnsubscriptionEvents` | `false` | Log ended authorization subscriptions. |
+| `io.sapl.pdp.embedded.prettyPrintReports` | `false` | Pretty-print JSON in logged traces and reports. |
 
 #### PDP Data Sources
 
-The `pdp-config-type` property selects where policies come from.
+The `pdpConfigType` property selects where policies come from.
 
 | Value | Behavior |
 |---|---|
@@ -993,12 +993,12 @@ When using `BUNDLES` or `REMOTE_BUNDLES`, you can configure signature verificati
 
 | Property | Default | Description |
 |---|---|---|
-| `io.sapl.pdp.embedded.bundle-security.public-key-path` | none | Path to an Ed25519 public key file. |
-| `io.sapl.pdp.embedded.bundle-security.public-key` | none | Base64-encoded Ed25519 public key. Alternative to `public-key-path` for containerized deployments. |
-| `io.sapl.pdp.embedded.bundle-security.allow-unsigned` | `false` | Accept unsigned bundles. Use only in development. |
-| `io.sapl.pdp.embedded.bundle-security.unsigned-tenants` | empty | List of tenant identifiers that may load unsigned bundles without the global `allow-unsigned` flag. |
-| `io.sapl.pdp.embedded.bundle-security.keys.<key-id>` | empty map | Named key catalogue mapping key identifiers to Base64-encoded Ed25519 public keys. |
-| `io.sapl.pdp.embedded.bundle-security.tenants.<pdpId>` | empty map | Per-tenant key binding. Maps a tenant identifier to a list of trusted key identifiers from the catalogue. |
+| `io.sapl.pdp.embedded.bundleSecurity.publicKeyPath` | none | Path to an Ed25519 public key file. |
+| `io.sapl.pdp.embedded.bundleSecurity.publicKey` | none | Base64-encoded Ed25519 public key. Alternative to `publicKeyPath` for containerized deployments. |
+| `io.sapl.pdp.embedded.bundleSecurity.allowUnsigned` | `false` | Accept unsigned bundles. Use only in development. |
+| `io.sapl.pdp.embedded.bundleSecurity.unsignedTenants` | empty | List of tenant identifiers that may load unsigned bundles without the global `allowUnsigned` flag. |
+| `io.sapl.pdp.embedded.bundleSecurity.keys.<key-id>` | empty map | Named key catalogue mapping key identifiers to Base64-encoded Ed25519 public keys. |
+| `io.sapl.pdp.embedded.bundleSecurity.tenants.<pdpId>` | empty map | Per-tenant key binding. Maps a tenant identifier to a list of trusted key identifiers from the catalogue. |
 
 #### Sealed Bundle Secrets
 
@@ -1011,17 +1011,17 @@ io:
     pdp:
       embedded:
         secrets:
-          private-key-paths:
+          privateKeyPaths:
             - /run/secrets/bundle-recipient-current.jwk
             - /run/secrets/bundle-recipient-previous.jwk
-          accept-unencrypted: false
+          acceptUnencrypted: false
 ```
 
 | Property | Default | Description |
 |---|---|---|
-| `io.sapl.pdp.embedded.secrets.private-key-paths` | empty | Paths to all accepted X25519 private JWKs. |
-| `io.sapl.pdp.embedded.secrets.private-keys` | empty | Inline private JWKs added to the accepted keyring. Prefer file-based secrets in production. |
-| `io.sapl.pdp.embedded.secrets.accept-unencrypted` | `false` | Accept cleartext bundle secrets. Keep disabled outside trusted development environments. |
+| `io.sapl.pdp.embedded.secrets.privateKeyPaths` | empty | Paths to all accepted X25519 private JWKs. |
+| `io.sapl.pdp.embedded.secrets.privateKeys` | empty | Inline private JWKs added to the accepted keyring. Prefer file-based secrets in production. |
+| `io.sapl.pdp.embedded.secrets.acceptUnencrypted` | `false` | Accept cleartext bundle secrets. Keep disabled outside trusted development environments. |
 
 Every key must contain private X25519 material and have a unique, non-blank
 `kid`. Every sealed leaf is routed only to the key named by its JWE header. To
@@ -1033,22 +1033,22 @@ last-good configuration.
 
 #### Remote Bundle Fetching
 
-When `pdp-config-type=REMOTE_BUNDLES`, bundles are fetched from a remote HTTP server. Change detection uses HTTP conditional requests (ETag and `If-None-Match`).
+When `pdpConfigType=REMOTE_BUNDLES`, bundles are fetched from a remote HTTP server. Change detection uses HTTP conditional requests (ETag and `If-None-Match`).
 
 | Property | Default | Description |
 |---|---|---|
-| `io.sapl.pdp.embedded.remote-bundles.base-url` | none | Base URL of the bundle server. Bundles are fetched as `{base-url}/{pdpId}`. |
-| `io.sapl.pdp.embedded.remote-bundles.pdp-ids` | empty | List of PDP identifiers to fetch bundles for. |
-| `io.sapl.pdp.embedded.remote-bundles.mode` | `POLLING` | `POLLING` for interval-based or `LONG_POLL` for long-poll change detection. |
-| `io.sapl.pdp.embedded.remote-bundles.poll-interval` | `5s` | Default polling interval. |
-| `io.sapl.pdp.embedded.remote-bundles.long-poll-timeout` | `30s` | Server hold timeout for long-poll mode. |
-| `io.sapl.pdp.embedded.remote-bundles.auth-header-name` | none | HTTP header name for authentication (such as `Authorization`). |
-| `io.sapl.pdp.embedded.remote-bundles.auth-header-value` | none | HTTP header value for authentication (such as `Bearer <token>`). |
-| `io.sapl.pdp.embedded.remote-bundles.allow-insecure-http` | `false` | Permit configured auth headers over plaintext HTTP. Use only on trusted local or proxied hops. |
-| `io.sapl.pdp.embedded.remote-bundles.follow-redirects` | `true` | Follow HTTP 3xx redirects. |
-| `io.sapl.pdp.embedded.remote-bundles.pdp-id-poll-intervals.<id>` | empty | Per-`pdpId` poll interval overrides. |
-| `io.sapl.pdp.embedded.remote-bundles.first-backoff` | `500ms` | Initial backoff after a fetch failure. |
-| `io.sapl.pdp.embedded.remote-bundles.max-backoff` | `5s` | Maximum backoff after repeated failures. |
+| `io.sapl.pdp.embedded.remoteBundles.baseUrl` | none | Base URL of the bundle server. Bundles are fetched as `{baseUrl}/{pdpId}`. |
+| `io.sapl.pdp.embedded.remoteBundles.pdpIds` | empty | List of PDP identifiers to fetch bundles for. |
+| `io.sapl.pdp.embedded.remoteBundles.mode` | `POLLING` | `POLLING` for interval-based or `LONG_POLL` for long-poll change detection. |
+| `io.sapl.pdp.embedded.remoteBundles.pollInterval` | `PT5S` | Default polling interval. |
+| `io.sapl.pdp.embedded.remoteBundles.longPollTimeout` | `PT30S` | Server hold timeout for long-poll mode. |
+| `io.sapl.pdp.embedded.remoteBundles.authHeaderName` | none | HTTP header name for authentication (such as `Authorization`). |
+| `io.sapl.pdp.embedded.remoteBundles.authHeaderValue` | none | HTTP header value for authentication (such as `Bearer <token>`). |
+| `io.sapl.pdp.embedded.remoteBundles.allowInsecureHttp` | `false` | Permit configured auth headers over plaintext HTTP. Use only on trusted local or proxied hops. |
+| `io.sapl.pdp.embedded.remoteBundles.followRedirects` | `true` | Follow HTTP 3xx redirects. |
+| `io.sapl.pdp.embedded.remoteBundles.pdpIdPollIntervals.<id>` | empty | Per-`pdpId` poll interval overrides. |
+| `io.sapl.pdp.embedded.remoteBundles.firstBackoff` | `PT0.5S` | Initial backoff after a fetch failure. |
+| `io.sapl.pdp.embedded.remoteBundles.maxBackoff` | `PT5S` | Maximum backoff after repeated failures. |
 
 ### Remote PDP
 
@@ -1186,7 +1186,7 @@ A subscription holds secrets when its annotation sets `secrets`, or when [JWT to
 | neither property | The request fails with an exception before anything is sent. The protected method is not called. |
 | `allow-unsealed-subscription-secrets=true` | Sent as given. With TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. |
 
-If both properties are set, `seal-to` wins and the secrets are sealed. A subscription without secrets is always sent. The failure of a request with secrets is no `AccessDeniedException` but an `IllegalStateException`, since it tells of a configuration that is incomplete, not of a decision. Its message names both properties. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allow-unsealed-subscription-secrets`.
+If both properties are set, `seal-to` wins and the secrets are sealed. A subscription without secrets is always sent. The failure of a request with secrets is no `AccessDeniedException` but an `IllegalStateException`, since it tells of a configuration that is incomplete, not of a decision. Its message names both properties. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allowUnsealedSubscriptionSecrets`.
 
 #### Client Resilience
 
@@ -1311,7 +1311,7 @@ With an embedded PDP, this is not an issue since it is part of your application.
 
 **Where do policy files go?**
 
-By default, `src/main/resources/policies/`. The embedded PDP loads from this path when `pdp-config-type=RESOURCES`. If you use `DIRECTORY`, specify an absolute path and the PDP will watch for changes.
+By default, `src/main/resources/policies/`. The embedded PDP loads from this path when `pdpConfigType=RESOURCES`. If you use `DIRECTORY`, specify an absolute path and the PDP will watch for changes.
 
 ## Troubleshooting
 

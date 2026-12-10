@@ -11,7 +11,7 @@ Both switches are read when the node starts, so they also work in its native ima
 
 ## Where the values are stored
 
-The API publishes every change to the attribute repository instance the path of the request names and reads from it. The node defines its instances in `io.sapl.pdp.embedded.attribute-repositories`. A PDP id may use an instance unless the `pdp-ids` of the instance exclude it, and the node checks this for the API the same way as for the `pdp.json` of the PDP id. The policies of a PDP id read the instance the field `attributeRepository` of its `pdp.json` names, the instance named by `default` without it, so a value reaches them only if it is written to that instance:
+The API publishes every change to the attribute repository instance the path of the request names and reads from it. The node defines its instances in `io.sapl.pdp.embedded.attributeRepositories`. A PDP id may use an instance unless the `pdpIds` of the instance exclude it, and the node checks this for the API the same way as for the `pdp.json` of the PDP id. The policies of a PDP id read the instance the field `attributeRepository` of its `pdp.json` names, the instance named by `default` without it, so a value reaches them only if it is written to that instance:
 
 - An instance on a database keeps the values there: PostgreSQL, MongoDB or Redis. See the READMEs of `pdp-extensions/attribute-repository-core`, `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis`.
 - The instance `volatile` keeps the values in the memory of the node. They are lost on restart, and only the PDPs of the same node read them. A node with the Attribute API but without the PDP API warns about this at start.
@@ -32,7 +32,7 @@ An address names one attribute value with three members:
 |--------|----------|-------------|
 | `name` | yes | The fully qualified attribute name: a library and a name, separated by one dot, for example `user.role`. |
 | `entity` | no | Any JSON value, for example `"alice"` or `{"id": 7}`. Without it, the address is an environment attribute. |
-| `arguments` | no | A JSON array of at most `io.sapl.node.attribute-api.max-arguments` values. Without it, the attribute has no arguments. |
+| `arguments` | no | A JSON array of at most `io.sapl.node.attributeApi.maxArguments` values. Without it, the attribute has no arguments. |
 
 An address holds within the PDP id of the request, so the same address under another PDP id names another value. Two addresses are the same if their values are equal as SAPL values, so `42` and `42.0` address the same argument.
 
@@ -50,7 +50,7 @@ curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: app
 curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: application/json" -d '{"addresses": [{"entity": "alice", "name": "user.role"}, {"name": "site.mode", "arguments": [42]}]}' http://localhost:8080/api/attributes/volatile/delete
 ```
 
-A transaction the database of the repository can never store, such as a MongoDB document beyond 16 MB, or with a value larger than `max-value-bytes` of the instance, by default 1 MiB, is rejected with `413` at once. Its detail names the limit in bytes. A transaction the database refuses for its data, such as a value a constraint of the database forbids, is rejected with `422` at once and holds up no later change.
+A transaction the database of the repository can never store, such as a MongoDB document beyond 16 MB, or with a value larger than `maxValueBytes` of the instance, by default 1 MiB, is rejected with `413` at once. Its detail names the limit in bytes. A transaction the database refuses for its data, such as a value a constraint of the database forbids, is rejected with `422` at once and holds up no later change.
 
 ### Read a value
 
@@ -63,7 +63,7 @@ curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: app
 
 ### List and count values
 
-`list` answers with one page of values, each with its address. `count` answers with their number. Both take an optional `filter`. Without a filter or without a body, they take every value of the PDP id. `list` also takes `limit`, from 1 to `io.sapl.node.attribute-api.max-limit`, which is also the default, and `offset`, which defaults to 0:
+`list` answers with one page of values, each with its address. `count` answers with their number. Both take an optional `filter`. Without a filter or without a body, they take every value of the PDP id. `list` also takes `limit`, from 1 to `io.sapl.node.attributeApi.maxLimit`, which is also the default, and `offset`, which defaults to 0:
 
 ```bash
 curl -X POST -H "Authorization: Bearer sapl_a1b2c3_secret" -H "Content-Type: application/json" -d '{"filter": {"library": "user"}, "limit": 2, "offset": 0}' http://localhost:8080/api/attributes/volatile/list
@@ -93,13 +93,13 @@ All conditions of a filter must hold:
 | Request | Status | Meaning |
 |---------|--------|---------|
 | `write`, `delete` | `204` | The change took effect. A `delete` where there was no value also answers `204`. |
-| `write`, `delete` | `413` | The change is too large for the database of the repository to ever store, or holds a value larger than `max-value-bytes` of the instance. Nothing took effect. |
-| any | `413` | The body is larger than `io.sapl.node.attribute-api.max-request-body-bytes`. The node stops reading it at the limit, and nothing reaches the repository. |
+| `write`, `delete` | `413` | The change is too large for the database of the repository to ever store, or holds a value larger than `maxValueBytes` of the instance. Nothing took effect. |
+| any | `413` | The body is larger than `io.sapl.node.attributeApi.maxRequestBodyBytes`. The node stops reading it at the limit, and nothing reaches the repository. |
 | `write`, `delete` | `422` | The database of the repository refuses the change for its data. Nothing took effect, and sending it again does not help. |
 | `read`, `list`, `count` | `200` | The value, the page or the number. |
 | `read` | `404` | There is no value at the address. The problem detail has the type `https://sapl.io/problems/no-attribute-value`. |
 | any | `404` | The caller gets no attribute repository instance under the name of the path: the node has none of this name, or the PDP id of the caller may not use it. The answer is the same in both cases. The problem detail has the type `https://sapl.io/problems/no-attribute-repository`. |
-| any | `400` | The request is invalid: a body that is no JSON object, an unknown or missing member, a name that is not fully qualified, more arguments than `max-arguments`, a `ttl`, `limit` or `offset` out of its range, or conditions of a filter that contradict each other. The `detail` says which. Nothing took effect. |
+| any | `400` | The request is invalid: a body that is no JSON object, an unknown or missing member, a name that is not fully qualified, more arguments than `maxArguments`, a `ttl`, `limit` or `offset` out of its range, or conditions of a filter that contradict each other. The `detail` says which. Nothing took effect. |
 | any | `401` | The authentication failed. The `WWW-Authenticate` header names every kind of credentials the node accepts, HTTP Basic first, then `Bearer` for OAuth2 and API keys. With OAuth2 the `Bearer` challenge is the one of OAuth2. A request with the header `X-Requested-With: XMLHttpRequest` is not asked for HTTP Basic, so a browser shows no login dialog, and gets the same problem detail. |
 | any | `404` | The Attribute API is turned off, or the operation is unknown. The answer has not the type `https://sapl.io/problems/no-attribute-value`, so a client tells it apart from an address without a value. |
 | any | `405` | The method is not `POST`. The `Allow` header names `POST`. |
@@ -141,13 +141,13 @@ A command exits with `0` on success. A command exits with `1` if a file cannot b
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `io.sapl.node.attribute-api.enabled` | `true` | Turns the API on or off. |
-| `io.sapl.node.attribute-api.max-arguments` | `50` | The most arguments of one address. More are rejected with `400`. |
-| `io.sapl.node.attribute-api.max-limit` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
-| `io.sapl.node.attribute-api.max-request-body-bytes` | `1048576` | The largest request body in bytes. A larger one is refused with `413`. The default of 1 MiB fits ordinary attribute values and batches of them. An operator who writes larger values raises it. |
-| `io.sapl.node.default-pdp-id` | `default` | The PDP id of a request whose authentication names none. |
-| `io.sapl.node.pdp-api.enabled` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
+| `io.sapl.node.attributeApi.enabled` | `true` | Turns the API on or off. |
+| `io.sapl.node.attributeApi.maxArguments` | `50` | The most arguments of one address. More are rejected with `400`. |
+| `io.sapl.node.attributeApi.maxLimit` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
+| `io.sapl.node.attributeApi.maxRequestBodyBytes` | `1048576` | The largest request body in bytes. A larger one is refused with `413`. The default of 1 MiB fits ordinary attribute values and batches of them. An operator who writes larger values raises it. |
+| `io.sapl.node.defaultPdpId` | `default` | The PDP id of a request whose authentication names none. |
+| `io.sapl.node.pdpApi.enabled` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
 
-How many changes may wait for a database is set with `io.sapl.pdp.embedded.attribute-repository.capacity`.
+How many changes may wait for a database is set with `io.sapl.pdp.embedded.attributeRepository.capacity`.
 
 The authentication of the node applies to the API, see the [README](README.md) of the node.

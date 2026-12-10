@@ -37,8 +37,8 @@ class InterceptorAutoConfigurationTests {
             .withConfiguration(AutoConfigurations.of(InterceptorAutoConfiguration.class));
 
     @ParameterizedTest(name = "when {0} is enabled then interceptor is created")
-    @ValueSource(strings = { "print-trace", "print-json-report", "print-text-report", "print-subscription-events",
-            "print-unsubscription-events" })
+    @ValueSource(strings = { "printTrace", "printJsonReport", "printTextReport", "printSubscriptionEvents",
+            "printUnsubscriptionEvents" })
     void whenReportingPropertyEnabledThenInterceptorIsCreated(String property) {
         contextRunner
                 .withPropertyValues("io.sapl.pdp.embedded." + property + "=true", "io.sapl.pdp.embedded.enabled=true")

@@ -95,7 +95,7 @@ class MetricsConfigurationTests {
     private static ApplicationContextRunner contextRunner(boolean metricsEnabled) {
         return new ApplicationContextRunner().withUserConfiguration(TestConfiguration.class, MetricsConfiguration.class)
                 .withBean(MeterRegistry.class, SimpleMeterRegistry::new)
-                .withPropertyValues("io.sapl.pdp.embedded.metrics-enabled=" + metricsEnabled);
+                .withPropertyValues("io.sapl.pdp.embedded.metricsEnabled=" + metricsEnabled);
     }
 
 }

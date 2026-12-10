@@ -55,9 +55,9 @@ import static io.sapl.extensions.attributerepository.ProviderFields.retention;
  * <p>
  * Required fields are {@code host} and {@code port}. The optional field
  * {@code password} enables authentication, {@code database} selects the Redis
- * database index and defaults to {@code 0}, {@code key-prefix} is the prefix
+ * database index and defaults to {@code 0}, {@code keyPrefix} is the prefix
  * of every key and defaults to {@code sapl_attributes},
- * {@code receipt-retention} says as an ISO-8601 duration how long Redis
+ * {@code receiptRetention} says as an ISO-8601 duration how long Redis
  * recognizes a repeated transaction and defaults to {@code P7D}. With
  * {@code cluster} set to {@code true}, {@code host} and {@code port} name one
  * node of a Redis Cluster, from which the repository learns the others. A
@@ -80,7 +80,7 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String   HOST_FIELD       = "host";
     private static final String   PORT_FIELD       = "port";
     private static final String   DATABASE_FIELD   = "database";
-    private static final String   RECEIPT_FIELD    = "receipt-retention";
+    private static final String   RECEIPT_FIELD    = "receiptRetention";
     private static final int      MAX_PORT         = 65_535;
     private static final int      MAX_DATABASE     = 1_000_000;
 
@@ -124,7 +124,7 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
      * @return the access to the Redis database
      * @throws InvalidSettingsException if a required field is missing,
      * {@code port} or {@code database} is not in its range,
-     * {@code receipt-retention} is not a valid retention, {@code key-prefix} is
+     * {@code receiptRetention} is not a valid retention, {@code keyPrefix} is
      * not a valid prefix, or a cluster has a database other than 0. Nothing is
      * connected or started then
      */

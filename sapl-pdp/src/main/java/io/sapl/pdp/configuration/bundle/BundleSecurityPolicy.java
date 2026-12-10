@@ -118,7 +118,7 @@ public final class BundleSecurityPolicy {
             or lead to data exfiltration. \
             This configuration should ONLY be used in isolated development environments.""";
     static final String WARN_UNSIGNED_BUNDLE                     = "SECURITY: Loading unsigned bundle '{}'. Policy integrity and authenticity are NOT verified.";
-    static final String WARN_UNSIGNED_BUNDLE_FOR_UNSIGNED_TENANT = "SECURITY: Loading unsigned bundle '{}'. Tenant is in unsigned-tenants list. Policy integrity and authenticity are NOT verified.";
+    static final String WARN_UNSIGNED_BUNDLE_FOR_UNSIGNED_TENANT = "SECURITY: Loading unsigned bundle '{}'. Tenant is in the unsignedTenants list. Policy integrity and authenticity are NOT verified.";
 
     private final PublicKey                publicKey;
     private final boolean                  signatureRequired;

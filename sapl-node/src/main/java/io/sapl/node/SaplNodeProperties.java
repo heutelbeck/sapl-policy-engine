@@ -47,10 +47,10 @@ import lombok.val;
 @ConfigurationProperties(prefix = "io.sapl.node")
 public class SaplNodeProperties implements InitializingBean {
 
-    static final String         ERROR_DUPLICATE_API_KEY_ID  = "SAPL Node refused to start. Duplicate api-key-id '%s' in user configuration.";
+    static final String         ERROR_DUPLICATE_API_KEY_ID  = "SAPL Node refused to start. Duplicate apiKeyId '%s' in user configuration.";
     private static final String ACTION_DUPLICATE_API_KEY_ID = """
-            Each api-key-id under io.sapl.node.users must be unique. The
-            api-key-id is the middle segment of the wire token sapl_<id>_<secret>
+            Each apiKeyId under io.sapl.node.users must be unique. The
+            apiKeyId is the middle segment of the wire token sapl_<id>_<secret>
             and is used for O(1) routing.
 
             Generate fresh credentials with:
@@ -59,27 +59,27 @@ public class SaplNodeProperties implements InitializingBean {
 
             then replace the duplicates.""";
 
-    static final String         ERROR_MISSING_API_KEY_ID  = "SAPL Node refused to start. User '%s' has an api-key but no api-key-id configured.";
+    static final String         ERROR_MISSING_API_KEY_ID  = "SAPL Node refused to start. User '%s' has an apiKey but no apiKeyId configured.";
     private static final String ACTION_MISSING_API_KEY_ID = """
-            Every api-key user entry needs an api-key-id, the middle segment of
+            Every user entry with an apiKey needs an apiKeyId, the middle segment of
             the wire token sapl_<id>_<secret>, so the server can find the entry.
 
             Generate fresh credentials with:
 
               sapl generate apikey --id <user-id>
 
-            then copy both the api-key-id and api-key into the user entry.""";
+            then copy both the apiKeyId and the apiKey into the user entry.""";
 
-    static final String         ERROR_MISSING_PDP_ID  = "SAPL Node refused to start. User '%s' has no pdp-id configured and reject-on-missing-pdp-id is enabled.";
+    static final String         ERROR_MISSING_PDP_ID  = "SAPL Node refused to start. User '%s' has no pdpId configured and rejectOnMissingPdpId is enabled.";
     private static final String ACTION_MISSING_PDP_ID = """
-            Either set a pdp-id on the user entry:
+            Either set a pdpId on the user entry:
 
-              io.sapl.node.users[N].pdp-id: <tenant-id>
+              io.sapl.node.users[N].pdpId: <tenant-id>
 
             or relax the requirement so missing values fall back to the
             global default:
 
-              io.sapl.node.reject-on-missing-pdp-id=false
+              io.sapl.node.rejectOnMissingPdpId=false
 
             See the multi-tenant configuration reference at
             https://sapl.io/docs/latest/7_2_Configuration for details.""";
@@ -136,7 +136,7 @@ public class SaplNodeProperties implements InitializingBean {
     private List<UserEntry> users = new ArrayList<>();
 
     // O(1) lookup index for API key authentication, built in afterPropertiesSet().
-    // Indexed by the public api-key-id segment of the sapl_<id>_<secret> wire
+    // Indexed by the public apiKeyId segment of the sapl_<id>_<secret> wire
     // format. Derived from the users and no setting: without the getter and
     // setter of a bean property, configuration cannot bind to it.
     @Getter(AccessLevel.NONE)
@@ -194,7 +194,7 @@ public class SaplNodeProperties implements InitializingBean {
     /**
      * Final boot-time validation: enforces apiKey constraints, normalises
      * or rejects missing pdpId per {@link #rejectOnMissingPdpId}, and
-     * builds the api-key-id O(1) lookup index.
+     * builds the apiKeyId O(1) lookup index.
      */
     @Override
     public void afterPropertiesSet() {
@@ -215,12 +215,12 @@ public class SaplNodeProperties implements InitializingBean {
     }
 
     /**
-     * Returns an O(1) lookup map from {@code api-key-id} (the public middle
+     * Returns an O(1) lookup map from {@code apiKeyId} (the public middle
      * segment of {@code sapl_<id>_<secret>}) to user entry. Built in
-     * {@link #afterPropertiesSet()}. Users without an {@code api-key-id}
+     * {@link #afterPropertiesSet()}. Users without an {@code apiKeyId}
      * configured are omitted.
      *
-     * @return immutable map by api-key-id. Empty when no users configured
+     * @return immutable map by apiKeyId. Empty when no users configured
      */
     public Map<String, UserEntry> apiKeyIdIndex() {
         return apiKeyIdIndex;

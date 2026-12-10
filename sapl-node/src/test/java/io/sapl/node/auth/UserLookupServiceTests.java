@@ -190,7 +190,7 @@ class UserLookupServiceTests {
     class FindByApiKeyTests {
 
         @Test
-        @DisplayName("returns user via O(1) index when api-key-id is configured")
+        @DisplayName("returns user via O(1) index when apiKeyId is configured")
         void whenApiKeyIdIndexedThenReturnsUserViaFastPath() {
             val userEntry = new UserEntry();
             userEntry.setId("api-user");
@@ -209,7 +209,7 @@ class UserLookupServiceTests {
         }
 
         @Test
-        @DisplayName("returns empty when the key's api-key-id is not in the index")
+        @DisplayName("returns empty when the key's apiKeyId is not in the index")
         void whenApiKeyIdNotInIndexThenReturnsEmpty() {
             val userEntry = new UserEntry();
             userEntry.setId("api-user");
@@ -225,10 +225,10 @@ class UserLookupServiceTests {
         }
 
         @Test
-        @DisplayName("returns empty when the api-key-id index is empty (entries without an api-key-id are not indexed)")
+        @DisplayName("returns empty when the apiKeyId index is empty (entries without an apiKeyId are not indexed)")
         void whenApiKeyIdIndexEmptyThenReturnsEmpty() {
-            // findByApiKey consults only the api-key-id index. An entry that carries no
-            // api-key-id never enters it, so it cannot be matched.
+            // findByApiKey consults only the apiKeyId index. An entry that carries no
+            // apiKeyId never enters it, so it cannot be matched.
             when(properties.apiKeyIdIndex()).thenReturn(Map.of());
 
             val result = service.findByApiKey(RAW_API_KEY);
@@ -237,7 +237,7 @@ class UserLookupServiceTests {
         }
 
         @Test
-        @DisplayName("returns empty when the api-key-id is indexed but the secret does not match")
+        @DisplayName("returns empty when the apiKeyId is indexed but the secret does not match")
         void whenApiKeyIdIndexedButSecretMismatchThenReturnsEmpty() {
             val userEntry = new UserEntry();
             userEntry.setId("api-user");
@@ -245,7 +245,7 @@ class UserLookupServiceTests {
             userEntry.setApiKeyId("7A7ByyQd6U");
             when(properties.apiKeyIdIndex()).thenReturn(Map.of("7A7ByyQd6U", userEntry));
 
-            // Same api-key-id as RAW_API_KEY, different secret: the hash must not match.
+            // Same apiKeyId as RAW_API_KEY, different secret: the hash must not match.
             val result = service.findByApiKey("sapl_7A7ByyQd6U_WRONGSECRET00000000000000000000000");
 
             assertThat(result).isEmpty();
@@ -268,7 +268,7 @@ class UserLookupServiceTests {
     class ApiKeyPaddingTests {
 
         @Test
-        @DisplayName("a configured-but-wrong api-key-id and an unknown api-key-id cost the same number of Argon2 verifications, so timing cannot enumerate configured ids")
+        @DisplayName("a configured-but-wrong apiKeyId and an unknown apiKeyId cost the same number of Argon2 verifications, so timing cannot enumerate configured ids")
         void whenApiKeyIdPresentButWrongVersusAbsentThenSameVerificationCount() {
             val real    = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
             val counter = new CountingPasswordEncoder(real);
@@ -325,7 +325,7 @@ class UserLookupServiceTests {
     /**
      * Delegating encoder that counts {@code matches} invocations so a test can
      * assert that the same number of Argon2 verifications run regardless of
-     * whether an api-key-id is configured.
+     * whether an apiKeyId is configured.
      */
     private static final class CountingPasswordEncoder implements PasswordEncoder {
 

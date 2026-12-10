@@ -34,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Emits a factual WARN when a transport binds to a non-loopback address while
- * anonymous access is permitted ({@code allow-no-auth}). Running without
+ * anonymous access is permitted ({@code allowNoAuth}). Running without
  * authentication is a legitimate choice when an outer layer owns the trust
  * boundary (a service mesh, a private network segment, or an authenticating
  * reverse proxy), so this is a visible reminder rather than a refusal to
@@ -57,7 +57,7 @@ class AnonymousAccessStartupWarning {
     static final String DECISIONS        = "request authorization decisions";
 
     static final String WARN_ANONYMOUS_NETWORK_EXPOSURE = "{} is bound to a non-loopback address ({}) while "
-            + "anonymous access is enabled (allow-no-auth). Unauthenticated clients that can reach this address may "
+            + "anonymous access is enabled (allowNoAuth). Unauthenticated clients that can reach this address may "
             + "{}. Enable an authentication mode, or restrict the bind address to loopback if this exposure is "
             + "unintended.";
 

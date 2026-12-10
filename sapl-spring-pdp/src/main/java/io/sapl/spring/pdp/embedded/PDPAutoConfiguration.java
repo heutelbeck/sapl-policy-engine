@@ -163,7 +163,7 @@ public class PDPAutoConfiguration {
     /**
      * Source for observability timestamps (decision trace, attribute value
      * freshness). Defaults to the temporal {@code clock}. When
-     * {@code io.sapl.pdp.embedded.coarse-timestamps=true}, a coarse-resolution
+     * {@code io.sapl.pdp.embedded.coarseTimestamps=true}, a coarse-resolution
      * cached clock is used instead, which is cheaper per decision at high
      * throughput at the cost of coarser timestamp precision. The coarse clock is
      * owned by the application context and closed on shutdown.

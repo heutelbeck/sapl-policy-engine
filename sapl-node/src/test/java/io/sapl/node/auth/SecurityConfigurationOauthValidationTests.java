@@ -40,7 +40,7 @@ import lombok.val;
 
 /**
  * Pins the fail-fast contract of the OAuth access configuration: a malformed
- * pdp-id-claim path or a blank required scope refuses startup with an
+ * pdpIdClaim path or a blank required scope refuses startup with an
  * operator-facing message instead of silently rejecting every token at
  * runtime.
  */
@@ -80,7 +80,7 @@ class SecurityConfigurationOauthValidationTests {
 
     static Stream<Arguments> malformedConfigurations() {
         return Stream.of(
-                arguments("a malformed pdp-id-claim path", "resource_access..tenant", List.of(),
+                arguments("a malformed pdpIdClaim path", "resource_access..tenant", List.of(),
                         SecurityConfiguration.ERROR_INVALID_PDP_ID_CLAIM),
                 arguments("a blank required scope", "sapl_pdp_id", List.of("sapl:pdp", " "),
                         SecurityConfiguration.ERROR_BLANK_REQUIRED_SCOPE));

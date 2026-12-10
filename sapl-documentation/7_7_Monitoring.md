@@ -148,10 +148,10 @@ Enable metrics in `application.yml`:
 
 ```yaml
 io.sapl.pdp.embedded:
-  metrics-enabled: true
+  metricsEnabled: true
 ```
 
-SAPL Node enables metrics by default. When embedding the PDP as a library, `metrics-enabled` defaults to `false`. When disabled, no metrics are recorded and there is zero runtime overhead. The property is a final boolean that the JIT compiler evaluates at startup. Dead metric recording branches are eliminated entirely.
+SAPL Node enables metrics by default. When embedding the PDP as a library, `metricsEnabled` defaults to `false`. When disabled, no metrics are recorded and there is zero runtime overhead. The property is a final boolean that the JIT compiler evaluates at startup. Dead metric recording branches are eliminated entirely.
 
 Configure Prometheus to scrape the metrics endpoint:
 
@@ -192,8 +192,8 @@ Enable subscription lifecycle logging with two properties:
 
 ```yaml
 io.sapl.pdp.embedded:
-  print-subscription-events: true
-  print-unsubscription-events: true
+  printSubscriptionEvents: true
+  printUnsubscriptionEvents: true
 ```
 
 These log when a new authorization subscription starts and when it ends. This is useful for tracking active clients and debugging connection lifecycle issues.
@@ -206,19 +206,19 @@ Four properties control diagnostic output during policy evaluation:
 
 | Property | Description |
 |----------|-------------|
-| `print-trace` | Logs the full JSON evaluation trace on each decision. Shows every evaluation step the PDP performed. |
-| `print-json-report` | Logs a JSON evaluation report on each decision. More compact than the full trace. |
-| `print-text-report` | Logs a human readable text report on each decision. Shows which policies matched, how each was evaluated, and why the combining algorithm produced its result. |
-| `pretty-print-reports` | Pretty prints JSON in logged traces and reports. |
+| `printTrace` | Logs the full JSON evaluation trace on each decision. Shows every evaluation step the PDP performed. |
+| `printJsonReport` | Logs a JSON evaluation report on each decision. More compact than the full trace. |
+| `printTextReport` | Logs a human readable text report on each decision. Shows which policies matched, how each was evaluated, and why the combining algorithm produced its result. |
+| `prettyPrintReports` | Pretty prints JSON in logged traces and reports. |
 
 Enable all diagnostics during development:
 
 ```yaml
 io.sapl.pdp.embedded:
-  print-trace: true
-  print-json-report: true
-  print-text-report: true
-  pretty-print-reports: true
+  printTrace: true
+  printJsonReport: true
+  printTextReport: true
+  prettyPrintReports: true
 ```
 
 The text report is the most useful diagnostic tool for understanding why a particular decision was reached. It provides a step by step view of the evaluation process in a format designed for human consumption.

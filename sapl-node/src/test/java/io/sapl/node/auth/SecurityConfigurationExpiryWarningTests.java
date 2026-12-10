@@ -73,7 +73,7 @@ class SecurityConfigurationExpiryWarningTests {
     }
 
     @CsvSource({ "true, 1", "false, 0" })
-    @ParameterizedTest(name = "allow-jwt-without-expiry={0} warns {1} time(s)")
+    @ParameterizedTest(name = "allowJwtWithoutExpiry={0} warns {1} time(s)")
     @DisplayName("the node warns at start exactly when it accepts tokens without an expiry")
     void whenDecoderIsBuiltThenWarnedOnlyIfTokensWithoutExpiryAreAccepted(boolean allowJwtWithoutExpiry, int warnings) {
         val properties = new SaplNodeProperties();
