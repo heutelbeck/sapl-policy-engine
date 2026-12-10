@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -39,10 +41,13 @@ import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("TemporalFunctionLibrary")
 class TemporalFunctionLibraryTests {
@@ -465,6 +470,41 @@ class TemporalFunctionLibraryTests {
         assertThat(TemporalFunctionLibrary.toZone(timeValOf("2021-11-08T13:00:00Z"), Value.of("Invalid/Zone")))
                 .isInstanceOf(ErrorValue.class);
         assertThat(TemporalFunctionLibrary.epochSecond(Value.of(""))).isInstanceOf(ErrorValue.class);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("refuses a name of a time zone that starts with SystemV/ as a time zone it does not know")
+    void whenNameOfTimeZoneStartsWithSystemVThenItIsRefusedAsAnUnknownTimeZone(String call, Supplier<Value> result,
+            String expectedMessage) {
+        assertThat(result.get()).isInstanceOfSatisfying(ErrorValue.class,
+                error -> assertThat(error.message()).isEqualTo(expectedMessage));
+    }
+
+    static List<Arguments> whenNameOfTimeZoneStartsWithSystemVThenItIsRefusedAsAnUnknownTimeZone() {
+        return List
+                .of("SystemV/AST4", "SystemV/AST4ADT", "SystemV/CST6", "SystemV/CST6CDT", "SystemV/EST5",
+                        "SystemV/EST5EDT", "SystemV/HST10", "SystemV/MST7", "SystemV/MST7MDT", "SystemV/PST8",
+                        "SystemV/PST8PDT", "SystemV/YST9", "SystemV/YST9YDT")
+                .stream().map(Value::of).flatMap(zone -> refusalsOf(zone).stream()).toList();
+    }
+
+    private static List<Arguments> refusalsOf(TextValue zone) {
+        val localDateTime = Value.of("2021-11-08T13:12:35");
+        val localTime     = Value.of("13:12:35");
+        val localDate     = Value.of("2022-01-14");
+        val utcTime       = Value.of("2021-11-08T13:00:00Z");
+        return List.of(
+                refusal("dateTimeAtZone", zone, () -> TemporalFunctionLibrary.dateTimeAtZone(localDateTime, zone),
+                        TemporalFunctionLibrary.ERROR_INVALID_TIMEZONE.formatted(zone, localDateTime)),
+                refusal("timeInZone", zone, () -> TemporalFunctionLibrary.timeInZone(localTime, localDate, zone),
+                        TemporalFunctionLibrary.ERROR_INVALID_ZONE_TIME.formatted(zone, localTime, localDate)),
+                refusal("toZone", zone, () -> TemporalFunctionLibrary.toZone(utcTime, zone),
+                        TemporalFunctionLibrary.ERROR_INVALID_TIMEZONE.formatted(zone, utcTime)));
+    }
+
+    private static Arguments refusal(String function, TextValue zone, Supplier<Value> result, String expectedMessage) {
+        return arguments(function + " " + zone.value(), result, expectedMessage);
     }
 
     @Test

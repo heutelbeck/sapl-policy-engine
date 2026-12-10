@@ -47,7 +47,6 @@ import java.time.ZoneOffset;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -387,24 +386,18 @@ class TimePolicyInformationPointTests {
         }
 
         @Test
-        @DisplayName("a midnight crossing between the two clock reads still schedules FALSE for the end of the starting day, not a day later")
-        void whenClockCrossesMidnightBetweenReadsThenFalseFiresAtEndOfStartingDay(@Mock Clock clock) {
-            // Time-of-day and the midnight-boundary date must come from one clock read,
-            // else a tick past midnight pushes FALSE a day late.
-            val startOfReadWindow = Instant.parse("2021-11-08T23:59:59.999Z");
-            val afterMidnight     = Instant.parse("2021-11-09T00:00:00Z");
+        @DisplayName("opened in the last moments of a day, tells FALSE once the clock shows the next day")
+        void whenOpenedJustBeforeMidnightThenFalseIsToldOnceTheClockShowsTheNextDay(@Mock Clock clock) {
+            val justBeforeMidnight = Instant.parse("2021-11-08T23:59:59.999Z");
+            val midnight           = Instant.parse("2021-11-09T00:00:00Z");
             when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-            // First read decides time of day, second read supplies the boundary date, which
-            // must not be a later day.
-            when(clock.instant()).thenReturn(startOfReadWindow, afterMidnight);
-            val scheduler = new TestTimeScheduler(startOfReadWindow);
+            when(clock.instant()).thenReturn(justBeforeMidnight, midnight);
+            val scheduler = new TestTimeScheduler(justBeforeMidnight);
             val sut       = new TimePolicyInformationPoint(clock, scheduler);
 
             try (val stream = sut.localTimeIsAfter(Value.of("17:00"))) {
                 StreamAssertions.assertThat(stream).awaitsNext(Value.TRUE);
-                // Past the end of the starting day but before the next day ends, so FALSE must
-                // already be due.
-                scheduler.advanceTo(Instant.parse("2021-11-09T12:00:00Z"));
+                scheduler.advanceTo(midnight);
                 StreamAssertions.assertThat(stream).awaitsNext(Value.FALSE);
             }
         }
@@ -522,17 +515,12 @@ class TimePolicyInformationPointTests {
         }
 
         @Test
-        @DisplayName("schedules only the next boundary, never a past-due one, while waiting")
+        @DisplayName("waits for one time only, the next at which the answer can change")
         void whenStartingAfterIntervalThenSchedulesOnlyTheNextBoundary() {
             val f = fixtureAt("2021-11-08T18:00:00Z");
             try (val stream = f.sut.localTimeIsBetween(Value.of("14:00:00"), Value.of("16:00"))) {
                 StreamAssertions.assertThat(stream).awaitsNext(Value.FALSE);
-                // Lazy repeat queues only the next-day start boundary. An eager loop would also
-                // queue a past-due
-                // end-of-today boundary whose stray emission overwrites the legitimate next
-                // transition.
-                await().during(Duration.ofMillis(100)).atMost(Duration.ofMillis(300))
-                        .until(() -> f.scheduler.pendingCount() == 1);
+                assertThat(f.scheduler.pendingCount()).isEqualTo(1);
             }
         }
 

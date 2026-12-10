@@ -66,6 +66,7 @@
 - `toml` refuses `inf`, `nan` and integers beyond 64 bits. `valToToml` takes objects only.
 - `xml.valToXml` refuses names that are no element names.
 - Timestamps in `time` and `x509.isValidAt` need seconds and an offset. `time.timeBetween` counts weeks and longer in UTC.
+- The `time` functions and the `<time.*>` attributes refuse the time zone names under `SystemV/`, which the IANA time zone database no longer holds.
 - `semver.isPreRelease` is true only with pre-release identifiers. Caret ranges below 1.0 follow node-semver.
 - `x509.extractCommonName` returns the most specific CN.
 - EC keys must use P-256, P-384 or P-521.
@@ -117,6 +118,7 @@
 - `decideOnce` follows a change of the configuration while it waits for an attribute.
 - Numbers stay exact in PIP responses, `pdp.json`, the OpenID Authorization API, GraphQL and the playground.
 - Functions, messages, the node and the CLI no longer depend on the locale of the JVM.
+- `<time.localTimeIsAfter>`, `<time.localTimeIsBefore>`, `<time.localTimeIsBetween>`, `<time.weekdayIn>`, `<time.dayOfWeekBetween>`, `<time.monthIn>` and `<time.monthBetween>` tell what holds at the time the clock shows, also after the clock was set, in an hour that the clocks of a time zone skip or repeat and on a day that a time zone leaves out or begins twice. `localTimeIsBefore` no longer stays `true` after a checkpoint in a skipped hour. They tell a value once per change and read the names of days and months independently of the locale of the JVM.
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
 - An error of a function carries the location of the call.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.

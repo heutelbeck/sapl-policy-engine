@@ -117,6 +117,7 @@ public class TemporalFunctionLibrary {
     static final String ERROR_INVALID_TIMESTAMPS      = "Invalid timestamp(s) in comparison: %s, %s.";
     static final String ERROR_INVALID_TIMESTAMP_RANGE = "Invalid timestamp(s) in range check: %s in [%s, %s].";
     static final String ERROR_INVALID_TIMEZONE        = "Invalid timezone %s for datetime %s.";
+    static final String ERROR_INVALID_ZONE            = "Invalid timezone: %s.";
     static final String ERROR_INVALID_ZONE_TIME       = "Invalid timezone %s for time %s on date %s.";
     static final String ERROR_ISO_DURATION_BLANK      = "ISO duration parameter cannot be blank.";
     static final String ERROR_TEMPORAL_ARITHMETIC     = "Temporal arithmetic failed for %s with amount %s.";
@@ -1189,7 +1190,8 @@ public class TemporalFunctionLibrary {
         if (ZoneId.SHORT_IDS.containsKey(zoneIdStr)) {
             return ZoneId.of(zoneIdStr, ZoneId.SHORT_IDS);
         }
-        return ZoneId.of(zoneIdStr);
+        return TimeZoneReader.read(zoneIdStr)
+                .orElseThrow(() -> new DateTimeException(ERROR_INVALID_ZONE.formatted(zoneIdStr)));
     }
 
     private static ZoneOffset parseZoneOffset(TextValue offset) {

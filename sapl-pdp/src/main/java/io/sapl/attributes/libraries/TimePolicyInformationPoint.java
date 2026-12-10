@@ -27,21 +27,23 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
+import io.sapl.attributes.libraries.LocalFact.DayOfWeekIn;
+import io.sapl.attributes.libraries.LocalFact.MonthIn;
+import io.sapl.attributes.libraries.LocalFact.TimeOfDay;
+import io.sapl.functions.libraries.TimeZoneReader;
 import io.sapl.functions.libraries.TimestampReader;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.Month;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 @RequiredArgsConstructor
@@ -264,8 +266,7 @@ public class TimePolicyInformationPoint {
             ```
             """)
     public Stream<Value> localTimeIsBefore(TextValue checkpoint) {
-        return guarded(() -> Streams.map(localTimeIsAfterStream(LocalTime.parse(checkpoint.value()), defaultZone()),
-                TimePolicyInformationPoint::negateBoolean));
+        return guarded(() -> localTimeIsBeforeStream(LocalTime.parse(checkpoint.value()), defaultZone()));
     }
 
     /**
@@ -295,8 +296,7 @@ public class TimePolicyInformationPoint {
     public Stream<Value> localTimeIsBefore(TextValue checkpoint, TextValue timezone) {
         return guarded(() -> {
             val zone = resolveZone(timezone);
-            return Streams.map(localTimeIsAfterStream(LocalTime.parse(checkpoint.value()), zone),
-                    TimePolicyInformationPoint::negateBoolean);
+            return localTimeIsBeforeStream(LocalTime.parse(checkpoint.value()), zone);
         });
     }
 
@@ -772,41 +772,19 @@ public class TimePolicyInformationPoint {
         if (checkpoint.equals(LocalTime.MAX)) {
             return Streams.just(Value.FALSE);
         }
+        return told(new TimeOfDay(checkpoint, LocalTime.MAX), zone);
+    }
 
-        val now   = zonedNow(zone);
-        val local = now.toLocalTime();
-        val today = now.toLocalDate();
-        if (local.isAfter(checkpoint)) {
-            val tillMidnight = boolAtDate(Value.FALSE, LocalTime.MAX, today, zone);
-            return Streams.concat(Streams.just(Value.TRUE), tillMidnight,
-                    afterCheckpointFollowingDays(checkpoint, zone));
+    private Stream<Value> localTimeIsBeforeStream(LocalTime checkpoint, ZoneId zone) {
+        if (checkpoint.equals(LocalTime.MIN)) {
+            return Streams.just(Value.FALSE);
         }
-        val tillCheckpoint = boolAtDate(Value.TRUE, checkpoint, today, zone);
-        val tillMidnight   = boolAtDate(Value.FALSE, LocalTime.MAX, today, zone);
-        return Streams.concat(Streams.just(Value.FALSE), tillCheckpoint, tillMidnight,
-                afterCheckpointFollowingDays(checkpoint, zone));
-    }
-
-    private Stream<Value> afterCheckpointFollowingDays(LocalTime checkpoint, ZoneId zone) {
-        return Streams.repeat(() -> {
-            // The caller has already covered "current day after checkpoint" via
-            // a tillMidnight segment, so the next emission this repeat produces
-            // is always for the NEXT day, not today. Computing the date as
-            // tomorrow-relative-to-now also keeps subsequent iterations correct:
-            // each iteration's supplier evaluates just after the previous
-            // endOfDay fired (clock at day N's end-of-day), so today = day N
-            // and tomorrow = day N+1, which is exactly the iteration we want
-            // to schedule next.
-            val nextDay    = zonedNow(zone).toLocalDate().plusDays(1);
-            val startOfDay = boolAtDate(Value.TRUE, checkpoint, nextDay, zone);
-            val endOfDay   = boolAtDate(Value.FALSE, LocalTime.MAX, nextDay, zone);
-            return Streams.concat(startOfDay, endOfDay);
-        });
-    }
-
-    private Stream<Value> boolAtDate(Value value, LocalTime to, LocalDate date, ZoneId zone) {
-        val targetInstant = to.atDate(date).atZone(zone).toInstant();
-        return Streams.scheduledAt(value, targetInstant, scheduler);
+        if (checkpoint.equals(LocalTime.MAX)) {
+            return Streams.just(Value.TRUE);
+        }
+        // It is before the checkpoint whenever it is not after it: from the last
+        // moment of a day until the checkpoint of the next day.
+        return told(new TimeOfDay(LocalTime.MAX, checkpoint), zone);
     }
 
     private Stream<Value> localTimeIsBetweenStream(LocalTime t1, LocalTime t2, ZoneId zone) {
@@ -819,80 +797,25 @@ public class TimePolicyInformationPoint {
         if (t1.equals(LocalTime.MAX) && t2.equals(LocalTime.MIN)) {
             return Streams.just(Value.TRUE);
         }
-        val intervalWrapsAroundMidnight = t1.isAfter(t2);
-        if (intervalWrapsAroundMidnight) {
-            return Streams.map(localTimeIsBetweenAscending(t2, t1, zone), TimePolicyInformationPoint::negateBoolean);
-        }
-        return localTimeIsBetweenAscending(t1, t2, zone);
-    }
-
-    private Stream<Value> localTimeIsBetweenAscending(LocalTime start, LocalTime end, ZoneId zone) {
-        val now      = zonedNow(zone);
-        val local    = now.toLocalTime();
-        val today    = now.toLocalDate();
-        val tomorrow = today.plusDays(1);
-
-        Stream<Value> initialStates;
-        if (local.isBefore(start)) {
-            val startInstant = start.atDate(today).atZone(zone).toInstant();
-            initialStates = Streams.concat(Streams.just(Value.FALSE),
-                    Streams.scheduledAt(Value.TRUE, startInstant, scheduler));
-        } else if (local.isAfter(end)) {
-            val nextStartInstant = start.atDate(tomorrow).atZone(zone).toInstant();
-            initialStates = Streams.concat(Streams.just(Value.FALSE),
-                    Streams.scheduledAt(Value.TRUE, nextStartInstant, scheduler));
-        } else {
-            val endInstant       = end.atDate(today).atZone(zone).toInstant();
-            val nextStartInstant = start.atDate(tomorrow).atZone(zone).toInstant();
-            initialStates = Streams.concat(Streams.just(Value.TRUE),
-                    Streams.scheduledAt(Value.FALSE, endInstant, scheduler),
-                    Streams.scheduledAt(Value.TRUE, nextStartInstant, scheduler));
-        }
-
-        val repeated = Streams.repeat(() -> {
-            val now2      = zonedNow(zone);
-            val today2    = now2.toLocalDate();
-            val zonedEnd  = end.atDate(today2).atZone(zone).toInstant();
-            val nextStart = start.atDate(today2.plusDays(1)).atZone(zone).toInstant();
-            return Streams.concat(Streams.scheduledAt(Value.FALSE, zonedEnd, scheduler),
-                    Streams.scheduledAt(Value.TRUE, nextStart, scheduler));
-        });
-
-        return Streams.concat(initialStates, repeated);
+        return told(new TimeOfDay(t1, t2), zone);
     }
 
     private Stream<Value> dayBasedStream(EnumSet<DayOfWeek> daySet, ZoneId zone) {
         if (daySet.size() == 7) {
             return Streams.just(Value.TRUE);
         }
-        return Streams.repeat(() -> {
-            val now          = zonedNow(zone);
-            val currentDay   = now.getDayOfWeek();
-            val isIn         = daySet.contains(currentDay);
-            val daysToNext   = daysUntilStateChange(currentDay, daySet, isIn);
-            val nextBoundary = now.toLocalDate().plusDays(daysToNext).atStartOfDay(zone);
-            val nextInstant  = nextBoundary.toInstant();
-            val current      = Value.of(isIn);
-            val next         = Value.of(!isIn);
-            return Streams.concat(Streams.just(current), Streams.scheduledAt(next, nextInstant, scheduler));
-        });
+        return told(new DayOfWeekIn(daySet), zone);
     }
 
     private Stream<Value> monthBasedStream(EnumSet<Month> monthSet, ZoneId zone) {
         if (monthSet.size() == 12) {
             return Streams.just(Value.TRUE);
         }
-        return Streams.repeat(() -> {
-            val now          = zonedNow(zone);
-            val currentMonth = now.getMonth();
-            val isIn         = monthSet.contains(currentMonth);
-            val monthsToNext = monthsUntilStateChange(currentMonth, monthSet, isIn);
-            val nextBoundary = now.toLocalDate().withDayOfMonth(1).plusMonths(monthsToNext).atStartOfDay(zone);
-            val nextInstant  = nextBoundary.toInstant();
-            val current      = Value.of(isIn);
-            val next         = Value.of(!isIn);
-            return Streams.concat(Streams.just(current), Streams.scheduledAt(next, nextInstant, scheduler));
-        });
+        return told(new MonthIn(monthSet), zone);
+    }
+
+    private Stream<Value> told(LocalFact fact, ZoneId zone) {
+        return LocalFactStream.open(fact, zone, clock, scheduler);
     }
 
     private Stream<Value> toggleStream(Duration trueDuration, Duration falseDuration) {
@@ -954,16 +877,9 @@ public class TimePolicyInformationPoint {
         return clock.getZone();
     }
 
-    private ZoneId resolveZone(TextValue timezone) {
-        try {
-            return ZoneId.of(timezone.value());
-        } catch (DateTimeException e) {
-            throw new IllegalArgumentException(String.format(ERROR_TIMEZONE_INVALID, timezone.value()), e);
-        }
-    }
-
-    private ZonedDateTime zonedNow(ZoneId zone) {
-        return clock.instant().atZone(zone);
+    private static ZoneId resolveZone(TextValue timezone) {
+        return TimeZoneReader.read(timezone.value())
+                .orElseThrow(() -> new IllegalArgumentException(ERROR_TIMEZONE_INVALID.formatted(timezone.value())));
     }
 
     private static EnumSet<DayOfWeek> parseDaySet(ArrayValue days) {
@@ -976,7 +892,7 @@ public class TimePolicyInformationPoint {
                 throw new IllegalArgumentException(String.format(ERROR_DAY_NAME_INVALID, day));
             }
             try {
-                daySet.add(DayOfWeek.valueOf(name.toUpperCase()));
+                daySet.add(DayOfWeek.valueOf(name.toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException e) {
                 throw new IllegalArgumentException(String.format(ERROR_DAY_NAME_INVALID, name), e);
             }
@@ -987,13 +903,13 @@ public class TimePolicyInformationPoint {
     private static EnumSet<DayOfWeek> buildDayRange(TextValue startDay, TextValue endDay) {
         DayOfWeek start;
         try {
-            start = DayOfWeek.valueOf(startDay.value().toUpperCase());
+            start = DayOfWeek.valueOf(startDay.value().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(String.format(ERROR_START_DAY_INVALID, startDay.value()), e);
         }
         DayOfWeek end;
         try {
-            end = DayOfWeek.valueOf(endDay.value().toUpperCase());
+            end = DayOfWeek.valueOf(endDay.value().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(String.format(ERROR_END_DAY_INVALID, endDay.value()), e);
         }
@@ -1009,16 +925,6 @@ public class TimePolicyInformationPoint {
         return daySet;
     }
 
-    private static int daysUntilStateChange(DayOfWeek current, EnumSet<DayOfWeek> daySet, boolean currentlyIn) {
-        for (int i = 1; i <= 7; i++) {
-            val candidate = current.plus(i);
-            if (daySet.contains(candidate) != currentlyIn) {
-                return i;
-            }
-        }
-        return 7;
-    }
-
     private static EnumSet<Month> parseMonthSet(ArrayValue months) {
         if (months.isEmpty()) {
             throw new IllegalArgumentException(ERROR_MONTHS_ARRAY_EMPTY);
@@ -1028,7 +934,7 @@ public class TimePolicyInformationPoint {
             switch (month) {
             case TextValue(var name)     -> {
                 try {
-                    monthSet.add(Month.valueOf(name.toUpperCase()));
+                    monthSet.add(Month.valueOf(name.toUpperCase(Locale.ROOT)));
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException(String.format(ERROR_MONTH_NAME_INVALID, name), e);
                 }
@@ -1067,15 +973,5 @@ public class TimePolicyInformationPoint {
             current = current.plus(1);
         }
         return monthSet;
-    }
-
-    private static int monthsUntilStateChange(Month current, EnumSet<Month> monthSet, boolean currentlyIn) {
-        for (int i = 1; i <= 12; i++) {
-            val candidate = current.plus(i);
-            if (monthSet.contains(candidate) != currentlyIn) {
-                return i;
-            }
-        }
-        return 12;
     }
 }
