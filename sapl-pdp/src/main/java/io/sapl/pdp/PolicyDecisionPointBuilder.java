@@ -169,6 +169,8 @@ public class PolicyDecisionPointBuilder {
     static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS          = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
     static final String WARN_ERROR_CLOSING_RESOURCE                 = "Error closing {} during failed PDP build: {}";
 
+    private static final Duration HTTP_CONNECT_TIMEOUT = Duration.ofSeconds(10L);
+
     private PolicyDecisionPointBuilder(JsonMapper mapper) {
         this.mapper = mapper;
         this.clock  = Clock.systemUTC();
@@ -1193,9 +1195,7 @@ public class PolicyDecisionPointBuilder {
         val scheduler = new RealTimeScheduler(clock);
 
         if (includeDefaults) {
-            // 5 second TCP connect cap so a stalled remote PIP host does not
-            // hang the calling decision indefinitely.
-            val httpClient  = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            val httpClient  = httpClientOfDefaultPips();
             val webClient   = new BlockingWebClient(mapper, httpClient);
             val keyProvider = new JWTKeyProvider(httpClient, clock);
 
@@ -1210,6 +1210,12 @@ public class PolicyDecisionPointBuilder {
         }
 
         return broker;
+    }
+
+    // The TCP connect cap, so that a stalled remote PIP host does not hang the
+    // calling decision indefinitely.
+    static HttpClient httpClientOfDefaultPips() {
+        return HttpClient.newBuilder().connectTimeout(HTTP_CONNECT_TIMEOUT).build();
     }
 
     private IdFactory resolveIdFactory() {

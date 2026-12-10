@@ -74,9 +74,9 @@ public class HttpPolicyInformationPoint {
             |---|---|---|---|
             | `baseUrl` | text | (required) | The base URL for the HTTP request. |
             | `path` | text | `""` | Path appended to the base URL. |
-            | `urlParameters` | object | `{}` | Key-value pairs for HTTP query parameters. |
-            | `headers` | object | `{}` | Key-value pairs for HTTP request headers. |
-            | `body` | any | (none) | The request body. |
+            | `urlParameters` | object | `{}` | Key-value pairs for HTTP query parameters. The values are texts, numbers and booleans. |
+            | `headers` | object | `{}` | Key-value pairs for HTTP request headers. Headers that frame or route the request, such as `Host`, `Content-Length` and `Transfer-Encoding`, are refused. |
+            | `body` | any | (none) | The request body. For a WebSocket it is a text, a number or a boolean and is sent as the first message. |
             | `accept` | text | `"application/json"` | Accepted response media type. |
             | `contentType` | text | `"application/json"` | Media type of the request body. |
             | `maxResponseBytes` | number | `1048576` | Maximum response body, SSE event, or WebSocket message size in bytes. An oversized payload fails closed to an error value. |
@@ -84,6 +84,9 @@ public class HttpPolicyInformationPoint {
 
             The `secretsKey` field is request metadata and is stripped before the HTTP request is
             sent.
+
+            A request names the engine as its user agent with the header `User-Agent: SAPL/<version>`,
+            unless `headers` sets a `User-Agent` itself.
 
             Polling cadence is not a request setting. Each call issues one request and emits one
             value. The engine re-evaluates the attribute on its own schedule via the
@@ -111,15 +114,17 @@ public class HttpPolicyInformationPoint {
             | `allowedBaseUrls` | The destinations the entry may be sent to. Required. An entry that declares none permits nothing. |
 
             For a request with `"secretsKey": "weather-api"`, the PDP resolves
-            `secrets.http.weather-api` from each secrets source, checks the request `baseUrl`
-            against that entry's `allowedBaseUrls`, and attaches its `headers` only if the
-            destination is permitted.
+            `secrets.http.weather-api` from each secrets source, checks the request URL, which is
+            the `baseUrl` followed by the `path`, against that entry's `allowedBaseUrls`, and
+            attaches its `headers` only if the destination is permitted.
 
             An `allowedBaseUrls` prefix matches by scheme, host, and port, then by path prefix at
             a segment boundary. It is a structural match, not a string prefix, so
             `https://api.example.com` does not match `https://api.example.com.attacker.com`. The
             scheme is part of the match, so plaintext transport is permitted only when the operator
-            lists an `http`/`ws` prefix explicitly.
+            lists an `http`/`ws` prefix explicitly. A request URL with a path segment `.` or `..`,
+            also in percent-encoding, matches nothing, because a server may resolve such a segment
+            to a path outside the prefix.
 
             ### Header Precedence
 
@@ -177,9 +182,10 @@ public class HttpPolicyInformationPoint {
               (`Authorization` or `Proxy-Authorization`) is rejected. Supply credentials through
               the `secrets` channels instead and select them with `secretsKey`. The `secretsKey`
               field itself is non-sensitive metadata and is safe to use in policies.
-            * A named secret is attached only when the request `baseUrl` matches that secret's
-              `allowedBaseUrls`. A secret with no matching entry, including one that declares none,
-              is never sent. Because the match includes the scheme, cleartext transport is an
+            * A named secret is attached only when the request URL, which is the `baseUrl` followed
+              by the `path`, matches that secret's `allowedBaseUrls`. This is the URL the request is
+              sent to. A secret with no matching entry, including one that declares none, is never
+              sent. Because the match includes the scheme, cleartext transport is an
               explicit operator choice per destination, not a policy decision.
 
             ## Media Type Handling
@@ -191,7 +197,10 @@ public class HttpPolicyInformationPoint {
 
             ## Timeouts
 
-            Connection timeout is 10 seconds, read timeout is 30 seconds. Unresponsive
+            Connection timeout is 10 seconds, read timeout is 30 seconds. The read timeout bounds
+            the whole answer to a request including its body. For server-sent events it bounds the
+            time until the response headers arrive, and for a WebSocket the handshake. A stream of
+            server-sent events and an open WebSocket are not bounded in time. Unresponsive
             endpoints result in an error value.
             """;
 
@@ -225,8 +234,7 @@ public class HttpPolicyInformationPoint {
     private final BlockingWebClient webClient;
 
     /**
-     * Performs an HTTP GET against {@code requestSettings.baseUrl} and
-     * polls it according to the request settings.
+     * Performs an HTTP GET against {@code requestSettings.baseUrl}.
      *
      * @param ctx the attribute access context (variables, secrets sources)
      * @param requestSettings request configuration object
@@ -234,8 +242,7 @@ public class HttpPolicyInformationPoint {
      */
     @EnvironmentAttribute(docs = """
             ```<get(OBJECT requestSettings)>``` is an environment attribute stream and takes no left-hand arguments.
-            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP GET request and
-            polls it according the the settings.
+            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP GET request.
 
             Example:
             ```sapl
@@ -264,8 +271,7 @@ public class HttpPolicyInformationPoint {
      */
     @EnvironmentAttribute(docs = """
             ```<post(OBJECT requestSettings)>``` is an environment attribute stream and takes no left-hand arguments.
-            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP POST request and
-            polls it according the the settings.
+            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP POST request.
 
             Example:
             ```sapl
@@ -292,8 +298,7 @@ public class HttpPolicyInformationPoint {
      */
     @EnvironmentAttribute(docs = """
             ```<put(OBJECT requestSettings)>``` is an environment attribute stream and takes no left-hand arguments.
-            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP PUT request and
-            polls it according the the settings.
+            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP PUT request.
 
             Example:
             ```sapl
@@ -320,8 +325,7 @@ public class HttpPolicyInformationPoint {
      */
     @EnvironmentAttribute(docs = """
             ```<patch(OBJECT requestSettings)>``` is an environment attribute stream and takes no left-hand arguments.
-            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP PATCH request and
-            polls it according the the settings.
+            This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP PATCH request.
 
             Example:
             ```sapl
@@ -349,7 +353,7 @@ public class HttpPolicyInformationPoint {
     @EnvironmentAttribute(docs = """
             ```<delete(OBJECT requestSettings)>``` is an environment attribute stream and takes no left-hand arguments.
             This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP DELETE
-            request and polls it according the the settings.
+            request.
 
             Example:
             ```sapl
@@ -385,7 +389,7 @@ public class HttpPolicyInformationPoint {
             policy "http example"
             permit
               var request = {
-                                "baseUrl": "https://example.com",
+                                "baseUrl": "wss://example.com",
                                 "path": "/status",
                                 "body": "message"
                             };
@@ -432,7 +436,7 @@ public class HttpPolicyInformationPoint {
             ```(TEXT resourceUrl).<get(OBJECT requestSettings)>``` is an attribute of the resource identified by
             the ```resourceUrl```.
             This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP GET
-            request and polls it according the the settings.
+            request.
 
             Example:
             ```sapl
@@ -474,7 +478,7 @@ public class HttpPolicyInformationPoint {
             ```(TEXT resourceUrl).<post(OBJECT requestSettings)>``` is an attribute of the resource identified by
             the ```resourceUrl```.
             This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP POST
-            request and polls it according the the settings.
+            request.
 
             Example:
             ```sapl
@@ -516,7 +520,7 @@ public class HttpPolicyInformationPoint {
             ```(TEXT resourceUrl).<put(OBJECT requestSettings)>``` is an attribute of the resource identified by
             the ```resourceUrl```.
             This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP PUT
-            request and polls it according the the settings.
+            request.
 
             Example:
             ```sapl
@@ -558,7 +562,7 @@ public class HttpPolicyInformationPoint {
             ```(TEXT resourceUrl).<patch(OBJECT requestSettings)>``` is an attribute of the resource identified by
             the ```resourceUrl```.
             This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP PATCH
-            request and polls it according the the settings.
+            request.
 
             Example:
             ```sapl
@@ -600,7 +604,7 @@ public class HttpPolicyInformationPoint {
             ```(TEXT resourceUrl).<delete(OBJECT requestSettings)>``` is an attribute of the resource identified by
             the ```resourceUrl```.
             This attribute takes a ```requestSettings``` object as a parameter and performs the matching HTTP DELETE
-            request and polls it according the the settings.
+            request.
 
             Example:
             ```sapl
@@ -649,7 +653,7 @@ public class HttpPolicyInformationPoint {
             policy "http example"
             permit
               var request = { "body": "message" };
-              "https://example.com/status".<http.websocket(request)>.health == "GOOD";
+              "wss://example.com/status".<http.websocket(request)>.health == "GOOD";
             ```
             """)
     public Stream<Value> websocket(TextValue resourceUrl, AttributeAccessContext ctx, ObjectValue requestSettings) {
@@ -676,7 +680,9 @@ public class HttpPolicyInformationPoint {
      * dispatches through {@code sender}. First, a policy must not supply a
      * credential header itself. Second, every secret that contributes headers
      * must permit the request destination through its own {@code allowedBaseUrls}
-     * contract. Either violation returns an error value and no request is made.
+     * contract. The destination is the URL of {@code baseUrl} and {@code path},
+     * which is the URL the client sends the request to. Either violation returns
+     * an error value and no request is made.
      */
     private static Stream<Value> guardAndSend(AttributeAccessContext ctx, ObjectValue requestSettings,
             Function<ObjectValue, Stream<Value>> sender) {
@@ -713,21 +719,57 @@ public class HttpPolicyInformationPoint {
         if (!(secretsKey instanceof SecretsKeySelection.Named(var name))) {
             return null;
         }
-        val baseUrl = baseUrlOf(requestSettings);
+        val destination = BlockingWebClient.requestUrl(requestSettings).orElse(null);
         for (val secrets : List.of(ctx.pdpSecrets().expose(), ctx.subscriptionSecrets().expose())) {
-            if (!resolveHttpHeaders(secrets, secretsKey).isEmpty() && !destinationPermitted(secrets, name, baseUrl)) {
-                return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(baseUrl));
+            if (!resolveHttpHeaders(secrets, secretsKey).isEmpty()
+                    && !destinationPermitted(secrets, name, destination)) {
+                return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(destination));
             }
         }
         return null;
     }
 
-    private static boolean destinationPermitted(ObjectValue secrets, String name, @Nullable String baseUrl) {
-        if (baseUrl == null) {
+    /**
+     * True when the destination, which is the URL the client sends the request
+     * to, lies within a prefix the named secret is bound to. A destination that
+     * cannot be parsed or has a dot segment lies nowhere, because a server may
+     * resolve a dot segment to a path outside the prefix.
+     */
+    private static boolean destinationPermitted(ObjectValue secrets, String name, @Nullable String destination) {
+        if (destination == null) {
+            return false;
+        }
+        final URI request;
+        try {
+            request = new URI(destination);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        if (hasDotSegment(request.getRawPath())) {
             return false;
         }
         for (val allowedPrefix : allowedBaseUrls(secrets, name)) {
-            if (destinationMatches(allowedPrefix, baseUrl)) {
+            if (destinationMatches(allowedPrefix, request)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when a path has a segment {@code .} or {@code ..}, also when its
+     * dots or the slashes around it are percent-encoded or the segment carries
+     * path parameters.
+     */
+    private static boolean hasDotSegment(@Nullable String rawPath) {
+        if (rawPath == null) {
+            return false;
+        }
+        val decoded = rawPath.toLowerCase(Locale.ROOT).replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
+        for (val segment : decoded.split("/", -1)) {
+            val parameters = segment.indexOf(';');
+            val name       = parameters < 0 ? segment : segment.substring(0, parameters);
+            if (".".equals(name) || "..".equals(name)) {
                 return true;
             }
         }
@@ -750,18 +792,16 @@ public class HttpPolicyInformationPoint {
     }
 
     /**
-     * True when {@code requestUrl} falls under {@code allowedPrefix} by scheme,
+     * True when {@code request} falls under {@code allowedPrefix} by scheme,
      * host, and effective port equality plus a path-segment prefix. Component
      * comparison, not string prefix, so {@code https://api.corp} does not match
      * {@code https://api.corp.attacker.com}. A prefix that cannot be parsed
      * matches nothing.
      */
-    private static boolean destinationMatches(String allowedPrefix, String requestUrl) {
+    private static boolean destinationMatches(String allowedPrefix, URI request) {
         final URI allowed;
-        final URI request;
         try {
             allowed = new URI(allowedPrefix);
-            request = new URI(requestUrl);
         } catch (URISyntaxException e) {
             return false;
         }
@@ -799,10 +839,6 @@ public class HttpPolicyInformationPoint {
             return true;
         }
         return request.equals(trimmed) || request.startsWith(trimmed + "/");
-    }
-
-    private static @Nullable String baseUrlOf(ObjectValue requestSettings) {
-        return requestSettings.get(BlockingWebClient.BASE_URL) instanceof TextValue(var url) ? url : null;
     }
 
     static ObjectValue mergeHeaders(AttributeAccessContext ctx, ObjectValue requestSettings) {

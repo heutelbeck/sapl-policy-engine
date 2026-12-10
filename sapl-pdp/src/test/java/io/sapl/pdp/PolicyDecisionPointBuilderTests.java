@@ -32,6 +32,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,6 +111,14 @@ class PolicyDecisionPointBuilderTests {
         val builder             = PolicyDecisionPointBuilder.withDefaults().withPluginsSource(nonDeliveringSource);
         assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
                 .hasMessage(PolicyDecisionPointBuilder.ERROR_NO_PLUGINS_AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("the HTTP client of the default policy information points gives a connection 10 seconds to be established")
+    void whenDefaultPipsAreWiredThenTheirHttpClientConnectsWithinTenSeconds() {
+        try (val httpClient = PolicyDecisionPointBuilder.httpClientOfDefaultPips()) {
+            assertThat(httpClient.connectTimeout()).contains(Duration.ofSeconds(10));
+        }
     }
 
     @Test

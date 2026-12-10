@@ -31,12 +31,15 @@ import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.test.stream.StreamAssertions;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
+import io.sapl.pdp.SaplBuildInfo;
 import lombok.val;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.awaitility.Awaitility;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -691,6 +695,270 @@ class HttpPolicyInformationPointTests {
         }
     }
 
+    @Nested
+    @DisplayName("Destination of a secret")
+    class SecretDestinations {
+
+        private static final String BOUND_TO_PUBLIC = "https://api.corp/public";
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a secret is refused to a URL of baseUrl and path that lies outside its allowedBaseUrls or has a dot segment")
+        void whenUrlOfBaseUrlAndPathIsNotPermittedThenErrorAndNoCall(String name, String allowedBaseUrl, String baseUrl,
+                String path) {
+            val ctx     = pdpContext(namedHttpSecretsWithDest(SECRET_KEY, allowedBaseUrl, "X-Api-Key", "secret"));
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = requestWithPathAndSecretsKey(baseUrl, Value.of(path));
+
+            val stream = pip.get(ctx, request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(Value.error(
+                    HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED, SECRET_KEY, baseUrl + path));
+        }
+
+        static java.util.stream.Stream<Arguments> whenUrlOfBaseUrlAndPathIsNotPermittedThenErrorAndNoCall() {
+            return java.util.stream.Stream.of(
+                    arguments("path that turns the host into userinfo", "http://allowed.example",
+                            "http://allowed.example", "@attacker.example/steal"),
+                    arguments("path that adds a port", "http://allowed.example", "http://allowed.example",
+                            ":8443/steal"),
+                    arguments("path that extends the host", "https://api.corp", "https://api.corp",
+                            ".attacker.example/x"),
+                    arguments("path that extends the last segment of the prefix", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC,
+                            "ations"),
+                    arguments("segment .. that leaves the prefix", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC, "/../private"),
+                    arguments("segment .. at the end", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC, "/x/.."),
+                    arguments("segment .", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC, "/./x"),
+                    arguments("segment .. with both dots percent-encoded", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC,
+                            "/%2e%2e/private"),
+                    arguments("segment .. with the first dot percent-encoded in upper case", BOUND_TO_PUBLIC,
+                            BOUND_TO_PUBLIC, "/%2E./private"),
+                    arguments("segment .. with the second dot percent-encoded", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC,
+                            "/.%2e/private"),
+                    arguments("segment . percent-encoded", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC, "/%2e/private"),
+                    arguments("segment .. with a path parameter", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC, "/..;x=1/private"),
+                    arguments("segment .. before a percent-encoded slash", BOUND_TO_PUBLIC, BOUND_TO_PUBLIC,
+                            "/..%2Fprivate"),
+                    arguments("segment .. between a percent-encoded slash and a percent-encoded backslash",
+                            BOUND_TO_PUBLIC, BOUND_TO_PUBLIC, "/x%2f%2e%2e%5Cprivate"),
+                    arguments("segment .. in the baseUrl", BOUND_TO_PUBLIC, "https://api.corp/public/../private", ""));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a secret travels to a URL of baseUrl and path within its allowedBaseUrls, and the client gets baseUrl and path as the policy wrote them")
+        void whenUrlOfBaseUrlAndPathIsPermittedThenClientGetsTheSettings(String name, String baseUrl, Value path) {
+            stubHttpRequest(mockClient);
+            val ctx      = pdpContext(namedHttpSecretsWithDest(SECRET_KEY, BOUND_TO_PUBLIC, "X-Api-Key", "secret"));
+            val pip      = new HttpPolicyInformationPoint(mockClient);
+            val expected = ObjectValue.builder().put("baseUrl", Value.of(baseUrl)).put("path", path)
+                    .put("headers", ObjectValue.builder().put("X-Api-Key", Value.of("secret")).build()).build();
+
+            pip.get(ctx, requestWithPathAndSecretsKey(baseUrl, path));
+
+            verify(mockClient, times(1)).httpRequest("GET", expected);
+        }
+
+        static java.util.stream.Stream<Arguments> whenUrlOfBaseUrlAndPathIsPermittedThenClientGetsTheSettings() {
+            return java.util.stream.Stream.of(
+                    arguments("prefix in the baseUrl and the rest in the path", BOUND_TO_PUBLIC, Value.of("/v1/items")),
+                    arguments("host in the baseUrl and the prefix in the path", "https://api.corp",
+                            Value.of("/public/x")),
+                    arguments("dots in the query only", BOUND_TO_PUBLIC, Value.of("/v1/items?x=..")),
+                    arguments("dots within segments", BOUND_TO_PUBLIC, Value.of("/a..b/.hidden/c.../%2ex")),
+                    arguments("path that is a number counts as no path", BOUND_TO_PUBLIC, Value.of(5)),
+                    arguments("path that is null counts as no path", BOUND_TO_PUBLIC, Value.NULL));
+        }
+
+        @Test
+        @DisplayName("a request without a secret is not judged, so its dot segments reach the client as written")
+        void whenNoSecretIsSelectedThenDotSegmentsReachTheClient() {
+            stubHttpRequest(mockClient);
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("baseUrl", Value.of("http://api.corp/public"))
+                    .put("path", Value.of("/../private")).build();
+
+            pip.get(EMPTY_CTX, request);
+
+            verify(mockClient, times(1)).httpRequest("GET", request);
+        }
+
+        @Test
+        @DisplayName("a secret is refused when the request has no baseUrl")
+        void whenSecretIsSelectedWithoutBaseUrlThenErrorAndNoCall() {
+            val ctx     = pdpContext(namedHttpSecretsWithDest(SECRET_KEY, BOUND_TO_PUBLIC, "X-Api-Key", "secret"));
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("path", Value.of("/public/x"))
+                    .put("secretsKey", Value.of(SECRET_KEY)).build();
+
+            val stream = pip.get(ctx, request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(
+                    Value.error(HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED, SECRET_KEY, "null"));
+        }
+
+        @Test
+        @DisplayName("the websocket route judges the URL of baseUrl and path")
+        void whenWebSocketPathLeavesThePrefixThenErrorAndNoConnect() {
+            val allowed = "wss://api.corp/public";
+            val ctx     = pdpContext(namedHttpSecretsWithDest(SECRET_KEY, allowed, "X-Api-Key", "secret"));
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+
+            val stream = pip.websocket(ctx, requestWithPathAndSecretsKey(allowed, Value.of("/../private")));
+
+            verify(mockClient, never()).consumeWebSocket(any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(Value.error(HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED,
+                            SECRET_KEY, allowed + "/../private"));
+        }
+
+        @Test
+        @DisplayName("the entity form judges the URL of the resource URL and the path")
+        void whenEntityFormPathLeavesThePrefixThenErrorAndNoCall() {
+            val ctx = pdpContext(namedHttpSecretsWithDest(SECRET_KEY, BOUND_TO_PUBLIC, "X-Api-Key", "secret"));
+            val pip = new HttpPolicyInformationPoint(mockClient);
+
+            val stream = pip.get((TextValue) Value.of(BOUND_TO_PUBLIC), ctx,
+                    requestWithPathAndSecretsKey("https://ignored.example", Value.of("/../private")));
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(Value.error(HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED,
+                            SECRET_KEY, BOUND_TO_PUBLIC + "/../private"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requests of a secret on the wire")
+    class SecretsOnTheWire {
+
+        private static final String SECRET = "TOPSECRET";
+
+        private MockWebServer server;
+
+        @BeforeEach
+        void startServer() throws IOException {
+            server = new MockWebServer();
+            server.enqueue(new MockResponse().setBody("{\"status\":\"ok\"}"));
+            server.start();
+        }
+
+        @AfterEach
+        void stopServer() throws IOException {
+            server.shutdown();
+        }
+
+        private String serverUrl() {
+            return "http://localhost:" + server.getPort();
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a path that would carry the secret out of its allowedBaseUrls is an error value, and no request is sent")
+        void whenPathLeavesAllowedBaseUrlsThenNothingIsSent(String name, String allowedBaseUrl, String baseUrl,
+                String path) {
+            val allowed = allowedBaseUrl.replace("SERVER", serverUrl());
+            val ctx     = pdpContext(namedHttpSecretsWithDest(SECRET_KEY, allowed, "X-Api-Key", SECRET));
+            val pip     = new HttpPolicyInformationPoint(newRealClient());
+            val request = requestWithPathAndSecretsKey(baseUrl.replace("SERVER", serverUrl()),
+                    Value.of(path.replace("PORT", String.valueOf(server.getPort()))));
+
+            try (val stream = pip.get(ctx, request)) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                        .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class)).awaitsCompletion();
+            }
+            assertThat(server.getRequestCount()).isZero();
+        }
+
+        static java.util.stream.Stream<Arguments> whenPathLeavesAllowedBaseUrlsThenNothingIsSent() {
+            return java.util.stream.Stream.of(
+                    arguments("path that turns the allowed host into userinfo of another host",
+                            "http://allowed.example", "http://allowed.example", "@localhost:PORT/steal"),
+                    arguments("segment .. that leaves the prefix", "SERVER/public", "SERVER/public", "/../private"),
+                    arguments("percent-encoded segment .. that leaves the prefix", "SERVER/public", "SERVER/public",
+                            "/%2e%2e/private"));
+        }
+
+        @Test
+        @DisplayName("a secret bound to a path prefix arrives when the baseUrl is the host and the path holds the prefix")
+        void whenPrefixIsInThePathThenSecretArrives() throws InterruptedException {
+            val ctx     = pdpContext(
+                    namedHttpSecretsWithDest(SECRET_KEY, serverUrl() + "/public", "X-Api-Key", SECRET));
+            val pip     = new HttpPolicyInformationPoint(newRealClient());
+            val request = requestWithPathAndSecretsKey(serverUrl(), Value.of("/public/x"));
+
+            try (val stream = pip.get(ctx, request)) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                        .awaitsNext(v -> assertThat(v).isInstanceOf(ObjectValue.class));
+            }
+
+            assertThat(server.takeRequest(5, TimeUnit.SECONDS)).isNotNull().satisfies(
+                    recorded -> assertThat(recorded.getPath()).isEqualTo("/public/x"),
+                    recorded -> assertThat(recorded.getHeader("X-Api-Key")).isEqualTo(SECRET));
+        }
+
+        @Test
+        @DisplayName("a secret with a line feed is an error value that does not show the secret, and no request is sent")
+        void whenSecretHoldsLineFeedThenErrorDoesNotShowIt() {
+            val ctx = pdpContext(
+                    namedHttpSecretsWithDest(SECRET_KEY, serverUrl(), "X-Api-Key", SECRET + "\nInjected: 1"));
+            val pip = new HttpPolicyInformationPoint(newRealClient());
+
+            try (val stream = pip.get(ctx, requestWithSecretsKey(serverUrl(), SECRET_KEY))) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                        .awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class,
+                                error -> assertThat(error.message()).doesNotContain(SECRET)))
+                        .awaitsCompletion();
+            }
+            assertThat(server.getRequestCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("a request names the engine and its version as the user agent")
+        void whenRequestIsSentThenUserAgentNamesTheEngineVersion() throws InterruptedException {
+            val pip = new HttpPolicyInformationPoint(newRealClient());
+
+            try (val stream = pip.get(EMPTY_CTX, baseRequest(serverUrl()))) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                        .awaitsNext(v -> assertThat(v).isInstanceOf(ObjectValue.class));
+            }
+
+            assertThat(server.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+                    .satisfies(recorded -> assertThat(recorded.getHeaders().values("User-Agent"))
+                            .containsExactly("SAPL/" + SaplBuildInfo.version()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Documentation")
+    class Documentation {
+
+        @Test
+        @DisplayName("the examples of the websocket attributes connect to URLs of the schemes ws and wss only")
+        void whenWebSocketIsDocumentedThenItsExamplesUseWebSocketSchemes() {
+            assertThat(documentationOf("websocket")).isNotEmpty()
+                    .allSatisfy(documentation -> assertThat(documentation).doesNotContain("http://", "https://"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "get", "post", "put", "patch", "delete" })
+        @DisplayName("the documentation of an attribute does not tell that the request settings set the polling")
+        void whenAttributeIsDocumentedThenPollingIsNoSetting(String attribute) {
+            assertThat(documentationOf(attribute)).isNotEmpty()
+                    .allSatisfy(documentation -> assertThat(documentation).doesNotContain("polls it according"));
+        }
+
+        private static List<String> documentationOf(String attribute) {
+            try (val broker = new PolicyInformationPointAttributeBroker()) {
+                return broker.load(new HttpPolicyInformationPoint(newRealClient())).documentation().entries().stream()
+                        .filter(entry -> attribute.equals(entry.name())).map(EntryDocumentation::documentation)
+                        .toList();
+            }
+        }
+    }
+
     private static void stubHttpRequest(BlockingWebClient client) {
         when(client.httpRequest(any(), any())).thenAnswer(invocation -> emittingStream());
     }
@@ -721,6 +989,11 @@ class HttpPolicyInformationPointTests {
 
     private static ObjectValue requestWithSecretsKey(String url, String secretsKey) {
         return ObjectValue.builder().put("baseUrl", Value.of(url)).put("secretsKey", Value.of(secretsKey)).build();
+    }
+
+    private static ObjectValue requestWithPathAndSecretsKey(String url, Value path) {
+        return ObjectValue.builder().put("baseUrl", Value.of(url)).put("path", path)
+                .put("secretsKey", Value.of(SECRET_KEY)).build();
     }
 
     private static ObjectValue requestWithKeyAndHeader(String url, String secretsKey, String headerName,

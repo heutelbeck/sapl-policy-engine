@@ -17,6 +17,9 @@
  */
 package io.sapl.attributes.http;
 
+import io.sapl.api.SaplVersion;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
@@ -33,27 +36,39 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
+import javax.net.ssl.SSLException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Serial;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
 import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Synchronous HTTP and WebSocket transport for SAPL Policy
@@ -74,8 +89,15 @@ import java.util.function.Supplier;
  * capped at a configurable size. An oversized payload fails closed to
  * an error value rather than buffering without bound.
  * <p>
- * Read and connect timeouts protect against slow or unresponsive
- * servers.
+ * The read timeout bounds the whole answer to a one-value request, its body
+ * included, the response headers of a stream of server-sent events, and the
+ * handshake of a WebSocket. A stream of server-sent events and an open
+ * WebSocket stay open for as long as the server and the consumer keep them.
+ * <p>
+ * The client checks the URL and every header itself before it hands them on,
+ * so that an error value never carries a header value or more of a URL than
+ * its scheme, host and port. A request names the client as its user agent
+ * unless the request settings set a {@code User-Agent} header.
  */
 @Slf4j
 public class BlockingWebClient {
@@ -94,35 +116,97 @@ public class BlockingWebClient {
     static final long MAX_ALLOWED_RESPONSE_BYTES = 268_435_456L;
 
     static final String ERROR_BASE_URL_MUST_BE_TEXT                 = "The baseUrl must be a text value.";
+    static final String ERROR_CONNECT_FAILED                        = "Failed to connect to the server.";
+    static final String ERROR_CONNECT_TIMED_OUT                     = "Connecting to the server timed out.";
     static final String ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE       = "%s must be a number in HTTP requestSpecification, but was: %s.";
+    static final String ERROR_FIELD_MUST_BE_TEXT                    = "%s must be a text in HTTP requestSpecification, but was: %s.";
+    static final String ERROR_HEADER_NAME_INVALID                   = "The header name '%s' is not valid.";
+    static final String ERROR_HEADER_NAME_RESTRICTED                = "The header '%s' must not be set by the request settings.";
+    static final String ERROR_HEADER_VALUE_INVALID                  = "The value of the header '%s' is not valid.";
     static final String ERROR_HTTP_RESPONSE_STATUS                  = "HTTP %d";
     static final String ERROR_MALFORMED_URI                         = "Malformed request URI: %s";
     static final String ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE       = "The maxResponseBytes must be a positive number, but was: %d.";
     static final String ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST = "No base URL specified for web request.";
+    static final String ERROR_REQUEST_FAILED                        = "The HTTP request failed.";
+    static final String ERROR_REQUEST_TIMED_OUT                     = "The HTTP request timed out.";
     static final String ERROR_RESPONSE_TOO_LARGE                    = "HTTP response exceeded the configured limit of %d bytes.";
+    static final String ERROR_SCHEME_NOT_HTTP                       = "The URI of an HTTP request must have the scheme http or https.";
+    static final String ERROR_SCHEME_NOT_WEB_SOCKET                 = "The URI of a WebSocket must have the scheme ws or wss.";
+    static final String ERROR_TLS_FAILED                            = "Failed to establish a TLS connection to the server.";
+    static final String ERROR_URL_PARAMETERS_INVALID                = "The urlParameters must be an object of texts, numbers and booleans.";
+    static final String ERROR_WEB_SOCKET_BINARY_MESSAGE             = "A binary message of a WebSocket cannot be read as a value.";
+    static final String ERROR_WEB_SOCKET_BODY_INVALID               = "The body of a WebSocket request must be a text, a number or a boolean.";
+    static final String ERROR_WEB_SOCKET_FAILED                     = "The WebSocket connection failed.";
+    static final String ERROR_WEB_SOCKET_FRAGMENT                   = "The URI of a WebSocket must not contain a fragment.";
+    static final String ERROR_WEB_SOCKET_HANDSHAKE_FAILED           = "The WebSocket handshake failed.";
+
+    static final String USER_AGENT_PRODUCT = "SAPL";
 
     private static final String MEDIATYPE_APPLICATION_JSON  = "application/json";
     private static final String MEDIATYPE_TEXT_EVENT_STREAM = "text/event-stream";
 
+    private static final String HEADER_ACCEPT       = "Accept";
+    private static final String HEADER_CONTENT_TYPE = "Content-Type";
+    private static final String HEADER_USER_AGENT   = "User-Agent";
+
+    private static final Set<String> HTTP_RESTRICTED_HEADERS       = Set.of("connection", "content-length", "expect",
+            "host", "transfer-encoding", "upgrade");
+    private static final Set<String> WEB_SOCKET_RESTRICTED_HEADERS = Set.of("connection", "content-length", "expect",
+            "host", "transfer-encoding", "upgrade", "sec-websocket-accept", "sec-websocket-extensions",
+            "sec-websocket-key", "sec-websocket-protocol", "sec-websocket-version");
+    private static final Set<String> METHODS_WITH_CONTENT_TYPE     = Set.of("POST", "PUT", "PATCH");
+    private static final String      TOKEN_SYMBOLS                 = "!#$%&'*+-.^_`|~";
+
+    private static final String ENGINE_VERSION_RESOURCE = "/saplversion.properties";
+    private static final String ENGINE_VERSION_KEY      = "saplVersion";
+    private static final String USER_AGENT              = userAgent();
+
     private static final Duration CONNECTION_TIMEOUT      = Duration.ofSeconds(10L);
     private static final Duration READ_TIMEOUT            = Duration.ofSeconds(30L);
     private static final long     SSE_LINE_OVERHEAD_BYTES = 6L;
+    private static final int      MAX_PORT                = 65_535;
 
-    private static final JsonNodeFactory JSON             = JsonNodeFactory.instance;
-    private static final JsonNode        APPLICATION_JSON = JSON.stringNode(MEDIATYPE_APPLICATION_JSON);
+    private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     private final JsonMapper mapper;
     private final HttpClient httpClient;
     private final long       maxResponseBytes;
+    private final Duration   readTimeout;
 
     public BlockingWebClient(JsonMapper mapper, HttpClient httpClient) {
         this(mapper, httpClient, DEFAULT_MAX_RESPONSE_BYTES);
     }
 
     public BlockingWebClient(JsonMapper mapper, HttpClient httpClient, long maxResponseBytes) {
+        this(mapper, httpClient, maxResponseBytes, READ_TIMEOUT);
+    }
+
+    BlockingWebClient(JsonMapper mapper, HttpClient httpClient, long maxResponseBytes, Duration readTimeout) {
         this.mapper           = mapper;
         this.httpClient       = httpClient;
         this.maxResponseBytes = maxResponseBytes;
+        this.readTimeout      = readTimeout;
+    }
+
+    /**
+     * The URL a request with the given settings goes to, before any
+     * {@code urlParameters} are appended: the {@code baseUrl} followed by the
+     * {@code path}. A path that is no text counts as no path. A caller that
+     * judges the destination of a request judges this URL, which is the one
+     * the client sends.
+     *
+     * @param requestSettings the request settings
+     * @return the URL, or empty when the settings hold no {@code baseUrl} that
+     * is a text
+     */
+    public static Optional<String> requestUrl(ObjectValue requestSettings) {
+        if (!(requestSettings.get(BASE_URL) instanceof TextValue(var baseUrl))) {
+            return Optional.empty();
+        }
+        if (requestSettings.get(PATH) instanceof TextValue(var path)) {
+            return Optional.of(baseUrl + path);
+        }
+        return Optional.of(baseUrl);
     }
 
     /**
@@ -133,85 +217,143 @@ public class BlockingWebClient {
      * setting (default {@value #DEFAULT_MAX_RESPONSE_BYTES}). An
      * oversized body fails closed to an error value. Server-sent events
      * are emitted as they arrive on a held-open connection.
+     * <p>
+     * An answer that is not complete within the read timeout is an error
+     * value, and the connection is closed. For server-sent events the read
+     * timeout ends with the response headers.
+     *
+     * @param httpMethod the HTTP method
+     * @param requestSettings the request settings
+     * @return the stream of the response, or of one error value
      */
     public Stream<Value> httpRequest(String httpMethod, ObjectValue requestSettings) {
         try {
-            val baseUrl       = baseUrl(requestSettings);
-            val path          = textOrDefault(requestSettings, PATH, "");
-            val urlParameters = toStringMap(jsonOrDefault(requestSettings, URL_PARAMS, JSON.objectNode()));
-            val headers       = jsonOrDefault(requestSettings, HEADERS, JSON.objectNode());
-            val accept        = jsonOrDefault(requestSettings, ACCEPT_MEDIATYPE, APPLICATION_JSON).asString();
-            val contentType   = jsonOrDefault(requestSettings, CONTENT_MEDIATYPE, APPLICATION_JSON).asString();
-            val body          = jsonOrDefault(requestSettings, BODY, null);
-            val maxBytes      = maxResponseBytesOrDefault(requestSettings, MAX_RESPONSE_BYTES, maxResponseBytes);
+            val url         = withQuery(urlOf(requestSettings), urlParameters(requestSettings));
+            val accept      = mediaType(requestSettings, ACCEPT_MEDIATYPE);
+            val contentType = mediaType(requestSettings, CONTENT_MEDIATYPE);
+            val body        = jsonOrDefault(requestSettings, BODY, null);
+            val maxBytes    = maxResponseBytesOrDefault(requestSettings, MAX_RESPONSE_BYTES, maxResponseBytes);
+            val uri         = requestUri(url);
+            val method      = httpMethod.toUpperCase(Locale.ROOT);
 
-            val uri     = buildUri(baseUrl, path, urlParameters);
-            val request = buildRequest(uri, httpMethod, headers, accept, contentType, body);
+            val headers = new ArrayList<Header>();
+            addHeader(headers, HEADER_ACCEPT, accept, Set.of());
+            addHttpHeaders(headers, jsonOrDefault(requestSettings, HEADERS, JSON.objectNode()));
+            if (body != null && METHODS_WITH_CONTENT_TYPE.contains(method)) {
+                addHeader(headers, HEADER_CONTENT_TYPE, contentType, Set.of());
+            }
+            nameUserAgent(headers);
+            requireScheme(uri, "http", "https", ERROR_SCHEME_NOT_HTTP);
 
+            val request = buildRequest(uri, method, headers, body);
             if (MEDIATYPE_TEXT_EVENT_STREAM.equals(accept)) {
                 return openServerSentEventStream(request, maxBytes);
             }
             // One request-response then complete. The broker re-invokes per its poll
             // interval, so the PIP never loops.
-            val supplier  = jsonRequestSupplier(request, accept, maxBytes);
             val delivered = new AtomicBoolean(false);
-            return Streams.fromBlockingSource(() -> delivered.compareAndSet(false, true) ? supplier.get() : null);
+            return Streams.fromBlockingSource(
+                    () -> delivered.compareAndSet(false, true) ? requestOneValue(request, accept, maxBytes) : null);
+        } catch (RefusedRequestException e) {
+            return Streams.error(e.getMessage());
         } catch (RuntimeException e) {
-            return Streams.error(messageOf(e));
+            return Streams.error(ERROR_REQUEST_FAILED);
         }
     }
 
     /**
      * Connects to a WebSocket endpoint and emits each incoming text
-     * frame as a {@link Value}. Closing the returned stream sends a
+     * message as a {@link Value}. A binary message is an error value, and
+     * the stream goes on after it. Closing the returned stream sends a
      * normal-closure to the server.
+     * <p>
+     * The call returns once the handshake is done, which the read timeout
+     * bounds. A text, a number or a boolean as the {@code body} is sent as
+     * the first message.
+     *
+     * @param requestSettings the request settings
+     * @return the stream of the messages, or of one error value
      */
     public Stream<Value> consumeWebSocket(ObjectValue requestSettings) {
         try {
-            val baseUrl  = baseUrl(requestSettings);
-            val path     = textOrDefault(requestSettings, PATH, "");
-            val headers  = jsonOrDefault(requestSettings, HEADERS, JSON.objectNode());
-            val body     = jsonOrDefault(requestSettings, BODY, null);
-            val maxBytes = maxResponseBytesOrDefault(requestSettings, MAX_RESPONSE_BYTES, maxResponseBytes);
-            val uri      = createUri(baseUrl + path);
-            return openWebSocket(uri, headers, body, maxBytes);
+            val url          = urlOf(requestSettings);
+            val firstMessage = firstMessage(requestSettings);
+            val maxBytes     = maxResponseBytesOrDefault(requestSettings, MAX_RESPONSE_BYTES, maxResponseBytes);
+            val uri          = requestUri(url);
+
+            val headers = new ArrayList<Header>();
+            addWebSocketHeaders(headers, jsonOrDefault(requestSettings, HEADERS, JSON.objectNode()));
+            nameUserAgent(headers);
+            requireScheme(uri, "ws", "wss", ERROR_SCHEME_NOT_WEB_SOCKET);
+            if (uri.getRawFragment() != null) {
+                throw new RefusedRequestException(ERROR_WEB_SOCKET_FRAGMENT);
+            }
+            return openWebSocket(uri, headers, firstMessage, maxBytes);
+        } catch (RefusedRequestException e) {
+            return Streams.error(e.getMessage());
         } catch (RuntimeException e) {
-            return Streams.error(messageOf(e));
+            return Streams.error(ERROR_WEB_SOCKET_FAILED);
         }
     }
 
-    private Supplier<Value> jsonRequestSupplier(HttpRequest request, String accept, long maxBytes) {
-        return () -> {
-            try {
-                val response = httpClient.send(request, BodyHandlers.ofInputStream());
-                if (response.statusCode() >= 400) {
-                    // Close the body to release the connection on the error branch.
-                    try (val ignored = response.body()) {
-                        return Value.error(ERROR_HTTP_RESPONSE_STATUS.formatted(response.statusCode()));
-                    }
-                }
-                final byte[] bytes;
-                try (val in = response.body()) {
-                    // Read one byte past the limit to detect an oversized body without buffering
-                    // more than the cap. Clamp before +1 so the sentinel can never overflow.
-                    val limit = (int) Math.min(maxBytes, Integer.MAX_VALUE - 1L) + 1;
-                    bytes = in.readNBytes(limit);
-                }
-                if (bytes.length > maxBytes) {
-                    return Value.error(ERROR_RESPONSE_TOO_LARGE.formatted(maxBytes));
-                }
-                val body = new String(bytes, StandardCharsets.UTF_8);
-                if (MEDIATYPE_APPLICATION_JSON.equals(accept)) {
-                    return body.isBlank() ? Value.UNDEFINED : ValueJsonMarshaller.json(body);
-                }
-                return Value.of(body);
-            } catch (IOException e) {
-                return Value.error(messageOf(e));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return Value.error(messageOf(e));
+    private Value requestOneValue(HttpRequest request, String accept, long maxBytes) throws InterruptedException {
+        val limit = new ReadTimeLimit(readTimeout);
+        try {
+            val response = httpClient.send(request, BodyHandlers.ofInputStream());
+            // Open the body before the status check to release the connection on the error
+            // branch too.
+            try (val body = response.body()) {
+                return readOneValue(response.statusCode(), body, accept, maxBytes);
             }
-        };
+        } catch (IOException | RuntimeException e) {
+            return Value.error(limit.hasExpired() ? ERROR_REQUEST_TIMED_OUT : failureOf(e, ERROR_REQUEST_FAILED));
+        } catch (InterruptedException e) {
+            if (limit.hasExpired()) {
+                return Value.error(ERROR_REQUEST_TIMED_OUT);
+            }
+            throw e;
+        } finally {
+            limit.end();
+        }
+    }
+
+    private static Value readOneValue(int statusCode, InputStream body, String accept, long maxBytes)
+            throws IOException {
+        if (statusCode >= 400) {
+            return Value.error(ERROR_HTTP_RESPONSE_STATUS.formatted(statusCode));
+        }
+        // Read one byte past the limit to detect an oversized body without buffering
+        // more than the cap. Clamp before +1 so the sentinel can never overflow.
+        val limit = (int) Math.min(maxBytes, Integer.MAX_VALUE - 1L) + 1;
+        val bytes = body.readNBytes(limit);
+        if (bytes.length > maxBytes) {
+            return Value.error(ERROR_RESPONSE_TOO_LARGE.formatted(maxBytes));
+        }
+        val text = new String(bytes, StandardCharsets.UTF_8);
+        if (!MEDIATYPE_APPLICATION_JSON.equals(accept)) {
+            return Value.of(text);
+        }
+        if (text.isBlank()) {
+            return Value.UNDEFINED;
+        }
+        return ValueJsonMarshaller.json(text);
+    }
+
+    private HttpResponse<InputStream> awaitResponseHeaders(HttpRequest request)
+            throws IOException, InterruptedException {
+        val limit = new ReadTimeLimit(readTimeout);
+        try {
+            return httpClient.send(request, BodyHandlers.ofInputStream());
+        } catch (IOException | InterruptedException e) {
+            if (limit.hasExpired()) {
+                val timedOut = new HttpTimeoutException(ERROR_REQUEST_TIMED_OUT);
+                timedOut.initCause(e);
+                throw timedOut;
+            }
+            throw e;
+        } finally {
+            limit.end();
+        }
     }
 
     private Stream<Value> openServerSentEventStream(HttpRequest request, long maxBytes) {
@@ -220,7 +362,7 @@ public class BlockingWebClient {
             val bodyRef = new AtomicReference<InputStream>();
             val thread  = EngineThreads.startVirtual(() -> {
                             try {
-                                val response = httpClient.send(request, BodyHandlers.ofInputStream());
+                                val response = awaitResponseHeaders(request);
                                 // Open the body before the status check to release the connection on the error
                                 // branch too.
                                 try (val body = response.body()) {
@@ -233,7 +375,7 @@ public class BlockingWebClient {
                                     pumpServerSentEvents(body, emit, stopped, maxBytes);
                                 }
                             } catch (IOException | RuntimeException e) {
-                                emit.accept(Value.error(messageOf(e)));
+                                emit.accept(Value.error(failureOf(e, ERROR_REQUEST_FAILED)));
                             } catch (InterruptedException e) {
                                 Thread.currentThread().interrupt();
                             } finally {
@@ -340,23 +482,22 @@ public class BlockingWebClient {
         }
     }
 
-    private Stream<Value> openWebSocket(URI uri, JsonNode headers, JsonNode body, long maxBytes) {
+    private Stream<Value> openWebSocket(URI uri, List<Header> headers, String firstMessage, long maxBytes) {
         return Streams.fromCallback((emit, complete) -> {
-            val accumulator = new StringBuilder();
-            val builder     = httpClient.newWebSocketBuilder();
-            applyWebSocketHeaders(builder, headers);
+            val builder = httpClient.newWebSocketBuilder().connectTimeout(readTimeout);
+            headers.forEach(header -> builder.header(header.name(), header.value()));
 
-            val listener = new WebSocketListener(accumulator, emit, complete, maxBytes);
+            val listener = new WebSocketListener(new StringBuilder(), emit, complete, maxBytes);
             val wsRef    = new AtomicReference<WebSocket>();
             try {
                 val future = builder.buildAsync(uri, listener).toCompletableFuture();
                 val ws     = future.get();
                 wsRef.set(ws);
-                if (body != null) {
-                    ws.sendText(body.asString(), true);
+                if (firstMessage != null) {
+                    ws.sendText(firstMessage, true);
                 }
             } catch (ExecutionException e) {
-                emit.accept(Value.error(messageOf(e.getCause() != null ? e.getCause() : e)));
+                emit.accept(Value.error(failureOf(e.getCause(), ERROR_WEB_SOCKET_HANDSHAKE_FAILED)));
                 complete.run();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -372,25 +513,31 @@ public class BlockingWebClient {
         });
     }
 
-    private void applyWebSocketHeaders(WebSocket.Builder builder, JsonNode headers) {
-        headers.properties().forEach(field -> {
-            val key   = field.getKey();
-            val value = field.getValue();
-            if (value.isString()) {
-                builder.header(key, value.asString());
-            } else if (value.isArray()) {
-                value.iterator().forEachRemaining(e -> builder.header(key, e.asString()));
-            }
-        });
+    private static String urlOf(ObjectValue requestSettings) {
+        return requestUrl(requestSettings).orElseThrow(
+                () -> new RefusedRequestException(requestSettings.containsKey(BASE_URL) ? ERROR_BASE_URL_MUST_BE_TEXT
+                        : ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST));
     }
 
-    private static URI buildUri(String baseUrl, String path, Map<String, String> queryParams) {
-        val uri = baseUrl + path;
-        if (queryParams.isEmpty()) {
-            return createUri(uri);
+    private Map<String, String> urlParameters(ObjectValue requestSettings) {
+        if (!requestSettings.containsKey(URL_PARAMS)) {
+            return Map.of();
         }
-        val sb = new StringBuilder(uri);
-        sb.append(uri.contains("?") ? '&' : '?');
+        if (!(requestSettings.get(URL_PARAMS) instanceof ObjectValue parameters)
+                || !parameters.values().stream().allMatch(value -> value instanceof TextValue
+                        || value instanceof NumberValue || value instanceof BooleanValue)) {
+            throw new RefusedRequestException(ERROR_URL_PARAMETERS_INVALID);
+        }
+        return mapper.convertValue(ValueJsonMarshaller.toJsonNode(parameters),
+                new TypeReference<Map<String, String>>() {});
+    }
+
+    private static String withQuery(String url, Map<String, String> queryParams) {
+        if (queryParams.isEmpty()) {
+            return url;
+        }
+        val sb = new StringBuilder(url);
+        sb.append(url.contains("?") ? '&' : '?');
         var first = true;
         for (val entry : queryParams.entrySet()) {
             if (!first) {
@@ -401,16 +548,22 @@ public class BlockingWebClient {
             sb.append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
             first = false;
         }
-        return createUri(sb.toString());
+        return sb.toString();
     }
 
-    private static URI createUri(String uri) {
+    private static URI requestUri(String url) {
+        // The query string and any userinfo can carry secrets (e.g. the Traccar
+        // token). Never let them reach the ErrorValue, report, or logs.
+        return parsedUri(url).filter(uri -> uri.getHost() != null && uri.getPort() <= MAX_PORT)
+                .orElseThrow(() -> new RefusedRequestException(ERROR_MALFORMED_URI.formatted(redactSecrets(url))));
+    }
+
+    private static Optional<URI> parsedUri(String url) {
         try {
-            return URI.create(uri);
+            return Optional.of(URI.create(url));
         } catch (IllegalArgumentException e) {
-            // The query string and any userinfo can carry secrets (e.g. the Traccar
-            // token). Never let them reach the ErrorValue, report, or logs.
-            throw new IllegalArgumentException(ERROR_MALFORMED_URI.formatted(redactSecrets(uri)));
+            // The message of the failure repeats the URL, so it is not kept.
+            return Optional.empty();
         }
     }
 
@@ -438,30 +591,26 @@ public class BlockingWebClient {
         return authorityEnd < uri.length() ? prefix + "/<redacted>" : prefix;
     }
 
-    private HttpRequest buildRequest(URI uri, String method, JsonNode headers, String accept, String contentType,
-            JsonNode body) {
-        var builder = HttpRequest.newBuilder().uri(uri).timeout(READ_TIMEOUT).header("Accept", accept);
-        builder = applyHttpHeaders(builder, headers);
+    private static void requireScheme(URI uri, String plain, String secure, String error) {
+        val scheme = uri.getScheme();
+        if (!plain.equalsIgnoreCase(scheme) && !secure.equalsIgnoreCase(scheme)) {
+            throw new RefusedRequestException(error);
+        }
+    }
 
-        val upper = method.toUpperCase(Locale.ROOT);
-        return switch (upper) {
+    private static HttpRequest buildRequest(URI uri, String method, List<Header> headers, JsonNode body) {
+        val builder = HttpRequest.newBuilder().uri(uri);
+        headers.forEach(header -> builder.header(header.name(), header.value()));
+        return switch (method) {
         case "GET"    -> builder.GET().build();
         case "DELETE" -> builder.DELETE().build();
-        case "POST"   -> withBody(builder, contentType, body).POST(bodyPublisher(body)).build();
-        case "PUT"    -> withBody(builder, contentType, body).PUT(bodyPublisher(body)).build();
-        case "PATCH"  -> withBody(builder, contentType, body).method("PATCH", bodyPublisher(body)).build();
-        default       -> builder.method(upper, bodyPublisher(body)).build();
+        case "POST"   -> builder.POST(bodyPublisher(body)).build();
+        case "PUT"    -> builder.PUT(bodyPublisher(body)).build();
+        default       -> builder.method(method, bodyPublisher(body)).build();
         };
     }
 
-    private HttpRequest.Builder withBody(HttpRequest.Builder builder, String contentType, JsonNode body) {
-        if (body != null) {
-            return builder.header("Content-Type", contentType);
-        }
-        return builder;
-    }
-
-    private HttpRequest.BodyPublisher bodyPublisher(JsonNode body) {
+    private static HttpRequest.BodyPublisher bodyPublisher(JsonNode body) {
         if (body == null) {
             return BodyPublishers.noBody();
         }
@@ -471,53 +620,134 @@ public class BlockingWebClient {
         return BodyPublishers.ofString(body.toString());
     }
 
-    private HttpRequest.Builder applyHttpHeaders(HttpRequest.Builder builder, JsonNode headers) {
+    private static void addHttpHeaders(List<Header> target, JsonNode headers) {
         for (val field : headers.properties()) {
-            val key   = field.getKey();
+            val name  = field.getKey();
             val value = field.getValue();
             if (value.isArray()) {
                 for (val element : value) {
-                    builder.header(key, element.asString());
+                    addHeader(target, name, elementText(name, element), HTTP_RESTRICTED_HEADERS);
                 }
             } else if (value.isString()) {
-                builder.header(key, value.asString());
+                addHeader(target, name, value.asString(), HTTP_RESTRICTED_HEADERS);
             } else {
-                builder.header(key, value.toString());
+                addHeader(target, name, value.toString(), HTTP_RESTRICTED_HEADERS);
             }
         }
-        return builder;
     }
 
-    private String baseUrl(ObjectValue requestSettings) {
-        if (!requestSettings.containsKey(BASE_URL)) {
-            throw new IllegalArgumentException(ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST);
+    private static void addWebSocketHeaders(List<Header> target, JsonNode headers) {
+        for (val field : headers.properties()) {
+            val name  = field.getKey();
+            val value = field.getValue();
+            if (value.isString()) {
+                addHeader(target, name, value.asString(), WEB_SOCKET_RESTRICTED_HEADERS);
+            } else if (value.isArray()) {
+                for (val element : value) {
+                    addHeader(target, name, elementText(name, element), WEB_SOCKET_RESTRICTED_HEADERS);
+                }
+            }
         }
-        val value = requestSettings.get(BASE_URL);
-        if (value instanceof TextValue(var s)) {
-            return s;
-        }
-        throw new IllegalArgumentException(ERROR_BASE_URL_MUST_BE_TEXT);
     }
 
-    private String textOrDefault(ObjectValue requestSettings, String fieldName, String defaultValue) {
-        if (!requestSettings.containsKey(fieldName)) {
-            return defaultValue;
+    private static String elementText(String name, JsonNode element) {
+        if (element.isArray() || element.isObject()) {
+            throw new RefusedRequestException(ERROR_HEADER_VALUE_INVALID.formatted(name));
         }
+        return element.asString();
+    }
+
+    /**
+     * Adds one header after checking it by the rules the HTTP client applies
+     * itself. A message names the header, never its value, which may be a
+     * secret.
+     */
+    private static void addHeader(List<Header> target, String name, String value, Set<String> restricted) {
+        if (!isToken(name)) {
+            throw new RefusedRequestException(ERROR_HEADER_NAME_INVALID.formatted(name));
+        }
+        if (restricted.contains(name.toLowerCase(Locale.ROOT))) {
+            throw new RefusedRequestException(ERROR_HEADER_NAME_RESTRICTED.formatted(name));
+        }
+        if (!isHeaderValue(value)) {
+            throw new RefusedRequestException(ERROR_HEADER_VALUE_INVALID.formatted(name));
+        }
+        target.add(new Header(name, value));
+    }
+
+    // A header name and the version of a product are tokens of HTTP.
+    private static boolean isToken(String name) {
+        return !name.isEmpty() && name.chars().allMatch(BlockingWebClient::isTokenCharacter);
+    }
+
+    private static boolean isTokenCharacter(int c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || TOKEN_SYMBOLS.indexOf(c) >= 0;
+    }
+
+    // A character up to U+00FF is sent as one byte. Of the control characters only
+    // the tab is part of a value.
+    private static boolean isHeaderValue(String value) {
+        return value.chars().allMatch(c -> c == ' ' || c == '\t' || (c > ' ' && c <= 0xFF && c != 0x7F));
+    }
+
+    private static void nameUserAgent(List<Header> headers) {
+        if (headers.stream().noneMatch(header -> HEADER_USER_AGENT.equalsIgnoreCase(header.name()))) {
+            headers.add(new Header(HEADER_USER_AGENT, USER_AGENT));
+        }
+    }
+
+    /**
+     * The product name, followed by the version of the engine when the
+     * engine tells it on the classpath and the version can stand in a header.
+     */
+    private static String userAgent() {
+        try (val in = BlockingWebClient.class.getResourceAsStream(ENGINE_VERSION_RESOURCE)) {
+            if (in != null) {
+                val properties = new Properties();
+                properties.load(in);
+                val version = properties.getProperty(ENGINE_VERSION_KEY, "");
+                if (isToken(version)) {
+                    return USER_AGENT_PRODUCT + "/" + version;
+                }
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            // A version that cannot be read is a version that is not known.
+        }
+        return USER_AGENT_PRODUCT;
+    }
+
+    private static String mediaType(ObjectValue requestSettings, String fieldName) {
         val value = requestSettings.get(fieldName);
-        if (value instanceof TextValue(var s)) {
-            return s;
+        if (value == null) {
+            return MEDIATYPE_APPLICATION_JSON;
         }
-        return defaultValue;
+        if (value instanceof ObjectValue || value instanceof ArrayValue) {
+            throw new RefusedRequestException(
+                    ERROR_FIELD_MUST_BE_TEXT.formatted(fieldName, value.getClass().getSimpleName()));
+        }
+        return ValueJsonMarshaller.toJsonNode(value).asString();
     }
 
-    private JsonNode jsonOrDefault(ObjectValue requestSettings, String fieldName, JsonNode defaultValue) {
+    private static String firstMessage(ObjectValue requestSettings) {
+        val body = jsonOrDefault(requestSettings, BODY, null);
+        if (body == null) {
+            return null;
+        }
+        if (body.isArray() || body.isObject()) {
+            throw new RefusedRequestException(ERROR_WEB_SOCKET_BODY_INVALID);
+        }
+        return body.asString();
+    }
+
+    private static JsonNode jsonOrDefault(ObjectValue requestSettings, String fieldName, JsonNode defaultValue) {
         if (!requestSettings.containsKey(fieldName)) {
             return defaultValue;
         }
         return ValueJsonMarshaller.toJsonNode(requestSettings.get(fieldName));
     }
 
-    private long maxResponseBytesOrDefault(ObjectValue requestSettings, String fieldName, long defaultValue) {
+    private static long maxResponseBytesOrDefault(ObjectValue requestSettings, String fieldName, long defaultValue) {
         val value = requestSettings.get(fieldName);
         if (value == null) {
             return defaultValue;
@@ -525,20 +755,34 @@ public class BlockingWebClient {
         if (value instanceof NumberValue(var n)) {
             val requested = n.longValue();
             if (requested <= 0L) {
-                throw new IllegalArgumentException(ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE.formatted(requested));
+                throw new RefusedRequestException(ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE.formatted(requested));
             }
             return Math.min(requested, MAX_ALLOWED_RESPONSE_BYTES);
         }
-        throw new IllegalArgumentException(
+        throw new RefusedRequestException(
                 ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE.formatted(fieldName, value.getClass().getSimpleName()));
     }
 
-    private Map<String, String> toStringMap(JsonNode node) {
-        return mapper.convertValue(node, new TypeReference<Map<String, String>>() {});
-    }
-
-    private static String messageOf(Throwable t) {
-        return t.getMessage() == null ? t.toString() : t.getMessage();
+    /**
+     * The message for a failure of the transport. It never carries a text of
+     * the failure itself, which may name the URL of the request.
+     */
+    private static String failureOf(Throwable failure, String otherwise) {
+        for (var cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpConnectTimeoutException) {
+                return ERROR_CONNECT_TIMED_OUT;
+            }
+            if (cause instanceof HttpTimeoutException) {
+                return ERROR_REQUEST_TIMED_OUT;
+            }
+            if (cause instanceof ConnectException) {
+                return ERROR_CONNECT_FAILED;
+            }
+            if (cause instanceof SSLException) {
+                return ERROR_TLS_FAILED;
+            }
+        }
+        return otherwise;
     }
 
     private static long utf8ByteLength(CharSequence text) {
@@ -613,6 +857,15 @@ public class BlockingWebClient {
         }
 
         @Override
+        public CompletionStage<?> onBinary(WebSocket webSocket, ByteBuffer data, boolean last) {
+            if (last) {
+                emit.accept(Value.error(ERROR_WEB_SOCKET_BINARY_MESSAGE));
+            }
+            webSocket.request(1L);
+            return null;
+        }
+
+        @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
             complete.run();
             return null;
@@ -620,8 +873,84 @@ public class BlockingWebClient {
 
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
-            emit.accept(Value.error(messageOf(error)));
+            emit.accept(Value.error(ERROR_WEB_SOCKET_FAILED));
             complete.run();
+        }
+    }
+
+    private record Header(String name, String value) {}
+
+    /**
+     * A request the client does not send, with the message that tells why.
+     */
+    private static final class RefusedRequestException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
+
+        RefusedRequestException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * The time the thread that creates the limit has for what it does until
+     * it ends the limit. When the time is over, the limit interrupts the
+     * thread, which makes the HTTP client give up the exchange and close its
+     * connection.
+     */
+    private static final class ReadTimeLimit {
+        private final ReentrantLock lock    = new ReentrantLock();
+        private final Thread        limited = Thread.currentThread();
+        private final Thread        timer;
+        private boolean             expired;
+        private boolean             ended;
+
+        ReadTimeLimit(Duration readTimeout) {
+            timer = EngineThreads.startVirtual(() -> expireAfter(readTimeout));
+        }
+
+        boolean hasExpired() {
+            lock.lock();
+            try {
+                return expired;
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        /**
+         * Ends the limit. From here on the limit interrupts nothing, and an
+         * interrupt it has sent no longer stands.
+         */
+        void end() {
+            lock.lock();
+            try {
+                ended = true;
+                if (expired) {
+                    Thread.interrupted();
+                }
+            } finally {
+                lock.unlock();
+            }
+            timer.interrupt();
+        }
+
+        private void expireAfter(Duration readTimeout) {
+            try {
+                Thread.sleep(readTimeout);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            lock.lock();
+            try {
+                if (!ended) {
+                    expired = true;
+                    limited.interrupt();
+                }
+            } finally {
+                lock.unlock();
+            }
         }
     }
 

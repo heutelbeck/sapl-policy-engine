@@ -40,6 +40,7 @@
 - An attribute without a first value within `initialTimeOut` is an error, no longer `undefined`.
 - A PIP connection stays open for `gracePeriodMs` (default 2000) after its last reader.
 - The HTTP PIP sends credentials only from named `secrets.http.<key>` entries and only to their `allowedBaseUrls`. Policies can no longer set credential headers.
+- The HTTP PIP refuses the header `Transfer-Encoding`, `urlParameters` that are no object of texts, numbers and booleans, and an object or array as the `body` of a WebSocket request. A binary WebSocket message is an error value instead of being dropped. A request names `SAPL/<version>` as its `User-Agent` unless `headers` sets one.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
@@ -118,6 +119,7 @@
 - `decideOnce` follows a change of the configuration while it waits for an attribute.
 - Numbers stay exact in PIP responses, `pdp.json`, the OpenID Authorization API, GraphQL and the playground.
 - Functions, messages, the node and the CLI no longer depend on the locale of the JVM.
+- The read timeout of the HTTP PIP bounds the whole answer to a request with its body, the response headers of server-sent events and the WebSocket handshake. Its error values tell the kind of a failure and no longer show header values, whole URLs or texts of internal exceptions. The HTTP client of the default PIPs connects within 10 seconds, as documented.
 - `<time.localTimeIsAfter>`, `<time.localTimeIsBefore>`, `<time.localTimeIsBetween>`, `<time.weekdayIn>`, `<time.dayOfWeekBetween>`, `<time.monthIn>` and `<time.monthBetween>` tell what holds at the time the clock shows, also after the clock was set, in an hour that the clocks of a time zone skip or repeat and on a day that a time zone leaves out or begins twice. `localTimeIsBefore` no longer stays `true` after a checkpoint in a skipped hour. They tell a value once per change and read the names of days and months independently of the locale of the JVM.
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
 - An error of a function carries the location of the call.

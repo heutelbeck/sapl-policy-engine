@@ -34,6 +34,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -43,16 +45,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.Authenticator;
+import java.net.ConnectException;
 import java.net.CookieHandler;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.net.http.HttpResponse.PushPromiseHandler;
 import java.net.http.HttpResponse.ResponseInfo;
+import java.net.http.HttpTimeoutException;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -70,11 +75,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatObject;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("BlockingWebClient")
 class BlockingWebClientTests {
@@ -261,6 +268,40 @@ class BlockingWebClientTests {
         val drained = StreamAssertions.assertThat(failingClient.httpRequest("GET", request))
                 .withinTimeout(Duration.ofSeconds(2L)).drain();
         assertThat(drained).anySatisfy(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}, accept {1}")
+    @DisplayName("a failure the transport reports is an error value that tells its kind and never the text of the failure")
+    void whenTransportReportsFailureThenErrorValueTellsItsKind(String name, String accept, Exception failure,
+            String expected) {
+        val failingClient = new BlockingWebClient(MAPPER, new ThrowingHttpClient(failure));
+        val request       = ObjectValue.builder().put(BlockingWebClient.BASE_URL, Value.of("http://localhost:1"))
+                .put(BlockingWebClient.ACCEPT_MEDIATYPE, Value.of(accept)).build();
+
+        try (val stream = failingClient.httpRequest("GET", request)) {
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(2L)).awaitsNext(Value.error(expected))
+                    .awaitsCompletion();
+        }
+    }
+
+    static java.util.stream.Stream<Arguments> whenTransportReportsFailureThenErrorValueTellsItsKind() {
+        val detail = "http://user:TOPSECRET@localhost:1/x?token=TOPSECRET";
+        return java.util.stream.Stream.of("application/json", "text/event-stream")
+                .flatMap(accept -> java.util.stream.Stream.of(
+                        arguments("connecting timed out", accept, new HttpConnectTimeoutException(detail),
+                                BlockingWebClient.ERROR_CONNECT_TIMED_OUT),
+                        arguments("request timed out", accept, new HttpTimeoutException(detail),
+                                BlockingWebClient.ERROR_REQUEST_TIMED_OUT),
+                        arguments("connection refused behind another failure", accept,
+                                new IOException(detail, new ConnectException(detail)),
+                                BlockingWebClient.ERROR_CONNECT_FAILED),
+                        arguments("TLS failed", accept, new SSLHandshakeException(detail),
+                                BlockingWebClient.ERROR_TLS_FAILED),
+                        arguments("another failure of the transport", accept, new IOException(detail),
+                                BlockingWebClient.ERROR_REQUEST_FAILED),
+                        arguments("failure that is no failure of the transport", accept,
+                                new IllegalArgumentException(detail), BlockingWebClient.ERROR_REQUEST_FAILED)));
     }
 
     @Test
@@ -709,15 +750,28 @@ class BlockingWebClientTests {
     }
 
     /**
-     * Stand-in transport whose blocking send throws an unchecked
-     * exception, modelling a flaky endpoint or an invalid request that
-     * surfaces as a RuntimeException from {@link HttpClient#send}.
+     * Stand-in transport whose blocking send throws the given failure, by
+     * default an unchecked exception, modelling a flaky endpoint or an
+     * invalid request that surfaces from {@link HttpClient#send}.
      */
     private static class ThrowingHttpClient extends HttpClient {
 
+        private final Exception failure;
+
+        ThrowingHttpClient() {
+            this(new IllegalArgumentException("transport failure"));
+        }
+
+        ThrowingHttpClient(Exception failure) {
+            this.failure = failure;
+        }
+
         @Override
-        public <T> HttpResponse<T> send(HttpRequest request, BodyHandler<T> responseBodyHandler) {
-            throw new IllegalArgumentException("transport failure");
+        public <T> HttpResponse<T> send(HttpRequest request, BodyHandler<T> responseBodyHandler) throws IOException {
+            if (failure instanceof IOException checked) {
+                throw checked;
+            }
+            throw (RuntimeException) failure;
         }
 
         @Override
