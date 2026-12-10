@@ -117,7 +117,7 @@ The Java configuration exposes these names through `PDPConfiguration.requiredExt
 
 <span id="attributeRepository"></span>`attributeRepository`: optional name of the attribute repository instance whose attribute values the PDP id reads and the Attribute API writes. Omitting the field or setting it to `null` uses the instance the host names as default. Other JSON types are rejected.
 
-SAPL Node defines its instances in `io.sapl.node.attribute-repositories` (see [SAPL Node Configuration](../7_2_Configuration/#attribute-repositories)). A configuration that names an unknown or disabled instance, or an instance that does not allow the PDP id, is rejected with a message that names the PDP id and the instance. A rejected update leaves the last working configuration active with status `STALE`. Without a working configuration, the status is `ERROR`. An embedded PDP has the one attribute repository it was built with and ignores the field.
+SAPL Node defines its instances in `io.sapl.node.attribute-repositories` (see [SAPL Node Configuration](../7_2_Configuration/#attribute-repositories)). A configuration that names an unknown or disabled instance, or an instance that does not allow the PDP id, is rejected with a message that names the PDP id and the instance. A rejected update leaves the last working configuration active with status `STALE`. Without a working configuration, the status is `ERROR`. An embedded PDP has the one attribute repository it was built with and no instances. It rejects a configuration that names an instance in the same way.
 
 #### Compiler Options
 

@@ -15,7 +15,7 @@ The API publishes every change to the attribute repository instance of the PDP i
 
 - An instance on a database keeps the values there: PostgreSQL, MongoDB or Redis. See the READMEs of `pdp-extensions/attribute-repository-core`, `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis`.
 - The instance `volatile` keeps the values in the memory of the node. They are lost on restart, and only the PDPs of the same node read them. A node with the Attribute API but without the PDP API warns about this at start.
-- A PDP id that changes to another instance reads the values there. Its values in the instance before stay there and are back when it changes back.
+- A PDP id that changes to another instance reads the values there. Nothing is copied, so the new instance holds only what was written to it. Its values in the instance before stay there and are back when it changes back. A change published at the moment the instance changes takes effect as a whole in one of the two instances.
 
 ## Requests
 
