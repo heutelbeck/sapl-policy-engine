@@ -252,6 +252,24 @@ class AttributeRepositorySelectionTests {
         }
 
         @Test
+        @DisplayName("keeps the configuration before and its instance active when a new configuration that names another instance does not compile")
+        void whenNewConfigurationDoesNotCompileThenConfigurationBeforeAndItsInstanceStayActive() {
+            try (val source = voterSource()) {
+                source.loadConfiguration(configuration(ALPHA, KUNDEA, "before"));
+                val before = source.getCurrentConfiguration(ALPHA);
+
+                source.loadConfiguration(configuration(ALPHA, KUNDEB, "after", "policy \"p\" permit <test.a"));
+
+                assertThat(source.getPdpStatus(ALPHA)).get().returns(PdpState.STALE, PdpStatus::state).returns("before",
+                        PdpStatus::configurationId);
+                assertThat(source.getCurrentConfiguration(ALPHA)).containsSame(before.orElseThrow());
+                assertThat(publish(ALPHA, 1)).isEqualTo(APPLIED);
+                assertThat(List.of(kundea.get(ALPHA, ADDRESS), kundeb.get(ALPHA, ADDRESS))).containsExactly(present(1),
+                        AttributeValue.ABSENT);
+            }
+        }
+
+        @Test
         @DisplayName("gives a new PDP id no PDP and no instance when its first configuration names an instance it cannot use")
         void whenFirstConfigurationRefusedThenNoPdp() {
             try (val source = voterSource()) {
@@ -275,9 +293,13 @@ class AttributeRepositorySelectionTests {
     }
 
     private static PDPConfiguration configuration(String pdpId, @Nullable String choice, String configurationId) {
+        return configuration(pdpId, choice, configurationId, "policy \"p\" permit <test.a>;");
+    }
+
+    private static PDPConfiguration configuration(String pdpId, @Nullable String choice, String configurationId,
+            String policy) {
         return new PDPConfiguration(pdpId, configurationId, CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
-                List.of("policy \"p\" permit <test.a>;"), EMPTY_DATA, Map.of(), Map.of(), Set.of(),
-                UnknownProvenance.INSTANCE, null, choice);
+                List.of(policy), EMPTY_DATA, Map.of(), Map.of(), Set.of(), UnknownProvenance.INSTANCE, null, choice);
     }
 
     private PublishResult publish(String pdpId, long number) {

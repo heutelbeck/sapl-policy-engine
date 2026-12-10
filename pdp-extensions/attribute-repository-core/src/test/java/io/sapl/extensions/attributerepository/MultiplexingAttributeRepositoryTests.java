@@ -376,6 +376,28 @@ class MultiplexingAttributeRepositoryTests {
         }
 
         @Test
+        @DisplayName("published while the instance of its PDP id changes lands with all its values in one instance")
+        void whenPublishedWhileTheInstanceChangesThenAllValuesLandInOneInstance() throws InterruptedException {
+            val other = new AttributeAddress(null, "test.b", List.of());
+            for (var round = 0; round < 200; round++) {
+                val pdpId    = "round" + round;
+                val result   = new CompletableFuture<PublishResult>();
+                val changing = Thread.ofVirtual().unstarted(() -> multiplexer.use(pdpId, secondInstance));
+                multiplexer.use(pdpId, ownInstance);
+
+                changing.start();
+                multiplexer.publish(Transaction.of(pdpId, new Put(ADDRESS, ONE.value()), new Put(other, TWO.value())),
+                        result::complete);
+                changing.join(WAIT.toMillis());
+
+                assertThat(result.orTimeout(WAIT.toSeconds(), SECONDS).join()).isEqualTo(APPLIED);
+                assertThat(List.of(own.get(pdpId, ADDRESS), own.get(pdpId, other), second.get(pdpId, ADDRESS),
+                        second.get(pdpId, other)))
+                        .isIn(List.of(ONE, TWO, ABSENT, ABSENT), List.of(ABSENT, ABSENT, ONE, TWO));
+            }
+        }
+
+        @Test
         @DisplayName("of a PDP id without an accepted configuration are unavailable and rejected, and no instance gets anything of them")
         void whenNoAcceptedConfigurationThenUnavailableAndNoInstanceGetsAnything() {
             assertThat(multiplexer.get(GAMMA, ADDRESS)).isInstanceOf(Unavailable.class);
