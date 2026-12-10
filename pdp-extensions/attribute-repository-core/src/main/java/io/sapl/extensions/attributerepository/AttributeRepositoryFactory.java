@@ -203,12 +203,13 @@ public class AttributeRepositoryFactory {
 
     private static void register(AttributeRepositoryRegistry.Builder registry, Definition definition,
             AttributeRepository repository) {
-        val name   = definition.name();
-        val pdpIds = definition.pdpIds();
-        if (pdpIds.allow() != null) {
-            registry.registerAllowing(name, repository, pdpIds.allow());
-        } else if (pdpIds.deny() != null) {
-            registry.registerDenying(name, repository, pdpIds.deny());
+        val name  = definition.name();
+        val allow = definition.pdpIds().allow();
+        val deny  = definition.pdpIds().deny();
+        if (allow != null) {
+            registry.registerAllowing(name, repository, allow);
+        } else if (deny != null) {
+            registry.registerDenying(name, repository, deny);
         } else {
             registry.register(name, repository);
         }

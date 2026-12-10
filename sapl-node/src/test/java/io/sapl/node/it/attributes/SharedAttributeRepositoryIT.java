@@ -80,6 +80,12 @@ class SharedAttributeRepositoryIT extends BaseIntegrationTest {
     private static final String   READ_PATH         = "/api/attributes/shared/read";
     private static final Duration WAIT              = Duration.ofSeconds(30);
 
+    /** Which of the nodes offer the Attribute API, in their order. */
+    private static final List<Boolean> ATTRIBUTE_API_OF_NODES = List.of(true, false, true);
+
+    /** The options of the attributes commands that name the address the commands work on. */
+    private static final String[] ALICE_ROLE = { "--entity", "\"alice\"", "--name", "user.role" };
+
     private static final AuthorizationSubscription SUBSCRIPTION = AuthorizationSubscription.of("Willi", "eat", "apple");
 
     /** What the obligation of a decision shows, null where an address has no text. */
@@ -167,13 +173,13 @@ class SharedAttributeRepositoryIT extends BaseIntegrationTest {
 
         private final Network                   network  = Network.newNetwork();
         private final HttpClient                http     = HttpClient.newHttpClient();
-        private final List<GenericContainer<?>> started  = new ArrayList<>();
-        private final List<Disposable>          watching = new ArrayList<>();
-        private final List<List<Shown>>         shown    = new ArrayList<>();
+        private final List<GenericContainer<?>> started  = new ArrayList<>(ATTRIBUTE_API_OF_NODES.size() + 1);
+        private final List<Disposable>          watching = new ArrayList<>(ATTRIBUTE_API_OF_NODES.size() + 1);
+        private final List<List<Shown>>         shown    = new ArrayList<>(ATTRIBUTE_API_OF_NODES.size() + 1);
 
         Nodes(Database database) throws IOException, InterruptedException {
             started.add(database.startOn(network));
-            for (val attributeApi : List.of(true, false, true)) {
+            for (val attributeApi : ATTRIBUTE_API_OF_NODES) {
                 val node = createSaplNodeContainerWithoutTls(POLICIES_PATH).withNetwork(network)
                         .withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "true")
                         .withEnv("IO_SAPL_NODE_ATTRIBUTEAPI_ENABLED", String.valueOf(attributeApi));
@@ -213,8 +219,8 @@ class SharedAttributeRepositoryIT extends BaseIntegrationTest {
 
         int write(int node, String text) {
             return post(node, WRITE_PATH, """
-                    {"operations": [{"name": "demo.a", "value": "%s"}, {"name": "demo.b", "value": "%s"}]}
-                    """.formatted(text, text)).statusCode();
+                    {"operations": [{"name": "demo.a", "value": "%s"}, {"name": "demo.b", "value": "%s"}]}"""
+                    .formatted(text, text)).statusCode();
         }
 
         HttpResponse<String> read(int node) {
@@ -297,23 +303,22 @@ class SharedAttributeRepositoryIT extends BaseIntegrationTest {
     @DisplayName("The attributes commands of the node write, read, list, count and delete through the Attribute API, and what one node wrote another reads")
     void whenAttributesCommandsRunAgainstNodesThenTheyWorkOnTheSharedValues(Database database)
             throws IOException, InterruptedException {
-        val address = new String[] { "--entity", "\"alice\"", "--name", "user.role" };
-        val value   = "\"admin\"";
+        val value = "\"admin\"";
 
         try (val nodes = new Nodes(database)) {
             assertThat(
                     nodes.sapl(0, "shared", "write", "--entity", "\"alice\"", "--name", "user.role", "--value", value)
                             .exitCode())
                     .isZero();
-            assertThat(nodes.sapl(2, "shared", "read", address)).returns(0, Answer::exitCode).returns(value,
+            assertThat(nodes.sapl(2, "shared", "read", ALICE_ROLE)).returns(0, Answer::exitCode).returns(value,
                     Answer::out);
             assertThat(nodes.sapl(2, "shared", "count")).returns(0, Answer::exitCode).returns("1", Answer::out);
             assertThat(nodes.sapl(2, "shared", "list", "--filter", "{\"library\":\"user\"}"))
                     .returns(0, Answer::exitCode).extracting(listed -> ValueJsonMarshaller.json(listed.out()))
                     .isInstanceOfSatisfying(ArrayValue.class, listed -> assertThat(listed).hasSize(1));
 
-            assertThat(nodes.sapl(2, "shared", "delete", address).exitCode()).isZero();
-            assertThat(nodes.sapl(0, "shared", "read", address).exitCode()).isEqualTo(1);
+            assertThat(nodes.sapl(2, "shared", "delete", ALICE_ROLE).exitCode()).isZero();
+            assertThat(nodes.sapl(0, "shared", "read", ALICE_ROLE).exitCode()).isEqualTo(1);
             assertThat(nodes.sapl(0, "shared", "count")).returns(0, Answer::exitCode).returns("0", Answer::out);
         }
     }

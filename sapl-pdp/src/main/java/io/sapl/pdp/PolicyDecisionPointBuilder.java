@@ -915,12 +915,7 @@ public class PolicyDecisionPointBuilder {
      * fails
      */
     public PDPComponents build() {
-        if (noRepositories && externalAttributeRepositoryRegistry != null) {
-            throw new IllegalStateException(ERROR_REGISTRY_WITH_NO_REPOSITORIES);
-        }
-        if (externalAttributeBroker != null && !noRepositories && externalAttributeRepositoryRegistry == null) {
-            throw new IllegalStateException(ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES);
-        }
+        requireConsistentAttributeRepositories();
         // Default the timestamp source to the temporal clock unless the caller opted
         // into a separate one.
         val resolvedTimestampSource = timestampSource != null ? timestampSource : clock;
@@ -1088,6 +1083,15 @@ public class PolicyDecisionPointBuilder {
             AttributeBroker broker,
             @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry,
             @Nullable AttributeRepositoryRegistry ownedAttributeRepositoryRegistry) {}
+
+    private void requireConsistentAttributeRepositories() {
+        if (noRepositories && externalAttributeRepositoryRegistry != null) {
+            throw new IllegalStateException(ERROR_REGISTRY_WITH_NO_REPOSITORIES);
+        }
+        if (externalAttributeBroker != null && !noRepositories && externalAttributeRepositoryRegistry == null) {
+            throw new IllegalStateException(ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES);
+        }
+    }
 
     private ResolvedBroker resolveAttributeBroker(InstantSource timestampSource) {
         if (externalAttributeBroker != null) {

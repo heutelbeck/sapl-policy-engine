@@ -195,9 +195,11 @@ class PDPAutoConfigurationTests {
     @DisplayName("without settings the embedded PDP has the attribute repository instance volatile: a pdp.json that names it is accepted, one that names another instance is rejected")
     void whenPdpJsonNamesAttributeRepositoryThenOnlyVolatileIsAccepted(String attributeRepository, PdpState expected)
             throws IOException {
-        Files.writeString(temporaryDirectory.resolve("pdp.json"), """
-                {"algorithm": {"votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE"},
-                 "attributeRepository": "%s"}""".formatted(attributeRepository));
+        Files.writeString(temporaryDirectory.resolve("pdp.json"),
+                """
+                        {"algorithm": {"votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE"}, \
+                        "attributeRepository": "%s"}"""
+                        .formatted(attributeRepository));
 
         contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=DIRECTORY",
                 "io.sapl.pdp.embedded.policiesPath=" + temporaryDirectory).run(context -> {
