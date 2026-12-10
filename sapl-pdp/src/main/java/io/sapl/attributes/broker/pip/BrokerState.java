@@ -71,7 +71,7 @@ final class BrokerState {
     static final String ERROR_DEPENDENCY_CYCLE = "Cyclic attribute dependency detected: the attribute depends on its own value.";
     static final String ERROR_NOT_COMPARABLE   = "The entity or an argument of the attribute is nested too deeply to be compared with those of another attribute.";
 
-    private final boolean                                                                     hasRepository;
+    private final @Nullable String                                                            defaultRepositoryName;
     private final Function<AttributeFinderInvocation, @Nullable AttributeFinderSpecification> resolve;
 
     private final Map<Long, AttributeSubscriptionState>      attributeSubscriptions = new HashMap<>();
@@ -86,15 +86,16 @@ final class BrokerState {
     private boolean closed;
 
     /**
-     * @param hasRepository whether an attribute repository serves the invocations
-     * no PIP serves
+     * @param defaultRepositoryName the name of the attribute repository instance
+     * that serves an invocation no PIP serves and that names no instance, or
+     * {@code null} if no attribute repository instance serves any invocation
      * @param resolve the attribute finder that serves an invocation according to
      * the catalog of loaded PIPs, or {@code null} if none does
      */
-    BrokerState(boolean hasRepository,
+    BrokerState(@Nullable String defaultRepositoryName,
             Function<AttributeFinderInvocation, @Nullable AttributeFinderSpecification> resolve) {
-        this.hasRepository = hasRepository;
-        this.resolve       = resolve;
+        this.defaultRepositoryName = defaultRepositoryName;
+        this.resolve               = resolve;
     }
 
     /**
@@ -250,10 +251,10 @@ final class BrokerState {
      * invocation hold.
      *
      * @param attributeRepository the name of the attribute repository
-     * instance, or null for a repository without instances
+     * instance
      * @param pdpId the PDP id
      */
-    record PdpIdInInstance(@Nullable String attributeRepository, String pdpId) {}
+    record PdpIdInInstance(String attributeRepository, String pdpId) {}
 
     /**
      * An address the broker has subscribed at the repository once, for every
@@ -554,7 +555,7 @@ final class BrokerState {
         if (desired != null) {
             return source instanceof Source.Pip(var specification) && specification == desired;
         }
-        if (hasRepository) {
+        if (defaultRepositoryName != null) {
             return source instanceof Source.Repository;
         }
         return source instanceof Source.Nothing;
@@ -963,7 +964,7 @@ final class BrokerState {
             attributeSubscription.running = running;
             effects.start.add(new SourceStart(id, attributeSubscription.generation, desired,
                     attributeSubscription.invocation, retained, running));
-        } else if (hasRepository) {
+        } else if (defaultRepositoryName != null) {
             attachRepository(id, attributeSubscription, now, effects);
         } else {
             attributeSubscription.source = NOTHING;
@@ -989,7 +990,7 @@ final class BrokerState {
             return;
         }
         attributeSubscription.source = new Source.Repository(address);
-        val pdpIdInInstance = new PdpIdInInstance(attributeSubscription.invocation.attributeRepository(), pdpId);
+        val pdpIdInInstance = new PdpIdInInstance(attributeRepositoryOf(attributeSubscription.invocation), pdpId);
         val subscribed      = subscribedAddresses.computeIfAbsent(pdpIdInInstance, absent -> new HashMap<>())
                 .computeIfAbsent(address, absent -> subscribe(pdpIdInInstance, absent, effects));
         subscribed.attributeSubscriptions.add(id);
@@ -1034,8 +1035,17 @@ final class BrokerState {
         return new SubscribedAddress(effects.subscription);
     }
 
-    private static PdpIdInInstance pdpIdInInstanceOf(AttributeFinderInvocation invocation) {
-        return new PdpIdInInstance(invocation.attributeRepository(), invocation.pdpId());
+    private PdpIdInInstance pdpIdInInstanceOf(AttributeFinderInvocation invocation) {
+        return new PdpIdInInstance(attributeRepositoryOf(invocation), invocation.pdpId());
+    }
+
+    /**
+     * The name of the attribute repository instance an invocation reads: the
+     * one it names, otherwise the default instance.
+     */
+    private String attributeRepositoryOf(AttributeFinderInvocation invocation) {
+        val named = invocation.attributeRepository();
+        return named == null ? defaultRepositoryName : named;
     }
 
     /**

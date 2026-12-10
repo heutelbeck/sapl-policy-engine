@@ -167,7 +167,7 @@ class PdpVoterSourceTimestampTests {
 
     private PdpVoterSource source(boolean previous) {
         val plugins = new StaticPluginsSource(new PluginsBundle(new DefaultFunctionBroker()));
-        val source  = new PdpVoterSource(plugins, clock);
+        val source  = new PdpVoterSource(plugins, clock, null);
         if (previous) {
             when(clock.instant()).thenReturn(NOW);
             source.loadConfiguration(configuration("active", PERMIT_POLICY));

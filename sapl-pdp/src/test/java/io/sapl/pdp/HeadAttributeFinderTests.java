@@ -204,7 +204,8 @@ class HeadAttributeFinderTests {
     }
 
     private static PDPComponents pdp(AttributeBroker broker, String... policies) {
-        val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker).build();
+        val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker).withNoRepositories()
+                .build();
         components.pdpVoterSource().loadConfiguration(configuration(policies));
         return components;
     }

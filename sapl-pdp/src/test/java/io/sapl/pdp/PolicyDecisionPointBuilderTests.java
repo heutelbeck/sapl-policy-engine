@@ -19,6 +19,10 @@ package io.sapl.pdp;
 
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
+import static io.sapl.pdp.PolicyDecisionPointBuilder.ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES;
+import static io.sapl.pdp.PolicyDecisionPointBuilder.ERROR_REGISTRY_WITH_NO_REPOSITORIES;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +33,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -38,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import com.nimbusds.jose.JOSEException;
@@ -51,7 +58,11 @@ import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
+import io.sapl.api.pdp.configuration.UnknownProvenance;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
@@ -116,12 +127,11 @@ class PolicyDecisionPointBuilderTests {
     }
 
     @Test
-    @DisplayName("a builder-created default repository is closed by PDPComponents.close() so its scheduler does not leak")
-    void whenBuilderOwnedRepositoryThenClosedOnClose() {
+    @DisplayName("the attribute repository registry the builder creates is closed by PDPComponents.close() so the thread of its repository in memory does not leak")
+    void whenBuilderOwnedRegistryThenClosedOnClose() {
         val components = PolicyDecisionPointBuilder.withDefaults().build();
-        val repository = components.ownedRepository();
+        val repository = volatileRepositoryOf(components.ownedAttributeRepositoryRegistry());
 
-        assertThat(repository).isNotNull();
         assertThat(repositoryClosed(repository)).isFalse();
 
         components.close();
@@ -130,17 +140,80 @@ class PolicyDecisionPointBuilderTests {
     }
 
     @Test
-    @DisplayName("a caller-supplied repository is not owned and is left open by PDPComponents.close()")
-    void whenExternalRepositoryThenNotOwnedAndLeftOpen() {
+    @DisplayName("a caller-supplied attribute repository registry is not owned, and its repository is left open by PDPComponents.close()")
+    void whenExternalRegistryThenNotOwnedAndLeftOpen() {
         val external   = new InMemoryAttributeRepository();
-        val components = PolicyDecisionPointBuilder.withDefaults().withRepository(external).build();
+        val components = PolicyDecisionPointBuilder.withDefaults().withAttributeRepositoryRegistry(registryOf(external))
+                .build();
 
-        assertThat(components.ownedRepository()).isNull();
+        assertThat(components.ownedAttributeRepositoryRegistry()).isNull();
 
         components.close();
 
         assertThat(repositoryClosed(external)).isFalse();
         external.close();
+    }
+
+    @Test
+    @DisplayName("an attribute broker given without its attribute repository registry and without stating that it has none fails the build")
+    void whenAttributeBrokerGivenWithoutRegistryThenBuildFails() {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            val builder = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker);
+
+            assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES);
+        }
+    }
+
+    @Test
+    @DisplayName("an attribute repository registry given together with the statement that there is none fails the build")
+    void whenRegistryGivenWithNoRepositoriesThenBuildFails() {
+        try (val registry = AttributeRepositoryRegistry.builder().build()) {
+            val builder = PolicyDecisionPointBuilder.withoutDefaults().withAttributeRepositoryRegistry(registry)
+                    .withNoRepositories();
+
+            assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(ERROR_REGISTRY_WITH_NO_REPOSITORIES);
+        }
+    }
+
+    @CsvSource(value = { "NONE, LOADED", "volatile, LOADED", "redis, ERROR" }, nullValues = "NONE")
+    @ParameterizedTest(name = "a configuration that names {0} gives the state {1}")
+    @DisplayName("a PDP built without a registry has the one attribute repository instance volatile: a configuration that names it or none is accepted, one that names another instance is rejected")
+    void whenBuiltWithoutRegistryThenOnlyVolatileIsAccepted(String attributeRepository, PdpState expected) {
+        try (val components = PolicyDecisionPointBuilder.withoutDefaults().build()) {
+            components.pdpVoterSource().loadConfiguration(configurationNaming(attributeRepository));
+
+            assertThat(components.pdpVoterSource().getPdpStatus(DEFAULT_PDP_ID)).get().returns(expected,
+                    PdpStatus::state);
+        }
+    }
+
+    @CsvSource(value = { "NONE, LOADED", "volatile, ERROR" }, nullValues = "NONE")
+    @ParameterizedTest(name = "a configuration that names {0} gives the state {1}")
+    @DisplayName("a PDP built without attribute repositories accepts a configuration that names no instance and rejects one that names an instance")
+    void whenBuiltWithNoRepositoriesThenConfigurationNamingAnInstanceRejected(String attributeRepository,
+            PdpState expected) {
+        try (val components = PolicyDecisionPointBuilder.withoutDefaults().withNoRepositories().build()) {
+            components.pdpVoterSource().loadConfiguration(configurationNaming(attributeRepository));
+
+            assertThat(components.pdpVoterSource().getPdpStatus(DEFAULT_PDP_ID)).get().returns(expected,
+                    PdpStatus::state);
+        }
+    }
+
+    private static PDPConfiguration configurationNaming(String attributeRepository) {
+        return new PDPConfiguration(DEFAULT_PDP_ID, "config", CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
+                List.of("policy \"p\" permit"), new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT), Map.of(), Map.of(),
+                Set.of(), UnknownProvenance.INSTANCE, null, attributeRepository);
+    }
+
+    /** The repository of the instance volatile of a registry. */
+    private static AttributeRepository volatileRepositoryOf(AttributeRepositoryRegistry registry) {
+        assertThat(registry).isNotNull();
+        val lookup = registry.repositoryFor(DEFAULT_PDP_ID, VOLATILE);
+        assertThat(lookup).isInstanceOf(Registered.class);
+        return ((Registered) lookup).repository();
     }
 
     /** A closed repository rejects every transaction as closed, an open one applies an empty one. */

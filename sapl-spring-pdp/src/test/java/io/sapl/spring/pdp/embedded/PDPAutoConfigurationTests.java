@@ -21,11 +21,14 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
+import io.sapl.extensions.attributerepository.InvalidSettingsException;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.Transaction;
-import io.sapl.pdp.configuration.AttributeRepositoryNameResolver;
-import io.sapl.pdp.configuration.AttributeRepositoryNameResolver.Resolution.Refused;
 import io.sapl.pdp.configuration.PdpState;
 import io.sapl.pdp.configuration.PdpStatus;
 import io.sapl.pdp.configuration.PdpVoterSource;
@@ -37,10 +40,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -48,23 +54,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static io.sapl.spring.pdp.embedded.PDPAutoConfiguration.ATTRIBUTE_REPOSITORIES_PREFIX;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatObject;
 
 @ExtendWith(MockitoExtension.class)
 class PDPAutoConfigurationTests {
 
+    private static final String           PDP_ID  = "alpha";
+    private static final AttributeAddress ADDRESS = new AttributeAddress(null, "test.a", List.of());
+
     @TempDir
     Path temporaryDirectory;
-
-    @Mock
-    private AttributeRepository providedAttributeRepository;
 
     @Mock
     private ReactivePolicyDecisionPoint providedPolicyDecisionPoint;
@@ -154,7 +164,7 @@ class PDPAutoConfigurationTests {
         contextRunner.withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
                 "io.sapl.pdp.embedded.attribute-repository.capacity=1").run(context -> {
                     assertThat(context).hasNotFailed();
-                    val repository = context.getBean(AttributeRepository.class);
+                    val repository = volatileRepositoryOf(context.getBean(AttributeRepositoryRegistry.class));
                     val address = new AttributeAddress(null, "test.capacity", List.of());
                     val pdpId = "alpha";
                     val transaction = Transaction.of(pdpId, new Put(address, Value.TRUE));
@@ -180,28 +190,28 @@ class PDPAutoConfigurationTests {
                 });
     }
 
-    @Test
-    @DisplayName("a pdp.json that names an attribute repository instance is rejected, since the embedded PDP has one attribute repository and no instances")
-    void whenPdpJsonNamesAttributeRepositoryThenConfigurationRejected() throws IOException {
+    @CsvSource({ "volatile, LOADED", "redis, ERROR" })
+    @ParameterizedTest(name = "a pdp.json that names {0} gives the state {1}")
+    @DisplayName("without settings the embedded PDP has the attribute repository instance volatile: a pdp.json that names it is accepted, one that names another instance is rejected")
+    void whenPdpJsonNamesAttributeRepositoryThenOnlyVolatileIsAccepted(String attributeRepository, PdpState expected)
+            throws IOException {
         Files.writeString(temporaryDirectory.resolve("pdp.json"), """
                 {"algorithm": {"votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE"},
-                 "attributeRepository": "redis"}""");
+                 "attributeRepository": "%s"}""".formatted(attributeRepository));
 
         contextRunner.withPropertyValues("io.sapl.pdp.embedded.pdp-config-type=DIRECTORY",
                 "io.sapl.pdp.embedded.policiesPath=" + temporaryDirectory).run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(PdpVoterSource.class).getAllPdpStatuses().values())
-                            .extracting(PdpStatus::state).containsExactly(PdpState.ERROR);
+                            .extracting(PdpStatus::state).containsExactly(expected);
                 });
     }
 
     @Test
-    @DisplayName("a resolver of the application decides which configuration is accepted")
-    void whenAttributeRepositoryNameResolverProvidedThenItDecides() {
-        contextRunner
-                .withBean(AttributeRepositoryNameResolver.class,
-                        () -> (pdpId, attributeRepository) -> new Refused("No instance is for this PDP id."))
-                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> {
+    @DisplayName("the settings of the attribute repositories decide which PDP id may use an instance")
+    void whenSettingsAllowNoPdpIdThenConfigurationRejected() {
+        contextRunner.withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
+                ATTRIBUTE_REPOSITORIES_PREFIX + ".instances.volatile.pdp-ids.allow=").run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(PdpVoterSource.class).getAllPdpStatuses().values())
                             .extracting(PdpStatus::state).containsExactly(PdpState.ERROR);
@@ -209,11 +219,75 @@ class PDPAutoConfigurationTests {
     }
 
     @Test
-    @DisplayName("an attribute repository of the application replaces the one in memory")
-    void whenAttributeRepositoryProvidedThenItIsTheOnlyOne() {
-        contextRunner.withBean(AttributeRepository.class, () -> providedAttributeRepository)
-                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> assertThat(context)
-                        .hasNotFailed().getBean(AttributeRepository.class).isSameAs(providedAttributeRepository));
+    @DisplayName("invalid settings of the attribute repositories fail startup closed")
+    void whenSettingsOfAttributeRepositoriesInvalidThenStartupFails() {
+        contextRunner
+                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
+                        ATTRIBUTE_REPOSITORIES_PREFIX + ".instances.volatile.type=redis")
+                .run(context -> assertThat(context).hasFailed().getFailure()
+                        .hasRootCauseInstanceOf(InvalidSettingsException.class));
+    }
+
+    @Test
+    @DisplayName("an attribute repository registry of the application replaces the one of the settings")
+    void whenAttributeRepositoryRegistryProvidedThenItIsTheOnlyOne() {
+        try (val provided = AttributeRepositoryRegistry.builder().build()) {
+            contextRunner.withBean(AttributeRepositoryRegistry.class, () -> provided)
+                    .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies")
+                    .run(context -> assertThat(context).hasNotFailed().getBean(AttributeRepositoryRegistry.class)
+                            .isSameAs(provided));
+        }
+    }
+
+    @Test
+    @DisplayName("the attribute repositories of the settings are closed when the context closes")
+    void whenContextClosesThenAttributeRepositoriesClosed() {
+        val seen = new AtomicReference<AttributeRepository>();
+
+        contextRunner.withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> {
+            assertThat(context).hasNotFailed();
+            seen.set(volatileRepositoryOf(context.getBean(AttributeRepositoryRegistry.class)));
+            assertThat(answerOf(seen.get())).isEqualTo(AttributeValue.ABSENT);
+        });
+
+        assertThat(answerOf(seen.get())).isInstanceOf(Unavailable.class);
+    }
+
+    @Test
+    @DisplayName("the attribute repositories of the settings are closed when the start fails after they were built")
+    void whenStartFailsThenAttributeRepositoriesClosed() {
+        val seen = new AtomicReference<AttributeRepository>();
+
+        contextRunner.withBean(AtomicReference.class, () -> seen).withUserConfiguration(FailsAfterTheRegistry.class)
+                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies")
+                .run(context -> assertThat(context).hasFailed());
+
+        // The start failed before the attribute broker registered its listener, and a repository answers
+        // only one that has a listener.
+        seen.get().registerListener((pdpId, changes) -> {});
+
+        assertThat(answerOf(seen.get())).isInstanceOf(Unavailable.class);
+    }
+
+    /** A bean of an application that fails once the attribute repositories are built. */
+    static class FailsAfterTheRegistry {
+
+        @Bean
+        String failing(AttributeRepositoryRegistry registry, AtomicReference<AttributeRepository> seen) {
+            seen.set(volatileRepositoryOf(registry));
+            throw new IllegalStateException();
+        }
+    }
+
+    private static AttributeRepository volatileRepositoryOf(AttributeRepositoryRegistry registry) {
+        return ((Registered) registry.repositoryFor(PDP_ID, VOLATILE)).repository();
+    }
+
+    /** The value the repository tells for an address, unavailable once it is closed. */
+    private static AttributeValue answerOf(AttributeRepository repository) {
+        val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
+        repository.subscribe(PDP_ID, Set.of(ADDRESS), answer::complete);
+        return answer.orTimeout(20, TimeUnit.SECONDS).join().get(ADDRESS);
     }
 
     @Test

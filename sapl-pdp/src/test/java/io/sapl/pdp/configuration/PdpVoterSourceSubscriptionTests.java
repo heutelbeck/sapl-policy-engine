@@ -44,7 +44,7 @@ class PdpVoterSourceSubscriptionTests {
     @DisplayName("A listener registered during publication receives only its initial delivery")
     void whenListenerSubscribesDuringPublicationThenCurrentVoterIsDeliveredOnce() {
         val plugins = new StaticPluginsSource(new PluginsBundle(new DefaultFunctionBroker()));
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             val received = new ArrayList<String>();
             val newcomer = new Listener(2, event -> {
                              if (event instanceof PdpUpdateEvent.Voter(var ignoredId, var voter)) {

@@ -52,20 +52,22 @@ import org.springframework.core.env.Environment;
 import org.springframework.util.PlaceholderResolutionException;
 
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.pdp.configuration.source.PdpIdValidator;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
-import static io.sapl.extensions.attributerepository.AttributeRepositoryInstances.VOLATILE;
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 
 /**
- * Builds the attribute repository instances of the node from its settings.
- * The settings below a prefix hold the field {@code default}, the name of the
- * instance of a PDP id whose configuration names none, and the instances by
- * name below {@code instances}. The instance {@value AttributeRepositoryInstances#VOLATILE}
- * keeps its values in memory and always exists. Every other instance is a
+ * Builds the attribute repository registry of a PDP from the settings of its
+ * application. The settings below a prefix hold the field {@code default},
+ * the name of the instance of a PDP id whose configuration names none, and
+ * the instances by name below {@code instances}. The instance
+ * {@value AttributeRepositoryRegistry#VOLATILE} keeps its values in memory
+ * and always exists. Every other instance is a
  * database of a type, found through the {@link AttributeRepositoryProvider}
  * of the type on the class path.
  * <p>
@@ -116,18 +118,20 @@ public class AttributeRepositoryFactory {
     private static final Map<String, AttributeRepositoryProvider> PROVIDERS = loadProviders();
 
     /**
-     * Builds the instances. A failure closes every instance built before it.
+     * Builds the registry with the enabled instances. A failure closes every
+     * attribute repository built before it.
      *
      * @param environment the settings
      * @param prefix the prefix of the settings of the attribute repositories
      * @param sslBundles the SSL bundles an instance may name
      * @param capacity how many waiting transactions each instance accepts
-     * @return the enabled instances
+     * @return the registry of the enabled instances, which owns and closes
+     * their attribute repositories
      * @throws InvalidSettingsException if a setting is invalid. The message
      * names the instance and the field
      * @throws IllegalArgumentException if the capacity is less than one
      */
-    public static AttributeRepositoryInstances instances(Environment environment, String prefix, SslBundles sslBundles,
+    public static AttributeRepositoryRegistry registry(Environment environment, String prefix, SslBundles sslBundles,
             int capacity) {
         if (capacity < 1) {
             throw new IllegalArgumentException(ERROR_CAPACITY_NOT_POSITIVE.formatted(capacity));
@@ -153,7 +157,16 @@ public class AttributeRepositoryFactory {
     }
 
     /**
-     * @return {@value AttributeRepositoryInstances#VOLATILE} and the types of
+     * @param name a text
+     * @return whether the text has the form of the name of an instance: a
+     * lower case letter, then lower case letters and digits
+     */
+    public static boolean isInstanceName(String name) {
+        return NAME.matcher(name).matches();
+    }
+
+    /**
+     * @return {@value AttributeRepositoryRegistry#VOLATILE} and the types of
      * the providers on the class path
      */
     static Set<String> availableTypes() {
@@ -162,34 +175,46 @@ public class AttributeRepositoryFactory {
         return types;
     }
 
-    private static AttributeRepositoryInstances build(List<Definition> definitions, String defaultName, int capacity) {
-        val built   = new ArrayList<AttributeRepositoryInstance>();
-        val waiting = new ArrayDeque<>(definitions);
+    private static AttributeRepositoryRegistry build(List<Definition> definitions, String defaultName, int capacity) {
+        // Without the built-in instance, since the instance volatile of the settings is
+        // registered like every other one, with its largest value and its PDP ids.
+        val registry = AttributeRepositoryRegistry.builder().noVolatile().defaultRepository(defaultName);
+        val built    = new ArrayList<AttributeRepository>();
+        val waiting  = new ArrayDeque<>(definitions);
         try {
             while (!waiting.isEmpty()) {
                 val definition = waiting.element();
                 if (definition.enabled()) {
-                    built.add(instanceOf(definition, capacity));
+                    val repository = repositoryOf(definition, capacity);
+                    built.add(repository);
+                    register(registry, definition, repository);
                 } else {
                     definition.closeStore();
                 }
                 waiting.remove();
             }
-            return new AttributeRepositoryInstances(built, defaultName);
+            return registry.build();
         } catch (RuntimeException e) {
-            built.forEach(instance -> instance.repository().close());
+            built.forEach(AttributeRepository::close);
             waiting.forEach(Definition::closeStore);
             throw e;
         }
     }
 
-    private static AttributeRepositoryInstance instanceOf(Definition definition, int capacity) {
-        val instance = new AttributeRepositoryInstance(definition.name(), repositoryOf(definition, capacity),
-                definition.pdpIds());
-        if (definition.store() != null && definition.transport().isPlainText()) {
-            log.warn(WARN_INSECURE_TRANSPORT, definition.name());
+    private static void register(AttributeRepositoryRegistry.Builder registry, Definition definition,
+            AttributeRepository repository) {
+        val name   = definition.name();
+        val pdpIds = definition.pdpIds();
+        if (pdpIds.allow() != null) {
+            registry.registerAllowing(name, repository, pdpIds.allow());
+        } else if (pdpIds.deny() != null) {
+            registry.registerDenying(name, repository, pdpIds.deny());
+        } else {
+            registry.register(name, repository);
         }
-        return instance;
+        if (definition.store() != null && definition.transport().isPlainText()) {
+            log.warn(WARN_INSECURE_TRANSPORT, name);
+        }
     }
 
     private static AttributeRepositoryProvider providerOf(String name, @Nullable String type) {
@@ -312,7 +337,7 @@ public class AttributeRepositoryFactory {
         }
 
         /**
-         * The names of the instances, with {@value AttributeRepositoryInstances#VOLATILE}.
+         * The names of the instances, with {@value AttributeRepositoryRegistry#VOLATILE}.
          *
          * @throws InvalidSettingsException if a setting is neither the default
          * nor below the instances
@@ -350,7 +375,7 @@ public class AttributeRepositoryFactory {
         }
 
         Definition definition(String name) {
-            if (!NAME.matcher(name).matches()) {
+            if (!isInstanceName(name)) {
                 throw new InvalidSettingsException(ERROR_INVALID_NAME.formatted(name));
             }
             val instancePrefix = prefix.append(INSTANCES).append(name);
@@ -445,7 +470,7 @@ public class AttributeRepositoryFactory {
 
         private static PdpIds pdpIdsOf(String name, @Nullable PdpIds pdpIds) {
             if (pdpIds == null) {
-                return PdpIds.ALL;
+                return new PdpIds(null, null);
             }
             if (pdpIds.allow() != null && pdpIds.deny() != null) {
                 throw new InvalidSettingsException(ERROR_ALLOW_AND_DENY.formatted(name));

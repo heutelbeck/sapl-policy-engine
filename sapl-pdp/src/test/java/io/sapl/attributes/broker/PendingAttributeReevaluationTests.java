@@ -57,6 +57,7 @@ import lombok.val;
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static io.sapl.util.SaplTesting.followVotes;
 import static java.util.Objects.requireNonNull;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
@@ -91,7 +92,7 @@ class PendingAttributeReevaluationTests {
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             broker.load(pip);
             repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.TRUE)));
             try (val subscription = followVotes(broker, "head-with-pending-b", voter::evaluate, context,
@@ -132,8 +133,9 @@ class PendingAttributeReevaluationTests {
         val limit = Duration.ofSeconds(5);
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val components = PolicyDecisionPointBuilder.withoutDefaults().withRepository(repository)
-                        .withPolicyInformationPoint(pip).build()) {
+                val components = PolicyDecisionPointBuilder.withoutDefaults()
+                        .withAttributeRepositoryRegistry(registryOf(repository)).withPolicyInformationPoint(pip)
+                        .build()) {
             components.pdpVoterSource().loadConfiguration(configuration("""
                     policy "approval" permit subject == "%s"; <access.open> || %s;""".formatted(first, PENDING_B), """
                     policy "label" permit subject == "%s"; advice |<labels.value>""".formatted(last)));
@@ -190,7 +192,7 @@ class PendingAttributeReevaluationTests {
 
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             broker.load(pip);
             repository.publish(Transaction.of(context.pdpId(), new Put(aKey, initialA), new Put(cKey, Value.TRUE)));
             try (val subscription = followVotes(broker, "pending-b", voter::evaluate, context, (result, inputs) -> {

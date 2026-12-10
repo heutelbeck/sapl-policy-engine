@@ -17,6 +17,7 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -88,7 +89,7 @@ class RepositoryClockFailureStressTests {
         val           stop           = new AtomicBoolean();
         val           failures       = new CopyOnWriteArrayList<Throwable>();
         val           errorsObserved = new AtomicInteger();
-        try (repository; val broker = new PolicyInformationPointAttributeBroker(repository, clock)) {
+        try (repository; val broker = new PolicyInformationPointAttributeBroker(registryOf(repository), clock)) {
             for (int i = 0; i < STABLE_SUBSCRIBERS; i++) {
                 subscribers.add(
                         new RecordingSubscriber(broker, errorsObserved, "stable-" + i, invocationsOf(invocations, i)));

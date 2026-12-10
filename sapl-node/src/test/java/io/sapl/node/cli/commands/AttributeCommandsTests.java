@@ -21,6 +21,7 @@ import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_ANSWER_INCOMP
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_HTTP_WITHOUT_TLS;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_LINE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_ATTRIBUTE_API;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_INSTANCE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_UNREACHABLE;
@@ -95,7 +96,7 @@ class AttributeCommandsTests {
                     "user.role", "--arguments", "[42, \"eu\"]")).isZero();
             assertThat(api).satisfies(actual -> {
                 assertThat(actual.lastRequest().method()).isEqualTo("POST");
-                assertThat(actual.lastRequest().uri()).hasToString("/api/attributes/read");
+                assertThat(actual.lastRequest().uri()).hasToString("/api/attributes/volatile/read");
             });
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
                     {"entity":{"id":0.10000000000000000000001},"name":"user.role","arguments":[42,"eu"]}"""));
@@ -111,6 +112,29 @@ class AttributeCommandsTests {
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{\"name\":\"time.zone\"}"));
             run(new ReadAttributeCommand(), "--entity", "null", "--name", "time.zone");
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{\"entity\":null,\"name\":\"time.zone\"}"));
+        }
+
+        @Test
+        @DisplayName("a node that gives the caller no attribute repository instance under the name exits with 1 and names the instance")
+        void whenNoInstanceThenExitOne() {
+            api.respondWithProblem(404, """
+                    {"type": "%s", "title": "Not Found", "status": 404}"""
+                    .formatted(AttributeApiController.PROBLEM_TYPE_NO_ATTRIBUTE_REPOSITORY));
+
+            assertThat(run(new ReadAttributeCommand(), "--name", "time.zone")).isOne();
+            assertThat(err.toString().strip())
+                    .isEqualTo(ERROR_LINE.formatted(ERROR_NO_INSTANCE.formatted(api.url(), "volatile")));
+        }
+
+        @Test
+        @DisplayName("a command without the name of the attribute repository instance is an invalid command line, and nothing is sent")
+        void whenNoInstanceNamedThenInvalidCommandLine() {
+            val cli = new CommandLine(new ReadAttributeCommand());
+            cli.setOut(new PrintWriter(out, true));
+            cli.setErr(new PrintWriter(err, true));
+
+            assertThat(cli.execute("--url", api.url(), "--insecure", "--name", "time.zone")).isEqualTo(2);
+            assertThat(api.requests()).isEmpty();
         }
 
         @Test
@@ -147,7 +171,7 @@ class AttributeCommandsTests {
 
             assertThat(run(new WriteAttributeCommand(), "--entity", "\"alice\"", "--name", "user.role", "--arguments",
                     "[1]", "--value", "{\"level\":1.50}", "--ttl", "60")).isZero();
-            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/write");
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/volatile/write");
             assertThat(bodyOf(api.lastRequest())).isEqualTo(
                     json("""
                             {"operations":[{"entity":"alice","name":"user.role","arguments":[1],"value":{"level":1.50},"ttl":60}]}"""));
@@ -224,7 +248,7 @@ class AttributeCommandsTests {
             api.respondWith(204, "");
 
             assertThat(run(new DeleteAttributeCommand(), "--entity", "\"alice\"", "--name", "user.role")).isZero();
-            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/delete");
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/volatile/delete");
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
                     {"addresses":[{"entity":"alice","name":"user.role"}]}"""));
         }
@@ -241,7 +265,7 @@ class AttributeCommandsTests {
 
             assertThat(run(new ListAttributeCommand(), "--filter", "{\"library\":\"user\",\"environment\":true}",
                     "--limit", "10", "--offset", "20")).isZero();
-            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/list");
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/volatile/list");
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
                     {"filter":{"library":"user","environment":true},"limit":10,"offset":20}"""));
             assertThat(out.toString().strip()).isEqualTo("[]");
@@ -255,7 +279,7 @@ class AttributeCommandsTests {
             run(new ListAttributeCommand());
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{}"));
             assertThat(run(new CountAttributeCommand())).isZero();
-            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/count");
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/volatile/count");
             assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{}"));
             assertThat(out.toString().strip()).endsWith("7");
         }
@@ -489,7 +513,7 @@ class AttributeCommandsTests {
         return Stream.of(arguments("a problem detail of a node without the Attribute API", """
                 {"title": "Not Found", "status": 404, "detail": "The node offers nothing at this path."}""", true),
                 arguments("the error body of an older node", """
-                        {"status": 404, "error": "Not Found", "path": "/api/attributes/read"}""", false));
+                        {"status": 404, "error": "Not Found", "path": "/api/attributes/volatile/read"}""", false));
     }
 
     private void respond(int status, String body, boolean problem) {
@@ -509,7 +533,7 @@ class AttributeCommandsTests {
 
     private int runAt(String url, Callable<Integer> command, String... arguments) {
         val cli  = new CommandLine(command);
-        val args = new ArrayList<>(List.of("--url", url));
+        val args = new ArrayList<>(List.of("--url", url, "--attribute-repository", "volatile"));
         args.addAll(List.of(arguments));
         cli.setOut(new PrintWriter(out, true));
         cli.setErr(new PrintWriter(err, true));

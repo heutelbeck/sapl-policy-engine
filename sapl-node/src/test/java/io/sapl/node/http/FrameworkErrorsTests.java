@@ -111,18 +111,18 @@ class FrameworkErrorsTests {
                         MediaType.TEXT_HTML_VALUE, notFound, ProblemDetailErrorController.ERROR_NOT_FOUND, null, null),
                 arguments("an unknown path of the SAPL HTTP API", "POST", "/api/pdp/nothing", CREDENTIALS, null,
                         notFound, ProblemDetailErrorController.ERROR_NOT_FOUND, null, null),
-                arguments("an unknown operation of the Attribute API", "POST", "/api/attributes/nothing", CREDENTIALS,
-                        null, notFound, ProblemDetailErrorController.ERROR_NOT_FOUND, null, null),
+                arguments("an unknown operation of the Attribute API", "POST", "/api/attributes/volatile/nothing",
+                        CREDENTIALS, null, notFound, ProblemDetailErrorController.ERROR_NOT_FOUND, null, null),
                 arguments("an actuator endpoint that is not offered", "GET", "/actuator/info", CREDENTIALS, null,
                         notFound, ProblemDetailErrorController.ERROR_NOT_FOUND, null, null),
-                arguments("GET on the Attribute API", "GET", "/api/attributes/read", CREDENTIALS, null,
+                arguments("GET on the Attribute API", "GET", "/api/attributes/volatile/read", CREDENTIALS, null,
                         HttpStatus.METHOD_NOT_ALLOWED, null, HttpHeaders.ALLOW, "POST"),
-                arguments("no credentials", "POST", "/api/attributes/read", NO_CREDENTIALS, null,
+                arguments("no credentials", "POST", "/api/attributes/volatile/read", NO_CREDENTIALS, null,
                         HttpStatus.UNAUTHORIZED, failed, HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE),
                 arguments("no credentials on an unknown path", "GET", "/does-not-exist", NO_CREDENTIALS, null,
                         HttpStatus.UNAUTHORIZED, failed, HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE),
-                arguments("wrong credentials", "POST", "/api/attributes/read", WRONG, null, HttpStatus.UNAUTHORIZED,
-                        failed, HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE));
+                arguments("wrong credentials", "POST", "/api/attributes/volatile/read", WRONG, null,
+                        HttpStatus.UNAUTHORIZED, failed, HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE));
     }
 
     @MethodSource

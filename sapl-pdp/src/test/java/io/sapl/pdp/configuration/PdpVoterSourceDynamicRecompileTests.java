@@ -112,7 +112,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a broken configuration is served as an error voter and stays fail-closed across a plugins push")
     void whenLoadFailsThenErrorVoterServedAndRetained() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
 
             val rejectedPdpId = "rejected-pdp";
@@ -135,7 +135,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("subscribing delivers the current configuration to the listener synchronously")
     void whenSubscribingThenCurrentConfigurationDeliveredImmediately() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val current = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
 
@@ -152,7 +152,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a configuration removal then re-load keeps the live listener, the PDP never closes a subscription")
     void whenConfigurationRemovedThenReloadedThenTheSameListenerIsNotifiedAgain() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
 
             val received = new ArrayList<PdpUpdateEvent>();
@@ -173,7 +173,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("the last subscriber leaving prunes the pdpId listener entry so transient pdpIds do not leak")
     void whenLastListenerUnsubscribesThenTheListenerMapEntryIsPruned() throws Exception {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             final Consumer<PdpUpdateEvent> listener = event -> {};
             voterSource.subscribeToUpdates(PDP_ID, listener);
@@ -203,7 +203,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("reading the configuration for an unknown pdpId does not create a cache entry")
     void whenReadingUnknownPdpIdThenNoCacheEntryCreated() throws Exception {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             assertThat(voterSource.getCurrentConfiguration("never-loaded-1")).isEmpty();
             assertThat(voterSource.getCurrentConfiguration("never-loaded-2")).isEmpty();
 
@@ -217,7 +217,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("plugins push recompiles every retained configuration with the new broker")
     void whenPluginsPushedThenAllRetainedConfigurationsRecompileWithNewBroker() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val before = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
 
@@ -235,7 +235,7 @@ class PdpVoterSourceDynamicRecompileTests {
     void whenInterceptorsChangeThenRetainedConfigurationsCarryNewInterceptors() {
         val broker        = brokerWithStandard();
         val pluginsSource = new MutablePluginsSource(pluginsOf(broker));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val before = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
             assertThat(before.plugins().decisionInterceptors()).isEmpty();
@@ -255,7 +255,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("atomic plugins update changes broker and interceptors as one snapshot")
     void whenPluginsPushedThenBrokerAndInterceptorsApplyTogether() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
 
             val newBroker      = brokerWithStandard();
@@ -275,7 +275,7 @@ class PdpVoterSourceDynamicRecompileTests {
         val broker        = brokerWithStandard();
         val bundle        = new PluginsBundle(broker, List.of(new RecordingDecisionInterceptor()), List.of());
         val pluginsSource = new MutablePluginsSource(bundle);
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val compiled = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
 
@@ -287,7 +287,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("loadConfiguration defers compilation and exposes AWAITING_PLUGINS until plugins arrive")
     void whenPluginsNotReadyThenLoadConfigurationDefersAndExposesAwaitingPluginsStatus() {
         val pluginsSource = new MutablePluginsSource();
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
 
             assertThat(voterSource.getCurrentConfiguration(PDP_ID)).isEmpty();
@@ -312,7 +312,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("subscribe lifecycle listeners come from the bundle currently in effect")
     void whenLifecycleListenersChangeThenGetPluginsReturnsLatest() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val listener = new RecordingLifecycleListener();
             pluginsSource.publish(new PluginsBundle(brokerWithStandard(), List.of(), List.of(listener)));
@@ -325,7 +325,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a plugins swap while STALE fails closed to ERROR and drops the voter bound to the retired bundle")
     void whenPluginsSwapWhileStaleThenFailsClosedToErrorAndOldVoterDropped() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             // LOADED against the first bundle.
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val lastGood = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
@@ -357,7 +357,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a plugins swap whose broker throws during compile fails closed, not stranding the retired-bundle voter")
     void whenPluginsSwapBrokerThrowsDuringCompileThenFailsClosed() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(configFoldingFunction(CONFIG_A));
             val lastGood = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
             assertThat(voterSource.getPdpStatus(PDP_ID))
@@ -378,7 +378,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a deferred broken config compiles to ERROR on first plugins arrival (no last-good to retain)")
     void whenDeferredBrokenConfigThenFirstSnapshotErrors() {
         val pluginsSource = new MutablePluginsSource();
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             // Deferred because no plugins have arrived yet.
             voterSource.loadConfiguration(brokenConfig());
             assertThat(voterSource.getPdpStatus(PDP_ID))
@@ -397,7 +397,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a config-update compile failure still goes STALE and keeps serving the last-good voter")
     void whenConfigUpdateFailsThenStaleKeepsServingLastGoodVoter() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             val good = voterSource.getCurrentConfiguration(PDP_ID).orElseThrow();
 
@@ -414,7 +414,7 @@ class PdpVoterSourceDynamicRecompileTests {
     @DisplayName("a plugins push migrates every retained pdpId to the new bundle, not just the first")
     void whenPluginsPushedThenAllRetainedPdpIdsMigrateToNewBundle() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
-        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK)) {
+        try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             voterSource.loadConfiguration(policyConfig(CONFIG_A));
             voterSource.loadConfiguration(new PDPConfiguration("pdp-2", "config-2", CombiningAlgorithm.DEFAULT,
                     List.of("policy \"p\" permit"), EMPTY));

@@ -57,7 +57,7 @@ abstract class RefusedCredentialsTestSupport {
 
     static final String BASIC_CHALLENGE = "Basic realm=\"Realm\", charset=\"UTF-8\"";
 
-    private static final String ATTRIBUTE_API   = "/api/attributes/read";
+    private static final String ATTRIBUTE_API   = "/api/attributes/volatile/read";
     private static final String BODY            = """
             {"name": "test.value"}""";
     private static final String TIMESTAMP       = "timestamp";

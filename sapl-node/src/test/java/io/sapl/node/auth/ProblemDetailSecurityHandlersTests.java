@@ -49,7 +49,7 @@ import lombok.val;
 @DisplayName("Problem details of Spring Security")
 class ProblemDetailSecurityHandlersTests {
 
-    private static final String ATTRIBUTE_API = "/api/attributes/read";
+    private static final String ATTRIBUTE_API = "/api/attributes/volatile/read";
     private static final String OPENID_API    = "/access/v1/evaluation";
 
     @Nested

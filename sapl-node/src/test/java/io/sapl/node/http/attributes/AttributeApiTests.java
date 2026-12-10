@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.attributes;
 
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 import static io.sapl.node.http.ProblemDetailAssertions.problemDetailOf;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +57,8 @@ import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
-import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
 import io.sapl.attributes.repository.AttributeRepositoryReader;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
@@ -90,15 +92,16 @@ class AttributeApiTests {
     private MockMvc mockMvc;
 
     @Autowired
-    private AttributeRepository repository;
+    private AttributeRepositoryRegistry registry;
 
     /** Removes every value the tests before wrote. */
     @BeforeEach
     void setUp() {
-        val reader  = (AttributeRepositoryReader) repository;
-        val removes = reader.list(DEFAULT_PDP_ID, AttributeFilter.ALL, 0, Integer.MAX_VALUE).keySet().stream()
+        val repository = ((Registered) registry.repositoryFor(DEFAULT_PDP_ID, VOLATILE)).repository();
+        val reader     = (AttributeRepositoryReader) repository;
+        val removes    = reader.list(DEFAULT_PDP_ID, AttributeFilter.ALL, 0, Integer.MAX_VALUE).keySet().stream()
                 .map(address -> (AttributeOperation) new Remove(address)).toArray(AttributeOperation[]::new);
-        val done    = new CompletableFuture<Object>();
+        val done       = new CompletableFuture<Object>();
         repository.publish(Transaction.of(DEFAULT_PDP_ID, removes), done::complete);
         assertThat(done).succeedsWithin(Duration.ofSeconds(20));
     }
@@ -189,7 +192,7 @@ class AttributeApiTests {
         }
 
         assertThat(collected).containsExactlyInAnyOrderElementsOf(names);
-        mockMvc.perform(post("/api/attributes/count")).andExpect(content().string("100"));
+        mockMvc.perform(post("/api/attributes/volatile/count")).andExpect(content().string("100"));
     }
 
     @Test
@@ -206,8 +209,8 @@ class AttributeApiTests {
     }
 
     private ResultActions send(String operation, String body) throws Exception {
-        return mockMvc
-                .perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mockMvc.perform(
+                post("/api/attributes/volatile/" + operation).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private static List<String> namesOf(ResultActions result) throws Exception {

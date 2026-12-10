@@ -20,10 +20,6 @@ package io.sapl.node.http.attributes;
 import static io.sapl.node.http.ProblemDetailAssertions.problemDetail;
 import static org.awaitility.Awaitility.await;
 
-import java.io.IOException;
-import java.nio.file.Files;
-
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,22 +32,16 @@ import org.springframework.test.context.DynamicPropertySource;
 import lombok.val;
 
 /**
- * The Attribute API of a node whose PDP id uses, by its pdp.json, an attribute
- * repository instance on a database with a largest value. The database cannot
+ * The Attribute API of a node for an attribute repository instance on a
+ * database with a largest value. The database cannot
  * be reached, since a value larger than the limit is rejected before it waits
  * for the database.
  */
 @DirtiesContext
 @SpringBootTest
 @AutoConfigureMockMvc
-@DisplayName("The Attribute API of a PDP id whose pdp.json names an instance on a database with a largest value")
+@DisplayName("The Attribute API of an instance on a database with a largest value")
 class AttributeApiValueLimitTests extends AttributeApiValueLimitTestSupport {
-
-    @BeforeAll
-    static void useInstance() throws IOException {
-        Files.writeString(pdpDirectory.resolve("pdp.json"), """
-                {"attributeRepository": "kundea"}""");
-    }
 
     @DynamicPropertySource
     static void instanceOnDatabase(DynamicPropertyRegistry registry) {
@@ -67,7 +57,8 @@ class AttributeApiValueLimitTests extends AttributeApiValueLimitTestSupport {
     void whenValueOneByteOverLargestThenRefusedWith413() {
         // The text of a text value for the database is its tag, two quotes and the text.
         val overLimit = "x".repeat(MAX_VALUE_BYTES + 1 - 3);
-        await().atMost(WAIT).untilAsserted(() -> write(overLimit).andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE,
-                AttributeApiService.ERROR_VALUE_TOO_LARGE.formatted(MAX_VALUE_BYTES))));
+        await().atMost(WAIT)
+                .untilAsserted(() -> write("kundea", overLimit).andExpect(problemDetail(HttpStatus.CONTENT_TOO_LARGE,
+                        AttributeApiService.ERROR_VALUE_TOO_LARGE.formatted(MAX_VALUE_BYTES))));
     }
 }

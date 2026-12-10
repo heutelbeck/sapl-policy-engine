@@ -320,7 +320,7 @@ class PdpVoterSourceQueuedUpdatesTests {
             }
             return NOW;
         });
-        try (val source = new PdpVoterSource(events, clock, host)) {
+        try (val source = new PdpVoterSource(events, clock, host, null)) {
             source.subscribeToUpdates(PDP_ID, onceForOriginal(() -> {
                 source.loadConfiguration(configuration("failed"));
                 source.loadConfiguration(configuration("replacement"));
@@ -350,7 +350,7 @@ class PdpVoterSourceQueuedUpdatesTests {
             }
             return NOW;
         });
-        try (val source = new PdpVoterSource(events, clock, host)) {
+        try (val source = new PdpVoterSource(events, clock, host, null)) {
             val original = configuration("original");
 
             assertThatThrownBy(() -> source.loadConfiguration(original)).isSameAs(failure);
@@ -471,7 +471,7 @@ class PdpVoterSourceQueuedUpdatesTests {
 
     private PdpVoterSource source(MutablePluginsSource events) {
         when(host.prepare(anyString(), any(PDPConfiguration.class))).thenReturn(new Accepted());
-        return new PdpVoterSource(events, CLOCK, host);
+        return new PdpVoterSource(events, CLOCK, host, null);
     }
 
     private void recordCommits(List<String> operations) {

@@ -325,7 +325,7 @@ class PdpVoterSourceFailureRecoveryTests {
         }).when(pluginSource).subscribe(any());
         val failure = new IllegalStateException("Plugin unsubscribe failure");
         doThrow(failure).when(pluginSource).unsubscribe(any());
-        try (val source = new PdpVoterSource(pluginSource, clock, host)) {
+        try (val source = new PdpVoterSource(pluginSource, clock, host, null)) {
             source.loadConfiguration(configuration("active", false));
 
             assertThatCode(source::close).doesNotThrowAnyException();
@@ -375,7 +375,7 @@ class PdpVoterSourceFailureRecoveryTests {
 
     private PdpVoterSource source(MutablePluginsSource events) {
         when(host.prepare(anyString(), any(PDPConfiguration.class))).thenReturn(new Accepted());
-        return new PdpVoterSource(events, clock, host);
+        return new PdpVoterSource(events, clock, host, null);
     }
 
     private Decision decision(PdpVoterSource source) {

@@ -200,10 +200,10 @@ A node with the Attribute API but without the PDP API warns at start, since no c
 
 ### Attribute Repositories
 
-The attribute values of a PDP id live in an attribute repository instance of the node. The node builds its instances at start from the properties below `io.sapl.node.attribute-repositories`, shares each among every PDP id that uses it and closes them at shutdown. The instance `volatile` always exists. It keeps its values in the memory of the node, and they are lost when the node stops. Further instances keep their values in PostgreSQL (`postgres`), MongoDB (`mongo`) or Redis (`redis`), also a Redis Cluster, each in a database of its own. Several instances can have the same type:
+The attribute values of a PDP id live in an attribute repository instance of the node. The node builds its instances at start from the properties below `io.sapl.pdp.embedded.attribute-repositories`, shares each among every PDP id that uses it and closes them at shutdown. The instance `volatile` always exists. It keeps its values in the memory of the node, and they are lost when the node stops. Further instances keep their values in PostgreSQL (`postgres`), MongoDB (`mongo`) or Redis (`redis`), also a Redis Cluster, each in a database of its own. Several instances can have the same type:
 
 ```yaml
-io.sapl.node.attribute-repositories:
+io.sapl.pdp.embedded.attribute-repositories:
   default: kundeb
   instances:
     volatile:
@@ -256,40 +256,42 @@ An instance on a database connects with TLS and verifies the certificate of the 
 
 With an `ssl-bundle` the connection enables only the cipher suites and protocols that the options of the bundle name, `spring.ssl.bundle.<type>.<name>.options.ciphers` and `options.enabled-protocols`. Without options the defaults of the JVM apply. The node does not start with options the JVM does not support. A database that shares no protocol or cipher suite with the options gets no connection, and the attributes of the instance are unavailable. The node reads the bundle once at start and does not follow a reload of the bundle, so a changed certificate or option takes effect with the next start. The driver of PostgreSQL reports a failed TLS handshake only as a failed connection with the SQL state `08006`, so the log of the node does not say whether the certificate, the host name or the protocol was refused. The log of the database does.
 
-An environment variable for these properties starts with `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_`, without an underscore between `ATTRIBUTE` and `REPOSITORIES`, and names a property of an instance without its hyphens:
+An environment variable for these properties starts with `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_`, without an underscore between `ATTRIBUTE` and `REPOSITORIES`, and names a property of an instance without its hyphens:
 
 | Property | Environment variable |
 |----------|----------------------|
-| `default` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_DEFAULT` |
-| `instances.kundea.type` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_TYPE` |
-| `instances.kundea.max-value-bytes` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_MAXVALUEBYTES` |
-| `instances.kundea.ssl-bundle` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_SSLBUNDLE` |
-| `instances.kundea.allow-insecure-transport` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_ALLOWINSECURETRANSPORT` |
-| `instances.kundea.pdp-ids.allow` | `IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_PDPIDS_ALLOW`, a list separated by commas |
+| `default` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_DEFAULT` |
+| `instances.kundea.type` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_TYPE` |
+| `instances.kundea.max-value-bytes` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_MAXVALUEBYTES` |
+| `instances.kundea.ssl-bundle` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_SSLBUNDLE` |
+| `instances.kundea.allow-insecure-transport` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_ALLOWINSECURETRANSPORT` |
+| `instances.kundea.pdp-ids.allow` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_PDPIDS_ALLOW`, a list separated by commas |
 
-The node does not start with a setting below `io.sapl.node.attribute.repositories`, which is what `IO_SAPL_NODE_ATTRIBUTE_REPOSITORIES_` stands for, and names the right spelling. A variable that splits the name of a property of an instance, such as `..._KUNDEA_SSL_BUNDLE`, stops the start as an unknown property.
+The node does not start with a setting below `io.sapl.pdp.embedded.attribute.repositories`, which is what `IO_SAPL_PDP_EMBEDDED_ATTRIBUTE_REPOSITORIES_` stands for, and names the right spelling. A variable that splits the name of a property of an instance, such as `..._KUNDEA_SSL_BUNDLE`, stops the start as an unknown property.
 
-The field `attributeRepository` of the `pdp.json` of a PDP id names its instance, `default` applies without it. A configuration that names an unknown or disabled instance, or one that does not allow its PDP id, is rejected with a message that names the PDP id and the instance, and the PDP id keeps its last configuration. A PDP id without an accepted configuration uses no instance, also not `default`: one whose first configuration was rejected, whose configuration was removed, or that the node does not know. Its attributes are unavailable, the Attribute API answers its requests with `503`, and nothing is written to any instance. A new configuration only changes the instance the PDP id uses. Nothing is built or closed, and the values in the instance before stay there. They are back when the PDP id uses that instance again. PDP ids that use the same instance never see the values of each other.
+The field `attributeRepository` of the `pdp.json` of a PDP id names its instance, `default` applies without it. A configuration that names an unknown or disabled instance, or one that does not allow its PDP id, is rejected with a message that names the PDP id and the instance, and the PDP id keeps its last configuration. A new configuration only changes the instance the policies of the PDP id read. Nothing is built or closed, and the values in the instance before stay there. They are back when the PDP id uses that instance again. PDP ids that use the same instance never see the values of each other.
 
-A change of the instance of a PDP id takes no values along. As soon as the new configuration is active, the policies of the PDP id read only the new instance and find there only what was written under this PDP id before. An attribute that was written only to the instance before has no value until it is written again. The Attribute API follows the change a moment after the policies. A change it publishes in that moment takes effect as a whole in the instance before or in the new one, never partly in both. An operator plans the change of an instance accordingly and writes the values again after it.
+A change of the instance of a PDP id takes no values along. As soon as the new configuration is active, the policies of the PDP id read only the new instance and find there only what was written under this PDP id before. An attribute that was written only to the instance before has no value until it is written again. The Attribute API does not follow the change, since each of its requests names its instance. An operator plans the change of an instance accordingly and writes the values to the new instance.
+
+Several nodes whose instances name the same database share its values. A change that one node writes through the Attribute API reaches the policies of every node, also of a node whose Attribute API is turned off. When several nodes write at once, the database puts the transactions of a PDP id into one order. Every node sees them in this order, and the last one decides the value. A transaction takes effect as a whole at every node. While values change fast, a stream of decisions may skip values in between and continues with the newest. The Attribute API has no conditional write, so two clients that read a value, change it and write it back at the same time lose one of the two changes. The instance `volatile` is not shared: every node has its own.
 
 Every subscription that reads an attribute value gets all of it, so an instance takes a value of at most 1 MiB by default. The size counts the bytes of the value in UTF-8 as the database stores it: its JSON with one character in front, for example 6 bytes for the text `"abc"`. The address does not count. `max-value-bytes` sets another limit for every PDP id that uses the instance. A write of a larger value answers `413`, its detail names the limit in bytes, and nothing takes effect.
 
 ### The Attribute API
 
-Every request of the Attribute API is a `POST` with a JSON object as body to `/api/attributes/read`, `write`, `delete`, `list` or `count`. A member the operation does not know is rejected with `400`. `write` and `delete` apply all their operations in one transaction. `list` and `count` take a filter on the name, the library, the entity, the arguments and their number. `ATTRIBUTE-API.md` of `sapl-node` describes every member.
+Every request of the Attribute API is a `POST` with a JSON object as body to `/api/attributes/<instance>/read`, `write`, `delete`, `list` or `count`, for example `/api/attributes/volatile/read`. The instance is the name of an attribute repository instance of the node. The node checks whether the PDP id of the client may use the instance the same way as for a `pdp.json`. A client that gets no instance under the name, because the node has none of this name or its PDP id may not use it, gets `404` with a problem detail of the type `https://sapl.io/problems/no-attribute-repository`, the same in both cases. A member the operation does not know is rejected with `400`. `write` and `delete` apply all their operations in one transaction. `list` and `count` take a filter on the name, the library, the entity, the arguments and their number. `ATTRIBUTE-API.md` of `sapl-node` describes every member.
 
 The Attribute API answers a change with `204` once it took effect. A change waits at most 10 seconds for the database of the repository. If it could not take effect by then, the API answers `503` and the change never takes effect later, so sending it again is safe. Only a change that was on its way to the database when the connection broke may have taken effect before. A change the database can never store answers `413`, as does a body over `io.sapl.node.attribute-api.max-request-body-bytes`, which is refused before anything reaches the repository. A change the database refuses for its data answers `422`. A repository that cannot read or does not accept the change answers `503` with a `Retry-After` header.
 
-Every error of the Attribute API is a problem detail of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) as `application/problem+json`, with the `title` of the status, the `status` and a `detail` that says why. Only the `404` of an address without a value has a `type`, `https://sapl.io/problems/no-attribute-value`. The `404` of a node whose Attribute API is turned off has no type, so a client tells the two apart by the type and not by the status. The `sapl attributes` commands send the same requests:
+Every error of the Attribute API is a problem detail of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) as `application/problem+json`, with the `title` of the status, the `status` and a `detail` that says why. Two `404` have a `type`: that of an address without a value, `https://sapl.io/problems/no-attribute-value`, and that of an instance the caller does not get, `https://sapl.io/problems/no-attribute-repository`. The `404` of a node whose Attribute API is turned off has no type, so a client tells the three apart by the type and not by the status. The `sapl attributes` commands send the same requests:
 
 ```shell
-sapl attributes write --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
-sapl attributes read --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
-sapl attributes list --url https://localhost:8443 --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10
-sapl attributes count --url https://localhost:8443 --token sapl_a1b2c3_secret --filter '{"environment":true}'
-sapl attributes delete --url https://localhost:8443 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
-sapl attributes write --url https://localhost:8443 --token sapl_a1b2c3_secret -f operations.json
+sapl attributes write --url https://localhost:8443 --attribute-repository volatile --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
+sapl attributes read --url https://localhost:8443 --attribute-repository volatile --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes list --url https://localhost:8443 --attribute-repository volatile --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10
+sapl attributes count --url https://localhost:8443 --attribute-repository volatile --token sapl_a1b2c3_secret --filter '{"environment":true}'
+sapl attributes delete --url https://localhost:8443 --attribute-repository volatile --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes write --url https://localhost:8443 --attribute-repository volatile --token sapl_a1b2c3_secret -f operations.json
 ```
 
 Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter` included, must be exactly one JSON value. A text is written in quotes, so `--entity alice` is a usage error and `--entity '"alice"'` is the text `alice`. `--url` defaults to the environment variable `SAPL_URL`, else to `https://localhost:8443`. A URL without TLS is refused, since attribute values and credentials can be read and changed on the network. A node without TLS, such as the node on `localhost:8080` out of the box, needs `--insecure` and its `http://` URL given with `--url`. `--insecure` also skips the verification of the TLS certificate. Use it only during development. A usage error exits with `2` and sends nothing. A request the API rejects, or a node that cannot be reached, exits with `1`. A change exits with `0` only once it took effect. A change that could not take effect in time is rejected with `503` and exits with `1`.

@@ -114,7 +114,8 @@ class PdpVoterSourceThreadIsolationTests {
             }
             return null;
         }).when(host).commit(eq(PDP_ID), any(PDPConfiguration.class));
-        try (val source = new PdpVoterSource(events, CLOCK, host); val executor = newVirtualThreadPerTaskExecutor()) {
+        try (val source = new PdpVoterSource(events, CLOCK, host, null);
+                val executor = newVirtualThreadPerTaskExecutor()) {
             source.subscribeToUpdates(PDP_ID, event -> {
                 if (event instanceof PdpUpdateEvent.Voter(var ignoredId, var voter)
                         && "replacement".equals(voter.metadata().configurationId())) {
@@ -175,7 +176,7 @@ class PdpVoterSourceThreadIsolationTests {
         val initial     = plugins();
         val replacement = plugins();
         val events      = new MutablePluginsSource(initial);
-        try (val source = new PdpVoterSource(events, CLOCK, host)) {
+        try (val source = new PdpVoterSource(events, CLOCK, host, null)) {
             val requested = new AtomicBoolean();
             val target    = new AtomicReference<String>();
             for (val pdpId : List.of("one", "two")) {

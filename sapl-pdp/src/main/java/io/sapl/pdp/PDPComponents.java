@@ -26,7 +26,7 @@ import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.pdp.DecisionInterceptor;
 import io.sapl.api.pdp.SubscriptionLifecycleListener;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource;
 import io.sapl.pdp.plugins.PluginsSource;
@@ -63,7 +63,7 @@ public record PDPComponents(
         List<SubscriptionLifecycleListener> lifecycleListeners,
         @Nullable PluginsSource pluginsSource,
         boolean ownsPluginsSource,
-        @Nullable AttributeRepository ownedRepository) implements AutoCloseable {
+        @Nullable AttributeRepositoryRegistry ownedAttributeRepositoryRegistry) implements AutoCloseable {
 
     static final String WARN_ERROR_CLOSING_RESOURCE = "Error closing {}: {}";
 
@@ -85,12 +85,10 @@ public record PDPComponents(
         if (ownsPluginsSource) {
             closeQuietly(pluginsSource);
         }
-        // Builder-created default repository only. A withRepository or
-        // withAttributeBroker
-        // repository stays caller-owned (ownedRepository is null then). Closing it
-        // shuts
-        // down its scheduler, otherwise that thread leaks for the PDP's lifetime.
-        closeQuietly(ownedRepository);
+        // Builder-created registry only. A withAttributeRepositoryRegistry registry and the
+        // repositories of a withAttributeBroker broker stay caller-owned (the field is null
+        // then). Closing it closes the repository in memory, whose thread leaks otherwise.
+        closeQuietly(ownedAttributeRepositoryRegistry);
     }
 
     private static void closeAll(Object... resources) {

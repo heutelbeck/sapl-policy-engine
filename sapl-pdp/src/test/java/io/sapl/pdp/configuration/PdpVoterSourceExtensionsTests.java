@@ -60,7 +60,7 @@ class PdpVoterSourceExtensionsTests {
     @DisplayName("a configuration that goes live is prepared and then committed")
     void whenConfigurationLoadedThenPreparedAndCommitted() {
         val recorder = new Recorder();
-        try (val source = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder)) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder, null)) {
             source.loadConfiguration(validConfig("default"));
 
             assertThat(recorder.prepared).containsExactly("default");
@@ -73,7 +73,7 @@ class PdpVoterSourceExtensionsTests {
     void whenDeferredThenCommittedOnPluginsArrival() {
         val recorder = new Recorder();
         val plugins  = new MutablePluginsSource();
-        try (val source = new PdpVoterSource(plugins, CLOCK, recorder)) {
+        try (val source = new PdpVoterSource(plugins, CLOCK, recorder, null)) {
             source.loadConfiguration(validConfig("default"));
             assertThat(recorder.prepared).containsExactly("default");
             assertThat(recorder.committed).isEmpty();
@@ -88,7 +88,7 @@ class PdpVoterSourceExtensionsTests {
     @DisplayName("removing a configuration tears down its extensions")
     void whenConfigurationRemovedThenExtensionsRemoved() {
         val recorder = new Recorder();
-        try (val source = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder)) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder, null)) {
             source.loadConfiguration(validConfig("default"));
             source.removeConfigurationForPdp("default");
 
@@ -100,7 +100,7 @@ class PdpVoterSourceExtensionsTests {
     @DisplayName("closing the source tears down extensions for every live pdpId")
     void whenClosedThenExtensionsRemovedForAll() {
         val recorder = new Recorder();
-        val source   = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder);
+        val source   = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder, null);
         source.loadConfiguration(validConfig("orders"));
         source.loadConfiguration(validConfig("billing"));
 
@@ -114,7 +114,7 @@ class PdpVoterSourceExtensionsTests {
     void whenPrepareRejectsThenNotCommittedAndFailsClosed() {
         val recorder = new Recorder();
         recorder.accept = false;
-        try (val source = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder)) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(pluginsBundle()), CLOCK, recorder, null)) {
             source.loadConfiguration(validConfig("default"));
 
             assertThat(recorder.committed).isEmpty();

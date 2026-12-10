@@ -22,6 +22,7 @@ import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static io.sapl.attributes.broker.pip.BrokerStateTests.fresh;
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
@@ -88,7 +89,8 @@ class AttributeSourceConnectionTests {
                                   };
         val           streams     = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         try (val broker = new PolicyInformationPointAttributeBroker(null, clock);
-                val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker).build()) {
+                val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker)
+                        .withNoRepositories().build()) {
             broker.load(new Palette(() -> {
                 val source = new LatestSlotStream<Value>();
                 source.put(Value.TRUE);
@@ -137,7 +139,8 @@ class AttributeSourceConnectionTests {
             int expectedConnections) throws Exception {
         val streams = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         try (val broker = new PolicyInformationPointAttributeBroker();
-                val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker).build()) {
+                val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker)
+                        .withNoRepositories().build()) {
             broker.load(new Palette(() -> {
                 val source = new LatestSlotStream<Value>();
                 source.put(Value.TRUE);
@@ -348,7 +351,7 @@ class AttributeSourceConnectionTests {
         val physical  = new LatestSlotStream<Value>();
         physical.onClose(() -> closed.complete(null));
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             broker.load(new Palette(() -> {
                 entered.complete(null);
                 release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();

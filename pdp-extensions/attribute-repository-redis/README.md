@@ -57,7 +57,7 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Define an instance below `io.sapl.node.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.pdp.embedded.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
     | Property | Required | Default | Description |
     |----------|----------|---------|-------------|
@@ -81,7 +81,7 @@ Before the repository of an application answers a subscription, it reports every
 A minimal configuration, which connects with TLS and trusts the certificate through the trust store of the JVM:
 
 ```yaml
-io.sapl.node.attribute-repositories:
+io.sapl.pdp.embedded.attribute-repositories:
   default: redis
   instances:
     redis:
@@ -92,7 +92,7 @@ io.sapl.node.attribute-repositories:
 A full and recommended configuration with a certificate authority in a PEM file:
 
 ```yaml
-io.sapl.node.attribute-repositories:
+io.sapl.pdp.embedded.attribute-repositories:
   default: redis
   instances:
     redis:

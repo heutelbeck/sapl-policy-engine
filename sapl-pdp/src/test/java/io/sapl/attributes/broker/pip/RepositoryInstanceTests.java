@@ -19,32 +19,32 @@ package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
-import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeRepository;
-import io.sapl.attributes.repository.AttributeRepositoryMultiplexer;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.None;
 import io.sapl.attributes.repository.AttributeValue;
-import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
-import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.RepositoryListener;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
@@ -57,28 +57,33 @@ import lombok.val;
 @DisplayName("Reading from the attribute repository instance an invocation names")
 class RepositoryInstanceTests {
 
-    private static final String ONE = "one";
-    private static final String TWO = "two";
+    private static final String ONE   = "one";
+    private static final String TWO   = "two";
+    private static final String THREE = "three";
 
     private static final Value IN_ONE = Value.of("stored in the instance one");
     private static final Value IN_TWO = Value.of("stored in the instance two");
 
-    private static final AttributeFinderInvocation FROM_ONE = naming(ONE);
-    private static final AttributeFinderInvocation FROM_TWO = naming(TWO);
-    private static final AttributeAddress          ADDRESS  = AttributeAddress.fromInvocation(FROM_ONE);
-    private static final String                    PDP_ID   = FROM_ONE.pdpId();
+    private static final AttributeFinderInvocation NAMING_NONE = invocation();
+    private static final AttributeFinderInvocation FROM_ONE    = naming(ONE);
+    private static final AttributeFinderInvocation FROM_TWO    = naming(TWO);
+    private static final AttributeAddress          ADDRESS     = AttributeAddress.fromInvocation(FROM_ONE);
+    private static final String                    PDP_ID      = FROM_ONE.pdpId();
+
+    private final Recording one = new Recording();
+    private final Recording two = new Recording();
 
     @Test
     @DisplayName("the same address under one PDP id holds a value of its own in every instance, and an attribute gets the one of the instance its invocation names")
     void whenTwoInstancesHoldTheSameAddressThenEachAttributeGetsTheValueOfItsInstance() {
         val fromOne = new CopyOnWriteArrayList<Value>();
         val fromTwo = new CopyOnWriteArrayList<Value>();
-        try (val instances = new TwoInstances()) {
-            instances.of(ONE).put(PDP_ID, ADDRESS, IN_ONE);
-            instances.of(TWO).put(PDP_ID, ADDRESS, IN_TWO);
-            try (val broker = new PolicyInformationPointAttributeBroker(instances);
-                    val one = broker.open("one", Set.of(FROM_ONE), recording(FROM_ONE, fromOne));
-                    val two = broker.open("two", Set.of(FROM_TWO), recording(FROM_TWO, fromTwo))) {
+        try (val registry = twoInstances()) {
+            one.put(PDP_ID, ADDRESS, IN_ONE);
+            two.put(PDP_ID, ADDRESS, IN_TWO);
+            try (val broker = new PolicyInformationPointAttributeBroker(registry);
+                    val first = broker.open("one", Set.of(FROM_ONE), recording(FROM_ONE, fromOne));
+                    val second = broker.open("two", Set.of(FROM_TWO), recording(FROM_TWO, fromTwo))) {
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(List.<List<Value>>of(fromOne, fromTwo))
                         .containsExactly(List.of(IN_ONE), List.of(IN_TWO)));
             }
@@ -90,16 +95,16 @@ class RepositoryInstanceTests {
     void whenAnInstanceChangesThenOnlyTheAttributesReadFromItChange() {
         val fromOne = new CopyOnWriteArrayList<Value>();
         val fromTwo = new CopyOnWriteArrayList<Value>();
-        try (val instances = new TwoInstances();
-                val broker = new PolicyInformationPointAttributeBroker(instances);
-                val one = broker.open("one", Set.of(FROM_ONE), recording(FROM_ONE, fromOne));
-                val two = broker.open("two", Set.of(FROM_TWO), recording(FROM_TWO, fromTwo))) {
+        try (val registry = twoInstances();
+                val broker = new PolicyInformationPointAttributeBroker(registry);
+                val first = broker.open("one", Set.of(FROM_ONE), recording(FROM_ONE, fromOne));
+                val second = broker.open("two", Set.of(FROM_TWO), recording(FROM_TWO, fromTwo))) {
             await().atMost(LIMIT)
                     .untilAsserted(() -> assertThat(List.<List<Value>>of(fromOne, fromTwo)).noneMatch(List::isEmpty));
 
-            instances.of(ONE).put(PDP_ID, ADDRESS, IN_ONE);
+            one.put(PDP_ID, ADDRESS, IN_ONE);
             await().atMost(LIMIT).untilAsserted(() -> assertThat(fromOne).last().isEqualTo(IN_ONE));
-            instances.of(TWO).put(PDP_ID, ADDRESS, IN_TWO);
+            two.put(PDP_ID, ADDRESS, IN_TWO);
             await().atMost(LIMIT).untilAsserted(() -> assertThat(fromTwo).last().isEqualTo(IN_TWO));
 
             assertThat(List.<List<Value>>of(fromOne, fromTwo)).satisfiesExactly(
@@ -109,17 +114,56 @@ class RepositoryInstanceTests {
     }
 
     @Test
+    @DisplayName("an attribute whose invocation names no instance reads the default instance and follows its changes")
+    void whenInvocationNamesNoInstanceThenTheAttributeFollowsTheDefaultInstance() {
+        val values = new CopyOnWriteArrayList<Value>();
+        try (val registry = twoInstances();
+                val broker = new PolicyInformationPointAttributeBroker(registry);
+                val subscription = broker.open("none", Set.of(NAMING_NONE), recording(NAMING_NONE, values))) {
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).isNotEmpty());
+
+            one.put(PDP_ID, ADDRESS, IN_ONE);
+
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).last().isEqualTo(IN_ONE));
+        }
+    }
+
+    @ValueSource(strings = { THREE, TWO })
+    @ParameterizedTest(name = "the instance {0}")
+    @DisplayName("an attribute whose PDP id gets no instance under the name is an error that tells why: no instance has the name, or the instance does not allow the PDP id")
+    void whenPdpIdGetsNoInstanceThenTheAttributeIsAnErrorThatTellsWhy(String name) {
+        val values = new CopyOnWriteArrayList<Value>();
+        val named  = naming(name);
+        try (val registry = AttributeRepositoryRegistry.builder().register(ONE, one)
+                .registerDenying(TWO, two, Set.of(PDP_ID)).build();
+                val broker = new PolicyInformationPointAttributeBroker(registry);
+                val subscription = broker.open("refused", Set.of(named), recording(named, values))) {
+            val refusal = registry.repositoryFor(PDP_ID, name);
+
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(refusal).isInstanceOfSatisfying(None.class,
+                    none -> assertThat(values).containsExactly(Value.error(none.reason()))));
+        }
+    }
+
+    @Test
     @DisplayName("closing the broker takes back an address at the instance it subscribed it at")
     void whenTheBrokerClosesThenTheAddressIsTakenBackAtItsInstance() {
         val fromTwo = new CopyOnWriteArrayList<Value>();
-        try (val instances = new TwoInstances()) {
-            try (val broker = new PolicyInformationPointAttributeBroker(instances);
-                    val two = broker.open("two", Set.of(FROM_TWO), recording(FROM_TWO, fromTwo))) {
+        try (val registry = twoInstances()) {
+            try (val broker = new PolicyInformationPointAttributeBroker(registry);
+                    val second = broker.open("two", Set.of(FROM_TWO), recording(FROM_TWO, fromTwo))) {
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(fromTwo).isNotEmpty());
             }
-            assertThat(List.of(instances.subscribed, instances.unsubscribed)).containsExactly(List.of(TWO),
-                    List.of(TWO));
+
+            assertThat(List.of(one.subscribed, one.unsubscribed, two.subscribed, two.unsubscribed))
+                    .extracting(AtomicInteger::get).containsExactly(0, 0, 1, 1);
         }
+    }
+
+    /** The instances one and two, with one as the default instance. */
+    private AttributeRepositoryRegistry twoInstances() {
+        return AttributeRepositoryRegistry.builder().register(ONE, one).register(TWO, two).defaultRepository(ONE)
+                .build();
     }
 
     private static AttributeFinderInvocation naming(String attributeRepository) {
@@ -139,73 +183,45 @@ class RepositoryInstanceTests {
         };
     }
 
-    /**
-     * An attribute repository with the two instances {@value #ONE} and
-     * {@value #TWO} in memory. What names no instance finds every address
-     * unavailable and is rejected.
-     */
-    private static final class TwoInstances implements AttributeRepository, AttributeRepositoryMultiplexer {
+    /** A repository in memory that counts how often it is subscribed and unsubscribed. */
+    private static final class Recording implements AttributeRepository {
 
-        final List<String> subscribed   = new CopyOnWriteArrayList<>();
-        final List<String> unsubscribed = new CopyOnWriteArrayList<>();
+        final AtomicInteger subscribed   = new AtomicInteger();
+        final AtomicInteger unsubscribed = new AtomicInteger();
 
-        private final Map<String, AttributeRepository> instances = Map.of(ONE, new InMemoryAttributeRepository(), TWO,
-                new InMemoryAttributeRepository());
-
-        AttributeRepository of(String attributeRepository) {
-            return instances.get(attributeRepository);
-        }
-
-        @Override
-        public void registerListener(Listener listener) {
-            instances.forEach((name, instance) -> instance
-                    .registerListener((pdpId, changes) -> listener.onChange(name, pdpId, changes)));
-        }
-
-        @Override
-        public void subscribe(String attributeRepository, String pdpId, Set<AttributeAddress> addresses,
-                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
-            subscribed.add(attributeRepository);
-            of(attributeRepository).subscribe(pdpId, addresses, answer);
-        }
-
-        @Override
-        public void unsubscribe(String attributeRepository, String pdpId, Set<AttributeAddress> addresses) {
-            unsubscribed.add(attributeRepository);
-            of(attributeRepository).unsubscribe(pdpId, addresses);
-        }
+        private final AttributeRepository repository = new InMemoryAttributeRepository();
 
         @Override
         public void publish(Transaction transaction, Consumer<PublishResult> callback) {
-            callback.accept(new Rejected(CLOSED));
+            repository.publish(transaction, callback);
         }
 
         @Override
         public void publish(Transaction transaction) {
-            // Names no instance.
+            repository.publish(transaction);
         }
 
         @Override
         public void registerListener(RepositoryListener listener) {
-            // Names no instance.
+            repository.registerListener(listener);
         }
 
         @Override
         public void subscribe(String pdpId, Set<AttributeAddress> addresses,
                 Consumer<Map<AttributeAddress, AttributeValue>> answer) {
-            val unavailable = new HashMap<AttributeAddress, AttributeValue>();
-            addresses.forEach(address -> unavailable.put(address, new Unavailable(Value.error("No instance."))));
-            answer.accept(unavailable);
+            subscribed.incrementAndGet();
+            repository.subscribe(pdpId, addresses, answer);
         }
 
         @Override
         public void unsubscribe(String pdpId, Set<AttributeAddress> addresses) {
-            // Names no instance.
+            unsubscribed.incrementAndGet();
+            repository.unsubscribe(pdpId, addresses);
         }
 
         @Override
         public void close() {
-            instances.values().forEach(AttributeRepository::close);
+            repository.close();
         }
     }
 }

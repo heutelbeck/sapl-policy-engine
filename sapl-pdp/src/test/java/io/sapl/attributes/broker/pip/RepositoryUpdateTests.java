@@ -20,6 +20,7 @@ package io.sapl.attributes.broker.pip;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocationOf;
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -100,7 +101,7 @@ class RepositoryUpdateTests {
         val repository = new CountingRepository(release);
         val invocation = invocation();
         try (repository) {
-            try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            try (val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
                 broker.open("subscriber", Set.of(invocation), inputs -> Set.of(invocation));
                 assertThat(repository.answering.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             } finally {
@@ -117,7 +118,7 @@ class RepositoryUpdateTests {
         val repository = new CountingRepository(new CountDownLatch(0));
         val plain      = invocation();
         val polled     = withPollInterval(plain, Duration.ofMinutes(5));
-        try (repository; val broker = new PolicyInformationPointAttributeBroker(repository)) {
+        try (repository; val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             val first  = broker.open("first", Set.of(plain), inputs -> Set.of(plain));
             val second = broker.open("second", Set.of(polled), inputs -> Set.of(polled));
             assertThat(repository.subscribed).hasValue(1);
@@ -135,7 +136,7 @@ class RepositoryUpdateTests {
         repository.close();
         val values     = new CopyOnWriteArrayList<Value>();
         val invocation = invocation();
-        try (val broker = new PolicyInformationPointAttributeBroker(repository);
+        try (val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
@@ -153,7 +154,7 @@ class RepositoryUpdateTests {
         val release    = new CountDownLatch(1);
         val seen       = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val holder = broker.open("holder", Set.of(invocation), inputs -> {
                     if (STORED.equals(inputs.get(invocation).value())) {
                         holding.countDown();
@@ -185,7 +186,7 @@ class RepositoryUpdateTests {
         val repository = new AnsweringOnTheCallerRepository();
         repository.put(PDP_ID, address, STORED);
         try (val carriers = new BusyCarriers();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
@@ -220,7 +221,7 @@ class RepositoryUpdateTests {
             AttributeFinderInvocation refused) {
         val values = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             assertThatCode(() -> broker.open("subscriber", Set.of(refused), inputs -> {
                 values.add(inputs.get(refused).value());
                 return Set.of(refused);
@@ -241,7 +242,7 @@ class RepositoryUpdateTests {
         val together = new LinkedHashSet<>(List.of(served, refused));
         val values   = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.put(PDP_ID, AttributeAddress.fromInvocation(served), STORED);
             // Whatever the broker makes of the first subscriber, it serves the next one.
             catchThrowable(() -> broker.open("first", together, inputs -> together));
@@ -264,7 +265,7 @@ class RepositoryUpdateTests {
         val served  = invocation();
         val values  = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.put(PDP_ID, AttributeAddress.fromInvocation(served), STORED);
 
             assertThatThrownBy(() -> broker.open("deep", initial, inputs -> initial))
@@ -313,7 +314,7 @@ class RepositoryUpdateTests {
         val values     = new CopyOnWriteArrayList<Value>();
         val invocation = invocation();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
@@ -334,7 +335,7 @@ class RepositoryUpdateTests {
         val invocation = invocation();
         val address    = AttributeAddress.fromInvocation(invocation);
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
@@ -356,7 +357,7 @@ class RepositoryUpdateTests {
         val a      = invocation();
         val b      = invocation("ward.department");
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository, clock::get);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository), clock::get);
                 val first = broker.open("first", Set.of(a), inputs -> {
                     stamps.add(inputs.get(a).timestamp());
                     return Set.of(a);
@@ -390,7 +391,7 @@ class RepositoryUpdateTests {
         val           address          = AttributeAddress.fromInvocation(invocation);
         val           bindings         = new CopyOnWriteArrayList<AttributeBinding>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository, clock);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository), clock);
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     bindings.add(inputs.get(invocation));
                     return Set.of(invocation);
@@ -418,7 +419,7 @@ class RepositoryUpdateTests {
         val fast       = invocation("ward.department");
         val fastValues = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val slowSubscriber = broker.open("slow", Set.of(slow), inputs -> {
                     if (STORED.equals(inputs.get(slow).value())) {
                         held.countDown();
@@ -450,7 +451,7 @@ class RepositoryUpdateTests {
         val right = invocation("pair.right");
         val pairs = new CopyOnWriteArrayList<List<Value>>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.publish(Transaction.of(PDP_ID, new Put(AttributeAddress.fromInvocation(left), STORED),
                     new Put(AttributeAddress.fromInvocation(right), STORED)));
             val pip = broker.load(new Pair());
@@ -475,7 +476,7 @@ class RepositoryUpdateTests {
         val alphaValues = new CopyOnWriteArrayList<Value>();
         val betaValues  = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.put("alpha", address, STORED);
             repository.put("beta", address, NEWER);
             try (val alpha = broker.open("alpha", Set.of(ofAlpha), recordingInto(ofAlpha, alphaValues));
@@ -497,7 +498,7 @@ class RepositoryUpdateTests {
         val alphaValues = new CopyOnWriteArrayList<Value>();
         val betaValues  = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val alpha = broker.open("alpha", Set.of(ofAlpha), recordingInto(ofAlpha, alphaValues));
                 val beta = broker.open("beta", Set.of(ofBeta), recordingInto(ofBeta, betaValues))) {
             await().atMost(LIMIT).untilAsserted(() -> {
@@ -524,7 +525,7 @@ class RepositoryUpdateTests {
         val address    = AttributeAddress.fromInvocation(ofAlpha);
         val betaValues = new CopyOnWriteArrayList<Value>();
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val beta = broker.open("beta", Set.of(ofBeta), recordingInto(ofBeta, betaValues))) {
             broker.open("alpha", Set.of(ofAlpha), inputs -> Set.of(ofAlpha)).close();
             repository.put("alpha", address, STORED);

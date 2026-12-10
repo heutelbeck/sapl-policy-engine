@@ -47,9 +47,9 @@ import lombok.val;
 class AttributeApiBodyLimitTests extends ApiSwitchTestSupport {
 
     private static final int      LIMIT        = 1024 * 1024;
-    private static final String   COUNT        = "/api/attributes/count";
+    private static final String   COUNT        = "/api/attributes/volatile/count";
     private static final String   CRLF         = "\r\n";
-    private static final String   WRITE        = "/api/attributes/write";
+    private static final String   WRITE        = "/api/attributes/volatile/write";
     private static final Duration ANSWER_WAIT  = Duration.ofSeconds(10);
     private static final String   WRITE_PREFIX = """
             {"operations": [{"name": "%s", "value": \"""";

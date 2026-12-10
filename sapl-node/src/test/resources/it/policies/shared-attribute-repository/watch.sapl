@@ -1,0 +1,4 @@
+policy "watch"
+permit
+obligation
+    { "a": <demo.a>, "b": <demo.b> }

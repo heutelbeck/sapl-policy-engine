@@ -72,7 +72,7 @@ class ExtensionPreparationExceptionTests {
         val rejected = configuration("rejected");
         when(host.prepare(PDP_ID, rejected)).thenThrow(failure);
         val plugins = new StaticPluginsSource(new PluginsBundle(SaplTesting.FUNCTION_BROKER));
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), host)) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), host, null)) {
             if (previous) {
                 val active = configuration("active");
                 when(host.prepare(PDP_ID, active)).thenReturn(new Accepted());

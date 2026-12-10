@@ -87,7 +87,7 @@ class PdpVoterSourceListenerConsistencyTests {
     @DisplayName("Every listener keeps the latest configuration after another listener replaces it")
     void whenListenerReplacesConfigurationThenAllListenersKeepLatestConfiguration(boolean deferred) {
         val events = pluginsSource(deferred);
-        try (val source = new PdpVoterSource(events, CLOCK)) {
+        try (val source = new PdpVoterSource(events, CLOCK, null)) {
             val original             = configuration("original", PERMIT_POLICY);
             val replacement          = configuration("replacement", DENY_POLICY);
             val replacementRequested = new AtomicBoolean();
@@ -176,7 +176,7 @@ class PdpVoterSourceListenerConsistencyTests {
 
     private PdpVoterSource sourceWithExtensions(MutablePluginsSource events) {
         when(host.prepare(eq(PDP_ID), any(PDPConfiguration.class))).thenReturn(new Accepted());
-        return new PdpVoterSource(events, CLOCK, host);
+        return new PdpVoterSource(events, CLOCK, host, null);
     }
 
     private List<PDPConfiguration> committedConfigurations() {

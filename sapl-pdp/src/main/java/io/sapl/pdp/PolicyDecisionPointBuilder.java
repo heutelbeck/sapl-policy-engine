@@ -43,16 +43,15 @@ import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.stream.RealTimeScheduler;
 import io.sapl.api.stream.TimeScheduler;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.broker.pip.PipLoadException;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
-import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.attributes.libraries.HttpPolicyInformationPoint;
 import io.sapl.attributes.libraries.JWTKeyProvider;
 import io.sapl.attributes.libraries.JWTPolicyInformationPoint;
 import io.sapl.attributes.libraries.TimePolicyInformationPoint;
 import io.sapl.attributes.libraries.X509PolicyInformationPoint;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.DefaultLibraries;
 import io.sapl.pdp.configuration.ConfigurationIds;
@@ -135,11 +134,12 @@ public class PolicyDecisionPointBuilder {
 
     private IdFactory idFactory;
 
-    private int                 functionCacheSize = -1;
-    private FunctionBroker      externalFunctionBroker;
-    private PluginsSource       externalPluginsSource;
-    private AttributeBroker     externalAttributeBroker;
-    private AttributeRepository externalRepository;
+    private int                         functionCacheSize = -1;
+    private FunctionBroker              externalFunctionBroker;
+    private PluginsSource               externalPluginsSource;
+    private AttributeBroker             externalAttributeBroker;
+    private AttributeRepositoryRegistry externalAttributeRepositoryRegistry;
+    private boolean                     noRepositories;
 
     private final List<DecisionInterceptor>           decisionInterceptors = new ArrayList<>();
     private final List<SubscriptionLifecycleListener> lifecycleListeners   = new ArrayList<>();
@@ -155,17 +155,19 @@ public class PolicyDecisionPointBuilder {
     private Keyring secretsDecryptionKeyring;
     private boolean acceptUnencryptedSecrets;
 
-    static final String ERROR_DECRYPTION_KEYRING_MUST_NOT_BE_EMPTY = "Secrets decryption keyring must not be empty.";
-    static final String ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE       = "Secrets decryption key must contain a private key component.";
-    static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519        = "Secrets decryption key must be an X25519 key.";
-    static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL      = "Secrets decryption key must not be null.";
-    static final String ERROR_EXTENSIONS_PROCESSOR_NULL            = "The extensionsProcessor must not be null.";
-    static final String ERROR_INITIAL_CONFIGURATION_FAILED         = "The initial configuration for pdpId '%s' failed to compile: %s";
-    static final String ERROR_NO_PLUGINS_AVAILABLE                 = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
-    static final String ERROR_REALM_SEQUENCE_STORE_NULL            = "The realmSequenceStore must not be null.";
-    static final String ERROR_SOURCE_ALREADY_REGISTERED            = "A configuration source has already been registered. Only one source is allowed.";
-    static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS         = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
-    static final String WARN_ERROR_CLOSING_RESOURCE                = "Error closing {} during failed PDP build: {}";
+    static final String ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES = "An attribute broker was given without its attribute repository registry. Give the registry the broker reads from with withAttributeRepositoryRegistry, or state with withNoRepositories that it reads from none.";
+    static final String ERROR_DECRYPTION_KEYRING_MUST_NOT_BE_EMPTY  = "Secrets decryption keyring must not be empty.";
+    static final String ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE        = "Secrets decryption key must contain a private key component.";
+    static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519         = "Secrets decryption key must be an X25519 key.";
+    static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL       = "Secrets decryption key must not be null.";
+    static final String ERROR_EXTENSIONS_PROCESSOR_NULL             = "The extensionsProcessor must not be null.";
+    static final String ERROR_INITIAL_CONFIGURATION_FAILED          = "The initial configuration for pdpId '%s' failed to compile: %s";
+    static final String ERROR_NO_PLUGINS_AVAILABLE                  = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
+    static final String ERROR_REALM_SEQUENCE_STORE_NULL             = "The realmSequenceStore must not be null.";
+    static final String ERROR_REGISTRY_WITH_NO_REPOSITORIES         = "An attribute repository registry was given together with withNoRepositories, but a PDP has either attribute repository instances or none.";
+    static final String ERROR_SOURCE_ALREADY_REGISTERED             = "A configuration source has already been registered. Only one source is allowed.";
+    static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS          = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
+    static final String WARN_ERROR_CLOSING_RESOURCE                 = "Error closing {} during failed PDP build: {}";
 
     private PolicyDecisionPointBuilder(JsonMapper mapper) {
         this.mapper = mapper;
@@ -384,9 +386,11 @@ public class PolicyDecisionPointBuilder {
 
     /**
      * Sets a custom {@link AttributeBroker}. When set, this broker is
-     * used as-is and the builder's catalog and fallback wiring are
-     * bypassed. Use {@link #withRepository(AttributeRepository)}
-     * instead if the goal is only to swap the fallback repository.
+     * used as-is and the builder builds none. The attribute repository
+     * registry the broker reads from must be given as well, with
+     * {@link #withAttributeRepositoryRegistry(AttributeRepositoryRegistry)},
+     * since a configuration is checked against it. A broker that reads from
+     * none needs {@link #withNoRepositories()}.
      *
      * @param attributeBroker the pre-configured attribute broker
      * @return this builder
@@ -397,21 +401,34 @@ public class PolicyDecisionPointBuilder {
     }
 
     /**
-     * Sets the fallback repository for invocations that have no
-     * matching PIP. The PIP broker routes catalog-matched invocations
-     * through the loaded PIPs and routes the rest through this
-     * repository. If not set, a default {@link InMemoryAttributeRepository}
-     * is used.
+     * Sets the attribute repository instances for invocations that have no
+     * matching PIP. The PIP broker routes catalog-matched invocations through
+     * the loaded PIPs and the rest to the instance an invocation names. If
+     * not set, the PDP has the one instance
+     * {@value AttributeRepositoryRegistry#VOLATILE} in memory. The registry
+     * stays with the caller, who closes it.
      * <p>
-     * This setter has no effect when
-     * {@link #withAttributeBroker(AttributeBroker)} supplies a fully
-     * custom top-level broker.
+     * With {@link #withAttributeBroker(AttributeBroker)} it is the registry
+     * that broker reads from.
      *
-     * @param repository the fallback {@link AttributeRepository}
+     * @param attributeRepositoryRegistry the attribute repository instances
      * @return this builder
      */
-    public PolicyDecisionPointBuilder withRepository(AttributeRepository repository) {
-        this.externalRepository = repository;
+    public PolicyDecisionPointBuilder withAttributeRepositoryRegistry(
+            AttributeRepositoryRegistry attributeRepositoryRegistry) {
+        this.externalAttributeRepositoryRegistry = attributeRepositoryRegistry;
+        return this;
+    }
+
+    /**
+     * Builds a PDP without attribute repository instances. An invocation that
+     * has no matching PIP is undefined, and a configuration that names an
+     * attribute repository instance is rejected.
+     *
+     * @return this builder
+     */
+    public PolicyDecisionPointBuilder withNoRepositories() {
+        this.noRepositories = true;
         return this;
     }
 
@@ -890,11 +907,20 @@ public class PolicyDecisionPointBuilder {
      * Builds the PDP and all related components.
      *
      * @return the PDP components including the PDP and configuration register
-     * @throws IllegalStateException if function library initialization fails
+     * @throws IllegalStateException if function library initialization fails,
+     * if an attribute broker is given without its attribute repository
+     * registry and without {@link #withNoRepositories()}, or if both a
+     * registry and {@link #withNoRepositories()} are given
      * @throws PipLoadException if PIP loading into the attribute broker
      * fails
      */
     public PDPComponents build() {
+        if (noRepositories && externalAttributeRepositoryRegistry != null) {
+            throw new IllegalStateException(ERROR_REGISTRY_WITH_NO_REPOSITORIES);
+        }
+        if (externalAttributeBroker != null && !noRepositories && externalAttributeRepositoryRegistry == null) {
+            throw new IllegalStateException(ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES);
+        }
         // Default the timestamp source to the temporal clock unless the caller opted
         // into a separate one.
         val resolvedTimestampSource = timestampSource != null ? timestampSource : clock;
@@ -903,7 +929,8 @@ public class PolicyDecisionPointBuilder {
         val attributeBroker         = resolvedBroker.broker();
         val pluginsSource           = resolvePluginsSource();
         val ownsPluginsSource       = externalPluginsSource == null;
-        val voterSource             = new PdpVoterSource(pluginsSource, clock, extensionsProcessor);
+        val voterSource             = new PdpVoterSource(pluginsSource, clock, extensionsProcessor,
+                resolvedBroker.attributeRepositoryRegistry());
         // Wrap the configured source so secrets are unsealed at the source
         // boundary. Downstream, the compiler included, only ever sees cleartext.
         val effectiveSource = configurationSource != null
@@ -941,7 +968,8 @@ public class PolicyDecisionPointBuilder {
 
             return new PDPComponents(blockingPdp, voterSource, plugins.functionBroker(), attributeBroker,
                     effectiveSource, resolvedTimestampSource, ownsResolvedSource, plugins.decisionInterceptors(),
-                    plugins.lifecycleListeners(), pluginsSource, ownsPluginsSource, resolvedBroker.ownedRepository());
+                    plugins.lifecycleListeners(), pluginsSource, ownsPluginsSource,
+                    resolvedBroker.ownedAttributeRepositoryRegistry());
         } catch (RuntimeException | Error e) {
             // A failed build never transfers ownership to PDPComponents, so close what this
             // builder created.
@@ -958,8 +986,8 @@ public class PolicyDecisionPointBuilder {
             if (externalAttributeBroker == null) {
                 closeQuietly(attributeBroker);
             }
-            if (resolvedBroker.ownedRepository() != null) {
-                closeQuietly(resolvedBroker.ownedRepository());
+            if (resolvedBroker.ownedAttributeRepositoryRegistry() != null) {
+                closeQuietly(resolvedBroker.ownedAttributeRepositoryRegistry());
             }
             throw e;
         }
@@ -1050,22 +1078,41 @@ public class PolicyDecisionPointBuilder {
     }
 
     /**
-     * The resolved attribute broker plus, when the builder created the default
-     * fallback repository, that repository so {@link PDPComponents} can close it.
-     * {@code ownedRepository} is null when the broker or repository was supplied
-     * by the caller (those stay caller-owned).
+     * The resolved attribute broker with the attribute repository registry a
+     * configuration is checked against, and the registry the builder created
+     * so that {@link PDPComponents} can close it. A broker or a registry of
+     * the caller stays with the caller, so the owned registry is {@code null}
+     * then.
      */
-    private record ResolvedBroker(AttributeBroker broker, @Nullable AttributeRepository ownedRepository) {}
+    private record ResolvedBroker(
+            AttributeBroker broker,
+            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry,
+            @Nullable AttributeRepositoryRegistry ownedAttributeRepositoryRegistry) {}
 
     private ResolvedBroker resolveAttributeBroker(InstantSource timestampSource) {
         if (externalAttributeBroker != null) {
-            return new ResolvedBroker(externalAttributeBroker, null);
+            return new ResolvedBroker(externalAttributeBroker, externalAttributeRepositoryRegistry, null);
         }
-        val ownedRepository = externalRepository != null ? null : new InMemoryAttributeRepository();
-        val repository      = externalRepository != null ? externalRepository : ownedRepository;
-        val broker          = buildPolicyInformationPointAttributeBroker(clock, timestampSource, mapper,
-                includeDefaultPolicyInformationPoints, policyInformationPoints, repository);
-        return new ResolvedBroker(broker, ownedRepository);
+        if (noRepositories) {
+            return new ResolvedBroker(attributeBrokerOn(timestampSource, null), null, null);
+        }
+        if (externalAttributeRepositoryRegistry != null) {
+            return new ResolvedBroker(attributeBrokerOn(timestampSource, externalAttributeRepositoryRegistry),
+                    externalAttributeRepositoryRegistry, null);
+        }
+        val ownedRegistry = AttributeRepositoryRegistry.builder().build();
+        try {
+            return new ResolvedBroker(attributeBrokerOn(timestampSource, ownedRegistry), ownedRegistry, ownedRegistry);
+        } catch (RuntimeException e) {
+            closeQuietly(ownedRegistry);
+            throw e;
+        }
+    }
+
+    private PolicyInformationPointAttributeBroker attributeBrokerOn(InstantSource timestampSource,
+            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry) {
+        return buildPolicyInformationPointAttributeBroker(clock, timestampSource, mapper,
+                includeDefaultPolicyInformationPoints, policyInformationPoints, attributeRepositoryRegistry);
     }
 
     /**
@@ -1092,10 +1139,9 @@ public class PolicyDecisionPointBuilder {
     }
 
     /**
-     * Same as the 4-arg overload, with an explicit fallback
-     * repository for invocations that have no matching PIP. A
-     * {@code null} fallback yields a broker that surfaces
-     * {@link Value#UNDEFINED} for unmatched invocations.
+     * Same as the 4-arg overload, with the attribute repository instances
+     * for invocations that have no matching PIP. Without a registry the
+     * broker surfaces {@link Value#UNDEFINED} for unmatched invocations.
      *
      * @param clock clock used by the time-based PIPs and the
      * {@link TimeScheduler}
@@ -1105,14 +1151,16 @@ public class PolicyDecisionPointBuilder {
      * (HTTP, JWT, time, X.509)
      * @param additionalPips additional PIP instances to load on top of
      * the defaults
-     * @param fallback fallback repository for unmatched invocations
+     * @param attributeRepositoryRegistry the attribute repository instances
+     * for unmatched invocations, or {@code null} for none
      * @return a fully configured attribute broker
      * @throws PipLoadException if a PIP fails to load
      */
     public static PolicyInformationPointAttributeBroker buildPolicyInformationPointAttributeBroker(Clock clock,
-            JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips, AttributeRepository fallback) {
+            JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips,
+            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry) {
         return buildPolicyInformationPointAttributeBroker(clock, clock, mapper, includeDefaults, additionalPips,
-                fallback);
+                attributeRepositoryRegistry);
     }
 
     /**
@@ -1129,14 +1177,15 @@ public class PolicyDecisionPointBuilder {
      * time, X.509)
      * @param additionalPips additional PIP instances to load on top of the
      * defaults
-     * @param fallback fallback repository for unmatched invocations
+     * @param attributeRepositoryRegistry the attribute repository instances
+     * for unmatched invocations, or {@code null} for none
      * @return a fully configured attribute broker
      * @throws PipLoadException if a PIP fails to load
      */
     public static PolicyInformationPointAttributeBroker buildPolicyInformationPointAttributeBroker(Clock clock,
             InstantSource timestampSource, JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips,
-            AttributeRepository fallback) {
-        val broker    = new PolicyInformationPointAttributeBroker(fallback, timestampSource);
+            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry) {
+        val broker    = new PolicyInformationPointAttributeBroker(attributeRepositoryRegistry, timestampSource);
         val scheduler = new RealTimeScheduler(clock);
 
         if (includeDefaults) {

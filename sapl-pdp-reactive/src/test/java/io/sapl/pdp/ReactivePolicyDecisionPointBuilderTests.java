@@ -298,7 +298,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     @DisplayName("when building with external attribute store then store is used")
     void whenBuildingWithExternalAttributeStoreThenStoreIsUsed() throws Exception {
         val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(externalAttributeBroker)
-                .build();
+                .withNoRepositories().build();
 
         assertThat(components.attributeBroker()).isSameAs(externalAttributeBroker);
 

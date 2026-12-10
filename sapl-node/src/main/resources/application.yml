@@ -203,37 +203,6 @@ io.sapl:
     #   max-arguments: 50
     #   max-limit: 1000
 
-    # --- Attribute Repositories ---
-    #
-    # The attribute repository instances of the node, built at start and
-    # shared by the PDP ids that use them. The instance volatile keeps the
-    # values in memory and always exists. The field attributeRepository of
-    # pdp.json names the instance of a PDP id, default applies without it.
-    # An instance on a database connects with TLS and verifies the certificate
-    # and the host name, with the trust of its ssl-bundle or else of the JVM,
-    # and enables only the cipher suites and protocols the options of the
-    # bundle name. allow-insecure-transport: true connects in clear text, and
-    # the node warns at start. Invalid settings stop the start. An environment
-    # variable for these settings starts with
-    # IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_ and names a setting of an instance
-    # without its hyphens, such as ..._INSTANCES_KUNDEA_SSLBUNDLE.
-    #
-    # attribute-repositories:
-    #   default: volatile
-    #   instances:
-    #     volatile:
-    #       max-value-bytes: 1048576
-    #     kundea:
-    #       type: postgres
-    #       host: db.example.com
-    #       port: 5432
-    #       database: sapl
-    #       username: sapl
-    #       password: ${KUNDEA_DB_PASSWORD}
-    #       ssl-bundle: attribute-db
-    #       pdp-ids:
-    #         allow: [kundea]
-
   # --- PDP Policy Source ---
   #
   # pdp-config-type options:
@@ -256,6 +225,37 @@ io.sapl:
     # published while this many wait is rejected. Must be at least 1.
     # attribute-repository:
     #   capacity: 1024
+
+    # --- Attribute Repositories ---
+    #
+    # The attribute repository instances of the PDP, built at start and
+    # shared by the PDP ids that use them. The instance volatile keeps the
+    # values in memory and always exists. The field attributeRepository of
+    # pdp.json names the instance of a PDP id, default applies without it.
+    # An instance on a database connects with TLS and verifies the certificate
+    # and the host name, with the trust of its ssl-bundle or else of the JVM,
+    # and enables only the cipher suites and protocols the options of the
+    # bundle name. allow-insecure-transport: true connects in clear text, and
+    # the node warns at start. Invalid settings stop the start. An environment
+    # variable for these settings starts with
+    # IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_ and names a setting of an instance
+    # without its hyphens, such as ..._INSTANCES_KUNDEA_SSLBUNDLE.
+    #
+    # attribute-repositories:
+    #   default: volatile
+    #   instances:
+    #     volatile:
+    #       max-value-bytes: 1048576
+    #     kundea:
+    #       type: postgres
+    #       host: db.example.com
+    #       port: 5432
+    #       database: sapl
+    #       username: sapl
+    #       password: ${KUNDEA_DB_PASSWORD}
+    #       ssl-bundle: attribute-db
+    #       pdp-ids:
+    #         allow: [kundea]
 
     # --- Decision Reporting ---
     # print-trace: false

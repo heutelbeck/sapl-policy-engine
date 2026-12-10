@@ -69,7 +69,7 @@ class PdpVoterSourceCompilationDiagnosticsTests {
     void whenCompilationFailsThenStatusAndLogIdentifyRejectedConfiguration(String description,
             boolean previousConfiguration, String policy, PdpState expectedState, List<String> compilerDetails) {
         val plugins = new StaticPluginsSource(new PluginsBundle(SaplTesting.FUNCTION_BROKER));
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             if (previousConfiguration) {
                 source.loadConfiguration(configuration("active-config", VALID_POLICY));
             }

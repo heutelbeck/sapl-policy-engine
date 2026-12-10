@@ -43,7 +43,7 @@ class SecurityConfigurationRequestRejectedTests {
     @Test
     @DisplayName("a rejected request is answered with a problem detail of 400")
     void whenRequestRejectedThenProblemDetailOfBadRequest() throws Exception {
-        assertProblemDetail(reject("/api/attributes/read"), HttpStatus.BAD_REQUEST,
+        assertProblemDetail(reject("/api/attributes/volatile/read"), HttpStatus.BAD_REQUEST,
                 SecurityConfiguration.ERROR_BAD_REQUEST);
     }
 

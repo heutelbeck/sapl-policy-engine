@@ -71,7 +71,7 @@ class ProblemDetailErrorControllerTests {
     private static MockHttpServletRequest failedRequest() {
         val request = new MockHttpServletRequest("GET", "/error");
         request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
-        request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/api/attributes/read");
+        request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/api/attributes/volatile/read");
         request.setAttribute(RequestDispatcher.ERROR_EXCEPTION, new IllegalStateException(INTERNAL));
         request.setAttribute(RequestDispatcher.ERROR_MESSAGE, INTERNAL);
         return request;

@@ -62,7 +62,7 @@ import reactor.test.StepVerifier;
 @DisplayName("A node with OAuth2 that verifies the tokens of an issuer")
 class Oauth2TokenExpiryTests {
 
-    private static final String   ATTRIBUTE_API       = "/api/attributes/read";
+    private static final String   ATTRIBUTE_API       = "/api/attributes/volatile/read";
     private static final String   BODY                = """
             {"name": "test.value"}""";
     private static final String   INVALID_TOKEN       = "Bearer error=\"invalid_token\"";

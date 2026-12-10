@@ -41,7 +41,7 @@ import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.MOST_VOLATILE_VALUE_BYTES;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.WARN_INSECURE_TRANSPORT;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.availableTypes;
-import static io.sapl.extensions.attributerepository.AttributeRepositoryInstances.VOLATILE;
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 import static io.sapl.extensions.attributerepository.TestAttributeRepositoryProvider.MOST_VALUE_BYTES;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -79,6 +79,9 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.None;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.ValueTooLarge;
@@ -87,9 +90,9 @@ import lombok.val;
 @DisplayName("AttributeRepositoryFactory")
 class AttributeRepositoryFactoryTests {
 
-    private static final String PREFIX      = "io.sapl.node.attribute-repositories";
-    private static final String SPLIT       = "io.sapl.node.attribute.repositories";
-    private static final String VARIABLE    = "IO_SAPL_NODE_ATTRIBUTEREPOSITORIES_";
+    private static final String PREFIX      = "io.sapl.pdp.embedded.attribute-repositories";
+    private static final String SPLIT       = "io.sapl.pdp.embedded.attribute.repositories";
+    private static final String VARIABLE    = "IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_";
     private static final String BUNDLE      = "attribute-db";
     private static final String UNSUPPORTED = "unsupported";
     private static final String PASSWORD    = "s3cret-of-the-database";
@@ -98,12 +101,14 @@ class AttributeRepositoryFactoryTests {
     private static final SslBundle TRUSTED      = SslBundle.systemDefault();
     private static final long      WAIT_SECONDS = 20;
 
-    private final List<AttributeRepositoryInstances> built = new ArrayList<>();
+    private static final String PDP_ID = "alpha";
+
+    private final List<AttributeRepositoryRegistry> built = new ArrayList<>();
 
     @AfterEach
     @BeforeEach
-    void closeInstancesAndClearLogAndStores() {
-        built.forEach(AttributeRepositoryInstances::close);
+    void closeRegistriesAndClearLogAndStores() {
+        built.forEach(AttributeRepositoryRegistry::close);
         getTestLogger(AttributeRepositoryFactory.class).clear();
         TestAttributeRepositoryProvider.STORES.clear();
     }
@@ -115,51 +120,69 @@ class AttributeRepositoryFactoryTests {
         @Test
         @DisplayName("only the built-in instance volatile in memory, which is the default, without settings")
         void whenNoSettingsThenOnlyVolatileAsDefault() {
-            val instances = build(Map.of());
+            val registry = build(Map.of());
 
-            assertThat(instances.all()).singleElement()
-                    .satisfies(instance -> assertThat(instance).returns(VOLATILE, AttributeRepositoryInstance::name)
-                            .returns(PdpIds.ALL, AttributeRepositoryInstance::pdpIds)
-                            .extracting(AttributeRepositoryInstance::repository)
-                            .isInstanceOf(InMemoryAttributeRepository.class));
-            assertThat(instances.select("alpha", null))
-                    .isInstanceOf(AttributeRepositoryInstances.Selection.Selected.class);
-            assertThat(resultOfValueOver(instances, AttributeRepository.DEFAULT_MAX_VALUE_BYTES))
+            assertThat(registry.defaultRepositoryName()).isEqualTo(VOLATILE);
+            assertThat(registered(registry, VOLATILE)).returns(null, Registered::allow).returns(null, Registered::deny)
+                    .extracting(Registered::repository).isInstanceOf(InMemoryAttributeRepository.class);
+            assertThat(registry.repositoryFor(PDP_ID, "test")).isInstanceOf(None.class);
+            assertThat(resultOfValueOver(registry, AttributeRepository.DEFAULT_MAX_VALUE_BYTES))
                     .isEqualTo(new ValueTooLarge(AttributeRepository.DEFAULT_MAX_VALUE_BYTES));
         }
 
         @Test
-        @DisplayName("an instance per entry, also two of one type, each on a database of its own, named by type or by field")
+        @DisplayName("an instance per entry, also two of one type, each on a database of its own, named by type or by field, and the default the settings name")
         void whenTwoInstancesOfOneTypeThenEachBuiltOnItsOwnDatabase() {
-            val instances = build(Map.of("instances.test.host", "db-a.invalid", "instances.kundeb.type", "test",
+            val registry = build(Map.of("instances.test.host", "db-a.invalid", "instances.kundeb.type", "test",
                     "instances.kundeb.host", "db-b.invalid", "default", "test"));
 
-            assertThat(instances.all()).extracting(AttributeRepositoryInstance::name).containsExactly("kundeb", "test",
-                    VOLATILE);
-            assertThat(instances.all()).filteredOn(instance -> !VOLATILE.equals(instance.name())).allSatisfy(
-                    instance -> assertThat(instance.repository()).isInstanceOf(PersistentAttributeRepository.class));
+            assertThat(registry.defaultRepositoryName()).isEqualTo("test");
+            assertThat(List.of("kundeb", "test")).allSatisfy(name -> assertThat(registered(registry, name).repository())
+                    .isInstanceOf(PersistentAttributeRepository.class));
+            assertThat(registered(registry, VOLATILE).repository()).isInstanceOf(InMemoryAttributeRepository.class);
             assertThat(TestAttributeRepositoryProvider.STORES).hasSize(2).doesNotHaveDuplicates();
         }
 
         @Test
         @DisplayName("no disabled instance, and closes the access to its database")
         void whenInstanceDisabledThenNotBuiltAndStoreClosed() {
-            val instances = build(Map.of("instances.test.host", "db.invalid", "instances.test.enabled", "false"));
+            val registry = build(Map.of("instances.test.host", "db.invalid", "instances.test.enabled", "false"));
 
-            assertThat(instances.all()).extracting(AttributeRepositoryInstance::name).doesNotContain("test");
+            assertThat(registry.repositoryFor(PDP_ID, "test")).isInstanceOf(None.class);
             assertThat(TestAttributeRepositoryProvider.STORES).singleElement()
                     .satisfies(store -> assertThat(store.closed).isTrue());
         }
 
         @Test
-        @DisplayName("the largest value and the PDP ids of an instance as its fields name them")
-        void whenLargestValueAndPdpIdsGivenThenApplied() {
-            val instances = build(Map.of("instances.volatile.max-value-bytes", "64",
-                    "instances.volatile.pdp-ids.allow[0]", "alpha", "instances.volatile.pdp-ids.allow[1]", "beta"));
+        @DisplayName("no instance volatile when it is disabled")
+        void whenVolatileDisabledThenNoInstanceVolatile() {
+            val registry = build(Map.of("instances.volatile.enabled", "false", "instances.test.host", "db.invalid",
+                    "default", "test"));
 
-            assertThat(resultOfValueOver(instances, 64)).isEqualTo(new ValueTooLarge(64));
-            assertThat(instances.all()).singleElement().extracting(AttributeRepositoryInstance::pdpIds)
-                    .isEqualTo(new PdpIds(Set.of("alpha", "beta"), null));
+            assertThat(registry.repositoryFor(PDP_ID, VOLATILE)).isInstanceOf(None.class);
+            assertThat(registered(registry, "test").repository()).isInstanceOf(PersistentAttributeRepository.class);
+        }
+
+        @Test
+        @DisplayName("the largest value and the allowed PDP ids of an instance as its fields name them")
+        void whenLargestValueAndPdpIdsGivenThenApplied() {
+            val registry = build(Map.of("instances.volatile.max-value-bytes", "64",
+                    "instances.volatile.pdp-ids.allow[0]", PDP_ID, "instances.volatile.pdp-ids.allow[1]", "beta"));
+
+            assertThat(resultOfValueOver(registry, 64)).isEqualTo(new ValueTooLarge(64));
+            assertThat(registered(registry, VOLATILE)).returns(Set.of(PDP_ID, "beta"), Registered::allow).returns(null,
+                    Registered::deny);
+            assertThat(registry.repositoryFor("gamma", VOLATILE)).isInstanceOf(None.class);
+        }
+
+        @Test
+        @DisplayName("the denied PDP ids of an instance as its fields name them")
+        void whenDeniedPdpIdsGivenThenApplied() {
+            val registry = build(Map.of("instances.volatile.pdp-ids.deny[0]", "beta"));
+
+            assertThat(registered(registry, VOLATILE)).returns(null, Registered::allow).returns(Set.of("beta"),
+                    Registered::deny);
+            assertThat(registry.repositoryFor("beta", VOLATILE)).isInstanceOf(None.class);
         }
 
         @Test
@@ -188,13 +211,12 @@ class AttributeRepositoryFactoryTests {
         @Test
         @DisplayName("an instance from environment variables that name the prefix and the fields without their dashes")
         void whenEnvironmentVariablesWithoutDashesThenBuilt() {
-            val instances = build(Map.of(),
+            val registry = build(Map.of(),
                     Map.of(VARIABLE + "INSTANCES_TEST_HOST", "db.invalid", VARIABLE + "INSTANCES_TEST_MAXVALUEBYTES",
                             "64", VARIABLE + "INSTANCES_TEST_ALLOWINSECURETRANSPORT", "true",
                             VARIABLE + "INSTANCES_TEST_PDPIDS_ALLOW", "alpha,beta"));
 
-            assertThat(instances.all()).filteredOn(instance -> "test".equals(instance.name())).singleElement()
-                    .returns(new PdpIds(Set.of("alpha", "beta"), null), AttributeRepositoryInstance::pdpIds);
+            assertThat(registered(registry, "test")).returns(Set.of(PDP_ID, "beta"), Registered::allow);
             assertThat(TestAttributeRepositoryProvider.LAST_TRANSPORT.get().isPlainText()).isTrue();
         }
 
@@ -202,36 +224,35 @@ class AttributeRepositoryFactoryTests {
         @DisplayName("the instances below a prefix without a dash, which has only one spelling")
         void whenPrefixWithoutDashThenBuilt() {
             val environment = environment(Map.of(), Map.of("SAPL_REPOSITORIES_INSTANCES_VOLATILE_MAXVALUEBYTES", "64"));
-            val instances   = AttributeRepositoryFactory.instances(environment, "sapl.repositories", bundles(), 1);
-            built.add(instances);
+            val registry    = AttributeRepositoryFactory.registry(environment, "sapl.repositories", bundles(), 1);
+            built.add(registry);
 
-            assertThat(resultOfValueOver(instances, 64)).isEqualTo(new ValueTooLarge(64));
+            assertThat(resultOfValueOver(registry, 64)).isEqualTo(new ValueTooLarge(64));
         }
 
         @Test
         @DisplayName("only the instance volatile when the instances are left empty")
         void whenInstancesLeftEmptyThenOnlyVolatile() {
-            val instances = build(Map.of("instances", ""));
+            val registry = build(Map.of("instances", ""));
 
-            assertThat(instances.all()).extracting(AttributeRepositoryInstance::name).containsExactly(VOLATILE);
+            assertThat(registered(registry, VOLATILE).repository()).isInstanceOf(InMemoryAttributeRepository.class);
         }
 
         @Test
         @DisplayName("an instance that no PDP id may use when its allow is empty")
         void whenAllowEmptyThenNoPdpIdMayUseTheInstance() {
-            val instances = build(Map.of("instances.volatile.pdp-ids.allow", ""));
+            val registry = build(Map.of("instances.volatile.pdp-ids.allow", ""));
 
-            assertThat(instances.select("alpha", null))
-                    .isInstanceOf(AttributeRepositoryInstances.Selection.Refused.class);
+            assertThat(registry.repositoryFor(PDP_ID, VOLATILE)).isInstanceOf(None.class);
         }
 
         @Test
         @DisplayName("an instance whose fields come from placeholders")
         void whenFieldFromPlaceholderThenResolved() {
-            val instances = build(Map.of("instances.test.host", "${" + PLACEHOLDER + "}", PLACEHOLDER, "db.invalid",
+            val registry = build(Map.of("instances.test.host", "${" + PLACEHOLDER + "}", PLACEHOLDER, "db.invalid",
                     "default", "test"));
 
-            assertThat(instances.all()).extracting(AttributeRepositoryInstance::name).contains("test");
+            assertThat(registered(registry, "test").repository()).isInstanceOf(PersistentAttributeRepository.class);
         }
     }
 
@@ -354,7 +375,7 @@ class AttributeRepositoryFactoryTests {
             val bundles = bundles();
 
             assertThatExceptionOfType(InvalidSettingsException.class)
-                    .isThrownBy(() -> AttributeRepositoryFactory.instances(environment, PREFIX, bundles, 1))
+                    .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, bundles, 1))
                     .withMessage(ERROR_SETTING_NOT_READ.formatted(setting, PREFIX, VARIABLE))
                     .withMessageNotContaining(PASSWORD);
         }
@@ -362,7 +383,7 @@ class AttributeRepositoryFactoryTests {
         static Stream<Arguments> settingsBelowTheSplitPrefix() {
             return Stream.of(
                     arguments("from an environment variable with an underscore for the dash", Map.of(),
-                            Map.of("IO_SAPL_NODE_ATTRIBUTE_REPOSITORIES_INSTANCES_TEST_PASSWORD", PASSWORD),
+                            Map.of("IO_SAPL_PDP_EMBEDDED_ATTRIBUTE_REPOSITORIES_INSTANCES_TEST_PASSWORD", PASSWORD),
                             SPLIT + ".instances.test.password"),
                     arguments("from a property", Map.of(SPLIT + ".default", PASSWORD), Map.of(), SPLIT + ".default"));
         }
@@ -373,7 +394,7 @@ class AttributeRepositoryFactoryTests {
             val environment = environment(Map.of(), Map.of());
             val bundles     = bundles();
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> AttributeRepositoryFactory.instances(environment, PREFIX, bundles, 0))
+                    .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, bundles, 0))
                     .withMessage(AttributeRepositoryFactory.ERROR_CAPACITY_NOT_POSITIVE.formatted(0));
         }
     }
@@ -383,24 +404,28 @@ class AttributeRepositoryFactoryTests {
      * more than given. The text of a text value is its tag, two quotes and the
      * text.
      */
-    private static PublishResult resultOfValueOver(AttributeRepositoryInstances instances, int maxValueBytes) {
-        val repository = instances.all().stream().filter(instance -> VOLATILE.equals(instance.name())).findFirst()
-                .orElseThrow().repository();
+    private static PublishResult resultOfValueOver(AttributeRepositoryRegistry registry, int maxValueBytes) {
+        val repository = registered(registry, VOLATILE).repository();
         val result     = new CompletableFuture<PublishResult>();
-        repository.put("alpha", new AttributeAddress(null, "test.a", List.of()),
-                Value.of("x".repeat(maxValueBytes - 2)), result::complete);
+        repository.put(PDP_ID, new AttributeAddress(null, "test.a", List.of()), Value.of("x".repeat(maxValueBytes - 2)),
+                result::complete);
         return result.orTimeout(WAIT_SECONDS, SECONDS).join();
     }
 
-    private AttributeRepositoryInstances build(Map<String, Object> settings) {
+    /** The instance of a name as the PDP id of the tests gets it. */
+    private static Registered registered(AttributeRepositoryRegistry registry, String name) {
+        return (Registered) registry.repositoryFor(PDP_ID, name);
+    }
+
+    private AttributeRepositoryRegistry build(Map<String, Object> settings) {
         return build(settings, Map.of());
     }
 
-    private AttributeRepositoryInstances build(Map<String, Object> settings, Map<String, Object> environmentVariables) {
-        val instances = AttributeRepositoryFactory.instances(environment(settings, environmentVariables), PREFIX,
+    private AttributeRepositoryRegistry build(Map<String, Object> settings, Map<String, Object> environmentVariables) {
+        val registry = AttributeRepositoryFactory.registry(environment(settings, environmentVariables), PREFIX,
                 bundles(), 1);
-        built.add(instances);
-        return instances;
+        built.add(registry);
+        return registry;
     }
 
     /**

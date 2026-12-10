@@ -37,10 +37,8 @@ import io.sapl.attributes.libraries.JWTKeyProvider;
 import io.sapl.attributes.libraries.JWTPolicyInformationPoint;
 import io.sapl.attributes.libraries.TimePolicyInformationPoint;
 import io.sapl.attributes.libraries.X509PolicyInformationPoint;
-import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
-import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.documentation.LibraryDocumentationExtractor;
 import io.sapl.extensions.mqtt.MqttFunctionLibrary;
 import io.sapl.extensions.mqtt.MqttPolicyInformationPoint;
@@ -91,15 +89,14 @@ public class PlaygroundConfiguration {
     }
 
     @Bean
-    PolicyInformationPointAttributeBroker policyInformationPointAttributeBroker(JsonMapper mapper,
-            InMemoryAttributeRepository inMemoryAttributeRepository) {
+    PolicyInformationPointAttributeBroker policyInformationPointAttributeBroker(JsonMapper mapper) {
         val clock     = Clock.systemUTC();
         val scheduler = new RealTimeScheduler(clock);
         val webClient = new DummyBlockingWebClient(mapper, HttpClient.newHttpClient());
         val mqtt      = new DummySaplMqttClient(clock, scheduler);
         val keys      = new DummyJWTKeyProvider(clock);
 
-        val broker = new PolicyInformationPointAttributeBroker(inMemoryAttributeRepository);
+        val broker = new PolicyInformationPointAttributeBroker();
         broker.load(new TimePolicyInformationPoint(clock, scheduler));
         broker.load(new HttpPolicyInformationPoint(webClient));
         broker.load(new TraccarPolicyInformationPoint(webClient));
@@ -107,16 +104,6 @@ public class PlaygroundConfiguration {
         broker.load(new MqttPolicyInformationPoint(mqtt));
         broker.load(new X509PolicyInformationPoint(clock, scheduler));
         return broker;
-    }
-
-    @Bean
-    InMemoryAttributeRepository inMemoryAttributeRepository() {
-        return new InMemoryAttributeRepository();
-    }
-
-    @Bean
-    AttributeRepository attributeRepository(InMemoryAttributeRepository inMemoryAttributeRepository) {
-        return inMemoryAttributeRepository;
     }
 
     @Bean

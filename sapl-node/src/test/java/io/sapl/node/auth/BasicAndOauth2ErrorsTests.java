@@ -54,7 +54,7 @@ import lombok.val;
 @DisplayName("A node with HTTP Basic and OAuth2 refusing a request without valid credentials")
 class BasicAndOauth2ErrorsTests extends RefusedCredentialsTestSupport {
 
-    private static final String ATTRIBUTE_API     = "/api/attributes/read";
+    private static final String ATTRIBUTE_API     = "/api/attributes/volatile/read";
     private static final String BODY              = """
             {"name": "test.value"}""";
     private static final String INVALID_TOKEN     = "Bearer not.a.token";

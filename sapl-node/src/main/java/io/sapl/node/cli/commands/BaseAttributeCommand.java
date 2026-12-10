@@ -17,6 +17,7 @@
  */
 package io.sapl.node.cli.commands;
 
+import static io.sapl.node.http.attributes.AttributeApiController.PROBLEM_TYPE_NO_ATTRIBUTE_REPOSITORY;
 import static io.sapl.node.http.attributes.AttributeApiController.PROBLEM_TYPE_NO_VALUE;
 
 import java.io.IOException;
@@ -64,7 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Sends one request to the Attribute API of a running SAPL node. Every request
- * is a POST with a JSON body to {@code /api/attributes/<operation>}.
+ * is a POST with a JSON body to
+ * {@code /api/attributes/<attribute repository instance>/<operation>}.
  */
 @Slf4j
 @Command(exitCodeListHeading = "%nExit codes:%n", exitCodeList = { "0:The request succeeded.",
@@ -76,6 +78,7 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     static final String ERROR_HTTP_WITHOUT_TLS  = "Refusing to connect to the node without TLS. Without TLS, attribute values and credentials can be read and changed on the network. Give an https:// URL with --url or SAPL_URL, or accept the risk for a local node with --insecure.";
     static final String ERROR_LINE              = "Error: %s";
     static final String ERROR_NO_ATTRIBUTE_API  = "The node at %s offers no Attribute API.";
+    static final String ERROR_NO_INSTANCE       = "The node at %s gives these credentials no attribute repository instance %s. It has none of this name, or their PDP id may not use it.";
     static final String ERROR_NO_VALUE          = "The address has no value.";
     static final String ERROR_REJECTED          = "The Attribute API answered %d: %s";
     static final String ERROR_UNREACHABLE       = "The node at %s cannot be reached. Run with -v for the cause.";
@@ -94,6 +97,9 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     @Option(names = "--url", description = "The URL of the node. Defaults to SAPL_URL, else to https://localhost:8443.")
     String url;
+
+    @Option(names = "--attribute-repository", required = true, description = "The name of the attribute repository instance of the node, such as volatile.")
+    String attributeRepository;
 
     @ArgGroup(exclusive = true)
     RemoteConnectionOptions.AuthOptions auth;
@@ -122,7 +128,8 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
             return 1;
         }
         try {
-            return Objects.requireNonNull(webClient(nodeUrl).post().uri(nodeUrl + "/api/attributes/" + operation)
+            return Objects.requireNonNull(webClient(nodeUrl).post()
+                    .uri(nodeUrl + "/api/attributes/{attributeRepository}/{operation}", attributeRepository, operation)
                     .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
                     .exchangeToMono(response -> outcome(nodeUrl, response, output)).block());
         } catch (WebClientRequestException e) {
@@ -158,9 +165,10 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     }
 
     /**
-     * Tells a request the Attribute API rejected. An address without a value
-     * and a node without the Attribute API both answer {@code 404}, which the
-     * type of the problem detail tells apart. Any other rejection is told with
+     * Tells a request the Attribute API rejected. An address without a value,
+     * a caller without the attribute repository instance and a node without
+     * the Attribute API all answer {@code 404}, which the type of the problem
+     * detail tells apart. Any other rejection is told with
      * the detail of its problem detail, else with the reason phrase of its
      * status, never with a body that is no problem detail.
      *
@@ -173,6 +181,8 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
         final String reason;
         if (PROBLEM_TYPE_NO_VALUE.equals(problem.type())) {
             reason = ERROR_NO_VALUE;
+        } else if (PROBLEM_TYPE_NO_ATTRIBUTE_REPOSITORY.equals(problem.type())) {
+            reason = ERROR_NO_INSTANCE.formatted(nodeUrl, attributeRepository);
         } else if (status == HttpStatus.NOT_FOUND.value()) {
             reason = ERROR_NO_ATTRIBUTE_API.formatted(nodeUrl);
         } else {

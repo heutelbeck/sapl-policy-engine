@@ -366,26 +366,27 @@ Options:
 Read, write, delete, list and count the attribute values of a running node through its Attribute API. Every option that takes JSON must be exactly one JSON value, so a text is written in quotes.
 
 ```
-sapl attributes read   --name <name> [--entity <json>] [--arguments <json array>]
-sapl attributes write  --name <name> [--entity <json>] [--arguments <json array>] --value <json> [--ttl <seconds>]
-sapl attributes write  -f <file>
-sapl attributes delete --name <name> [--entity <json>] [--arguments <json array>]
-sapl attributes list   [--filter <json object>] [--limit <n>] [--offset <n>]
-sapl attributes count  [--filter <json object>]
+sapl attributes read --attribute-repository <instance> --name <name> [--entity <json>] [--arguments <json array>]
+sapl attributes write --attribute-repository <instance> --name <name> [--entity <json>] [--arguments <json array>] --value <json> [--ttl <seconds>]
+sapl attributes write --attribute-repository <instance> -f <file>
+sapl attributes delete --attribute-repository <instance> --name <name> [--entity <json>] [--arguments <json array>]
+sapl attributes list --attribute-repository <instance> [--filter <json object>] [--limit <n>] [--offset <n>]
+sapl attributes count --attribute-repository <instance> [--filter <json object>]
 
 Options of every command:
   --url          URL of the node (defaults to SAPL_URL, else https://localhost:8443)
+  --attribute-repository   Name of the attribute repository instance of the node, such as volatile. Required
   --insecure     Accept a connection without TLS and skip TLS certificate verification. Development only
   --token        Bearer token for an API key or a JWT (env: SAPL_BEARER_TOKEN)
   --basic-auth   HTTP Basic credentials as user:password (env: SAPL_BASIC_AUTH)
   --output       File for the answer of read, list and count
 ```
 
-`write -f` takes a body of `/api/attributes/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and with `2` if the command line is invalid. [ATTRIBUTE-API.md](ATTRIBUTE-API.md) describes the filter and every answer.
+`write -f` takes a body of `/api/attributes/<instance>/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and with `2` if the command line is invalid. [ATTRIBUTE-API.md](ATTRIBUTE-API.md) describes the filter and every answer.
 
 ```shell
-sapl attributes write --entity '"alice"' --name user.role --value '"admin"' --ttl 60
-sapl attributes list --filter '{"library":"user"}'
+sapl attributes write --attribute-repository volatile --entity '"alice"' --name user.role --value '"admin"' --ttl 60
+sapl attributes list --attribute-repository volatile --filter '{"library":"user"}'
 ```
 
 ## Server Configuration

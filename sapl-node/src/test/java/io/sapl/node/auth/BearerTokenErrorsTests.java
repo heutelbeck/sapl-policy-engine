@@ -97,7 +97,7 @@ class BearerTokenErrorsTests {
     @DisplayName("outside the OpenID Authorization API the refusal is a problem detail with the challenge as before")
     void whenTokenRefusedThenProblemDetailWithChallenge(String request, @Nullable String authorization,
             String challengeOnPort) throws Exception {
-        val response = send("/api/attributes/read", authorization);
+        val response = send("/api/attributes/volatile/read", authorization);
 
         assertThat(response).satisfies(
                 actual -> assertProblemDetail(actual, HttpStatus.UNAUTHORIZED,

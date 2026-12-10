@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,9 +55,11 @@ import io.sapl.attributes.broker.pip.BrokerState.Opened;
 import io.sapl.attributes.broker.pip.BrokerState.PdpIdInInstance;
 import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
 import io.sapl.attributes.repository.AttributeAddress;
-import io.sapl.attributes.repository.AttributeRepository;
-import io.sapl.attributes.repository.AttributeRepositoryMultiplexer;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.None;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
 import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.documentation.LibraryDocumentationExtractor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -67,7 +70,8 @@ import static io.sapl.attributes.broker.EvaluationLoop.guardingTheStack;
 /**
  * In-memory {@link AttributeBroker} backed by a catalog of Policy Information
  * Points that can change at runtime, with an optional {@link
- * AttributeRepository} for invocations that no PIP serves.
+ * AttributeRepositoryRegistry} whose attribute repository instances serve
+ * the invocations that no PIP serves.
  * <p>
  * Two surfaces on one object. Subscribers use the {@link AttributeBroker}
  * interface to open and close subscriptions and to receive attribute bindings.
@@ -175,6 +179,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCY_NULL      = "The listener of subscription {} returned an attribute dependency that is null, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its subscribers observe an error value: {}";
+    static final String WARN_NO_INSTANCE                              = "An attribute of the PDP id {} is unavailable, since it gets no attribute repository instance: {}";
     static final String WARN_NOT_COMPARABLE                           = "The attribute '{}' was asked for with an entity or an argument nested too deeply to be compared with another one, so its subscriber observes an error value. The value comes from the attribute '{}'.";
     static final String WARN_NOT_COMPARABLE_OF_UNKNOWN_ORIGIN         = "The attribute '{}' was asked for with an entity or an argument nested too deeply to be compared with another one, so its subscriber observes an error value.";
 
@@ -185,9 +190,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final PipCatalog    catalog = new PipCatalog();
     private final BrokerState   state;
 
-    private final ScheduledExecutorService                 gracePeriodScheduler;
-    private final @Nullable AttributeRepositoryMultiplexer attributeRepository;
-    private final InstantSource                            timestampSource;
+    private final ScheduledExecutorService              gracePeriodScheduler;
+    private final @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry;
+    private final InstantSource                         timestampSource;
 
     // What the repository told and the broker has not taken over yet, in the order it was told.
     private final Queue<Supplier<Effects>> told         = new ConcurrentLinkedQueue<>();
@@ -196,50 +201,53 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final LogThrottle connectionFailureLog = new LogThrottle();
     private final LogThrottle clockFailureLog      = new LogThrottle();
     private final LogThrottle listenerFailureLog   = new LogThrottle();
+    private final LogThrottle noInstanceLog        = new LogThrottle();
     private final LogThrottle notComparableLog     = new LogThrottle();
 
-    /** No attribute repository. */
+    /** No attribute repository instances. */
     public PolicyInformationPointAttributeBroker() {
         this(null);
     }
 
     /**
-     * Constructs a broker with an attribute repository. Invocations that have no
-     * matching PIP are served by {@code attributeRepository} (typically an
-     * {@link io.sapl.attributes.repository.InMemoryAttributeRepository}).
-     * The broker registers as the one listener of the repository.
+     * Constructs a broker with attribute repository instances. An invocation
+     * that has no matching PIP is served by the instance it names, or by the
+     * default instance of the registry if it names none. The broker registers
+     * as the one listener of the registry. It does not close the registry.
      * <p>
      * How long an attribute subscription stays open after its last attribute
      * dependency is gone is an option of its invocation,
      * {@link io.sapl.api.attributes.AttributeOptions#gracePeriod()}.
      *
-     * @param attributeRepository repository that serves invocations with no
-     * matching PIP. {@code null} means subscribers see UNDEFINED for such
-     * invocations.
-     * @throws IllegalStateException if the repository has a listener already
+     * @param attributeRepositoryRegistry the attribute repository instances
+     * that serve invocations with no matching PIP. {@code null} means
+     * subscribers see UNDEFINED for such invocations.
+     * @throws IllegalStateException if the registry has a listener already
      */
-    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository attributeRepository) {
-        this(attributeRepository, InstantSource.system());
+    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepositoryRegistry attributeRepositoryRegistry) {
+        this(attributeRepositoryRegistry, InstantSource.system());
     }
 
     /**
-     * As {@link #PolicyInformationPointAttributeBroker(AttributeRepository)}, with
-     * an explicit clock for the timestamps of attribute bindings. The clock is read
-     * when a value arrives at the broker, so the timestamp is the time the value
-     * arrived, not the time a subscriber captured it.
+     * As
+     * {@link #PolicyInformationPointAttributeBroker(AttributeRepositoryRegistry)},
+     * with an explicit clock for the timestamps of attribute bindings. The clock
+     * is read when a value arrives at the broker, so the timestamp is the time
+     * the value arrived, not the time a subscriber captured it.
      *
-     * @param attributeRepository repository that serves invocations with no
-     * matching PIP. {@code null} means subscribers see UNDEFINED for such
-     * invocations.
+     * @param attributeRepositoryRegistry the attribute repository instances
+     * that serve invocations with no matching PIP. {@code null} means
+     * subscribers see UNDEFINED for such invocations.
      * @param timestampSource clock for the timestamps of attribute bindings
-     * @throws IllegalStateException if the repository has a listener already
+     * @throws IllegalStateException if the registry has a listener already
      */
-    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository attributeRepository,
+    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepositoryRegistry attributeRepositoryRegistry,
             @NonNull InstantSource timestampSource) {
-        this.attributeRepository = attributeRepository == null ? null
-                : AttributeRepositoryMultiplexer.of(attributeRepository);
-        this.timestampSource     = timestampSource;
-        this.state               = new BrokerState(attributeRepository != null, catalog::resolve);
+        this.attributeRepositoryRegistry = attributeRepositoryRegistry;
+        this.timestampSource             = timestampSource;
+        val defaultRepositoryName = attributeRepositoryRegistry == null ? null
+                : attributeRepositoryRegistry.defaultRepositoryName();
+        this.state = new BrokerState(defaultRepositoryName, catalog::resolve);
         val scheduler = new ScheduledThreadPoolExecutor(1, runnable -> {
             val thread = EngineThreads.virtual().unstarted(runnable);
             thread.setName("PolicyInformationPointAttributeBroker-grace-period");
@@ -247,8 +255,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         });
         scheduler.setRemoveOnCancelPolicy(true);
         this.gracePeriodScheduler = scheduler;
-        if (this.attributeRepository != null) {
-            this.attributeRepository.registerListener(this::repositoryChanged);
+        if (attributeRepositoryRegistry != null) {
+            attributeRepositoryRegistry.registerListener(this::repositoryChanged);
         }
     }
 
@@ -474,23 +482,46 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * address on its own.
      */
     private void handOverToRepository(Effects effects) {
-        val repository = attributeRepository;
-        if (repository == null) {
+        val registry = attributeRepositoryRegistry;
+        if (registry == null) {
             return;
         }
         effects.unsubscribe.forEach((pdpIdInInstance, addresses) -> {
-            if (!addresses.isEmpty()) {
-                repository.unsubscribe(pdpIdInInstance.attributeRepository(), pdpIdInInstance.pdpId(),
-                        Set.copyOf(addresses));
+            // What got no instance when it was subscribed is subscribed nowhere.
+            if (!addresses.isEmpty() && registry.repositoryFor(pdpIdInInstance.pdpId(),
+                    pdpIdInInstance.attributeRepository()) instanceof Registered registered) {
+                registered.repository().unsubscribe(pdpIdInInstance.pdpId(), Set.copyOf(addresses));
             }
         });
         val subscription = effects.subscription;
         effects.subscribe.forEach((pdpIdInInstance, addresses) -> {
             if (!addresses.isEmpty()) {
-                repository.subscribe(pdpIdInInstance.attributeRepository(), pdpIdInInstance.pdpId(),
-                        Set.copyOf(addresses), answer -> repositoryAnswered(subscription, pdpIdInInstance, answer));
+                subscribe(registry, subscription, pdpIdInInstance, Set.copyOf(addresses));
             }
         });
+    }
+
+    /**
+     * Subscribes addresses at the instance their PDP id may use under the
+     * name. If it gets none, every address is unavailable for the reason the
+     * registry gives.
+     */
+    private void subscribe(AttributeRepositoryRegistry registry, long subscription, PdpIdInInstance pdpIdInInstance,
+            Set<AttributeAddress> addresses) {
+        val pdpId = pdpIdInInstance.pdpId();
+        switch (registry.repositoryFor(pdpId, pdpIdInInstance.attributeRepository())) {
+        case Registered registered -> registered.repository().subscribe(pdpId, addresses,
+                answer -> repositoryAnswered(subscription, pdpIdInInstance, answer));
+        case None(var reason)      -> {
+            if (noInstanceLog.isDue()) {
+                log.warn(WARN_NO_INSTANCE, pdpId, reason);
+            }
+            val unavailable = new Unavailable(Value.error(reason));
+            val answer      = new HashMap<AttributeAddress, AttributeValue>();
+            addresses.forEach(address -> answer.put(address, unavailable));
+            repositoryAnswered(subscription, pdpIdInInstance, answer);
+        }
+        }
     }
 
     private void carryOut(Effects effects) {
@@ -582,7 +613,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         tell(() -> state.repositoryAnswered(subscription, pdpIdInInstance, answer, now));
     }
 
-    private void repositoryChanged(@Nullable String attributeRepository, String pdpId,
+    private void repositoryChanged(String attributeRepository, String pdpId,
             Map<AttributeAddress, AttributeValue> changes) {
         val now = now();
         tell(() -> state.repositoryChanged(new PdpIdInInstance(attributeRepository, pdpId), changes, now));

@@ -38,9 +38,9 @@ import picocli.CommandLine.ParameterException;
  * Writes and deletes values in one transaction.
  */
 @Command(name = "write", mixinStandardHelpOptions = true, description = "Writes and deletes values in one transaction in the Attribute API of a running SAPL node.", footerHeading = "%nExamples:%n", footer = {
-        "  sapl attributes write --entity '\"alice\"' --name user.role --value '\"admin\"'",
-        "  sapl attributes write --name site.mode --value '\"maintenance\"' --ttl 600",
-        "  sapl attributes write -f operations.json", "", "  operations.json:",
+        "  sapl attributes write --attribute-repository volatile --entity '\"alice\"' --name user.role --value '\"admin\"'",
+        "  sapl attributes write --attribute-repository volatile --name site.mode --value '\"maintenance\"' --ttl 600",
+        "  sapl attributes write --attribute-repository volatile -f operations.json", "", "  operations.json:",
         "  {\"operations\": [{\"entity\": \"alice\", \"name\": \"user.role\", \"value\": \"admin\"},",
         "                  {\"op\": \"delete\", \"name\": \"site.mode\"}]}" })
 public class WriteAttributeCommand extends BaseAttributeCommand {

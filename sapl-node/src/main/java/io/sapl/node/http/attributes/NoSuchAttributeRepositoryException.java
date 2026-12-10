@@ -15,17 +15,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.extensions.attributerepository;
+package io.sapl.node.http.attributes;
 
-import io.sapl.attributes.repository.AttributeRepository;
+import java.io.Serial;
+
+import io.sapl.api.SaplVersion;
+import lombok.experimental.StandardException;
 
 /**
- * An attribute repository instance of the node. The node builds it at start,
- * shares it among every PDP id that uses it and closes it at shutdown.
- *
- * @param name the name of the instance
- * @param repository the attribute repository of the instance
- * @param pdpIds the PDP ids that may use the instance
- * @since 5.0.0
+ * The caller gets no attribute repository instance under the name of the
+ * request. It tells nothing about whether the node has no instance of the
+ * name or the PDP id of the caller may not use it.
  */
-public record AttributeRepositoryInstance(String name, AttributeRepository repository, PdpIds pdpIds) {}
+@StandardException
+class NoSuchAttributeRepositoryException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = SaplVersion.VERSION_UID;
+}

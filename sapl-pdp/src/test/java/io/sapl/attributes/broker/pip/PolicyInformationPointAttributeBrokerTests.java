@@ -79,6 +79,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static java.lang.invoke.MethodHandles.lookup;
 import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -184,7 +185,7 @@ class PolicyInformationPointAttributeBrokerTests {
         val attributeDependencies = Set.of(department, clearance, freshClearance);
         val recorder              = new Recorder(attributeDependencies);
         try (val repository = new InMemoryAttributeRepository();
-                val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                val scoped = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.publish(
                     Transaction.of(PDP_ID, new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
             try (val existingSubscription = scoped.open("existing", attributeDependencies, recorder.asListener())) {
@@ -220,7 +221,7 @@ class PolicyInformationPointAttributeBrokerTests {
         val before                = List.<Value>of(Value.of("HR"), Value.of(5));
         val after                 = List.<Value>of(Value.of("IT"), Value.of(1));
         try (val repository = new InMemoryAttributeRepository();
-                val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                val scoped = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             val type = PolicyInformationPointAttributeBroker.class;
             val lock = (ReentrantLock) privateLookupIn(type, lookup()).findVarHandle(type, "lock", ReentrantLock.class)
                     .get(scoped);
@@ -278,7 +279,7 @@ class PolicyInformationPointAttributeBrokerTests {
         val existingRecorder = new Recorder(Set.of(existing));
         val newRecorder      = new Recorder(Set.of(later));
         try (val repository = new InMemoryAttributeRepository();
-                val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                val scoped = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository
                     .publish(Transaction.of(PDP_ID, new Put(AttributeAddress.fromInvocation(existing), Value.of("IT")),
                             new Put(AttributeAddress.fromInvocation(later), Value.of(5))));
@@ -310,7 +311,7 @@ class PolicyInformationPointAttributeBrokerTests {
         val current   = new Recorder(Set.of(second));
         val joined    = new Recorder(Set.of(second));
         try (val repository = new InMemoryAttributeRepository();
-                val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                val scoped = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.put(PDP_ID, secondKey, Value.TRUE);
             try (val slow = scoped.open("slow", Set.of(first), bindings -> {
                 if (Value.TRUE.equals(bindings.get(first).value())) {
@@ -365,7 +366,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val joined     = new CompletableFuture<Value>();
             val timeToLive = new Limited(Duration.ofMillis(20));
             try (val repository = new InMemoryAttributeRepository();
-                    val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                    val scoped = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
                 repository.publish(
                         Transaction.of(PDP_ID, new Put(departmentKey, Value.TRUE), new Put(clearanceKey, Value.TRUE)));
                 try (val slow = scoped.open("department", Set.of(department), inputs -> {
@@ -411,7 +412,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val both     = Set.of(department, clearance);
             val recorder = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
             try (val repository = new InMemoryAttributeRepository();
-                    val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                    val scoped = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
                 repository.publish(Transaction.of(PDP_ID, new Put(departmentKey, Value.of("HR")),
                         new Put(clearanceKey, Value.of(5))));
                 try (val ignored = scoped.open("lazy", Set.of(department), bindings -> {
@@ -442,7 +443,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder = new Recorder(Set.of(department));
             val lost     = Value.error("The connection is lost.");
             try (source;
-                    val scoped = new PolicyInformationPointAttributeBroker(source);
+                    val scoped = new PolicyInformationPointAttributeBroker(registryOf(source));
                     val ignored = scoped.open("department", Set.of(department), recorder.asListener())) {
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 1);
                 source.deliver(Map.of(departmentKey, new Unavailable(lost)));
@@ -465,7 +466,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val maps      = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
             val expanding = new CountDownLatch(1);
             val proceed   = new CountDownLatch(1);
-            try (source; val scoped = new PolicyInformationPointAttributeBroker(source)) {
+            try (source; val scoped = new PolicyInformationPointAttributeBroker(registryOf(source))) {
                 scoped.load(new ControllablePip());
                 try (val ignored = scoped.open("dynamic", initial, bindings -> {
                     maps.add(bindings);
@@ -1512,7 +1513,7 @@ class PolicyInformationPointAttributeBrokerTests {
         void whenLoadPromotionRacesCloseThenReplacementNotLeaked() throws InterruptedException {
             PromoteRacePip.reset();
             val attributeRepository = new InMemoryAttributeRepository();
-            val racingBroker        = new PolicyInformationPointAttributeBroker(attributeRepository);
+            val racingBroker        = new PolicyInformationPointAttributeBroker(registryOf(attributeRepository));
 
             // The unmatched "promote.target" invocation becomes a live
             // repository-backed attribute subscription, eligible for promotion when

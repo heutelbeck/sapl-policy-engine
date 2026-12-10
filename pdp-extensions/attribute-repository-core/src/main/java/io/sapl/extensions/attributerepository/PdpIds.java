@@ -22,34 +22,19 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The PDP ids that may use an attribute repository instance, compared
- * exactly. Without either list every PDP id may use it.
+ * The PDP ids that may use an attribute repository instance as its settings
+ * name them. Without either list every PDP id may use it.
  *
  * @param allow the only PDP ids that may use the instance, or {@code null}
  * @param deny the PDP ids that may not use the instance, or {@code null}
- * @since 5.0.0
  */
-public record PdpIds(@Nullable Set<String> allow, @Nullable Set<String> deny) {
-
-    /** Every PDP id may use the instance. */
-    public static final PdpIds ALL = new PdpIds(null, null);
+record PdpIds(@Nullable Set<String> allow, @Nullable Set<String> deny) {
 
     /**
      * Copies the lists.
      */
-    public PdpIds {
+    PdpIds {
         allow = allow == null ? null : Set.copyOf(allow);
         deny  = deny == null ? null : Set.copyOf(deny);
-    }
-
-    /**
-     * @param pdpId a PDP id
-     * @return whether the PDP id may use the instance
-     */
-    public boolean allows(String pdpId) {
-        if (allow != null) {
-            return allow.contains(pdpId);
-        }
-        return deny == null || !deny.contains(pdpId);
     }
 }

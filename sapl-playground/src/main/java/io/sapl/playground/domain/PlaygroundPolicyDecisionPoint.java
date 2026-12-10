@@ -69,8 +69,9 @@ public class PlaygroundPolicyDecisionPoint {
      * broker providing function libraries for policy evaluation
      */
     public PlaygroundPolicyDecisionPoint(AttributeBroker attributeBroker, FunctionBroker functionBroker) {
-        val pluginsSource  = new StaticPluginsSource(new PluginsBundle(functionBroker));
-        val pdpVoterSource = new PdpVoterSource(pluginsSource, Clock.systemUTC());
+        val pluginsSource = new StaticPluginsSource(new PluginsBundle(functionBroker));
+        // The playground has no attribute repository instances.
+        val pdpVoterSource = new PdpVoterSource(pluginsSource, Clock.systemUTC(), null);
         this.configurationSource = new PlaygroundConfigurationSource(pdpVoterSource);
         val blockingPdp = new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker,
                 new ThreadLocalRandomIdFactory());

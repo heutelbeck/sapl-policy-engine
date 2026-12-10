@@ -52,6 +52,7 @@ import lombok.extern.slf4j.Slf4j;
 class AttributeApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     static final String ERROR_BODY_UNREADABLE = "The body of the request cannot be read.";
+    static final String ERROR_NO_INSTANCE     = "The caller gets no attribute repository instance under this name.";
     static final String ERROR_NO_VALUE        = "The address has no value.";
     static final String ERROR_UNEXPECTED      = "An unexpected error occurred.";
     static final String WARN_UNAVAILABLE      = "The attribute repository is unavailable: {}";
@@ -59,7 +60,8 @@ class AttributeApiExceptionHandler extends ResponseEntityExceptionHandler {
     /** How long a client should wait before it tries again after a 503. */
     static final Duration RETRY_AFTER = Duration.ofSeconds(5);
 
-    private static final URI NO_VALUE = URI.create(AttributeApiController.PROBLEM_TYPE_NO_VALUE);
+    private static final URI NO_INSTANCE = URI.create(AttributeApiController.PROBLEM_TYPE_NO_ATTRIBUTE_REPOSITORY);
+    private static final URI NO_VALUE    = URI.create(AttributeApiController.PROBLEM_TYPE_NO_VALUE);
 
     /**
      * @param e why the request is invalid
@@ -79,6 +81,18 @@ class AttributeApiExceptionHandler extends ResponseEntityExceptionHandler {
         val noValue = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ERROR_NO_VALUE);
         noValue.setType(NO_VALUE);
         return ResponseEntity.of(noValue).build();
+    }
+
+    /**
+     * The caller gets no attribute repository instance under the name of the
+     * path. The answer is the same whether the node has none of the name or the
+     * PDP id of the caller may not use it.
+     */
+    @ExceptionHandler(NoSuchAttributeRepositoryException.class)
+    ResponseEntity<ProblemDetail> handleNoInstance(NoSuchAttributeRepositoryException e) {
+        val noInstance = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ERROR_NO_INSTANCE);
+        noInstance.setType(NO_INSTANCE);
+        return ResponseEntity.of(noInstance).build();
     }
 
     /**

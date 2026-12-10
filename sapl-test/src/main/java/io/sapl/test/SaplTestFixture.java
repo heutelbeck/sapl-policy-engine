@@ -864,7 +864,7 @@ public class SaplTestFixture {
                 effectiveAlgorithm, compilerOptions, effectivePolicies, pdpData);
 
         return pdpBuilder.withFunctionBroker(mockingFunctionBroker).withAttributeBroker(mockingAttributeBroker)
-                .withConfiguration(configuration).build();
+                .withNoRepositories().withConfiguration(configuration).build();
     }
 
     private ObjectValue toObjectValue(Map<String, Value> map) {

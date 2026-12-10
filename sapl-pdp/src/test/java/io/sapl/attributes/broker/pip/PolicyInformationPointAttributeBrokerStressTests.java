@@ -54,6 +54,7 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -275,7 +276,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         // repository-backed.
         broker.close();
         val repository = new InMemoryAttributeRepository();
-        broker = new PolicyInformationPointAttributeBroker(repository);
+        broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
         pips.clear();
 
         val recorders = openSubscribers(SUBSCRIBERS_BASELINE);

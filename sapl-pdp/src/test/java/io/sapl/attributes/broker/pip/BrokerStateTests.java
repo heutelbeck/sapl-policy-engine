@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocationOf;
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -91,7 +92,8 @@ class BrokerStateTests {
         private long                                    seconds;
 
         Driven(boolean hasRepository, AttributeFinderInvocation... servedByAnAttributeFinder) {
-            state = new BrokerState(hasRepository, invocation -> finders.get(invocation.attributeName().full()));
+            state = new BrokerState(hasRepository ? VOLATILE : null,
+                    invocation -> finders.get(invocation.attributeName().full()));
             for (val invocation : servedByAnAttributeFinder) {
                 finders.put(invocation.attributeName().full(), attributeFinderOf(invocation));
             }
@@ -197,14 +199,14 @@ class BrokerStateTests {
 
         /** The repository answers a subscription with the values of several invocations. */
         void answer(Subscription subscription, Map<AttributeFinderInvocation, AttributeValue> values) {
-            carryOut(state.repositoryAnswered(subscription.number(), new PdpIdInInstance(null, subscription.pdpId()),
-                    byAddress(values), now()));
+            carryOut(state.repositoryAnswered(subscription.number(),
+                    new PdpIdInInstance(VOLATILE, subscription.pdpId()), byAddress(values), now()));
         }
 
         /** The repository tells a change of the PDP id of the invocations. */
         void change(Map<AttributeFinderInvocation, AttributeValue> changed) {
             val pdpId = changed.keySet().iterator().next().pdpId();
-            carryOut(state.repositoryChanged(new PdpIdInInstance(null, pdpId), byAddress(changed), now()));
+            carryOut(state.repositoryChanged(new PdpIdInInstance(VOLATILE, pdpId), byAddress(changed), now()));
         }
 
         private static Map<AttributeAddress, AttributeValue> byAddress(
@@ -549,7 +551,7 @@ class BrokerStateTests {
             val subscriber = driven.open(X);
             val answeredAt = driven.now();
             driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(),
-                    new PdpIdInInstance(null, X.pdpId()), Map.of(AttributeAddress.fromInvocation(X), present("x1")),
+                    new PdpIdInInstance(VOLATILE, X.pdpId()), Map.of(AttributeAddress.fromInvocation(X), present("x1")),
                     answeredAt));
             assertThat(driven.state.startNotification(subscriber)).isNotNull()
                     .extracting(BrokerState.Notification::bindings)

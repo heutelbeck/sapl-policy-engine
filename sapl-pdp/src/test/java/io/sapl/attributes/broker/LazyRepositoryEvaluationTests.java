@@ -45,6 +45,7 @@ import io.sapl.compiler.document.VoteResult;
 import io.sapl.compiler.document.Voter;
 import lombok.val;
 
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static io.sapl.util.SaplTesting.followVotes;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
 import static io.sapl.util.SaplTesting.compilationContext;
@@ -86,7 +87,7 @@ class LazyRepositoryEvaluationTests {
                 .isEqualTo(Decision.NOT_APPLICABLE);
 
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
             repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.TRUE), new Put(bKey, Value.FALSE)));
             val opening = worker.submit(() -> followVotes(broker, "lazy-attribute-swap", policy.voter()::evaluate,

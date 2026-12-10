@@ -73,7 +73,7 @@ class PdpVoterSourceConsistencyTests {
         val initialPlugins     = plugins();
         val replacementPlugins = plugins();
         val events             = new MutablePluginsSource(initialPlugins);
-        try (val source = new PdpVoterSource(events, clock)) {
+        try (val source = new PdpVoterSource(events, clock, null)) {
             source.loadConfiguration(configuration("active", PERMIT_POLICY));
             val lastGood = source.getCurrentConfiguration(PDP_ID).orElseThrow();
             source.loadConfiguration(configuration("rejected", "not a SAPL document"));
@@ -109,7 +109,7 @@ class PdpVoterSourceConsistencyTests {
     void whenListenerLoadsNewConfigurationDuringPluginMigrationThenStatusMatchesServedConfiguration() {
         val replacementPlugins = plugins();
         val events             = new MutablePluginsSource(plugins());
-        try (val source = new PdpVoterSource(events, Clock.fixed(NOW, ZoneOffset.UTC))) {
+        try (val source = new PdpVoterSource(events, Clock.fixed(NOW, ZoneOffset.UTC), null)) {
             source.loadConfiguration(configuration("original", PERMIT_POLICY));
             val replacement = configuration("replacement", DENY_POLICY);
             source.subscribeToUpdates(PDP_ID, event -> {

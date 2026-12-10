@@ -32,7 +32,7 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 abstract class ApiSwitchTestSupport {
 
-    static final String ATTRIBUTE_PATH  = "/api/attributes/write";
+    static final String ATTRIBUTE_PATH  = "/api/attributes/volatile/write";
     static final String AUTHZEN_PATH    = "/access/v1/evaluation";
     static final String DECIDE_ONCE     = "/api/pdp/decide-once";
     static final String API_DOCS        = "/v3/api-docs";

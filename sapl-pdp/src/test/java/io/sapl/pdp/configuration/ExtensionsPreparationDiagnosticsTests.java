@@ -94,7 +94,7 @@ class ExtensionsPreparationDiagnosticsTests {
     @ParameterizedTest(name = "A last good configuration exists: {0}")
     @DisplayName("Extension rejection reasons reach the status and log with the rejected publication identity")
     void whenPreparationIsRejectedThenReasonIdentifiesConfigurationAndMissingExtensions(boolean previous) {
-        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), null)) {
             if (previous) {
                 source.loadConfiguration(configuration("active-config", Set.of()));
             }
@@ -122,7 +122,7 @@ class ExtensionsPreparationDiagnosticsTests {
     @DisplayName("A rejected required extension cannot become active when plugins arrive later")
     void whenPreparationIsRejectedBeforePluginsThenConfigurationIsNotRetained() {
         val plugins = new MutablePluginsSource();
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             source.loadConfiguration(configuration("rejected", Set.of("limits")));
             plugins.publish(plugins());
 
@@ -135,7 +135,7 @@ class ExtensionsPreparationDiagnosticsTests {
     @Test
     @DisplayName("A later accepted configuration clears the extension rejection")
     void whenCompatibleConfigurationFollowsRejectedPreparationThenPdpRecovers() {
-        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), null)) {
             source.loadConfiguration(configuration("rejected", Set.of("limits")));
             source.loadConfiguration(configuration("accepted", Set.of()));
 
@@ -147,7 +147,7 @@ class ExtensionsPreparationDiagnosticsTests {
     @Test
     @DisplayName("A host returning no preparation result fails closed with a contract diagnostic")
     void whenHostReturnsNoPreparationResultThenConfigurationIsRejected() {
-        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), host)) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), host, null)) {
             source.loadConfiguration(configuration("rejected", Set.of()));
 
             assertThat(source.getCurrentConfiguration(PDP_ID)).isEmpty();

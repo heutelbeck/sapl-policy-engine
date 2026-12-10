@@ -67,7 +67,7 @@ Before the repository of an application answers a subscription, it reports every
    </dependency>
    ```
 
-2. Define an instance below `io.sapl.node.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
+2. Define an instance below `io.sapl.pdp.embedded.attribute-repositories.instances`, and name it in the field `attributeRepository` of the `pdp.json` of the PDP ids that use it, or in `default`. Invalid properties stop the start of the node. Examples can be found in the section [Examples](#examples).
 
     | Property | Required | Default | Description |
     |----------|----------|---------|-------------|
@@ -91,7 +91,7 @@ Before the repository of an application answers a subscription, it reports every
 A configuration with TLS whose certificate authority is in a PEM file, as a property file of the node:
 
 ```yaml
-io.sapl.node.attribute-repositories:
+io.sapl.pdp.embedded.attribute-repositories:
   default: postgres
   instances:
     postgres:
@@ -110,7 +110,7 @@ spring.ssl.bundle.pem.attribute-db:
 Two instances on two databases for two groups of PDP ids, a local one in clear text for development:
 
 ```yaml
-io.sapl.node.attribute-repositories:
+io.sapl.pdp.embedded.attribute-repositories:
   instances:
     kundea:
       type: postgres

@@ -17,6 +17,7 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -173,7 +174,7 @@ class AttributeSourceReplacementTests {
         val notifications = new CopyOnWriteArrayList<List<Optional<Value>>>();
         try (val repository = new InMemoryAttributeRepository()) {
             repository.put(color.pdpId(), AttributeAddress.fromInvocation(color), BLUE);
-            try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            try (val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
                 broker.load(new Ticker(() -> ticks));
                 ticks.put(first);
                 try (val subscriber = broker.open("subscriber", both, inputs -> {
@@ -212,7 +213,7 @@ class AttributeSourceReplacementTests {
         try (val repository = new InMemoryAttributeRepository()) {
             repository.put(ofHospital.pdpId(), AttributeAddress.fromInvocation(ofHospital), BLUE);
             repository.put(ofOther.pdpId(), AttributeAddress.fromInvocation(ofOther), RED);
-            try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            try (val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
                 val palette        = broker.load(publishing(Value.of("from the PIP")));
                 val hospitalValues = new CopyOnWriteArrayList<Value>();
                 val otherValues    = new CopyOnWriteArrayList<Value>();

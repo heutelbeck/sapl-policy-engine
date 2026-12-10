@@ -17,6 +17,7 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static java.lang.invoke.MethodHandles.lookup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -74,7 +75,7 @@ class RepositoryTransactionAtomicityTests {
         val lastOfA       = new AtomicReference<Value>();
         val transactions  = 2000;
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.of(0)), new Put(cKey, Value.of(0))));
             try (val subscription = broker.open("lazy", Set.of(a), bindings -> {
                 val seenA = bindings.get(a);

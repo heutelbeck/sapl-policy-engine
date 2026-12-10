@@ -152,8 +152,8 @@ class AttributeApiDescriptionTests {
     }
 
     private JsonNode response(String operation, String status) throws Exception {
-        return description().path("paths").path("/api/attributes/" + operation).path("post").path("responses")
-                .path(status);
+        return description().path("paths").path("/api/attributes/{attributeRepository}/" + operation).path("post")
+                .path("responses").path(status);
     }
 
     private JsonNode description() throws Exception {

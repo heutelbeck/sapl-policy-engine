@@ -54,7 +54,7 @@ class PdpVoterSourceStatusTrackingTests {
     }
 
     private PdpVoterSource createSource(Clock clock) {
-        return new PdpVoterSource(new StaticPluginsSource(new PluginsBundle(SaplTesting.FUNCTION_BROKER)), clock);
+        return new PdpVoterSource(new StaticPluginsSource(new PluginsBundle(SaplTesting.FUNCTION_BROKER)), clock, null);
     }
 
     private static PluginsBundle pluginsBundle() {
@@ -341,7 +341,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then a later plugins snapshot does not resurrect the expired configuration")
         void thenLaterPluginsSnapshotDoesNotResurrectExpiredConfiguration() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 pluginsSource.publish(pluginsBundle());
                 source.loadConfiguration(validConfig("default", "config-1"));
                 source.handle(new ConfigurationEvent.ConfigurationExpired("default", "no contact"));
@@ -364,7 +364,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then state is AWAITING_PLUGINS exposing retained metadata")
         void thenStateIsAwaitingPluginsExposingRetainedMetadata() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 source.loadConfiguration(validConfig("default", "config-1"));
 
                 assertThat(source.getCurrentConfiguration("default")).isEmpty();
@@ -384,7 +384,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then deferred status appears in all statuses map")
         void thenDeferredStatusAppearsInAllStatusesMap() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 source.loadConfiguration(validConfig("default", "config-1"));
 
                 assertThat(source.getAllPdpStatuses()).hasSize(1).containsKey("default").extractingByKey("default")
@@ -396,7 +396,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then second load replaces retained configuration metadata")
         void thenSecondLoadReplacesRetainedConfigurationMetadata() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 source.loadConfiguration(validConfig("default", "config-1"));
                 source.loadConfiguration(validConfig("default", "config-2"));
 
@@ -418,7 +418,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then remove drops the deferred status entry")
         void thenRemoveDropsTheDeferredStatusEntry() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 source.loadConfiguration(validConfig("default", "config-1"));
                 source.removeConfigurationForPdp("default");
 
@@ -436,7 +436,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then broken policy on plugins arrival transitions to ERROR")
         void thenBrokenPolicyOnPluginsArrivalTransitionsToError() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 source.loadConfiguration(brokenConfig("default"));
                 assertThat(source.getPdpStatus("default"))
                         .hasValueSatisfying(s -> assertThat(s.state()).isEqualTo(PdpState.AWAITING_PLUGINS));
@@ -455,7 +455,7 @@ class PdpVoterSourceStatusTrackingTests {
         @DisplayName("then multiple deferred PDPs all compile when plugins arrive")
         void thenMultipleDeferredPdpsAllCompileWhenPluginsArrive() {
             val pluginsSource = new MutablePluginsSource();
-            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK)) {
+            try (val source = new PdpVoterSource(pluginsSource, FIXED_CLOCK, null)) {
                 source.loadConfiguration(validConfig("pdp-1", "config-1"));
                 source.loadConfiguration(validConfig("pdp-2", "config-2"));
 

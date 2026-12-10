@@ -58,7 +58,7 @@ class InterceptedEqualDecisionsTests {
         val broker      = new PolicyInformationPointAttributeBroker();
         broker.load(pip);
         try (val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker)
-                .withDecisionInterceptor(interceptor).build()) {
+                .withNoRepositories().withDecisionInterceptor(interceptor).build()) {
             components.pdpVoterSource().loadConfiguration(configuration("policy \"level\" permit <probe.level> > 0;"));
             try (val decisions = components.pdp().decide(subscription("alice", "read", "file"))) {
                 pip.level.put(Value.of(1));

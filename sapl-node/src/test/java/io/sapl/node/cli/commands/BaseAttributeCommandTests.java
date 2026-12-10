@@ -62,7 +62,8 @@ class BaseAttributeCommandTests {
         @Test
         @DisplayName("then basic auth credentials are sent as basic auth header")
         void thenBasicAuthCredentialsAreSentAsBasicAuthorizationHeader() {
-            cmd.execute("--url", apiServer.url(), "--insecure", "--name", NAME, "--basic-auth", "user:pw");
+            cmd.execute("--url", apiServer.url(), "--insecure", "--attribute-repository", "volatile", "--name", NAME,
+                    "--basic-auth", "user:pw");
             assertThat(apiServer).satisfies(actual -> {
                 assertThat(actual.lastRequest().headers().getFirst("Authorization")).isEqualTo(
                         "Basic " + Base64.getEncoder().encodeToString("user:pw".getBytes(StandardCharsets.UTF_8)));
@@ -73,7 +74,8 @@ class BaseAttributeCommandTests {
         @Test
         @DisplayName("then api key auth credentials are sent as bearer")
         void thenApiKeyAuthIsSentAsBearer() {
-            cmd.execute("--url", apiServer.url(), "--insecure", "--name", NAME, "--token", "sapl_somekey12345");
+            cmd.execute("--url", apiServer.url(), "--insecure", "--attribute-repository", "volatile", "--name", NAME,
+                    "--token", "sapl_somekey12345");
             assertThat(apiServer.lastRequest().headers().getFirst("Authorization"))
                     .isEqualTo("Bearer sapl_somekey12345");
         }
@@ -81,49 +83,54 @@ class BaseAttributeCommandTests {
         @Test
         @DisplayName("then the set url is set instead of the environment variable")
         void thenUrlOptionIsUsedInsteadOfTheEnvironmentVar() {
-            val command = commandWith(Map.of("SAPL_URL", "http://localhost:1"), "--name", NAME, "--url", URL);
+            val command = commandWith(Map.of("SAPL_URL", "http://localhost:1"), "--attribute-repository", "volatile",
+                    "--name", NAME, "--url", URL);
             assertThat(command.resolvedURL()).isEqualTo(URL);
         }
 
         @Test
         @DisplayName("then the environment variable is used when url parameter is missing")
         void thenEnvironmentVarIsUsedWhenUrlParameterIsMissing() {
-            val command = commandWith(Map.of("SAPL_URL", "http://localhost:1"), "--name", NAME);
+            val command = commandWith(Map.of("SAPL_URL", "http://localhost:1"), "--attribute-repository", "volatile",
+                    "--name", NAME);
             assertThat(command.resolvedURL()).isEqualTo("http://localhost:1");
         }
 
         @Test
         @DisplayName("then the default url is used when nothing is set")
         void thenDefaultURLIsSetWhenNothingIsSet() {
-            assertThat(commandWith(Map.of(), "--name", NAME).resolvedURL()).isEqualTo(PdpSetup.DEFAULT_HTTP_URL);
+            assertThat(commandWith(Map.of(), "--attribute-repository", "volatile", "--name", NAME).resolvedURL())
+                    .isEqualTo(PdpSetup.DEFAULT_HTTP_URL);
         }
 
         @Test
         @DisplayName("then basic auth is sent as basic header")
         void thenBasicAuthIsSentAsBasicHeader() {
-            val headers = headersOf(commandWith(Map.of("SAPL_BASIC_AUTH", "user:pw"), "--name", NAME));
+            val headers = headersOf(commandWith(Map.of("SAPL_BASIC_AUTH", "user:pw"), "--attribute-repository",
+                    "volatile", "--name", NAME));
             assertThat(headers.getFirst(HttpHeaders.AUTHORIZATION)).startsWith("Basic ");
         }
 
         @Test
         @DisplayName("then a token from an environment variable is set as bearer header")
         void thenTokenAsEnvironmentVariableIsSetAsBearerHeader() {
-            val headers = headersOf(commandWith(Map.of("SAPL_BEARER_TOKEN", "sapl_test12345"), "--name", NAME));
+            val headers = headersOf(commandWith(Map.of("SAPL_BEARER_TOKEN", "sapl_test12345"), "--attribute-repository",
+                    "volatile", "--name", NAME));
             assertThat(headers.getFirst(HttpHeaders.AUTHORIZATION)).startsWith("Bearer sapl_test12345");
         }
 
         @Test
         @DisplayName("then token parameter is set instead of environment variable")
         void thenTokenParameterIsSetInsteadOfEnvironment() {
-            val headers = headersOf(commandWith(Map.of("SAPL_BEARER_TOKEN", "sapl_test12345"), "--name", NAME,
-                    "--token", "sapl_12345test"));
+            val headers = headersOf(commandWith(Map.of("SAPL_BEARER_TOKEN", "sapl_test12345"), "--attribute-repository",
+                    "volatile", "--name", NAME, "--token", "sapl_12345test"));
             assertThat(headers.getFirst(HttpHeaders.AUTHORIZATION)).startsWith("Bearer sapl_12345test");
         }
 
         @Test
         @DisplayName("then no authentication header is set without credentials")
         void thenNoAuthHeaderIsSetWhenCredentialsAreMissing() {
-            val headers = headersOf(commandWith(Map.of(), "--name", NAME));
+            val headers = headersOf(commandWith(Map.of(), "--attribute-repository", "volatile", "--name", NAME));
             assertThat(headers.getFirst(HttpHeaders.AUTHORIZATION)).isNull();
         }
 

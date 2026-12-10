@@ -49,6 +49,7 @@ import java.util.stream.Stream;
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -80,7 +81,8 @@ class BlockingReactivePolicyDecisionPointTests {
     @BeforeEach
     void setUp() {
         repository = new InMemoryAttributeRepository();
-        val components = PolicyDecisionPointBuilder.withoutDefaults().withRepository(repository).build();
+        val components = PolicyDecisionPointBuilder.withoutDefaults()
+                .withAttributeRepositoryRegistry(registryOf(repository)).build();
         pdpVoterSource = components.pdpVoterSource();
         pdp            = new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource, components.attributeBroker(),
                 new ThreadLocalRandomIdFactory());

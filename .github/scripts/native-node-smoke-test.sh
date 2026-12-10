@@ -128,12 +128,12 @@ expect_no_reflection_errors() {
     return
 }
 
-# attribute_api <operation> <body>: prints the body of the answer and its status
+# attribute_api <instance> <operation> <body>: prints the body of the answer and its status
 # on a last line.
 attribute_api() {
-    local operation="$1" body="$2"
+    local instance="$1" operation="$2" body="$3"
     curl -sS -X POST -H 'Content-Type: application/json' -d "$body" -w '\n%{http_code}' \
-        "http://localhost:$PORT/api/attributes/$operation" 2>&1
+        "http://localhost:$PORT/api/attributes/$instance/$operation" 2>&1
     return
 }
 
@@ -287,7 +287,7 @@ attribute_repository_case() {
 spring.ssl.bundle.pem.attribute-db:
   truststore:
     certificate: file:$certs/certificate.pem
-io.sapl.node.attribute-repositories:
+io.sapl.pdp.embedded.attribute-repositories:
   instances:
     smoke:
       type: postgres
@@ -319,8 +319,8 @@ JSON
 
     if wait_for_health; then
         pass "server with an attribute repository instance on PostgreSQL reaches health UP"
-        written="$(attribute_api write '{"operations":[{"entity":"alice","name":"user.role","value":"admin"}]}')"
-        read="$(attribute_api read '{"entity":"alice","name":"user.role"}')"
+        written="$(attribute_api smoke write '{"operations":[{"entity":"alice","name":"user.role","value":"admin"}]}')"
+        read="$(attribute_api smoke read '{"entity":"alice","name":"user.role"}')"
         if [[ "$written" = $'\n204' && "$read" = $'"admin"\n200' ]]; then
             pass "attribute value written to PostgreSQL and read back"
         else

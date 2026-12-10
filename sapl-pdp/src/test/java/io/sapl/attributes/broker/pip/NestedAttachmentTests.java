@@ -22,6 +22,7 @@ import io.sapl.api.attributes.AttributeOptions;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
+import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -110,7 +111,7 @@ class NestedAttachmentTests {
         val received   = new CompletableFuture<Value>();
         val repository = new SlowRepository(entered, release);
         repository.delegate.put(BED.pdpId(), AttributeAddress.fromInvocation(BED), Value.TRUE);
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
             broker.load(new Ward(() -> {
                 nested.set(Thread.currentThread());
                 val value = firstValue(broker, "nested", BED);

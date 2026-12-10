@@ -18,6 +18,7 @@
 package io.sapl.node.http.attributes;
 
 import static io.sapl.api.shared.NameValidator.MAX_NAME_LENGTH;
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 import static io.sapl.node.http.attributes.AttributeApiService.ERROR_NOT_READABLE;
 import static io.sapl.node.http.attributes.RequestReader.ERROR_ARGUMENTS_LIMIT;
 import static io.sapl.node.http.attributes.RequestReader.ERROR_ARGUMENT_POSITION;
@@ -65,7 +66,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Present;
@@ -88,11 +91,11 @@ class AttributeApiServiceTests {
     private static final String   OTHER_PDP_ID   = "beta";
     private static final Duration SHORT_WAIT     = Duration.ofMillis(100);
     private static final Request  WRITE_REQUEST  = (service, pdpId, body) -> {
-                                                     service.write(pdpId, body);
+                                                     service.write(pdpId, VOLATILE, body);
                                                      return null;
                                                  };
     private static final Request  DELETE_REQUEST = (service, pdpId, body) -> {
-                                                     service.delete(pdpId, body);
+                                                     service.delete(pdpId, VOLATILE, body);
                                                      return null;
                                                  };
     private static final Duration TEST_WAIT      = Duration.ofSeconds(10);
@@ -111,7 +114,7 @@ class AttributeApiServiceTests {
     void setUp() {
         repository = new InMemoryAttributeRepository();
         properties = new SaplNodeProperties();
-        service    = new AttributeApiService(repository, properties);
+        service    = new AttributeApiService(registryOf(repository), properties);
     }
 
     @AfterEach
@@ -131,12 +134,13 @@ class AttributeApiServiceTests {
         }
 
         static Stream<Arguments> requestsUnderAnEmptyPdpId() {
-            return Stream.of(arguments("read", (Consumer<AttributeApiService>) service -> service.read("", ADDRESS)),
-                    arguments("write", (Consumer<AttributeApiService>) service -> service.write("", WRITE)),
-                    arguments("delete", (Consumer<AttributeApiService>) service -> service.delete("", """
+            return Stream.of(
+                    arguments("read", (Consumer<AttributeApiService>) service -> service.read("", VOLATILE, ADDRESS)),
+                    arguments("write", (Consumer<AttributeApiService>) service -> service.write("", VOLATILE, WRITE)),
+                    arguments("delete", (Consumer<AttributeApiService>) service -> service.delete("", VOLATILE, """
                             {"addresses":[{"name":"sapl.attribute"}]}""")),
-                    arguments("list", (Consumer<AttributeApiService>) service -> service.list("", null)),
-                    arguments("count", (Consumer<AttributeApiService>) service -> service.count("", null)));
+                    arguments("list", (Consumer<AttributeApiService>) service -> service.list("", VOLATILE, null)),
+                    arguments("count", (Consumer<AttributeApiService>) service -> service.count("", VOLATILE, null)));
         }
 
         @MethodSource("requests")
@@ -163,9 +167,10 @@ class AttributeApiServiceTests {
         }
 
         static Stream<Arguments> requests() {
-            return Stream.of(arguments("read", (Request) AttributeApiService::read), arguments("write", WRITE_REQUEST),
-                    arguments("delete", DELETE_REQUEST), arguments("list", (Request) AttributeApiService::list),
-                    arguments("count", (Request) AttributeApiService::count));
+            return Stream.of(arguments("read", (Request) (service, pdpId, body) -> service.read(pdpId, VOLATILE, body)),
+                    arguments("write", WRITE_REQUEST), arguments("delete", DELETE_REQUEST),
+                    arguments("list", (Request) (service, pdpId, body) -> service.list(pdpId, VOLATILE, body)),
+                    arguments("count", (Request) (service, pdpId, body) -> service.count(pdpId, VOLATILE, body)));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -199,23 +204,24 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("rejects an address whose name is not fully qualified")
         void whenNameNotQualifiedThenRejected() {
-            assertThatIllegalArgumentException().isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"attribute\"}"));
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, "{\"name\": \"attribute\"}"));
         }
 
         static Stream<Arguments> addressRequests() {
             return Stream.of(arguments("read", (AddressRequest) (service, address) -> {
                 try {
-                    service.read(PDP_ID, address);
+                    service.read(PDP_ID, VOLATILE, address);
                 } catch (NoSuchElementException e) {
                     // accepted, and there is no value
                 }
             }), arguments("write",
-                    (AddressRequest) (service, address) -> service.write(PDP_ID,
+                    (AddressRequest) (service, address) -> service.write(PDP_ID, VOLATILE,
                             "{\"operations\": [" + withMember(address, "\"value\": 1") + "]}")),
                     arguments("delete of a write",
-                            (AddressRequest) (service, address) -> service.write(PDP_ID,
+                            (AddressRequest) (service, address) -> service.write(PDP_ID, VOLATILE,
                                     "{\"operations\": [" + withMember(address, "\"op\": \"delete\"") + "]}")),
-                    arguments("delete", (AddressRequest) (service, address) -> service.delete(PDP_ID,
+                    arguments("delete", (AddressRequest) (service, address) -> service.delete(PDP_ID, VOLATILE,
                             "{\"addresses\": [" + address + "]}")));
         }
 
@@ -225,9 +231,10 @@ class AttributeApiServiceTests {
         void whenWriteHasInvalidOperationThenNoneApplied(String description, String operation, String message) {
             val body = "{\"operations\": [{\"name\": \"sapl.first\", \"value\": 1}, " + operation + "]}";
 
-            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, body)).withMessage(message);
+            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, VOLATILE, body))
+                    .withMessage(message);
             assertThatExceptionOfType(NoSuchElementException.class)
-                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, "{\"name\": \"sapl.first\"}"));
         }
 
         @Test
@@ -236,9 +243,9 @@ class AttributeApiServiceTests {
             val body = "{\"operations\": [{\"name\": \"sapl.first\", \"value\": 1}, {\"name\": \"sapl."
                     + "a".repeat(MAX_NAME_LENGTH) + "\", \"value\": 1}]}";
 
-            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, body));
+            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, VOLATILE, body));
             assertThatExceptionOfType(NoSuchElementException.class)
-                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, "{\"name\": \"sapl.first\"}"));
         }
 
         @Test
@@ -248,9 +255,9 @@ class AttributeApiServiceTests {
                     {"operations": [{"name": "sapl.first", "value": 1},
                                     {"name": "sapl.second", "entity": "a\\u0000b", "value": 1}]}""";
 
-            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, body));
+            assertThatIllegalArgumentException().isThrownBy(() -> service.write(PDP_ID, VOLATILE, body));
             assertThatExceptionOfType(NoSuchElementException.class)
-                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\": \"sapl.first\"}"));
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, "{\"name\": \"sapl.first\"}"));
         }
 
         static Stream<Arguments> invalidWrites() {
@@ -306,7 +313,8 @@ class AttributeApiServiceTests {
         @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a limit below one or above the configured most and an offset below zero")
         void whenPageInvalidThenRejected(String page, String message) {
-            assertThatIllegalArgumentException().isThrownBy(() -> service.list(PDP_ID, page)).withMessage(message);
+            assertThatIllegalArgumentException().isThrownBy(() -> service.list(PDP_ID, VOLATILE, page))
+                    .withMessage(message);
         }
 
         static Stream<Arguments> invalidPages() {
@@ -323,7 +331,8 @@ class AttributeApiServiceTests {
         @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a filter that is invalid, for a list and a count alike")
         void whenFilterInvalidThenRejected(String filter, @Nullable String message) {
-            for (val call : List.<Request>of(AttributeApiService::list, AttributeApiService::count)) {
+            for (val call : List.<Request>of((service, pdpId, body) -> service.list(pdpId, VOLATILE, body),
+                    (service, pdpId, body) -> service.count(pdpId, VOLATILE, body))) {
                 val rejected = assertThatIllegalArgumentException()
                         .isThrownBy(() -> call.send(service, "{\"filter\": " + filter + "}"));
                 if (message != null) {
@@ -354,13 +363,86 @@ class AttributeApiServiceTests {
     }
 
     @Nested
+    @DisplayName("asked for an attribute repository instance")
+    class AskedForAnInstance {
+
+        private static final String DENYING = "denying";
+        private static final String SECOND  = "second";
+
+        private final InMemoryAttributeRepository denying = new InMemoryAttributeRepository();
+        private final InMemoryAttributeRepository second  = new InMemoryAttributeRepository();
+
+        private AttributeRepositoryRegistry instances;
+        private AttributeApiService         ofInstances;
+
+        @BeforeEach
+        void buildInstances() {
+            instances   = AttributeRepositoryRegistry.builder().registerDenying(DENYING, denying, Set.of(PDP_ID))
+                    .register(SECOND, second).build();
+            ofInstances = new AttributeApiService(instances, properties);
+        }
+
+        @AfterEach
+        void closeInstances() {
+            instances.close();
+        }
+
+        @MethodSource("requestsWithoutInstance")
+        @ParameterizedTest(name = "{0} of {1}")
+        @DisplayName("every operation refuses the same way when the caller gets no instance under the name")
+        void whenCallerGetsNoInstanceThenRefused(String operation, String description, String attributeRepository,
+                InstanceRequest request) {
+            assertThatExceptionOfType(NoSuchAttributeRepositoryException.class)
+                    .isThrownBy(() -> request.on(ofInstances, attributeRepository));
+        }
+
+        static Stream<Arguments> requestsWithoutInstance() {
+            val names      = Map.of("an instance the node does not have", "unknown",
+                    "an instance the PDP id may not use", DENYING, "a text that is no name of an instance",
+                    "Volatile\nforged", "an empty name", "");
+            val operations = Map.<String, InstanceRequest>of("read",
+                    (service, name) -> service.read(PDP_ID, name, ADDRESS), "write",
+                    (service, name) -> service.write(PDP_ID, name, WRITE), "delete",
+                    (service, name) -> service.delete(PDP_ID, name, "{\"addresses\":[{\"name\":\"sapl.attribute\"}]}"),
+                    "list", (service, name) -> service.list(PDP_ID, name, null), "count",
+                    (service, name) -> service.count(PDP_ID, name, null));
+            return operations.entrySet().stream().flatMap(operation -> names.entrySet().stream()
+                    .map(name -> arguments(operation.getKey(), name.getKey(), name.getValue(), operation.getValue())));
+        }
+
+        @Test
+        @DisplayName("a refused write leaves the instance the PDP id may not use without a value")
+        void whenWriteRefusedThenNothingWritten() {
+            assertThatExceptionOfType(NoSuchAttributeRepositoryException.class)
+                    .isThrownBy(() -> ofInstances.write(PDP_ID, DENYING, WRITE));
+
+            assertThat(denying.count(PDP_ID, AttributeFilter.ALL)).isZero();
+        }
+
+        @Test
+        @DisplayName("a write reaches only the instance it names")
+        void whenWrittenToAnInstanceThenOnlyThatInstanceHoldsTheValue() {
+            ofInstances.write(PDP_ID, SECOND, WRITE);
+
+            assertThat(ofInstances.read(PDP_ID, SECOND, ADDRESS)).hasToString("\"x\"");
+            assertThatExceptionOfType(NoSuchElementException.class)
+                    .isThrownBy(() -> ofInstances.read(PDP_ID, VOLATILE, ADDRESS));
+        }
+
+        @FunctionalInterface
+        interface InstanceRequest {
+            void on(AttributeApiService service, String attributeRepository);
+        }
+    }
+
+    @Nested
     @DisplayName("changing values")
     class Changing {
 
         @Test
         @DisplayName("a value written is in the repository, under the PDP id of the caller")
         void whenWrittenThenUnderThePdpIdOfTheCaller() {
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"}]}""");
 
             val address = new AttributeAddress(Value.of("alice"), "sapl.attribute", List.of(Value.of(42)));
@@ -371,7 +453,7 @@ class AttributeApiServiceTests {
         @DisplayName("numbers of the entity, the arguments and the value keep every digit")
         void whenNumbersWrittenThenExact() {
             val exact = "0.1000000000000000000000000000000000000001";
-            service.write(PDP_ID,
+            service.write(PDP_ID, VOLATILE,
                     "{\"operations\":[{\"entity\":%s,\"name\":\"sapl.attribute\",\"arguments\":[%s],\"value\":%s}]}"
                             .formatted(exact, exact, exact));
 
@@ -383,13 +465,13 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("an address without entity is an environment attribute, one with the entity null is not")
         void whenEntityMissingThenEnvironmentAndNullIsAnEntity() {
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"name":"sapl.attribute","value":"environment"},
                                    {"entity":null,"name":"sapl.attribute","value":"null"}]}""");
 
             assertThat(service).satisfies(actual -> {
-                assertThat(actual.read(PDP_ID, ADDRESS)).hasToString("\"environment\"");
-                assertThat(actual.read(PDP_ID, "{\"entity\":null,\"name\":\"sapl.attribute\"}"))
+                assertThat(actual.read(PDP_ID, VOLATILE, ADDRESS)).hasToString("\"environment\"");
+                assertThat(actual.read(PDP_ID, VOLATILE, "{\"entity\":null,\"name\":\"sapl.attribute\"}"))
                         .hasToString("\"null\"");
             });
         }
@@ -397,85 +479,91 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("a value with a time to live ends, one without stays")
         void whenTimeToLiveGivenThenValueEnds() {
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"name":"sapl.ending","value":1,"ttl":1},{"name":"sapl.staying","value":2}]}""");
 
             await().atMost(TEST_WAIT).untilAsserted(() -> assertThatExceptionOfType(NoSuchElementException.class)
-                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\":\"sapl.ending\"}")));
-            assertThat(service.read(PDP_ID, "{\"name\":\"sapl.staying\"}")).hasToString("2");
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, "{\"name\":\"sapl.ending\"}")));
+            assertThat(service.read(PDP_ID, VOLATILE, "{\"name\":\"sapl.staying\"}")).hasToString("2");
         }
 
         @Test
         @DisplayName("a write writes and deletes in one transaction")
         void whenWriteWritesAndDeletesThenAllApplied() {
-            service.write(PDP_ID, "{\"operations\":[{\"name\":\"sapl.other\",\"value\":1}]}");
+            service.write(PDP_ID, VOLATILE, "{\"operations\":[{\"name\":\"sapl.other\",\"value\":1}]}");
 
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"op":"write","name":"sapl.attribute","value":"x"},
                                    {"op":"delete","name":"sapl.other"}]}""");
-            assertThat(service.read(PDP_ID, ADDRESS)).hasToString("\"x\"");
+            assertThat(service.read(PDP_ID, VOLATILE, ADDRESS)).hasToString("\"x\"");
             assertThatExceptionOfType(NoSuchElementException.class)
-                    .isThrownBy(() -> service.read(PDP_ID, "{\"name\":\"sapl.other\"}"));
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, "{\"name\":\"sapl.other\"}"));
         }
 
         @Test
         @DisplayName("a delete removes the values of all its addresses, also where there is none")
         void whenDeleteThenAllRemoved() {
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"name":"sapl.attribute","value":1},{"name":"sapl.other","value":2}]}""");
 
-            service.delete(PDP_ID, """
+            service.delete(PDP_ID, VOLATILE, """
                     {"addresses":[{"name":"sapl.attribute"},{"name":"sapl.other"},{"name":"sapl.none"}]}""");
-            assertThat(service.count(PDP_ID, null)).isZero();
+            assertThat(service.count(PDP_ID, VOLATILE, null)).isZero();
         }
 
         @Test
         @DisplayName("a change whose result does not arrive in time is unavailable, never pending")
         void whenResultDoesNotArriveInTimeThenUnavailable() {
-            val silent = new AttributeApiService(new AnsweringRepository(null), properties, SHORT_WAIT);
+            val silent = new AttributeApiService(registryOf(new AnsweringRepository(null)), properties, SHORT_WAIT);
 
             assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
-                    .isThrownBy(() -> silent.write(PDP_ID, WRITE)).withMessage(AttributeApiService.ERROR_NO_RESULT);
+                    .isThrownBy(() -> silent.write(PDP_ID, VOLATILE, WRITE))
+                    .withMessage(AttributeApiService.ERROR_NO_RESULT);
         }
 
         @ParameterizedTest(name = "{0}")
         @DisplayName("a change the repository cannot take now is unavailable")
         @EnumSource(value = Reason.class, names = { "QUEUE_FULL", "TIMED_OUT", "CLOSED" })
         void whenRejectedForNowThenUnavailable(Reason reason) {
-            val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(reason)), properties);
+            val rejecting = new AttributeApiService(registryOf(new AnsweringRepository(new Rejected(reason))),
+                    properties);
 
             assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
-                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE));
+                    .isThrownBy(() -> rejecting.write(PDP_ID, VOLATILE, WRITE));
         }
 
         @Test
         @DisplayName("a change the repository can never store is too large, so that the caller does not try again")
         void whenRejectedAsTooLargeThenTooLarge() {
-            val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(TOO_LARGE)), properties);
+            val rejecting = new AttributeApiService(registryOf(new AnsweringRepository(new Rejected(TOO_LARGE))),
+                    properties);
 
             assertThatExceptionOfType(TransactionTooLargeException.class)
-                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE)).withMessage(AttributeApiService.ERROR_TOO_LARGE);
+                    .isThrownBy(() -> rejecting.write(PDP_ID, VOLATILE, WRITE))
+                    .withMessage(AttributeApiService.ERROR_TOO_LARGE);
         }
 
         @Test
         @DisplayName("a change with a value over the value limit is too large, and the message names the limit")
         void whenRejectedAsValueTooLargeThenTooLargeNamingTheLimit() {
             val maxValueBytes = 64;
-            val rejecting     = new AttributeApiService(new AnsweringRepository(new ValueTooLarge(maxValueBytes)),
-                    properties);
+            val rejecting     = new AttributeApiService(
+                    registryOf(new AnsweringRepository(new ValueTooLarge(maxValueBytes))), properties);
 
             assertThatExceptionOfType(TransactionTooLargeException.class)
-                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE))
+                    .isThrownBy(() -> rejecting.write(PDP_ID, VOLATILE, WRITE))
                     .withMessage(AttributeApiService.ERROR_VALUE_TOO_LARGE.formatted(maxValueBytes));
         }
 
         @Test
         @DisplayName("a change the database refuses for its data is refused, so that the caller does not try again")
         void whenRejectedAsRefusedThenRefused() {
-            val rejecting = new AttributeApiService(new AnsweringRepository(new Rejected(REFUSED)), properties);
+            val rejecting = new AttributeApiService(registryOf(new AnsweringRepository(new Rejected(REFUSED))),
+                    properties);
 
             assertThatExceptionOfType(TransactionRefusedException.class)
-                    .isThrownBy(() -> rejecting.write(PDP_ID, WRITE)).withMessage(AttributeApiService.ERROR_REFUSED);
+                    .isThrownBy(() -> rejecting.write(PDP_ID, VOLATILE, WRITE))
+                    .withMessage(AttributeApiService.ERROR_REFUSED);
         }
     }
 
@@ -497,10 +585,10 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("reads the bare value of an address")
         void whenReadThenBareValue() {
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[1],"value":{"a":[1,2]}}]}""");
 
-            assertThat(service.read(PDP_ID, """
+            assertThat(service.read(PDP_ID, VOLATILE, """
                     {"entity":"alice","name":"sapl.attribute","arguments":[1.0]}""")).hasToString("""
                     {"a":[1,2]}""");
         }
@@ -508,18 +596,19 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("an address without a value is not found")
         void whenNoValueThenNotFound() {
-            assertThatExceptionOfType(NoSuchElementException.class).isThrownBy(() -> service.read(PDP_ID, ADDRESS));
+            assertThatExceptionOfType(NoSuchElementException.class)
+                    .isThrownBy(() -> service.read(PDP_ID, VOLATILE, ADDRESS));
         }
 
         @Test
         @DisplayName("lists entity, name, arguments and value of each attribute of the PDP id, without the entity of an environment attribute")
         void whenListedThenEachAttributeWithItsAddress() {
-            service.write(PDP_ID, """
+            service.write(PDP_ID, VOLATILE, """
                     {"operations":[{"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"},
                                    {"name":"sapl.environment","value":"y"}]}""");
-            service.write(OTHER_PDP_ID, WRITE);
+            service.write(OTHER_PDP_ID, VOLATILE, WRITE);
 
-            assertThat(service.list(PDP_ID, null)).map(JsonNode::toString).containsExactlyInAnyOrder("""
+            assertThat(service.list(PDP_ID, VOLATILE, null)).map(JsonNode::toString).containsExactlyInAnyOrder("""
                     {"entity":"alice","name":"sapl.attribute","arguments":[42],"value":"x"}""", """
                     {"name":"sapl.environment","arguments":[],"value":"y"}""");
         }
@@ -528,10 +617,10 @@ class AttributeApiServiceTests {
         @ParameterizedTest(name = "{0}")
         @DisplayName("lists and counts exactly the values a filter selects, comparing as SAPL does")
         void whenFilteredThenExactlySelected(String filter, Set<Integer> selected) {
-            service.write(PDP_ID, SELECTION);
+            service.write(PDP_ID, VOLATILE, SELECTION);
 
-            assertThat(valuesOf(service.list(PDP_ID, "{\"filter\": " + filter + "}"))).isEqualTo(selected);
-            assertThat(service.count(PDP_ID, "{\"filter\": " + filter + "}")).isEqualTo(selected.size());
+            assertThat(valuesOf(service.list(PDP_ID, VOLATILE, "{\"filter\": " + filter + "}"))).isEqualTo(selected);
+            assertThat(service.count(PDP_ID, VOLATILE, "{\"filter\": " + filter + "}")).isEqualTo(selected.size());
         }
 
         static Stream<Arguments> filters() {
@@ -550,10 +639,10 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("lists one page after another, each value once")
         void whenPagedThenEachValueOnce() {
-            service.write(PDP_ID, SELECTION);
+            service.write(PDP_ID, VOLATILE, SELECTION);
 
-            val first  = valuesOf(service.list(PDP_ID, "{\"limit\": 5}"));
-            val second = valuesOf(service.list(PDP_ID, "{\"limit\": 5, \"offset\": 5}"));
+            val first  = valuesOf(service.list(PDP_ID, VOLATILE, "{\"limit\": 5}"));
+            val second = valuesOf(service.list(PDP_ID, VOLATILE, "{\"limit\": 5, \"offset\": 5}"));
 
             assertThat(first).hasSize(5).doesNotContainAnyElementsOf(second);
             assertThat(second).hasSize(3);
@@ -573,7 +662,7 @@ class AttributeApiServiceTests {
         @ParameterizedTest(name = "{0}")
         @DisplayName("a read of a repository without a reader is unavailable")
         void whenRepositoryHasNoReaderThenReadsUnavailable(String read, Consumer<AttributeApiService> reading) {
-            val withoutReader = new AttributeApiService(new AnsweringRepository(null), properties);
+            val withoutReader = new AttributeApiService(registryOf(new AnsweringRepository(null)), properties);
 
             assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
                     .isThrownBy(() -> reading.accept(withoutReader)).withMessage(ERROR_NOT_READABLE);
@@ -581,9 +670,11 @@ class AttributeApiServiceTests {
 
         static Stream<Arguments> reads() {
             return Stream.of(
-                    arguments("read", (Consumer<AttributeApiService>) service -> service.read(PDP_ID, ADDRESS)),
-                    arguments("list", (Consumer<AttributeApiService>) service -> service.list(PDP_ID, null)),
-                    arguments("count", (Consumer<AttributeApiService>) service -> service.count(PDP_ID, null)));
+                    arguments("read",
+                            (Consumer<AttributeApiService>) service -> service.read(PDP_ID, VOLATILE, ADDRESS)),
+                    arguments("list", (Consumer<AttributeApiService>) service -> service.list(PDP_ID, VOLATILE, null)),
+                    arguments("count",
+                            (Consumer<AttributeApiService>) service -> service.count(PDP_ID, VOLATILE, null)));
         }
 
         private static Set<Integer> valuesOf(List<JsonNode> entries) {
@@ -601,55 +692,55 @@ class AttributeApiServiceTests {
         @Test
         @DisplayName("each PDP id reads, lists and counts only its own value")
         void whenWrittenUnderBothPdpIdsThenEachReadsListsAndCountsItsOwnValue() {
-            service.write(PDP_ID, writing(1));
-            service.write(OTHER_PDP_ID, writing(2));
+            service.write(PDP_ID, VOLATILE, writing(1));
+            service.write(OTHER_PDP_ID, VOLATILE, writing(2));
 
-            assertThat(service).satisfies(actual -> assertThat(actual.read(PDP_ID, ADDRESS)).hasToString("1"),
-                    actual -> assertThat(actual.read(OTHER_PDP_ID, ADDRESS)).hasToString("2"),
-                    actual -> assertThat(actual.list(PDP_ID, null)).map(entry -> entry.get("value").asInt())
+            assertThat(service).satisfies(actual -> assertThat(actual.read(PDP_ID, VOLATILE, ADDRESS)).hasToString("1"),
+                    actual -> assertThat(actual.read(OTHER_PDP_ID, VOLATILE, ADDRESS)).hasToString("2"),
+                    actual -> assertThat(actual.list(PDP_ID, VOLATILE, null)).map(entry -> entry.get("value").asInt())
                             .containsExactly(1),
-                    actual -> assertThat(actual.list(OTHER_PDP_ID, null)).map(entry -> entry.get("value").asInt())
-                            .containsExactly(2),
-                    actual -> assertThat(actual.count(PDP_ID, null)).isOne(),
-                    actual -> assertThat(actual.count(OTHER_PDP_ID, null)).isOne());
+                    actual -> assertThat(actual.list(OTHER_PDP_ID, VOLATILE, null))
+                            .map(entry -> entry.get("value").asInt()).containsExactly(2),
+                    actual -> assertThat(actual.count(PDP_ID, VOLATILE, null)).isOne(),
+                    actual -> assertThat(actual.count(OTHER_PDP_ID, VOLATILE, null)).isOne());
         }
 
         @Test
         @DisplayName("a value written under one PDP id is not found under the other")
         void whenWrittenUnderOnePdpIdThenNotFoundUnderTheOther() {
-            service.write(PDP_ID, writing(1));
+            service.write(PDP_ID, VOLATILE, writing(1));
 
             assertThat(service).satisfies(
                     actual -> assertThatExceptionOfType(NoSuchElementException.class)
-                            .isThrownBy(() -> actual.read(OTHER_PDP_ID, ADDRESS)),
-                    actual -> assertThat(actual.list(OTHER_PDP_ID, null)).isEmpty(),
-                    actual -> assertThat(actual.count(OTHER_PDP_ID, null)).isZero());
+                            .isThrownBy(() -> actual.read(OTHER_PDP_ID, VOLATILE, ADDRESS)),
+                    actual -> assertThat(actual.list(OTHER_PDP_ID, VOLATILE, null)).isEmpty(),
+                    actual -> assertThat(actual.count(OTHER_PDP_ID, VOLATILE, null)).isZero());
         }
 
         @Test
         @DisplayName("a delete under one PDP id leaves the value of the other")
         void whenDeletedUnderOnePdpIdThenTheValueOfTheOtherStays() {
-            service.write(PDP_ID, writing(1));
-            service.write(OTHER_PDP_ID, writing(2));
+            service.write(PDP_ID, VOLATILE, writing(1));
+            service.write(OTHER_PDP_ID, VOLATILE, writing(2));
 
-            service.delete(PDP_ID, DELETE);
+            service.delete(PDP_ID, VOLATILE, DELETE);
 
             assertThat(service).satisfies(
                     actual -> assertThatExceptionOfType(NoSuchElementException.class)
-                            .isThrownBy(() -> actual.read(PDP_ID, ADDRESS)),
-                    actual -> assertThat(actual.read(OTHER_PDP_ID, ADDRESS)).hasToString("2"));
+                            .isThrownBy(() -> actual.read(PDP_ID, VOLATILE, ADDRESS)),
+                    actual -> assertThat(actual.read(OTHER_PDP_ID, VOLATILE, ADDRESS)).hasToString("2"));
         }
 
         @Test
         @DisplayName("a write under one PDP id does not change the value of the other")
         void whenWrittenAgainUnderOnePdpIdThenTheValueOfTheOtherStays() {
-            service.write(PDP_ID, writing(1));
-            service.write(OTHER_PDP_ID, writing(2));
+            service.write(PDP_ID, VOLATILE, writing(1));
+            service.write(OTHER_PDP_ID, VOLATILE, writing(2));
 
-            service.write(PDP_ID, writing(3));
+            service.write(PDP_ID, VOLATILE, writing(3));
 
-            assertThat(service).satisfies(actual -> assertThat(actual.read(PDP_ID, ADDRESS)).hasToString("3"),
-                    actual -> assertThat(actual.read(OTHER_PDP_ID, ADDRESS)).hasToString("2"));
+            assertThat(service).satisfies(actual -> assertThat(actual.read(PDP_ID, VOLATILE, ADDRESS)).hasToString("3"),
+                    actual -> assertThat(actual.read(OTHER_PDP_ID, VOLATILE, ADDRESS)).hasToString("2"));
         }
 
         private static String writing(int value) {
@@ -709,6 +800,11 @@ class AttributeApiServiceTests {
         public void close() {
             // nothing to close
         }
+    }
+
+    /** A registry whose one instance volatile is the given attribute repository. */
+    private static AttributeRepositoryRegistry registryOf(AttributeRepository repository) {
+        return AttributeRepositoryRegistry.builder().register(VOLATILE, repository).build();
     }
 
     private static String withArguments(int count) {

@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 abstract class AttributeApiValueLimitTestSupport {
 
-    static final String   INSTANCES       = "io.sapl.node.attribute-repositories.instances.";
+    static final String   INSTANCES       = "io.sapl.pdp.embedded.attribute-repositories.instances.";
     static final int      MAX_VALUE_BYTES = 64;
     static final Duration WAIT            = Duration.ofSeconds(20);
 
@@ -55,8 +55,9 @@ abstract class AttributeApiValueLimitTestSupport {
         registry.add("server.ssl.enabled", () -> "false");
     }
 
-    ResultActions write(String text) throws Exception {
-        return mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content("""
-                {"operations": [{"name": "test.value", "value": "%s"}]}""".formatted(text)));
+    ResultActions write(String attributeRepository, String text) throws Exception {
+        return mockMvc.perform(post("/api/attributes/" + attributeRepository + "/write")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"operations": [{"name": "test.value", "value": "%s"}]}""".formatted(text)));
     }
 }

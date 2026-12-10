@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.attributes;
 
+import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,6 +43,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeRepositoryReader;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import lombok.val;
 
@@ -78,16 +81,18 @@ class AttributeApiDefaultPdpIdTests {
     private MockMvc mockMvc;
 
     @Autowired
-    private AttributeRepositoryReader reader;
+    private AttributeRepositoryRegistry registry;
 
     @Test
     @DisplayName("writes a value of a request without authentication under the default PDP id of the node")
     void whenWrittenWithoutAuthenticationThenUnderTheDefaultPdpIdOfTheNode() {
-        val write = post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON)
+        val write = post("/api/attributes/volatile/write").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"operations\": [{\"name\": \"sapl.written\", \"value\": 1}]}");
 
         await().atMost(WAIT).untilAsserted(() -> mockMvc.perform(write).andExpect(status().isNoContent()));
 
+        val reader = (AttributeRepositoryReader) ((Registered) registry.repositoryFor(NODE_DEFAULT_PDP_ID, VOLATILE))
+                .repository();
         assertThat(reader.get(NODE_DEFAULT_PDP_ID, new AttributeAddress(null, "sapl.written", List.of())))
                 .isInstanceOf(Present.class);
     }

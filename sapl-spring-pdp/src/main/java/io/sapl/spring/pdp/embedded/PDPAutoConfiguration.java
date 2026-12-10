@@ -41,6 +41,9 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.ssl.DefaultSslBundleRegistry;
+import org.springframework.boot.ssl.SslBundles;
+import org.springframework.core.env.Environment;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -63,18 +66,16 @@ import io.sapl.api.functions.FunctionLibraryProvider;
 import io.sapl.api.pdp.DecisionInterceptor;
 import io.sapl.api.pdp.SubscriptionLifecycleListener;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryRegistry;
+import io.sapl.extensions.attributerepository.AttributeRepositoryFactory;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
-import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.functions.libraries.crypto.PemUtils;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.CoarseClock;
 import io.sapl.pdp.IdFactory;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
-import io.sapl.pdp.configuration.AttributeRepositoryNameResolver;
 import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
-import io.sapl.pdp.configuration.NoAttributeRepositoryInstances;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.configuration.source.BundlePDPConfigurationSource;
@@ -143,6 +144,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnClass(name = "io.sapl.pdp.PolicyDecisionPointBuilder")
 @ConditionalOnProperty(prefix = "io.sapl.pdp.embedded", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PDPAutoConfiguration {
+
+    static final String ATTRIBUTE_REPOSITORIES_PREFIX = "io.sapl.pdp.embedded.attribute-repositories";
 
     static final String ERROR_FAILED_TO_PARSE_KEY_IN_CATALOGUE = "Failed to parse public key '%s' in key catalogue.";
     static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY       = "Failed to parse Ed25519 public key.";
@@ -266,17 +269,14 @@ public class PDPAutoConfiguration {
     PdpVoterSource pdpVoterSource(PluginsSource pluginsSource, Clock clock,
             ObjectProvider<PDPConfigurationSource> sourceProvider,
             ObjectProvider<ExtensionsProcessor> extensionsProcessorProvider,
-            ObjectProvider<AttributeRepositoryNameResolver> attributeRepositoryNameResolverProvider,
-            SecretsKeyringConfiguration secretsConfiguration) {
+            AttributeRepositoryRegistry attributeRepositoryRegistry, SecretsKeyringConfiguration secretsConfiguration) {
         // An ExtensionsProcessor bean, when the host provides one, coordinates the deployment of host
         // extensions declared in a configuration with the configuration's activation.
         val extensionsProcessor = extensionsProcessorProvider.getIfAvailable(EmptyExtensionsProcessor::new);
-        // An AttributeRepositoryNameResolver bean, when the host provides one, resolves the name of the
-        // attribute repository instance of a configuration. Without one, the PDP has one attribute
-        // repository and no instances.
-        val nameResolver = attributeRepositoryNameResolverProvider.getIfAvailable(NoAttributeRepositoryInstances::new);
-        val voterSource  = new PdpVoterSource(pluginsSource, clock, extensionsProcessor, nameResolver);
-        val source       = sourceProvider.getIfAvailable();
+        // A configuration is accepted only if its PDP id may use the attribute repository instance
+        // it names, checked against the registry the attribute broker reads from.
+        val voterSource = new PdpVoterSource(pluginsSource, clock, extensionsProcessor, attributeRepositoryRegistry);
+        val source      = sourceProvider.getIfAvailable();
         if (source != null) {
             if (secretsConfiguration.hasKeys()) {
                 new SecretsUnsealingSource(source, secretsConfiguration.keyring(),
@@ -321,22 +321,30 @@ public class PDPAutoConfiguration {
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     PolicyInformationPointAttributeBroker policyInformationPointAttributeBroker(JsonMapper mapper, Clock clock,
             InstantSource timestampSource, ApplicationContext applicationContext,
-            AttributeRepository attributeRepository) {
+            AttributeRepositoryRegistry attributeRepositoryRegistry) {
         val pips = collectPolicyInformationPoints(applicationContext);
         log.debug("Building catalog AttributeBroker: SAPL default PIPs plus {} custom PIP instances.", pips.size());
         return buildPolicyInformationPointAttributeBroker(clock, timestampSource, mapper, true, pips,
-                attributeRepository);
+                attributeRepositoryRegistry);
     }
 
     /**
-     * The attribute repository in memory, unless another one is configured,
-     * such as one on a database.
+     * The attribute repository instances of the settings below
+     * {@value #ATTRIBUTE_REPOSITORIES_PREFIX}. Without settings it holds the
+     * instance volatile, which keeps its values in memory. A further instance
+     * is a database whose module is on the class path. An application replaces
+     * it with a bean of its own to bring in an attribute repository that the
+     * settings cannot describe.
      */
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    AttributeRepository attributeRepository(EmbeddedPDPProperties properties) {
-        return new InMemoryAttributeRepository(properties.getAttributeRepository().getCapacity());
+    AttributeRepositoryRegistry attributeRepositoryRegistry(Environment environment,
+            ObjectProvider<SslBundles> sslBundlesProvider, EmbeddedPDPProperties properties) {
+        // Without the SSL bundles of Spring Boot there is none an instance could name.
+        val sslBundles = sslBundlesProvider.getIfAvailable(DefaultSslBundleRegistry::new);
+        return AttributeRepositoryFactory.registry(environment, ATTRIBUTE_REPOSITORIES_PREFIX, sslBundles,
+                properties.getAttributeRepository().getCapacity());
     }
 
     @Bean

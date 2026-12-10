@@ -37,7 +37,7 @@ class OpenIdAuthorizationApiDisabledTests extends ApiSwitchTestSupport {
 
     private static final JsonMapper JSON                    = JsonMapper.builder().build();
     private static final String     PROBLEM_DETAIL          = "#/components/schemas/ProblemDetail";
-    private static final String     PROBLEM_OF_ATTRIBUTES   = "/paths/~1api~1attributes~1write/post/responses/400/content/application~1problem+json/schema/$ref";
+    private static final String     PROBLEM_OF_ATTRIBUTES   = "/paths/~1api~1attributes~1{attributeRepository}~1write/post/responses/400/content/application~1problem+json/schema/$ref";
     private static final String     PROBLEM_OF_SUBSCRIPTION = "/components/responses/MalformedSubscription/content/application~1problem+json/schema/$ref";
 
     @Test

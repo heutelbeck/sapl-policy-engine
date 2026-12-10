@@ -138,7 +138,7 @@ class PdpVoterSourceEngineVersionTests {
     @Test
     @DisplayName("An incompatible requirement is rejected before extension processing")
     void whenRequirementIsIncompatibleThenExtensionsAreNotPreparedOrCommitted() {
-        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), extensions)) {
+        try (val source = new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), extensions, null)) {
             source.loadConfiguration(configuration("rejected", ">" + version(), PERMIT_POLICY));
 
             verifyNoInteractions(extensions);
@@ -149,7 +149,7 @@ class PdpVoterSourceEngineVersionTests {
     @DisplayName("A rejected configuration cannot become active when plugins arrive later")
     void whenRejectedBeforePluginsThenLaterPluginsCannotActivateConfiguration() {
         val plugins = new MutablePluginsSource();
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             source.loadConfiguration(configuration("rejected", ">" + version(), PERMIT_POLICY));
             plugins.publish(plugins());
 
@@ -162,7 +162,7 @@ class PdpVoterSourceEngineVersionTests {
     @DisplayName("Rejecting an update leaves a compatible pending configuration available for plugin arrival")
     void whenPendingConfigurationIsFollowedByRejectedUpdateThenPendingConfigurationSurvives() {
         val plugins = new MutablePluginsSource();
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             source.loadConfiguration(configuration("accepted", null, PERMIT_POLICY));
             source.loadConfiguration(configuration("rejected", ">" + version(), DENY_POLICY));
             plugins.publish(plugins());
@@ -176,7 +176,7 @@ class PdpVoterSourceEngineVersionTests {
     @DisplayName("Plugin replacement recompiles the accepted configuration rather than the rejected update")
     void whenPluginsChangeAfterRejectedUpdateThenAcceptedConfigurationIsRecompiled() {
         val plugins = new MutablePluginsSource(plugins());
-        try (val source = new PdpVoterSource(plugins, Clock.systemUTC())) {
+        try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             source.loadConfiguration(configuration("accepted", null, PERMIT_POLICY));
             source.loadConfiguration(configuration("rejected", ">" + version(), DENY_POLICY));
             plugins.publish(plugins());
@@ -263,7 +263,7 @@ class PdpVoterSourceEngineVersionTests {
     }
 
     private static PdpVoterSource source() {
-        return new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC());
+        return new PdpVoterSource(new StaticPluginsSource(plugins()), Clock.systemUTC(), null);
     }
 
     private static PluginsBundle plugins() {
