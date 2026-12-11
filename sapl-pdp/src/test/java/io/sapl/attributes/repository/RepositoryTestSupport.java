@@ -97,10 +97,6 @@ class RepositoryTestSupport {
         return publishAndWait(repository, Transaction.of(pdpId, new AttributeOperation.Put(address, Value.of(number))));
     }
 
-    static PublishResult removeAndWait(AttributeRepository repository, String pdpId, AttributeAddress address) {
-        return publishAndWait(repository, Transaction.of(pdpId, new AttributeOperation.Remove(address)));
-    }
-
     /** Subscribes addresses of {@link #PDP_ID} and waits for the answer. */
     static Map<AttributeAddress, AttributeValue> subscribeAndWait(AttributeRepository repository,
             AttributeAddress... addresses) {

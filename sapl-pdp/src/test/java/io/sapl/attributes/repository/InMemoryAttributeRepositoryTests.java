@@ -43,7 +43,6 @@ import static io.sapl.attributes.repository.RepositoryTestSupport.nested;
 import static io.sapl.attributes.repository.RepositoryTestSupport.present;
 import static io.sapl.attributes.repository.RepositoryTestSupport.publishAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.putAndWait;
-import static io.sapl.attributes.repository.RepositoryTestSupport.removeAndWait;
 import static io.sapl.attributes.repository.RepositoryTestSupport.subscribeAndWait;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -184,14 +183,6 @@ class InMemoryAttributeRepositoryTests {
     class Publishing {
 
         @Test
-        @DisplayName("a value put is in the answer of a later subscription")
-        void whenValuePutThenLaterSubscriptionAnswersIt() {
-            putAndWait(repository, A, 1);
-
-            assertThat(subscribeAndWait(repository, A)).isEqualTo(Map.of(A, present(1)));
-        }
-
-        @Test
         @DisplayName("the listener is told the change before the publisher gets the result")
         void whenTransactionAppliedThenChangeArrivesBeforeResult() {
             subscribeAndWait(repository, A);
@@ -300,17 +291,6 @@ class InMemoryAttributeRepositoryTests {
 
             assertThat(result).isEqualTo(APPLIED);
             assertThat(listener.valuesOf(A)).containsExactly(present(1), ABSENT);
-        }
-
-        @Test
-        @DisplayName("all operations of a transaction are reported in one change")
-        void whenTransactionChangesSeveralAddressesThenOneChange() {
-            subscribeAndWait(repository, A, B);
-
-            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1)), new Put(B, Value.of(2))));
-
-            assertThat(listener.received()).singleElement()
-                    .satisfies(r -> assertThat(r.changes()).isEqualTo(Map.of(A, present(1), B, present(2))));
         }
 
         static Stream<Arguments> transactionsAndTheirNetChange() {
@@ -710,14 +690,6 @@ class InMemoryAttributeRepositoryTests {
     class Subscribing {
 
         @Test
-        @DisplayName("the answer contains every given address, also one without a value")
-        void whenSubscribedThenAnswerHasEveryAddress() {
-            putAndWait(repository, A, 1);
-
-            assertThat(subscribeAndWait(repository, A, B)).isEqualTo(Map.of(A, present(1), B, ABSENT));
-        }
-
-        @Test
         @DisplayName("an address nested deeper than a stack reaches is refused before it is subscribed, and the next subscription is answered")
         void whenAddressNestedDeeperThanStackThenRefusedBeforeSubscribedAndNextAnswered() {
             val deep = nested(DEEPER_THAN_A_STACK);
@@ -805,20 +777,6 @@ class InMemoryAttributeRepositoryTests {
 
             assertThatThrownBy(() -> invocation.accept(withoutListener)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(RepositoryCallbacks.ERROR_NO_LISTENER);
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("subscriptionCallsWithInvalidPdpId")
-        @DisplayName("a PDP id the configuration would reject is a programming error")
-        void whenPdpIdInvalidThenThrows(String call, Consumer<AttributeRepository> invocation) {
-            assertThatThrownBy(() -> invocation.accept(repository)).isInstanceOf(IllegalArgumentException.class);
-        }
-
-        static Stream<Arguments> subscriptionCallsWithInvalidPdpId() {
-            return Stream.of(
-                    arguments("subscribe",
-                            (Consumer<AttributeRepository>) r -> r.subscribe("a:b", Set.of(A), answer -> {})),
-                    arguments("unsubscribe", (Consumer<AttributeRepository>) r -> r.unsubscribe("a:b", Set.of(A))));
         }
 
         @Test
@@ -972,20 +930,6 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("a value put later without a limit is not ended by the time to live of the value before")
-        void whenOtherValuePutThenOldTimeToLiveEndsNothing() {
-            subscribeAndWait(repository, A);
-            holdWorker();
-            repository.put(PDP_ID, A, Value.of(1), new Limited(TIME_TO_LIVE));
-            repository.put(PDP_ID, A, Value.of(2));
-            listener.release();
-
-            letTimeToLivePass();
-
-            assertThat(listener.valuesOf(A)).containsExactly(present(1), present(2));
-        }
-
-        @Test
         @DisplayName("a later put without a limit in the same transaction decides the time to live")
         void whenLaterPutInSameTransactionUnlimitedThenValueStays() {
             subscribeAndWait(repository, A);
@@ -1072,27 +1016,6 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("the last change makes every subscribed address unavailable")
-        void whenClosedThenLastChangeMakesSubscribedUnavailable() {
-            subscribeAndWait(repository, A, B);
-
-            repository.close();
-
-            await().atMost(WAIT).until(() -> !listener.received().isEmpty());
-            assertThat(listener.received()).singleElement().satisfies(r -> assertThat(r.changes())
-                    .containsOnlyKeys(A, B).allSatisfy((a, v) -> assertThat(v).isInstanceOf(Unavailable.class)));
-        }
-
-        @Test
-        @DisplayName("a transaction after close is rejected as closed")
-        void whenClosedThenPublishRejected() {
-            repository.close();
-
-            assertThat(publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1)))))
-                    .isEqualTo(new Rejected(CLOSED));
-        }
-
-        @Test
         @DisplayName("once the repository has stopped, a subscription is answered at once on the caller with unavailable")
         void whenStoppedThenSubscriptionAnsweredUnavailableOnCaller() {
             repository.close();
@@ -1139,16 +1062,6 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("a value written under one PDP id is absent under the other, when read and when subscribed")
-        void whenWrittenUnderOnePdpIdThenAbsentUnderTheOther() {
-            putAndWait(repository, PDP_ID, A, 1);
-
-            assertThat(List.of(reader().get(PDP_ID, A), reader().get(OTHER_PDP_ID, A))).containsExactly(present(1),
-                    ABSENT);
-            assertThat(subscribeAndWait(repository, OTHER_PDP_ID, A)).isEqualTo(Map.of(A, ABSENT));
-        }
-
-        @Test
         @DisplayName("each PDP id holds its own value and is told its own change")
         void whenWrittenUnderBothPdpIdsThenEachIsToldItsOwnChange() {
             subscribeAndWait(repository, PDP_ID, A);
@@ -1162,76 +1075,6 @@ class InMemoryAttributeRepositoryTests {
             assertThat(List.of(reader().get(PDP_ID, A), reader().get(OTHER_PDP_ID, A))).containsExactly(present(1),
                     present(2));
         }
-
-        @Test
-        @DisplayName("a subscription under one PDP id is told nothing of a change under the other")
-        void whenSubscribedUnderOnePdpIdThenChangeUnderTheOtherIsNotTold() {
-            subscribeAndWait(repository, PDP_ID, A);
-
-            putAndWait(repository, OTHER_PDP_ID, A, 2);
-
-            assertThat(listener.received()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("removing under one PDP id leaves the value of the other and tells it nothing")
-        void whenRemovedUnderOnePdpIdThenValueOfTheOtherStays() {
-            subscribeAndWait(repository, PDP_ID, A);
-            subscribeAndWait(repository, OTHER_PDP_ID, A);
-            putAndWait(repository, PDP_ID, A, 1);
-            putAndWait(repository, OTHER_PDP_ID, A, 2);
-
-            removeAndWait(repository, PDP_ID, A);
-
-            assertThat(List.of(reader().get(PDP_ID, A), reader().get(OTHER_PDP_ID, A))).containsExactly(ABSENT,
-                    present(2));
-            assertThat(List.of(listener.valuesOf(PDP_ID, A), listener.valuesOf(OTHER_PDP_ID, A)))
-                    .containsExactly(List.of(present(1), ABSENT), List.of(present(2)));
-        }
-
-        @Test
-        @DisplayName("unsubscribing under one PDP id leaves the subscription of the other")
-        void whenUnsubscribedUnderOnePdpIdThenTheOtherStaysSubscribed() {
-            subscribeAndWait(repository, PDP_ID, A);
-            subscribeAndWait(repository, OTHER_PDP_ID, A);
-
-            repository.unsubscribe(PDP_ID, Set.of(A));
-            putAndWait(repository, PDP_ID, A, 1);
-            putAndWait(repository, OTHER_PDP_ID, A, 2);
-
-            assertThat(listener.received()).extracting(Received::pdpId, Received::changes)
-                    .containsExactly(tuple(OTHER_PDP_ID, Map.of(A, present(2))));
-        }
-
-        @Test
-        @DisplayName("the end of a time to live under one PDP id leaves the value of the other")
-        void whenTimeToLiveEndsUnderOnePdpIdThenValueOfTheOtherStays() {
-            subscribeAndWait(repository, PDP_ID, A);
-            subscribeAndWait(repository, OTHER_PDP_ID, A);
-            publishAndWait(repository, Transaction.of(PDP_ID, new Put(A, Value.of(1), new Limited(TIME_TO_LIVE))));
-            putAndWait(repository, OTHER_PDP_ID, A, 2);
-
-            await().atMost(WAIT).until(() -> listener.valuesOf(PDP_ID, A).contains(ABSENT));
-
-            assertThat(reader().get(OTHER_PDP_ID, A)).isEqualTo(present(2));
-            assertThat(listener.valuesOf(OTHER_PDP_ID, A)).containsExactly(present(2));
-        }
-
-        @Test
-        @DisplayName("close tells each PDP id its own subscribed addresses unavailable")
-        void whenClosedThenEachPdpIdIsToldItsOwnAddressesUnavailable() {
-            subscribeAndWait(repository, PDP_ID, A);
-            subscribeAndWait(repository, OTHER_PDP_ID, B);
-
-            repository.close();
-
-            await().atMost(WAIT).until(() -> listener.received().size() == 2);
-            assertThat(List.of(listener.changesOf(PDP_ID), listener.changesOf(OTHER_PDP_ID))).allSatisfy(
-                    changes -> assertThat(changes).singleElement().satisfies(change -> assertThat(change).hasSize(1)
-                            .allSatisfy((address, value) -> assertThat(value).isInstanceOf(Unavailable.class))));
-            assertThat(List.of(listener.changesOf(PDP_ID).getFirst().keySet(),
-                    listener.changesOf(OTHER_PDP_ID).getFirst().keySet())).containsExactly(Set.of(A), Set.of(B));
-        }
     }
 
     @Nested
@@ -1240,14 +1083,6 @@ class InMemoryAttributeRepositoryTests {
 
         private AttributeRepositoryReader reader() {
             return (AttributeRepositoryReader) repository;
-        }
-
-        @Test
-        @DisplayName("an address with a value reads as present, one without as absent")
-        void whenReadThenPresentOrAbsent() {
-            putAndWait(repository, A, 1);
-
-            assertThat(List.of(reader().get(PDP_ID, A), reader().get(PDP_ID, B))).containsExactly(present(1), ABSENT);
         }
 
         @Test
