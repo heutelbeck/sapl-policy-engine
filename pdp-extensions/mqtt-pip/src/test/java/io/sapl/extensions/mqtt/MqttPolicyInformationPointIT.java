@@ -112,7 +112,22 @@ class MqttPolicyInformationPointIT {
     }
 
     private static AttributeAccessContext freshCtx() {
-        return ctx("sapl-pip-" + CLIENT_SEQ.incrementAndGet());
+        return ctx(freshClientId());
+    }
+
+    private static String freshClientId() {
+        return "sapl-pip-" + CLIENT_SEQ.incrementAndGet();
+    }
+
+    // The client is shared by all tests and gives up the connection of a closed
+    // stream on its own time, so a test looks for its own connections and never
+    // counts all of them.
+    private static List<String> clientIdsOfSharedConnections() {
+        return saplMqttClient.cache().keySet().stream().map(ConnectionSettings::clientId).toList();
+    }
+
+    private static List<Integer> portsOfSharedConnections() {
+        return saplMqttClient.cache().keySet().stream().map(ConnectionSettings::port).toList();
     }
 
     private static void publishLater(Mqtt5Publish message, long delayMs) {
@@ -146,7 +161,6 @@ class MqttPolicyInformationPointIT {
         val reserved = new Socket();
         reserved.bind(new InetSocketAddress(0));
 
-        val before   = saplMqttClient.cache().size();
         val sawError = new AtomicBoolean(false);
         val stream   = pip.messages(Value.of("test/unreachable"), ctxForPort(reserved.getLocalPort()));
         val drainer  = Thread.startVirtualThread(() -> {
@@ -166,7 +180,7 @@ class MqttPolicyInformationPointIT {
             // and releases the cache entry without waiting for the stream close.
             Awaitility.await().atMost(Duration.ofSeconds(25)).untilAsserted(() -> {
                 assertThat(sawError).isTrue();
-                assertThat(saplMqttClient.cache()).hasSize(before);
+                assertThat(portsOfSharedConnections()).doesNotContain(reserved.getLocalPort());
             });
         } finally {
             stream.close();
@@ -469,38 +483,36 @@ class MqttPolicyInformationPointIT {
             // sharing to be observable. A default-response context makes each
             // stream emit a deterministic UNDEFINED placeholder once subscribed,
             // so awaitsNext registers the subscriber without closing the stream.
-            val ctx = sharedBrokerCtxWithDefaultResponse();
+            val clientId = "sapl-pip-share-" + CLIENT_SEQ.incrementAndGet();
+            val ctx      = sharedBrokerCtxWithDefaultResponse(clientId);
             try (val s1 = pip.messages(Value.of("test/share/a"), ctx)) {
                 StreamAssertions.assertThat(s1).withinTimeout(Duration.ofSeconds(5))
                         .awaitsNext(v -> assertThat(v).isEqualTo(Value.UNDEFINED));
-                val sizeWithOne = saplMqttClient.cache().size();
                 try (val s2 = pip.messages(Value.of("test/share/b"), ctx)) {
                     StreamAssertions.assertThat(s2).withinTimeout(Duration.ofSeconds(5))
                             .awaitsNext(v -> assertThat(v).isEqualTo(Value.UNDEFINED));
                     // s1 and s2 are both still open here. Adding a second subscriber
                     // to the same broker must not create a second cache entry.
-                    val sizeWithTwo = saplMqttClient.cache().size();
-                    assertThat(sizeWithTwo).isEqualTo(sizeWithOne);
+                    assertThat(clientIdsOfSharedConnections()).containsOnlyOnce(clientId);
                 }
             }
         }
 
-        private static AttributeAccessContext sharedBrokerCtxWithDefaultResponse() {
-            return ctxOfTheOnlyServer("production", brokerPort, "sapl-pip-share-" + CLIENT_SEQ.incrementAndGet(),
+        private static AttributeAccessContext sharedBrokerCtxWithDefaultResponse(String clientId) {
+            return ctxOfTheOnlyServer("production", brokerPort, clientId,
                     Map.of("defaultResponse", Value.of("undefined"), "defaultResponseTimeoutMillis", Value.of(300)));
         }
 
         @Test
         @DisplayName("when last subscriber closes the broker entry is evicted from the cache")
         void whenLastSubscriberClosesThenCacheEntryEvicted() {
-            val ctx    = freshCtx();
-            val before = saplMqttClient.cache().size();
-            try (val s = pip.messages(Value.of("test/eviction/topic"), ctx)) {
+            val clientId = freshClientId();
+            try (val s = pip.messages(Value.of("test/eviction/topic"), ctx(clientId))) {
                 StreamAssertions.assertThat(s).withinTimeout(Duration.ofSeconds(3)).drain();
-                assertThat(saplMqttClient.cache()).hasSize(before + 1);
+                assertThat(clientIdsOfSharedConnections()).containsOnlyOnce(clientId);
             }
             Awaitility.await().atMost(Duration.ofSeconds(5))
-                    .untilAsserted(() -> assertThat(saplMqttClient.cache()).hasSize(before));
+                    .untilAsserted(() -> assertThat(clientIdsOfSharedConnections()).doesNotContain(clientId));
         }
     }
 }
