@@ -463,3 +463,117 @@ units.parseBytes
 "<108 times 1>KiB"
 ---
 error: Input too long (max 110 characters): '11111111111111111111111111111111111111111111111111...'.
+
+=== the units '1E997K' parsed
+units.parse
+"1E997K"
+---
+value: 1.000E+1000
+
+=== the units '1E2000K' parsed
+units.parse
+"1E2000K"
+---
+error: The number has no representation in the value model.
+
+=== the units '1E2000' parsed
+units.parse
+"1E2000"
+---
+error: The number has no representation in the value model.
+
+=== the units '1E-1000m' parsed
+units.parse
+"1E-1000m"
+---
+error: The number has no representation in the value model.
+
+=== the units '9007199254740993' parsed
+units.parse
+"9007199254740993"
+---
+value: 9007199254740993
+
+=== the units '9E' parsed
+units.parse
+"9E"
+---
+value: 9000000000000000000
+
+=== the units '2K<U+0130>' parsed
+units.parse
+"2K\u0130"
+---
+error: Unknown unit: 'Kİ'. Supported units: m, K/Ki, M/Mi, G/Gi, T/Ti, P/Pi, E/Ei.
+
+=== the units '4.14159' parsed
+units.parse
+"4.14159"
+---
+value: 4.14159
+
+=== the units '-100' parsed
+units.parse
+"-100"
+---
+value: -100
+
+=== the units '1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1eX' parsed
+units.parse
+"1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1eX"
+---
+error: Invalid unit format: '1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1eX'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the bytes '1E2000KB' parsed
+units.parseBytes
+"1E2000KB"
+---
+error: The number has no representation in the value model.
+
+=== the bytes '  100KB  ' parsed
+units.parseBytes
+"  100KB  "
+---
+value: 100000
+
+=== the bytes '   ' parsed
+units.parseBytes
+"   "
+---
+error: Invalid byte format: ''. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the bytes '1.2.3MB' parsed
+units.parseBytes
+"1.2.3MB"
+---
+error: Invalid byte format: '1.2.3MB'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the bytes '2K<U+0130>B' parsed
+units.parseBytes
+"2K\u0130B"
+---
+error: Unknown byte unit: 'KİB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '0.5KiB' parsed
+units.parseBytes
+"0.5KiB"
+---
+value: 512
+
+=== the bytes '1e-2KB' parsed
+units.parseBytes
+"1e-2KB"
+---
+value: 10
+
+=== the bytes '9007199254740993' parsed
+units.parseBytes
+"9007199254740993"
+---
+value: 9007199254740993
+
+=== the bytes '8388608TiB' parsed
+units.parseBytes
+"8388608TiB"
+---
+value: 9223372036854775808

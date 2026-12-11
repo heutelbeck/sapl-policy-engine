@@ -22,16 +22,9 @@ import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-
-import java.util.HashMap;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("StandardFunctionLibrary")
 class StandardFunctionLibraryTests {
@@ -40,63 +33,6 @@ class StandardFunctionLibraryTests {
     void whenLoadedIntoBrokerThenNoError() {
         val functionBroker = new DefaultFunctionBroker();
         assertThatCode(() -> functionBroker.load(new StandardFunctionLibrary())).doesNotThrowAnyException();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("emptyCollections")
-    void whenLengthOfEmptyCollectionsThenIsZero(Value emptyCollection) {
-        assertThat(StandardFunctionLibrary.length(emptyCollection)).isEqualTo(Value.of(0));
-    }
-
-    private static Stream<Arguments> emptyCollections() {
-        return Stream.of(arguments(Value.EMPTY_ARRAY), arguments(Value.EMPTY_OBJECT), arguments(Value.EMPTY_TEXT));
-    }
-
-    @Test
-    void whenLengthOfArrayWithElementsThenReturnsCorrectCount() {
-        val array = Value.ofArray(Value.FALSE, Value.FALSE, Value.FALSE, Value.FALSE);
-        assertThat(StandardFunctionLibrary.length(array)).isEqualTo(Value.of(4));
-    }
-
-    @Test
-    void whenLengthOfObjectWithElementsThenReturnsCorrectCount() {
-        val map = new HashMap<String, Value>();
-        map.put("key1", Value.FALSE);
-        map.put("key2", Value.FALSE);
-        map.put("key3", Value.FALSE);
-        map.put("key4", Value.FALSE);
-        map.put("key5", Value.FALSE);
-        val object = Value.ofObject(map);
-        assertThat(StandardFunctionLibrary.length(object)).isEqualTo(Value.of(5));
-    }
-
-    @MethodSource("textAndLengths")
-    @ParameterizedTest(name = "[{index}] {0}")
-    void whenLengthOfTextThenReturnsExpectedLength(String text, int expectedLength) {
-        assertThat(StandardFunctionLibrary.length(Value.of(text))).isEqualTo(Value.of(expectedLength));
-    }
-
-    private static Stream<Arguments> textAndLengths() {
-        return Stream.of(arguments("ABC", 3), arguments("Hello, World!", 13), arguments("", 0), arguments("🌸", 1),
-                arguments("多言語", 3));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("valuesAndStringRepresentations")
-    void whenAsStringThenConvertsValuesToStrings(Value value, String expected) {
-        assertThat(StandardFunctionLibrary.asString(value)).isEqualTo(Value.of(expected));
-    }
-
-    private static Stream<Arguments> valuesAndStringRepresentations() {
-        return Stream.of(arguments(Value.TRUE, "true"), arguments(Value.FALSE, "false"), arguments(Value.NULL, "null"),
-                arguments(Value.of("ABC"), "ABC"), arguments(Value.of(1.23e-1D), "0.123"),
-                arguments(Value.of(42), "42"), arguments(Value.of(-17), "-17"));
-    }
-
-    @Test
-    void whenOnErrorMapWithNoErrorThenReturnsOriginalValue() {
-        assertThat(StandardFunctionLibrary.onErrorMap(Value.of("ORIGINAL"), Value.of("FALLBACK")))
-                .isEqualTo(Value.of("ORIGINAL"));
     }
 
     @Test

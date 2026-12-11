@@ -768,3 +768,190 @@ numeral.isValidOctal
 ""
 ---
 value: false
+
+=== the binary numeral '0' read
+numeral.fromBinary
+"0"
+---
+value: 0
+
+=== the binary numeral '-1010' read
+numeral.fromBinary
+"-1010"
+---
+value: -10
+
+=== a binary numeral of 63 ones read
+numeral.fromBinary
+"111111111111111111111111111111111111111111111111111111111111111"
+---
+value: 9223372036854775807
+
+=== a binary numeral of 1 and 63 zeros read
+numeral.fromBinary
+"1000000000000000000000000000000000000000000000000000000000000000"
+---
+value: -9223372036854775808
+
+=== the hexadecimal numeral 'DeAdBeEf' read
+numeral.fromHex
+"DeAdBeEf"
+---
+value: 3735928559
+
+=== the octal numeral '0' read
+numeral.fromOctal
+"0"
+---
+value: 0
+
+=== the octal numeral '7_5_5' read
+numeral.fromOctal
+"7_5_5"
+---
+value: 493
+
+=== the octal numeral '777777777777777777777' read
+numeral.fromOctal
+"777777777777777777777"
+---
+value: 9223372036854775807
+
+=== the octal numeral '1000000000000000000000' read
+numeral.fromOctal
+"1000000000000000000000"
+---
+value: -9223372036854775808
+
+=== the binary numeral '0B1010' checked
+numeral.isValidBinary
+"0B1010"
+---
+value: true
+
+=== the binary numeral '1111_1111' checked
+numeral.isValidBinary
+"1111_1111"
+---
+value: true
+
+=== the binary numeral '-1' checked
+numeral.isValidBinary
+"-1"
+---
+value: true
+
+=== the binary numeral '0b' checked
+numeral.isValidBinary
+"0b"
+---
+value: false
+
+=== the binary numeral '-' checked
+numeral.isValidBinary
+"-"
+---
+value: false
+
+=== the hexadecimal numeral '0XFF' checked
+numeral.isValidHex
+"0XFF"
+---
+value: true
+
+=== the hexadecimal numeral 'FFFFFFFFFFFFFFFF' checked
+numeral.isValidHex
+"FFFFFFFFFFFFFFFF"
+---
+value: true
+
+=== the hexadecimal numeral '-' checked
+numeral.isValidHex
+"-"
+---
+value: false
+
+=== the hexadecimal numeral '0x-' checked
+numeral.isValidHex
+"0x-"
+---
+value: false
+
+=== the octal numeral '0O77' checked
+numeral.isValidOctal
+"0O77"
+---
+value: true
+
+=== the octal numeral '7_5_5' checked
+numeral.isValidOctal
+"7_5_5"
+---
+value: true
+
+=== the octal numeral '-1' checked
+numeral.isValidOctal
+"-1"
+---
+value: true
+
+=== the octal numeral '0o' checked
+numeral.isValidOctal
+"0o"
+---
+value: false
+
+=== the octal numeral '-' checked
+numeral.isValidOctal
+"-"
+---
+value: false
+
+=== the largest number of 64 bits written in binary
+numeral.toBinary
+9223372036854775807
+---
+value: "111111111111111111111111111111111111111111111111111111111111111"
+
+=== the smallest number of 64 bits written in binary
+numeral.toBinary
+-9223372036854775808
+---
+value: "1000000000000000000000000000000000000000000000000000000000000000"
+
+=== zero written in binary with a prefix
+numeral.toBinaryPrefixed
+0
+---
+value: "0b0"
+
+=== zero written in hexadecimal with a width of 4
+numeral.toHexPadded
+0
+4
+---
+value: "0000"
+
+=== zero written in hexadecimal with a prefix
+numeral.toHexPrefixed
+0
+---
+value: "0x0"
+
+=== the largest number of 64 bits written in octal
+numeral.toOctal
+9223372036854775807
+---
+value: "777777777777777777777"
+
+=== the smallest number of 64 bits written in octal
+numeral.toOctal
+-9223372036854775808
+---
+value: "1000000000000000000000"
+
+=== zero written in octal with a prefix
+numeral.toOctalPrefixed
+0
+---
+value: "0o0"

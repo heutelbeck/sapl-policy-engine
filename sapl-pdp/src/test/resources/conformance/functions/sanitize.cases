@@ -505,3 +505,57 @@ sanitize.assertNoSqlInjectionStrict
 undefined
 ---
 error: Function 'sanitize.assertNoSqlInjectionStrict' argument 0: expected TextValue but received UndefinedValue
+
+=== a quote before a hash comment checked
+sanitize.assertNoSqlInjection
+"Cthulhu'#"
+---
+error: Potential SQL injection detected in text.
+
+=== an encoded double hyphen checked
+sanitize.assertNoSqlInjection
+"user%2D%2Dcomment"
+---
+error: Potential SQL injection detected in text.
+
+=== a hexadecimal string after an underscore checked
+sanitize.assertNoSqlInjection
+"user_0x27"
+---
+error: Potential SQL injection detected in text.
+
+=== a text with AND between words checked
+sanitize.assertNoSqlInjection
+"Alexandria AND Cairo"
+---
+value: "Alexandria AND Cairo"
+
+=== an insert without into checked
+sanitize.assertNoSqlInjection
+"Insert keycard to proceed"
+---
+value: "Insert keycard to proceed"
+
+=== a drop without table checked
+sanitize.assertNoSqlInjection
+"Drop items at checkpoint"
+---
+value: "Drop items at checkpoint"
+
+=== a text of spaces checked
+sanitize.assertNoSqlInjection
+"   "
+---
+value: "   "
+
+=== Greek letters checked
+sanitize.assertNoSqlInjection
+"\u03b1\u03b2\u03b3\u03b4"
+---
+value: "\u03b1\u03b2\u03b3\u03b4"
+
+=== an underscore checked strictly
+sanitize.assertNoSqlInjectionStrict
+"SITE_19"
+---
+value: "SITE_19"

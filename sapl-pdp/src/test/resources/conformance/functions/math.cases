@@ -393,3 +393,184 @@ math.clamp
 2e1000
 ---
 value: 1E+1000
+
+=== the absolute value of a positive fraction
+math.abs
+3.7
+---
+value: 3.7
+
+=== the absolute value of zero
+math.abs
+0
+---
+value: 0
+
+=== the absolute value of the smallest negative number of 63 bits
+math.abs
+-9223372036854775807
+---
+value: 9223372036854775807
+
+=== the ceiling of a whole number beyond doubles
+math.ceil
+1E+1000
+---
+value: 1E+1000
+
+=== the ceiling of a positive fraction below doubles
+math.ceil
+1E-1000
+---
+value: 1
+
+=== the ceiling of a large integer
+math.ceil
+9007199254740993
+---
+value: 9007199254740993
+
+=== a fraction of 21 digits clamped
+math.clamp
+1.23456789012345678901
+0
+10
+---
+value: 1.23456789012345678901
+
+=== a number clamped to equal bounds
+math.clamp
+7.5
+7.5
+7.5
+---
+value: 7.5
+
+=== a number at the lower bound clamped
+math.clamp
+0
+0
+10
+---
+value: 0
+
+=== the floor of a whole number beyond doubles
+math.floor
+1E+1000
+---
+value: 1E+1000
+
+=== the floor of a whole number
+math.floor
+5
+---
+value: 5
+
+=== the floor of a large integer
+math.floor
+9007199254740993
+---
+value: 9007199254740993
+
+=== the natural logarithm of e
+math.log
+2.718281828459045
+---
+value: 1
+
+=== the decimal logarithm of a negative number
+math.log10
+-1
+---
+error: Logarithm requires a positive value.
+
+=== the decimal logarithm of one
+math.log10
+1
+---
+value: 0
+
+=== the logarithm of one to the base 10
+math.logb
+1
+10
+---
+value: 0
+
+=== the logarithm to the base 0
+math.logb
+10
+0
+---
+error: Logarithm base must be positive and not equal to 1.
+
+=== the larger of two integers beyond doubles
+math.max
+9007199254740992
+9007199254740993
+---
+value: 9007199254740993
+
+=== the larger of two negative numbers
+math.max
+-10
+-5
+---
+value: -5
+
+=== the larger of two equal numbers
+math.max
+0
+0
+---
+value: 0
+
+=== a power with the exponent 0
+math.pow
+10
+0
+---
+value: 1
+
+=== a power of zero
+math.pow
+0
+5
+---
+value: 0
+
+=== a whole number beyond doubles rounded
+math.round
+1E+1000
+---
+value: 1E+1000
+
+=== a fraction below a half rounded
+math.round
+2.2
+---
+value: 2
+
+=== a whole number rounded
+math.round
+5
+---
+value: 5
+
+=== the sign of a negative fraction
+math.sign
+-0.1
+---
+value: -1
+
+=== the sign of a large integer
+math.sign
+9223372036854775807
+---
+value: 1
+
+=== the square root of a fraction
+math.sqrt
+0.25
+---
+value: 0.5
