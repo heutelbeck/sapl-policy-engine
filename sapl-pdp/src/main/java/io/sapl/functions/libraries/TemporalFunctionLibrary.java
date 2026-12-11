@@ -34,7 +34,6 @@ import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.Locale;
-import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -100,11 +99,6 @@ public class TemporalFunctionLibrary {
                             + "(?:(?<days>\\d++)D)?(?:T(?=\\d)(?:(?<hours>\\d++)H)?(?:(?<minutes>\\d++)M)?"
                             + "(?:(?<seconds>\\d++)(?:[.,](?<fraction>\\d{1,3})\\d*+)?S)?)?)",
                     Pattern.CASE_INSENSITIVE);
-
-    // The unit of each group of whole numbers in ISO_DURATION.
-    private static final Map<String, ChronoUnit> DURATION_UNITS = Map.of("weeks", ChronoUnit.WEEKS, "years",
-            ChronoUnit.YEARS, "months", ChronoUnit.MONTHS, "days", ChronoUnit.DAYS, "hours", ChronoUnit.HOURS,
-            "minutes", ChronoUnit.MINUTES, "seconds", ChronoUnit.SECONDS);
 
     // 30.436875 and 365.2425 days.
     private static final long MILLIS_PER_MONTH = 2_629_746_000L;
@@ -206,6 +200,15 @@ public class TemporalFunctionLibrary {
 
     private static long exactLong(NumberValue number) {
         return number.value().longValueExact();
+    }
+
+    // Adds one part of an ISO duration to the milliseconds. A part that is not
+    // written adds nothing.
+    private static long addPart(long millis, String amount, int sign, ChronoUnit unit) {
+        if (amount == null) {
+            return millis;
+        }
+        return Math.addExact(millis, Math.multiplyExact(Long.parseLong(amount), sign * unit.getDuration().toMillis()));
     }
 
     @Function(docs = """
@@ -1026,14 +1029,13 @@ public class TemporalFunctionLibrary {
             val sign     = text.charAt(0) == '-' ? -1 : 1;
             val fraction = parts.group("fraction");
             var millis   = fraction == null ? 0L : sign * Long.parseLong((fraction + "00").substring(0, 3));
-            for (val part : DURATION_UNITS.entrySet()) {
-                val group = part.getKey();
-                if (parts.start(group) >= 0) {
-                    val amount = Long.parseLong(text, parts.start(group), parts.end(group), 10);
-                    val unit   = sign * part.getValue().getDuration().toMillis();
-                    millis = Math.addExact(millis, Math.multiplyExact(amount, unit));
-                }
-            }
+            millis = addPart(millis, parts.group("weeks"), sign, ChronoUnit.WEEKS);
+            millis = addPart(millis, parts.group("years"), sign, ChronoUnit.YEARS);
+            millis = addPart(millis, parts.group("months"), sign, ChronoUnit.MONTHS);
+            millis = addPart(millis, parts.group("days"), sign, ChronoUnit.DAYS);
+            millis = addPart(millis, parts.group("hours"), sign, ChronoUnit.HOURS);
+            millis = addPart(millis, parts.group("minutes"), sign, ChronoUnit.MINUTES);
+            millis = addPart(millis, parts.group("seconds"), sign, ChronoUnit.SECONDS);
             return Value.of(millis);
         }, ERROR_INVALID_ISO_DURATION, isoDuration);
     }
