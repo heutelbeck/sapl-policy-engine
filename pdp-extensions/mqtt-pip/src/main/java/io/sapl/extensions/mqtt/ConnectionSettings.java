@@ -28,9 +28,6 @@ package io.sapl.extensions.mqtt;
  * @param clientId the configured prefix of the client identifier, or null if
  * none is configured. Each connection adds a random part to the prefix
  * @param tls whether the connection is encrypted
- * @param trustedCertificatesFingerprint the fingerprint of the trusted
- * certificates as the secrets hold them, or a marker that is no fingerprint if
- * the secrets hold none or no text
  * @param allowInsecureTransport whether credentials may be sent without
  * encryption
  * @param credentialFingerprint the fingerprint of the user name and the
@@ -43,7 +40,6 @@ record ConnectionSettings(
         int port,
         String clientId,
         boolean tls,
-        String trustedCertificatesFingerprint,
         boolean allowInsecureTransport,
         String credentialFingerprint,
         int maxPayloadBytes) {

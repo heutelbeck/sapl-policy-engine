@@ -53,14 +53,10 @@ import java.util.concurrent.TimeUnit;
 
 import static io.sapl.extensions.mqtt.ConnectionSettings.LARGEST_PACKET_BYTES;
 import static io.sapl.extensions.mqtt.ConnectionSettings.PUBLISH_OVERHEAD_BYTES;
-import static io.sapl.extensions.mqtt.MqttTestUtility.tlsMaterial;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.times;
 
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 @DisplayName("Connections of the MQTT policy information point")
@@ -134,16 +130,8 @@ class SaplMqttClientConnectionTests {
                 ObjectValue.builder().put("username", Value.of(username)).put("password", Value.of(password)).build());
     }
 
-    private static ObjectValue trusting(Value trustedCertificates) {
-        return secretsOfTheBroker(ObjectValue.builder().put("trustedCertificates", trustedCertificates).build());
-    }
-
     private AttributeAccessContext withoutEncryption(ObjectValue pdpSecrets) {
         return settings(broker, Map.of("allowInsecureTransport", Value.TRUE), pdpSecrets);
-    }
-
-    private AttributeAccessContext encrypted(ObjectValue pdpSecrets) {
-        return settings(broker, Map.of("tls", Value.TRUE), pdpSecrets);
     }
 
     @Nested
@@ -841,116 +829,6 @@ class SaplMqttClientConnectionTests {
                     eventually(() -> assertThat(other.received(Connect.class))
                             .extracting(Connect::username, Connect::password).containsExactly(tuple("bob", "pw-bob")));
                 }
-            }
-        }
-
-        @Test
-        @DisplayName("trusted certificates directly under secrets.mqtt are not read for a server that a policy selects and that is not the default server")
-        void whenAPolicySelectsAServerThatIsNotTheDefaultServerThenTheTrustedCertificatesWithoutAServerNameAreNotRead() {
-            val noCertificate = ObjectValue.builder().put("trustedCertificates", Value.of("trust me")).build();
-            try (val other = new FakeMqttBroker()) {
-                val servers = Value.ofArray(server("default", broker), server("other", other));
-                val ctx     = settings(broker, Map.of("tls", Value.TRUE, "servers", servers),
-                        directlyUnderMqtt(noCertificate));
-                try (val stream = messagesOf(Value.of("other"), ctx)) {
-                    assertThat(client.cache()).hasSize(1);
-                    eventually(() -> assertThat(other.connections()).isPositive());
-                }
-            }
-        }
-    }
-
-    @Nested
-    @DisplayName("trusted certificates")
-    class Trust {
-
-        private static final String AUTHORITY       = tlsMaterial("server.crt");
-        private static final String OTHER_AUTHORITY = tlsMaterial("other-authority.crt");
-        private static final String NO_CERTIFICATE  = "trust me";
-
-        static List<Arguments> secretsWhoseTrustedCertificatesAreNoTextOfPemCertificates() {
-            val flatSecrets = ObjectValue.builder()
-                    .put("mqtt", ObjectValue.builder().put("trustedCertificates", Value.of(NO_CERTIFICATE)).build())
-                    .build();
-            return List.of(arguments("a number in the secrets of the MQTT broker", trusting(Value.of(5))),
-                    arguments("a text without a certificate in the secrets of the MQTT broker",
-                            trusting(Value.of(NO_CERTIFICATE))),
-                    arguments("a text without a certificate in secrets that name no MQTT broker and hold nothing else",
-                            flatSecrets));
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("secretsWhoseTrustedCertificatesAreNoTextOfPemCertificates")
-        @DisplayName("trusted certificates that are no text of PEM certificates are refused and nothing is opened")
-        void whenTheTrustedCertificatesAreNoTextOfPemCertificatesThenTheInvocationIsRefusedAndNothingIsOpened(
-                String description, ObjectValue pdpSecrets) {
-            try (val stream = messages("tests/a", encrypted(pdpSecrets))) {
-                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(Value.error(TrustedCertificates.ERROR_TRUSTED_CERTIFICATES_NO_PEM))
-                        .awaitsCompletion();
-                assertThat(client.cache()).isEmpty();
-                assertThat(broker.connections()).isZero();
-            }
-        }
-
-        @Test
-        @DisplayName("without encryption the trusted certificates are not used")
-        void whenTheConnectionIsNotEncryptedThenTheTrustedCertificatesAreNotUsed() {
-            val notEncrypted = settings(broker, Map.of(), trusting(Value.of(NO_CERTIFICATE)));
-            try (val stream = subscribed("tests/a", notEncrypted)) {
-                broker.publish("tests/a", "in-the-clear");
-
-                assertThatStream(stream).awaitsNext(Value.of("in-the-clear"));
-            }
-        }
-
-        @Test
-        @DisplayName("two configurations that differ only in the trusted certificates have a connection each")
-        void whenConfigurationsDifferOnlyInTheTrustedCertificatesThenEachHasItsOwnConnection() {
-            try (val first = messages("tests/a", encrypted(trusting(Value.of(AUTHORITY))));
-                    val second = messages("tests/b", encrypted(trusting(Value.of(OTHER_AUTHORITY))))) {
-                assertThat(client.cache()).hasSize(2);
-            }
-        }
-
-        @Test
-        @DisplayName("the trusted certificates are read once for a connection that is opened and not for a stream that joins it")
-        void whenAStreamJoinsAConnectionThenTheTrustedCertificatesAreNotReadAgain() {
-            val trustedCertificates = Value.of(AUTHORITY);
-            val settings            = encrypted(trusting(trustedCertificates));
-            try (val reading = mockStatic(TrustedCertificates.class, CALLS_REAL_METHODS)) {
-                try (val first = messages("tests/a", settings); val second = messages("tests/b", settings)) {
-                    assertThat(client.cache()).hasSize(1);
-                    reading.verify(() -> TrustedCertificates.trustManagerFactory(trustedCertificates), times(1));
-                }
-                eventually(() -> assertThat(client.cache()).isEmpty());
-                try (val later = messages("tests/a", settings)) {
-                    reading.verify(() -> TrustedCertificates.trustManagerFactory(trustedCertificates), times(2));
-                }
-            }
-        }
-
-        static List<Arguments> configurationsThatNameTrust() {
-            val notASecret          = Value.of(NO_CERTIFICATE);
-            val brokerConfiguration = ObjectValue.builder().put("name", Value.of("shared"))
-                    .put("trustedCertificates", notASecret).build();
-            return List.of(
-                    arguments("trusted certificates that stand in the configuration and not in the secrets",
-                            Map.<String, Value>of("tls", Value.TRUE, "trustedCertificates", notASecret, "servers",
-                                    brokerConfiguration)),
-                    arguments("a trust store file that the configuration names",
-                            Map.<String, Value>of("tls", Value.TRUE, "tlsTrustStore",
-                                    Value.of("/no/such/trust-store.p12"), "tlsTrustStorePassword",
-                                    Value.of("changeit"))));
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("configurationsThatNameTrust")
-        @DisplayName("trust that stands in the configuration and not in the secrets is not read, and the connection is opened as if the configuration named none")
-        void whenTheConfigurationNamesTrustThenItIsNotRead(String description, Map<String, Value> configuration) {
-            try (val stream = messages("tests/a", settings(broker, configuration, Value.EMPTY_OBJECT))) {
-                assertThat(client.cache()).hasSize(1);
-                eventually(() -> assertThat(broker.connections()).isPositive());
             }
         }
     }

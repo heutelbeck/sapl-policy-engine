@@ -29,15 +29,23 @@ import lombok.val;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.sapl.extensions.mqtt.MqttTestUtility.buildMqttPublishMessage;
@@ -45,15 +53,13 @@ import static io.sapl.extensions.mqtt.MqttTestUtility.newTlsMosquittoContainer;
 import static io.sapl.extensions.mqtt.MqttTestUtility.startPublisher;
 import static io.sapl.extensions.mqtt.MqttTestUtility.tlsMaterial;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * End-to-end test that the MQTT PIP connects to an MQTT broker over TLS and
- * verifies the certificate of the MQTT broker against the trusted certificates
- * in the secrets of the PDP. The MQTT broker runs a TLS listener (8883) for
- * the PIP and a plaintext listener (1883) for the test publisher. Its
- * certificate is issued by a private authority, which the default trust of the
- * JVM does not hold.
+ * verifies the certificate of the MQTT broker against the trust store of the
+ * JVM. The MQTT broker runs a TLS listener (8883) for the PIP and a plaintext
+ * listener (1883) for the test publisher. Its certificate is issued by a
+ * private authority, which the default trust store of the JVM does not hold.
  */
 @DisplayName("MQTT Policy Information Point over TLS")
 class MqttPolicyInformationPointTlsIT {
@@ -66,10 +72,9 @@ class MqttPolicyInformationPointTlsIT {
     static MqttPolicyInformationPoint pip;
     static SaplMqttClient             saplMqttClient;
 
-    private static final AtomicInteger CLIENT_SEQ      = new AtomicInteger();
-    private static final Duration      PATIENCE        = Duration.ofSeconds(30);
-    private static final Value         AUTHORITY       = Value.of(tlsMaterial("server.crt"));
-    private static final Value         OTHER_AUTHORITY = Value.of(tlsMaterial("other-authority.crt"));
+    private static final AtomicInteger CLIENT_SEQ = new AtomicInteger();
+    private static final Duration      PATIENCE   = Duration.ofSeconds(30);
+    private static final String        AUTHORITY  = tlsMaterial("server.crt");
 
     @BeforeAll
     static void setUp() {
@@ -94,60 +99,88 @@ class MqttPolicyInformationPointTlsIT {
         }
     }
 
-    private static ObjectValue trusting(Value trustedCertificates) {
-        val secretsOfTheBroker = ObjectValue.builder().put("trustedCertificates", trustedCertificates).build();
-        return ObjectValue.builder().put("mqtt", ObjectValue.builder().put("secure", secretsOfTheBroker).build())
-                .build();
-    }
-
-    private static AttributeAccessContext tlsCtx(ObjectValue furtherBrokerSettings, ObjectValue pdpSecrets) {
+    private static AttributeAccessContext tlsCtx() {
         val brokerConfig = ObjectValue.builder().put("name", Value.of("secure")).put("host", Value.of(brokerHost))
                 .put("port", Value.of(tlsPort)).put("clientId", Value.of("sapl-tls-" + CLIENT_SEQ.incrementAndGet()))
-                .put("tls", Value.TRUE).putAll(furtherBrokerSettings).build();
+                .put("tls", Value.TRUE).build();
         val pipConfig    = ObjectValue.builder().put("defaultServerName", Value.of("secure"))
                 .put("servers", Value.ofArray(brokerConfig)).build();
-        return new AttributeAccessContext(ObjectValue.builder().put("mqtt", pipConfig).build(), pdpSecrets,
+        return new AttributeAccessContext(ObjectValue.builder().put("mqtt", pipConfig).build(), Value.EMPTY_OBJECT,
                 Value.EMPTY_OBJECT);
     }
 
-    @Test
-    @DisplayName("a message reaches the PIP over a connection to an MQTT broker whose authority the secrets name as trusted")
-    void whenTheAuthorityOfTheMqttBrokerIsTrustedThenMessageArrives() {
-        val topic   = "test/tls/trusted";
-        val message = buildMqttPublishMessage(topic, "secure-hello", true);
+    @Nested
+    @DisplayName("with a trust store of the JVM that holds the authority of the MQTT broker")
+    class TrustStoreOfTheJvm {
 
-        // Retained, so that the MQTT broker sends it as soon as the subscription
-        // over TLS is made and delivery does not race the handshake.
-        publisher.publish(message);
+        private static final String TRUST_STORE          = "javax.net.ssl.trustStore";
+        private static final String TRUST_STORE_PASSWORD = "javax.net.ssl.trustStorePassword";
+        private static final String TRUST_STORE_TYPE     = "javax.net.ssl.trustStoreType";
+        private static final String PASSWORD             = "changeit";
 
-        try (val stream = pip.messages(Value.of(topic), tlsCtx(Value.EMPTY_OBJECT, trusting(AUTHORITY)))) {
-            // The default response may come before the message, since the handshake
-            // takes its time.
-            StreamAssertions.assertThat(stream).withinTimeout(PATIENCE).awaitsNextMatching(
-                    v -> !(v instanceof UndefinedValue), v -> assertThat(v).isEqualTo(Value.of("secure-hello")));
+        @TempDir
+        static Path directory;
+
+        private static final Map<String, String> PROPERTIES_BEFORE = new HashMap<>();
+
+        // The JVM reads its trust store from system properties, so the test stands in
+        // for the operator who starts the JVM with them.
+        @BeforeAll
+        static void trustTheAuthority() throws GeneralSecurityException, IOException {
+            val certificate = CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new ByteArrayInputStream(AUTHORITY.getBytes(StandardCharsets.US_ASCII)));
+            val trustStore  = KeyStore.getInstance("PKCS12");
+            trustStore.load(null, null);
+            trustStore.setCertificateEntry("authority", certificate);
+            val file = directory.resolve("trust-store.p12");
+            try (val out = Files.newOutputStream(file)) {
+                trustStore.store(out, PASSWORD.toCharArray());
+            }
+            setProperty(TRUST_STORE, file.toString());
+            setProperty(TRUST_STORE_PASSWORD, PASSWORD);
+            setProperty(TRUST_STORE_TYPE, "PKCS12");
+        }
+
+        private static void setProperty(String name, String value) {
+            PROPERTIES_BEFORE.put(name, System.setProperty(name, value));
+        }
+
+        @AfterAll
+        static void restoreTheTrustStore() {
+            PROPERTIES_BEFORE.forEach((name, value) -> {
+                if (value == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, value);
+                }
+            });
+        }
+
+        @Test
+        @DisplayName("a message reaches the PIP over the connection")
+        void whenTheTrustStoreOfTheJvmHoldsTheAuthorityOfTheMqttBrokerThenMessageArrives() {
+            val topic   = "test/tls/trusted";
+            val message = buildMqttPublishMessage(topic, "secure-hello", true);
+            // Retained, so that the MQTT broker sends it as soon as the subscription
+            // over TLS is made and delivery does not race the handshake.
+            publisher.publish(message);
+
+            try (val stream = pip.messages(Value.of(topic), tlsCtx())) {
+                // The default response may come before the message, since the handshake
+                // takes its time.
+                StreamAssertions.assertThat(stream).withinTimeout(PATIENCE).awaitsNextMatching(
+                        v -> !(v instanceof UndefinedValue), v -> assertThat(v).isEqualTo(Value.of("secure-hello")));
+            }
         }
     }
 
-    static List<Arguments> settingsThatDoNotTrustTheAuthorityOfTheMqttBroker() {
-        val authorityInTheConfiguration = ObjectValue.builder().put("trustedCertificates", AUTHORITY).build();
-        return List.of(
-                arguments("no trusted certificates, so the default trust of the JVM", Value.EMPTY_OBJECT,
-                        Value.EMPTY_OBJECT),
-                arguments("another authority as the only trusted certificate", Value.EMPTY_OBJECT,
-                        trusting(OTHER_AUTHORITY)),
-                arguments("the authority in the broker configuration and not in the secrets",
-                        authorityInTheConfiguration, Value.EMPTY_OBJECT));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("settingsThatDoNotTrustTheAuthorityOfTheMqttBroker")
-    @DisplayName("the connection to an MQTT broker whose authority is not trusted is refused and ends the stream with an error")
-    void whenTheAuthorityOfTheMqttBrokerIsNotTrustedThenTheStreamEndsWithAnError(String description,
-            ObjectValue furtherBrokerSettings, ObjectValue pdpSecrets) {
+    @Test
+    @DisplayName("without the authority in the trust store of the JVM the connection is refused and ends the stream with an error")
+    void whenTheTrustStoreOfTheJvmDoesNotHoldTheAuthorityThenTheStreamEndsWithAnError() {
         val topic = "test/tls/not-trusted";
         publisher.publish(buildMqttPublishMessage(topic, "must-not-arrive", true));
 
-        try (val stream = pip.messages(Value.of(topic), tlsCtx(furtherBrokerSettings, pdpSecrets))) {
+        try (val stream = pip.messages(Value.of(topic), tlsCtx())) {
             StreamAssertions.assertThat(stream).withinTimeout(PATIENCE)
                     .awaitsNextMatching(v -> !(v instanceof UndefinedValue),
                             v -> assertThat(v).isInstanceOf(ErrorValue.class))

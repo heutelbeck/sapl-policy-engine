@@ -91,8 +91,10 @@ public class MqttPolicyInformationPoint {
             * `maxTopicFilterBytes`: Maximum total UTF-8 bytes across all topic filters accepted
               per subscription (defaults to 8192).
             * `tls`: Encrypt the connection to the MQTT broker with TLS when set to `true`
-              (defaults to `false`). The certificate of the MQTT broker is then verified, see
-              Trusted Certificates below.
+              (defaults to `false`). The certificate of the MQTT broker is then verified against
+              the certificate authorities that the PDP trusts. The deployment of the PDP
+              determines them. No setting of the configuration, of the secrets or of a policy
+              changes them.
 
             Each broker configuration object contains:
             * `name`: Broker identifier used for broker selection and secrets matching (see below)
@@ -171,14 +173,13 @@ public class MqttPolicyInformationPoint {
             1. **Per-broker secrets**: If the resolved broker config has a `name` field, look
                for `secrets.mqtt.<name>` (e.g. `secrets.mqtt.production`).
             2. **Flat secrets**: If no per-broker match and the broker is the default server,
-               check whether `secrets.mqtt` directly contains `username`, `password` or
-               `trustedCertificates` fields.
+               check whether `secrets.mqtt` directly contains `username` or `password` fields.
             3. **Anonymous**: If no secrets are found at all, connect with empty credentials.
 
             The default server is the single object of `servers`, or the entry of the `servers`
             array whose `name` equals `defaultServerName` (`"default"` if not set). Flat secrets
             are never used for any other broker, also if a policy selects it by name. Such a
-            broker reads only `secrets.mqtt.<name>`. The same holds for `trustedCertificates`.
+            broker reads only `secrets.mqtt.<name>`.
 
             Multi-broker secrets example:
             ```json
@@ -198,41 +199,6 @@ public class MqttPolicyInformationPoint {
             {
               "secrets": {
                 "mqtt": { "username": "sapl-user", "password": "secure-password" }
-              }
-            }
-            ```
-
-            ## Trusted Certificates
-
-            With `tls` set to `true` the certificate of the MQTT broker is verified. The
-            certificates to trust stand as PEM text under `trustedCertificates` in the secrets of
-            the MQTT broker, in the same object as its credentials. They are read from the
-            `secrets` section only, never from `variables.mqtt` or policy parameters.
-
-            * If `trustedCertificates` is set, only these certificates are trusted for that MQTT
-              broker.
-            * If `trustedCertificates` is not set, the default trust of the JVM applies.
-            * The value must be a text of one or more PEM blocks of the type `CERTIFICATE` with
-              nothing but whitespace around them, of at most 1048576 bytes. Any other value gives
-              an error value and no connection is opened.
-            * Without `tls` the trusted certificates are not used.
-
-            Example with an MQTT broker whose certificate a private authority issued:
-            ```json
-            {
-              "variables": {
-                "mqtt": {
-                  "servers": { "name": "production", "host": "mqtt.example.com", "port": 8883, "tls": true }
-                }
-              },
-              "secrets": {
-                "mqtt": {
-                  "production": {
-                    "username": "prod-user",
-                    "password": "prod-secret",
-                    "trustedCertificates": "-----BEGIN CERTIFICATE-----\\nMIIB...\\n-----END CERTIFICATE-----\\n"
-                  }
-                }
               }
             }
             ```

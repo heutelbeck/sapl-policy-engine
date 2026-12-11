@@ -96,16 +96,18 @@ Settings of one MQTT broker in `servers`:
 An MQTT broker in `servers` can set `tls`, `allowInsecureTransport`, `defaultResponse` and
 `defaultResponseTimeoutMillis` for itself.
 
-## Credentials and trusted certificates
+## Credentials
 
-The secret `mqtt` holds one object per name of an MQTT broker with `username`, `password`
-and `trustedCertificates`. The same keys directly under `secrets.mqtt` hold for the default
-MQTT broker only. Credentials and trusted certificates are never read from the variables or
-from a policy.
+The secret `mqtt` holds one object per name of an MQTT broker with `username` and `password`.
+The same keys directly under `secrets.mqtt` hold for the default MQTT broker only. Credentials
+are never read from the variables or from a policy.
 
 Credentials are sent only over a connection with TLS. On a connection without TLS they are
 refused unless `allowInsecureTransport` is `true`.
 
-With `tls` the certificate of the MQTT broker is verified. `trustedCertificates` is a text
-of one or more PEM blocks of the type `CERTIFICATE`. If it is set, only these certificates
-are trusted for that MQTT broker. If it is not set, the default trust of the JVM applies.
+## Trust
+
+With `tls` the certificate of the MQTT broker is verified against the trust store of the JVM.
+An MQTT broker whose certificate a private authority issued is trusted by adding the
+authority to that trust store, for example with `-Djavax.net.ssl.trustStore`. No setting of
+the PDP configuration, of its secrets or of a policy changes the trust.

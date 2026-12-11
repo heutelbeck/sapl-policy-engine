@@ -17,7 +17,6 @@
  */
 package io.sapl.extensions.mqtt;
 
-import com.hivemq.client.mqtt.MqttClientSslConfig;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.datatypes.MqttTopicFilter;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5Client;
@@ -58,7 +57,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static io.sapl.extensions.mqtt.SharedConnection.messageOf;
-import static io.sapl.extensions.mqtt.TrustedCertificates.trustManagerFactory;
 import static io.sapl.extensions.mqtt.util.ConfigUtility.getConfigValueOrDefault;
 import static io.sapl.extensions.mqtt.util.ConfigUtility.getMqttBrokerConfig;
 import static io.sapl.extensions.mqtt.util.ConfigUtility.getQos;
@@ -111,13 +109,10 @@ public class SaplMqttClient implements Closeable {
     private static final long    DEFAULT_MAX_TOPIC_FILTER_BYTES       = 8_192L;
     private static final int     DEFAULT_QOS                          = 0;
     private static final String  SECRETS_PASSWORD                     = "password";
-    private static final String  SECRETS_TRUSTED_CERTIFICATES         = "trustedCertificates";
     private static final boolean DEFAULT_EMIT_AT_RETRY                = false;
     private static final boolean DEFAULT_TLS                          = false;
     private static final boolean DEFAULT_ALLOW_INSECURE_TRANSPORT     = false;
     private static final int     PAYLOAD_FORMAT_UTF8                  = 1;
-    private static final String  NO_TRUSTED_CERTIFICATES              = "";
-    private static final String  TRUSTED_CERTIFICATES_NO_TEXT         = "no text";
 
     private static final Duration DISCONNECT_TIMEOUT = Duration.ofSeconds(5L);
 
@@ -253,9 +248,9 @@ public class SaplMqttClient implements Closeable {
     }
 
     // Puts the stream on the connection with its settings. A connection is opened
-    // only if there is none that takes the stream, so the credentials and the
-    // trusted certificates are read once for a connection and not for a stream that
-    // joins it. Opening reads no file and waits for nothing, so it is done within
+    // only if there is none that takes the stream, so the credentials are read
+    // once for a connection and not for a stream that joins it. Opening reads no
+    // file and waits for nothing, so it is done within
     // the atomic map operation. Settings that open no connection throw out of it
     // and leave the map as it was.
     private SharedConnection join(ConnectionSettings settings, Supplier<SharedConnection> opener,
@@ -287,20 +282,8 @@ public class SaplMqttClient implements Closeable {
         val allowInsecureTransport = getConfigValueOrDefault(brokerConfig, ENVIRONMENT_ALLOW_INSECURE_TRANSPORT,
                 getConfigValueOrDefault(pipConfig, ENVIRONMENT_ALLOW_INSECURE_TRANSPORT,
                         DEFAULT_ALLOW_INSECURE_TRANSPORT));
-        return new ConnectionSettings(host, port, clientId, tls, trustedCertificatesFingerprint(mqttSecrets),
-                allowInsecureTransport, credentialFingerprint(mqttSecrets), maxPayloadBytes);
-    }
-
-    // Neither marker is a fingerprint, which is 64 hexadecimal digits.
-    private static String trustedCertificatesFingerprint(ObjectValue mqttSecrets) {
-        val trustedCertificates = mqttSecrets.get(SECRETS_TRUSTED_CERTIFICATES);
-        if (trustedCertificates == null) {
-            return NO_TRUSTED_CERTIFICATES;
-        }
-        if (trustedCertificates instanceof TextValue(var pem)) {
-            return fingerprint(pem);
-        }
-        return TRUSTED_CERTIFICATES_NO_TEXT;
+        return new ConnectionSettings(host, port, clientId, tls, allowInsecureTransport,
+                credentialFingerprint(mqttSecrets), maxPayloadBytes);
     }
 
     // Read from the secrets of the PDP only, null if they hold none.
@@ -332,7 +315,8 @@ public class SaplMqttClient implements Closeable {
                 .serverAddress(InetSocketAddress.createUnresolved(settings.host(), settings.port()))
                 .automaticReconnectWithDefaultConfig();
         if (settings.tls()) {
-            builder = applyTls(builder, mqttSecrets.get(SECRETS_TRUSTED_CERTIFICATES));
+            // The MQTT broker is verified against the trust store of the JVM.
+            builder = builder.sslWithDefaultConfig();
         }
         val auth = buildAuth(mqttSecrets);
         enforceCredentialTransportSecurity(settings.tls(), settings.allowInsecureTransport(), auth);
@@ -362,16 +346,6 @@ public class SaplMqttClient implements Closeable {
         if (INSECURE_CREDENTIALS_WARNED.compareAndSet(false, true)) {
             log.warn(WARN_INSECURE_CREDENTIAL_TRANSPORT);
         }
-    }
-
-    // With trusted certificates in the secrets only these are trusted. Without,
-    // the MQTT broker is verified against the default trust of the JVM.
-    private static Mqtt5ClientBuilder applyTls(Mqtt5ClientBuilder builder, Value trustedCertificates) {
-        if (trustedCertificates == null) {
-            return builder.sslWithDefaultConfig();
-        }
-        return builder.sslConfig(
-                MqttClientSslConfig.builder().trustManagerFactory(trustManagerFactory(trustedCertificates)).build());
     }
 
     // Credentials are sourced exclusively from the resolved secrets object.
@@ -417,8 +391,7 @@ public class SaplMqttClient implements Closeable {
             }
         }
         if (isDefaultServer(pipConfig, brokerConfig)
-                && (mqttSecrets.containsKey(ENVIRONMENT_USERNAME) || mqttSecrets.containsKey(SECRETS_PASSWORD)
-                        || mqttSecrets.containsKey(SECRETS_TRUSTED_CERTIFICATES))) {
+                && (mqttSecrets.containsKey(ENVIRONMENT_USERNAME) || mqttSecrets.containsKey(SECRETS_PASSWORD))) {
             return mqttSecrets;
         }
         return Value.EMPTY_OBJECT;
