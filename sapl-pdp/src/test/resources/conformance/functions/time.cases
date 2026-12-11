@@ -1834,3 +1834,312 @@ time.durationFromISO
 "P1W2D"
 ---
 error: Invalid ISO duration: "P1W2D".
+
+=== months added across the end of a year
+time.plusMonths
+"2021-11-08T13:00:00Z"
+2
+---
+value: "2022-01-08T13:00:00Z"
+
+=== hours beyond the range of milliseconds in 64 bits
+time.durationOfHours
+9223372036854775807
+---
+error: Duration calculation overflowed for amount: 9223372036854775807.
+
+=== minutes beyond the range of milliseconds in 64 bits
+time.durationOfMinutes
+9223372036854775807
+---
+error: Duration calculation overflowed for amount: 9223372036854775807.
+
+=== a fraction of a minute in milliseconds
+time.durationOfMinutes
+2.5
+---
+value: 150000
+
+=== an instant in an interval that starts and ends at it
+time.between
+"2021-11-08T13:00:00Z"
+"2021-11-08T13:00:00Z"
+"2021-11-08T13:00:00Z"
+---
+value: true
+
+=== the time between two dates in years
+time.timeBetween
+"2001-01-01"
+"2002-01-01"
+"YEARS"
+---
+value: 1
+
+=== the weeks between two instants count the days between their dates in UTC
+time.timeBetween
+"2021-01-01T23:30:00Z"
+"2021-01-08T00:30:00Z"
+"WEEKS"
+---
+value: 1
+
+=== a fraction of a second added
+time.plusSeconds
+"2021-11-08T13:00:00Z"
+1.5
+---
+error: Temporal arithmetic failed for "2021-11-08T13:00:00Z" with amount 1.5.
+
+=== null is no valid UTC time
+time.validUTC
+null
+---
+value: false
+
+=== a date time without an offset as RFC 3339
+time.validRFC3339
+"2021-11-08T13:00:00"
+---
+value: false
+
+=== the empty text as RFC 3339
+time.validRFC3339
+""
+---
+value: false
+
+=== endOfMonth of February in a common year
+time.endOfMonth
+"2021-02-15T13:45:30Z"
+---
+value: "2021-02-28T23:59:59.999999999Z"
+
+=== the compact ISO duration PT0S reads back to its milliseconds
+time.durationFromISO
+"PT0S"
+---
+value: 0
+
+=== the compact ISO duration PT0.001S reads back to its milliseconds
+time.durationFromISO
+"PT0.001S"
+---
+value: 1
+
+=== the compact ISO duration -PT1.5S reads back to its milliseconds
+time.durationFromISO
+"-PT1.5S"
+---
+value: -1500
+
+=== the compact ISO duration PT25H1M1.001S reads back to its milliseconds
+time.durationFromISO
+"PT25H1M1.001S"
+---
+value: 90061001
+
+=== the compact ISO duration -PT25H1M1.001S reads back to its milliseconds
+time.durationFromISO
+"-PT25H1M1.001S"
+---
+value: -90061001
+
+=== the compact ISO duration PT8765H49M12S reads back to its milliseconds
+time.durationFromISO
+"PT8765H49M12S"
+---
+value: 31556952000
+
+=== the compact ISO duration of the milliseconds of a year
+time.durationToISOCompact
+31556952000
+---
+value: "PT8765H49M12S"
+
+=== an instant in a zone named by a link
+time.toZone
+"2021-11-08T13:00:00Z"
+"US/Pacific"
+---
+value: "2021-11-08T05:00:00-08:00"
+
+=== a local time on a date in a zone named by a link
+time.timeInZone
+"13:12:35"
+"2022-01-14"
+"US/Pacific"
+---
+value: "21:12:35"
+
+=== an instant in the zone SystemV/AST4, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/AST4"
+---
+error: Invalid timezone "SystemV/AST4" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/AST4ADT, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/AST4ADT"
+---
+error: Invalid timezone "SystemV/AST4ADT" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/CST6, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/CST6"
+---
+error: Invalid timezone "SystemV/CST6" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/CST6CDT, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/CST6CDT"
+---
+error: Invalid timezone "SystemV/CST6CDT" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/EST5, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/EST5"
+---
+error: Invalid timezone "SystemV/EST5" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/EST5EDT, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/EST5EDT"
+---
+error: Invalid timezone "SystemV/EST5EDT" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/HST10, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/HST10"
+---
+error: Invalid timezone "SystemV/HST10" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/MST7, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/MST7"
+---
+error: Invalid timezone "SystemV/MST7" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/MST7MDT, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/MST7MDT"
+---
+error: Invalid timezone "SystemV/MST7MDT" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/PST8, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/PST8"
+---
+error: Invalid timezone "SystemV/PST8" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/PST8PDT, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/PST8PDT"
+---
+error: Invalid timezone "SystemV/PST8PDT" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/YST9, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/YST9"
+---
+error: Invalid timezone "SystemV/YST9" for datetime "2021-11-08T13:00:00Z".
+
+=== an instant in the zone SystemV/YST9YDT, which no time zone database names any more
+time.toZone
+"2021-11-08T13:00:00Z"
+"SystemV/YST9YDT"
+---
+error: Invalid timezone "SystemV/YST9YDT" for datetime "2021-11-08T13:00:00Z".
+
+=== a local date time in a zone that starts with SystemV/
+time.dateTimeAtZone
+"2021-11-08T13:12:35"
+"SystemV/PST8PDT"
+---
+error: Invalid timezone "SystemV/PST8PDT" for datetime "2021-11-08T13:12:35".
+
+=== a local time on a date in a zone that starts with SystemV/
+time.timeInZone
+"13:12:35"
+"2022-01-14"
+"SystemV/PST8PDT"
+---
+error: Invalid timezone "SystemV/PST8PDT" for time "13:12:35" on date "2022-01-14".
+
+=== the ISO duration P1Y2M3DT4H5M6S with every calendar and clock part
+time.durationFromISO
+"P1Y2M3DT4H5M6S"
+---
+value: 37090350000
+
+=== the ISO duration P1MT1M of a month and a minute
+time.durationFromISO
+"P1MT1M"
+---
+value: 2629806000
+
+=== the verbose ISO duration of a millisecond less than a year
+time.durationToISOVerbose
+31556951999
+---
+value: "P11M30DT10H29M5S"
+
+=== the ISO duration P without a part
+time.durationFromISO
+"P"
+---
+error: Invalid ISO duration: "P".
+
+=== the ISO duration PT without a clock part after T
+time.durationFromISO
+"PT"
+---
+error: Invalid ISO duration: "PT".
+
+=== the ISO duration P1YT that ends with T
+time.durationFromISO
+"P1YT"
+---
+error: Invalid ISO duration: "P1YT".
+
+=== the ISO duration P1Y2 with a number without a unit
+time.durationFromISO
+"P1Y2"
+---
+error: Invalid ISO duration: "P1Y2".
+
+=== the ISO duration 1Y without P
+time.durationFromISO
+"1Y"
+---
+error: Invalid ISO duration: "1Y".
+
+=== the ISO duration P1H with hours before T
+time.durationFromISO
+"P1H"
+---
+error: Invalid ISO duration: "P1H".
+
+=== the ISO duration PT1Y with years after T
+time.durationFromISO
+"PT1Y"
+---
+error: Invalid ISO duration: "PT1Y".
+
+=== the ISO duration P1M2Y with months before years
+time.durationFromISO
+"P1M2Y"
+---
+error: Invalid ISO duration: "P1M2Y".
