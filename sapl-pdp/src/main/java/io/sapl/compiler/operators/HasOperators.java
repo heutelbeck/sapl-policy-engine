@@ -43,7 +43,7 @@ public class HasOperators {
             return Value.FALSE;
         }
         if (!(key instanceof TextValue(var k))) {
-            return Value.errorAt(location, ERROR_HAS_KEY_MUST_BE_STRING, key.getClass().getSimpleName());
+            return Value.errorAt(location, ERROR_HAS_KEY_MUST_BE_STRING, key);
         }
         if (!(base instanceof ObjectValue obj)) {
             return Value.FALSE;
@@ -59,7 +59,7 @@ public class HasOperators {
             return Value.FALSE;
         }
         if (!(keys instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_ARRAY, keys.getClass().getSimpleName());
+            return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_ARRAY, keys);
         }
         val elementError = validateStringElements(arr, location);
         if (elementError != null) {
@@ -84,7 +84,7 @@ public class HasOperators {
             return Value.FALSE;
         }
         if (!(keys instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_ARRAY, keys.getClass().getSimpleName());
+            return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_ARRAY, keys);
         }
         val elementError = validateStringElements(arr, location);
         if (elementError != null) {
@@ -112,8 +112,7 @@ public class HasOperators {
     private static Value validateStringElements(ArrayValue arr, SourceLocation location) {
         for (int i = 0; i < arr.size(); i++) {
             if (!(arr.get(i) instanceof TextValue)) {
-                return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_STRING_ARRAY,
-                        arr.get(i).getClass().getSimpleName(), i);
+                return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_STRING_ARRAY, arr.get(i), i);
             }
         }
         return null;
