@@ -37,10 +37,7 @@ import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.Month;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -409,16 +406,6 @@ class TemporalFunctionLibraryTests {
     }
 
     @Test
-    void whenLocalConversionThenConvertsToUtc() {
-        val ldt = LocalDateTime.of(2021, Month.NOVEMBER, 8, 13, 0, 0);
-        val zdt = ZonedDateTime.of(ldt, ZoneId.systemDefault());
-        assertThat(TemporalFunctionLibrary.localIso(Value.of("2021-11-08T13:00:00")))
-                .isEqualTo(Value.of(zdt.toInstant().toString()));
-        assertThat(TemporalFunctionLibrary.localDin(Value.of("08.11.2021 13:00:00")))
-                .isEqualTo(Value.of(zdt.toInstant().toString()));
-    }
-
-    @Test
     void whenDateTimeConversionThenConvertsCorrectly() {
         assertThat(TemporalFunctionLibrary.dateTimeAtOffset(Value.of("2021-11-08T13:12:35"), Value.of("+05:00")))
                 .isEqualTo(Value.of("2021-11-08T08:12:35Z"));
@@ -447,18 +434,6 @@ class TemporalFunctionLibraryTests {
             assertThat(TemporalFunctionLibrary.timeBetween(Value.of("2021-01-01T23:30:00Z"),
                     Value.of("2021-01-08T00:30:00Z"), Value.of("WEEKS"))).isEqualTo(Value.of(1L));
         }
-    }
-
-    @Test
-    void whenZoneIdHandlingThenHandlesShortIdsAndEmptyString() {
-        val defaultZoneId = ZoneId.of("AET", ZoneId.SHORT_IDS);
-        try (MockedStatic<ZoneId> zoneIdMock = Mockito.mockStatic(ZoneId.class, Mockito.CALLS_REAL_METHODS)) {
-            zoneIdMock.when(ZoneId::systemDefault).thenReturn(defaultZoneId);
-            assertThat(TemporalFunctionLibrary.dateTimeAtZone(Value.of("2021-11-08T13:12:35"), Value.of("")))
-                    .isEqualTo(Value.of("2021-11-08T02:12:35Z"));
-        }
-        assertThat(TemporalFunctionLibrary.dateTimeAtZone(Value.of("2021-11-08T13:12:35"), Value.of("EST")))
-                .isEqualTo(Value.of("2021-11-08T18:12:35Z"));
     }
 
     @Test

@@ -85,6 +85,8 @@
 - `xml.valToXml` writes objects only, under the fixed element `root`, and refuses names that are no element names. An array is written as repeated elements, `null` as an empty element, and an array in an array is an error.
 - Timestamps in `time` and `x509.isValidAt` need seconds and an offset. `time.timeBetween` counts weeks and longer in UTC.
 - The `time` functions and the `<time.*>` attributes refuse the time zone names under `SystemV/`, which the IANA time zone database no longer holds.
+- `time.localIso`, `time.localDin` and a blank zone in `time.dateTimeAtZone`, `time.timeInZone` and `time.toZone` mean UTC instead of the time zone of the host. The short zone names of Java, such as `EST` and `PST`, are no time zones.
+- `time.durationFromISO` takes one minus sign in front of the whole duration and no sign inside it, and weeks only alone, as in `P2W`. `time.durationToISOCompact` writes a negative duration the same way, as `-PT1.5S`.
 - `semver` follows SemVer 2.0.0 and the range grammar of node-semver. `isPreRelease` is true only with pre-release identifiers, and `isStable` needs a major version above zero. An invalid range is an error in `satisfies`, `maxSatisfying` and `minSatisfying`, as is an entry of the array that is no version. Major, minor and patch go up to 9007199254740991. `requiredEngineVersion` in `pdp.json` reads its range the same way.
 - `x509.extractCommonName` returns the most specific CN.
 - `x509` refuses a certificate whose validity has fractional seconds, and the Base64 of a PEM text where the Base64 of a certificate is expected.

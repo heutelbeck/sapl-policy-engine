@@ -1,0 +1,1836 @@
+The library 'time': parsing, comparing, computing and formatting dates, times and durations in the
+forms of ISO 8601 and RFC 3339, as java.time does.
+
+An instant is written as a date and a time with an offset, or as a date, which stands for its
+start in UTC. Local date-times, blank zone arguments and the calendar units of 'timeBetween'
+from weeks upward use UTC, independently of the host timezone.
+Explicit zone arguments refuse SHORT_IDS aliases; region IDs, UTC and fixed offsets are accepted.
+
+=== five seconds in milliseconds
+time.durationOfSeconds
+5
+---
+value: 5000
+
+=== a fraction of a second in milliseconds
+time.durationOfSeconds
+1.5
+---
+value: 1500
+
+=== a fraction of a millisecond
+time.durationOfSeconds
+1.0005
+---
+error: Duration calculation overflowed for amount: 1.0005.
+
+=== negative seconds in milliseconds
+time.durationOfSeconds
+-2
+---
+value: -2000
+
+=== seconds beyond the range of milliseconds in 64 bits
+time.durationOfSeconds
+1e20
+---
+error: Duration calculation overflowed for amount: 1E+20.
+
+=== a text as seconds
+time.durationOfSeconds
+"5"
+---
+error: Function 'time.durationOfSeconds' argument 0: expected NumberValue but received TextValue
+
+=== two minutes in milliseconds
+time.durationOfMinutes
+2
+---
+value: 120000
+
+=== an hour in milliseconds
+time.durationOfHours
+1
+---
+value: 3600000
+
+=== a day in milliseconds
+time.durationOfDays
+1
+---
+value: 86400000
+
+=== days beyond the range of milliseconds in 64 bits
+time.durationOfDays
+1e15
+---
+error: Duration calculation overflowed for amount: 1000000000000000.
+
+=== an earlier instant before a later one
+time.before
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+value: true
+
+=== a later instant before an earlier one
+time.before
+"2021-01-02T00:00:00Z"
+"2021-01-01T00:00:00Z"
+---
+value: false
+
+=== an instant before itself
+time.before
+"2021-01-01T00:00:00Z"
+"2021-01-01T00:00:00Z"
+---
+value: false
+
+=== the same instant with another offset before it
+time.before
+"2021-01-01T01:00:00+01:00"
+"2021-01-01T00:00:00Z"
+---
+value: false
+
+=== a date before an instant of the next day
+time.before
+"2021-01-01"
+"2021-01-02T00:00:00Z"
+---
+value: true
+
+=== an instant in lower case before a later one
+time.before
+"2021-01-01t00:00:00z"
+"2021-01-02T00:00:00Z"
+---
+value: true
+
+=== an instant with a fraction of a second before a later one
+time.before
+"2021-01-01T00:00:00.5Z"
+"2021-01-01T00:00:00.6Z"
+---
+value: true
+
+=== an instant without seconds before a later one
+time.before
+"2021-01-01T10:15Z"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T10:15Z", "2021-01-02T00:00:00Z".
+
+=== a leap second before the next day
+time.before
+"2016-12-31T23:59:60Z"
+"2017-01-01T00:00:00Z"
+---
+value: true
+
+=== the end of a day written as 24:00 before the next day
+time.before
+"2021-01-01T24:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T24:00:00Z", "2021-01-02T00:00:00Z".
+
+=== an instant with an offset of hours only
+time.before
+"2021-01-01T00:00:00+01"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T00:00:00+01", "2021-01-02T00:00:00Z".
+
+=== an instant with an offset without a colon
+time.before
+"2021-01-01T00:00:00+0100"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T00:00:00+0100", "2021-01-02T00:00:00Z".
+
+=== an instant after the year 9999
+time.before
+"2021-01-01T00:00:00Z"
+"+10000-01-01T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T00:00:00Z", "+10000-01-01T00:00:00Z".
+
+=== an instant before the year 1
+time.before
+"-0001-01-01T00:00:00Z"
+"2021-01-01T00:00:00Z"
+---
+value: true
+
+=== an instant on the 30th of February
+time.before
+"2021-02-30T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-02-30T00:00:00Z", "2021-01-02T00:00:00Z".
+
+=== an instant without an offset
+time.before
+"2021-01-01T00:00:00"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T00:00:00", "2021-01-02T00:00:00Z".
+
+=== a text that is no instant
+time.before
+"nope"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "nope", "2021-01-02T00:00:00Z".
+
+=== the empty text as instant
+time.before
+""
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in comparison: "", "2021-01-02T00:00:00Z".
+
+=== a number as instant
+time.before
+5
+"2021-01-02T00:00:00Z"
+---
+error: Function 'time.before' argument 0: expected TextValue but received NumberValue
+
+=== a later instant after an earlier one
+time.after
+"2021-01-02T00:00:00Z"
+"2021-01-01T00:00:00Z"
+---
+value: true
+
+=== an earlier instant after a later one
+time.after
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+value: false
+
+=== an instant after a text that is no instant
+time.after
+"2021-01-01T00:00:00Z"
+"nope"
+---
+error: Invalid timestamp(s) in comparison: "2021-01-01T00:00:00Z", "nope".
+
+=== an instant between two others
+time.between
+"2021-01-01T12:00:00Z"
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+value: true
+
+=== an instant at the start of an interval
+time.between
+"2021-01-01T00:00:00Z"
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+value: true
+
+=== an instant at the end of an interval
+time.between
+"2021-01-02T00:00:00Z"
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+value: true
+
+=== an instant after an interval
+time.between
+"2021-01-03T00:00:00Z"
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+value: false
+
+=== an instant in an interval that ends before it starts
+time.between
+"2021-01-01T12:00:00Z"
+"2021-01-02T00:00:00Z"
+"2021-01-01T00:00:00Z"
+---
+value: false
+
+=== a text that is no instant in an interval
+time.between
+"nope"
+"2021-01-01T00:00:00Z"
+"2021-01-02T00:00:00Z"
+---
+error: Invalid timestamp(s) in range check: "nope" in ["2021-01-01T00:00:00Z", "2021-01-02T00:00:00Z"].
+
+=== the time between two instants in NANOS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"NANOS"
+---
+value: 69402645500000000
+
+=== the time between two instants in MICROS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"MICROS"
+---
+value: 69402645500000
+
+=== the time between two instants in MILLIS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"MILLIS"
+---
+value: 69402645500
+
+=== the time between two instants in SECONDS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"SECONDS"
+---
+value: 69402645
+
+=== the time between two instants in MINUTES
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"MINUTES"
+---
+value: 1156710
+
+=== the time between two instants in HOURS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"HOURS"
+---
+value: 19278
+
+=== the time between two instants in HALF_DAYS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"HALF_DAYS"
+---
+value: 1606
+
+=== the time between two instants in DAYS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"DAYS"
+---
+value: 803
+
+=== the time between two instants in WEEKS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"WEEKS"
+---
+value: 114
+
+=== the time between two instants in MONTHS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"MONTHS"
+---
+value: 26
+
+=== the time between two instants in YEARS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"YEARS"
+---
+value: 2
+
+=== the time between two instants in DECADES
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"DECADES"
+---
+value: 0
+
+=== the time between two instants in CENTURIES
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"CENTURIES"
+---
+value: 0
+
+=== the time between two instants in MILLENNIA
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"MILLENNIA"
+---
+value: 0
+
+=== the time between two instants in ERAS
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"ERAS"
+---
+value: 0
+
+=== the time between two instants backwards in days
+time.timeBetween
+"2023-03-15T18:30:45.5Z"
+"2021-01-01T12:00:00Z"
+"DAYS"
+---
+value: -803
+
+=== the time between two instants in nanoseconds beyond 64 bits
+time.timeBetween
+"1000-01-01T00:00:00Z"
+"2021-01-01T12:00:00Z"
+"NANOS"
+---
+error: Invalid timestamps or chrono unit: "1000-01-01T00:00:00Z", "2021-01-01T12:00:00Z", "NANOS".
+
+=== the time between two instants in a unit in lower case
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"days"
+---
+value: 803
+
+=== the time between two instants in a unit with spaces
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+" DAYS "
+---
+value: 803
+
+=== the time between two instants in the unit FOREVER
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"FOREVER"
+---
+error: Invalid timestamps or chrono unit: "2021-01-01T12:00:00Z", "2023-03-15T18:30:45.5Z", "FOREVER".
+
+=== the time between two instants in an unknown unit
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+"FORTNIGHTS"
+---
+error: Invalid timestamps or chrono unit: "2021-01-01T12:00:00Z", "2023-03-15T18:30:45.5Z", "FORTNIGHTS".
+
+=== the time between two instants in a blank unit
+time.timeBetween
+"2021-01-01T12:00:00Z"
+"2023-03-15T18:30:45.5Z"
+" "
+---
+error: Invalid timestamps or chrono unit: "2021-01-01T12:00:00Z", "2023-03-15T18:30:45.5Z", " ".
+
+=== the time between a text that is no instant and an instant
+time.timeBetween
+"nope"
+"2023-03-15T18:30:45.5Z"
+"DAYS"
+---
+error: Invalid timestamps or chrono unit: "nope", "2023-03-15T18:30:45.5Z", "DAYS".
+
+=== a day added
+time.plusDays
+"2021-01-31T00:00:00Z"
+1
+---
+value: "2021-02-01T00:00:00Z"
+
+=== a day added to a date
+time.plusDays
+"2021-01-31"
+1
+---
+value: "2021-02-01T00:00:00Z"
+
+=== negative days added
+time.plusDays
+"2021-01-31T00:00:00Z"
+-31
+---
+value: "2020-12-31T00:00:00Z"
+
+=== a fraction of a day added
+time.plusDays
+"2021-01-31T00:00:00Z"
+1.5
+---
+error: Temporal arithmetic failed for "2021-01-31T00:00:00Z" with amount 1.5.
+
+=== days added beyond the range of instants
+time.plusDays
+"2021-01-31T00:00:00Z"
+1e15
+---
+error: Temporal arithmetic failed for "2021-01-31T00:00:00Z" with amount 1000000000000000.
+
+=== days added beyond the range of 64 bits
+time.plusDays
+"2021-01-31T00:00:00Z"
+1e19
+---
+error: Temporal arithmetic failed for "2021-01-31T00:00:00Z" with amount 1E+19.
+
+=== days added to a text that is no instant
+time.plusDays
+"nope"
+1
+---
+error: Temporal arithmetic failed for "nope" with amount 1.
+
+=== a month added to the last day of January
+time.plusMonths
+"2021-01-31T10:00:00Z"
+1
+---
+value: "2021-02-28T10:00:00Z"
+
+=== a month added to the last day of January in a leap year
+time.plusMonths
+"2020-01-31T10:00:00Z"
+1
+---
+value: "2020-02-29T10:00:00Z"
+
+=== months added beyond the range of years
+time.plusMonths
+"2021-01-31T10:00:00Z"
+1e15
+---
+error: Temporal arithmetic failed for "2021-01-31T10:00:00Z" with amount 1000000000000000.
+
+=== a year added to the 29th of February
+time.plusYears
+"2020-02-29T10:00:00.25Z"
+1
+---
+value: "2021-02-28T10:00:00.250Z"
+
+=== a year subtracted from the year 0
+time.plusYears
+"0000-06-01T00:00:00Z"
+-1
+---
+value: "-0001-06-01T00:00:00Z"
+
+=== a year added to the year 9999
+time.plusYears
+"9999-06-01T00:00:00Z"
+1
+---
+value: "+10000-06-01T00:00:00Z"
+
+=== a day subtracted
+time.minusDays
+"2021-03-01T00:00:00Z"
+1
+---
+value: "2021-02-28T00:00:00Z"
+
+=== a month subtracted from the last day of March
+time.minusMonths
+"2021-03-31T00:00:00Z"
+1
+---
+value: "2021-02-28T00:00:00Z"
+
+=== a year subtracted from the 29th of February
+time.minusYears
+"2020-02-29T00:00:00Z"
+1
+---
+value: "2019-02-28T00:00:00Z"
+
+=== a nanosecond added
+time.plusNanos
+"2021-01-01T00:00:00Z"
+1
+---
+value: "2021-01-01T00:00:00.000000001Z"
+
+=== a million nanoseconds added
+time.plusNanos
+"2021-01-01T00:00:00Z"
+1000000
+---
+value: "2021-01-01T00:00:00.001Z"
+
+=== a millisecond added
+time.plusMillis
+"2021-01-01T00:00:00Z"
+1
+---
+value: "2021-01-01T00:00:00.001Z"
+
+=== half a second in milliseconds added
+time.plusMillis
+"2021-01-01T00:00:00Z"
+500
+---
+value: "2021-01-01T00:00:00.500Z"
+
+=== microseconds in milliseconds added
+time.plusMillis
+"2021-01-01T00:00:00.000123Z"
+1
+---
+value: "2021-01-01T00:00:00.001123Z"
+
+=== a second added
+time.plusSeconds
+"2021-01-01T00:00:00Z"
+1
+---
+value: "2021-01-01T00:00:01Z"
+
+=== a second added to the largest instant
+time.plusSeconds
+"+1000000000-12-31T23:59:59Z"
+1
+---
+error: Temporal arithmetic failed for "+1000000000-12-31T23:59:59Z" with amount 1.
+
+=== a nanosecond subtracted
+time.minusNanos
+"2021-01-01T00:00:00Z"
+1
+---
+value: "2020-12-31T23:59:59.999999999Z"
+
+=== a millisecond subtracted
+time.minusMillis
+"2021-01-01T00:00:00Z"
+1
+---
+value: "2020-12-31T23:59:59.999Z"
+
+=== a second subtracted
+time.minusSeconds
+"2021-01-01T00:00:00Z"
+1
+---
+value: "2020-12-31T23:59:59Z"
+
+=== a second subtracted from the smallest instant
+time.minusSeconds
+"-1000000000-01-01T00:00:00Z"
+1
+---
+error: Temporal arithmetic failed for "-1000000000-01-01T00:00:00Z" with amount 1.
+
+=== seconds added as text
+time.plusSeconds
+"2021-01-01T00:00:00Z"
+"1"
+---
+error: Function 'time.plusSeconds' argument 1: expected NumberValue but received TextValue
+
+=== the epoch second of an instant
+time.epochSecond
+"2021-01-01T00:00:00Z"
+---
+value: 1609459200
+
+=== the epoch second of an instant half a second before the epoch
+time.epochSecond
+"1969-12-31T23:59:59.5Z"
+---
+value: -1
+
+=== the epoch second of a date
+time.epochSecond
+"2021-01-01"
+---
+value: 1609459200
+
+=== the epoch second of a text that is no instant
+time.epochSecond
+"nope"
+---
+error: Invalid timestamp: "nope".
+
+=== the epoch millisecond of an instant
+time.epochMilli
+"2021-01-01T00:00:00.123456Z"
+---
+value: 1609459200123
+
+=== the epoch millisecond of an instant half a second before the epoch
+time.epochMilli
+"1969-12-31T23:59:59.5Z"
+---
+value: -500
+
+=== the epoch millisecond of an instant beyond the range of 64 bits
+time.epochMilli
+"+1000000000-01-01T00:00:00Z"
+---
+error: Invalid timestamp: "+1000000000-01-01T00:00:00Z".
+
+=== the epoch millisecond of an instant one nanosecond before the epoch
+time.epochMilli
+"1969-12-31T23:59:59.999999999Z"
+---
+value: -1
+
+=== the instant of epoch second 0
+time.ofEpochSecond
+0
+---
+value: "1970-01-01T00:00:00Z"
+
+=== the instant of a negative epoch second
+time.ofEpochSecond
+-1
+---
+value: "1969-12-31T23:59:59Z"
+
+=== the instant of a fraction of an epoch second
+time.ofEpochSecond
+1.5
+---
+error: Invalid epoch seconds: 1.5.
+
+=== the instant of an epoch second beyond the range of instants
+time.ofEpochSecond
+1e17
+---
+error: Invalid epoch seconds: 100000000000000000.
+
+=== the instant of an epoch millisecond
+time.ofEpochMilli
+1500
+---
+value: "1970-01-01T00:00:01.500Z"
+
+=== the instant of a negative epoch millisecond
+time.ofEpochMilli
+-1
+---
+value: "1969-12-31T23:59:59.999Z"
+
+=== the instant of an epoch millisecond beyond 64 bits
+time.ofEpochMilli
+1e19
+---
+error: Invalid epoch milliseconds: 1E+19.
+
+=== the week of the first of January 2021
+time.weekOfYear
+"2021-01-01T00:00:00"
+---
+value: 53
+
+=== the week of the first Monday of 2021
+time.weekOfYear
+"2021-01-04T00:00:00Z"
+---
+value: 1
+
+=== the week of the 31st of December 2024
+time.weekOfYear
+"2024-12-31T12:00:00+01:00"
+---
+value: 1
+
+=== the week of a date without a time
+time.weekOfYear
+"2021-01-01"
+---
+error: Invalid ISO datetime: "2021-01-01".
+
+=== the week of a date time with a zone
+time.weekOfYear
+"2021-01-04T00:00:00+01:00[Europe/Berlin]"
+---
+value: 1
+
+=== the day of the year of the last day of 2021
+time.dayOfYear
+"2021-12-31T10:00:00"
+---
+value: 365
+
+=== the day of the year of the last day of the leap year 2020
+time.dayOfYear
+"2020-12-31T10:00:00Z"
+---
+value: 366
+
+=== the day of the year of a text that is no date time
+time.dayOfYear
+"nope"
+---
+error: Invalid ISO datetime: "nope".
+
+=== the day of the week of the first of January 2021
+time.dayOfWeek
+"2021-01-01T00:00:00Z"
+---
+value: "FRIDAY"
+
+=== the day of the week of a date time without offset
+time.dayOfWeek
+"2021-01-03T23:59:59"
+---
+value: "SUNDAY"
+
+=== the day of the week of a date
+time.dayOfWeek
+"2021-01-03"
+---
+error: Invalid ISO datetime: "2021-01-03".
+
+=== a UTC instant is valid
+time.validUTC
+"2021-01-01T00:00:00Z"
+---
+value: true
+
+=== a date is a valid UTC time
+time.validUTC
+"2021-01-01"
+---
+value: true
+
+=== an instant with an offset is a valid UTC time
+time.validUTC
+"2021-01-01T00:00:00+02:00"
+---
+value: true
+
+=== a text that is no instant is no valid UTC time
+time.validUTC
+"nope"
+---
+value: false
+
+=== the empty text is no valid UTC time
+time.validUTC
+""
+---
+value: false
+
+=== a number is no valid UTC time
+time.validUTC
+5
+---
+value: false
+
+=== undefined is no valid UTC time
+time.validUTC
+undefined
+---
+value: false
+
+=== an RFC 3339 instant in UTC
+time.validRFC3339
+"2021-01-01T00:00:00Z"
+---
+value: true
+
+=== an RFC 3339 instant with an offset
+time.validRFC3339
+"2021-01-01T00:00:00+01:00"
+---
+value: true
+
+=== an RFC 3339 instant with a fraction
+time.validRFC3339
+"2021-01-01T00:00:00.123Z"
+---
+value: true
+
+=== an RFC 3339 leap second
+time.validRFC3339
+"2016-12-31T23:59:60Z"
+---
+value: true
+
+=== an instant in lower case as RFC 3339
+time.validRFC3339
+"2021-01-01t00:00:00z"
+---
+value: true
+
+=== an instant with an offset without a colon as RFC 3339
+time.validRFC3339
+"2021-01-01T00:00:00+0100"
+---
+value: false
+
+=== a date as RFC 3339
+time.validRFC3339
+"2021-01-01"
+---
+value: false
+
+=== a blank text as RFC 3339
+time.validRFC3339
+" "
+---
+value: false
+
+=== a number as RFC 3339
+time.validRFC3339
+5
+---
+value: false
+
+=== startOfDay of a Wednesday
+time.startOfDay
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-17T00:00:00Z"
+
+=== endOfDay of a Wednesday
+time.endOfDay
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-17T23:59:59.999999999Z"
+
+=== startOfWeek of a Wednesday
+time.startOfWeek
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-15T00:00:00Z"
+
+=== endOfWeek of a Wednesday
+time.endOfWeek
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-21T23:59:59.999999999Z"
+
+=== startOfMonth of a Wednesday
+time.startOfMonth
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-01T00:00:00Z"
+
+=== endOfMonth of a Wednesday
+time.endOfMonth
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-31T23:59:59.999999999Z"
+
+=== startOfYear of a Wednesday
+time.startOfYear
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-01-01T00:00:00Z"
+
+=== endOfYear of a Wednesday
+time.endOfYear
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-12-31T23:59:59.999999999Z"
+
+=== truncateToHour of a Wednesday
+time.truncateToHour
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-17T13:00:00Z"
+
+=== truncateToDay of a Wednesday
+time.truncateToDay
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-17T00:00:00Z"
+
+=== truncateToWeek of a Wednesday
+time.truncateToWeek
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-15T00:00:00Z"
+
+=== truncateToMonth of a Wednesday
+time.truncateToMonth
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-03-01T00:00:00Z"
+
+=== truncateToYear of a Wednesday
+time.truncateToYear
+"2021-03-17T13:45:30.123Z"
+---
+value: "2021-01-01T00:00:00Z"
+
+=== endOfMonth of February in a leap year
+time.endOfMonth
+"2020-02-10T00:00:00Z"
+---
+value: "2020-02-29T23:59:59.999999999Z"
+
+=== startOfWeek of a Monday
+time.startOfWeek
+"2021-03-15T00:00:00Z"
+---
+value: "2021-03-15T00:00:00Z"
+
+=== endOfWeek of a Sunday
+time.endOfWeek
+"2021-03-21T23:00:00Z"
+---
+value: "2021-03-21T23:59:59.999999999Z"
+
+=== startOfDay of an instant with an offset
+time.startOfDay
+"2021-03-17T00:30:00+01:00"
+---
+value: "2021-03-16T00:00:00Z"
+
+=== startOfDay of a date
+time.startOfDay
+"2021-03-17"
+---
+value: "2021-03-17T00:00:00Z"
+
+=== startOfDay of a text that is no instant
+time.startOfDay
+"nope"
+---
+error: Invalid timestamp: "nope".
+
+=== truncateToHour of a text that is no instant
+time.truncateToHour
+"nope"
+---
+error: Invalid timestamp: "nope".
+
+=== endOfYear of a text that is no instant
+time.endOfYear
+""
+---
+error: Invalid timestamp: "".
+
+=== a local ISO date time that is invalid
+time.localIso
+"2021-01-01"
+---
+error: Invalid local datetime: "2021-01-01".
+
+=== a local DIN date time that is invalid
+time.localDin
+"2021-01-01T00:00:00"
+---
+error: Invalid DIN datetime (expected dd.MM.yyyy HH:mm:ss): "2021-01-01T00:00:00".
+
+=== a local DIN date time with a one digit day
+time.localDin
+"1.01.2021 00:00:00"
+---
+error: Invalid DIN datetime (expected dd.MM.yyyy HH:mm:ss): "1.01.2021 00:00:00".
+
+=== a local date time at an offset
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"+02:00"
+---
+value: "2021-01-01T10:00:00Z"
+
+=== a local date time at the offset Z
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"Z"
+---
+value: "2021-01-01T12:00:00Z"
+
+=== a local date time at an offset of one digit
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"+2"
+---
+value: "2021-01-01T10:00:00Z"
+
+=== a local date time at an offset without a colon
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"-0130"
+---
+value: "2021-01-01T13:30:00Z"
+
+=== a local date time at an offset with seconds
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"+01:00:30"
+---
+value: "2021-01-01T10:59:30Z"
+
+=== a local date time with a fraction at an offset
+time.dateTimeAtOffset
+"2021-01-01T12:00:00.5"
+"+01:00"
+---
+value: "2021-01-01T11:00:00.500Z"
+
+=== a local date time at an offset beyond 18 hours
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"+19:00"
+---
+error: Invalid offset "+19:00" for datetime "2021-01-01T12:00:00".
+
+=== a local date time at a blank offset
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+""
+---
+error: Invalid offset "" for datetime "2021-01-01T12:00:00".
+
+=== a local date time at a text that is no offset
+time.dateTimeAtOffset
+"2021-01-01T12:00:00"
+"abc"
+---
+error: Invalid offset "abc" for datetime "2021-01-01T12:00:00".
+
+=== a date time with an offset at an offset
+time.dateTimeAtOffset
+"2021-01-01T12:00:00Z"
+"+01:00"
+---
+error: Invalid offset "+01:00" for datetime "2021-01-01T12:00:00Z".
+
+=== a local date time in the zone Europe/Berlin
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"Europe/Berlin"
+---
+value: "2021-07-01T10:00:00Z"
+
+=== a local date time in the zone America/New_York
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"America/New_York"
+---
+value: "2021-07-01T16:00:00Z"
+
+=== a local date time in the zone UTC
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"UTC"
+---
+value: "2021-07-01T12:00:00Z"
+
+=== a local date time in the zone GMT
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"GMT"
+---
+value: "2021-07-01T12:00:00Z"
+
+=== a local date time in the zone Z
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"Z"
+---
+value: "2021-07-01T12:00:00Z"
+
+=== a local date time in the zone EST
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"EST"
+---
+error: Invalid timezone "EST" for datetime "2021-07-01T12:00:00".
+
+=== a local date time in the zone PST
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"PST"
+---
+error: Invalid timezone "PST" for datetime "2021-07-01T12:00:00".
+
+=== a local date time in the zone GMT+2
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"GMT+2"
+---
+value: "2021-07-01T10:00:00Z"
+
+=== a local date time in the zone UTC+01:00
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"UTC+01:00"
+---
+value: "2021-07-01T11:00:00Z"
+
+=== a local date time in the zone +03:00
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"+03:00"
+---
+value: "2021-07-01T09:00:00Z"
+
+=== a local date time in the zone Asia/Kolkata
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"Asia/Kolkata"
+---
+value: "2021-07-01T06:30:00Z"
+
+=== a local date time in a zone with spaces
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+" Europe/Berlin "
+---
+value: "2021-07-01T10:00:00Z"
+
+=== a local date time in a gap of daylight saving time
+time.dateTimeAtZone
+"2021-03-28T02:30:00"
+"Europe/Berlin"
+---
+value: "2021-03-28T01:30:00Z"
+
+=== a local date time in an overlap of daylight saving time
+time.dateTimeAtZone
+"2021-10-31T02:30:00"
+"Europe/Berlin"
+---
+value: "2021-10-31T00:30:00Z"
+
+=== a local date time in an unknown zone
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"Mars/Olympus"
+---
+error: Invalid timezone "Mars/Olympus" for datetime "2021-07-01T12:00:00".
+
+=== a local date time in a zone in lower case
+time.dateTimeAtZone
+"2021-07-01T12:00:00"
+"europe/berlin"
+---
+error: Invalid timezone "europe/berlin" for datetime "2021-07-01T12:00:00".
+
+=== a date time with an offset converted to UTC
+time.offsetDateTime
+"2021-01-01T12:00:00+02:00"
+---
+value: "2021-01-01T10:00:00Z"
+
+=== a date time with an offset and a zone converted to UTC
+time.offsetDateTime
+"2021-01-01T12:00:00+01:00[Europe/Berlin]"
+---
+value: "2021-01-01T11:00:00Z"
+
+=== a date time without an offset converted to UTC
+time.offsetDateTime
+"2021-01-01T12:00:00"
+---
+error: Invalid ISO datetime: "2021-01-01T12:00:00".
+
+=== a time with an offset converted to UTC
+time.offsetTime
+"12:00:00+02:00"
+---
+value: "10:00"
+
+=== a time with a fraction and an offset converted to UTC
+time.offsetTime
+"12:30:15.5-01:00"
+---
+value: "13:30:15.500"
+
+=== a time with an offset converted to UTC across midnight
+time.offsetTime
+"23:00:00-02:00"
+---
+value: "01:00"
+
+=== a time with seconds and an offset converted to UTC
+time.offsetTime
+"12:00:01Z"
+---
+value: "12:00:01"
+
+=== a time without an offset converted to UTC
+time.offsetTime
+"12:00:00"
+---
+error: Invalid time: "12:00:00".
+
+=== a local time at an offset
+time.timeAtOffset
+"12:00:00"
+"+02:00"
+---
+value: "10:00"
+
+=== a local time without seconds at an offset
+time.timeAtOffset
+"12:00"
+"-01:00"
+---
+value: "13:00"
+
+=== a local time at a text that is no offset
+time.timeAtOffset
+"12:00:00"
+"nope"
+---
+error: Invalid offset "nope" for time "12:00:00".
+
+=== a local time on a date in a zone
+time.timeInZone
+"12:00:00"
+"2021-07-01"
+"Europe/Berlin"
+---
+value: "10:00"
+
+=== a local time on a date in winter in a zone
+time.timeInZone
+"12:00:00.25"
+"2021-01-01"
+"Europe/Berlin"
+---
+value: "11:00:00.250"
+
+=== a local time on a text that is no date in a zone
+time.timeInZone
+"12:00:00"
+"nope"
+"Europe/Berlin"
+---
+error: Invalid timezone "Europe/Berlin" for time "12:00:00" on date "nope".
+
+=== a local time on a date in an unknown zone
+time.timeInZone
+"12:00:00"
+"2021-07-01"
+"Mars/Olympus"
+---
+error: Invalid timezone "Mars/Olympus" for time "12:00:00" on date "2021-07-01".
+
+=== a time after noon with AM and PM
+time.timeAMPM
+"01:30:00 PM"
+---
+value: "13:30"
+
+=== midnight with AM and PM
+time.timeAMPM
+"12:00:00 AM"
+---
+value: "00:00"
+
+=== noon with AM and PM in lower case
+time.timeAMPM
+"12:15:30 pm"
+---
+value: "12:15:30"
+
+=== an hour beyond 12 with AM and PM
+time.timeAMPM
+"13:00:00 PM"
+---
+error: Invalid AM/PM time (expected hh:mm:ss AM/PM): "13:00:00 PM".
+
+=== an hour of one digit with AM and PM
+time.timeAMPM
+"1:30:00 PM"
+---
+error: Invalid AM/PM time (expected hh:mm:ss AM/PM): "1:30:00 PM".
+
+=== a time with AM and PM without seconds
+time.timeAMPM
+"01:30 PM"
+---
+error: Invalid AM/PM time (expected hh:mm:ss AM/PM): "01:30 PM".
+
+=== the date of a date time
+time.dateOf
+"2021-01-01T12:00:00Z"
+---
+value: "2021-01-01"
+
+=== the date of a date time after the year 9999
+time.dateOf
+"+10000-01-01T00:00:00"
+---
+value: "+10000-01-01"
+
+=== the date of a text that is no date time
+time.dateOf
+"2021-01-01"
+---
+error: Invalid ISO datetime: "2021-01-01".
+
+=== the time of a date time
+time.timeOf
+"2021-01-01T12:34:56.789Z"
+---
+value: "12:34:56"
+
+=== the time of a date time at noon
+time.timeOf
+"2021-01-01T12:00:00"
+---
+value: "12:00:00"
+
+=== the time of a date time without seconds
+time.timeOf
+"2021-01-01T12:00"
+---
+value: "12:00:00"
+
+=== the hour of a date time
+time.hourOf
+"2021-01-01T12:34:56Z"
+---
+value: 12
+
+=== the minute of a date time
+time.minuteOf
+"2021-01-01T12:34:56Z"
+---
+value: 34
+
+=== the second of a date time
+time.secondOf
+"2021-01-01T12:34:56Z"
+---
+value: 56
+
+=== the hour of a date time with an offset
+time.hourOf
+"2021-01-01T12:34:56+05:00"
+---
+value: 12
+
+=== the second of a text that is no date time
+time.secondOf
+"nope"
+---
+error: Invalid ISO datetime: "nope".
+
+=== the ISO duration PT1H30M
+time.durationFromISO
+"PT1H30M"
+---
+value: 5400000
+
+=== the ISO duration P1D
+time.durationFromISO
+"P1D"
+---
+value: 86400000
+
+=== the ISO duration P1Y
+time.durationFromISO
+"P1Y"
+---
+value: 31556952000
+
+=== the ISO duration P1M
+time.durationFromISO
+"P1M"
+---
+value: 2629746000
+
+=== the ISO duration P2W
+time.durationFromISO
+"P2W"
+---
+value: 1209600000
+
+=== the ISO duration PT0.5S
+time.durationFromISO
+"PT0.5S"
+---
+value: 500
+
+=== the ISO duration -PT1H
+time.durationFromISO
+"-PT1H"
+---
+value: -3600000
+
+=== the ISO duration P1DT2H
+time.durationFromISO
+"P1DT2H"
+---
+value: 93600000
+
+=== the ISO duration P1Y2M3DT4H
+time.durationFromISO
+"P1Y2M3DT4H"
+---
+value: 37090044000
+
+=== the ISO duration PT1M
+time.durationFromISO
+"PT1M"
+---
+value: 60000
+
+=== the ISO duration P1M2D
+time.durationFromISO
+"P1M2D"
+---
+value: 2802546000
+
+=== the ISO duration p1d
+time.durationFromISO
+"p1d"
+---
+value: 86400000
+
+=== the ISO duration PT-1.5S
+time.durationFromISO
+"PT-1.5S"
+---
+error: Invalid ISO duration: "PT-1.5S".
+
+=== the ISO duration P-1Y
+time.durationFromISO
+"P-1Y"
+---
+error: Invalid ISO duration: "P-1Y".
+
+=== the ISO duration PT1H-30M
+time.durationFromISO
+"PT1H-30M"
+---
+error: Invalid ISO duration: "PT1H-30M".
+
+=== the ISO duration PT9223372036854775807S
+time.durationFromISO
+"PT9223372036854775807S"
+---
+error: Invalid ISO duration: "PT9223372036854775807S".
+
+=== the ISO duration nope
+time.durationFromISO
+"nope"
+---
+error: Invalid ISO duration: "nope".
+
+=== the empty ISO duration
+time.durationFromISO
+""
+---
+error: ISO duration parameter cannot be blank.
+
+=== a blank ISO duration
+time.durationFromISO
+" "
+---
+error: ISO duration parameter cannot be blank.
+
+=== the compact ISO duration of 5400000 milliseconds
+time.durationToISOCompact
+5400000
+---
+value: "PT1H30M"
+
+=== the compact ISO duration of 0 milliseconds
+time.durationToISOCompact
+0
+---
+value: "PT0S"
+
+=== the compact ISO duration of 500 milliseconds
+time.durationToISOCompact
+500
+---
+value: "PT0.5S"
+
+=== the compact ISO duration of -500 milliseconds
+time.durationToISOCompact
+-500
+---
+value: "-PT0.5S"
+
+=== the compact ISO duration of 90061001 milliseconds
+time.durationToISOCompact
+90061001
+---
+value: "PT25H1M1.001S"
+
+=== the compact ISO duration of -1500 milliseconds
+time.durationToISOCompact
+-1500
+---
+value: "-PT1.5S"
+
+=== the compact ISO duration of 1 milliseconds
+time.durationToISOCompact
+1
+---
+value: "PT0.001S"
+
+=== the compact ISO duration of -90061001 milliseconds
+time.durationToISOCompact
+-90061001
+---
+value: "-PT25H1M1.001S"
+
+=== the compact ISO duration of a fraction of a millisecond
+time.durationToISOCompact
+1.5
+---
+error: Invalid duration milliseconds: 1.5.
+
+=== the verbose ISO duration of 5400000 milliseconds
+time.durationToISOVerbose
+5400000
+---
+value: "PT1H30M"
+
+=== the verbose ISO duration of 0 milliseconds
+time.durationToISOVerbose
+0
+---
+value: "PT0S"
+
+=== the verbose ISO duration of 500 milliseconds
+time.durationToISOVerbose
+500
+---
+value: "PT0S"
+
+=== the verbose ISO duration of 31556952000 milliseconds
+time.durationToISOVerbose
+31556952000
+---
+value: "P1Y"
+
+=== the verbose ISO duration of 86400000 milliseconds
+time.durationToISOVerbose
+86400000
+---
+value: "P1D"
+
+=== the verbose ISO duration of 100000000000 milliseconds
+time.durationToISOVerbose
+100000000000
+---
+value: "P3Y2MT19H20M52S"
+
+=== the verbose ISO duration of -5000 milliseconds
+time.durationToISOVerbose
+-5000
+---
+value: "PT0S"
+
+=== the verbose ISO duration of 2629746000 milliseconds
+time.durationToISOVerbose
+2629746000
+---
+value: "P1M"
+
+=== the verbose ISO duration of 63113904000 milliseconds
+time.durationToISOVerbose
+63113904000
+---
+value: "P2Y"
+
+=== the verbose ISO duration of milliseconds beyond 64 bits
+time.durationToISOVerbose
+1e19
+---
+error: Invalid duration milliseconds: 1E+19.
+
+=== an instant in a zone
+time.toZone
+"2021-01-01T00:00:00Z"
+"Europe/Berlin"
+---
+value: "2021-01-01T01:00:00+01:00"
+
+=== an instant in summer in a zone
+time.toZone
+"2021-07-01T00:00:00Z"
+"Europe/Berlin"
+---
+value: "2021-07-01T02:00:00+02:00"
+
+=== an instant in the zone UTC
+time.toZone
+"2021-01-01T00:00:00Z"
+"UTC"
+---
+value: "2021-01-01T00:00:00Z"
+
+=== an instant with a fraction in a zone
+time.toZone
+"2021-01-01T00:00:00.5Z"
+"Asia/Kolkata"
+---
+value: "2021-01-01T05:30:00.5+05:30"
+
+=== an instant in a zone with an offset of seconds
+time.toZone
+"1890-01-01T00:00:00Z"
+"Europe/Berlin"
+---
+value: "1890-01-01T00:53:28+00:53:28"
+
+=== an instant in an unknown zone
+time.toZone
+"2021-01-01T00:00:00Z"
+"Mars/Olympus"
+---
+error: Invalid timezone "Mars/Olympus" for datetime "2021-01-01T00:00:00Z".
+
+=== an instant at an offset
+time.toOffset
+"2021-01-01T00:00:00Z"
+"+05:30"
+---
+value: "2021-01-01T05:30:00+05:30"
+
+=== an instant at the offset zero
+time.toOffset
+"2021-01-01T00:00:00Z"
+"+00:00"
+---
+value: "2021-01-01T00:00:00Z"
+
+=== an instant at a text that is no offset
+time.toOffset
+"2021-01-01T00:00:00Z"
+"nope"
+---
+error: Invalid offset "nope" for datetime "2021-01-01T00:00:00Z".
+
+=== the age on the day before the birthday
+time.ageInYears
+"2000-03-01"
+"2021-02-28"
+---
+value: 20
+
+=== the age on the birthday
+time.ageInYears
+"2000-01-01"
+"2021-01-01"
+---
+value: 21
+
+=== the age of someone born on the 29th of February
+time.ageInYears
+"2000-02-29"
+"2021-02-28"
+---
+value: 20
+
+=== the age before birth
+time.ageInYears
+"2021-01-01"
+"2000-01-01"
+---
+value: -21
+
+=== the age with instants
+time.ageInYears
+"2000-01-01T23:00:00Z"
+"2021-01-01T01:00:00Z"
+---
+value: 21
+
+=== the age of a text that is no date
+time.ageInYears
+"nope"
+"2021-01-01"
+---
+error: Invalid date(s): "nope", "2021-01-01".
+
+=== the age in months one day before a month
+time.ageInMonths
+"2000-01-15"
+"2000-03-14"
+---
+value: 1
+
+=== the age in months over years
+time.ageInMonths
+"2000-01-15"
+"2021-03-15"
+---
+value: 254
+
+=== the age in months before birth
+time.ageInMonths
+"2021-03-15"
+"2000-01-15"
+---
+value: -254
+
+=== a call of a function with a missing argument
+time.ageInMonths
+"2000-01-15"
+---
+error: No matching function found for FunctionInvocation[functionName=time.ageInMonths, arguments=["2000-01-15"]].
+
+=== the last supported instant uses regional future rules
+time.toZone
+"9999-12-31T23:59:59.999999999Z"
+"Asia/Kathmandu"
+---
+value: "+10000-01-01T05:44:59.999999999+05:45"
+
+=== a supported instant can render in the following year
+time.toZone
+"9999-12-31T23:59:59.000000001-18:00"
+"Australia/Sydney"
+---
+value: "+10000-01-02T04:59:59.000000001+11:00"
+
+=== a local date time in ISO form is read in UTC
+time.localIso
+"2021-11-08T13:00:00"
+---
+value: "2021-11-08T13:00:00Z"
+
+=== a local date time in DIN form is read in UTC
+time.localDin
+"08.11.2021 13:00:00"
+---
+value: "2021-11-08T13:00:00Z"
+
+=== a local date time in the empty zone is read in UTC
+time.dateTimeAtZone
+"2021-11-08T13:12:35"
+""
+---
+value: "2021-11-08T13:12:35Z"
+
+=== a local date time in a blank zone is read in UTC
+time.dateTimeAtZone
+"2021-11-08T13:12:35"
+"  "
+---
+value: "2021-11-08T13:12:35Z"
+
+=== the ISO duration P1W2D of weeks beside days
+time.durationFromISO
+"P1W2D"
+---
+error: Invalid ISO duration: "P1W2D".

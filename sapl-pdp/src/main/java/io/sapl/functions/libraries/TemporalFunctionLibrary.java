@@ -35,6 +35,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.Locale;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Functions for temporal operations in authorization policies. Handles
@@ -89,6 +90,19 @@ public class TemporalFunctionLibrary {
               age >= 18;
             ```
             """;
+
+    // One optional sign in front, then weeks alone or years, months, days and a time of day. A fraction
+    // of a second is read to the millisecond.
+    private static final Pattern ISO_DURATION = Pattern
+            .compile(
+                    "-?P(?=[0-9T])(?:(?<weeks>[0-9]++)W|(?:(?<years>[0-9]++)Y)?(?:(?<months>[0-9]++)M)?"
+                            + "(?:(?<days>[0-9]++)D)?(?:T(?=[0-9])(?:(?<hours>[0-9]++)H)?(?:(?<minutes>[0-9]++)M)?"
+                            + "(?:(?<seconds>[0-9]++)(?:[.,](?<fraction>[0-9]{1,3})[0-9]*+)?S)?)?)",
+                    Pattern.CASE_INSENSITIVE);
+
+    // The units of the groups of whole numbers in ISO_DURATION, in the order of the groups.
+    private static final ChronoUnit[] DURATION_UNITS = { ChronoUnit.WEEKS, ChronoUnit.YEARS, ChronoUnit.MONTHS,
+            ChronoUnit.DAYS, ChronoUnit.HOURS, ChronoUnit.MINUTES, ChronoUnit.SECONDS };
 
     // 30.436875 and 365.2425 days.
     private static final long MILLIS_PER_MONTH = 2_629_746_000L;
@@ -784,33 +798,31 @@ public class TemporalFunctionLibrary {
     }
 
     @Function(docs = """
-            ```localIso(TEXT localDateTime)```: Parses an ISO 8601 date-time string without timezone offset using
-            the PDP's system default timezone.
+            ```localIso(TEXT localDateTime)```: Parses an ISO 8601 date-time string without timezone offset as a
+            time in UTC, whatever the time zone of the host is.
 
             **Example:**
 
-            With system default timezone Europe/Berlin, the expression
-            ```time.localIso("2021-11-08T13:00:00")``` returns ```"2021-11-08T12:00:00Z"```.""")
+            The expression ```time.localIso("2021-11-08T13:00:00")``` returns ```"2021-11-08T13:00:00Z"```.""")
     public static Value localIso(TextValue localDateTime) {
         return guarded(() -> {
             return Value.of(localDateTimeToInstant(
-                    parseLocalDateTime(localDateTime.value(), DateTimeFormatter.ISO_LOCAL_DATE_TIME),
-                    ZoneId.systemDefault()).toString());
+                    parseLocalDateTime(localDateTime.value(), DateTimeFormatter.ISO_LOCAL_DATE_TIME), ZoneOffset.UTC)
+                    .toString());
         }, ERROR_INVALID_LOCAL_DATETIME, localDateTime);
     }
 
     @Function(docs = """
-            ```localDin(TEXT dinDateTime)```: Parses a DIN date-time string without timezone offset using
-            the PDP's system default timezone. Returns an ISO 8601 string.
+            ```localDin(TEXT dinDateTime)```: Parses a DIN date-time string without timezone offset as a
+            time in UTC, whatever the time zone of the host is. Returns an ISO 8601 string.
 
             **Example:**
 
-            With system default timezone Europe/Berlin, the expression
-            ```time.localDin("08.11.2021 13:00:00")``` returns ```"2021-11-08T12:00:00Z"```.""")
+            The expression ```time.localDin("08.11.2021 13:00:00")``` returns ```"2021-11-08T13:00:00Z"```.""")
     public static Value localDin(TextValue dinDateTime) {
         return guarded(() -> {
             return Value.of(localDateTimeToInstant(parseLocalDateTime(dinDateTime.value(), DIN_DATE_TIME_FORMATTER),
-                    ZoneId.systemDefault()).toString());
+                    ZoneOffset.UTC).toString());
         }, ERROR_INVALID_DIN_DATETIME, dinDateTime);
     }
 
@@ -834,7 +846,8 @@ public class TemporalFunctionLibrary {
             ```dateTimeAtZone(TEXT localDateTime, TEXT zoneId)```: Parses an ISO 8601 date-time string and
             returns the matching ISO 8601 instant at UTC for the provided timezone.
 
-            If zoneId is empty or blank, uses system default timezone.
+            If zoneId is empty or blank, UTC is used. The short names of Java, such as `EST` and `PST`,
+            are no time zones.
             See [timezone database](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) for valid zoneId values.
 
             **Example:**
@@ -988,45 +1001,38 @@ public class TemporalFunctionLibrary {
             ```durationFromISO(TEXT isoDuration)```: Parses an ISO 8601 duration string and returns the duration
             in milliseconds.
 
-            Format: P[n]Y[n]M[n]W[n]DT[n]H[n]M[n]S. Years (Y) and Months (M) are approximated:
-            1 year = 365.2425 days, 1 month = 30.436875 days.
+            The duration holds years, months, days and an optional time of day in this order, or weeks
+            alone, such as `P2W`. One minus sign in front negates the whole duration. No part has a
+            sign of its own. Years and months are approximated: 1 year = 365.2425 days,
+            1 month = 30.436875 days. A fraction of a second is read to the millisecond.
 
             **Examples:**
 
             The expression ```time.durationFromISO("P1D")``` returns ```86400000``` (1 day in milliseconds).
             The expression ```time.durationFromISO("PT2H30M")``` returns ```9000000``` (2.5 hours in milliseconds).
-            The expression ```time.durationFromISO("P1Y2M3DT4H5M6S")``` returns duration in milliseconds.""")
+            The expression ```time.durationFromISO("P1Y2M3DT4H5M6S")``` returns ```37090350000```.""")
     public static Value durationFromISO(TextValue isoDuration) {
+        val text = isoDuration.value();
+        if (text.isBlank()) {
+            return Value.error(ERROR_ISO_DURATION_BLANK);
+        }
+        val parts = ISO_DURATION.matcher(text);
+        if (!parts.matches()) {
+            return Value.error(ERROR_INVALID_ISO_DURATION, isoDuration);
+        }
         return guarded(() -> {
-            if (isoDuration.value().isBlank()) {
-                return Value.error(ERROR_ISO_DURATION_BLANK);
-            }
-
-            val durationStr = isoDuration.value();
-            var totalMillis = 0L;
-
-            val timePartStart = durationStr.indexOf('T');
-            val datePart      = timePartStart < 0 ? durationStr : durationStr.substring(0, timePartStart);
-
-            val hasPeriodComponents = datePart.contains("Y") || datePart.contains("M") || datePart.contains("W");
-
-            if (hasPeriodComponents) {
-                val period = Period.parse(datePart);
-                totalMillis += period.getYears() * MILLIS_PER_YEAR;
-                totalMillis += period.getMonths() * MILLIS_PER_MONTH;
-                totalMillis += period.getDays() * 24L * 60 * 60 * 1000;
-
-                if (timePartStart >= 0) {
-                    val timePart = "PT" + durationStr.substring(timePartStart + 1);
-                    val duration = Duration.parse(timePart);
-                    totalMillis += duration.toMillis();
+            val sign     = text.charAt(0) == '-' ? -1 : 1;
+            val fraction = parts.group("fraction");
+            var millis   = fraction == null ? 0L : sign * Long.parseLong((fraction + "00").substring(0, 3));
+            for (var i = 0; i < DURATION_UNITS.length; i++) {
+                val group = i + 1;
+                if (parts.start(group) >= 0) {
+                    val amount = Long.parseLong(text, parts.start(group), parts.end(group), 10);
+                    val unit   = sign * DURATION_UNITS[i].getDuration().toMillis();
+                    millis = Math.addExact(millis, Math.multiplyExact(amount, unit));
                 }
-            } else {
-                val duration = Duration.parse(durationStr);
-                totalMillis = duration.toMillis();
             }
-
-            return Value.of(totalMillis);
+            return Value.of(millis);
         }, ERROR_INVALID_ISO_DURATION, isoDuration);
     }
 
@@ -1035,6 +1041,7 @@ public class TemporalFunctionLibrary {
             ISO 8601 duration string.
 
             Uses only hours, minutes and seconds, so the result is exact. A day is written as 24 hours.
+            A negative duration has one minus sign in front.
             ```time.durationFromISO``` reads the result back to the same number of milliseconds.
 
             **Examples:**
@@ -1045,7 +1052,7 @@ public class TemporalFunctionLibrary {
     public static Value durationToISOCompact(NumberValue milliseconds) {
         return guarded(() -> {
             val duration = Duration.ofMillis(exactLong(milliseconds));
-            return Value.of(duration.toString());
+            return Value.of(duration.isNegative() ? "-" + duration.abs() : duration.toString());
         }, ERROR_INVALID_DURATION_MILLIS, milliseconds);
     }
 
@@ -1179,16 +1186,16 @@ public class TemporalFunctionLibrary {
     }
 
     /**
-     * Parses zone parameter to a ZoneId. Returns system default if parameter is
-     * blank.
+     * Parses zone parameter to a ZoneId. Returns UTC if parameter is blank. The
+     * short names of ZoneId.SHORT_IDS, such as EST and PST, are no time zones.
      */
     private static ZoneId zoneIdOf(TextValue zone) {
         val zoneIdStr = zone.value().trim();
         if (zoneIdStr.isBlank()) {
-            return ZoneId.systemDefault();
+            return ZoneOffset.UTC;
         }
         if (ZoneId.SHORT_IDS.containsKey(zoneIdStr)) {
-            return ZoneId.of(zoneIdStr, ZoneId.SHORT_IDS);
+            throw new DateTimeException(ERROR_INVALID_ZONE.formatted(zoneIdStr));
         }
         return TimeZoneReader.read(zoneIdStr)
                 .orElseThrow(() -> new DateTimeException(ERROR_INVALID_ZONE.formatted(zoneIdStr)));

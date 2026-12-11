@@ -32,9 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TemporalIsoDurationTests {
 
     @ParameterizedTest(name = "{0} is {1} ms")
-    @CsvSource({ "P1Y2M3DT4H5M6S, 37090350000", "P1MT1M, 2629806000", "P2W, 1209600000", "P1W2D, 777600000",
-            "P1Y, 31556952000", "P2Y, 63113904000", "P1M, 2629746000", "PT1M, 60000", "P1DT12H, 129600000",
-            "PT0.5S, 500" })
+    @CsvSource({ "P1Y2M3DT4H5M6S, 37090350000", "P1MT1M, 2629806000", "P2W, 1209600000", "P1Y, 31556952000",
+            "P2Y, 63113904000", "P1M, 2629746000", "PT1M, 60000", "P1DT12H, 129600000", "PT0.5S, 500" })
     @DisplayName("A duration sums its calendar and clock parts")
     void whenDurationHasCalendarAndClockPartsThenAllPartsAreSummed(String duration, long milliseconds) {
         assertThat(TemporalFunctionLibrary.durationFromISO((TextValue) Value.of(duration)))
