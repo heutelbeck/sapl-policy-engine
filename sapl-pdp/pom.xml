@@ -232,4 +232,42 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Packs the contract of the attribute repository interface, which the repository
+             modules run against their stores, into a test jar. Only the contract and its
+             recorder go in. The jar exists only in builds that compile tests and is never
+             published: the deploy profile sets contract-suite.skip. -->
+        <profile>
+            <id>contract-suite</id>
+            <activation>
+                <property>
+                    <name>!maven.test.skip</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>contract-suite</id>
+                                <goals>
+                                    <goal>test-jar</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${contract-suite.skip}</skip>
+                                    <includes>
+                                        <include>io/sapl/attributes/repository/AttributeRepositoryInterfaceContractTests*.class</include>
+                                        <include>io/sapl/attributes/repository/ContractRecorder*.class</include>
+                                    </includes>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

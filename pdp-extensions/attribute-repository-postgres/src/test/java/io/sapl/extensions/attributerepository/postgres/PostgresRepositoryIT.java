@@ -73,7 +73,7 @@ import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
-import io.sapl.extensions.attributerepository.ContractRecorder;
+import io.sapl.attributes.repository.ContractRecorder;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.StoreFailedException;
@@ -333,11 +333,11 @@ class PostgresRepositoryIT extends AttributeRepositoryContractTests {
     void whenSchemaDroppedThenCreatedAgainOnReconnect() {
         val application = application(ContractRecorder.recording());
         application.publish(new Put(A, Value.of(1)));
-        setReachable(application.store(), false);
+        setReachable(storeOf(application), false);
         execute("""
                 DROP TABLE {p}_values, {p}_sequence_numbers, {p}_transactions, {p}_receipts CASCADE
                 """);
-        setReachable(application.store(), true);
+        setReachable(storeOf(application), true);
         await().atMost(WAIT).until(() -> application.publish(new Put(B, Value.of(2))) == APPLIED);
         assertThat(application.subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(2)));
     }

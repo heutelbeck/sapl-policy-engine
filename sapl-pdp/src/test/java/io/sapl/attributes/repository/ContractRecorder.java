@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.extensions.attributerepository;
+package io.sapl.attributes.repository;
 
 import java.time.Duration;
 import java.util.List;
@@ -28,9 +28,6 @@ import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
-import io.sapl.attributes.repository.AttributeAddress;
-import io.sapl.attributes.repository.AttributeValue;
-import io.sapl.attributes.repository.RepositoryListener;
 import lombok.SneakyThrows;
 
 /**

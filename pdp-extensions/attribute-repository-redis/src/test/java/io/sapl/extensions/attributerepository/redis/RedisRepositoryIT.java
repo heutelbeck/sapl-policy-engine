@@ -66,7 +66,7 @@ import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
-import io.sapl.extensions.attributerepository.ContractRecorder;
+import io.sapl.attributes.repository.ContractRecorder;
 import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;

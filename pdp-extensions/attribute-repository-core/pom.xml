@@ -115,6 +115,15 @@
 					<name>!maven.test.skip</name>
 				</property>
 			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>io.sapl</groupId>
+					<artifactId>sapl-pdp</artifactId>
+					<version>${project.version}</version>
+					<type>test-jar</type>
+					<scope>test</scope>
+				</dependency>
+			</dependencies>
 			<build>
 				<plugins>
 					<plugin>

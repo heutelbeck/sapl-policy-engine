@@ -41,13 +41,16 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
+import io.sapl.attributes.repository.ContractRecorder;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
+import static io.sapl.attributes.repository.AttributeFilter.ALL;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
@@ -55,6 +58,8 @@ import static io.sapl.attributes.repository.PublishResult.Reason.REFUSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.TIMED_OUT;
 import static io.sapl.extensions.attributerepository.FailingNumber.failingValue;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -115,7 +120,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A transaction whose commit answer was lost takes effect once")
     void whenCommitAnswerLostThenTransactionTakesEffectOnce() throws InterruptedException {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         store.loseNextAnswer.set(true);
         val reachableAgain = Thread.ofVirtual().start(() -> {
             await().atMost(WAIT).until(() -> store.unreachable.get());
@@ -131,7 +136,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("Closing the repository closes its database connection")
     void whenClosedThenStoreClosed() {
         val application = application(ContractRecorder.recording());
-        val closed      = ((FakeDatabase.Store) application.store()).closed;
+        val closed      = ((FakeDatabase.Store) storeOf(application)).closed;
         application.repository().close();
         await().atMost(WAIT).until(closed::get);
     }
@@ -160,7 +165,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         reader.subscribe(A);
         database.commitQuietly(PDP_ID, new Put(A, Value.of(1)));
         val written = new AtomicInteger();
-        ((FakeDatabase.Store) reader.store()).afterRead.set(() -> {
+        ((FakeDatabase.Store) storeOf(reader)).afterRead.set(() -> {
             database.commitQuietly(PDP_ID, new Put(HELD, Value.of(written.incrementAndGet())));
             database.loseRecords(PDP_ID);
         });
@@ -216,7 +221,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A transaction takes its place until it is answered, also while it is committed again")
     void whenHeldTransactionRetriedThenItKeepsItsPlaceUntilAnswered() throws InterruptedException {
         val application = application(ContractRecorder.recording(), 1);
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         val gate        = new CountDownLatch(1);
         application.subscribe(B);
         store.unreachable.set(true);
@@ -240,7 +245,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A held transaction whose retry fails with an error is answered once a later retry succeeds")
     void whenRetryFailsWithErrorThenTransactionStillAnswered() {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         application.subscribe(B);
         store.unreachable.set(true);
         val result = new CompletableFuture<PublishResult>();
@@ -255,7 +260,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A transaction whose first commit fails with an error is held, and a later one is not mistaken for it")
     void whenFirstCommitFailsWithErrorThenEachTransactionAnsweredForItself() {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         store.commitError.set(new AssertionError("The test failed the commit with an error."));
         val first  = new CompletableFuture<PublishResult>();
         val second = new CompletableFuture<PublishResult>();
@@ -271,7 +276,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("The log names the reason a store gives for its failure")
     void whenStoreTellsWhyItFailedThenLogNamesTheReason() {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         TestLoggerFactory.clearAll();
         store.unreachable.set(true);
         application.subscribe(A);
@@ -283,7 +288,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("The log names only the type of a failure the store did not word, since its message may quote attribute values")
     void whenFailureIsNotWordedByStoreThenLogNamesOnlyItsType() {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         val quoting     = new AssertionError("A message that quotes an attribute value.");
         TestLoggerFactory.clearAll();
         store.commitError.set(quoting);
@@ -300,7 +305,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A transaction the database refuses is rejected at once and the database stays available")
     void whenDatabaseRefusesTransactionThenRejectedAndStillAvailable() {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         application.subscribe(B);
         store.refuseNext.set(true);
 
@@ -313,7 +318,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A held transaction the database refuses after an outage is rejected and the ones after it take effect")
     void whenHeldTransactionRefusedAfterOutageThenRejectedAndLaterOnesApplied() {
         val application = application(ContractRecorder.recording());
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         application.subscribe(B);
         store.unreachable.set(true);
         val first  = new CompletableFuture<PublishResult>();
@@ -334,7 +339,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A transaction that waits for an unreachable database longer than its timeout is rejected and never takes effect")
     void whenOutageOutlastsTimeoutThenTimedOutAndNeverApplied() {
         val application = application(ContractRecorder.recording(), USUAL_CAPACITY, NO_POLLING, SHORT_TIMEOUT);
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         application.subscribe(B);
         store.unreachable.set(true);
         val result = new CompletableFuture<PublishResult>();
@@ -350,7 +355,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A transaction whose commit answer was lost is not committed again once its timeout has passed")
     void whenCommitAnswerLostAndTimeoutPassedThenNotCommittedAgain() {
         val application = application(ContractRecorder.recording(), USUAL_CAPACITY, NO_POLLING, SHORT_TIMEOUT);
-        val store       = (FakeDatabase.Store) application.store();
+        val store       = (FakeDatabase.Store) storeOf(application);
         application.subscribe(B);
         store.loseNextAnswer.set(true);
         val result = new CompletableFuture<PublishResult>();
@@ -368,7 +373,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         val writer = application(ContractRecorder.recording());
         writer.publish(new Put(A, Value.of(1), new TimeToLive.Limited(Duration.ofMillis(1))));
         val reader = application(ContractRecorder.recording());
-        ((FakeDatabase.Store) reader.store()).endingDelayed.set(true);
+        ((FakeDatabase.Store) storeOf(reader)).endingDelayed.set(true);
         await().pollDelay(Duration.ofMillis(20)).atMost(WAIT).until(() -> true);
         assertThat(reader.subscribe(A)).isEqualTo(Map.of(A, ABSENT));
     }
@@ -386,12 +391,30 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
                     });
         try {
             await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() > 100);
-            val closed = ((FakeDatabase.Store) reader.store()).closed;
+            val closed = ((FakeDatabase.Store) storeOf(reader)).closed;
             reader.repository().close();
             await().atMost(WAIT).until(closed::get);
         } finally {
             writing.set(false);
             writer.interrupt();
         }
+    }
+
+    @Test
+    @DisplayName("A page with a negative offset names the offset and the limit it was asked with")
+    void whenPageInvalidThenTheRefusalNamesOffsetAndLimit() {
+        val reader = application(ContractRecorder.recording()).repository();
+        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, ALL, -1, 1))
+                .withMessage(PersistentAttributeRepository.ERROR_INVALID_PAGE.formatted(-1, 1));
+    }
+
+    @Test
+    @DisplayName("A list after close says that the repository is closed")
+    void whenListedAfterCloseThenTheFailureSaysClosed() {
+        val reader = application(ContractRecorder.recording()).repository();
+        reader.close();
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                .isThrownBy(() -> reader.list(PDP_ID, ALL, 0, 1))
+                .withMessage(PersistentAttributeRepository.ERROR_CLOSED);
     }
 }
