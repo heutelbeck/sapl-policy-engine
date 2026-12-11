@@ -31,8 +31,7 @@ import io.sapl.spring.pep.data.SaplContextPropagationActivator;
 
 /**
  * Activates the R2DBC arm of the shim-signal architecture: registers the
- * {@code sql:queryRewriting} (alias
- * {@code relational:queryRewriting}) constraint handler provider, declares
+ * {@code sql:queryRewriting} constraint handler provider, declares
  * {@code SqlShimSignal} as a supported PEP
  * signal, and wraps every {@code DatabaseClient} bean in a CGLIB proxy via
  * {@link DatabaseClientShimBeanPostProcessor}

@@ -27,7 +27,7 @@ Three rules hold for every backend and SDK:
 
 ### SQL: `sql:queryRewriting`
 
-For relational backends the obligation's `type` is `sql:queryRewriting` (the alias `relational:queryRewriting` is accepted as a synonym). It carries three optional parts.
+For relational backends the obligation's `type` is `sql:queryRewriting`. It carries three optional parts.
 
 ```jsonc
 {
@@ -229,6 +229,6 @@ doctrine_mongodb:
 
 You annotate the calling service or controller method with `#[PreEnforce]` as usual. The filter applies only while that decision is being enforced and is inert otherwise. Both shims are PreEnforce-only.
 
-The SQL filter honours `sql:queryRewriting` (and the `relational:queryRewriting` alias) with the typed `criteria` and the raw-SQL `conditions` escape hatch. It does not support the `columns` projection. A Doctrine ORM query hydrates entities, so narrowing the SELECT list would change the result shape, and an obligation carrying `columns` is rejected (the decision denied). This matches the Python SQLAlchemy integration, which likewise rejects a column projection against an entity-typed select. The Mongo filter honours `mongo:queryRewriting` with typed `criteria` and strict-JSON `conditions`. An aggregation pipeline cannot be narrowed and is rejected (the decision denied).
+The SQL filter honours `sql:queryRewriting` with the typed `criteria` and the raw-SQL `conditions` escape hatch. It does not support the `columns` projection. A Doctrine ORM query hydrates entities, so narrowing the SELECT list would change the result shape, and an obligation carrying `columns` is rejected (the decision denied). This matches the Python SQLAlchemy integration, which likewise rejects a column projection against an entity-typed select. The Mongo filter honours `mongo:queryRewriting` with typed `criteria` and strict-JSON `conditions`. An aggregation pipeline cannot be narrowed and is rejected (the decision denied).
 
 Until the filter is registered and enabled, a decision carrying the matching obligation is denied. Native SQL, a raw DBAL connection, or any read that bypasses the Doctrine filter is not intercepted. That is the fail-open path you must account for, the Doctrine equivalent of off-session access. Keep enforced reads on the ORM or ODM.

@@ -70,7 +70,7 @@ import reactor.test.StepVerifier;
  * Data repository whose underlying {@code R2dbcEntityTemplate} bean has been
  * wrapped by the
  * {@code R2dbcShimBeanPostProcessor}. The PDP returns a decision carrying a
- * {@code relational:queryRewriting}
+ * {@code sql:queryRewriting}
  * obligation. The {@code RelationalQueryRewritingProvider} produces a Mapper
  * that rewrites the {@code Query} at the
  * {@code RelationalQueryShimSignal}. The rewritten query reaches H2 and the
@@ -297,8 +297,7 @@ class RelationalShimChainTests {
     }
 
     private static AuthorizationDecision decisionWithRelationalCriteria(ObjectValue... criteria) {
-        val obligation = Value
-                .ofObject(Map.of("type", Value.of("relational:queryRewriting"), "criteria", arrayOf(criteria)));
+        val obligation = Value.ofObject(Map.of("type", Value.of("sql:queryRewriting"), "criteria", arrayOf(criteria)));
         return new AuthorizationDecision(Decision.PERMIT, Value.ofArray(obligation), Value.EMPTY_ARRAY,
                 Value.UNDEFINED);
     }

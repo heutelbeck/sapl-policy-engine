@@ -505,19 +505,6 @@ class SqlQueryRewritingProviderTests {
             assertThatThrownBy(() -> provider.getConstraintHandlers(constraint, supported))
                     .isInstanceOf(AccessDeniedException.class);
         }
-
-        @Test
-        @DisplayName("Obligation type 'relational:queryRewriting' is accepted as alias")
-        void whenRelationalTypeAliasThenProviderClaimsObligation() {
-            val mapper = mapperFor("""
-                    {"type": "relational:queryRewriting",
-                     "criteria": [{"column": "tenant_id", "op": "=", "value": 7}]}
-                    """);
-
-            val rewritten = mapper.apply("SELECT * FROM users");
-
-            assertThat(rewritten).contains("tenant_id = 7");
-        }
     }
 
     @Nested

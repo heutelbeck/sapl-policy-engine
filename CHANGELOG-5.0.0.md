@@ -37,6 +37,7 @@
 - A text searched by a regular expression is limited to 64 KiB, a pattern to 1024 bytes. A text that cannot be searched is an error, never a non-match.
 - The engine needs the native library of rustregex4j, for now for Linux x86_64 with glibc or musl.
 - `!!x` is an error if `x` is no boolean.
+- The obligation `relational:queryRewriting` is no longer handled. It was a second name of `sql:queryRewriting`. Write `sql:queryRewriting` in the policy.
 - Brackets nest at most 32 deep, expressions at most 256 deep.
 - An attribute without a first value within `initialTimeOut` is an error, no longer `undefined`.
 - A PIP connection stays open for `gracePeriodMs` (default 2000) after its last reader.

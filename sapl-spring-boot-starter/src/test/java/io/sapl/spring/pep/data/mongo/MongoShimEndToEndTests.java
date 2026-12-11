@@ -186,7 +186,7 @@ class MongoShimEndToEndTests {
         void givenPlanWithoutMatchingObligationWhenFindThenOriginalQueryReachesDelegate() {
             val decision = permitWithObligation("""
                     {
-                      "type": "relational:queryRewriting",
+                      "type": "sql:queryRewriting",
                       "criteria": [{"column": "tenant_id", "op": "=", "value": 7}]
                     }
                     """);

@@ -55,8 +55,7 @@ import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.update.Update;
 
 /**
- * Translates a {@code sql:queryRewriting} (or alias
- * {@code relational:queryRewriting}) constraint into a
+ * Translates a {@code sql:queryRewriting} constraint into a
  * {@link Mapper} attached to the PEP's {@link SqlShimSignal}. The mapper
  * rewrites the SQL via JSqlParser AST
  * rewriting, eliminating the precedence and string- literal hazards inherent
@@ -115,8 +114,7 @@ import net.sf.jsqlparser.statement.update.Update;
  */
 public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {
 
-    private static final String CONSTRAINT_TYPE_SQL        = "sql:queryRewriting";
-    private static final String CONSTRAINT_TYPE_RELATIONAL = "relational:queryRewriting";
+    private static final String CONSTRAINT_TYPE_SQL = "sql:queryRewriting";
 
     private static final String FIELD_AND        = "and";
     private static final String FIELD_COLUMN     = "column";
@@ -164,8 +162,7 @@ public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {
     }
 
     private static boolean isResponsible(Value constraint) {
-        return ConstraintHandlerProvider.constraintIsOfType(constraint, CONSTRAINT_TYPE_SQL)
-                || ConstraintHandlerProvider.constraintIsOfType(constraint, CONSTRAINT_TYPE_RELATIONAL);
+        return ConstraintHandlerProvider.constraintIsOfType(constraint, CONSTRAINT_TYPE_SQL);
     }
 
     private static String rewrite(String sql, List<String> conditions, List<String> columns) {
