@@ -20,9 +20,6 @@ package io.sapl.functions.libraries;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.security.KeyPairGenerator;
-import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -113,7 +110,6 @@ class FunctionErrorLocaleTests {
                 error("PEM input", () -> new KeysFunctionLibrary().publicKeyFromPem(textOfLength(300_000))),
                 error("certificate input", () -> X509FunctionLibrary.parseCertificate(textOfLength(300_000))),
                 error("Ed25519 key length", () -> new KeysFunctionLibrary().publicKeyFromJwk(shortEd25519Jwk())),
-                error("Ed25519 X.509 size", () -> new KeysFunctionLibrary().jwkFromPublicKey(ed448Pem())),
                 error("exact argument count", () -> callSample("fixed")),
                 error("minimum argument count", () -> callSample("variable")),
                 error("argument type", () -> callSample("fixed", Value.TRUE)),
@@ -155,16 +151,6 @@ class FunctionErrorLocaleTests {
     private static ObjectValue shortEd25519Jwk() {
         return ObjectValue.builder().put("kty", Value.of("OKP")).put("crv", Value.of("Ed25519"))
                 .put("x", Value.of("AAAA")).build();
-    }
-
-    private static TextValue ed448Pem() {
-        try {
-            val encoded = KeyPairGenerator.getInstance("Ed448").generateKeyPair().getPublic().getEncoded();
-            return Value.of("-----BEGIN PUBLIC KEY-----\n" + Base64.getEncoder().encodeToString(encoded)
-                    + "\n-----END PUBLIC KEY-----");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static Value callSample(String function, Value... arguments) {

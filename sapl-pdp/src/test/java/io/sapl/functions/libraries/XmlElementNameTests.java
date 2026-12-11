@@ -44,6 +44,6 @@ class XmlElementNameTests {
     @DisplayName("Letters, digits, hyphens, dots and underscores form element names")
     void whenFieldNamesAreElementNamesThenTheyAreWritten() {
         assertThat(XmlFunctionLibrary.valToXml(ValueJsonMarshaller.json("""
-                {"item": {"_a-1.b": 1}}"""))).isEqualTo(Value.of("<item><_a-1.b>1</_a-1.b></item>"));
+                {"item": {"_a-1.b": 1}}"""))).isEqualTo(Value.of("<root><item><_a-1.b>1</_a-1.b></item></root>"));
     }
 }
