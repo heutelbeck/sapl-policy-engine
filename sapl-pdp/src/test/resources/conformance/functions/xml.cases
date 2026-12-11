@@ -757,3 +757,21 @@ xml.xmlToVal
 "<a>&#32;&#32;</a>"
 ---
 value: {}
+
+=== an element marked as nil read
+xml.xmlToVal
+"<root xmlns:s=\"http://www.w3.org/2001/XMLSchema-instance\"><room s:nil=\"true\" note=\"desk\"/></root>"
+---
+value: {"room":null}
+
+=== a key with an underscore, a hyphen, a digit and a dot written
+xml.valToXml
+{"item":{"_a-1.b":1}}
+---
+value: "<root><item><_a-1.b>1</_a-1.b></item></root>"
+
+=== a key starting with a hyphen written
+xml.valToXml
+{"-a":1}
+---
+error: Field names must be valid XML element names.

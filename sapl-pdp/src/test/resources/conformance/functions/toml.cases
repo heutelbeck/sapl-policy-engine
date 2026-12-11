@@ -579,3 +579,45 @@ toml.valToToml
 {"n":18446744073709551615}
 ---
 error: Failed to convert value to TOML: TOML integers must fit in a signed 64-bit value.
+
+=== infinity read
+toml.tomlToVal
+"a = inf"
+---
+error: TOML infinity and NaN are not numbers.
+
+=== negative infinity read
+toml.tomlToVal
+"a = -inf"
+---
+error: TOML infinity and NaN are not numbers.
+
+=== not a number read
+toml.tomlToVal
+"a = nan"
+---
+error: TOML infinity and NaN are not numbers.
+
+=== a float with an exponent of -1001 in an array of a table read
+toml.tomlToVal
+"a = 1\n[t]\nb = [1e-1001]"
+---
+error: The number has no representation in the value model.
+
+=== a float with an exponent of 2000 read
+toml.tomlToVal
+"a = 1\nb = 1e2000"
+---
+error: The number has no representation in the value model.
+
+=== a date-time with a lowercase z after a space, a date and a time read
+toml.tomlToVal
+"a = 1979-05-27T07:32:00Z\nb = 1979-05-27 07:32:00z\nc = 1979-05-27\nd = 07:32:00"
+---
+value: {"a":"1979-05-27T07:32:00Z","b":"1979-05-27T07:32:00Z","c":"1979-05-27","d":"07:32:00"}
+
+=== a null in an array written
+toml.valToToml
+{"a":[1,null]}
+---
+error: TOML has no null.

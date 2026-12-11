@@ -20,7 +20,6 @@ package io.sapl.functions.libraries;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -40,10 +39,4 @@ class XmlElementNameTests {
                 .isEqualTo(Value.error(XmlFunctionLibrary.ERROR_INVALID_NAME));
     }
 
-    @Test
-    @DisplayName("Letters, digits, hyphens, dots and underscores form element names")
-    void whenFieldNamesAreElementNamesThenTheyAreWritten() {
-        assertThat(XmlFunctionLibrary.valToXml(ValueJsonMarshaller.json("""
-                {"item": {"_a-1.b": 1}}"""))).isEqualTo(Value.of("<root><item><_a-1.b>1</_a-1.b></item></root>"));
-    }
 }

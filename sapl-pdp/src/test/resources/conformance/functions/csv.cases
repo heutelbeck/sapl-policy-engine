@@ -519,3 +519,15 @@ csv.valToCsv
 [{"'-x": null}]
 ---
 value: "'-x\r\n\r\n"
+
+=== fields with an apostrophe before a formula sign read
+csv.csvToVal
+"a,b,c,d,e\r\n'=1+1,'+1,'-1,'@x,safe\r\n"
+---
+value: [{"a":"'=1+1","b":"'+1","c":"'-1","d":"'@x","e":"safe"}]
+
+=== a header with an apostrophe before a formula sign read
+csv.csvToVal
+"'=a\r\n1\r\n"
+---
+value: [{"'=a":"1"}]

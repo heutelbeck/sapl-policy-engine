@@ -19,14 +19,11 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -41,107 +38,6 @@ class XmlFunctionLibraryTests {
     }
 
     @Test
-    void whenSimpleElementThenParsesCorrectly() {
-        val xml    = "<cultist>Wilbur Whateley</cultist>";
-        val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val obj = (ObjectValue) result;
-        assertThat(obj).containsEntry("", Value.of("Wilbur Whateley"));
-    }
-
-    @Test
-    void whenNestedElementsThenParsesCorrectly() {
-        val xml    = "<entity><name>Azathoth</name><title>Daemon Sultan</title></entity>";
-        val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val obj = (ObjectValue) result;
-        assertThat(obj).containsEntry("name", Value.of("Azathoth")).containsEntry("title", Value.of("Daemon Sultan"));
-    }
-
-    @Test
-    void whenDeeplyNestedElementsThenParsesCorrectly() {
-        val xml    = "<ritual><name>Summoning</name><location><site>Miskatonic University</site></location></ritual>";
-        val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val ritual   = (ObjectValue) result;
-        val location = (ObjectValue) ritual.get("location");
-        assertThat(ritual).containsEntry("name", Value.of("Summoning"));
-        assertThat(location).containsEntry("site", Value.of("Miskatonic University"));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "true", "false" })
-    void whenBooleanContentThenParsesAsText(String boolValue) {
-        val xml    = "<sealed>" + boolValue + "</sealed>";
-        val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class)
-                .satisfies(actual -> assertThat((ObjectValue) actual).containsEntry("", Value.of(boolValue)));
-    }
-
-    @Test
-    void whenEmptyElementThenParsesCorrectly() {
-        val xml    = "<empty></empty>";
-        val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class)
-                .satisfies(actual -> assertThat((ObjectValue) actual).isEmpty());
-    }
-
-    @Test
-    void whenInvalidXmlThenReturnsError() {
-        val result = XmlFunctionLibrary.xmlToVal(Value.of("<unclosed"));
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    void whenObjectToXmlThenConvertsCorrectly() {
-        val object = ObjectValue.builder().put("name", Value.of("Nyarlathotep"))
-                .put("title", Value.of("Crawling Chaos")).build();
-
-        val result = XmlFunctionLibrary.valToXml(object);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        val xmlText = ((TextValue) result).value();
-        assertThat(xmlText).contains("name").contains("Nyarlathotep").contains("title").contains("Crawling Chaos");
-    }
-
-    @Test
-    void whenNestedObjectToXmlThenConvertsCorrectly() {
-        val location = ObjectValue.builder().put("site", Value.of("R'lyeh")).build();
-        val ritual   = ObjectValue.builder().put("location", location).build();
-
-        val result = XmlFunctionLibrary.valToXml(ritual);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        val xmlText = ((TextValue) result).value();
-        assertThat(xmlText).contains("location").contains("site").contains("R'lyeh");
-    }
-
-    @Test
-    void whenEmptyObjectThenConvertsToEmptyXml() {
-        val result = XmlFunctionLibrary.valToXml(Value.EMPTY_OBJECT);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-    }
-
-    @Test
-    void whenRoundTripThenPreservesData() {
-        val original   = "<investigator><name>Carter</name><sanity>77</sanity></investigator>";
-        val parsed     = XmlFunctionLibrary.xmlToVal(Value.of(original));
-        val serialized = XmlFunctionLibrary.valToXml(parsed);
-        val reparsed   = XmlFunctionLibrary.xmlToVal((TextValue) serialized);
-
-        assertThat(reparsed).isInstanceOf(ObjectValue.class);
-        val investigator = (ObjectValue) reparsed;
-        assertThat(investigator).containsEntry("name", Value.of("Carter")).containsEntry("sanity", Value.of("77"));
-    }
-
-    @Test
     @DisplayName("xmlToVal rejects an external-entity (XXE) payload without resolving it")
     void whenXmlHasExternalEntityThenErrorAndNoFileRead() {
         val xml = """
@@ -153,23 +49,6 @@ class XmlFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ErrorValue.class)
                 .satisfies(actual -> assertThat(((ErrorValue) actual).message()).doesNotContain("root:"));
-    }
-
-    @Test
-    @DisplayName("xmlToVal rejects an entity-expansion (billion laughs) payload")
-    void whenXmlHasEntityExpansionThenError() {
-        val xml = """
-                <!DOCTYPE lolz [
-                  <!ENTITY lol "lol">
-                  <!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;">
-                  <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;">
-                ]>
-                <lolz>&lol3;</lolz>
-                """;
-
-        val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
@@ -213,4 +92,5 @@ class XmlFunctionLibraryTests {
     private static Value oversizedOutputText() {
         return Value.of("a".repeat(TextOutputLimits.MAX_OUTPUT_CHARS));
     }
+
 }

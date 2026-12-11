@@ -1626,3 +1626,93 @@ yaml.valToYaml
 "<10000001 times a>"
 ---
 error: Failed to convert value to YAML: Output exceeds the maximum length of 10000000 characters.
+
+=== texts like words and numbers of YAML written
+yaml.valToYaml
+{"yes":"yes","n":"no","t":"true","num":"12","nul":"null","tilde":"~","hex":"0x1F"}
+---
+value: "\"yes\": \"yes\"\n\"n\": \"no\"\nt: \"true\"\nnum: \"12\"\nnul: \"null\"\ntilde: \"~\"\nhex: \"0x1F\"\n"
+
+=== texts with quotes, a line feed, a colon and a hash written
+yaml.valToYaml
+{"key with space":1,"q":"it's","dq":"say \"hi\"","nl":"l1\nl2","colon":"a: b","hash":"# c"}
+---
+value: "\"key with space\": 1\nq: \"it's\"\ndq: \"say \\\"hi\\\"\"\nnl: \"l1\\nl2\"\ncolon: \"a: b\"\nhash: \"# c\"\n"
+
+=== quoted texts like words and numbers of YAML read
+yaml.yamlToVal
+"\"yes\": \"yes\"\n\"n\": \"no\"\nt: \"true\"\nnum: \"12\"\nnul: \"null\"\ntilde: \"~\"\nhex: \"0x1F\"\n"
+---
+value: {"yes":"yes","n":"no","t":"true","num":"12","nul":"null","tilde":"~","hex":"0x1F"}
+
+=== quoted texts with quotes, a line feed, a colon and a hash read
+yaml.yamlToVal
+"\"key with space\": 1\nq: \"it's\"\ndq: \"say \\\"hi\\\"\"\nnl: \"l1\\nl2\"\ncolon: \"a: b\"\nhash: \"# c\"\n"
+---
+value: {"key with space":1,"q":"it's","dq":"say \"hi\"","nl":"l1\nl2","colon":"a: b","hash":"# c"}
+
+=== a number with an exponent of -1001 in a sequence read
+yaml.yamlToVal
+"a: [1, 1E-1001]"
+---
+error: The number has no representation in the value model.
+
+=== a number with an exponent of 2000 in a mapping read
+yaml.yamlToVal
+"a: {b: 1E2000}"
+---
+error: The number has no representation in the value model.
+
+=== a number with an exponent of eleven digits read
+yaml.yamlToVal
+"a: 1E99999999999"
+---
+error: The number has no representation in the value model.
+
+=== an alias inside its own anchor read
+yaml.yamlToVal
+"a: &r [*r]"
+---
+error: The YAML alias 'r' refers to no completed anchor.
+
+=== 51 aliases to one sequence read
+yaml.yamlToVal
+"a: &l [1]\nb: [*l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, ]"
+---
+error: YAML documents may use at most 50 aliases to collections.
+
+=== 50 aliases to one sequence read
+yaml.yamlToVal
+"a: &l [1]\nb: [*l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, *l, ]"
+---
+value: {"a":[1],"b":[[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1],[1]]}
+
+=== null in five spellings read
+yaml.yamlToVal
+"a: null\nb: Null\nc: NULL\nd: ~\ne:"
+---
+value: {"a":null,"b":null,"c":null,"d":null,"e":null}
+
+=== booleans in three spellings read
+yaml.yamlToVal
+"a: true\nb: True\nc: TRUE\nd: false\ne: False\nf: FALSE"
+---
+value: {"a":true,"b":true,"c":true,"d":false,"e":false,"f":false}
+
+=== a decimal of 23 digits, a decimal without a leading digit and an exponent read
+yaml.yamlToVal
+"a: 12345678901234567890.123\nb: .5\nc: 1e3"
+---
+value: {"a":12345678901234567890.123,"b":0.5,"c":1000}
+
+=== numbers with the exponents -1000 and 1000 read
+yaml.yamlToVal
+"a: 1E-1000\nb: 1E1000"
+---
+value: {"a":1E-1000,"b":1E+1000}
+
+=== words, a number with an underscore and a date that are texts read
+yaml.yamlToVal
+"a: yes\nb: on\nc: 1_000\nd: 2001-12-14\ne: \"12\"\nf: 'true'"
+---
+value: {"a":"yes","b":"on","c":"1_000","d":"2001-12-14","e":"12","f":"true"}
