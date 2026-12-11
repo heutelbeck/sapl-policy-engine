@@ -91,6 +91,7 @@
 - EC keys must use P-256, P-384 or P-521.
 - `signature.isValidEd25519` refuses a public key that is no canonical point of prime order, and a signature that cannot be one is `false` instead of an error. The RSA functions of `signature` verify only with a key of 2048 to 16384 bits.
 - In glob classes an escaped hyphen, `&` and `~` are literals.
+- The transitive closures of `graph` list the nodes in the order of the keys of the graph, followed by the nodes that are only named as neighbours in the order of their first mention. `graph.reachable_paths` is `graph.reachablePaths`. The old name still works.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
 - `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
