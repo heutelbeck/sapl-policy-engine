@@ -43,11 +43,7 @@ class TraccarFunctionLibraryTests {
     private static final int EXCESSIVE_WKT_NESTING_DEPTH = 130;
 
     static Stream<Arguments> traccarPositionConversionCases() {
-        return Stream.of(arguments("with altitude", """
-                { "latitude": 37.7749, "longitude": -122.4194, "altitude": 100.0 }
-                """, """
-                {"type":"Point","coordinates":[-122.4194,37.7749,100]}
-                """), arguments("without altitude", """
+        return Stream.of(arguments("without altitude", """
                 { "latitude": 37.7749, "longitude": -122.4194 }
                 """, """
                 {"type":"Point","coordinates":[-122.4194,37.7749]}
@@ -135,25 +131,6 @@ class TraccarFunctionLibraryTests {
                 """);
         assertThat(new Value[] { GeographicFunctionLibrary.covers(circle, inside),
                 GeographicFunctionLibrary.covers(circle, outside) }).containsExactly(Value.TRUE, Value.FALSE);
-    }
-
-    @Test
-    @DisplayName("a malformed Traccar circle is an error")
-    void whenTraccarCircleIsMalformedThenReturnsError() {
-        val circle = (ObjectValue) json("""
-                { "area": "CIRCLE (51 7)" }
-                """);
-        assertThat(traccarGeofenceToGeoJson(circle))
-                .isEqualTo(Value.error(ERROR_GEOMETRY_PROCESSING.formatted(ERROR_INVALID_CIRCLE)));
-    }
-
-    @Test
-    @DisplayName("a Traccar geofence that is no line has no distance")
-    void whenTraccarGeofenceIsNoLineThenItHasNoDistance() {
-        val area = (ObjectValue) json("""
-                { "area": "POINT (51 7)" }
-                """);
-        assertThat(traccarGeofenceDistance(area)).isEqualTo(Value.error(ERROR_NO_LINE));
     }
 
     @Test

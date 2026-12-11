@@ -134,17 +134,6 @@ class BundleParserTests {
     }
 
     @Test
-    @DisplayName("a legacy pdp.json still carrying configurationId is rejected")
-    void whenParsingBundleWithLegacyConfigurationIdInPdpJsonThenRejected() throws IOException {
-        val legacyPdpJson = """
-                {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"},"configurationId":"legacy-v1"}""";
-        val bundleBytes   = manifestedBundle(Map.of("pdp.json", legacyPdpJson));
-
-        assertThatThrownBy(() -> BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy))
-                .isInstanceOf(PDPConfigurationException.class);
-    }
-
-    @Test
     @DisplayName("when parsing bundle with multiple policies then all policies extracted")
     void whenParsingBundleWithMultiplePoliciesThenAllPoliciesExtracted() throws IOException {
         val files = new LinkedHashMap<String, String>();

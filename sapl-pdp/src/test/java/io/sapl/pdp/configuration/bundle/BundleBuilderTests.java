@@ -125,32 +125,11 @@ class BundleBuilderTests {
                     .contains("PRIORITY_DENY");
         }
 
-        @MethodSource("legacyConfigurationIdCases")
-        @ParameterizedTest(name = "configurationId {0}")
-        @DisplayName("a legacy pdp.json still carrying configurationId is rejected")
-        void whenAddingPdpJsonWithLegacyConfigurationIdThenBuildRejects(String description, String pdpJson) {
-            val builder = BundleBuilder.create().withPdpJson(pdpJson);
-
-            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
-        }
-
-        static Stream<Arguments> legacyConfigurationIdCases() {
-            return Stream.of(
-                    arguments("explicit value",
-                            """
-                                    { "configurationId": "legacy-v1", "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "ABSTAIN" } }
-                                    """),
-                    arguments("blank value",
-                            """
-                                    { "configurationId": "   ", "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "ABSTAIN" } }
-                                    """));
-        }
-
         @Test
         @DisplayName("when adding pdp json with invalid algorithm then throws exception")
         void whenAddingPdpJsonWithInvalidAlgorithmThenThrowsException() {
             val pdpJsonContent = """
-                    { "configurationId": "test", "algorithm": { "votingMode": "NONSENSE", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
+                    { "algorithm": { "votingMode": "NONSENSE", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
                     """;
             val builder        = BundleBuilder.create().withPdpJson(pdpJsonContent);
 

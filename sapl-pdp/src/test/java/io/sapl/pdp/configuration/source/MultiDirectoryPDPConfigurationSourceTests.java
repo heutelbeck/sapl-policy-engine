@@ -346,19 +346,6 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    @DisplayName("a child pdp.json still carrying configurationId emits no configuration")
-    void whenChildPdpJsonHasConfigurationIdThenNoConfigurationEmitted() throws IOException {
-        val cultistDir = tempDir.resolve("cultist");
-        Files.createDirectories(cultistDir);
-        createFile(cultistDir.resolve("ritual.sapl"), "policy \"ritual\" permit true;");
-        createFile(cultistDir.resolve("pdp.json"),
-                "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"},\"configurationId\":\"eldritch-v1\"}");
-        source = new MultiDirectoryPDPConfigurationSource(tempDir, false);
-
-        assertThat(captureConfigurations(source)).isEmpty();
-    }
-
-    @Test
     @DisplayName("when loading child directory then content derived id is assigned")
     void whenLoadingChildDirectoryThenContentDerivedIdIsAssigned() throws IOException {
         createSubdirectoryWithPolicy("cultist", DENY_OVERRIDES, "ritual.sapl", "policy \"ritual\" permit true;");

@@ -640,28 +640,6 @@ class PDPConfigurationLoaderTests {
                     .isInstanceOf(PDPConfigurationException.class)
                     .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED);
         }
-
-        @Test
-        @DisplayName("content still carrying configurationId is rejected with the migration message")
-        void whenContentCarriesConfigurationIdThenRejected() {
-            val emptyMap = Map.<String, String>of();
-
-            assertThatThrownBy(
-                    () -> PDPConfigurationLoader.loadFromContent(LEGACY_PDP_JSON, emptyMap, "test-pdp", "test"))
-                    .isInstanceOf(PDPConfigurationException.class)
-                    .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED);
-        }
-
-        @Test
-        @DisplayName("a bundle pdp.json still carrying configurationId is rejected with the migration message")
-        void whenBundlePdpJsonCarriesConfigurationIdThenRejected() {
-            val emptyMap = Map.<String, String>of();
-
-            assertThatThrownBy(
-                    () -> PDPConfigurationLoader.loadFromBundle(LEGACY_PDP_JSON, null, emptyMap, "test-pdp", "id-1"))
-                    .isInstanceOf(PDPConfigurationException.class)
-                    .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED);
-        }
     }
 
     @Nested

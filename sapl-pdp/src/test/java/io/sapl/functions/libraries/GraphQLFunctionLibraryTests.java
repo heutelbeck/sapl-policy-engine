@@ -158,7 +158,6 @@ class GraphQLFunctionLibraryTests {
         val result = useSchema ? GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(schema))
                 : GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
 
-        assertThat(result).isNotNull();
         val parsed = ValueJsonMarshaller.toJsonNode(result);
         assertThat(parsed.get("valid").asBoolean()).isEqualTo(expectedValid);
 
@@ -214,7 +213,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("ast").get("operationName").asString()).isEqualTo(expectedName);
     }
 
@@ -237,7 +235,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val fields = parsed.get("fields");
         assertThat(fields).hasSize(7);
 
@@ -254,8 +251,6 @@ class GraphQLFunctionLibraryTests {
             String scenario) {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
-
-        assertThat(result).isNotNull();
 
         // Handle nested paths like "security.aliasCount" or "ast.fragmentCount"
         val parts = metricName.split("\\.");
@@ -376,7 +371,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("depth").asInt()).isEqualTo(expectedDepth);
     }
 
@@ -406,7 +400,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("security").get("isIntrospection").asBoolean()).isEqualTo(expectedIntrospection);
     }
 
@@ -431,7 +424,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val fieldCount         = parsed.get("fieldCount").asInt();
         val depth              = parsed.get("depth").asInt();
         val expectedComplexity = fieldCount + (depth * GraphQLFunctionLibrary.DEPTH_COMPLEXITY_FACTOR);
@@ -507,7 +499,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThatObject(parsed).satisfies(
                 actual -> assertThat(actual.get("security").get("aliasCount").asInt()).isEqualTo(expectedAliasCount),
                 actual -> assertThat(actual.get("security").get("batchingScore").asInt())
@@ -545,7 +536,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val args = parsed.get("ast").get("arguments");
         assertThatObject(args).satisfies(actual -> assertThat(actual.has("investigator")).isTrue(),
                 actual -> assertThat(actual.get("investigator").get("id").asString()).contains("cthulhu-cultist-42"));
@@ -557,7 +547,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isEqualTo(expectedMax);
     }
 
@@ -607,7 +596,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val args = parsed.get("ast").get("arguments").get("investigator");
         assertThat(args).isNotNull();
 
@@ -629,7 +617,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("valid").asBoolean()).isTrue();
     }
 
@@ -640,7 +627,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("security").get("hasCircularFragments").asBoolean()).isEqualTo(expectedCircular);
     }
 
@@ -716,7 +702,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val fragments = parsed.get("ast").get("fragments");
         assertThatObject(fragments).satisfies(actual -> assertThat(actual.has("InvestigatorDetails")).isTrue(),
                 actual -> assertThat(actual.get("InvestigatorDetails").get("typeName").asString())
@@ -731,7 +716,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThatObject(parsed).satisfies(
                 actual -> assertThat(actual.get("security").get("directiveCount").asInt()).isEqualTo(expectedCount),
                 actual -> assertThat(actual.get("security").get("directivesPerField").asDouble())
@@ -777,7 +761,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val variables = parsed.get("ast").get("variables");
         assertThat(variables).hasSize(expectedVariables.size());
 
@@ -835,7 +818,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val types = parsed.get("ast").get("types");
         assertThat(types.size()).isGreaterThan(0);
     }
@@ -863,7 +845,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(BASIC_SCHEMA));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
                 actual -> assertThat(actual.get("operation").asString()).isEqualTo("query"),
                 actual -> assertThat(actual.get("depth").asInt()).isLessThanOrEqualTo(5),
@@ -885,7 +866,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(BASIC_SCHEMA));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val fields = parsed.get("fields");
         assertThat(fields).extracting(JsonNode::asString).contains("forbiddenKnowledge");
     }
@@ -926,7 +906,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         // Handle nested paths
         val parts = metric.split("\\.");
         var node  = parsed;
@@ -999,7 +978,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("depth").asInt()).isGreaterThan(4),
                 actual -> assertThat(actual.get("security").get("aliasCount").asInt()).isGreaterThan(0),
                 actual -> assertThat(actual.get("security").get("directiveCount").asInt()).isGreaterThan(0),
@@ -1012,7 +990,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("valid").asBoolean()).isEqualTo(shouldBeValid);
     }
 
@@ -1051,7 +1028,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(schema));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThat(parsed.get("valid").asBoolean()).isFalse();
     }
 
@@ -1067,7 +1043,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.parseSchema(Value.of(BASIC_SCHEMA));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
                 actual -> assertThat(actual.get("ast")).isNotNull());
     }
@@ -1078,7 +1053,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.parseSchema(Value.of(schema));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isFalse(),
                 actual -> assertThat(actual.get("errors").size()).isGreaterThan(0));
     }
@@ -1088,7 +1062,6 @@ class GraphQLFunctionLibraryTests {
         val result = GraphQLFunctionLibrary.parseSchema(Value.of(BASIC_SCHEMA));
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(result).isNotNull();
         val ast = parsed.get("ast");
         assertThatObject(ast).satisfies(actual -> assertThat(actual.has("types")).isTrue(),
                 actual -> assertThat(actual.get("types").size()).isGreaterThan(0));
@@ -1110,7 +1083,6 @@ class GraphQLFunctionLibraryTests {
                 """;
         val result               = GraphQLFunctionLibrary.parseSchema(Value.of(schemaWithDirectives));
 
-        assertThat(result).isNotNull();
         val parsed = ValueJsonMarshaller.toJsonNode(result);
         assertThat(parsed.get("valid").asBoolean()).isTrue();
         val ast = parsed.get("ast");
@@ -1135,7 +1107,6 @@ class GraphQLFunctionLibraryTests {
                 """;
         val result            = GraphQLFunctionLibrary.parseSchema(Value.of(schemaWithScalars));
 
-        assertThat(result).isNotNull();
         val parsed = ValueJsonMarshaller.toJsonNode(result);
         assertThat(parsed.get("valid").asBoolean()).isTrue();
     }
@@ -1174,7 +1145,6 @@ class GraphQLFunctionLibraryTests {
 
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(queryBuilder.toString()));
 
-        assertThat(result).isNotNull();
         assertThat(ValueJsonMarshaller.isJsonCompatible(result)).isTrue();
     }
 
@@ -1196,7 +1166,6 @@ class GraphQLFunctionLibraryTests {
         for (int i = 0; i < 100; i++) {
             val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
 
-            assertThat(result).isNotNull();
             assertThat(ValueJsonMarshaller.isJsonCompatible(result)).isTrue();
         }
     }

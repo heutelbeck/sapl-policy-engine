@@ -59,14 +59,17 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class LazyNaryBooleanCompilerTests {
 
     @Nested
-    @DisplayName("conjunction")
-    class ConjunctionTests {
+    @DisplayName("conjunction and disjunction")
+    class ConjunctionAndDisjunctionTests {
 
         @ParameterizedTest(name = "{0} = {1}")
         @DisplayName("when all values then fold at compile time")
         @CsvSource({ "true && true && true,   true", "true && true && false,  false", "true && false && true,  false",
                 "true && false && false, false", "false && true && true,  false", "false && true && false, false",
-                "false && false && true, false", "false && false && false, false", })
+                "false && false && true, false", "false && false && false, false", "true || true || true,   true",
+                "true || true || false,  true", "true || false || true,  true", "true || false || false, true",
+                "false || true || true,  true", "false || true || false, true", "false || false || true, true",
+                "false || false || false, false", })
         void whenAllValuesThenFoldAtCompileTime(String expr, boolean expected) {
             val compiled = compileExpression(expr);
             assertThat(compiled).isInstanceOf(Value.class).isEqualTo(expected ? Value.TRUE : Value.FALSE);
@@ -81,100 +84,29 @@ class LazyNaryBooleanCompilerTests {
 
         static Stream<Arguments> whenCompiledThenFoldsToExpectedValueCases() {
             return Stream.of(
-                    arguments("when four operands then correct result", "true && true && true && true", Value.TRUE),
-                    arguments("when five operands with false then short circuits",
-                            "true && false && true && true && true", Value.FALSE));
-        }
-
-        @Test
-        @DisplayName("when value with subscription element then returns pure operator")
-        void whenValueWithSubscriptionElementThenReturnsPureOperator() {
-            val compiled = compileExpression("true && subject && true");
-            assertThat(compiled).isInstanceOf(PureOperator.class);
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @DisplayName("evaluates to the expected value")
-        @MethodSource("whenEvaluatedThenYieldsExpectedValueCases")
-        void whenEvaluatedThenYieldsExpectedValue(String description, String source, Map<String, Value> variables,
-                Value expected) {
-            assertEvaluatesTo(source, variables, expected);
-        }
-
-        static Stream<Arguments> whenEvaluatedThenYieldsExpectedValueCases() {
-            return Stream.of(
-                    arguments("when value with variable and all true then evaluates to true", "true && flag && true",
-                            Map.of("flag", Value.TRUE), Value.TRUE),
-                    arguments("when value with variable and one false then evaluates to false", "true && flag && true",
-                            Map.of("flag", Value.FALSE), Value.FALSE),
-                    arguments("when multiple variables all true then evaluates to true", "a && b && c",
-                            Map.of("a", Value.TRUE, "b", Value.TRUE, "c", Value.TRUE), Value.TRUE),
-                    arguments("when multiple variables one false then evaluates to false", "a && b && c",
-                            Map.of("a", Value.TRUE, "b", Value.FALSE, "c", Value.TRUE), Value.FALSE));
-        }
-
-        @Test
-        @DisplayName("when value false then compile time short circuit")
-        void whenValueFalseThenCompileTimeShortCircuit() {
-            // false && anything should be FALSE at compile time
-            assertCompilesTo("false && true && true", Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("when type mismatch dominated by false then folds to false")
-        void whenTypeMismatchDominatedByFalseThenFoldsToFalse() {
-            // Kleene: a FALSE operand folds the conjunction to FALSE despite a type
-            // mismatch elsewhere.
-            assertCompilesTo("true && 5 && false", Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("when type mismatch in variable then error")
-        void whenTypeMismatchInVariableThenError() {
-            assertEvaluatesToError("true && notBoolean && true", Map.of("notBoolean", of("hello")));
-        }
-
-        @Test
-        @DisplayName("when error in values then compile time error")
-        void whenErrorInValuesThenCompileTimeError() {
-            val compiled = compileExpression("true && undefined && true");
-            assertThat(compiled).isInstanceOf(ErrorValue.class);
-        }
-    }
-
-    @Nested
-    @DisplayName("disjunction")
-    class DisjunctionTests {
-
-        @ParameterizedTest(name = "{0} = {1}")
-        @DisplayName("when all values then fold at compile time")
-        @CsvSource({ "true || true || true,   true", "true || true || false,  true", "true || false || true,  true",
-                "true || false || false, true", "false || true || true,  true", "false || true || false, true",
-                "false || false || true, true", "false || false || false, false", })
-        void whenAllValuesThenFoldAtCompileTime(String expr, boolean expected) {
-            val compiled = compileExpression(expr);
-            assertThat(compiled).isInstanceOf(Value.class).isEqualTo(expected ? Value.TRUE : Value.FALSE);
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @DisplayName("compiles to the expected value")
-        @MethodSource("whenCompiledThenFoldsToExpectedValueCases")
-        void whenCompiledThenFoldsToExpectedValue(String description, String source, Value expected) {
-            assertCompilesTo(source, expected);
-        }
-
-        static Stream<Arguments> whenCompiledThenFoldsToExpectedValueCases() {
-            return Stream.of(
-                    arguments("when four operands then correct result", "false || false || false || false",
+                    arguments("conjunction when four operands then correct result", "true && true && true && true",
+                            Value.TRUE),
+                    arguments("conjunction when five operands with false then short circuits",
+                            "true && false && true && true && true", Value.FALSE),
+                    arguments("disjunction when four operands then correct result", "false || false || false || false",
                             Value.FALSE),
-                    arguments("when five operands with true then short circuits",
-                            "false || true || false || false || false", Value.TRUE));
+                    arguments("disjunction when five operands with true then short circuits",
+                            "false || true || false || false || false", Value.TRUE),
+                    arguments("conjunction when value false then compile time short circuit", "false && true && true",
+                            Value.FALSE),
+                    arguments("disjunction when value true then compile time short circuit", "true || false || false",
+                            Value.TRUE),
+                    arguments("conjunction when type mismatch dominated by false then folds to false (Kleene)",
+                            "true && 5 && false", Value.FALSE),
+                    arguments("disjunction when type mismatch dominated by true then folds to true (Kleene)",
+                            "false || \"string\" || true", Value.TRUE));
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
         @DisplayName("when value with subscription element then returns pure operator")
-        void whenValueWithSubscriptionElementThenReturnsPureOperator() {
-            val compiled = compileExpression("false || subject || false");
+        @CsvSource({ "conjunction,true && subject && true", "disjunction,false || subject || false" })
+        void whenValueWithSubscriptionElementThenReturnsPureOperator(String description, String expr) {
+            val compiled = compileExpression(expr);
             assertThat(compiled).isInstanceOf(PureOperator.class);
         }
 
@@ -188,41 +120,41 @@ class LazyNaryBooleanCompilerTests {
 
         static Stream<Arguments> whenEvaluatedThenYieldsExpectedValueCases() {
             return Stream.of(
-                    arguments("when value with variable and all false then evaluates to false",
+                    arguments("conjunction when value with variable and all true then evaluates to true",
+                            "true && flag && true", Map.of("flag", Value.TRUE), Value.TRUE),
+                    arguments("conjunction when value with variable and one false then evaluates to false",
+                            "true && flag && true", Map.of("flag", Value.FALSE), Value.FALSE),
+                    arguments("conjunction when multiple variables all true then evaluates to true", "a && b && c",
+                            Map.of("a", Value.TRUE, "b", Value.TRUE, "c", Value.TRUE), Value.TRUE),
+                    arguments("conjunction when multiple variables one false then evaluates to false", "a && b && c",
+                            Map.of("a", Value.TRUE, "b", Value.FALSE, "c", Value.TRUE), Value.FALSE),
+                    arguments("disjunction when value with variable and all false then evaluates to false",
                             "false || flag || false", Map.of("flag", Value.FALSE), Value.FALSE),
-                    arguments("when value with variable and one true then evaluates to true", "false || flag || false",
-                            Map.of("flag", Value.TRUE), Value.TRUE),
-                    arguments("when multiple variables all false then evaluates to false", "a || b || c",
+                    arguments("disjunction when value with variable and one true then evaluates to true",
+                            "false || flag || false", Map.of("flag", Value.TRUE), Value.TRUE),
+                    arguments("disjunction when multiple variables all false then evaluates to false", "a || b || c",
                             Map.of("a", Value.FALSE, "b", Value.FALSE, "c", Value.FALSE), Value.FALSE),
-                    arguments("when multiple variables one true then evaluates to true", "a || b || c",
+                    arguments("disjunction when multiple variables one true then evaluates to true", "a || b || c",
                             Map.of("a", Value.FALSE, "b", Value.TRUE, "c", Value.FALSE), Value.TRUE));
         }
 
-        @Test
-        @DisplayName("when value true then compile time short circuit")
-        void whenValueTrueThenCompileTimeShortCircuit() {
-            // true || anything should be TRUE at compile time
-            assertCompilesTo("true || false || false", Value.TRUE);
-        }
-
-        @Test
-        @DisplayName("when type mismatch dominated by true then folds to true")
-        void whenTypeMismatchDominatedByTrueThenFoldsToTrue() {
-            // Kleene: a TRUE operand folds the disjunction to TRUE despite a type mismatch
-            // elsewhere.
-            assertCompilesTo("false || \"string\" || true", Value.TRUE);
-        }
-
-        @Test
+        @ParameterizedTest(name = "{0}")
         @DisplayName("when type mismatch in variable then error")
-        void whenTypeMismatchInVariableThenError() {
-            assertEvaluatesToError("false || notBoolean || false", Map.of("notBoolean", of(123)));
+        @MethodSource("whenTypeMismatchInVariableThenErrorCases")
+        void whenTypeMismatchInVariableThenError(String description, String source, Value notBoolean) {
+            assertEvaluatesToError(source, Map.of("notBoolean", notBoolean));
         }
 
-        @Test
+        static Stream<Arguments> whenTypeMismatchInVariableThenErrorCases() {
+            return Stream.of(arguments("conjunction", "true && notBoolean && true", of("hello")),
+                    arguments("disjunction", "false || notBoolean || false", of(123)));
+        }
+
+        @ParameterizedTest(name = "{0}")
         @DisplayName("when error in values then compile time error")
-        void whenErrorInValuesThenCompileTimeError() {
-            val compiled = compileExpression("false || undefined || false");
+        @CsvSource({ "conjunction,true && undefined && true", "disjunction,false || undefined || false" })
+        void whenErrorInValuesThenCompileTimeError(String description, String expr) {
+            val compiled = compileExpression(expr);
             assertThat(compiled).isInstanceOf(ErrorValue.class);
         }
     }
@@ -282,37 +214,25 @@ class LazyNaryBooleanCompilerTests {
     @DisplayName("short circuit")
     class ShortCircuitTests {
 
-        @Test
-        @DisplayName("conjunction short circuits on first false")
-        void conjunctionShortCircuitsOnFirstFalse() {
-            // If first pure returns false, second should not be evaluated
-            // We can verify this indirectly by checking compile-time behavior
-            assertCompilesTo("false && undefined && true", Value.FALSE);
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("short circuits on the dominating value at compile time")
+        @CsvSource({ "conjunction short circuits on first false,false && undefined && true,false",
+                "disjunction short circuits on first true,true || undefined || false,true" })
+        void whenDominatingValueFirstThenShortCircuitsAtCompileTime(String description, String expr, boolean expected) {
+            // The operand after the dominating value would be an error if it were reached.
+            assertCompilesTo(expr, expected ? Value.TRUE : Value.FALSE);
         }
 
-        @Test
-        @DisplayName("disjunction short circuits on first true")
-        void disjunctionShortCircuitsOnFirstTrue() {
-            // If first pure returns true, second should not be evaluated
-            assertCompilesTo("true || undefined || false", Value.TRUE);
-        }
-
-        @Test
-        @DisplayName("conjunction evaluates left to right pure")
-        void conjunctionEvaluatesLeftToRightPure() {
-            // First pure is false, second would cause errors but shouldn't be reached
-            val ctx    = testContext(Map.of("a", Value.FALSE, "b", Value.error("should not see this")));
-            val result = evaluateExpression("a && b && true", ctx);
-            assertThat(result).isEqualTo(Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("disjunction evaluates left to right pure")
-        void disjunctionEvaluatesLeftToRightPure() {
-            // First pure is true, second would cause errors but shouldn't be reached
-            val ctx    = testContext(Map.of("a", Value.TRUE, "b", Value.error("should not see this")));
-            val result = evaluateExpression("a || b || false", ctx);
-            assertThat(result).isEqualTo(Value.TRUE);
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("evaluates left to right pure")
+        @CsvSource({ "conjunction,a && b && true,false,false", "disjunction,a || b || false,true,true" })
+        void whenFirstPureDominatesThenErrorOfSecondNotReached(String description, String expr, boolean first,
+                boolean expected) {
+            // First pure dominates, second would cause errors but shouldn't be reached
+            val ctx    = testContext(
+                    Map.of("a", first ? Value.TRUE : Value.FALSE, "b", Value.error("should not see this")));
+            val result = evaluateExpression(expr, ctx);
+            assertThat(result).isEqualTo(expected ? Value.TRUE : Value.FALSE);
         }
     }
 
@@ -342,122 +262,62 @@ class LazyNaryBooleanCompilerTests {
     @DisplayName("stream operator")
     class StreamOperatorTests {
 
-        // Conjunction with streams
-
-        @Test
-        @DisplayName("conjunction values and stream then returns stream operator")
-        void conjunctionValuesAndStreamThenReturnsStreamOperator() {
-            val compiled = compileExpression("true && <test.attr> && true");
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("values and stream then returns stream operator")
+        @CsvSource({ "conjunction,true && <test.attr> && true", "disjunction,false || <test.attr> || false" })
+        void whenValuesAndStreamThenReturnsStreamOperator(String description, String expr) {
+            val compiled = compileExpression(expr);
             assertThat(compiled).isInstanceOf(StreamOperator.class);
         }
 
-        @Test
-        @DisplayName("conjunction stream emits true then result is true")
-        void conjunctionStreamEmitsTrueThenResultIsTrue() {
-            val value = evaluate("true && <test.attr> && true").with("test.attr", Value.TRUE).value();
-            assertThat(value).isEqualTo(Value.TRUE);
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("stream value decides the result")
+        @CsvSource({ "conjunction stream emits true then result is true,true && <test.attr> && true,true,true",
+                "conjunction stream emits false then short circuits,true && <test.attr> && true,false,false",
+                "disjunction stream emits false then result is false,false || <test.attr> || false,false,false",
+                "disjunction stream emits true then short circuits,false || <test.attr> || false,true,true" })
+        void whenStreamEmitsThenResultFollowsStream(String description, String expr, boolean emitted,
+                boolean expected) {
+            val value = evaluate(expr).with("test.attr", emitted ? Value.TRUE : Value.FALSE).value();
+            assertThat(value).isEqualTo(expected ? Value.TRUE : Value.FALSE);
         }
 
-        @Test
-        @DisplayName("conjunction stream emits false then short circuits")
-        void conjunctionStreamEmitsFalseThenShortCircuits() {
-            val value = evaluate("true && <test.attr> && true").with("test.attr", Value.FALSE).value();
-            assertThat(value).isEqualTo(Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("conjunction left false short circuits right not discovered")
-        void conjunctionLeftFalseShortCircuitsRightNotDiscovered() {
-            // a.attr=FALSE makes the lazy AND short-circuit at the left. The right
-            // operand <b.attr> is never inspected, so its subscription is never
-            // requested. Verifies the lazy non-subscription property explicitly,
-            // which was previously hidden inside Reactor switchMap chains.
-            val evaluation = evaluate("<a.attr> && <b.attr>").with("a.attr", Value.FALSE).result();
-
-            assertThat(evaluation).satisfies(e -> assertThat(e.result()).isEqualTo(Value.FALSE),
-                    e -> assertThat(e.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
-                            .containsExactly("a.attr"));
-        }
-
-        @Test
-        @DisplayName("conjunction left true right discovered on demand")
-        void conjunctionLeftTrueRightDiscoveredOnDemand() {
-            // a.attr=TRUE forces the lazy AND to evaluate the right operand. The
-            // right side <b.attr> is discovered as a new subscription this round.
-            // Result is null because b.attr was unknown when this round's snapshot
-            // was bound. The attribute dependency set proves the right subscription request.
-            val evaluation = evaluate("<a.attr> && <b.attr>").with("a.attr", Value.TRUE).result();
-
-            assertThat(evaluation).satisfies(e -> assertThat(e.result()).isEqualTo(Unbound.INSTANCE),
-                    e -> assertThat(e.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
-                            .containsExactlyInAnyOrder("a.attr", "b.attr"));
-        }
-
-        // Disjunction with streams
-
-        @Test
-        @DisplayName("disjunction values and stream then returns stream operator")
-        void disjunctionValuesAndStreamThenReturnsStreamOperator() {
-            val compiled = compileExpression("false || <test.attr> || false");
-            assertThat(compiled).isInstanceOf(StreamOperator.class);
-        }
-
-        @Test
-        @DisplayName("disjunction stream emits false then result is false")
-        void disjunctionStreamEmitsFalseThenResultIsFalse() {
-            val value = evaluate("false || <test.attr> || false").with("test.attr", Value.FALSE).value();
-            assertThat(value).isEqualTo(Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("disjunction stream emits true then short circuits")
-        void disjunctionStreamEmitsTrueThenShortCircuits() {
-            val value = evaluate("false || <test.attr> || false").with("test.attr", Value.TRUE).value();
-            assertThat(value).isEqualTo(Value.TRUE);
-        }
-
-        @Test
-        @DisplayName("disjunction left true short circuits right not discovered")
-        void disjunctionLeftTrueShortCircuitsRightNotDiscovered() {
-            // a.attr=TRUE makes the lazy OR short-circuit at the left. The right
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("left short circuits right not discovered")
+        @CsvSource({ "conjunction left false,<a.attr> && <b.attr>,false,false",
+                "disjunction left true,<a.attr> || <b.attr>,true,true" })
+        void whenLeftDominatesThenRightNotDiscovered(String description, String expr, boolean left, boolean expected) {
+            // The dominating left value makes the lazy operator short-circuit at the left. The right
             // operand <b.attr> is never inspected, so its subscription is never
             // requested.
-            val evaluation = evaluate("<a.attr> || <b.attr>").with("a.attr", Value.TRUE).result();
+            val evaluation = evaluate(expr).with("a.attr", left ? Value.TRUE : Value.FALSE).result();
 
-            assertThat(evaluation).satisfies(e -> assertThat(e.result()).isEqualTo(Value.TRUE),
+            assertThat(evaluation).satisfies(e -> assertThat(e.result()).isEqualTo(expected ? Value.TRUE : Value.FALSE),
                     e -> assertThat(e.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                             .containsExactly("a.attr"));
         }
 
-        @Test
-        @DisplayName("disjunction left false right discovered on demand")
-        void disjunctionLeftFalseRightDiscoveredOnDemand() {
-            // a.attr=FALSE forces the lazy OR to evaluate the right operand. The
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("left neutral right discovered on demand")
+        @CsvSource({ "conjunction left true,<a.attr> && <b.attr>,true",
+                "disjunction left false,<a.attr> || <b.attr>,false" })
+        void whenLeftNeutralThenRightDiscoveredOnDemand(String description, String expr, boolean left) {
+            // The neutral left value forces the lazy operator to evaluate the right operand. The
             // right side <b.attr> is discovered as a new subscription this round.
             // Result is null because b.attr was unknown when this round's snapshot
             // was bound. The attribute dependency set proves the right subscription request.
-            val evaluation = evaluate("<a.attr> || <b.attr>").with("a.attr", Value.FALSE).result();
+            val evaluation = evaluate(expr).with("a.attr", left ? Value.TRUE : Value.FALSE).result();
 
             assertThat(evaluation).satisfies(e -> assertThat(e.result()).isEqualTo(Unbound.INSTANCE),
                     e -> assertThat(e.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                             .containsExactlyInAnyOrder("a.attr", "b.attr"));
         }
 
-        // Error handling in streams
-
-        @Test
-        @DisplayName("conjunction stream emits error then propagates error")
-        void conjunctionStreamEmitsErrorThenPropagatesError() {
-            val value = evaluate("true && <test.attr> && true").with("test.attr", Value.error("Stream errors")).value();
-            assertThat(value).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Stream errors");
-        }
-
-        @Test
-        @DisplayName("disjunction stream emits error then propagates error")
-        void disjunctionStreamEmitsErrorThenPropagatesError() {
-            val value = evaluate("false || <test.attr> || false").with("test.attr", Value.error("Stream errors"))
-                    .value();
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("stream emits error then propagates error")
+        @CsvSource({ "conjunction,true && <test.attr> && true", "disjunction,false || <test.attr> || false" })
+        void whenStreamEmitsErrorThenPropagatesError(String description, String expr) {
+            val value = evaluate(expr).with("test.attr", Value.error("Stream errors")).value();
             assertThat(value).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
                     .contains("Stream errors");
         }
@@ -469,47 +329,18 @@ class LazyNaryBooleanCompilerTests {
             assertThat(value).isInstanceOf(ErrorValue.class);
         }
 
-        // Pure short-circuit before stream subscription (using subscription elements
-        // for runtime resolution)
-
-        @Test
-        @DisplayName("conjunction pure short circuits no stream subscription")
-        void conjunctionPureShortCircuitsNoStreamSubscription() {
-            // Since subject is FALSE, the stream is never read.
-            val value = evaluate("subject && <test.attr>")
-                    .withSubscription(AuthorizationSubscription.of(Value.FALSE, Value.NULL, Value.NULL, Value.NULL))
-                    .with("test.attr", Value.TRUE).value();
-            assertThat(value).isEqualTo(Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("disjunction pure short circuits no stream subscription")
-        void disjunctionPureShortCircuitsNoStreamSubscription() {
-            // Since subject is TRUE, the stream is never read.
-            val value = evaluate("subject || <test.attr>")
-                    .withSubscription(AuthorizationSubscription.of(Value.TRUE, Value.NULL, Value.NULL, Value.NULL))
-                    .with("test.attr", Value.FALSE).value();
-            assertThat(value).isEqualTo(Value.TRUE);
-        }
-
-        // Pures + Streams combined (using subscription elements for runtime resolution)
-
-        @Test
-        @DisplayName("conjunction pures and streams all pass then true")
-        void conjunctionPuresAndStreamsAllPassThenTrue() {
-            val value = evaluate("subject && <test.attr>")
-                    .withSubscription(AuthorizationSubscription.of(Value.TRUE, Value.NULL, Value.NULL, Value.NULL))
-                    .with("test.attr", Value.TRUE).value();
-            assertThat(value).isEqualTo(Value.TRUE);
-        }
-
-        @Test
-        @DisplayName("disjunction pures and streams all fail then false")
-        void disjunctionPuresAndStreamsAllFailThenFalse() {
-            val value = evaluate("subject || <test.attr>")
-                    .withSubscription(AuthorizationSubscription.of(Value.FALSE, Value.NULL, Value.NULL, Value.NULL))
-                    .with("test.attr", Value.FALSE).value();
-            assertThat(value).isEqualTo(Value.FALSE);
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("pures and streams combine with the subscription element")
+        @CsvSource({ "conjunction pure short circuits no stream subscription,subject && <test.attr>,false,true,false",
+                "disjunction pure short circuits no stream subscription,subject || <test.attr>,true,false,true",
+                "conjunction pures and streams all pass then true,subject && <test.attr>,true,true,true",
+                "disjunction pures and streams all fail then false,subject || <test.attr>,false,false,false" })
+        void whenPureAndStreamThenCombineWithSubscriptionElement(String description, String expr, boolean subject,
+                boolean emitted, boolean expected) {
+            // When the subject dominates, the stream is never read.
+            val value = evaluate(expr).withSubscription(AuthorizationSubscription.of(subject ? Value.TRUE : Value.FALSE,
+                    Value.NULL, Value.NULL, Value.NULL)).with("test.attr", emitted ? Value.TRUE : Value.FALSE).value();
+            assertThat(value).isEqualTo(expected ? Value.TRUE : Value.FALSE);
         }
     }
 
@@ -531,31 +362,32 @@ class LazyNaryBooleanCompilerTests {
             }
         }
 
-        @Test
-        @DisplayName("conjunction stream transitions to false output reflects change")
-        void conjunctionStreamTransitionsToFalseOutputReflectsChange() {
-            // true && <stream>: pure constant on left is folded. Only the stream
-            // attribute is in the dep set. Each round reflects the new value.
-            val driver = evaluate("true && <test.attr>");
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("stream next to a neutral value echoes each emission")
+        @MethodSource("whenStreamNextToNeutralValueThenOutputEchoesEachEmissionCases")
+        void whenStreamNextToNeutralValueThenOutputEchoesEachEmission(String description, String expr,
+                List<Value> emissions) {
+            // The neutral constant is folded. Only the stream attribute is in the dep set.
+            // Each round reflects the new value.
+            val driver = evaluate(expr);
             driver.step();
 
-            for (val v : List.of(Value.TRUE, Value.FALSE, Value.TRUE)) {
+            for (val v : emissions) {
                 driver.with("test.attr", v);
                 assertThat(driver.step().result()).isEqualTo(v);
             }
         }
 
-        @Test
-        @DisplayName("disjunction stream transitions to true output reflects change")
-        void disjunctionStreamTransitionsToTrueOutputReflectsChange() {
-            // false || <stream>: same shape, OR with constant false on left.
-            val driver = evaluate("false || <test.attr>");
-            driver.step();
-
-            for (val v : List.of(Value.FALSE, Value.TRUE, Value.FALSE)) {
-                driver.with("test.attr", v);
-                assertThat(driver.step().result()).isEqualTo(v);
-            }
+        static Stream<Arguments> whenStreamNextToNeutralValueThenOutputEchoesEachEmissionCases() {
+            return Stream.of(
+                    arguments("conjunction stream transitions to false output reflects change", "true && <test.attr>",
+                            List.of(Value.TRUE, Value.FALSE, Value.TRUE)),
+                    arguments("disjunction stream transitions to true output reflects change", "false || <test.attr>",
+                            List.of(Value.FALSE, Value.TRUE, Value.FALSE)),
+                    arguments("conjunction alternating true false produces alternating output", "<test.attr> && true",
+                            List.of(Value.TRUE, Value.FALSE, Value.TRUE, Value.FALSE, Value.TRUE)),
+                    arguments("disjunction alternating false true produces alternating output", "<test.attr> || false",
+                            List.of(Value.FALSE, Value.TRUE, Value.FALSE, Value.TRUE, Value.FALSE)));
         }
 
         @Test
@@ -664,40 +496,23 @@ class LazyNaryBooleanCompilerTests {
                             .containsExactlyInAnyOrder("a.attr", "b.attr", "c.attr"));
         }
 
-        @Test
-        @DisplayName("conjunction three streams middle is false short circuits third never discovered")
-        void conjunctionThreeStreamsMiddleIsFalseShortCircuitsThirdNeverDiscovered() {
-            // <a> && <b> && <c> with a=TRUE, b=FALSE: short-circuits at b. C
-            // never enters the dep set.
-            val driver = evaluate("<a.attr> && <b.attr> && <c.attr>");
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("three streams middle dominates short circuits third never discovered")
+        @CsvSource({ "conjunction middle is false,<a.attr> && <b.attr> && <c.attr>,true,false,false",
+                "disjunction middle is true,<a.attr> || <b.attr> || <c.attr>,false,true,true" })
+        void whenThreeStreamsMiddleDominatesThenThirdNeverDiscovered(String description, String expr, boolean first,
+                boolean middle, boolean expected) {
+            // The middle value dominates and short-circuits at b. C never enters the dep set.
+            val driver = evaluate(expr);
 
             driver.step();
 
-            driver.with("a.attr", Value.TRUE);
+            driver.with("a.attr", first ? Value.TRUE : Value.FALSE);
             driver.step();
 
-            driver.with("b.attr", Value.FALSE);
+            driver.with("b.attr", middle ? Value.TRUE : Value.FALSE);
             val r3 = driver.step();
-            assertThat(r3).satisfies(r -> assertThat(r.result()).isEqualTo(Value.FALSE),
-                    r -> assertThat(r.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
-                            .containsExactlyInAnyOrder("a.attr", "b.attr"));
-        }
-
-        @Test
-        @DisplayName("disjunction three streams middle is true short circuits third never discovered")
-        void disjunctionThreeStreamsMiddleIsTrueShortCircuitsThirdNeverDiscovered() {
-            // <a> || <b> || <c> with a=FALSE, b=TRUE: short-circuits at b. C
-            // never enters the dep set.
-            val driver = evaluate("<a.attr> || <b.attr> || <c.attr>");
-
-            driver.step();
-
-            driver.with("a.attr", Value.FALSE);
-            driver.step();
-
-            driver.with("b.attr", Value.TRUE);
-            val r3 = driver.step();
-            assertThat(r3).satisfies(r -> assertThat(r.result()).isEqualTo(Value.TRUE),
+            assertThat(r3).satisfies(r -> assertThat(r.result()).isEqualTo(expected ? Value.TRUE : Value.FALSE),
                     r -> assertThat(r.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                             .containsExactlyInAnyOrder("a.attr", "b.attr"));
         }
@@ -740,32 +555,6 @@ class LazyNaryBooleanCompilerTests {
 
             driver.with("test.attr", Value.TRUE);
             assertThat(driver.step().result()).isEqualTo(Value.TRUE);
-        }
-
-        @Test
-        @DisplayName("conjunction alternating true false produces alternating output")
-        void conjunctionAlternatingTrueFalseProducesAlternatingOutput() {
-            // <stream> && true: each round echoes the bound stream value.
-            val driver = evaluate("<test.attr> && true");
-            driver.step();
-
-            for (val v : List.of(Value.TRUE, Value.FALSE, Value.TRUE, Value.FALSE, Value.TRUE)) {
-                driver.with("test.attr", v);
-                assertThat(driver.step().result()).isEqualTo(v);
-            }
-        }
-
-        @Test
-        @DisplayName("disjunction alternating false true produces alternating output")
-        void disjunctionAlternatingFalseTrueProducesAlternatingOutput() {
-            // <stream> || false: each round echoes the bound stream value.
-            val driver = evaluate("<test.attr> || false");
-            driver.step();
-
-            for (val v : List.of(Value.FALSE, Value.TRUE, Value.FALSE, Value.TRUE, Value.FALSE)) {
-                driver.with("test.attr", v);
-                assertThat(driver.step().result()).isEqualTo(v);
-            }
         }
 
         @Test

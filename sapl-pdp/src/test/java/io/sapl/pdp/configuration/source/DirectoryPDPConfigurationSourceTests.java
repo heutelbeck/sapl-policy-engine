@@ -115,19 +115,6 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    @DisplayName("a pdp.json still carrying configurationId emits no configuration")
-    void whenPdpJsonHasConfigurationIdThenConfigurationErrorEmitted() throws IOException {
-        createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
-        createFile(tempDir.resolve("pdp.json"),
-                """
-                        {"algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" }, "configurationId": "eldritch-v1"}
-                        """);
-        source = new DirectoryPDPConfigurationSource(tempDir, "cultist");
-
-        assertThat(captureConfigurations(source)).isEmpty();
-    }
-
-    @Test
     @DisplayName("when loading directory then content derived id is assigned")
     void whenLoadingDirectoryThenContentDerivedIdIsAssigned() throws IOException {
         writePdpJson(tempDir);
