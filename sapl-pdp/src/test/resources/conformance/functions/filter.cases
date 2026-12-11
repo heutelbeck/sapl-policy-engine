@@ -1,0 +1,418 @@
+The library 'filter': redacting, replacing and removing values, as transformations of policies use
+them.
+
+'blacken' takes the text, the number of characters disclosed on the left and on the right, the
+replacement and the length of the blackened part. All but the text are optional: by default nothing
+is disclosed, the replacement is 'X', and the blackened part has as many replacements as it hides
+characters. Characters are counted in Unicode code points, including each combining mark. The
+blackened part has at most 10,000 replacements. The repeated replacement text is limited to
+10,000,000 UTF-16 code units, excluding the disclosed ends. Where the characters to disclose are
+all characters of the text or more, the text stays as it is, however large the numbers are.
+
+=== 'Necronomicon' with 5 characters disclosed on the left, 3 on the right and the replacement '*'
+filter.blacken
+"Necronomicon"
+5
+3
+"*"
+---
+value: "Necro****con"
+
+=== 'Cthulhu' with 2 characters disclosed on the left, 2 on the right and the replacement 'X'
+filter.blacken
+"Cthulhu"
+2
+2
+"X"
+---
+value: "CtXXXhu"
+
+=== 'Yog-Sothoth' with 3 characters disclosed on the left, 0 on the right and the replacement '#'
+filter.blacken
+"Yog-Sothoth"
+3
+0
+"#"
+---
+value: "Yog########"
+
+=== 'Azathoth' with 0 characters disclosed on the left, 4 on the right and the replacement '*'
+filter.blacken
+"Azathoth"
+0
+4
+"*"
+---
+value: "****hoth"
+
+=== 'Miskatonic' with 0 characters disclosed on the left, 0 on the right and the replacement '*'
+filter.blacken
+"Miskatonic"
+0
+0
+"*"
+---
+value: "**********"
+
+=== a text disclosed completely, as the disclosed characters cover it
+filter.blacken
+"Innsmouth"
+10
+10
+"*"
+---
+value: "Innsmouth"
+
+=== a text disclosed exactly up to its length
+filter.blacken
+"Dunwich"
+4
+3
+"*"
+---
+value: "Dunwich"
+
+=== a text with the default replacement and nothing disclosed
+filter.blacken
+"R"
+0
+0
+---
+value: "X"
+
+=== a text with all defaults
+filter.blacken
+"secret"
+---
+value: "XXXXXX"
+
+=== the empty text
+filter.blacken
+""
+---
+value: ""
+
+=== a text with the disclosure on the left only
+filter.blacken
+"secret"
+2
+---
+value: "seXXXX"
+
+=== a text with a replacement of several characters
+filter.blacken
+"Nyarlathotep"
+4
+4
+"[REDACTED]"
+---
+value: "Nyar[REDACTED][REDACTED][REDACTED][REDACTED]otep"
+
+=== a text with an empty replacement
+filter.blacken
+"Nyarlathotep"
+4
+4
+""
+0
+---
+value: "Nyarotep"
+
+=== a text with a shorter blackened part
+filter.blacken
+"Necronomicon"
+3
+3
+"*"
+2
+---
+value: "Nec**con"
+
+=== a text with a longer blackened part
+filter.blacken
+"Necronomicon"
+3
+3
+"*"
+10
+---
+value: "Nec**********con"
+
+=== a text with a blackened part of no characters
+filter.blacken
+"Yog-Sothoth"
+3
+4
+"*"
+0
+---
+value: "Yoghoth"
+
+=== a text of characters of the Basic Multilingual Plane
+filter.blacken
+"<U+53E4><U+306E><U+3082><U+306E>"
+1
+1
+"<U+2588>"
+---
+value: "古██の"
+
+=== a text with a character outside the Basic Multilingual Plane, blackened as one
+filter.blacken
+"a<U+1F600>b"
+1
+1
+---
+value: "aXb"
+
+=== a disclosure written with a fraction of zero
+filter.blacken
+"secret"
+2.0
+1
+---
+value: "seXXXt"
+
+=== a disclosure written with an exponent
+filter.blacken
+"secret characters"
+1E+1
+0
+---
+value: "secret chaXXXXXXX"
+
+=== a blackened length at the maximum
+filter.blacken
+"secret"
+0
+0
+"X"
+10000
+---
+value: "<10000 times X>"
+
+=== no argument
+filter.blacken
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for STRING. Expecting a string. Got: [].
+
+=== a number instead of the text
+filter.blacken
+9999
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for STRING. Expecting a string. Got: [9999].
+
+=== undefined instead of the text
+filter.blacken
+undefined
+1
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for STRING. Expecting a string. Got: [undefined, 1].
+
+=== six arguments
+filter.blacken
+"test"
+2
+2
+"*"
+2
+2
+---
+error: Function 'filter.blacken' execution failed: Illegal number of parameters provided.
+
+=== a negative disclosure on the left
+filter.blacken
+"test"
+-1
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for DISCLOSE_LEFT. Expecting a positive integer. Got: -1.
+
+=== a negative disclosure on the right
+filter.blacken
+"test"
+2
+-1
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for DISCLOSE_RIGHT. Expecting a positive integer. Got: -1.
+
+=== a fraction as disclosure on the left
+filter.blacken
+"test"
+2.5
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for DISCLOSE_LEFT. Expecting a positive integer. Got: 2.5.
+
+=== a fraction as disclosure on the right
+filter.blacken
+"test"
+2
+2.5
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for DISCLOSE_RIGHT. Expecting a positive integer. Got: 2.5.
+
+=== a text as disclosure on the left
+filter.blacken
+"test"
+"2"
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for DISCLOSE_LEFT. Expecting a positive integer. Got: "2".
+
+=== a number as replacement
+filter.blacken
+"test"
+2
+2
+13
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for REPLACEMENT. Expecting a string. Got: %s.
+
+=== a negative blackened length
+filter.blacken
+"test"
+2
+2
+"*"
+-1
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for BLACKEN_LENGTH. Expecting a positive integer. Got: %s.
+
+=== a text as blackened length
+filter.blacken
+"test"
+2
+2
+"*"
+"bad"
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for BLACKEN_LENGTH. Expecting a positive integer. Got: %s.
+
+=== a fraction as blackened length
+filter.blacken
+"test"
+2
+2
+"*"
+2.5
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for BLACKEN_LENGTH. Expecting a positive integer. Got: %s.
+
+=== a blackened length above the maximum
+filter.blacken
+"secret"
+0
+0
+"X"
+10001
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for BLACKEN_LENGTH. Maximum allowed is 10000.
+
+=== a blackened length far above the maximum
+filter.blacken
+"secret"
+0
+0
+"X"
+1000000
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for BLACKEN_LENGTH. Maximum allowed is 10000.
+
+=== a text whose blackened part is longer than the maximum
+filter.blacken
+"<10001 times s>"
+0
+0
+"X"
+---
+error: Function 'filter.blacken' execution failed: Illegal parameter for BLACKEN_LENGTH. Maximum allowed is 10000.
+
+=== a replacement that makes the output longer than the maximum
+filter.blacken
+"secret"
+0
+0
+"<2000 times X>"
+10000
+---
+error: Function 'filter.blacken' execution failed: Blacken output exceeds the limit. Maximum allowed output length is 10000000.
+
+=== a disclosure of 2 to the power of 32
+filter.blacken
+"abcd"
+4294967296
+---
+value: "abcd"
+
+=== a disclosure beyond the range of 32 bits
+filter.blacken
+"abcd"
+3000000000
+---
+value: "abcd"
+
+=== disclosures whose sum exceeds the range of 32 bits
+filter.blacken
+"abcd"
+2147483647
+1
+---
+value: "abcd"
+
+=== a disclosure beyond the range of 32 bits with a disclosure on the right beyond the text
+filter.blacken
+"abcd"
+3000000000
+5
+"X"
+1
+---
+value: "abcd"
+
+=== a value replaced
+filter.replace
+null
+13
+---
+value: 13
+
+=== undefined replaced
+filter.replace
+undefined
+"replacement"
+---
+value: "replacement"
+
+=== a text replaced by an object
+filter.replace
+"a"
+{"b": 1}
+---
+value: {"b":1}
+
+=== a replacement without the value it replaces
+filter.replace
+13
+---
+error: No matching function found for FunctionInvocation[functionName=filter.replace, arguments=[13]].
+
+=== a text removed
+filter.remove
+"Elder Sign"
+---
+value: undefined
+
+=== null removed
+filter.remove
+null
+---
+value: undefined
+
+=== undefined removed
+filter.remove
+undefined
+---
+value: undefined
+
+=== nothing removed
+filter.remove
+---
+error: No matching function found for FunctionInvocation[functionName=filter.remove, arguments=[]].

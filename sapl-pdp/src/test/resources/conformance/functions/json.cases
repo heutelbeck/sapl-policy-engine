@@ -1,0 +1,422 @@
+The library 'json': JSON text to values and values to JSON text.
+
+jsonToVal reads one JSON document of at most 1048576 characters. Numeric tokens allow 1010
+characters and must fit a coefficient of up to 1000 digits and a scale from -1000 to 1000
+without rounding. Arrays and objects nest at most 500 deep, read and written. A document that
+nests deeper is an error. Error messages are information only and are not compared. valToJson writes compact JSON of at most 10,000,000
+characters. Undefined values have no JSON form. Whole numbers in the signed 64-bit range
+are written as plain integers. For example, '5.0' and '1E+3' are written as '5' and '1000'.
+
+=== an object read
+json.jsonToVal
+"{\"cultist\": \"Wilbur Whateley\", \"role\": \"ACOLYTE\", \"securityLevel\": 3}"
+---
+value: {"cultist":"Wilbur Whateley","role":"ACOLYTE","securityLevel":3}
+
+=== a nested object read
+json.jsonToVal
+"{\"ritual\": {\"name\": \"Summoning\", \"location\": {\"site\": \"Miskatonic\", \"dangerLevel\": 5}}}"
+---
+value: {"ritual":{"name":"Summoning","location":{"site":"Miskatonic","dangerLevel":5}}}
+
+=== an array of objects read
+json.jsonToVal
+"[{\"name\": \"Carter\", \"sanity\": 85}, {\"name\": \"Pickman\", \"sanity\": 42}]"
+---
+value: [{"name":"Carter","sanity":85},{"name":"Pickman","sanity":42}]
+
+=== booleans and null read
+json.jsonToVal
+"[true, false, null]"
+---
+value: [true,false,null]
+
+=== an empty object read
+json.jsonToVal
+"{}"
+---
+value: {}
+
+=== an empty array read
+json.jsonToVal
+"[]"
+---
+value: []
+
+=== a text read
+json.jsonToVal
+"\"abc\""
+---
+value: "abc"
+
+=== a number read
+json.jsonToVal
+"42"
+---
+value: 42
+
+=== a high precision decimal read exactly
+json.jsonToVal
+"0.1234567890123456789012345678"
+---
+value: 0.1234567890123456789012345678
+
+=== a number beyond doubles read
+json.jsonToVal
+"1e309"
+---
+value: 1E+309
+
+=== a decimal with trailing zeros read
+json.jsonToVal
+"[1.50, 2.0]"
+---
+value: [1.50,2.0]
+
+=== a number with a negative exponent read
+json.jsonToVal
+"-2.5E-3"
+---
+value: -0.0025
+
+=== null read
+json.jsonToVal
+"null"
+---
+value: null
+
+=== escapes in a text read
+json.jsonToVal
+"\"a\\n\\u00e4\\\"\""
+---
+value: "a\nä\""
+
+=== a key given twice read
+json.jsonToVal
+"{\"a\": 1, \"a\": 2}"
+---
+error: Failed to parse JSON:
+
+=== white space around a document read
+json.jsonToVal
+"  {\"a\": 1}  "
+---
+value: {"a":1}
+
+=== an empty text read
+json.jsonToVal
+""
+---
+error: Unknown JsonNode type: MISSING.
+
+=== a blank text read
+json.jsonToVal
+"   "
+---
+error: Unknown JsonNode type: MISSING.
+
+=== an object without quotes read
+json.jsonToVal
+"{invalid}"
+---
+error: Failed to parse JSON:
+
+=== an unclosed array read
+json.jsonToVal
+"[unclosed"
+---
+error: Failed to parse JSON:
+
+=== an object without a value read
+json.jsonToVal
+"{\"key\": }"
+---
+error: Failed to parse JSON:
+
+=== a text that is no JSON read
+json.jsonToVal
+"not json at all"
+---
+error: Failed to parse JSON:
+
+=== a document followed by another read
+json.jsonToVal
+"{} {}"
+---
+error: Failed to parse JSON:
+
+=== a document followed by a comma read
+json.jsonToVal
+"[1],"
+---
+error: Failed to parse JSON:
+
+=== a trailing comma in an array read
+json.jsonToVal
+"[1,]"
+---
+error: Failed to parse JSON:
+
+=== a comment read
+json.jsonToVal
+"// x\n1"
+---
+error: Failed to parse JSON:
+
+=== a text in single quotes read
+json.jsonToVal
+"'a'"
+---
+error: Failed to parse JSON:
+
+=== a number with a leading zero read
+json.jsonToVal
+"01"
+---
+error: Failed to parse JSON:
+
+=== NaN read
+json.jsonToVal
+"NaN"
+---
+error: Failed to parse JSON:
+
+=== a control character in a text read
+json.jsonToVal
+"\"a\u0001b\""
+---
+error: Failed to parse JSON:
+
+=== an invalid escape read
+json.jsonToVal
+"\"\\x\""
+---
+error: Failed to parse JSON:
+
+=== 501 nested arrays read
+json.jsonToVal
+"<501 times [><501 times ]>"
+---
+error: Failed to parse JSON:
+
+=== a number of 1000 digits read
+json.jsonToVal
+"<1000 times 1>"
+---
+value: <1000 times 1>
+
+=== a number of 1001 digits read
+json.jsonToVal
+"<1001 times 1>"
+---
+error: The number is out of range.
+
+=== a number exceeding the wire token length
+json.jsonToVal
+"<1011 times 1>"
+---
+error: Failed to parse JSON:
+
+=== a compact exponent whose quantity is exactly representable
+json.jsonToVal
+"1e1999"
+---
+value: 1e1999
+
+=== a number with an exponent beyond the limit read
+json.jsonToVal
+"1e2000"
+---
+error: The number is out of range.
+
+=== a text of 1048576 characters read
+json.jsonToVal
+"\"<1048574 times a>\""
+---
+value: "<1048574 times a>"
+
+=== a text of 1048577 characters read
+json.jsonToVal
+"\"<1048575 times a>\""
+---
+error: Input exceeds the maximum length of 1048576 characters.
+
+=== a number as the text of jsonToVal
+json.jsonToVal
+1
+---
+error: Function 'json.jsonToVal' argument 0: expected TextValue but received NumberValue
+
+=== an object written
+json.valToJson
+{"name": "Nyarlathotep", "title": "Crawling Chaos", "threatLevel": 8}
+---
+value: "{\"name\":\"Nyarlathotep\",\"title\":\"Crawling Chaos\",\"threatLevel\":8}"
+
+=== a nested object written
+json.valToJson
+{"ritual": {"location": {"site": "R'lyeh"}}}
+---
+value: "{\"ritual\":{\"location\":{\"site\":\"R'lyeh\"}}}"
+
+=== an array written
+json.valToJson
+[1, "a", true, null, [], {}]
+---
+value: "[1,\"a\",true,null,[],{}]"
+
+=== an empty object written
+json.valToJson
+{}
+---
+value: "{}"
+
+=== a text written
+json.valToJson
+"abc"
+---
+value: "\"abc\""
+
+=== a number written
+json.valToJson
+42
+---
+value: "42"
+
+=== a decimal with a trailing zero written
+json.valToJson
+2.50
+---
+value: "2.50"
+
+=== whole numbers within the signed 64-bit range written in an array
+json.valToJson
+[5.0, 1E+3, -9223372036854775808.0, 9223372036854775807.0]
+---
+value: "[5,1000,-9223372036854775808,9223372036854775807]"
+
+=== a large number written
+json.valToJson
+1e20
+---
+value: "1E+20"
+
+=== a small number written
+json.valToJson
+0.0000001
+---
+value: "1E-7"
+
+=== a whole number beyond 64 bits written
+json.valToJson
+12345678901234567890
+---
+value: "12345678901234567890"
+
+=== a boolean written
+json.valToJson
+true
+---
+value: "true"
+
+=== null written
+json.valToJson
+null
+---
+value: "null"
+
+=== escapes written
+json.valToJson
+"a\"b\\c\n\t\r\b\f\u0001\u001f"
+---
+value: "\"a\\\"b\\\\c\\n\\t\\r\\b\\f\\u0001\\u001F\""
+
+=== characters beyond ASCII written
+json.valToJson
+"<U+00E4><U+1F600><U+2028>"
+---
+value: "\"ä😀 \""
+
+=== a slash written
+json.valToJson
+"a/b"
+---
+value: "\"a/b\""
+
+=== undefined written
+json.valToJson
+undefined
+---
+error: Failed to serialize to JSON: Cannot marshall UndefinedValue to JSON..
+
+=== a written text of 10,000,000 characters
+json.valToJson
+"<9999998 times a>"
+---
+value: "\"<9999998 times a>\""
+
+=== a written text of 10,000,001 characters
+json.valToJson
+"<9999999 times a>"
+---
+error: Failed to serialize to JSON: Output exceeds the maximum length of 10000000 characters.  at [No location information].
+
+=== a written object beyond 10,000,000 characters
+json.valToJson
+{"payload": "<10000000 times a>"}
+---
+error: Failed to serialize to JSON: Output exceeds the maximum length of 10000000 characters.  at [No location information].
+
+=== 500 nested arrays read
+json.jsonToVal
+"<500 times [><500 times ]>"
+---
+value: <500 times [><500 times ]>
+
+=== a number in 500 nested arrays read
+json.jsonToVal
+"<500 times [>1<500 times ]>"
+---
+value: <500 times [>1<500 times ]>
+
+=== a number in 501 nested arrays read
+json.jsonToVal
+"<501 times [>1<501 times ]>"
+---
+error: Maximum nesting depth exceeded.
+
+=== 500 nested objects read
+json.jsonToVal
+"<500 times {\"a\":>1<500 times }>"
+---
+value: <500 times {"a":>1<500 times }>
+
+=== 501 nested objects read
+json.jsonToVal
+"<501 times {\"a\":>1<501 times }>"
+---
+error: Maximum nesting depth exceeded.
+
+=== a number in 500 nested arrays written
+json.valToJson
+<500 times [>1<500 times ]>
+---
+value: "<500 times [>1<500 times ]>"
+
+=== 500 nested arrays written
+json.valToJson
+<500 times [><500 times ]>
+---
+value: "<500 times [><500 times ]>"
+
+=== a number in 499 nested arrays read
+json.jsonToVal
+"<499 times [>1<499 times ]>"
+---
+value: <499 times [>1<499 times ]>
+
+=== a number in 499 nested arrays written
+json.valToJson
+<499 times [>1<499 times ]>
+---
+value: "<499 times [>1<499 times ]>"

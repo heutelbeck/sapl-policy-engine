@@ -1,0 +1,932 @@
+The library 'array': membership, set operations, ordering, aggregation and construction of arrays.
+
+Elements are equal as values: numbers by their quantity, objects without regard to the order of
+their keys. Set operations keep the first occurrence of each element in the order of the input.
+sort, max and min take the kind of the first element, numbers or texts, and require all elements
+to be of that kind. Texts are ordered by their UTF-16 code units, as Java compares them. sort, max and min
+compare decimal quantities exactly. sum and multiply accumulate exactly, element by element, and
+every intermediate result is a number within the range of numbers, or the call is an error. avg and
+median use double precision. range and rangeStepped produce at most 65535 elements, and crossProduct
+at most 65535 pairs.
+
+=== arrays concatenated
+array.concatenate
+[1, 2]
+[]
+[3, 4]
+[5]
+---
+value: [1,2,3,4,5]
+
+=== no arrays concatenated
+array.concatenate
+---
+value: []
+
+=== concatenated arrays keep their duplicates
+array.concatenate
+[1, 2]
+[2, 1]
+---
+value: [1,2,2,1]
+
+=== a text among the arrays concatenated
+array.concatenate
+[1]
+"a"
+---
+error: Function 'array.concatenate' varargs argument 1: expected ArrayValue but received TextValue
+
+=== the difference of two arrays
+array.difference
+[1, 2, 3, 4, 3]
+[2, 4]
+---
+value: [1,3]
+
+=== the difference with an empty array removes duplicates
+array.difference
+[1, 1, 2]
+[]
+---
+value: [1,2]
+
+=== the difference of numbers written differently
+array.difference
+[1, 2.0, 3]
+[2, 3.00]
+---
+value: [1]
+
+=== the difference of objects with keys in another order
+array.difference
+[{"a": 1, "b": 2}, {"c": 3}]
+[{"b": 2, "a": 1}]
+---
+value: [{"c":3}]
+
+=== the difference with a text as second argument
+array.difference
+[1]
+"a"
+---
+error: Function 'array.difference' argument 1: expected ArrayValue but received TextValue
+
+=== the difference with only one argument
+array.difference
+[1]
+---
+error: No matching function found for FunctionInvocation[functionName=array.difference, arguments=[[1]]].
+
+=== the union of arrays
+array.union
+[1, 2, 3]
+[]
+[3, 4]
+[4, 1, 3]
+---
+value: [1,2,3,4]
+
+=== the union of no arrays
+array.union
+---
+value: []
+
+=== the union of one array removes duplicates
+array.union
+[3, 1, 3, 1]
+---
+value: [3,1]
+
+=== the union of a number and an array
+array.union
+[1]
+2
+---
+error: Function 'array.union' varargs argument 1: expected ArrayValue but received NumberValue
+
+=== an array as a set
+array.toSet
+[1, 2, 3, 2, 1, 1, 1, 5, 8, 10, 8, 10, 3]
+---
+value: [1,2,3,5,8,10]
+
+=== an empty array as a set
+array.toSet
+[]
+---
+value: []
+
+=== an array of mixed elements as a set
+array.toSet
+["a", 1, "a", null, true, null, [1], [1.0], {"x": 1}, {"x": 1}]
+---
+value: ["a",1,null,true,[1],{"x":1}]
+
+=== an object as a set
+array.toSet
+{"a": 1}
+---
+error: Function 'array.toSet' argument 0: expected ArrayValue but received ObjectValue
+
+=== the intersection of three arrays
+array.intersect
+[1, 2, 3, 4]
+[3, 4]
+[4, 1, 3]
+---
+value: [3,4]
+
+=== the intersection of no arrays
+array.intersect
+---
+value: []
+
+=== the intersection of one array removes duplicates
+array.intersect
+[2, 1, 2]
+---
+value: [2,1]
+
+=== the intersection with an empty array
+array.intersect
+[1, 2, 3, 4]
+[]
+[3, 4]
+---
+value: []
+
+=== the intersection of arrays without common elements
+array.intersect
+[1, 2, 3]
+[4, 5, 6]
+[7, 8, 9]
+---
+value: []
+
+=== the intersection of five arrays
+array.intersect
+[1, 2, 3, 4, 5]
+[2, 3, 4, 5, 6]
+[3, 4, 5, 6, 7]
+[4, 5, 6, 7, 8]
+[5, 6, 7, 8, 9]
+---
+value: [5]
+
+=== the intersection keeps the order of the first array
+array.intersect
+[5, 4, 3, 3]
+[3, 4, 5]
+---
+value: [5,4,3]
+
+=== the intersection with a boolean
+array.intersect
+[1]
+true
+---
+error: Function 'array.intersect' varargs argument 1: expected ArrayValue but received BooleanValue
+
+=== elements contained in order
+array.containsAllInOrder
+["legal", "x", "manager", "y", "director"]
+["legal", "manager", "director"]
+---
+value: true
+
+=== elements contained out of order
+array.containsAllInOrder
+["manager", "legal", "director"]
+["legal", "manager", "director"]
+---
+value: false
+
+=== no elements contained in order
+array.containsAllInOrder
+[]
+[]
+---
+value: true
+
+=== an element missing from the array
+array.containsAllInOrder
+[1, 2]
+[1, 2, 3]
+---
+value: false
+
+=== an element required twice contained once
+array.containsAllInOrder
+[1, 2]
+[1, 1]
+---
+value: false
+
+=== an element required twice contained twice
+array.containsAllInOrder
+[1, 2, 1]
+[1, 1]
+---
+value: true
+
+=== numbers written differently contained in order
+array.containsAllInOrder
+[1.0, 2.00]
+[1, 2]
+---
+value: true
+
+=== a text as the array of containsAllInOrder
+array.containsAllInOrder
+"abc"
+["a"]
+---
+error: Function 'array.containsAllInOrder' argument 0: expected ArrayValue but received TextValue
+
+=== numbers sorted
+array.sort
+[3, 1, 4, 1, 5, 9, 2, 6]
+---
+value: [1,1,2,3,4,5,6,9]
+
+=== texts sorted
+array.sort
+["dog", "cat", "bird", "ant"]
+---
+value: ["ant","bird","cat","dog"]
+
+=== an empty array sorted
+array.sort
+[]
+---
+value: []
+
+=== negative and decimal numbers sorted
+array.sort
+[0.5, -2, 10, -2.5, 0]
+---
+value: [-2.5,-2,0,0.5,10]
+
+=== equal numbers written differently keep their order when sorted
+array.sort
+[2.0, 1, 2]
+---
+value: [1,2.0,2]
+
+=== integers beyond doubles that are equal as doubles keep their order when sorted
+array.sort
+[9007199254740993, 9007199254740992]
+---
+value: [9007199254740992,9007199254740993]
+
+=== texts sorted by case
+array.sort
+["b", "B", "a", "A"]
+---
+value: ["A","B","a","b"]
+
+=== texts outside the Basic Multilingual Plane sorted by their UTF-16 code units
+array.sort
+["<U+1F600>", "<U+FF5E>", "a"]
+---
+value: ["a","😀","～"]
+
+=== numbers with a text among them sorted
+array.sort
+[1, "a", 2]
+---
+error: All array elements must be numeric. Found non-numeric element: "a"
+
+=== texts with a number among them sorted
+array.sort
+["a", 1]
+---
+error: All array elements must be text. Found non-text element: 1
+
+=== booleans sorted
+array.sort
+[true, false]
+---
+error: Array elements must be numeric or text. First element is: BooleanValue.
+
+=== objects sorted
+array.sort
+[{"a": 1}]
+---
+error: Array elements must be numeric or text. First element is: ObjectValue.
+
+=== arrays sorted
+array.sort
+[[1], [0]]
+---
+error: Array elements must be numeric or text. First element is: ArrayValue.
+
+=== nulls sorted
+array.sort
+[null]
+---
+error: Array elements must be numeric or text. First element is: NullValue.
+
+=== a nested array flattened
+array.flatten
+[1, [2, 3], 4, [5]]
+---
+value: [1,2,3,4,5]
+
+=== a deeply nested array flattened by one level
+array.flatten
+[[1, [2, [3]]], []]
+---
+value: [1,[2,[3]]]
+
+=== an empty array flattened
+array.flatten
+[]
+---
+value: []
+
+=== an array reversed
+array.reverse
+[1, 2, 3, 4]
+---
+value: [4,3,2,1]
+
+=== an empty array reversed
+array.reverse
+[]
+---
+value: []
+
+=== an array of distinct elements is a set
+array.isSet
+[1, 2, 3, 4]
+---
+value: true
+
+=== an array with a duplicate is no set
+array.isSet
+[1, 2, 3, 2]
+---
+value: false
+
+=== an empty array is a set
+array.isSet
+[]
+---
+value: true
+
+=== numbers written differently are duplicates
+array.isSet
+[1, 1.0]
+---
+value: false
+
+=== objects with keys in another order are duplicates
+array.isSet
+[{"a": 1, "b": 2}, {"b": 2, "a": 1}]
+---
+value: false
+
+=== the head of an array
+array.head
+["admin", "user"]
+---
+value: "admin"
+
+=== the head of an empty array
+array.head
+[]
+---
+error: Cannot get head of an empty array.
+
+=== the head of a text
+array.head
+"admin"
+---
+error: Function 'array.head' argument 0: expected ArrayValue but received TextValue
+
+=== the last element of an array
+array.last
+["manager", "cfo_signature"]
+---
+value: "cfo_signature"
+
+=== the last element of an empty array
+array.last
+[]
+---
+error: Cannot get last of an empty array.
+
+=== the maximum of numbers
+array.max
+[3, 1, 4, 1, 5, 9]
+---
+value: 9
+
+=== the maximum of texts
+array.max
+["dog", "cat", "bird"]
+---
+value: "dog"
+
+=== the maximum of integers beyond doubles
+array.max
+[9007199254740993, 9007199254740992]
+---
+value: 9007199254740993
+
+=== the maximum of equal numbers written differently is the first
+array.max
+[2.0, 2]
+---
+value: 2.0
+
+=== the maximum of an empty array
+array.max
+[]
+---
+error: Cannot find max of an empty array.
+
+=== the maximum of numbers with a text among them
+array.max
+[1, "a"]
+---
+error: All array elements must be numeric. Found non-numeric element: "a"
+
+=== the maximum of texts with a number among them
+array.max
+["a", 1]
+---
+error: All array elements must be text. Found non-text element: 1
+
+=== the maximum of booleans
+array.max
+[true]
+---
+error: Array elements must be numeric or text. First element is: BooleanValue.
+
+=== the maximum of nulls
+array.max
+[null, 1]
+---
+error: Array elements must be numeric or text. First element is: NullValue.
+
+=== the maximum of texts outside the Basic Multilingual Plane by their UTF-16 code units
+array.max
+["<U+1F600>", "<U+FF5E>"]
+---
+value: "～"
+
+=== the minimum of numbers
+array.min
+[3, 1, 4, 1, 5, 9]
+---
+value: 1
+
+=== the minimum of texts
+array.min
+["dog", "cat", "bird"]
+---
+value: "bird"
+
+=== the minimum of decimals below double precision
+array.min
+[0.10000000000000002, 0.10000000000000001]
+---
+value: 0.10000000000000001
+
+=== the minimum of an empty array
+array.min
+[]
+---
+error: Cannot find min of an empty array.
+
+=== the minimum of objects
+array.min
+[{"a": 1}]
+---
+error: Array elements must be numeric or text. First element is: ObjectValue.
+
+=== the minimum of texts outside the Basic Multilingual Plane by their UTF-16 code units
+array.min
+["<U+1F600>", "<U+FF5E>"]
+---
+value: "😀"
+
+=== the sum of numbers
+array.sum
+[1, 2, 3, 4]
+---
+value: 10
+
+=== the sum of an empty array
+array.sum
+[]
+---
+value: 0
+
+=== the sum of decimals is exact
+array.sum
+[0.1, 0.2]
+---
+value: 0.3
+
+=== the sum beyond doubles is exact
+array.sum
+[1E308, 1E308]
+---
+value: 200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+
+=== a final sum outside the exact arithmetic range
+array.sum
+[1e1000, 1]
+---
+error: The number is out of range.
+
+=== a sum whose intermediate sum is out of range
+array.sum
+[1e1000, 1, -1e1000]
+---
+error: The number is out of range.
+
+=== the sum of numbers with a text among them
+array.sum
+[1, "2"]
+---
+error: All array elements must be numeric. Found non-numeric element: "2"
+
+=== the sum of numbers with an object among them
+array.sum
+[1, {"a": 1}]
+---
+error: All array elements must be numeric. Found non-numeric element: {"a"=1}
+
+=== the product of numbers
+array.multiply
+[2, 3, 4]
+---
+value: 24
+
+=== the product of an empty array
+array.multiply
+[]
+---
+value: 1
+
+=== the product beyond doubles is exact
+array.multiply
+[1E308, 1E308]
+---
+value: 1E+616
+
+=== the product of decimals is exact
+array.multiply
+[1.5, 1.5]
+---
+value: 2.25
+
+=== a final product outside the exact arithmetic range
+array.multiply
+[1e-600, 1e-600]
+---
+error: The number is out of range.
+
+=== a product whose intermediate product is out of range before a final zero
+array.multiply
+[1e-600, 1e-600, 0]
+---
+error: The number is out of range.
+
+=== the product of numbers with a null among them
+array.multiply
+[2, null]
+---
+error: All array elements must be numeric. Found non-numeric element: null
+
+=== the average of numbers
+array.avg
+[1, 2, 3, 4]
+---
+value: 2.5
+
+=== the average of an empty array
+array.avg
+[]
+---
+error: Cannot calculate average of an empty array.
+
+=== the average of decimals in double precision
+array.avg
+[0.1, 0.2]
+---
+value: 0.15000000000000002
+
+=== the average beyond doubles
+array.avg
+[1E308, 1E308]
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== the average of numbers with a text among them
+array.avg
+[1, "a"]
+---
+error: All array elements must be numeric. Found non-numeric element: "a"
+
+=== the median of an odd number of numbers
+array.median
+[3, 1, 2, 5, 4]
+---
+value: 3.0
+
+=== the median of an even number of numbers
+array.median
+[1, 2, 3, 4]
+---
+value: 2.5
+
+=== the median of one number
+array.median
+[7]
+---
+value: 7.0
+
+=== the median of an empty array
+array.median
+[]
+---
+error: Cannot calculate median of an empty array.
+
+=== the median of numbers with a boolean among them
+array.median
+[1, true]
+---
+error: All array elements must be numeric. Found non-numeric element: true
+
+=== the median beyond doubles
+array.median
+[1E308, 1E308]
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== a range of integers
+array.range
+1
+5
+---
+value: [1,2,3,4,5]
+
+=== a range of one integer
+array.range
+3
+3
+---
+value: [3]
+
+=== a range from a larger to a smaller integer
+array.range
+5
+1
+---
+value: []
+
+=== a range of negative integers
+array.range
+-2
+2
+---
+value: [-2,-1,0,1,2]
+
+=== a range from a decimal
+array.range
+1.5
+5
+---
+error: All parameters must be integers.
+
+=== a range to an integer beyond 64 bits
+array.range
+1
+9223372036854775808
+---
+error: All parameters must be integers.
+
+=== a range of 65536 elements
+array.range
+1
+65536
+---
+error: Range size 65536 exceeds the maximum of 65535.
+
+=== a range up to the largest 64 bit integer
+array.range
+0
+9223372036854775807
+---
+error: Range size 9223372036854775808 exceeds the maximum of 65535.
+
+=== a range from the smallest to the largest 64 bit integer
+array.range
+-9223372036854775808
+9223372036854775807
+---
+error: Range size 18446744073709551616 exceeds the maximum of 65535.
+
+=== a range with a whole decimal
+array.range
+1.0
+3
+---
+value: [1,2,3]
+
+=== a range with a whole number written with an exponent
+array.range
+1
+3E0
+---
+value: [1,2,3]
+
+=== a range with a text
+array.range
+"1"
+3
+---
+error: Function 'array.range' argument 0: expected NumberValue but received TextValue
+
+=== a range stepped upwards
+array.rangeStepped
+1
+10
+2
+---
+value: [1,3,5,7,9]
+
+=== scaled whole numbers form an inclusive descending range
+array.rangeStepped
+4.0
+2.00
+-1.0
+---
+value: [4,3,2]
+
+=== a range stepped downwards
+array.rangeStepped
+10
+1
+-2
+---
+value: [10,8,6,4,2]
+
+=== a range stepped with step zero
+array.rangeStepped
+1
+10
+0
+---
+error: Step must not be zero.
+
+=== a range stepped upwards from a larger to a smaller integer
+array.rangeStepped
+10
+1
+2
+---
+value: []
+
+=== a range stepped downwards from a smaller to a larger integer
+array.rangeStepped
+1
+10
+-1
+---
+value: []
+
+=== a range stepped by a step larger than the range
+array.rangeStepped
+1
+3
+10
+---
+value: [1]
+
+=== a range stepped with a decimal step
+array.rangeStepped
+1
+3
+0.5
+---
+error: All parameters must be integers.
+
+=== a range stepped to the largest 64 bit integer without wrapping around
+array.rangeStepped
+9223372036854775800
+9223372036854775807
+5
+---
+value: [9223372036854775800,9223372036854775805]
+
+=== a range stepped to the smallest 64 bit integer without wrapping around
+array.rangeStepped
+-9223372036854775800
+-9223372036854775808
+-5
+---
+value: [-9223372036854775800,-9223372036854775805]
+
+=== a range stepped over the whole 64 bit integers by the largest step
+array.rangeStepped
+-9223372036854775808
+9223372036854775807
+9223372036854775807
+---
+value: [-9223372036854775808,-1,9223372036854775806]
+
+=== a range stepped over 65536 elements
+array.rangeStepped
+0
+131070
+2
+---
+error: Range size 65536 exceeds the maximum of 65535.
+
+=== the cross product of two arrays
+array.crossProduct
+["read", "write"]
+["doc1", "doc2"]
+---
+value: [["read","doc1"],["read","doc2"],["write","doc1"],["write","doc2"]]
+
+=== the cross product with an empty array
+array.crossProduct
+[]
+[1, 2]
+---
+value: []
+
+=== the cross product with an empty second array
+array.crossProduct
+[1, 2]
+[]
+---
+value: []
+
+=== the cross product of 65536 pairs
+array.crossProduct
+[<255 times 0, >0, 0]
+[<255 times 0, >0]
+---
+error: Cross product size 65792 exceeds the maximum of 65535 pairs.
+
+=== two arrays zipped
+array.zip
+[1, 2, 3]
+["a", "b", "c"]
+---
+value: [[1,"a"],[2,"b"],[3,"c"]]
+
+=== two arrays of different lengths zipped
+array.zip
+[1, 2, 3]
+["a"]
+---
+value: [[1,"a"]]
+
+=== an empty array zipped
+array.zip
+[]
+[1]
+---
+value: []
+
+=== an object zipped
+array.zip
+{}
+[1]
+---
+error: Function 'array.zip' argument 0: expected ArrayValue but received ObjectValue
+
+=== a range to a whole number written with a positive exponent
+array.range
+8
+1E+1
+---
+value: [8,9,10]
+
+=== adjacent negative integers retain exact sorting order
+array.sort
+[-9007199254740992, -9007199254740993]
+---
+value: [-9007199254740993,-9007199254740992]
+
+=== close decimal quantities sort without double rounding
+array.sort
+[1.00000000000000000002, 1.00000000000000000001]
+---
+value: [1.00000000000000000001,1.00000000000000000002]
+
+=== finite quantities beyond double range sort exactly
+array.sort
+[2e1000, 1e1000, -1e1000]
+---
+value: [-1E+1000,1E+1000,2E+1000]
