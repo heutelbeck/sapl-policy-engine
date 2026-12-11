@@ -44,6 +44,8 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,6 +86,32 @@ class TimePolicyInformationPointTests {
                 throw new AssertionError("Expected ErrorValue, got: " + v);
             }
         }).awaitsCompletion();
+    }
+
+    private static final String NAMED_TIME        = "2021-11-08T13:00:00Z";
+    private static final String TWO_HOURS_EARLIER = "2021-11-08T11:00:00Z";
+    private static final String AN_HOUR_EARLIER   = "2021-11-08T12:00:00Z";
+    private static final String AN_HOUR_LATER     = "2021-11-08T14:00:00Z";
+
+    /**
+     * How long a test waits for a value that must not come.
+     */
+    private static final Duration PATIENCE = Duration.ofMillis(200);
+
+    static List<Arguments> attributesOpenedAtTheNamedTime() {
+        return List.of(
+                arguments("nowIsAfter the time", opening(pip -> pip.nowIsAfter(Value.of(NAMED_TIME))), Value.TRUE),
+                arguments("nowIsBefore the time", opening(pip -> pip.nowIsBefore(Value.of(NAMED_TIME))), Value.FALSE),
+                arguments("nowIsBetween the time and a later one",
+                        opening(pip -> pip.nowIsBetween(Value.of(NAMED_TIME), Value.of(AN_HOUR_LATER))), Value.TRUE),
+                arguments("nowIsBetween an earlier time and the time",
+                        opening(pip -> pip.nowIsBetween(Value.of(AN_HOUR_EARLIER), Value.of(NAMED_TIME))),
+                        Value.FALSE));
+    }
+
+    private static Function<TimePolicyInformationPoint, io.sapl.api.stream.Stream<Value>> opening(
+            Function<TimePolicyInformationPoint, io.sapl.api.stream.Stream<Value>> attribute) {
+        return attribute;
     }
 
     static Stream<Arguments> monthBetweenRangeArgs() {
@@ -313,6 +341,27 @@ class TimePolicyInformationPointTests {
             val f = fixtureAt("2021-11-08T13:00:00Z");
             try (val stream = f.sut.nowIsBetween(Value.of(start), Value.of(end))) {
                 StreamAssertions.assertThat(stream).awaitsNext(Value.FALSE).awaitsCompletion();
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("opened at the time a policy names")
+    class OpenedAtTheNamedTime {
+
+        @ParameterizedTest(name = "{0} tells {2}")
+        @DisplayName("tells the one value of that time, for which the named time counts as reached")
+        @MethodSource("io.sapl.attributes.libraries.TimePolicyInformationPointTests#attributesOpenedAtTheNamedTime")
+        void whenClockShowsTheNamedTimeThenTellsTheOneValueOfThatTime(String attribute,
+                Function<TimePolicyInformationPoint, io.sapl.api.stream.Stream<Value>> opened, Value expected) {
+            val clock = new MutableClock(Instant.parse(NAMED_TIME), ZoneOffset.UTC);
+            // The scheduler has not yet run what is due at the named time, as a scheduler
+            // that runs its tasks on other threads has not when the attribute is read.
+            val scheduler = new TestTimeScheduler(Instant.parse(TWO_HOURS_EARLIER));
+            val sut       = new TimePolicyInformationPoint(clock, scheduler);
+            try (val stream = opened.apply(sut)) {
+                val told = StreamAssertions.assertThat(stream).withinTimeout(PATIENCE).drain();
+                assertThat(told).containsExactly(expected);
             }
         }
     }

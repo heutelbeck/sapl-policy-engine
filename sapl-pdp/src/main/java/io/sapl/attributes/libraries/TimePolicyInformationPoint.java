@@ -81,7 +81,7 @@ public class TimePolicyInformationPoint {
      */
     @EnvironmentAttribute(docs = """
             ```<time.now>``` is an environment attribute stream and takes no left-hand arguments.
-            ```<time.now>```emits the current date and time as an ISO 8601 String at UTC.
+            ```<time.now>``` emits the current date and time as an ISO 8601 String at UTC.
             The first time is emitted instantly.
             After that the time is emitted once every second.
 
@@ -159,12 +159,12 @@ public class TimePolicyInformationPoint {
      */
     @EnvironmentAttribute(docs = """
             ```<time.nowIsAfter(TEXT checkpoint)>``` is an environment attribute stream and takes no left-hand arguments.
-            ```<time.nowIsAfter(checkpoint)>``` ```true```, if the current date time is after the ```checkpoint```
-            time (ISO 8601 String at UTC) and ```false```otherwise.
+            ```<time.nowIsAfter(checkpoint)>``` ```true```, if the current date time is at or after the ```checkpoint```
+            time (ISO 8601 String at UTC) and ```false``` otherwise.
             The attribute immediately emits the comparison result between the current time and the ```checkpoint```.
             If the time at the beginning of the attribute stream was before the ```checkpoint``` and it returned ```false```,
             then immediately after the ```checkpoint``` time is reached it will emit ```true```.
-            This *attribute is not polling the clock* and should be used instead of  ```time.after(<time.now>, checkpoint)```,
+            This *attribute is not polling the clock* and should be used instead of ```time.after(<time.now>, checkpoint)```,
             which would poll the clock regularly.
 
             Example:
@@ -388,11 +388,11 @@ public class TimePolicyInformationPoint {
     @EnvironmentAttribute(docs = """
             ```<time.nowIsBefore(TEXT checkpoint)>``` is an environment attribute stream and takes no left-hand arguments.
             ```<time.nowIsBefore(checkpoint)>``` ```true```, if the current date time is before the ```checkpoint```
-            time (ISO 8601 String at UTC) and ```false```otherwise.
+            time (ISO 8601 String at UTC) and ```false``` otherwise.
             The attribute immediately emits the comparison result between the current time and the ```checkpoint```.
             If the time at the beginning of the attribute stream was before the ```checkpoint``` and it returned ```true```,
             then immediately after the ```checkpoint``` time is reached it will emit ```false```.
-            This *attribute is not polling the clock* and should be used instead of  ```time.before(<time.now>, checkpoint)```,
+            This *attribute is not polling the clock* and should be used instead of ```time.before(<time.now>, checkpoint)```,
             which would poll the clock regularly.
 
             Example:
@@ -412,7 +412,7 @@ public class TimePolicyInformationPoint {
 
     /**
      * Stream that emits {@code true} while the current instant lies inside
-     * {@code [startTime, endTime]}, transitioning
+     * {@code [startTime, endTime)}, transitioning
      * at each boundary.
      *
      * @param startTime
@@ -425,11 +425,11 @@ public class TimePolicyInformationPoint {
     @EnvironmentAttribute(docs = """
             ```<time.nowIsBetween(TEXT startTime, TEXT endTime)>``` is an environment attribute stream and takes no left-hand
             arguments.
-            ```<time.nowIsBetween(startTime, endTime)>``` ```true```, if the current date time is after the ```startTime``` and
-            before the ```endTime``` (both ISO 8601 String at UTC) and ```false```otherwise.
+            ```<time.nowIsBetween(startTime, endTime)>``` ```true```, if the current date time is at or after the ```startTime``` and
+            before the ```endTime``` (both ISO 8601 String at UTC) and ```false``` otherwise.
             The attribute immediately emits the comparison result between the current time and the provided time interval.
             A new result will be emitted, if the current time crosses any of the interval boundaries.
-            This *attribute is not polling the clock* and should be used instead of  manually comparing the interval
+            This *attribute is not polling the clock* and should be used instead of manually comparing the interval
             to ```<time.now>```.
 
             Example:
@@ -744,7 +744,8 @@ public class TimePolicyInformationPoint {
 
     private Stream<Value> nowIsAfterStream(Instant checkpoint) {
         val now = clock.instant();
-        if (now.isAfter(checkpoint)) {
+        // The checkpoint counts as reached at its own time.
+        if (!now.isBefore(checkpoint)) {
             return Streams.just(Value.TRUE);
         }
         return Streams.concat(Streams.just(Value.FALSE), Streams.scheduledAt(Value.TRUE, checkpoint, scheduler));
@@ -755,10 +756,11 @@ public class TimePolicyInformationPoint {
         if (!start.isBefore(end)) {
             return Streams.just(Value.FALSE);
         }
-        if (now.isAfter(end)) {
+        // The period holds from its start until right before its end.
+        if (!now.isBefore(end)) {
             return Streams.just(Value.FALSE);
         }
-        if (now.isAfter(start)) {
+        if (!now.isBefore(start)) {
             return Streams.concat(Streams.just(Value.TRUE), Streams.scheduledAt(Value.FALSE, end, scheduler));
         }
         return Streams.concat(Streams.just(Value.FALSE), Streams.scheduledAt(Value.TRUE, start, scheduler),
