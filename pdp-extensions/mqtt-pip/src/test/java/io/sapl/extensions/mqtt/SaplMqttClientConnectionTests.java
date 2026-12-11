@@ -56,9 +56,10 @@ import static io.sapl.extensions.mqtt.ConnectionSettings.PUBLISH_OVERHEAD_BYTES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@Timeout(value = 90, unit = TimeUnit.SECONDS)
+@Timeout(value = 90, unit = TimeUnit.SECONDS, threadMode = SEPARATE_THREAD)
 @DisplayName("Connections of the MQTT policy information point")
 class SaplMqttClientConnectionTests {
 
