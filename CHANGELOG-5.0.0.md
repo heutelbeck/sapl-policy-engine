@@ -90,6 +90,7 @@
 - `semver` follows SemVer 2.0.0 and the range grammar of node-semver. `isPreRelease` is true only with pre-release identifiers, and `isStable` needs a major version above zero. An invalid range is an error in `satisfies`, `maxSatisfying` and `minSatisfying`, as is an entry of the array that is no version. Major, minor and patch go up to 9007199254740991. `requiredEngineVersion` in `pdp.json` reads its range the same way.
 - `x509.extractCommonName` returns the most specific CN.
 - `x509` refuses a certificate whose validity has fractional seconds, and the Base64 of a PEM text where the Base64 of a certificate is expected.
+- `x509.matchesFingerprint` takes the expected fingerprint with or without colons. `x509.hasDnsName` matches no name with a final dot. `x509.extractSubjectAltNames` writes an IPv6 address in the compressed form of RFC 5952.
 - EC keys must use P-256, P-384 or P-521.
 - `keys.jwkFromPublicKey` and `keys.publicKeyFromJwk` convert Ed448 keys as well.
 - `signature.isValidEd25519` refuses a public key that is no canonical point of prime order, and a signature that cannot be one is `false` instead of an error. The RSA functions of `signature` verify only with a key of 2048 to 16384 bits.

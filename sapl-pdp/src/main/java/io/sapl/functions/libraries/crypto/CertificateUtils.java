@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.libraries.crypto;
 
+import inet.ipaddr.IPAddressString;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.bouncycastle.asn1.ASN1GeneralizedTime;
@@ -43,6 +44,8 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.CERTIFICATE_TYP
  */
 @UtilityClass
 public class CertificateUtils {
+
+    private static final int SAN_TYPE_IP_ADDRESS = 7;
 
     static final String ERROR_VALIDITY_FRACTIONAL_SECONDS = "Certificate validity contains fractional seconds.";
 
@@ -137,12 +140,25 @@ public class CertificateUtils {
         val type     = (Integer) rawSan.getFirst();
         val rawValue = rawSan.get(1);
         val value    = switch (rawValue) {
-                     case String text -> text;
-                     case byte[] der  -> Base64.getEncoder().encodeToString(der);
-                     case null        -> "";
-                     default          -> rawValue.toString();
+                     case String text when type == SAN_TYPE_IP_ADDRESS -> canonicalIpAddress(text);
+                     case String text                                  -> text;
+                     case byte[] der                                   -> Base64.getEncoder().encodeToString(der);
+                     case null                                         -> "";
+                     default                                           -> rawValue.toString();
                      };
         return new SubjectAlternativeName(type, value);
+    }
+
+    // IPv6 in the compressed lowercase form of RFC 5952. IPv4 stays dotted decimal.
+    private static String canonicalIpAddress(String text) {
+        if (text.indexOf(':') < 0 || text.indexOf('/') >= 0) {
+            return text;
+        }
+        val address = new IPAddressString(text).getAddress();
+        if (address == null) {
+            return text;
+        }
+        return address.toCanonicalString();
     }
 
     /**

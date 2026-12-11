@@ -389,6 +389,8 @@ public class X509FunctionLibrary {
             Computes the certificate fingerprint using the specified algorithm and compares it
             to the expected value. This implements certificate pinning to ensure the exact
             certificate is being used, preventing man-in-the-middle attacks.
+            The expected fingerprint is hexadecimal in either case, with or without a colon
+            between the bytes.
 
             Example: Pin production service certificates
             ```sapl
@@ -408,7 +410,8 @@ public class X509FunctionLibrary {
             if (fingerprintResult instanceof ErrorValue) {
                 return fingerprintResult;
             }
-            val matches = ((TextValue) fingerprintResult).value().equalsIgnoreCase(expectedFingerprint.value());
+            val matches = ((TextValue) fingerprintResult).value()
+                    .equalsIgnoreCase(expectedFingerprint.value().replace(":", ""));
             return Value.of(matches);
         }, ERROR_FAILED_TO_MATCH_FINGERPRINT);
     }
@@ -418,7 +421,8 @@ public class X509FunctionLibrary {
 
             Returns an array of SANs, which can include DNS names, IP addresses, email addresses,
             and URIs. Each entry is an object with type and value fields. Use this when the
-            certificate subject doesn't match the accessed resource name.
+            certificate subject doesn't match the accessed resource name. An IPv4 address is
+            written in dotted decimal, an IPv6 address in the compressed lowercase form of RFC 5952.
 
             Example: Check SAN for virtual hosts
             ```sapl
@@ -454,7 +458,8 @@ public class X509FunctionLibrary {
             Checks the dNSName Subject Alternative Names for the specified DNS name. The subject
             Common Name is deliberately not consulted, since RFC 9525 deprecates CN-based hostname
             matching. This is simpler than extracting SANs and checking manually, and handles
-            wildcard certificates correctly.
+            wildcard certificates correctly. A wildcard stands for exactly one label at the left
+            end. A name with a final dot matches nothing.
 
             Example: Verify certificate is valid for accessed domain
             ```sapl
@@ -734,6 +739,10 @@ public class X509FunctionLibrary {
         val certName = certificateDnsName.toLowerCase(Locale.ROOT);
         val target   = targetDnsName.toLowerCase(Locale.ROOT);
 
+        // A name with a final dot matches nothing, neither as it is nor under a wildcard.
+        if (certName.endsWith(".") || target.endsWith(".")) {
+            return false;
+        }
         if (certName.equals(target)) {
             return true;
         }
