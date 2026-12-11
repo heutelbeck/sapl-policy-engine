@@ -20,14 +20,20 @@ package io.sapl.functions.libraries;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.val;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 import tools.jackson.dataformat.xml.XmlFactory;
 import tools.jackson.dataformat.xml.XmlMapper;
+import tools.jackson.dataformat.xml.XmlWriteFeature;
 
 import javax.xml.stream.XMLInputFactory;
 import java.io.IOException;
@@ -48,6 +54,20 @@ public class XmlFunctionLibrary {
             data in XML format. Parse XML from external systems into SAPL values for policy evaluation,
             or serialize policy decisions and context into XML for logging or integration.
 
+            ## Reading and writing
+
+            Reading returns the content of the root element as an object. The name of the root element
+            is not part of it. Attributes and child elements are entries under their names, and text
+            beside them is an entry under the empty name. All text is read as text, so a number or a
+            boolean of the document is a text value.
+
+            Writing requires an object and writes it under the fixed element `root`. The keys must be
+            XML element names without a colon. An array is written as repeated elements of its key, and
+            an array in an array is an error. `null` is written as an empty element, a number as the
+            text SAPL writes for it, and text is escaped as XML requires. XML does not keep the types
+            of scalars and does not tell an array of one item from a single value, so a value that is
+            written and read again is not the same value.
+
             ## Limits
 
             To bound memory and computation on untrusted input, the following limits apply:
@@ -64,6 +84,10 @@ public class XmlFunctionLibrary {
     static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to XML: %s";
     static final String ERROR_FAILED_TO_PARSE   = "Failed to parse XML: %s";
     static final String ERROR_INVALID_NAME      = "Field names must be valid XML element names.";
+    static final String ERROR_NESTED_ARRAYS     = "An array in an array cannot be written as XML.";
+    static final String ERROR_NOT_OBJECT        = "Only an object can be written as XML.";
+
+    private static final String ROOT_NAME = "root";
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
@@ -83,8 +107,10 @@ public class XmlFunctionLibrary {
         val inputFactory = XMLInputFactory.newFactory();
         inputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         inputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        return new XmlMapper(XmlFactory.builder().xmlInputFactory(inputFactory)
-                .streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build());
+        return XmlMapper
+                .builder(XmlFactory.builder().xmlInputFactory(inputFactory)
+                        .streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
+                .disable(XmlWriteFeature.UNWRAP_ROOT_OBJECT_NODE, XmlWriteFeature.WRITE_NULLS_AS_XSI_NIL).build();
     }
 
     /**
@@ -134,7 +160,9 @@ public class XmlFunctionLibrary {
      * ErrorValue if conversion fails
      */
     @Function(docs = """
-            ```valToXml(value)```: Converts a SAPL value into an XML string representation.
+            ```valToXml(value)```: Converts an object into XML under the fixed element `root`.
+            Keys must be XML element names without a colon. An array becomes repeated elements,
+            `null` an empty element, and an array in an array is an error.
 
             **Example:**
             ```sapl
@@ -142,23 +170,56 @@ public class XmlFunctionLibrary {
             permit
                var accessLog = {"user":"bob","resource":"/documents/report.pdf","action":"READ","timestamp":"2025-01-15T10:30:00Z"};
                var logXml = xml.valToXml(accessLog);
-               // logXml contains XML-formatted access log
+               // logXml is "<root><user>bob</user><resource>/documents/report.pdf</resource>..."
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
     public static Value valToXml(Value value) {
         if (!ValueJsonMarshaller.isJsonCompatible(value)) {
             return Value.error(ERROR_FAILED_TO_CONVERT, value);
         }
+        if (!(value instanceof ObjectValue)) {
+            return Value.error(ERROR_NOT_OBJECT);
+        }
         if (hasInvalidElementName(value)) {
             return Value.error(ERROR_INVALID_NAME);
         }
+        if (hasArrayInArray(value)) {
+            return Value.error(ERROR_NESTED_ARRAYS);
+        }
         try {
-            val jsonNode  = ValueJsonMarshaller.toJsonNode(value);
-            val xmlString = TextOutputLimits.write(writer -> XML_MAPPER.writeValue(writer, jsonNode));
+            val jsonNode  = withNumbersAsText(ValueJsonMarshaller.toJsonNode(value));
+            val xmlString = TextOutputLimits
+                    .write(writer -> XML_MAPPER.writer().withRootName(ROOT_NAME).writeValue(writer, jsonNode));
             return Value.of(xmlString);
         } catch (JacksonException | IOException exception) {
             return Value.error(ERROR_FAILED_TO_CONVERT, TextOutputLimits.reason(exception));
         }
+    }
+
+    private static boolean hasArrayInArray(Value value) {
+        if (value instanceof ArrayValue array) {
+            return array.stream().anyMatch(item -> item instanceof ArrayValue || hasArrayInArray(item));
+        }
+        if (value instanceof ObjectValue object) {
+            return object.values().stream().anyMatch(XmlFunctionLibrary::hasArrayInArray);
+        }
+        return false;
+    }
+
+    // XML has no number type. A number is written as the text SAPL writes for it.
+    private static JsonNode withNumbersAsText(JsonNode node) {
+        if (node instanceof ObjectNode object) {
+            for (val field : object.properties()) {
+                field.setValue(withNumbersAsText(field.getValue()));
+            }
+        } else if (node instanceof ArrayNode array) {
+            for (int index = 0; index < array.size(); index++) {
+                array.set(index, withNumbersAsText(array.get(index)));
+            }
+        } else if (node.isNumber()) {
+            return StringNode.valueOf(new NumberValue(node.decimalValue()).toString());
+        }
+        return node;
     }
 
     private static boolean hasInvalidElementName(Value value) {

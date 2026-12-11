@@ -81,7 +81,7 @@
 - `csv` rejects duplicate headers and non-scalar cells, writes CRLF, skips empty lines and keeps names as written.
 - `yaml.yamlToVal` reads YAML 1.2 Core and exactly one document. `.inf`, `.nan` and unknown tags are errors.
 - `toml` refuses `inf`, `nan` and integers beyond 64 bits. `valToToml` takes objects only.
-- `xml.valToXml` refuses names that are no element names.
+- `xml.valToXml` writes objects only, under the fixed element `root`, and refuses names that are no element names. An array is written as repeated elements, `null` as an empty element, and an array in an array is an error.
 - Timestamps in `time` and `x509.isValidAt` need seconds and an offset. `time.timeBetween` counts weeks and longer in UTC.
 - The `time` functions and the `<time.*>` attributes refuse the time zone names under `SystemV/`, which the IANA time zone database no longer holds.
 - `semver` follows SemVer 2.0.0 and the range grammar of node-semver. `isPreRelease` is true only with pre-release identifiers, and `isStable` needs a major version above zero. An invalid range is an error in `satisfies`, `maxSatisfying` and `minSatisfying`, as is an entry of the array that is no version. Major, minor and patch go up to 9007199254740991. `requiredEngineVersion` in `pdp.json` reads its range the same way.

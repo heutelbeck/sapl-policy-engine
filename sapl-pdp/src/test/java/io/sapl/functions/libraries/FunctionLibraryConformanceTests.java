@@ -46,7 +46,7 @@ class FunctionLibraryConformanceTests {
 
     private static final List<String> LIBRARIES = List.of("bitwise", "cidr", "digest", "encoding", "mac", "math",
             "numeral", "object", "patterns", "permissions", "reflect", "sanitize", "sapl", "semver", "signature",
-            "standard", "string", "units", "uuid");
+            "standard", "string", "units", "uuid", "xml");
 
     private static final String CASE_FILE = "/conformance/functions/%s.cases";
     private static final String ERROR     = "error: ";

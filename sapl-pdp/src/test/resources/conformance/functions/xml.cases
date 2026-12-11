@@ -1,0 +1,741 @@
+The library 'xml': XML text to values and values to XML text.
+
+xmlToVal reads a document of at most 1048576 characters, as the Java engine reads it with Jackson,
+into the object of its root element: attributes and child elements by their names without
+prefixes, namespace declarations left out, repeated names as arrays, an element with neither
+attributes nor children as its text, and the text beside attributes or children under the empty
+key, an array where children separate it, pieces of white space only left out. A document type
+is skipped, so no entity but the predefined ones and character references can be used. Error
+messages are information only and are not compared.
+
+valToXml requires an object and writes it under the fixed root element 'root'. Keys must be
+unqualified XML element names. Arrays become repeated sibling elements in their authored order,
+empty arrays emit no element, nested arrays are rejected, and null is an empty element without
+an XSI namespace. Text is escaped as XML requires, and numbers use ordinary SAPL number text.
+Scalar types and array cardinality are not preserved by XML roundtrips.
+
+=== an element with children read
+xml.xmlToVal
+"<user><name>Alice</name><age>30</age></user>"
+---
+value: {"name":"Alice","age":"30"}
+
+=== an element with attributes read
+xml.xmlToVal
+"<user id=\"1\" role=\"admin\"/>"
+---
+value: {"id":"1","role":"admin"}
+
+=== an element with an attribute and text read
+xml.xmlToVal
+"<n id=\"1\">x</n>"
+---
+value: {"id":"1","":"x"}
+
+=== repeated elements read
+xml.xmlToVal
+"<r><i>1</i><i>2</i></r>"
+---
+value: {"i":["1","2"]}
+
+=== mixed content read
+xml.xmlToVal
+"<p>a<b>x</b>c</p>"
+---
+value: {"":["a","c"],"b":"x"}
+
+=== an empty element read
+xml.xmlToVal
+"<a/>"
+---
+value: {}
+
+=== an element with text only read
+xml.xmlToVal
+"<a>x</a>"
+---
+value: {"":"x"}
+
+=== an XML declaration read
+xml.xmlToVal
+"<?xml version=\"1.0\"?><a><b>1</b></a>"
+---
+value: {"b":"1"}
+
+=== a namespace read
+xml.xmlToVal
+"<a xmlns:x=\"u\"><x:b>1</x:b></a>"
+---
+value: {"b":"1"}
+
+=== a comment read
+xml.xmlToVal
+"<a><!-- c --><b>1</b></a>"
+---
+value: {"b":"1"}
+
+=== CDATA read
+xml.xmlToVal
+"<a><![CDATA[<x>]]></a>"
+---
+value: {"":"<x>"}
+
+=== entities read
+xml.xmlToVal
+"<a>&lt;&amp;&gt;&quot;&apos;</a>"
+---
+value: {"":"<&>\"'"}
+
+=== a character reference read
+xml.xmlToVal
+"<a>&#228;</a>"
+---
+value: {"":"ä"}
+
+=== white space between elements read
+xml.xmlToVal
+"<a>\n  <b>1</b>\n</a>"
+---
+value: {"b":"1"}
+
+=== an empty text read
+xml.xmlToVal
+""
+---
+error: Failed to parse XML:
+
+=== text only read
+xml.xmlToVal
+"hello"
+---
+error: Failed to parse XML:
+
+=== an unclosed element read
+xml.xmlToVal
+"<a><b></a>"
+---
+error: Failed to parse XML:
+
+=== two root elements read
+xml.xmlToVal
+"<a/><b/>"
+---
+error: Failed to parse XML:
+
+=== a DTD read
+xml.xmlToVal
+"<!DOCTYPE a [<!ENTITY x \"y\">]><a>&x;</a>"
+---
+error: Failed to parse XML:
+
+=== an external entity read
+xml.xmlToVal
+"<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><a>&x;</a>"
+---
+error: Failed to parse XML:
+
+=== an entity bomb read
+xml.xmlToVal
+"<!DOCTYPE a [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\">]><a>&b;</a>"
+---
+error: Failed to parse XML:
+
+=== an undeclared entity read
+xml.xmlToVal
+"<a>&x;</a>"
+---
+error: Failed to parse XML:
+
+=== a nested repeated structure read
+xml.xmlToVal
+"<r><i><n>1</n></i><i><n>2</n></i></r>"
+---
+value: {"i":[{"n":"1"},{"n":"2"}]}
+
+=== an attribute and a child with the same name read
+xml.xmlToVal
+"<a b=\"1\"><b>2</b></a>"
+---
+value: {"b":["1","2"]}
+
+=== a number in text read
+xml.xmlToVal
+"<a><b>42</b><c>true</c></a>"
+---
+value: {"b":"42","c":"true"}
+
+=== an empty child read
+xml.xmlToVal
+"<a><b/></a>"
+---
+value: {"b":""}
+
+=== a processing instruction read
+xml.xmlToVal
+"<a><?x y?><b>1</b></a>"
+---
+value: {"b":"1"}
+
+=== a text with white space read
+xml.xmlToVal
+"<a> x </a>"
+---
+value: {"":" x "}
+
+=== a number read as XML
+xml.xmlToVal
+1
+---
+error: Function 'xml.xmlToVal' argument 0: expected TextValue but received NumberValue
+
+=== an object written
+xml.valToXml
+{"name": "Alice", "age": 30}
+---
+value: "<root><name>Alice</name><age>30</age></root>"
+
+=== a nested object written
+xml.valToXml
+{"user": {"name": "Alice"}}
+---
+value: "<root><user><name>Alice</name></user></root>"
+
+=== an array in an object written
+xml.valToXml
+{"i": [1, 2]}
+---
+value: "<root><i>1</i><i>2</i></root>"
+
+=== an array written
+xml.valToXml
+[1, 2]
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a text written
+xml.valToXml
+"x"
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a number written
+xml.valToXml
+42
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== special characters written
+xml.valToXml
+{"a": "<&>\"'"}
+---
+value: "<root><a>&lt;&amp;>\"'</a></root>"
+
+=== an empty object written
+xml.valToXml
+{}
+---
+value: "<root/>"
+
+=== a null written
+xml.valToXml
+{"a": null}
+---
+value: "<root><a/></root>"
+
+=== a boolean written
+xml.valToXml
+{"a": true}
+---
+value: "<root><a>true</a></root>"
+
+=== a key that is no XML name written
+xml.valToXml
+{"a b": 1}
+---
+error: Failed to convert value to XML: The key 'a b' is no XML name.
+
+=== a key starting with a digit written
+xml.valToXml
+{"1a": 1}
+---
+error: Failed to convert value to XML: The key '1a' is no XML name.
+
+=== an empty key written
+xml.valToXml
+{"": 1}
+---
+error: Failed to convert value to XML: The key '' is no XML name.
+
+=== characters beyond ASCII written
+xml.valToXml
+{"a": "\u00e4"}
+---
+value: "<root><a>ä</a></root>"
+
+=== undefined written
+xml.valToXml
+undefined
+---
+error: Failed to convert value to XML: undefined.
+
+=== an object with undefined written
+xml.valToXml
+{"a": 1}
+---
+value: "<root><a>1</a></root>"
+
+=== an array of objects written
+xml.valToXml
+{"i": [{"n": 1}, {"n": 2}]}
+---
+value: "<root><i><n>1</n></i><i><n>2</n></i></root>"
+
+=== nested arrays written
+xml.valToXml
+{"i": [[1, 2], [3]]}
+---
+error: Failed to convert value to XML: XML arrays must not contain arrays.
+
+=== a control character written
+xml.valToXml
+{"a": "\u0001"}
+---
+error: Failed to convert value to XML: Invalid white space character (0x1) in text to output (in xml 1.1, could output as a character entity).
+
+=== null written
+xml.valToXml
+null
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a large number written
+xml.valToXml
+{"a": 1e20}
+---
+value: "<root><a>100000000000000000000</a></root>"
+
+=== a prefixed attribute read
+xml.xmlToVal
+"<a x:b=\"1\" xmlns:x=\"u\"/>"
+---
+value: {"b":"1"}
+
+=== an xmlns attribute read
+xml.xmlToVal
+"<a xmlns=\"u\"><b>1</b></a>"
+---
+value: {"b":"1"}
+
+=== text between repeated elements read
+xml.xmlToVal
+"<r>t<i>1</i>u<i>2</i></r>"
+---
+value: {"":["t","u"],"i":["1","2"]}
+
+=== an attribute and text and a child read
+xml.xmlToVal
+"<a id=\"1\">x<b>2</b></a>"
+---
+value: {"id":"1","":"x","b":"2"}
+
+=== repeated elements not adjacent read
+xml.xmlToVal
+"<r><i>1</i><j>2</j><i>3</i></r>"
+---
+value: {"i":["1","3"],"j":"2"}
+
+=== repeated empty elements read
+xml.xmlToVal
+"<r><i/><i/></r>"
+---
+value: {"i":["",""]}
+
+=== a nested element with attributes read
+xml.xmlToVal
+"<r><i id=\"1\">x</i></r>"
+---
+value: {"i":{"id":"1","":"x"}}
+
+=== white space text only read
+xml.xmlToVal
+"<a>   </a>"
+---
+value: {"":"   "}
+
+=== an element with white space and a child read
+xml.xmlToVal
+"<a> x <b>1</b> y </a>"
+---
+value: {"":[" x "," y "],"b":"1"}
+
+=== an entity in an attribute read
+xml.xmlToVal
+"<a b=\"&amp;&lt;\"/>"
+---
+value: {"b":"&<"}
+
+=== a line break in text read
+xml.xmlToVal
+"<a>x\r\ny</a>"
+---
+value: {"":"x\ny"}
+
+=== a byte order mark read
+xml.xmlToVal
+"\ufeff<a>x</a>"
+---
+value: {"":"x"}
+
+=== a doctype without entities read
+xml.xmlToVal
+"<!DOCTYPE a><a>x</a>"
+---
+value: {"":"x"}
+
+=== a CDATA section next to text read
+xml.xmlToVal
+"<a>x<![CDATA[y]]>z</a>"
+---
+value: {"":"xyz"}
+
+=== a deeply nested empty element read
+xml.xmlToVal
+"<a><b><c/></b></a>"
+---
+value: {"b":{"c":""}}
+
+=== an element named like an attribute and repeated read
+xml.xmlToVal
+"<a b=\"1\"><b>2</b><b>3</b></a>"
+---
+value: {"b":["1","2","3"]}
+
+=== an attribute without quotes read
+xml.xmlToVal
+"<a b=1/>"
+---
+error: Failed to parse XML:
+
+=== a duplicate attribute read
+xml.xmlToVal
+"<a b=\"1\" b=\"2\"/>"
+---
+error: Failed to parse XML:
+
+=== a mismatched case read
+xml.xmlToVal
+"<a></A>"
+---
+error: Failed to parse XML:
+
+=== text after the root read
+xml.xmlToVal
+"<a/>x"
+---
+error: Failed to parse XML:
+
+=== an object with an array and another key written
+xml.valToXml
+{"x": 1, "i": [1, 2]}
+---
+value: "<root><x>1</x><i>1</i><i>2</i></root>"
+
+=== an object with an empty array written
+xml.valToXml
+{"x": 1, "i": []}
+---
+value: "<root><x>1</x></root>"
+
+=== an object with an array of objects and another key written
+xml.valToXml
+{"x": 1, "i": [{"n": 1}, {"n": 2}]}
+---
+value: "<root><x>1</x><i><n>1</n></i><i><n>2</n></i></root>"
+
+=== an object with a nested empty object written
+xml.valToXml
+{"x": 1, "e": {}}
+---
+value: "<root><x>1</x><e/></root>"
+
+=== an object with null and another key written
+xml.valToXml
+{"x": 1, "n": null}
+---
+value: "<root><x>1</x><n/></root>"
+
+=== a nested null written
+xml.valToXml
+{"a": {"b": null}}
+---
+value: "<root><a><b/></a></root>"
+
+=== a boolean written
+xml.valToXml
+true
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a decimal written
+xml.valToXml
+2.50
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a text with special characters written
+xml.valToXml
+"<&>"
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a key with a colon written
+xml.valToXml
+{"a:b": 1, "c": 2}
+---
+error: Failed to convert value to XML: The key 'a:b' is no XML name.
+
+=== an object with nested objects written
+xml.valToXml
+{"a": {"b": {"c": 1}, "d": 2}, "e": 3}
+---
+value: "<root><a><b><c>1</c></b><d>2</d></a><e>3</e></root>"
+
+=== a text with a tab and a line break written
+xml.valToXml
+{"a": "x\ty\nz"}
+---
+value: "<root><a>x\ty\nz</a></root>"
+
+=== a text with a carriage return written
+xml.valToXml
+{"a": "x\ry"}
+---
+value: "<root><a>x&#xd;y</a></root>"
+
+=== an object with an array of arrays and another key written
+xml.valToXml
+{"x": 1, "i": [[1, 2], [3]]}
+---
+error: Failed to convert value to XML: XML arrays must not contain arrays.
+
+=== an empty text written
+xml.valToXml
+{"a": ""}
+---
+value: "<root><a></a></root>"
+
+=== a text with characters beyond the plane written
+xml.valToXml
+{"a": "\ud83d\ude00"}
+---
+value: "<root><a>😀</a></root>"
+
+=== an empty text at the root written
+xml.valToXml
+""
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a key with a space and another key written
+xml.valToXml
+{"a b": 1, "c": 2}
+---
+error: Failed to convert value to XML: The key 'a b' is no XML name.
+
+=== a written text beyond 10,000,000 characters
+xml.valToXml
+{"a": "<10000000 times x>"}
+---
+error: Failed to convert value to XML: Output exceeds the maximum length of 10000000 characters.
+
+=== a nested object with one key written
+xml.valToXml
+{"a": {"b": 1}}
+---
+value: "<root><a><b>1</b></a></root>"
+
+=== an array with null in an object written
+xml.valToXml
+{"x": 1, "i": [null, 1]}
+---
+value: "<root><x>1</x><i/><i>1</i></root>"
+
+=== a child with white space only read
+xml.xmlToVal
+"<a><b>   </b></a>"
+---
+value: {"b":"   "}
+
+=== a child with text in white space read
+xml.xmlToVal
+"<a><b> x </b></a>"
+---
+value: {"b":" x "}
+
+=== a child with an attribute only read
+xml.xmlToVal
+"<a><b c=\"1\"/></a>"
+---
+value: {"b":{"c":"1"}}
+
+=== a child with an empty attribute read
+xml.xmlToVal
+"<a><b c=\"\"/></a>"
+---
+value: {"b":{"c":""}}
+
+=== an attribute with a line break read
+xml.xmlToVal
+"<a b=\"x&#10;y\"/>"
+---
+value: {"b":"x\ny"}
+
+=== a tab in an attribute read
+xml.xmlToVal
+"<a b=\"x\ty\"/>"
+---
+value: {"b":"x y"}
+
+=== several text pieces and one child read
+xml.xmlToVal
+"<a>x<b/>y<c/>z</a>"
+---
+value: {"":["x","y","z"],"b":"","c":""}
+
+=== a root with an attribute only read
+xml.xmlToVal
+"<a b=\"1\"/>"
+---
+value: {"b":"1"}
+
+=== a child with mixed content read
+xml.xmlToVal
+"<r><p>a<b>x</b></p></r>"
+---
+value: {"p":{"":"a","b":"x"}}
+
+=== a comment between texts read
+xml.xmlToVal
+"<a>x<!--c-->y</a>"
+---
+value: {"":"xy"}
+
+=== a processing instruction before the root read
+xml.xmlToVal
+"<?pi x?><a>1</a>"
+---
+value: {"":"1"}
+
+=== an XML declaration with an encoding read
+xml.xmlToVal
+"<?xml version=\"1.0\" encoding=\"UTF-8\"?><a>1</a>"
+---
+value: {"":"1"}
+
+=== a character reference to a control character read
+xml.xmlToVal
+"<a>&#1;</a>"
+---
+error: Failed to parse XML:
+
+=== a character reference beyond Unicode read
+xml.xmlToVal
+"<a>&#x110000;</a>"
+---
+error: Failed to parse XML:
+
+=== an object with an array of one element written
+xml.valToXml
+{"i": [1]}
+---
+value: "<root><i>1</i></root>"
+
+=== an object with an empty array alone written
+xml.valToXml
+{"i": []}
+---
+value: "<root/>"
+
+=== an object with an array of one array written
+xml.valToXml
+{"i": [[1]]}
+---
+error: Failed to convert value to XML: XML arrays must not contain arrays.
+
+=== an empty array written
+xml.valToXml
+[]
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== an array of one element written
+xml.valToXml
+[1]
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a text with a vertical tab written
+xml.valToXml
+{"a": "x\u000by"}
+---
+error: Failed to convert value to XML: Invalid white space character (0xb) in text to output (in xml 1.1, could output as a character entity).
+
+=== a text with a form feed written
+xml.valToXml
+{"a": "x\u000cy"}
+---
+error: Failed to convert value to XML: Invalid white space character (0xc) in text to output (in xml 1.1, could output as a character entity).
+
+=== a text with delete written
+xml.valToXml
+{"a": "x\u007fy"}
+---
+value: "<root><a>x&#x7f;y</a></root>"
+
+=== a text with a non character written
+xml.valToXml
+{"a": "x\ufffey"}
+---
+value: "<root><a>x&#xfffe;y</a></root>"
+
+=== a text at the root with a carriage return written
+xml.valToXml
+"x\ry"
+---
+error: Failed to convert value to XML: The XML value must be an object.
+
+=== a key with an ampersand written
+xml.valToXml
+{"a&b": 1, "c": 2}
+---
+error: Failed to convert value to XML: The key 'a&b' is no XML name.
+
+=== an object with one key and a nested empty object written
+xml.valToXml
+{"a": {}}
+---
+value: "<root><a/></root>"
+
+=== an object with one key and an empty text written
+xml.valToXml
+{"a": ""}
+---
+value: "<root><a></a></root>"
+
+=== an object with one null key written
+xml.valToXml
+{"a": null}
+---
+value: "<root><a/></root>"
+
+=== canonical decimals in an object written
+xml.valToXml
+{"amount":2.50,"total":1e20}
+---
+value: "<root><amount>2.5</amount><total>100000000000000000000</total></root>"
+
+=== closing brackets in ordinary text written
+xml.valToXml
+{"title":"West ]]> East"}
+---
+value: "<root><title>West ]]&gt; East</title></root>"
