@@ -320,20 +320,6 @@ public class GraphFunctionLibrary {
     }
 
     /**
-     * Compatibility alias for the shortest paths function.
-     *
-     * @param graph the adjacency-list graph
-     * @param initial the starting node or array of starting nodes
-     * @return the reachable paths in breadth-first order
-     * @deprecated use {@link #reachablePaths(ObjectValue, Value)}
-     */
-    @Deprecated
-    @Function(name = "reachable_paths", docs = "Deprecated alias for `graph.reachablePaths`. Returns the same shortest paths.", schema = SCHEMA_RETURNS_ARRAY)
-    public static Value legacyReachablePaths(ObjectValue graph, Value initial) {
-        return reachablePaths(graph, initial);
-    }
-
-    /**
      * Computes the closure once per strongly connected component, then emits its nodes in graph order.
      */
     private static Map<String, List<String>> computeAllPairsClosure(ObjectValue graph, String edgeKey) {

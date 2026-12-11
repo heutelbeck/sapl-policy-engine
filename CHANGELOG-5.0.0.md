@@ -95,7 +95,7 @@
 - `keys.jwkFromPublicKey` and `keys.publicKeyFromJwk` convert Ed448 keys as well.
 - `signature.isValidEd25519` refuses a public key that is no canonical point of prime order, and a signature that cannot be one is `false` instead of an error. The RSA functions of `signature` verify only with a key of 2048 to 16384 bits.
 - In glob classes an escaped hyphen, `&` and `~` are literals.
-- The transitive closures of `graph` list the nodes in the order of the keys of the graph, followed by the nodes that are only named as neighbours in the order of their first mention. `graph.reachable_paths` is `graph.reachablePaths`. The old name still works.
+- The transitive closures of `graph` list the nodes in the order of the keys of the graph, followed by the nodes that are only named as neighbours in the order of their first mention. `graph.reachable_paths` is renamed to `graph.reachablePaths`.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
 - `jsonschema` reports a schema that is no JSON Schema of its dialect as an error instead of `false`, also for an undefined value and for a provided schema. A reference may name the meta-schemas of JSON Schema under `http://json-schema.org/` and `https://json-schema.org/`. No other schema is loaded.
