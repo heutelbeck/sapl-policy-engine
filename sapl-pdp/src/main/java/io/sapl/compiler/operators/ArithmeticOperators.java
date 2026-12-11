@@ -47,42 +47,21 @@ public class ArithmeticOperators {
         if (a instanceof TextValue(var va)) {
             return new TextValue(va + (b instanceof TextValue(var vb) ? vb : b.toString()));
         }
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            try {
-                return admitted(va.add(vb, MathContext.DECIMAL128), location);
-            } catch (ArithmeticException ignored) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> admitted(va.add(vb, MathContext.DECIMAL128), at));
     }
 
     /**
      * Subtracts the second number from the first.
      */
     public static Value subtract(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            try {
-                return admitted(va.subtract(vb, MathContext.DECIMAL128), location);
-            } catch (ArithmeticException ignored) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> admitted(va.subtract(vb, MathContext.DECIMAL128), at));
     }
 
     /**
      * Multiplies two numbers.
      */
     public static Value multiply(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            try {
-                return admitted(va.multiply(vb, MathContext.DECIMAL128), location);
-            } catch (ArithmeticException ignored) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> admitted(va.multiply(vb, MathContext.DECIMAL128), at));
     }
 
     /**
@@ -94,17 +73,12 @@ public class ArithmeticOperators {
      * sufficient for all practical policy evaluation scenarios.
      */
     public static Value divide(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
+        return onNumbers(a, b, location, (va, vb, at) -> {
             if (vb.signum() == 0) {
-                return Value.errorAt(location, ERROR_DIVISION_BY_ZERO);
+                return Value.errorAt(at, ERROR_DIVISION_BY_ZERO);
             }
-            try {
-                return admitted(va.divide(vb, MathContext.DECIMAL128), location);
-            } catch (ArithmeticException ignored) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+            return admitted(va.divide(vb, MathContext.DECIMAL128), at);
+        });
     }
 
     /**
@@ -115,21 +89,35 @@ public class ArithmeticOperators {
      * is positive. For example: {@code -7 % 3 = 2} (not -1).
      */
     public static Value modulo(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
+        return onNumbers(a, b, location, (va, vb, at) -> {
             if (vb.signum() == 0) {
-                return Value.errorAt(location, ERROR_DIVISION_BY_ZERO);
+                return Value.errorAt(at, ERROR_DIVISION_BY_ZERO);
             }
+            var result = va.remainder(vb, MathContext.DECIMAL128);
+            if (result.signum() < 0 && vb.signum() > 0) {
+                result = result.add(vb, MathContext.DECIMAL128);
+            }
+            return admitted(result, at);
+        });
+    }
+
+    // Applies an operation to two numbers. An operand that is no number and a
+    // result that BigDecimal cannot compute are errors at the operator.
+    private static Value onNumbers(Value a, Value b, SourceLocation location, NumberOperation operation) {
+        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
             try {
-                var result = va.remainder(vb, MathContext.DECIMAL128);
-                if (result.signum() < 0 && vb.signum() > 0) {
-                    result = result.add(vb, MathContext.DECIMAL128);
-                }
-                return admitted(result, location);
+                return operation.apply(va, vb, location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
         }
         return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+    }
+
+    // The operator location is an argument, so that no operation captures it.
+    @FunctionalInterface
+    private interface NumberOperation {
+        Value apply(BigDecimal a, BigDecimal b, SourceLocation location);
     }
 
     // A result outside the value model is an error where it arises.
@@ -163,40 +151,28 @@ public class ArithmeticOperators {
      * Tests if first number is less than second.
      */
     public static Value lessThan(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            return va.compareTo(vb) < 0 ? Value.TRUE : Value.FALSE;
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> va.compareTo(vb) < 0 ? Value.TRUE : Value.FALSE);
     }
 
     /**
      * Tests if first number is less than or equal to second.
      */
     public static Value lessThanOrEqual(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            return va.compareTo(vb) <= 0 ? Value.TRUE : Value.FALSE;
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> va.compareTo(vb) <= 0 ? Value.TRUE : Value.FALSE);
     }
 
     /**
      * Tests if first number is greater than second.
      */
     public static Value greaterThan(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            return va.compareTo(vb) > 0 ? Value.TRUE : Value.FALSE;
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> va.compareTo(vb) > 0 ? Value.TRUE : Value.FALSE);
     }
 
     /**
      * Tests if first number is greater than or equal to second.
      */
     public static Value greaterThanOrEqual(Value a, Value b, SourceLocation location) {
-        if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            return va.compareTo(vb) >= 0 ? Value.TRUE : Value.FALSE;
-        }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return onNumbers(a, b, location, (va, vb, at) -> va.compareTo(vb) >= 0 ? Value.TRUE : Value.FALSE);
     }
 
 }
