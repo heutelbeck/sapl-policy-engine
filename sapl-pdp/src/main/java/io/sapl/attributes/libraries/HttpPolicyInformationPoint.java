@@ -206,6 +206,36 @@ public class HttpPolicyInformationPoint {
               sent. Because the match includes the scheme, cleartext transport is an
               explicit operator choice per destination, not a policy decision.
 
+            ### Allowed Destinations
+
+            Without further configuration a policy can request every destination the PDP can
+            reach, also loopback and private addresses. The operator limits the destinations with
+            `allowedBaseUrls` in the variable `http` of `pdp.json`:
+
+            ```json
+            {
+              "variables": {
+                "http": {
+                  "allowedBaseUrls": [ "https://api.example.com/v1", "wss://events.example.com" ]
+                }
+              }
+            }
+            ```
+
+            If the list is set, every request and every WebSocket must go to a URL within one of
+            its prefixes. The scheme, the host and the port must be equal, and the path must be the
+            path of the prefix or continue it at a segment boundary. A URL with a segment `.` or
+            `..` is within no prefix. Any other request returns an error and nothing is sent. An
+            empty list allows no destination.
+
+            With this configuration:
+            * `{ "baseUrl": "https://api.example.com/v1/users" }` is requested.
+            * `{ "baseUrl": "http://127.0.0.1:8080/admin" }` is rejected.
+            * `{ "baseUrl": "https://api.example.com.evil.org" }` is rejected.
+
+            The list does not replace the `allowedBaseUrls` of a secret. A secret travels only to
+            a destination that the list and its own entry both permit.
+
             ## Media Type Handling
 
             * `application/json`: Response body is parsed and mapped to a SAPL value.
@@ -222,17 +252,19 @@ public class HttpPolicyInformationPoint {
             endpoints result in an error value.
             """;
 
-    private static final String SECRETS_ALLOWED_BASE_URLS = "allowedBaseUrls";
-    private static final String SECRETS_HEADERS           = "headers";
-    private static final String SECRETS_HTTP              = "http";
-    private static final String SECRETS_KEY               = "secretsKey";
-    private static final String SUBSCRIPTION_SECRETS_KEY  = "subscriptionSecretsKey";
+    private static final String ALLOWED_BASE_URLS        = "allowedBaseUrls";
+    private static final String SECRETS_HEADERS          = "headers";
+    private static final String SECRETS_HTTP             = "http";
+    private static final String SECRETS_KEY              = "secretsKey";
+    private static final String SUBSCRIPTION_SECRETS_KEY = "subscriptionSecretsKey";
+    private static final String VARIABLE_HTTP            = "http";
 
     // Header names that carry authentication material. A policy must never supply
     // these itself. Credentials come only from the operator or subscription
     // secrets channels. Compared case-insensitively.
     private static final Set<String> CREDENTIAL_HEADER_NAMES = Set.of("authorization", "proxy-authorization");
 
+    static final String ERROR_DESTINATION_NOT_ALLOWED          = "The destination '%s' is not within the allowedBaseUrls of the variable http. Add a matching prefix there, or correct the request URL.";
     static final String ERROR_POLICY_CREDENTIAL_HEADER         = "Policy-supplied requestSettings must not carry the credential header '%s'. Configure credentials in the secrets section and select them with 'secretsKey' or 'subscriptionSecretsKey'.";
     static final String ERROR_SECRET_DESTINATION_NOT_PERMITTED = "The secret '%s' does not permit the destination '%s'. Add a matching prefix to that secret's allowedBaseUrls, or correct the request URL.";
     static final String ERROR_SECRET_HEADER_COLLISION          = "The secret '%s' of the PDP and the secret '%s' of the subscription both set the header '%s'. A header must come from one secret only.";
@@ -696,14 +728,16 @@ public class HttpPolicyInformationPoint {
     }
 
     /**
-     * Enforces the three credential invariants before the request is sent, then
-     * dispatches through {@code sender}. First, a policy must not supply a
-     * credential header itself. Second, every secret that contributes headers
-     * must permit the request destination through its own {@code allowedBaseUrls}
-     * contract. The destination is the URL of {@code baseUrl} and {@code path},
-     * which is the URL the client sends the request to. Third, the secret of the
-     * PDP and the secret of the subscription must not set the same header. Any
-     * violation returns an error value and no request is made.
+     * Enforces the invariants of a request before it is sent, then dispatches
+     * through {@code sender}. First, a policy must not supply a credential
+     * header itself. Second, the destination must lie within the
+     * {@code allowedBaseUrls} of the variable {@code http}, if the operator set
+     * them. Third, every secret that contributes headers must permit the
+     * destination through its own {@code allowedBaseUrls} contract. The
+     * destination is the URL of {@code baseUrl} and {@code path}, which is the
+     * URL the client sends the request to. Fourth, the secret of the PDP and the
+     * secret of the subscription must not set the same header. Any violation
+     * returns an error value and no request is made.
      */
     private static Stream<Value> guardAndSend(AttributeAccessContext ctx, ObjectValue requestSettings,
             Function<ObjectValue, Stream<Value>> sender) {
@@ -711,7 +745,11 @@ public class HttpPolicyInformationPoint {
         if (offendingHeader != null) {
             return Streams.just(Value.error(ERROR_POLICY_CREDENTIAL_HEADER, offendingHeader));
         }
-        val destinationViolation = secretDestinationViolation(ctx, requestSettings);
+        val destination = BlockingWebClient.requestUrl(requestSettings).orElse(null);
+        if (!destinationAllowed(ctx.variables(), destination)) {
+            return Streams.just(Value.error(ERROR_DESTINATION_NOT_ALLOWED, String.valueOf(destination)));
+        }
+        val destinationViolation = secretDestinationViolation(ctx, requestSettings, destination);
         if (destinationViolation != null) {
             return Streams.just(destinationViolation);
         }
@@ -739,9 +777,9 @@ public class HttpPolicyInformationPoint {
      * it to. A secret with no matching {@code allowedBaseUrls} entry, including
      * one that declares none, permits nothing.
      */
-    private static @Nullable Value secretDestinationViolation(AttributeAccessContext ctx, ObjectValue requestSettings) {
-        val destination = BlockingWebClient.requestUrl(requestSettings).orElse(null);
-        val ofPdp       = secretDestinationViolation(ctx.pdpSecrets().expose(),
+    private static @Nullable Value secretDestinationViolation(AttributeAccessContext ctx, ObjectValue requestSettings,
+            @Nullable String destination) {
+        val ofPdp = secretDestinationViolation(ctx.pdpSecrets().expose(),
                 extractSecretsKey(requestSettings, SECRETS_KEY), destination);
         if (ofPdp != null) {
             return ofPdp;
@@ -754,7 +792,7 @@ public class HttpPolicyInformationPoint {
             @Nullable String destination) {
         if (secretsKey instanceof SecretsKeySelection.Named(var name)
                 && !resolveHttpHeaders(secrets, secretsKey).isEmpty()
-                && !destinationPermitted(secrets, name, destination)) {
+                && !destinationWithin(allowedBaseUrls(secrets, name), destination)) {
             return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(destination));
         }
         return null;
@@ -787,12 +825,26 @@ public class HttpPolicyInformationPoint {
     }
 
     /**
-     * True when the destination, which is the URL the client sends the request
-     * to, lies within a prefix the named secret is bound to. A destination that
-     * cannot be parsed or has a dot segment lies nowhere, because a server may
-     * resolve a dot segment to a path outside the prefix.
+     * True when the operator set no {@code allowedBaseUrls} in the variable
+     * {@code http}, or the destination lies within one of them. Once the field
+     * is there, whatever it holds, only what it names is allowed, so a list
+     * that is empty or no array allows nothing.
      */
-    private static boolean destinationPermitted(ObjectValue secrets, String name, @Nullable String destination) {
+    private static boolean destinationAllowed(ObjectValue variables, @Nullable String destination) {
+        if (!(variables.get(VARIABLE_HTTP) instanceof ObjectValue http)) {
+            return true;
+        }
+        val allowed = http.get(ALLOWED_BASE_URLS);
+        return allowed == null || destinationWithin(textsOf(allowed), destination);
+    }
+
+    /**
+     * True when the destination, which is the URL the client sends the request
+     * to, lies within one of the prefixes. A destination that cannot be parsed
+     * or has a dot segment lies nowhere, because a server may resolve a dot
+     * segment to a path outside the prefix.
+     */
+    private static boolean destinationWithin(List<String> allowedPrefixes, @Nullable String destination) {
         if (destination == null) {
             return false;
         }
@@ -805,7 +857,7 @@ public class HttpPolicyInformationPoint {
         if (hasDotSegment(request.getRawPath())) {
             return false;
         }
-        for (val allowedPrefix : allowedBaseUrls(secrets, name)) {
+        for (val allowedPrefix : allowedPrefixes) {
             if (destinationMatches(allowedPrefix, request)) {
                 return true;
             }
@@ -835,8 +887,14 @@ public class HttpPolicyInformationPoint {
 
     private static List<String> allowedBaseUrls(ObjectValue secrets, String name) {
         if (secrets == null || !(secrets.get(SECRETS_HTTP) instanceof ObjectValue httpObj)
-                || !(httpObj.get(name) instanceof ObjectValue namedObj)
-                || !(namedObj.get(SECRETS_ALLOWED_BASE_URLS) instanceof ArrayValue urls)) {
+                || !(httpObj.get(name) instanceof ObjectValue namedObj)) {
+            return List.of();
+        }
+        return textsOf(namedObj.get(ALLOWED_BASE_URLS));
+    }
+
+    private static List<String> textsOf(@Nullable Value allowedBaseUrls) {
+        if (!(allowedBaseUrls instanceof ArrayValue urls)) {
             return List.of();
         }
         val result = new ArrayList<String>();

@@ -26,6 +26,7 @@
 - A function declared with `@Function(acceptsErrors = true)` receives errors as arguments. `standard.onErrorMap`, `reflect.isError`, `reflect.isDefined` and `reflect.typeOf` do.
 - Compiler options for the limits of regular expressions: `regexMaxPatternBytes`, `regexNestLimit`, `regexSizeLimitKilobytes`, `regexDfaSizeLimitKilobytes` and `regexMaxTextBytes`.
 - `<jwt.token>.scopeArray` holds the scopes of a token as an array.
+- The operator can limit the destinations of the HTTP PIP with `allowedBaseUrls` in the variable `http` of the PDP configuration. If the list is set, a request or WebSocket to a URL outside its prefixes is an error and nothing is sent. Without the list every destination can be requested, as before.
 - `geo.gmlToGeoJSON` reads GML 2 and 3, `geo.isEmpty` tells an empty geometry, and `geo.wktToGeoJSON` and `geo.gmlToGeoJSON` take `swapAxes`.
 
 ## Breaking changes

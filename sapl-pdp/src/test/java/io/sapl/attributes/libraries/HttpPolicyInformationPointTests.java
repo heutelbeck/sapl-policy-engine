@@ -921,6 +921,206 @@ class HttpPolicyInformationPointTests {
     }
 
     @Nested
+    @DisplayName("Destinations the operator allows in the variable http")
+    class AllowedDestinations {
+
+        private static final String API = "https://api.example.com/v1";
+
+        static List<Arguments> destinationsOutsideTheList() {
+            return List.of(arguments("loopback address", "http://127.0.0.1:8080", "/admin"),
+                    arguments("host that extends an allowed host", "https://api.example.com.evil.org", "/v1/users"),
+                    arguments("other scheme", "http://api.example.com", "/v1/users"),
+                    arguments("other port", "https://api.example.com:8443", "/v1/users"),
+                    arguments("path beside the prefix", "https://api.example.com", "/v2/users"),
+                    arguments("path that extends the last segment of the prefix", API, "beta/users"),
+                    arguments("path that turns the host into userinfo", "https://api.example.com",
+                            "@attacker.example/v1"),
+                    arguments("segment .. that leaves the prefix", API, "/../admin"),
+                    arguments("segment .. with both dots percent-encoded", API, "/%2e%2e/admin"),
+                    arguments("URL that cannot be read", "https://api.example.com/v1/ users", ""));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("destinationsOutsideTheList")
+        @DisplayName("a request to a destination outside the list is an error and nothing is sent")
+        void whenDestinationIsOutsideTheListThenErrorAndNoCall(String name, String baseUrl, String path) {
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("baseUrl", Value.of(baseUrl)).put("path", Value.of(path)).build();
+
+            val stream = pip.get(allowing(Value.of(API)), request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(Value.error(HttpPolicyInformationPoint.ERROR_DESTINATION_NOT_ALLOWED, baseUrl + path));
+        }
+
+        static List<Arguments> destinationsWithinTheList() {
+            return List.of(arguments("the prefix itself", API, ""), arguments("path below the prefix", API, "/users/7"),
+                    arguments("host in the baseUrl and the prefix in the path", "https://api.example.com", "/v1/users"),
+                    arguments("host in another case", "https://API.Example.com/v1", "/users"),
+                    arguments("default port written out", "https://api.example.com:443/v1", "/users"),
+                    arguments("second prefix of the list", "http://localhost:8080", "/health"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("destinationsWithinTheList")
+        @DisplayName("a request to a destination within the list reaches the client as the policy wrote it")
+        void whenDestinationIsWithinTheListThenClientGetsTheSettings(String name, String baseUrl, String path) {
+            stubHttpRequest(mockClient);
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("baseUrl", Value.of(baseUrl)).put("path", Value.of(path)).build();
+
+            pip.get(allowing(Value.of(API), Value.of("http://localhost:8080")), request);
+
+            verify(mockClient, times(1)).httpRequest("GET", request);
+        }
+
+        static List<Arguments> listsThatAllowNothing() {
+            return List.of(arguments("empty list", Value.EMPTY_ARRAY), arguments("list that is a text", Value.of(API)),
+                    arguments("list that is null", Value.NULL),
+                    arguments("list without a text", Value.ofArray(Value.of(5), Value.TRUE)),
+                    arguments("prefix without a scheme", Value.ofArray(Value.of("api.example.com/v1"))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("listsThatAllowNothing")
+        @DisplayName("a list that names no usable prefix allows no destination")
+        void whenTheListNamesNoUsablePrefixThenErrorAndNoCall(String name, Value allowedBaseUrls) {
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("baseUrl", Value.of(API)).build();
+
+            val stream = pip.get(variablesContext(httpVariable(allowedBaseUrls)), request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(Value.error(HttpPolicyInformationPoint.ERROR_DESTINATION_NOT_ALLOWED, API));
+        }
+
+        static List<Arguments> variablesWithoutAList() {
+            return List.of(arguments("no variable http", Value.EMPTY_OBJECT),
+                    arguments("variable http without allowedBaseUrls",
+                            ObjectValue.builder().put("http", Value.EMPTY_OBJECT).build()),
+                    arguments("variable http that is no object",
+                            ObjectValue.builder().put("http", Value.of("text")).build()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("variablesWithoutAList")
+        @DisplayName("without a list every destination reaches the client")
+        void whenNoListIsSetThenEveryDestinationReachesTheClient(String name, ObjectValue variables) {
+            stubHttpRequest(mockClient);
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("baseUrl", Value.of("http://127.0.0.1:8080/admin")).build();
+
+            pip.get(variablesContext(variables), request);
+
+            verify(mockClient, times(1)).httpRequest("GET", request);
+        }
+
+        @Test
+        @DisplayName("a request without a baseUrl is outside every list")
+        void whenRequestHasNoBaseUrlThenErrorAndNoCall() {
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("path", Value.of("/v1/users")).build();
+
+            val stream = pip.get(allowing(Value.of(API)), request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(Value.error(HttpPolicyInformationPoint.ERROR_DESTINATION_NOT_ALLOWED, "null"));
+        }
+
+        @Test
+        @DisplayName("a WebSocket is judged by the same list and connects within it")
+        void whenWebSocketIsWithinTheListThenItConnectsAndOutsideItIsAnError() {
+            stubWebSocket(mockClient);
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val ctx     = allowing(Value.of("wss://events.example.com"));
+            val within  = ObjectValue.builder().put("baseUrl", Value.of("wss://events.example.com/feed")).build();
+            val outside = ObjectValue.builder().put("baseUrl", Value.of("ws://127.0.0.1:9000/feed")).build();
+
+            pip.websocket(ctx, within);
+            val refused = pip.websocket(ctx, outside);
+
+            verify(mockClient, times(1)).consumeWebSocket(any());
+            verify(mockClient, times(1)).consumeWebSocket(within);
+            StreamAssertions.assertThat(refused).withinTimeout(Duration.ofSeconds(5)).awaitsNext(
+                    Value.error(HttpPolicyInformationPoint.ERROR_DESTINATION_NOT_ALLOWED, "ws://127.0.0.1:9000/feed"));
+        }
+
+        @Test
+        @DisplayName("the entity form judges the resource URL, not a baseUrl of the settings")
+        void whenEntityFormNamesADestinationOutsideTheListThenErrorAndNoCall() {
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val request = ObjectValue.builder().put("baseUrl", Value.of(API)).build();
+
+            val stream = pip.get((TextValue) Value.of("http://127.0.0.1:8080"), allowing(Value.of(API)), request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(
+                    Value.error(HttpPolicyInformationPoint.ERROR_DESTINATION_NOT_ALLOWED, "http://127.0.0.1:8080"));
+        }
+
+        @Test
+        @DisplayName("a secret that permits a destination does not open it when the list does not hold it")
+        void whenASecretPermitsADestinationOutsideTheListThenErrorAndNoCall() {
+            val internal = "https://internal.example.com";
+            val ctx      = new AttributeAccessContext(httpVariable(Value.ofArray(Value.of(API))),
+                    namedHttpSecretsWithDest(SECRET_KEY, internal, "X-Api-Key", "secret"), Value.EMPTY_OBJECT);
+            val pip      = new HttpPolicyInformationPoint(mockClient);
+
+            val stream = pip.get(ctx, requestWithPathAndSecretsKey(internal, Value.of("/x")));
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(Value.error(HttpPolicyInformationPoint.ERROR_DESTINATION_NOT_ALLOWED, internal + "/x"));
+        }
+
+        @Test
+        @DisplayName("the list does not open a destination to a secret that is not bound to it")
+        void whenTheListHoldsADestinationASecretIsNotBoundToThenErrorAndNoCall() {
+            val ctx = new AttributeAccessContext(httpVariable(Value.ofArray(Value.of(API))),
+                    namedHttpSecretsWithDest(SECRET_KEY, "https://other.example.com", "X-Api-Key", "secret"),
+                    Value.EMPTY_OBJECT);
+            val pip = new HttpPolicyInformationPoint(mockClient);
+
+            val stream = pip.get(ctx, requestWithPathAndSecretsKey(API, Value.of("/users")));
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(Value.error(
+                    HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED, SECRET_KEY, API + "/users"));
+        }
+
+        @Test
+        @DisplayName("a policy that carries a credential is told so first, whatever its destination")
+        void whenAPolicyCarriesACredentialToADestinationOutsideTheListThenTheCredentialIsTheError() {
+            val pip     = new HttpPolicyInformationPoint(mockClient);
+            val headers = ObjectValue.builder().put("Authorization", Value.of("Bearer leaked")).build();
+            val request = ObjectValue.builder().put("baseUrl", Value.of("http://127.0.0.1:8080"))
+                    .put("headers", headers).build();
+
+            val stream = pip.get(allowing(Value.of(API)), request);
+
+            verify(mockClient, never()).httpRequest(any(), any());
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(
+                    Value.error(HttpPolicyInformationPoint.ERROR_POLICY_CREDENTIAL_HEADER, "Authorization"));
+        }
+
+        private static AttributeAccessContext allowing(Value... allowedBaseUrls) {
+            return variablesContext(httpVariable(Value.ofArray(allowedBaseUrls)));
+        }
+
+        private static ObjectValue httpVariable(Value allowedBaseUrls) {
+            return ObjectValue.builder()
+                    .put("http", ObjectValue.builder().put("allowedBaseUrls", allowedBaseUrls).build()).build();
+        }
+
+        private static AttributeAccessContext variablesContext(ObjectValue variables) {
+            return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        }
+    }
+
+    @Nested
     @DisplayName("Requests of a secret on the wire")
     class SecretsOnTheWire {
 
