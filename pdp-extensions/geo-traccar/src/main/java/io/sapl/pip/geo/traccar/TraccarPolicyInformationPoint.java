@@ -41,12 +41,13 @@ import lombok.val;
 
 import java.math.BigDecimal;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.LongFunction;
 
 /**
  * Policy Information Point for integrating with Traccar GPS tracking servers.
@@ -57,32 +58,37 @@ import java.util.function.Function;
 @PolicyInformationPoint(name = TraccarPolicyInformationPoint.NAME, description = TraccarPolicyInformationPoint.DESCRIPTION, pipDocumentation = TraccarPolicyInformationPoint.DOCUMENTATION)
 public class TraccarPolicyInformationPoint {
 
-    public static final String TRACCAR_CONFIG = "TRACCAR_CONFIG";
-    public static final String NAME           = "traccar";
-    public static final String DESCRIPTION    = "This policy information point can fetch device positions and geofences from a traccar server.";
+    public static final String VARIABLE_TRACCAR = "traccar";
+    public static final String NAME             = "traccar";
+    public static final String DESCRIPTION      = "This policy information point can fetch device positions and geofences from a traccar server.";
 
-    static final String ERROR_BAD_RESPONSE_EXPECTED_ARRAY = "Bad response. Expected a non-empty array.";
-    static final String ERROR_CREDENTIAL_NOT_TEXT         = "Traccar credentials must be text values.";
-    static final String ERROR_INSECURE_SCHEME             = "Traccar server '%s' baseUrl does not use https. Set 'allowInsecureHttp': true on that server entry to permit insecure transport.";
-    static final String ERROR_REQUIRED_FIELD_MISSING      = "Required field '%s' missing from traccar configuration.";
-    static final String ERROR_SERVER_NOT_FOUND            = "No Traccar server named '%s' is configured in TRACCAR_CONFIG.";
-    static final String ERROR_TRACCAR_CONFIG_NOT_OBJECT   = "TRACCAR_CONFIG must be an object, but was: %s";
-    static final String ERROR_TRACCAR_CONFIG_UNDEFINED    = "Cannot connect to Traccar server. The environment variable TRACCAR_CONFIG is undefined.";
-    static final String ERROR_TRACCAR_CREDENTIALS_MISSING = "No Traccar credentials found in pdpSecrets. Configure secrets.traccar.<serverName> (or flat secrets.traccar) with 'token' or 'userName'/'password'.";
-    static final String ERROR_UNEXPECTED_RESPONSE         = "Unexpected Traccar response. Expected a JSON object.";
+    static final String ERROR_BAD_RESPONSE_EXPECTED_ARRAY     = "Bad response. Expected a non-empty array.";
+    static final String ERROR_BASE_URL_WITHOUT_HOST           = "The baseUrl of a Traccar server must have a host.";
+    static final String ERROR_BASE_URL_WITH_QUERY_OR_FRAGMENT = "The baseUrl of a Traccar server must not have a query or a fragment.";
+    static final String ERROR_CREDENTIAL_NOT_TEXT             = "Traccar credentials must be text values.";
+    static final String ERROR_INSECURE_SCHEME                 = "Traccar server '%s' baseUrl does not use https. Set 'allowInsecureTransport': true on that server entry to permit insecure transport.";
+    static final String ERROR_INVALID_ENTITY_ID               = "The identifier of a device or geofence in Traccar must be a whole number greater than zero in decimal digits.";
+    static final String ERROR_REQUIRED_FIELD_MISSING          = "Required field '%s' missing from traccar configuration.";
+    static final String ERROR_SERVER_NOT_FOUND                = "No Traccar server named '%s' is configured in the variable traccar.";
+    static final String ERROR_TRACCAR_CONFIG_NOT_OBJECT       = "The variable traccar must be an object, but was %s.";
+    static final String ERROR_TRACCAR_CONFIG_UNDEFINED        = "Cannot connect to Traccar server. The variable traccar is undefined.";
+    static final String ERROR_TRACCAR_CREDENTIALS_MISSING     = "No Traccar credentials found in pdpSecrets. Configure secrets.traccar.<serverName> (or flat secrets.traccar) with 'token' or 'username'/'password'.";
+    static final String ERROR_UNEXPECTED_RESPONSE             = "Unexpected Traccar response. Expected a JSON object.";
 
-    private static final String CONFIG_ALLOW_INSECURE_HTTP = "allowInsecureHttp";
-    private static final String CONFIG_DEFAULT_SERVER_NAME = "defaultServerName";
-    private static final String CONFIG_NAME                = "name";
-    private static final String CONFIG_SERVERS             = "servers";
-    private static final String DEFAULT_SERVER_NAME        = "default";
-    private static final String HTTPS_SCHEME               = "https";
+    private static final String CONFIG_ALLOW_INSECURE_TRANSPORT = "allowInsecureTransport";
+    private static final String CONFIG_DEFAULT_SERVER_NAME      = "defaultServerName";
+    private static final String CONFIG_NAME                     = "name";
+    private static final String CONFIG_SERVERS                  = "servers";
+    private static final String DEFAULT_SERVER_NAME             = "default";
+    private static final String HTTPS_SCHEME                    = "https";
 
     private static final String SECRETS_TRACCAR  = "traccar";
     private static final String SECRETS_TOKEN    = "token";
-    private static final String SECRETS_USERNAME = "userName";
+    private static final String SECRETS_USERNAME = "username";
     private static final String SECRETS_PASSWORD = "password";
 
+    private static final String BASIC_PREFIX         = "Basic ";
+    private static final String BEARER_PREFIX        = "Bearer ";
     private static final String HEADER_AUTHORIZATION = "Authorization";
     private static final String MEDIATYPE_JSON       = "application/json";
     public static final String  DOCUMENTATION        = """
@@ -115,9 +121,13 @@ public class TraccarPolicyInformationPoint {
              | `geofenceId.<traccar.traccarGeofence>` | Single geofence metadata (Traccar schema) |
              | `geofenceId.<traccar.geofenceGeometry>` | Single geofence geometry (any GeoJSON geometry) |
 
+             The identifier of a device or geofence is a whole number greater than zero in decimal
+             digits, as Traccar assigns it. For any other text the attribute returns an error without
+             asking the server.
+
              Every attribute has two variations:
-             * Without parameter: uses the operator's default server from `TRACCAR_CONFIG`.
-             * With `serverName` parameter: selects the named operator server from `TRACCAR_CONFIG`.
+             * Without parameter: uses the operator's default server from `traccar`.
+             * With `serverName` parameter: selects the named operator server from `traccar`.
 
              A policy selects a server only by name. It can never supply a `baseUrl` or any
              connection object. The destination host, transport policy, and credentials are
@@ -125,19 +135,19 @@ public class TraccarPolicyInformationPoint {
 
              ## Server Configuration
 
-             The Traccar server configuration is a JSON object provided via the `TRACCAR_CONFIG`
+             The Traccar server configuration is a JSON object provided via the `traccar`
              environment variable in `pdp.json`. It holds an operator-defined dictionary of
              named servers and never contains credentials.
 
-             New form (named servers):
+             Named servers:
              ```json
              {
                "variables": {
-                 "TRACCAR_CONFIG": {
+                 "traccar": {
                    "defaultServerName": "prod",
                    "servers": [
                      { "name": "prod", "baseUrl": "https://traccar.example.com" },
-                     { "name": "lab",  "baseUrl": "http://localhost:8082", "allowInsecureHttp": true }
+                     { "name": "lab",  "baseUrl": "http://localhost:8082", "allowInsecureTransport": true }
                    ]
                  }
                }
@@ -147,14 +157,14 @@ public class TraccarPolicyInformationPoint {
              Per-server fields:
              * `name` (required): server identifier used for selection and secrets matching.
              * `baseUrl` (required): the base URL of that Traccar server.
-             * `allowInsecureHttp` (optional, default `false`): when the `baseUrl` scheme is not
+             * `allowInsecureTransport` (optional, default `false`): when the `baseUrl` scheme is not
                `https`, the attribute returns an error unless this is `true` for that server.
 
-             Back-compatible single-server form (treated as the implicit default server):
+             A single server, which is the implicit default server:
              ```json
              {
                "variables": {
-                 "TRACCAR_CONFIG": { "baseUrl": "https://traccar.example.com" }
+                 "traccar": { "baseUrl": "https://traccar.example.com" }
                }
              }
              ```
@@ -166,16 +176,16 @@ public class TraccarPolicyInformationPoint {
              ## Secrets Configuration
 
              Credentials are sourced exclusively from the `secrets` section in `pdp.json`. They
-             are never read from `TRACCAR_CONFIG` or any policy-visible source.
+             are never read from `traccar` or any policy-visible source.
 
              The server `name` is the join key. For a server named `prod`, the PDP looks up
-             `secrets.traccar.prod`. A flat `secrets.traccar` (no per-server nesting) is used as
-             the default server's credentials for back-compatibility.
+             `secrets.traccar.prod`. A flat `secrets.traccar` (no per-server nesting) holds the
+             credentials of the default server.
 
              Two authentication methods are supported per server:
 
              **API token authentication (recommended for Traccar 6.x):**
-             The token is passed as a `?token=` query parameter on every API request.
+             The token is sent in an `Authorization: Bearer ...` header with every API request.
              ```json
              { "secrets": { "traccar": { "prod": { "token": "YOUR_API_TOKEN" } } } }
              ```
@@ -183,21 +193,21 @@ public class TraccarPolicyInformationPoint {
              **Basic authentication with email and password:**
              An `Authorization: Basic ...` header is added to every API request.
              ```json
-             { "secrets": { "traccar": { "prod": { "userName": "email@address.org", "password": "password" } } } }
+             { "secrets": { "traccar": { "prod": { "username": "email@address.org", "password": "password" } } } }
              ```
 
              Per-server credential resolution:
              1. If `secrets.traccar.<name>.token` is present, use token authentication.
-             2. Otherwise, if `secrets.traccar.<name>.userName` is present, use basic authentication.
-             3. If no per-server entry matches, fall back to flat `secrets.traccar`.
+             2. Otherwise, if `secrets.traccar.<name>.username` is present, use basic authentication.
+             3. If the server has no entry of its own and is the default server, fall back to flat `secrets.traccar`.
              4. If neither is present, the attribute returns an error.
 
-             If both `token` and `userName`/`password` are present, token authentication takes
+             If both `token` and `username`/`password` are present, token authentication takes
              precedence.
 
              ## Attribute Invocation and Resolution
 
-             **Without parameter** (uses the default server from `TRACCAR_CONFIG`):
+             **Without parameter** (uses the default server from `traccar`):
              ```sapl
              policy "check_server"
              permit
@@ -210,7 +220,7 @@ public class TraccarPolicyInformationPoint {
              permit
                subject.device.<traccar.position("lab")[{pollIntervalMs: 250}]>;
              ```
-             Resolution: looks up the `lab` server in `TRACCAR_CONFIG.servers`, reads credentials
+             Resolution: looks up the `lab` server in `traccar.servers`, reads credentials
              from `secrets.traccar.lab`, makes the API call. The `[{pollIntervalMs: 250}]`
              attribute option sets how often the engine re-evaluates the attribute and is optional.
 
@@ -219,7 +229,7 @@ public class TraccarPolicyInformationPoint {
              ```json
              {
                "variables": {
-                 "TRACCAR_CONFIG": {
+                 "traccar": {
                    "defaultServerName": "prod",
                    "servers": [
                      { "name": "prod", "baseUrl": "https://traccar.example.com" }
@@ -279,7 +289,7 @@ public class TraccarPolicyInformationPoint {
     @EnvironmentAttribute(schema = TraccarSchemata.SERVER_SCHEMA, docs = """
             ```<traccar.server>``` is an environment attribute that retrieves server metadata from the
             [Traccar server endpoint](https://www.traccar.org/api-reference/#tag/Server/paths/~1server/get).
-            It uses the value of the environment variable `TRACCAR_CONFIG` to connect to the server.
+            It uses the value of the environment variable `traccar` to connect to the server.
 
             **Example:**
 
@@ -319,7 +329,7 @@ public class TraccarPolicyInformationPoint {
     @EnvironmentAttribute(schema = TraccarSchemata.SERVER_SCHEMA, docs = """
             ```<traccar.server(serverName)>``` is an environment attribute that retrieves server metadata from the
             [Traccar server endpoint](https://www.traccar.org/api-reference/#tag/Server/paths/~1server/get).
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
              **Parameters:**
 
@@ -360,18 +370,14 @@ public class TraccarPolicyInformationPoint {
         return withCtx(ctx, serverName, this::server);
     }
 
-    Stream<Value> server(ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        val settingsOrError = requestSettingsFromTraccarConfig("/api/server", traccarConfig, pdpSecrets);
-        if (settingsOrError instanceof ErrorValue) {
-            return Streams.just(settingsOrError);
-        }
-        return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
+    private Stream<Value> server(ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        return get("/api/server", traccarConfig, traccarSecrets);
     }
 
     @EnvironmentAttribute(schema = TraccarSchemata.DEVICES_SCHEMA, docs = """
             ```<traccar.devices>``` is an environment attribute that retrieves a list of devices from the
             [Traccar server endpoint](https://www.traccar.org/api-reference/#tag/Devices/paths/~1devices/get).
-            It uses the value of the environment variable `TRACCAR_CONFIG` to connect to the server.
+            It uses the value of the environment variable `traccar` to connect to the server.
 
              **Example:**
 
@@ -407,7 +413,7 @@ public class TraccarPolicyInformationPoint {
     @EnvironmentAttribute(schema = TraccarSchemata.DEVICES_SCHEMA, docs = """
             ```<traccar.devices(serverName)>``` is an environment attribute that retrieves a list of devices from the
             [Traccar server endpoint](https://www.traccar.org/api-reference/#tag/Devices/paths/~1devices/get).
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
             **Parameters:**
 
@@ -444,12 +450,8 @@ public class TraccarPolicyInformationPoint {
         return withCtx(ctx, serverName, this::devices);
     }
 
-    Stream<Value> devices(ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        val settingsOrError = requestSettingsFromTraccarConfig("/api/devices", traccarConfig, pdpSecrets);
-        if (settingsOrError instanceof ErrorValue) {
-            return Streams.just(settingsOrError);
-        }
-        return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
+    private Stream<Value> devices(ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        return get("/api/devices", traccarConfig, traccarSecrets);
     }
 
     @Attribute(schema = TraccarSchemata.DEVICE_SCHEMA, docs = """
@@ -457,7 +459,7 @@ public class TraccarPolicyInformationPoint {
             the Traccar server.
             The device is identified using the `deviceEntityId` parameter, which is the identifier of the device in Traccar,
             not the device's `uniqueId` in the database.
-            This method uses the environment variable `TRACCAR_CONFIG` to retrieve the server connection configuration.
+            This method uses the environment variable `traccar` to retrieve the server connection configuration.
 
              **Parameters:**
              - `deviceEntityId` *(Text)*: The identifier of the device in the Traccar system.
@@ -488,7 +490,8 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> device(TextValue deviceEntityId, AttributeAccessContext ctx) {
-        return withCtx(ctx, (config, secrets) -> device(deviceEntityId, config, secrets));
+        return withIdentifier(deviceEntityId,
+                deviceId -> withCtx(ctx, (config, secrets) -> device(deviceId, config, secrets)));
     }
 
     @Attribute(schema = TraccarSchemata.DEVICE_SCHEMA, docs = """
@@ -496,7 +499,7 @@ public class TraccarPolicyInformationPoint {
             the Traccar server.
             The device is identified using the `deviceEntityId` parameter, which is the identifier of the device in Traccar,
             not the device's `uniqueId` in the database.
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
              **Parameters:**
              - `deviceEntityId` *(Text)*: The identifier of the device in the Traccar system.
@@ -528,21 +531,17 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> device(TextValue deviceEntityId, AttributeAccessContext ctx, TextValue serverName) {
-        return withCtx(ctx, serverName, (config, secrets) -> device(deviceEntityId, config, secrets));
+        return withIdentifier(deviceEntityId,
+                deviceId -> withCtx(ctx, serverName, (config, secrets) -> device(deviceId, config, secrets)));
     }
 
-    Stream<Value> device(TextValue deviceEntityId, ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        val settingsOrError = requestSettingsFromTraccarConfig(
-                "/api/devices/%s".formatted(encodePathSegment(deviceEntityId.value())), traccarConfig, pdpSecrets);
-        if (settingsOrError instanceof ErrorValue) {
-            return Streams.just(settingsOrError);
-        }
-        return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
+    private Stream<Value> device(long deviceId, ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        return get("/api/devices/%s".formatted(deviceId), traccarConfig, traccarSecrets);
     }
 
     @EnvironmentAttribute(schema = TraccarSchemata.GEOFENCES_SCHEMA, docs = """
             ```<traccar.geofences>``` is an environment attribute that retrieves a list of all geofences from the Traccar server.
-            It uses the value of the environment variable `TRACCAR_CONFIG` to connect to the server.
+            It uses the value of the environment variable `traccar` to connect to the server.
 
             **Example:**
 
@@ -569,7 +568,7 @@ public class TraccarPolicyInformationPoint {
 
     @EnvironmentAttribute(schema = TraccarSchemata.GEOFENCES_SCHEMA, docs = """
             ```<traccar.geofences(serverName)>``` is an environment attribute that retrieves a list of all geofences from
-            the Traccar server. It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            the Traccar server. It selects the named operator server from the `traccar` environment variable.
 
             **Parameters:**
 
@@ -598,18 +597,14 @@ public class TraccarPolicyInformationPoint {
         return withCtx(ctx, serverName, this::geofences);
     }
 
-    Stream<Value> geofences(ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        val settingsOrError = requestSettingsFromTraccarConfig("/api/geofences", traccarConfig, pdpSecrets);
-        if (settingsOrError instanceof ErrorValue) {
-            return Streams.just(settingsOrError);
-        }
-        return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
+    private Stream<Value> geofences(ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        return get("/api/geofences", traccarConfig, traccarSecrets);
     }
 
     @Attribute(schema = TraccarSchemata.GEOFENCE_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.traccarGeofence>``` is an attribute that retrieves metadata for a specific geofence from
             the Traccar server using the provided geofence identifier. This method uses the environment variable
-            `TRACCAR_CONFIG` to retrieve the server connection configuration.
+            `traccar` to retrieve the server connection configuration.
 
             **Parameters:**
             - `geofenceEntityId` *(Text)*: The identifier of the geofence in the Traccar system.
@@ -631,13 +626,14 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> traccarGeofence(TextValue geofenceEntityId, AttributeAccessContext ctx) {
-        return withCtx(ctx, (config, secrets) -> traccarGeofence(geofenceEntityId, config, secrets));
+        return withIdentifier(geofenceEntityId,
+                geofenceId -> withCtx(ctx, (config, secrets) -> traccarGeofence(geofenceId, config, secrets)));
     }
 
     @Attribute(schema = TraccarSchemata.GEOFENCE_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.traccarGeofence(serverName)>``` is an attribute that retrieves metadata for a specific
             geofence from the Traccar server using the provided geofence identifier.
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
             **Parameters:**
             - `geofenceEntityId` *(Text)*: The identifier of the geofence in the Traccar system.
@@ -660,21 +656,17 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> traccarGeofence(TextValue geofenceEntityId, AttributeAccessContext ctx, TextValue serverName) {
-        return withCtx(ctx, serverName, (config, secrets) -> traccarGeofence(geofenceEntityId, config, secrets));
+        return withIdentifier(geofenceEntityId, geofenceId -> withCtx(ctx, serverName,
+                (config, secrets) -> traccarGeofence(geofenceId, config, secrets)));
     }
 
-    Stream<Value> traccarGeofence(TextValue geofenceEntityId, ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        val settingsOrError = requestSettingsFromTraccarConfig(
-                "/api/geofences/%s".formatted(encodePathSegment(geofenceEntityId.value())), traccarConfig, pdpSecrets);
-        if (settingsOrError instanceof ErrorValue) {
-            return Streams.just(settingsOrError);
-        }
-        return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
+    private Stream<Value> traccarGeofence(long geofenceId, ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        return get("/api/geofences/%s".formatted(geofenceId), traccarConfig, traccarSecrets);
     }
 
     @Attribute(schema = TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.geofenceGeometry>``` is an attribute that converts geofence metadata into GeoJSON format
-            for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry. This method uses the environment variable `TRACCAR_CONFIG` to retrieve the
+            for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry. This method uses the environment variable `traccar` to retrieve the
             server connection configuration.
 
             **Parameters:**
@@ -703,14 +695,13 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> geofenceGeometry(TextValue geofenceEntityId, AttributeAccessContext ctx) {
-        return Streams.distinctUntilChanged(Streams.map(traccarGeofence(geofenceEntityId, ctx),
-                value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarGeofenceToGeoJson)));
+        return geofenceGeometry(traccarGeofence(geofenceEntityId, ctx));
     }
 
     @Attribute(schema = TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.geofenceGeometry(serverName)>``` is an attribute that converts geofence metadata into
             GeoJSON format for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry.
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
             **Parameters:**
 
@@ -741,17 +732,17 @@ public class TraccarPolicyInformationPoint {
             """)
     public Stream<Value> geofenceGeometry(TextValue geofenceEntityId, AttributeAccessContext ctx,
             TextValue serverName) {
-        return withCtx(ctx, serverName, (config, secrets) -> geofenceGeometry(geofenceEntityId, config, secrets));
+        return geofenceGeometry(traccarGeofence(geofenceEntityId, ctx, serverName));
     }
 
-    Stream<Value> geofenceGeometry(TextValue geofenceEntityId, ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        return Streams.distinctUntilChanged(Streams.map(traccarGeofence(geofenceEntityId, traccarConfig, pdpSecrets),
+    private static Stream<Value> geofenceGeometry(Stream<Value> traccarGeofence) {
+        return Streams.distinctUntilChanged(Streams.map(traccarGeofence,
                 value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarGeofenceToGeoJson)));
     }
 
     @Attribute(schema = TraccarSchemata.POSITION_SCHEMA, docs = """
             ```deviceEntityId.<traccar.traccarPosition>``` is an attribute that retrieves the most recent position of a specific
-            device from the Traccar server. This method uses the environment variable `TRACCAR_CONFIG` to retrieve the
+            device from the Traccar server. This method uses the environment variable `traccar` to retrieve the
             server connection configuration.
 
             **Parameters:**
@@ -784,13 +775,14 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> traccarPosition(TextValue deviceEntityId, AttributeAccessContext ctx) {
-        return withCtx(ctx, (config, secrets) -> traccarPosition(deviceEntityId, config, secrets));
+        return withIdentifier(deviceEntityId,
+                deviceId -> withCtx(ctx, (config, secrets) -> traccarPosition(deviceId, config, secrets)));
     }
 
     @Attribute(schema = TraccarSchemata.POSITION_SCHEMA, docs = """
             ```deviceEntityId.<traccar.traccarPosition(serverName)>``` is an attribute that retrieves the most recent position of
             a specific device from the Traccar server.
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
             **Parameters:**
 
@@ -824,13 +816,13 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> traccarPosition(TextValue deviceEntityId, AttributeAccessContext ctx, TextValue serverName) {
-        return withCtx(ctx, serverName, (config, secrets) -> traccarPosition(deviceEntityId, config, secrets));
+        return withIdentifier(deviceEntityId,
+                deviceId -> withCtx(ctx, serverName, (config, secrets) -> traccarPosition(deviceId, config, secrets)));
     }
 
-    Stream<Value> traccarPosition(TextValue deviceEntityId, ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        val deviceId        = ValueJsonMarshaller.toJsonNode(deviceEntityId);
-        val settingsOrError = requestSettingsFromTraccarConfig("/api/positions", traccarConfig, pdpSecrets,
-                Map.of("deviceId", deviceId));
+    private Stream<Value> traccarPosition(long deviceId, ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        val settingsOrError = requestSettingsFromTraccarConfig("/api/positions", traccarConfig, traccarSecrets,
+                Map.of("deviceId", JSON.stringNode(Long.toString(deviceId))));
         if (settingsOrError instanceof ErrorValue) {
             return Streams.just(settingsOrError);
         }
@@ -850,7 +842,7 @@ public class TraccarPolicyInformationPoint {
 
     @Attribute(schema = TraccarSchemata.POINT_SCHEMA, docs = """
             ```deviceEntityId.<traccar.position>``` is an attribute that converts the most recent position of a specific device
-            from the Traccar server into GeoJSON format. This method uses the environment variable `TRACCAR_CONFIG`
+            from the Traccar server into GeoJSON format. This method uses the environment variable `traccar`
             to retrieve the server connection configuration.
 
             **Parameters:**
@@ -871,14 +863,13 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> position(TextValue deviceEntityId, AttributeAccessContext ctx) {
-        return Streams.distinctUntilChanged(Streams.map(traccarPosition(deviceEntityId, ctx),
-                value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarPositionToGeoJSON)));
+        return position(traccarPosition(deviceEntityId, ctx));
     }
 
     @Attribute(schema = TraccarSchemata.POINT_SCHEMA, docs = """
             ```deviceEntityId.<traccar.position(serverName)>``` is an attribute that converts the most recent position of a
             specific device from the Traccar server into GeoJSON format.
-            It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
+            It selects the named operator server from the `traccar` environment variable.
 
             **Parameters:**
             - `deviceEntityId` *(Text)*: The identifier of the device in the Traccar system.
@@ -899,19 +890,60 @@ public class TraccarPolicyInformationPoint {
             ```
             """)
     public Stream<Value> position(TextValue deviceEntityId, AttributeAccessContext ctx, TextValue serverName) {
-        return withCtx(ctx, serverName, (config, secrets) -> position(deviceEntityId, config, secrets));
+        return position(traccarPosition(deviceEntityId, ctx, serverName));
     }
 
-    Stream<Value> position(TextValue deviceEntityId, ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        return Streams.distinctUntilChanged(Streams.map(traccarPosition(deviceEntityId, traccarConfig, pdpSecrets),
+    private static Stream<Value> position(Stream<Value> traccarPosition) {
+        return Streams.distinctUntilChanged(Streams.map(traccarPosition,
                 value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarPositionToGeoJSON)));
     }
 
-    private Value requestSettingsFromTraccarConfig(String path, ObjectValue traccarConfig, ObjectValue pdpSecrets) {
-        return requestSettingsFromTraccarConfig(path, traccarConfig, pdpSecrets, Map.of());
+    private static Stream<Value> withIdentifier(TextValue entityId, LongFunction<Stream<Value>> attributeOfIdentifier) {
+        val identifier = identifierOf(entityId.value());
+        if (identifier.isEmpty()) {
+            return Streams.just(Value.error(ERROR_INVALID_ENTITY_ID));
+        }
+        return attributeOfIdentifier.apply(identifier.getAsLong());
     }
 
-    private Value requestSettingsFromTraccarConfig(String path, ObjectValue traccarConfig, ObjectValue pdpSecrets,
+    /**
+     * Reads the identifier Traccar assigns to a device or a geofence: a whole
+     * number greater than zero in decimal digits.
+     * <p>
+     * Traccar answers the request for the position of the device 0 or -1, and
+     * the request for the device, the geofence or the position of no identifier
+     * at all, with those of every device and geofence the user of the
+     * credentials may see. So an entity is sent only as the number it is, which
+     * also keeps it from being read as anything else of a URL.
+     *
+     * @param entityId the entity of an attribute
+     * @return the identifier, or empty when the entity is none
+     */
+    private static OptionalLong identifierOf(String entityId) {
+        var identifier = 0L;
+        for (var i = 0; i < entityId.length(); i++) {
+            val digit = entityId.charAt(i) - '0';
+            if (digit < 0 || digit > 9 || identifier > (Long.MAX_VALUE - digit) / 10) {
+                return OptionalLong.empty();
+            }
+            identifier = identifier * 10 + digit;
+        }
+        return identifier > 0 ? OptionalLong.of(identifier) : OptionalLong.empty();
+    }
+
+    private Stream<Value> get(String path, ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        val settingsOrError = requestSettingsFromTraccarConfig(path, traccarConfig, traccarSecrets);
+        if (settingsOrError instanceof ErrorValue) {
+            return Streams.just(settingsOrError);
+        }
+        return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
+    }
+
+    private Value requestSettingsFromTraccarConfig(String path, ObjectValue traccarConfig, ObjectValue traccarSecrets) {
+        return requestSettingsFromTraccarConfig(path, traccarConfig, traccarSecrets, Map.of());
+    }
+
+    private Value requestSettingsFromTraccarConfig(String path, ObjectValue traccarConfig, ObjectValue traccarSecrets,
             Map<String, JsonNode> queryParameters) {
         val baseUrl = getRequiredProperty(BlockingWebClient.BASE_URL, traccarConfig);
         if (baseUrl instanceof ErrorValue) {
@@ -923,41 +955,49 @@ public class TraccarPolicyInformationPoint {
             return schemeGate;
         }
 
-        val traccarSecrets = resolveTraccarSecrets(traccarConfig, pdpSecrets);
+        val authorizationOrError = createAuthorizationHeader(traccarSecrets);
+        if (authorizationOrError instanceof ErrorValue) {
+            return authorizationOrError;
+        }
+
+        val requestBaseUrlOrError = requestBaseUrl(baseUrl, path);
+        if (requestBaseUrlOrError instanceof ErrorValue) {
+            return requestBaseUrlOrError;
+        }
+
+        val headers = JSON.objectNode();
+        headers.set(HEADER_AUTHORIZATION, toJsonNode(authorizationOrError));
 
         val requestSettings = JSON.objectNode();
-        requestSettings.set(BlockingWebClient.BASE_URL, toJsonNode(baseUrl));
+        requestSettings.set(BlockingWebClient.BASE_URL, toJsonNode(requestBaseUrlOrError));
         requestSettings.set(BlockingWebClient.ACCEPT_MEDIATYPE, JSON.stringNode(MEDIATYPE_JSON));
-
-        val effectiveQueryParams = JSON.objectNode();
-        for (val parameter : queryParameters.entrySet()) {
-            effectiveQueryParams.set(parameter.getKey(), parameter.getValue());
-        }
-
-        if (traccarSecrets.get(SECRETS_TOKEN) instanceof TextValue(var token)) {
-            effectiveQueryParams.set(SECRETS_TOKEN, JSON.stringNode(token));
-            requestSettings.set(BlockingWebClient.PATH, JSON.stringNode(path));
-        } else if (traccarSecrets.containsKey(SECRETS_USERNAME)) {
-            val authHeaderOrError = createBasicAuthHeader(traccarSecrets);
-            if (authHeaderOrError instanceof ErrorValue) {
-                return authHeaderOrError;
-            }
-            val headers = JSON.objectNode();
-            headers.set(HEADER_AUTHORIZATION, toJsonNode(authHeaderOrError));
-            requestSettings.set(BlockingWebClient.HEADERS, headers);
-            requestSettings.set(BlockingWebClient.PATH, JSON.stringNode(path));
-        } else {
-            return Value.error(ERROR_TRACCAR_CREDENTIALS_MISSING);
-        }
-
-        if (!effectiveQueryParams.isEmpty()) {
-            requestSettings.set(BlockingWebClient.URL_PARAMS, effectiveQueryParams);
+        requestSettings.set(BlockingWebClient.HEADERS, headers);
+        requestSettings.set(BlockingWebClient.PATH, JSON.stringNode(path));
+        if (!queryParameters.isEmpty()) {
+            requestSettings.set(BlockingWebClient.URL_PARAMS, JSON.objectNode().setAll(queryParameters));
         }
 
         return ValueJsonMarshaller.fromJsonNode(requestSettings);
     }
 
-    private static ObjectValue resolveTraccarSecrets(ObjectValue serverConfig, ObjectValue pdpSecrets) {
+    /**
+     * Resolves the credentials of a server in the secrets of the PDP: the entry
+     * of its name, or for the default server alone the credentials that stand
+     * under no name.
+     * <p>
+     * A policy chooses the server. Credentials without a name that went to any
+     * server without an entry of its own would go to a server of the choice of
+     * a policy.
+     *
+     * @param serverConfig the entry of the server
+     * @param isDefaultServer whether the server is the one an attribute without
+     * a server name asks
+     * @param pdpSecrets the secrets of the PDP
+     * @return the credentials of the server, or an empty object when it has
+     * none
+     */
+    private static ObjectValue resolveTraccarSecrets(ObjectValue serverConfig, boolean isDefaultServer,
+            ObjectValue pdpSecrets) {
         if (pdpSecrets == null || pdpSecrets.isEmpty()) {
             return Value.EMPTY_OBJECT;
         }
@@ -968,10 +1008,63 @@ public class TraccarPolicyInformationPoint {
                 && traccarSecrets.get(serverName) instanceof ObjectValue perServerSecrets) {
             return perServerSecrets;
         }
-        if (traccarSecrets.containsKey(SECRETS_TOKEN) || traccarSecrets.containsKey(SECRETS_USERNAME)) {
+        if (isDefaultServer
+                && (traccarSecrets.containsKey(SECRETS_TOKEN) || traccarSecrets.containsKey(SECRETS_USERNAME))) {
             return traccarSecrets;
         }
         return Value.EMPTY_OBJECT;
+    }
+
+    // A secret is sent in the header alone, never in the URL, which servers and
+    // proxies log and which a message of the client may name.
+    private static Value createAuthorizationHeader(ObjectValue traccarSecrets) {
+        if (traccarSecrets.get(SECRETS_TOKEN) instanceof TextValue(var token)) {
+            return Value.of(BEARER_PREFIX + token);
+        }
+        if (traccarSecrets.containsKey(SECRETS_USERNAME)) {
+            return createBasicAuthHeader(traccarSecrets);
+        }
+        return Value.error(ERROR_TRACCAR_CREDENTIALS_MISSING);
+    }
+
+    /**
+     * Determines the base URL that the path of a request follows: the base URL
+     * of the server without one trailing slash, so that the slash the path
+     * starts with is the only one between them.
+     * <p>
+     * The base URL has to be the URL of the server by itself. Its host must not
+     * come from the path, and it has neither a query nor a fragment, which the
+     * path would end up in. The client refuses a base URL that is no text and a
+     * URL without a host.
+     *
+     * @param baseUrl the base URL of the server as it is configured
+     * @param path the path of the request
+     * @return the base URL for the client, or an error
+     */
+    private static Value requestBaseUrl(Value baseUrl, String path) {
+        if (!(baseUrl instanceof TextValue(var configured))) {
+            return baseUrl;
+        }
+        val hasHostOfItsOwn = namesHost(configured);
+        if (hasHostOfItsOwn && (configured.contains("?") || configured.contains("#"))) {
+            return Value.error(ERROR_BASE_URL_WITH_QUERY_OR_FRAGMENT);
+        }
+        val withoutTrailingSlash = configured.endsWith("/") ? configured.substring(0, configured.length() - 1)
+                : configured;
+        if (!hasHostOfItsOwn && namesHost(withoutTrailingSlash + path)) {
+            return Value.error(ERROR_BASE_URL_WITHOUT_HOST);
+        }
+        return Value.of(withoutTrailingSlash);
+    }
+
+    private static boolean namesHost(String url) {
+        try {
+            return URI.create(url).getHost() != null;
+        } catch (IllegalArgumentException e) {
+            // What is no URI names no host. The message of the failure repeats
+            // the URL, so it is not kept.
+            return false;
+        }
     }
 
     private static Value enforceTransportSecurity(Value baseUrl, ObjectValue serverConfig) {
@@ -979,43 +1072,42 @@ public class TraccarPolicyInformationPoint {
         if (baseUrl instanceof TextValue(var baseUrlText) && isSecureScheme(baseUrlText)) {
             return Value.UNDEFINED;
         }
-        if (serverConfig.get(CONFIG_ALLOW_INSECURE_HTTP) instanceof BooleanValue(var allow) && allow) {
+        if (serverConfig.get(CONFIG_ALLOW_INSECURE_TRANSPORT) instanceof BooleanValue(var allow) && allow) {
             return Value.UNDEFINED;
         }
         val serverName = serverConfig.get(CONFIG_NAME) instanceof TextValue(var name) ? name : DEFAULT_SERVER_NAME;
         return Value.error(ERROR_INSECURE_SCHEME.formatted(serverName));
     }
 
+    // A baseUrl that names https and is no URL of a server is refused as the
+    // malformed URL it is, not as one of an insecure transport.
     private static boolean isSecureScheme(String uri) {
-        try {
-            return HTTPS_SCHEME.equalsIgnoreCase(URI.create(uri).getScheme());
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        val schemeEnd = uri.indexOf(':');
+        return schemeEnd >= 0 && HTTPS_SCHEME.equalsIgnoreCase(uri.substring(0, schemeEnd));
     }
 
     /**
      * Creates a Basic Authentication header value from the traccar secrets.
      *
-     * @param traccarSecrets the traccar secrets containing userName and password
+     * @param traccarSecrets the traccar secrets containing username and password
      * @return the Base64-encoded Basic Auth header as TextValue, or ErrorValue if
      * required fields are missing
      */
     static Value createBasicAuthHeader(ObjectValue traccarSecrets) {
-        val userName = getRequiredProperty(SECRETS_USERNAME, traccarSecrets);
-        if (userName instanceof ErrorValue) {
-            return userName;
+        val username = getRequiredProperty(SECRETS_USERNAME, traccarSecrets);
+        if (username instanceof ErrorValue) {
+            return username;
         }
         val password = getRequiredProperty(SECRETS_PASSWORD, traccarSecrets);
         if (password instanceof ErrorValue) {
             return password;
         }
-        if (!(userName instanceof TextValue userNameText) || !(password instanceof TextValue passwordText)) {
+        if (!(username instanceof TextValue(var usernameText)) || !(password instanceof TextValue(var passwordText))) {
             return Value.error(ERROR_CREDENTIAL_NOT_TEXT);
         }
-        val credentials        = userNameText.value() + ':' + passwordText.value();
+        val credentials        = usernameText + ':' + passwordText;
         val encodedCredentials = Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
-        return Value.of("Basic " + encodedCredentials);
+        return Value.of(BASIC_PREFIX + encodedCredentials);
     }
 
     private static Value toGeoJsonOrError(Value value, Function<ObjectValue, Value> converter) {
@@ -1023,20 +1115,6 @@ public class TraccarPolicyInformationPoint {
             return converter.apply(object);
         }
         return value instanceof ErrorValue ? value : Value.error(ERROR_UNEXPECTED_RESPONSE);
-    }
-
-    /**
-     * Percent-encodes a single path segment so that a policy-controlled entity id
-     * cannot manipulate the request URL structure (query-parameter injection,
-     * fragment truncation, or path traversal) against the Traccar server. Spaces
-     * are encoded as {@code %20} rather than {@code +} because the value is a path
-     * segment, not a query value.
-     *
-     * @param segment the raw entity id
-     * @return the percent-encoded path segment
-     */
-    private static String encodePathSegment(String segment) {
-        return URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private static Value getRequiredProperty(String fieldName, ObjectValue traccarConfig) {
@@ -1066,11 +1144,23 @@ public class TraccarPolicyInformationPoint {
         if (serverOrError instanceof ErrorValue) {
             return Streams.just(serverOrError);
         }
-        return withResolvedServer.apply((ObjectValue) serverOrError, ctx.pdpSecrets().expose());
+        val server         = (ObjectValue) serverOrError;
+        val traccarSecrets = resolveTraccarSecrets(server, isDefaultServer(ctx.variables(), serverName),
+                ctx.pdpSecrets().expose());
+        return withResolvedServer.apply(server, traccarSecrets);
+    }
+
+    // The default server is the one an attribute without a server name asks.
+    private static boolean isDefaultServer(ObjectValue variables, TextValue requestedName) {
+        if (requestedName == null) {
+            return true;
+        }
+        return variables.get(VARIABLE_TRACCAR) instanceof ObjectValue traccarConfig
+                && requestedName.value().equals(defaultServerName(traccarConfig));
     }
 
     private static Value resolveServer(ObjectValue variables, TextValue requestedName) {
-        val config = variables.get(TRACCAR_CONFIG);
+        val config = variables.get(VARIABLE_TRACCAR);
         if (config == null || config instanceof UndefinedValue) {
             return Value.error(ERROR_TRACCAR_CONFIG_UNDEFINED);
         }

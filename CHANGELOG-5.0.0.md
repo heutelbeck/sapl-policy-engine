@@ -41,6 +41,8 @@
 - A PIP connection stays open for `gracePeriodMs` (default 2000) after its last reader.
 - The HTTP PIP sends credentials only from named `secrets.http.<key>` entries and only to their `allowedBaseUrls`. Policies can no longer set credential headers.
 - The HTTP PIP refuses the header `Transfer-Encoding`, `urlParameters` that are no object of texts, numbers and booleans, and an object or array as the `body` of a WebSocket request. A binary WebSocket message is an error value instead of being dropped. A request names `SAPL/<version>` as its `User-Agent` unless `headers` sets one.
+- The Traccar PIP takes as entity only the identifier of a device or geofence, a whole number greater than zero in decimal digits. Before, an entity such as an empty text or `0` returned the data of other devices and geofences.
+- The Traccar PIP sends a token in the header `Authorization: Bearer`, no longer in the URL. Credentials directly under `secrets.traccar` count only for the default server, and a `baseUrl` with a query or a fragment is refused.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
@@ -125,6 +127,7 @@
 - `<time.nowIsAfter>`, `<time.nowIsBefore>` and `<time.nowIsBetween>` opened exactly at the time they name tell the value of that time, for which the named time counts as reached. Before, they told the value of the time before it until the change set for that time had run.
 - `<x509.isCurrentlyValid>` and `<x509.isExpired>` tell a certificate valid at its notAfter and expired at the first instant after it.
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
+- The schemas of `<traccar.server>`, `<traccar.device>`, `<traccar.devices>` and `<traccar.traccarPosition>` allow `null` for the members that Traccar answers as `null`. One trailing slash of the `baseUrl` of a Traccar server is ignored.
 - An error of a function carries the location of the call.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
 - A value nested so deeply that it overflows the stack while a decision is reported, compared or answered once no longer silences or ends a subscription. The subscriber gets INDETERMINATE and later decisions, decide-once over HTTP and RSocket answers INDETERMINATE, and the failure is logged instead of printed to stderr.

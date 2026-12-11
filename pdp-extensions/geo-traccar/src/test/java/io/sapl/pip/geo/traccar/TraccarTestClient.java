@@ -65,6 +65,18 @@ class TraccarTestClient {
     }
 
     @SneakyThrows
+    String createToken() {
+        val request  = HttpRequest.newBuilder().uri(URI.create(apiBaseUrl + "/api/session/token"))
+                .header(AUTHORIZATION, basicAuth).header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("expiration=2099-01-01T00%3A00%3A00Z")).build();
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            throw new IllegalStateException("Could not create token.");
+        }
+        return response.body();
+    }
+
+    @SneakyThrows
     String createDevice(String uniqueId) {
         val body     = String.format("""
                 {\
@@ -74,7 +86,7 @@ class TraccarTestClient {
         val response = postJson("/api/devices", body);
         val node     = MAPPER.readTree(response);
         if (node == null || !node.has("id")) {
-            throw new IllegalStateException("Could not create device");
+            throw new IllegalStateException("Could not create device.");
         }
         return node.get("id").asString();
     }
@@ -84,7 +96,7 @@ class TraccarTestClient {
         val response = postJson("/api/geofences", geoFenceData);
         val node     = MAPPER.readTree(response);
         if (node == null || !node.has("id")) {
-            return "";
+            throw new IllegalStateException("Could not create geofence.");
         }
         return node.get("id").asString();
     }

@@ -40,16 +40,16 @@ public class TraccarSchemata {
                  "registration":     { "type": "boolean" },
                  "readonly":         { "type": "boolean" },
                  "deviceReadonly":   { "type": "boolean" },
-                 "map":              { "type": "string" },
-                 "bingKey":          { "type": "string" },
-                 "mapUrl":           { "type": "string" },
+                 "map":              { "type": ["string", "null"] },
+                 "bingKey":          { "type": ["string", "null"] },
+                 "mapUrl":           { "type": ["string", "null"] },
                  "latitude":         { "type": "number" },
                  "longitude":        { "type": "number" },
                  "zoom":             { "type": "integer" },
                  "forceSettings":    { "type": "boolean" },
-                 "coordinateFormat": { "type": "string" },
+                 "coordinateFormat": { "type": ["string", "null"] },
                  "limitCommands":    { "type": "boolean" },
-                 "poiLayer":         { "type": "string" },
+                 "poiLayer":         { "type": ["string", "null"] },
                  "openIdEnabled":    { "type": "boolean" },
                  "openIdForce":      { "type": "boolean" },
                  "version":          { "type": "string" }
@@ -71,13 +71,13 @@ public class TraccarSchemata {
                      "uniqueId":    { "type": "string" },
                      "status":      { "type": "string" },
                      "disabled":    { "type": "boolean" },
-                     "lastUpdate":  { "type": "string", "format": "date-time" },
+                     "lastUpdate":  { "type": ["string", "null"], "format": "date-time" },
                      "positionId":  { "type": "integer" },
                      "groupId":     { "type": "integer" },
-                     "phone":       { "type": "string" },
-                     "model":       { "type": "string" },
-                     "contact":     { "type": "string" },
-                     "category":    { "type": "string" },
+                     "phone":       { "type": ["string", "null"] },
+                     "model":       { "type": ["string", "null"] },
+                     "contact":     { "type": ["string", "null"] },
+                     "category":    { "type": ["string", "null"] },
                      "attributes":  { "type": "object" }
                    }
                }
@@ -96,13 +96,13 @@ public class TraccarSchemata {
                  "uniqueId":    { "type": "string" },
                  "status":      { "type": "string" },
                  "disabled":    { "type": "boolean" },
-                 "lastUpdate":  { "type": "string", "format": "date-time" },
+                 "lastUpdate":  { "type": ["string", "null"], "format": "date-time" },
                  "positionId":  { "type": "integer" },
                  "groupId":     { "type": "integer" },
-                 "phone":       { "type": "string" },
-                 "model":       { "type": "string" },
-                 "contact":     { "type": "string" },
-                 "category":    { "type": "string" },
+                 "phone":       { "type": ["string", "null"] },
+                 "model":       { "type": ["string", "null"] },
+                 "contact":     { "type": ["string", "null"] },
+                 "category":    { "type": ["string", "null"] },
                  "attributes":  { "type": "object" }
                }
              }
@@ -128,10 +128,10 @@ public class TraccarSchemata {
                  "altitude":    { "type": "number" },
                  "speed":       { "type": "number" },
                  "course":      { "type": "number" },
-                 "address":     { "type": "string" },
+                 "address":     { "type": ["string", "null"] },
                  "accuracy":    { "type": "number" },
-                 "network":     { "type": "object" },
-                 "geofenceIds": { "type": "array", "items": { "type" : "integer" } },
+                 "network":     { "type": ["object", "null"] },
+                 "geofenceIds": { "type": ["array", "null"], "items": { "type" : "integer" } },
                  "attributes":  { "type": "object" }
                }
              }

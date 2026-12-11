@@ -19,7 +19,6 @@ package io.sapl.pip.geo.traccar;
 
 import io.sapl.api.attributes.Attribute;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.test.stream.StreamAssertions;
@@ -30,14 +29,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
+import java.util.List;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.pip.geo.traccar.TraccarTestContexts.context;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +52,7 @@ class TraccarPolicyInformationPointTests {
     private static final ObjectValue BASE_CONFIG = (ObjectValue) json("""
             {
                 "baseUrl": "http://localhost:8082",
-                "allowInsecureHttp": true
+                "allowInsecureTransport": true
             }
             """);
 
@@ -68,7 +72,7 @@ class TraccarPolicyInformationPointTests {
         val pip     = new TraccarPolicyInformationPoint(mockWebClient);
         val secrets = secretsWithToken("my-api-token");
 
-        try (val stream = pip.traccarPosition((TextValue) Value.of("12345"), BASE_CONFIG, secrets)) {
+        try (val stream = pip.traccarPosition(Value.of("12345"), context(BASE_CONFIG, secrets))) {
             StreamAssertions.assertThat(stream).awaitsNext(value -> assertThat(value).isEqualTo(upstreamError));
         }
     }
@@ -90,10 +94,52 @@ class TraccarPolicyInformationPointTests {
                 .filter(method -> method.isAnnotationPresent(Attribute.class))
                 .map(method -> (ObjectValue) json(method.getAnnotation(Attribute.class).schema())).toList();
 
-        try (val stream = pip.geofenceGeometry((TextValue) Value.of("1"), BASE_CONFIG, secrets)) {
+        try (val stream = pip.geofenceGeometry(Value.of("1"), context(BASE_CONFIG, secrets))) {
             StreamAssertions.assertThat(stream).awaitsNext(geometry -> assertThat(schemas).hasSize(2).allSatisfy(
                     schema -> assertThat(SchemaValidationLibrary.isCompliant(geometry, schema)).isEqualTo(Value.TRUE)));
         }
+    }
+
+    static List<Arguments> answersOfTraccarWithMembersThatAreNull() {
+        return List.of(arguments("server", TraccarSchemata.SERVER_SCHEMA, """
+                {"id": 1, "attributes": {}, "registration": false, "readonly": false, "deviceReadonly": false,
+                 "map": null, "bingKey": null, "mapUrl": null, "overlayUrl": null, "latitude": 0.0, "longitude": 0.0,
+                 "zoom": 0, "forceSettings": false, "coordinateFormat": null, "limitCommands": false,
+                 "poiLayer": null, "announcement": null, "openIdEnabled": false, "openIdForce": false,
+                 "version": "6.7.3"}""", Value.TRUE), arguments("device", TraccarSchemata.DEVICE_SCHEMA, """
+                {"id": 2, "attributes": {}, "groupId": 0, "calendarId": 0, "name": "Silent Device", "uniqueId": "222",
+                 "status": "offline", "lastUpdate": null, "positionId": 0, "phone": null, "model": null,
+                 "contact": null, "category": null, "disabled": false, "expirationTime": null}""", Value.TRUE),
+                arguments("devices", TraccarSchemata.DEVICES_SCHEMA, """
+                        [{"id": 2, "attributes": {}, "groupId": 0, "calendarId": 0, "name": "Silent Device",
+                          "uniqueId": "222", "status": "offline", "lastUpdate": null, "positionId": 0, "phone": null,
+                          "model": null, "contact": null, "category": null, "disabled": false,
+                          "expirationTime": null}]""", Value.TRUE),
+                arguments("position", TraccarSchemata.POSITION_SCHEMA, """
+                        {"id": 1, "attributes": {"distance": 0.0, "totalDistance": 0.0, "motion": false},
+                         "deviceId": 1, "protocol": "osmand", "serverTime": "2026-12-10T20:41:09.465+00:00",
+                         "deviceTime": "2023-07-09T13:34:19.000+00:00", "fixTime": "2023-07-09T13:34:19.000+00:00",
+                         "outdated": false, "valid": true, "latitude": 51.4642414, "longitude": 7.5789155,
+                         "altitude": 198.8, "speed": 0.0, "course": 0.0, "address": null, "accuracy": 14.0,
+                         "network": null, "geofenceIds": null}""", Value.TRUE));
+    }
+
+    static List<Arguments> membersOfAnotherType() {
+        return List.of(arguments("the map of a server", TraccarSchemata.SERVER_SCHEMA, """
+                {"map": 5}""", Value.FALSE), arguments("the phone of a device", TraccarSchemata.DEVICE_SCHEMA, """
+                {"phone": 5}""", Value.FALSE),
+                arguments("the phone of a device among devices", TraccarSchemata.DEVICES_SCHEMA, """
+                        [{"phone": 5}]""", Value.FALSE),
+                arguments("the geofences of a position", TraccarSchemata.POSITION_SCHEMA, """
+                        {"geofenceIds": ["1"]}""", Value.FALSE));
+    }
+
+    @ParameterizedTest(name = "{0} complies: {3}")
+    @MethodSource({ "answersOfTraccarWithMembersThatAreNull", "membersOfAnotherType" })
+    @DisplayName("an answer complies with the schema of its attribute when a member that may be null is null, and not when it has another type")
+    void whenMemberThatMayBeNullIsNullOrOfAnotherTypeThenItsComplianceWithTheSchemaFollows(String name, String schema,
+            String answer, Value expected) {
+        assertThat(SchemaValidationLibrary.isCompliant(json(answer), (ObjectValue) json(schema))).isEqualTo(expected);
     }
 
     @Test

@@ -17,12 +17,15 @@
  */
 package io.sapl.pip.geo.traccar;
 
+import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
+import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.http.BlockingWebClient;
+import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.test.stream.StreamAssertions;
 import io.sapl.functions.geo.GeographicFunctionLibrary;
@@ -40,16 +43,21 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiFunction;
-import java.util.stream.Stream;
+import java.util.function.Function;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.pip.geo.traccar.TraccarPolicyInformationPoint.ERROR_BAD_RESPONSE_EXPECTED_ARRAY;
+import static io.sapl.pip.geo.traccar.TraccarPolicyInformationPoint.ERROR_INVALID_ENTITY_ID;
+import static io.sapl.pip.geo.traccar.TraccarPolicyInformationPoint.ERROR_REQUIRED_FIELD_MISSING;
+import static io.sapl.pip.geo.traccar.TraccarTestContexts.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
@@ -69,12 +77,12 @@ class TraccarPolicyInformationPointIT {
     private static ObjectValue config;
     private static ObjectValue badConfig;
     private static ObjectValue secrets;
+    private static ObjectValue tokenSecrets;
     private static String      email;
     private static String      password;
     private static String      host;
     private static int         port;
 
-    @Container
     @SuppressWarnings("resource")
     private static final GenericContainer<?> traccarContainer = new GenericContainer<>(
             DockerImageName.parse("traccar/traccar:6.7")).withExposedPorts(8082, 5055).withReuse(false)
@@ -84,13 +92,13 @@ class TraccarPolicyInformationPointIT {
         return (ObjectValue) json("""
                 {
                     "baseUrl": "http://%s:%d",
-                    "allowInsecureHttp": true
+                    "allowInsecureTransport": true
                 }""".formatted(host, port));
     }
 
     private static ObjectValue secrets(String email, String password) {
         return ObjectValue.builder().put("traccar",
-                ObjectValue.builder().put("userName", Value.of(email)).put("password", Value.of(password)).build())
+                ObjectValue.builder().put("username", Value.of(email)).put("password", Value.of(password)).build())
                 .build();
     }
 
@@ -124,21 +132,41 @@ class TraccarPolicyInformationPointIT {
                 """;
         geofenceId2 = Value.of(traccarClient.createGeofence(geofence2));
         traccarClient.addTraccarPosition(uniqueDeviceId, 51.4642414, 7.5789155, 198.8);
-        config    = config(host, port);
-        badConfig = config("some-bad-server.invalid", 8082);
-        secrets   = secrets(email, password);
+        config       = config(host, port);
+        badConfig    = config("some-bad-server.invalid", 8082);
+        secrets      = secrets(email, password);
+        tokenSecrets = ObjectValue.builder()
+                .put("traccar", ObjectValue.builder().put("token", Value.of(traccarClient.createToken())).build())
+                .build();
     }
 
     @Nested
-    @DisplayName("server endpoint")
-    class ServerTests {
+    @DisplayName("endpoints without an entity")
+    class EndpointsWithoutEntityTests {
 
-        static Stream<Arguments> serverSettingsVariations() {
-            return Stream.of(arguments("default config", """
+        static List<Arguments> serverSettingsVariations() {
+            return List.of(arguments("default config", """
                     {
                         "baseUrl": "http://%s:%d",
-                        "allowInsecureHttp": true
+                        "allowInsecureTransport": true
+                    }"""), arguments("base URL with a trailing slash", """
+                    {
+                        "baseUrl": "http://%s:%d/",
+                        "allowInsecureTransport": true
                     }"""));
+        }
+
+        static List<Arguments> collectionEndpoints() {
+            Function<ObjectValue, Stream<Value>> devices   = cfg -> TRACCAR_PIP.devices(context(cfg, secrets));
+            Function<ObjectValue, Stream<Value>> geofences = cfg -> TRACCAR_PIP.geofences(context(cfg, secrets));
+            return List.of(arguments("devices", devices), arguments("geofences", geofences));
+        }
+
+        static List<Arguments> endpointsWithoutEntity() {
+            Function<ObjectValue, Stream<Value>> server    = cfg -> TRACCAR_PIP.server(context(cfg, secrets));
+            val                                  endpoints = new ArrayList<>(collectionEndpoints());
+            endpoints.addFirst(arguments("server", server));
+            return endpoints;
         }
 
         @ParameterizedTest(name = "{0}")
@@ -146,91 +174,40 @@ class TraccarPolicyInformationPointIT {
         @MethodSource("serverSettingsVariations")
         void whenValidSettingsThenReturnsServerInfo(String description, String settingsTemplate) {
             val testConfig = (ObjectValue) json(settingsTemplate.formatted(host, port));
-            try (val stream = TRACCAR_PIP.server(testConfig, secrets)) {
+            try (val stream = TRACCAR_PIP.server(context(testConfig, secrets))) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(v -> assertThat(((ObjectValue) v).containsKey("mapUrl")).isTrue());
+                        .awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ObjectValue.class,
+                                server -> assertThat(server.containsKey("mapUrl")).isTrue()));
             }
         }
 
-        @Test
-        @DisplayName("returns error for invalid config")
-        void whenInvalidConfigThenReturnsError() {
-            try (val stream = TRACCAR_PIP.server(badConfig, secrets)) {
-                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(15))
-                        .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
-            }
-        }
-
-        @Test
-        @DisplayName("returns error for missing baseUrl")
-        void whenMissingBaseUrlThenReturnsError() {
-            try (val stream = TRACCAR_PIP.server(Value.EMPTY_OBJECT, secrets)) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class))
-                        .awaitsCompletion();
-            }
-        }
-
-    }
-
-    @Nested
-    @DisplayName("devices endpoint")
-    class DevicesTests {
-
-        @Test
-        @DisplayName("returns array of devices")
-        void whenValidSettingsThenReturnsDevices() {
-            try (val stream = TRACCAR_PIP.devices(config, secrets)) {
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("collectionEndpoints")
+        @DisplayName("returns an array of entities")
+        void whenValidSettingsThenReturnsArray(String name, Function<ObjectValue, Stream<Value>> method) {
+            try (val stream = method.apply(config)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
                         .awaitsNext(v -> assertThat(v).isInstanceOf(ArrayValue.class));
             }
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("endpointsWithoutEntity")
         @DisplayName("returns error for invalid config")
-        void whenInvalidConfigThenReturnsError() {
-            try (val stream = TRACCAR_PIP.devices(badConfig, secrets)) {
+        void whenInvalidConfigThenReturnsError(String name, Function<ObjectValue, Stream<Value>> method) {
+            try (val stream = method.apply(badConfig)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(15))
                         .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
             }
         }
 
-        @Test
-        @DisplayName("returns error for empty config")
-        void whenEmptyConfigThenReturnsError() {
-            try (val stream = TRACCAR_PIP.devices(Value.EMPTY_OBJECT, secrets)) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class))
-                        .awaitsCompletion();
-            }
-        }
-    }
-
-    @Nested
-    @DisplayName("geofences endpoint")
-    class GeofencesTests {
-
-        @Test
-        @DisplayName("returns array of geofences")
-        void whenValidSettingsThenReturnsGeofences() {
-            try (val stream = TRACCAR_PIP.geofences(config, secrets)) {
-                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(v -> assertThat(v).isInstanceOf(ArrayValue.class));
-            }
-        }
-
-        @Test
-        @DisplayName("returns error for invalid config")
-        void whenInvalidConfigThenReturnsError() {
-            try (val stream = TRACCAR_PIP.geofences(badConfig, secrets)) {
-                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(15))
-                        .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
-            }
-        }
-
-        @Test
-        @DisplayName("returns error for empty config")
-        void whenEmptyConfigThenReturnsError() {
-            try (val stream = TRACCAR_PIP.geofences(Value.EMPTY_OBJECT, secrets)) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class))
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("endpointsWithoutEntity")
+        @DisplayName("returns error for a config without baseUrl")
+        void whenEmptyConfigThenReturnsError(String name, Function<ObjectValue, Stream<Value>> method) {
+            try (val stream = method.apply(Value.EMPTY_OBJECT)) {
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(v -> assertThat(v).isEqualTo(Value.error(ERROR_REQUIRED_FIELD_MISSING, "baseUrl")))
                         .awaitsCompletion();
             }
         }
@@ -240,14 +217,14 @@ class TraccarPolicyInformationPointIT {
     @DisplayName("single-resource endpoints with deviceId")
     class DeviceResourceTests {
 
-        static Stream<Arguments> deviceEndpoints() {
-            BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> device          = (id, cfg) -> TRACCAR_PIP
-                    .device((TextValue) id, cfg, secrets);
-            BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> traccarPosition = (id, cfg) -> TRACCAR_PIP
-                    .traccarPosition((TextValue) id, cfg, secrets);
-            BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> position        = (id, cfg) -> TRACCAR_PIP
-                    .position((TextValue) id, cfg, secrets);
-            return Stream.of(arguments("device", device, "name"),
+        static List<Arguments> deviceEndpoints() {
+            BiFunction<Value, ObjectValue, Stream<Value>> device          = (id, cfg) -> TRACCAR_PIP
+                    .device((TextValue) id, context(cfg, secrets));
+            BiFunction<Value, ObjectValue, Stream<Value>> traccarPosition = (id, cfg) -> TRACCAR_PIP
+                    .traccarPosition((TextValue) id, context(cfg, secrets));
+            BiFunction<Value, ObjectValue, Stream<Value>> position        = (id, cfg) -> TRACCAR_PIP
+                    .position((TextValue) id, context(cfg, secrets));
+            return List.of(arguments("device", device, "name"),
                     arguments("traccarPosition", traccarPosition, TraccarSchemata.LONGITUDE),
                     arguments("position", position, "coordinates"));
         }
@@ -255,8 +232,8 @@ class TraccarPolicyInformationPointIT {
         @ParameterizedTest(name = "{0}")
         @MethodSource("deviceEndpoints")
         @DisplayName("returns data for valid device")
-        void whenValidDeviceIdThenReturnsData(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenValidDeviceIdThenReturnsData(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(deviceId, config)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
                         .awaitsNext(v -> assertThat(((ObjectValue) v).containsKey(expectedKey)).isTrue());
@@ -266,19 +243,30 @@ class TraccarPolicyInformationPointIT {
         @ParameterizedTest(name = "{0}")
         @MethodSource("deviceEndpoints")
         @DisplayName("returns error for invalid device")
-        void whenInvalidDeviceIdThenReturnsError(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenInvalidDeviceIdThenReturnsError(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(Value.of("invalid"), config)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+                        .awaitsNext(v -> assertThat(v).isEqualTo(Value.error(ERROR_INVALID_ENTITY_ID)));
             }
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("deviceEndpoints")
+        @DisplayName("returns the error for an entity that is no identifier and no data of another device")
+        void whenEntityIsNoIdentifierThenReturnsErrorAndNoDataOfAnotherDevice(String name,
+                BiFunction<Value, ObjectValue, Stream<Value>> method, String expectedKey) {
+            val values = List.of("", "0", "-1", "-5").stream()
+                    .map(entity -> StreamAssertions.assertThat(method.apply(Value.of(entity), config)).drain());
+
+            assertThat(values).containsOnly(List.of(Value.error(ERROR_INVALID_ENTITY_ID)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("deviceEndpoints")
         @DisplayName("returns error for invalid config")
-        void whenInvalidConfigThenReturnsError(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenInvalidConfigThenReturnsError(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(deviceId, badConfig)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(15))
                         .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
@@ -288,10 +276,11 @@ class TraccarPolicyInformationPointIT {
         @ParameterizedTest(name = "{0}")
         @MethodSource("deviceEndpoints")
         @DisplayName("returns error for empty config")
-        void whenEmptyConfigThenReturnsError(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenEmptyConfigThenReturnsError(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(deviceId, Value.EMPTY_OBJECT)) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class))
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(v -> assertThat(v).isEqualTo(Value.error(ERROR_REQUIRED_FIELD_MISSING, "baseUrl")))
                         .awaitsCompletion();
             }
         }
@@ -301,20 +290,20 @@ class TraccarPolicyInformationPointIT {
     @DisplayName("single-resource endpoints with geofenceId")
     class GeofenceResourceTests {
 
-        static Stream<Arguments> geofenceEndpoints() {
-            BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> traccarGeofence  = (id, cfg) -> TRACCAR_PIP
-                    .traccarGeofence((TextValue) id, cfg, secrets);
-            BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> geofenceGeometry = (id, cfg) -> TRACCAR_PIP
-                    .geofenceGeometry((TextValue) id, cfg, secrets);
-            return Stream.of(arguments("traccarGeofence", traccarGeofence, TraccarSchemata.AREA),
+        static List<Arguments> geofenceEndpoints() {
+            BiFunction<Value, ObjectValue, Stream<Value>> traccarGeofence  = (id, cfg) -> TRACCAR_PIP
+                    .traccarGeofence((TextValue) id, context(cfg, secrets));
+            BiFunction<Value, ObjectValue, Stream<Value>> geofenceGeometry = (id, cfg) -> TRACCAR_PIP
+                    .geofenceGeometry((TextValue) id, context(cfg, secrets));
+            return List.of(arguments("traccarGeofence", traccarGeofence, TraccarSchemata.AREA),
                     arguments("geofenceGeometry", geofenceGeometry, "coordinates"));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("geofenceEndpoints")
         @DisplayName("returns data for valid geofence")
-        void whenValidGeofenceIdThenReturnsData(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenValidGeofenceIdThenReturnsData(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(geofenceId1, config)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
                         .awaitsNext(v -> assertThat(((ObjectValue) v).containsKey(expectedKey)).isTrue());
@@ -324,19 +313,30 @@ class TraccarPolicyInformationPointIT {
         @ParameterizedTest(name = "{0}")
         @MethodSource("geofenceEndpoints")
         @DisplayName("returns error for invalid geofence")
-        void whenInvalidGeofenceIdThenReturnsError(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenInvalidGeofenceIdThenReturnsError(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(Value.of("invalid"), config)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+                        .awaitsNext(v -> assertThat(v).isEqualTo(Value.error(ERROR_INVALID_ENTITY_ID)));
             }
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("geofenceEndpoints")
+        @DisplayName("returns the error for an entity that is no identifier and no data of another geofence")
+        void whenEntityIsNoIdentifierThenReturnsErrorAndNoDataOfAnotherGeofence(String name,
+                BiFunction<Value, ObjectValue, Stream<Value>> method, String expectedKey) {
+            val values = List.of("", "0", "-1", "-5").stream()
+                    .map(entity -> StreamAssertions.assertThat(method.apply(Value.of(entity), config)).drain());
+
+            assertThat(values).containsOnly(List.of(Value.error(ERROR_INVALID_ENTITY_ID)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("geofenceEndpoints")
         @DisplayName("returns error for invalid config")
-        void whenInvalidConfigThenReturnsError(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenInvalidConfigThenReturnsError(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(geofenceId1, badConfig)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(15))
                         .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
@@ -346,11 +346,52 @@ class TraccarPolicyInformationPointIT {
         @ParameterizedTest(name = "{0}")
         @MethodSource("geofenceEndpoints")
         @DisplayName("returns error for empty config")
-        void whenEmptyConfigThenReturnsError(String name,
-                BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> method, String expectedKey) {
+        void whenEmptyConfigThenReturnsError(String name, BiFunction<Value, ObjectValue, Stream<Value>> method,
+                String expectedKey) {
             try (val stream = method.apply(geofenceId1, Value.EMPTY_OBJECT)) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class))
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(v -> assertThat(v).isEqualTo(Value.error(ERROR_REQUIRED_FIELD_MISSING, "baseUrl")))
                         .awaitsCompletion();
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("token authentication")
+    class TokenAuthenticationTests {
+
+        static List<Arguments> attributesThatNeedCredentials() {
+            Function<AttributeAccessContext, Stream<Value>> devices         = TRACCAR_PIP::devices;
+            Function<AttributeAccessContext, Stream<Value>> geofences       = TRACCAR_PIP::geofences;
+            Function<AttributeAccessContext, Stream<Value>> device          = ctx -> TRACCAR_PIP.device(deviceId, ctx);
+            Function<AttributeAccessContext, Stream<Value>> traccarGeofence = ctx -> TRACCAR_PIP
+                    .traccarGeofence(geofenceId1, ctx);
+            Function<AttributeAccessContext, Stream<Value>> traccarPosition = ctx -> TRACCAR_PIP
+                    .traccarPosition(deviceId, ctx);
+            return List.of(arguments("devices", devices), arguments("geofences", geofences),
+                    arguments("device", device), arguments("traccarGeofence", traccarGeofence),
+                    arguments("traccarPosition", traccarPosition));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a token authenticates")
+        @MethodSource("attributesThatNeedCredentials")
+        void whenTokenInSecretsThenAttributeIsReadFromServer(String name,
+                Function<AttributeAccessContext, Stream<Value>> attribute) {
+            try (val stream = attribute.apply(context(config, tokenSecrets))) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(
+                        v -> assertThat(v).isNotInstanceOf(ErrorValue.class).isNotInstanceOf(UndefinedValue.class));
+            }
+        }
+
+        @Test
+        @DisplayName("a token the server does not know does not authenticate")
+        void whenTokenIsNotOfServerThenAttributeIsError() {
+            val unknownToken = ObjectValue.builder()
+                    .put("traccar", ObjectValue.builder().put("token", Value.of("wrong")).build()).build();
+            try (val stream = TRACCAR_PIP.devices(context(config, unknownToken))) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                        .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
             }
         }
     }
@@ -359,38 +400,27 @@ class TraccarPolicyInformationPointIT {
     @DisplayName("geographic containment")
     class ContainmentTests {
 
-        @Test
-        @DisplayName("position inside geofence returns true")
-        void whenPositionInsideFenceThenContainsReturnsTrue() throws InterruptedException {
+        static List<Arguments> geofencesAndContainment() {
+            return List.of(arguments("position inside geofence returns true", geofenceId1, Value.TRUE),
+                    arguments("position outside geofence returns false", geofenceId2, Value.FALSE));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("geofencesAndContainment")
+        @DisplayName("tells whether the position of the device lies in a geofence")
+        void whenPositionAndFenceReadThenContainsTellsContainment(String description, TextValue geofenceId,
+                Value expected) throws InterruptedException {
             Value position;
-            try (val s = TRACCAR_PIP.position(deviceId, config, secrets)) {
+            try (val s = TRACCAR_PIP.position(deviceId, context(config, secrets))) {
                 position = s.awaitNext();
             }
             Value fence;
-            try (val s = TRACCAR_PIP.geofenceGeometry(geofenceId1, config, secrets)) {
+            try (val s = TRACCAR_PIP.geofenceGeometry(geofenceId, context(config, secrets))) {
                 fence = s.awaitNext();
             }
-            assertThat(position).isNotNull();
-            assertThat(fence).isNotNull();
+            assertThat(List.of(position, fence)).allSatisfy(v -> assertThat(v).isInstanceOf(ObjectValue.class));
             val result = GeographicFunctionLibrary.contains((ObjectValue) fence, (ObjectValue) position);
-            assertThat(result).isEqualTo(Value.TRUE);
-        }
-
-        @Test
-        @DisplayName("position outside geofence returns false")
-        void whenPositionOutsideFenceThenContainsReturnsFalse() throws InterruptedException {
-            Value position;
-            try (val s = TRACCAR_PIP.position(deviceId, config, secrets)) {
-                position = s.awaitNext();
-            }
-            Value outsideFence;
-            try (val s = TRACCAR_PIP.geofenceGeometry(geofenceId2, config, secrets)) {
-                outsideFence = s.awaitNext();
-            }
-            assertThat(position).isNotNull();
-            assertThat(outsideFence).isNotNull();
-            val result = GeographicFunctionLibrary.contains((ObjectValue) outsideFence, (ObjectValue) position);
-            assertThat(result).isEqualTo(Value.FALSE);
+            assertThat(result).isEqualTo(expected);
         }
     }
 
@@ -409,14 +439,15 @@ class TraccarPolicyInformationPointIT {
             val testConfig   = (ObjectValue) json("""
                     {
                         "baseUrl": "http://test.de:8082",
-                        "allowInsecureHttp": true
+                        "allowInsecureTransport": true
                     }
                     """);
             val testSecrets  = secrets("email@address.org", "password");
-            val someDeviceId = Value.of("someDeviceId");
+            val someDeviceId = Value.of("1");
 
-            try (val stream = testPip.traccarPosition(someDeviceId, testConfig, testSecrets)) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+            try (val stream = testPip.traccarPosition(someDeviceId, context(testConfig, testSecrets))) {
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(v -> assertThat(v).isEqualTo(Value.error(ERROR_BAD_RESPONSE_EXPECTED_ARRAY)));
             }
         }
     }
