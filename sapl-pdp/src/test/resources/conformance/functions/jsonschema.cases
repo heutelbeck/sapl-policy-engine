@@ -1,0 +1,1330 @@
+The library 'jsonschema': values tested against JSON schemas.
+
+A schema follows the dialect its '$schema' names, draft 4, 6, 7, 2019-09 or 2020-12, and 2020-12
+without one. The draft decides whether 'format' asserts: drafts 4, 6 and 7 assert it, 2019-09 and
+2020-12 take it as an annotation. A schema may reference only the meta-schemas of these drafts, by
+'http' or 'https', and the external schemas given to the functions by their '$id'. Any other
+reference is refused, so a schema never makes the PDP fetch a URL or read a file or a resource.
+
+The keywords 'pattern' and 'patternProperties' use the syntax of the Rust regex crate, as the
+operator '=~': a pattern matches any part of the text, '$' matches at its end only, and '\d', '\w',
+'\s' and '\b' follow Unicode. A schema with a pattern the regex crate refuses is an error wherever
+the pattern stands among its subschemas, even if the value never reaches it. A text beyond the
+text limit that a pattern would search, and a property name beyond it anywhere in the value, make
+the validation an error. Error messages are information only and are not compared.
+
+'validate' states its result by its validity and the instance locations of its errors, as the
+README describes. An invalid schema yields an error. Against a valid schema, an undefined value is
+not valid and has no validation errors.
+
+=== a boolean of type boolean
+jsonschema.isCompliant
+true
+{"type": "boolean"}
+---
+value: true
+
+=== a number of type boolean
+jsonschema.isCompliant
+123
+{"type": "boolean"}
+---
+value: false
+
+=== an integer written with a fraction of zeros
+jsonschema.isCompliant
+2.0
+{"type": "integer"}
+---
+value: true
+
+=== a number with a fraction is no integer
+jsonschema.isCompliant
+2.5
+{"type": "integer"}
+---
+value: false
+
+=== null of type null
+jsonschema.isCompliant
+null
+{"type": "null"}
+---
+value: true
+
+=== a value of one of two types
+jsonschema.isCompliant
+"a"
+{"type": ["number", "string"]}
+---
+value: true
+
+=== the empty schema
+jsonschema.isCompliant
+{"a": [1]}
+{}
+---
+value: true
+
+=== an object with its required properties
+jsonschema.isCompliant
+{"name": "Alice", "age": 30}
+{"type": "object", "properties": {"name": {"type": "string", "minLength": 1}, "age": {"type": "integer", "minimum": 0}}, "required": ["name"]}
+---
+value: true
+
+=== an object without a required property
+jsonschema.isCompliant
+{"age": 30}
+{"type": "object", "required": ["name"]}
+---
+value: false
+
+=== a value of an enumeration
+jsonschema.isCompliant
+"b"
+{"enum": ["a", "b"]}
+---
+value: true
+
+=== a value outside an enumeration
+jsonschema.isCompliant
+"c"
+{"enum": ["a", "b"]}
+---
+value: false
+
+=== an object as a constant
+jsonschema.isCompliant
+{"a": 1, "b": [2]}
+{"const": {"b": [2], "a": 1}}
+---
+value: true
+
+=== numbers equal by value as a constant
+jsonschema.isCompliant
+1.0
+{"const": 1}
+---
+value: true
+
+=== a number at its exclusive maximum
+jsonschema.isCompliant
+10
+{"exclusiveMaximum": 10}
+---
+value: false
+
+=== a number below its exclusive maximum
+jsonschema.isCompliant
+9.5
+{"exclusiveMaximum": 10}
+---
+value: true
+
+=== a multiple of a decimal
+jsonschema.isCompliant
+0.75
+{"multipleOf": 0.25}
+---
+value: true
+
+=== no multiple of a decimal
+jsonschema.isCompliant
+0.7
+{"multipleOf": 0.25}
+---
+value: false
+
+=== a text at its maximum length
+jsonschema.isCompliant
+"abc"
+{"maxLength": 3}
+---
+value: true
+
+=== a text above its maximum length
+jsonschema.isCompliant
+"abcd"
+{"maxLength": 3}
+---
+value: false
+
+=== a character outside the Basic Multilingual Plane counts once
+jsonschema.isCompliant
+"😀"
+{"maxLength": 1}
+---
+value: true
+
+=== items of one type
+jsonschema.isCompliant
+[1, 2, 3]
+{"type": "array", "items": {"type": "integer"}}
+---
+value: true
+
+=== an item of another type
+jsonschema.isCompliant
+[1, "x"]
+{"type": "array", "items": {"type": "integer"}}
+---
+value: false
+
+=== items in their places
+jsonschema.isCompliant
+[1, "a"]
+{"prefixItems": [{"type": "integer"}, {"type": "string"}], "items": false}
+---
+value: true
+
+=== an item beyond the places
+jsonschema.isCompliant
+[1, "a", 2]
+{"prefixItems": [{"type": "integer"}, {"type": "string"}], "items": false}
+---
+value: false
+
+=== an array that contains a match
+jsonschema.isCompliant
+[1, "a"]
+{"contains": {"type": "string"}}
+---
+value: true
+
+=== an array without a match
+jsonschema.isCompliant
+[1, 2]
+{"contains": {"type": "string"}}
+---
+value: false
+
+=== unique items
+jsonschema.isCompliant
+[1, 2, 3]
+{"uniqueItems": true}
+---
+value: true
+
+=== items equal by value are not unique
+jsonschema.isCompliant
+[1, 1.0]
+{"uniqueItems": true}
+---
+value: false
+
+=== too few items
+jsonschema.isCompliant
+[1]
+{"minItems": 2}
+---
+value: false
+
+=== additional properties forbidden
+jsonschema.isCompliant
+{"a": 1, "b": 2}
+{"properties": {"a": {}}, "additionalProperties": false}
+---
+value: false
+
+=== no additional properties
+jsonschema.isCompliant
+{"a": 1}
+{"properties": {"a": {}}, "additionalProperties": false}
+---
+value: true
+
+=== additional properties of a type
+jsonschema.isCompliant
+{"a": 1, "b": "x"}
+{"properties": {"a": {}}, "additionalProperties": {"type": "integer"}}
+---
+value: false
+
+=== property names of a length
+jsonschema.isCompliant
+{"ab": 1}
+{"propertyNames": {"maxLength": 1}}
+---
+value: false
+
+=== a dependent required property
+jsonschema.isCompliant
+{"card": 1}
+{"dependentRequired": {"card": ["billing"]}}
+---
+value: false
+
+=== a dependent schema
+jsonschema.isCompliant
+{"card": 1, "billing": "x"}
+{"dependentSchemas": {"card": {"properties": {"billing": {"type": "integer"}}}}}
+---
+value: false
+
+=== too many properties
+jsonschema.isCompliant
+{"a": 1, "b": 2}
+{"maxProperties": 1}
+---
+value: false
+
+=== all of two schemas
+jsonschema.isCompliant
+5
+{"allOf": [{"type": "integer"}, {"minimum": 3}]}
+---
+value: true
+
+=== not all of two schemas
+jsonschema.isCompliant
+2
+{"allOf": [{"type": "integer"}, {"minimum": 3}]}
+---
+value: false
+
+=== any of two schemas
+jsonschema.isCompliant
+"a"
+{"anyOf": [{"type": "integer"}, {"type": "string"}]}
+---
+value: true
+
+=== one of two schemas that both match
+jsonschema.isCompliant
+5
+{"oneOf": [{"type": "integer"}, {"minimum": 3}]}
+---
+value: false
+
+=== one of two schemas that one matches
+jsonschema.isCompliant
+2
+{"oneOf": [{"type": "integer"}, {"minimum": 3}]}
+---
+value: true
+
+=== a negated schema
+jsonschema.isCompliant
+"a"
+{"not": {"type": "string"}}
+---
+value: false
+
+=== a condition with its consequence
+jsonschema.isCompliant
+{"country": "US", "zip": "12345"}
+{"if": {"properties": {"country": {"const": "US"}}}, "then": {"properties": {"zip": {"pattern": "^[0-9]{5}$"}}}, "else": {"properties": {"zip": {"type": "string"}}}}
+---
+value: true
+
+=== a condition with a violated consequence
+jsonschema.isCompliant
+{"country": "US", "zip": "1234"}
+{"if": {"properties": {"country": {"const": "US"}}}, "then": {"properties": {"zip": {"pattern": "^[0-9]{5}$"}}}}
+---
+value: false
+
+=== a reference to a definition
+jsonschema.isCompliant
+5
+{"$ref": "#/$defs/positive", "$defs": {"positive": {"type": "integer", "exclusiveMinimum": 0}}}
+---
+value: true
+
+=== a reference to a definition that fails
+jsonschema.isCompliant
+-5
+{"$ref": "#/$defs/positive", "$defs": {"positive": {"type": "integer", "exclusiveMinimum": 0}}}
+---
+value: false
+
+=== a reference to an anchor
+jsonschema.isCompliant
+"x"
+{"$ref": "#text", "$defs": {"t": {"$anchor": "text", "type": "string"}}}
+---
+value: true
+
+=== a recursive schema
+jsonschema.isCompliant
+{"child": {"child": {}}}
+{"type": "object", "properties": {"child": {"$ref": "#"}}}
+---
+value: true
+
+=== a recursive schema that fails deep inside
+jsonschema.isCompliant
+{"child": {"child": 1}}
+{"type": "object", "properties": {"child": {"$ref": "#"}}}
+---
+value: false
+
+=== unevaluated properties
+jsonschema.isCompliant
+{"a": 1, "b": 2}
+{"properties": {"a": {}}, "unevaluatedProperties": false}
+---
+value: false
+
+=== properties evaluated in a subschema
+jsonschema.isCompliant
+{"a": 1, "b": 2}
+{"allOf": [{"properties": {"b": {}}}], "properties": {"a": {}}, "unevaluatedProperties": false}
+---
+value: true
+
+=== unevaluated items
+jsonschema.isCompliant
+[1, 2]
+{"prefixItems": [{}], "unevaluatedItems": false}
+---
+value: false
+
+=== the schema false
+jsonschema.isCompliant
+1
+{"properties": {"a": false}, "required": ["a"]}
+---
+value: true
+
+=== a property against the schema false
+jsonschema.isCompliant
+{"a": 1}
+{"properties": {"a": false}}
+---
+value: false
+
+=== draft 4 with a boolean exclusive minimum
+jsonschema.isCompliant
+3
+{"$schema": "http://json-schema.org/draft-04/schema#", "minimum": 3, "exclusiveMinimum": true}
+---
+value: false
+
+=== draft 6 with a numeric exclusive minimum
+jsonschema.isCompliant
+3
+{"$schema": "http://json-schema.org/draft-06/schema#", "exclusiveMinimum": 3}
+---
+value: false
+
+=== draft 7 with a condition
+jsonschema.isCompliant
+"x"
+{"$schema": "http://json-schema.org/draft-07/schema#", "if": {"type": "string"}, "then": {"minLength": 2}}
+---
+value: false
+
+=== draft 2019-09 with a dependent requirement
+jsonschema.isCompliant
+{"a": 1}
+{"$schema": "https://json-schema.org/draft/2019-09/schema", "dependentRequired": {"a": ["b"]}}
+---
+value: false
+
+=== draft 2020-12 by its URL
+jsonschema.isCompliant
+"ab"
+{"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "string", "minLength": 2}
+---
+value: true
+
+=== draft 7 by https
+jsonschema.isCompliant
+"a"
+{"$schema": "https://json-schema.org/draft-07/schema", "type": "string", "minLength": 2}
+---
+value: false
+
+=== draft 2020-12 by http
+jsonschema.isCompliant
+"ab"
+{"$schema": "http://json-schema.org/draft/2020-12/schema", "minLength": 2}
+---
+value: true
+
+=== draft 7 ignores prefixItems
+jsonschema.isCompliant
+[1, "a"]
+{"$schema": "http://json-schema.org/draft-07/schema#", "prefixItems": [{"type": "string"}]}
+---
+value: true
+
+=== draft 2020-12 items after prefixItems
+jsonschema.isCompliant
+[1, "a"]
+{"$schema": "https://json-schema.org/draft/2020-12/schema", "prefixItems": [{"type": "integer"}], "items": {"type": "integer"}}
+---
+value: false
+
+=== draft 7 items as an array
+jsonschema.isCompliant
+[1, "a"]
+{"$schema": "http://json-schema.org/draft-07/schema#", "items": [{"type": "integer"}, {"type": "integer"}]}
+---
+value: false
+
+=== a value against the meta-schema of draft 7
+jsonschema.isCompliant
+{"type": "string"}
+{"$ref": "http://json-schema.org/draft-07/schema#"}
+---
+value: true
+
+=== an invalid schema against the meta-schema of draft 7
+jsonschema.isCompliant
+{"minLength": -1}
+{"$ref": "http://json-schema.org/draft-07/schema#"}
+---
+value: false
+
+=== a value against the meta-schema of 2020-12
+jsonschema.isCompliant
+{"type": "string"}
+{"$ref": "https://json-schema.org/draft/2020-12/schema"}
+---
+value: true
+
+=== an invalid schema against the meta-schema of 2020-12
+jsonschema.isCompliant
+{"type": 5}
+{"$ref": "https://json-schema.org/draft/2020-12/schema"}
+---
+value: false
+
+=== a value against a vocabulary of 2020-12
+jsonschema.isCompliant
+{"$ref": "#"}
+{"$ref": "https://json-schema.org/draft/2020-12/meta/core"}
+---
+value: true
+
+=== a value against the meta-schema of draft 7 by https
+jsonschema.isCompliant
+{"minLength": -1}
+{"$ref": "https://json-schema.org/draft-07/schema"}
+---
+value: false
+
+=== a value against the meta-schema of draft 4
+jsonschema.isCompliant
+{"type": "string"}
+{"$ref": "http://json-schema.org/draft-04/schema#"}
+---
+value: true
+
+=== a format is no assertion in 2020-12
+jsonschema.isCompliant
+"not an email"
+{"format": "email"}
+---
+value: true
+
+=== a format asserts in draft 7
+jsonschema.isCompliant
+"not an email"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "email"}
+---
+value: false
+
+=== an email in draft 7
+jsonschema.isCompliant
+"a@example.com"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "email"}
+---
+value: true
+
+=== a date in draft 7
+jsonschema.isCompliant
+"2024-02-29"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "date"}
+---
+value: true
+
+=== no date in draft 7
+jsonschema.isCompliant
+"2023-02-29"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "date"}
+---
+value: false
+
+=== a date and time in draft 7
+jsonschema.isCompliant
+"2024-01-01T12:00:00Z"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "date-time"}
+---
+value: true
+
+=== an IPv4 address in draft 7
+jsonschema.isCompliant
+"192.168.0.1"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "ipv4"}
+---
+value: true
+
+=== no IPv4 address in draft 7
+jsonschema.isCompliant
+"256.1.1.1"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "ipv4"}
+---
+value: false
+
+=== a UUID in draft 2019-09 is no assertion
+jsonschema.isCompliant
+"x"
+{"$schema": "https://json-schema.org/draft/2019-09/schema", "format": "uuid"}
+---
+value: true
+
+=== an unknown format in draft 7
+jsonschema.isCompliant
+"x"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "no-such-format"}
+---
+value: true
+
+=== a format on a number in draft 7
+jsonschema.isCompliant
+5
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "email"}
+---
+value: true
+
+=== a regular expression of the regex crate as a format in draft 7
+jsonschema.isCompliant
+"(?i)a"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "regex"}
+---
+value: true
+
+=== a look-ahead as a format in draft 7
+jsonschema.isCompliant
+"(?=a)"
+{"$schema": "http://json-schema.org/draft-07/schema#", "format": "regex"}
+---
+value: false
+
+=== a pattern matches a part of the text
+jsonschema.isCompliant
+"zip 12345"
+{"type": "string", "pattern": "[0-9]{5}"}
+---
+value: true
+
+=== an anchored pattern
+jsonschema.isCompliant
+"12345"
+{"pattern": "^[0-9]{5}$"}
+---
+value: true
+
+=== a line feed before the end
+jsonschema.isCompliant
+"12345\n"
+{"pattern": "^[0-9]{5}$"}
+---
+value: false
+
+=== a pattern on a value that is no text
+jsonschema.isCompliant
+12345
+{"pattern": "^a$"}
+---
+value: true
+
+=== digits of a pattern are ASCII
+jsonschema.isCompliant
+"٣"
+{"pattern": "^\\d$"}
+---
+value: true
+
+=== a word boundary of a pattern is ASCII
+jsonschema.isCompliant
+"éa"
+{"pattern": "\\ba"}
+---
+value: false
+
+=== white space of a pattern holds no vertical tab
+jsonschema.isCompliant
+"\u000b"
+{"pattern": "\\s"}
+---
+value: true
+
+=== a dot of a pattern matches no line feed
+jsonschema.isCompliant
+"\n"
+{"pattern": "."}
+---
+value: false
+
+=== a pattern without regard to case
+jsonschema.isCompliant
+"ABC"
+{"pattern": "(?i)^abc$"}
+---
+value: true
+
+=== a long name of a Unicode category
+jsonschema.isCompliant
+"café"
+{"pattern": "^\\p{Letter}+$"}
+---
+value: true
+
+=== a long name of a Unicode category that does not match
+jsonschema.isCompliant
+"caf1"
+{"pattern": "^\\p{Letter}+$"}
+---
+value: false
+
+=== a long name of a Unicode category in a class
+jsonschema.isCompliant
+"a"
+{"pattern": "[\\p{Letter}]"}
+---
+value: true
+
+=== a long name of a negated Unicode category
+jsonschema.isCompliant
+"1"
+{"pattern": "\\P{Letter}"}
+---
+value: true
+
+=== a short name of a Unicode category
+jsonschema.isCompliant
+"α"
+{"pattern": "^\\pL$"}
+---
+value: true
+
+=== a quoted section in a pattern
+jsonschema.isCompliant
+"a.b"
+{"pattern": "^\\Qa.b\\E$"}
+---
+error: The schema holds an invalid regular expression: unrecognized escape sequence.
+
+=== a POSIX class in a pattern
+jsonschema.isCompliant
+"a"
+{"pattern": "^[[:alpha:]]$"}
+---
+value: true
+
+=== a pattern that backtracking engines take exponential time for
+jsonschema.isCompliant
+"<29 times a><1000 times b>"
+{"type": "string", "pattern": "(.*a){30}$"}
+---
+value: false
+
+=== a look-ahead in a pattern
+jsonschema.isCompliant
+"password1"
+{"type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== a backreference in a nested pattern
+jsonschema.isCompliant
+{}
+{"type": "object", "properties": {"code": {"type": "string", "pattern": "(a)\\1"}}}
+---
+error: The schema holds an invalid regular expression: invalid escape sequence.
+
+=== a look-behind in a key of patternProperties
+jsonschema.isCompliant
+{"other": 1}
+{"type": "object", "patternProperties": {"(?<=x)y": {"type": "number"}}}
+---
+error: The schema holds an invalid regular expression: invalid named capture.
+
+=== a look-ahead in a branch the value does not reach
+jsonschema.isCompliant
+1
+{"anyOf": [{"type": "number"}, {"type": "string", "pattern": "(?!admin)"}]}
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== a pattern too large to compile
+jsonschema.isCompliant
+"a"
+{"type": "string", "pattern": "(?:a{1000}){1000}"}
+---
+error: The schema holds an invalid regular expression: expression too large.
+
+=== an unclosed group in a pattern
+jsonschema.isCompliant
+"a"
+{"pattern": "("}
+---
+error: The schema holds an invalid regular expression:
+
+=== an invalid pattern in an unreferenced definition
+jsonschema.isCompliant
+"a"
+{"$defs": {"x": {"pattern": "(?=a)"}}}
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== an invalid pattern in definitions
+jsonschema.isCompliant
+"a"
+{"definitions": {"x": {"pattern": "(?=a)"}}}
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== an invalid pattern under an unknown keyword
+jsonschema.isCompliant
+"a"
+{"x-unknown": {"pattern": "(?=a)"}}
+---
+value: true
+
+=== an invalid pattern in a constant
+jsonschema.isCompliant
+{"pattern": "(?=a)"}
+{"const": {"pattern": "(?=a)"}}
+---
+value: true
+
+=== an invalid pattern in an enumeration
+jsonschema.isCompliant
+"a"
+{"enum": ["a", {"pattern": "(?=a)"}]}
+---
+value: true
+
+=== a property named pattern
+jsonschema.isCompliant
+{"pattern": 1}
+{"properties": {"pattern": {"type": "integer"}}}
+---
+value: true
+
+=== an invalid pattern in draft 7
+jsonschema.isCompliant
+"a"
+{"$schema": "http://json-schema.org/draft-07/schema#", "pattern": "(?!admin)"}
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== a pattern with an inline flag in draft 7
+jsonschema.isCompliant
+"A"
+{"$schema": "http://json-schema.org/draft-07/schema#", "pattern": "(?i)^a$"}
+---
+value: true
+
+=== a word boundary in draft 7
+jsonschema.isCompliant
+"éa"
+{"$schema": "http://json-schema.org/draft-07/schema#", "pattern": "\\ba"}
+---
+value: false
+
+=== a key of patternProperties without regard to case
+jsonschema.isCompliant
+{"ABC": "x"}
+{"patternProperties": {"(?i)^abc$": {"type": "integer"}}}
+---
+value: false
+
+=== a key of patternProperties against an unmatched property
+jsonschema.isCompliant
+{"xyz": "x"}
+{"patternProperties": {"(?i)^abc$": {"type": "integer"}}}
+---
+value: true
+
+=== additional properties beside patternProperties
+jsonschema.isCompliant
+{"a1": 1, "b": 2}
+{"patternProperties": {"^a\\d$": {}}, "additionalProperties": false}
+---
+value: false
+
+=== additional properties beside patternProperties with ASCII digits
+jsonschema.isCompliant
+{"a٣": 1}
+{"patternProperties": {"^a\\d$": {}}, "additionalProperties": false}
+---
+value: true
+
+=== unevaluated properties beside patternProperties
+jsonschema.isCompliant
+{"a1": 1, "b": 2}
+{"patternProperties": {"^a": {}}, "unevaluatedProperties": false}
+---
+value: false
+
+=== two keys of patternProperties
+jsonschema.isCompliant
+{"ab": 1}
+{"patternProperties": {"^a": {"type": "integer"}, "b$": {"minimum": 2}}}
+---
+value: false
+
+=== a key of patternProperties in draft 7 with a POSIX class
+jsonschema.isCompliant
+{"a": "x"}
+{"$schema": "http://json-schema.org/draft-07/schema#", "patternProperties": {"^[[:alpha:]]$": {"type": "integer"}}}
+---
+value: false
+
+=== a pattern in property names
+jsonschema.isCompliant
+{"Ab": 1}
+{"propertyNames": {"pattern": "^[a-z]+$"}}
+---
+value: false
+
+=== a reference by http
+jsonschema.isCompliant
+"text"
+{"$ref": "http://127.0.0.1:9/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'http://127.0.0.1:9/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference by https
+jsonschema.isCompliant
+"text"
+{"$ref": "https://127.0.0.1:9/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'https://127.0.0.1:9/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference to a file
+jsonschema.isCompliant
+"text"
+{"$ref": "file:///etc/passwd", "type": "string"}
+---
+error: Schema validation failed: the reference 'file:///etc/passwd' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference to a resource of the class path
+jsonschema.isCompliant
+"text"
+{"$ref": "classpath:draft-07/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'classpath:draft-07/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference to a resource
+jsonschema.isCompliant
+"text"
+{"$ref": "resource:draft-07/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'resource:draft-07/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference into a jar
+jsonschema.isCompliant
+"text"
+{"$ref": "jar:file:///tmp/a.jar!/schema.json", "type": "string"}
+---
+error: Schema validation failed: the reference 'jar:file:///tmp/a.jar!/schema.json' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference by gopher
+jsonschema.isCompliant
+"text"
+{"$ref": "gopher://127.0.0.1:9/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'gopher://127.0.0.1:9/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference to another file of json-schema.org
+jsonschema.isCompliant
+"text"
+{"$ref": "https://json-schema.org/jsv-messages.properties", "type": "string"}
+---
+error: Schema validation failed: the reference 'https://json-schema.org/jsv-messages.properties' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference to a missing schema of json-schema.org
+jsonschema.isCompliant
+"text"
+{"$ref": "https://json-schema.org/missing", "type": "string"}
+---
+error: Schema validation failed: the reference 'https://json-schema.org/missing' names neither a built-in meta-schema nor a provided schema.
+
+=== a dialect by http
+jsonschema.isCompliant
+"text"
+{"$schema": "http://127.0.0.1:9/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'http://127.0.0.1:9/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a dialect from a file
+jsonschema.isCompliant
+"text"
+{"$schema": "file:///etc/passwd", "type": "string"}
+---
+error: Schema validation failed: the reference 'file:///etc/passwd' names neither a built-in meta-schema nor a provided schema.
+
+=== a dialect from the class path
+jsonschema.isCompliant
+"text"
+{"$schema": "classpath:draft-07/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'classpath:draft-07/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a dialect from a resource
+jsonschema.isCompliant
+"text"
+{"$schema": "resource:draft-07/schema", "type": "string"}
+---
+error: Schema validation failed: the reference 'resource:draft-07/schema' names neither a built-in meta-schema nor a provided schema.
+
+=== a dialect from a jar
+jsonschema.isCompliant
+"text"
+{"$schema": "jar:file:///tmp/a.jar!/schema.json", "type": "string"}
+---
+error: Schema validation failed: the reference 'jar:file:///tmp/a.jar!/schema.json' names neither a built-in meta-schema nor a provided schema.
+
+=== an unresolvable reference into the schema
+jsonschema.isCompliant
+"x"
+{"$ref": "#/$defs/missing"}
+---
+error: Schema validation failed:
+
+=== an undefined value
+jsonschema.isCompliant
+undefined
+{"type": "string"}
+---
+value: false
+
+=== an undefined value against the empty schema
+jsonschema.isCompliant
+undefined
+{}
+---
+value: false
+
+=== a reference to an external schema
+jsonschema.isCompliantWithExternalSchemas
+{"shipping": {"city": "Berlin", "zip": "10115"}}
+{"type": "object", "properties": {"shipping": {"$ref": "https://example.com/address"}}}
+[{"$id": "https://example.com/address", "type": "object", "properties": {"city": {"type": "string"}, "zip": {"type": "string", "pattern": "^[0-9]{5}$"}}, "required": ["city", "zip"]}]
+---
+value: true
+
+=== a reference to an external schema that fails
+jsonschema.isCompliantWithExternalSchemas
+{"shipping": {"city": "Berlin", "zip": "1011"}}
+{"type": "object", "properties": {"shipping": {"$ref": "https://example.com/address"}}}
+[{"$id": "https://example.com/address", "properties": {"zip": {"pattern": "^[0-9]{5}$"}}}]
+---
+value: false
+
+=== an external schema with an invalid pattern
+jsonschema.isCompliantWithExternalSchemas
+"password1"
+{"$ref": "https://example.com/password"}
+[{"$id": "https://example.com/password", "type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}]
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== an external schema with a pattern with an inline flag
+jsonschema.isCompliantWithExternalSchemas
+"ABC"
+{"$ref": "https://example.com/code"}
+[{"$id": "https://example.com/code", "pattern": "(?i)^abc$"}]
+---
+value: true
+
+=== an external schema that is not referenced
+jsonschema.isCompliantWithExternalSchemas
+1
+{"type": "integer"}
+[{"$id": "https://example.com/x", "type": "string"}]
+---
+value: true
+
+=== an external schema without an identifier
+jsonschema.isCompliantWithExternalSchemas
+"x"
+{"$ref": "https://example.com/x"}
+[{"type": "string"}]
+---
+error: Schema validation failed: the reference 'https://example.com/x' names neither a built-in meta-schema nor a provided schema.
+
+=== an external schema whose identifier is no text
+jsonschema.isCompliantWithExternalSchemas
+"x"
+{"$ref": "https://example.com/x"}
+[{"$id": 5, "type": "string"}]
+---
+error: Schema validation failed: the reference 'https://example.com/x' names neither a built-in meta-schema nor a provided schema.
+
+=== external schemas that are no objects
+jsonschema.isCompliantWithExternalSchemas
+"x"
+{"type": "string"}
+[1, "a", null]
+---
+value: true
+
+=== external schemas that are no array
+jsonschema.isCompliantWithExternalSchemas
+"x"
+{"type": "string"}
+{"$id": "https://example.com/x"}
+---
+value: true
+
+=== a reference to a definition of an external schema
+jsonschema.isCompliantWithExternalSchemas
+5
+{"$ref": "https://example.com/defs#/$defs/positive"}
+[{"$id": "https://example.com/defs", "$defs": {"positive": {"exclusiveMinimum": 0}}}]
+---
+value: true
+
+=== an external schema that references another
+jsonschema.isCompliantWithExternalSchemas
+"x"
+{"$ref": "https://example.com/a"}
+[{"$id": "https://example.com/a", "$ref": "https://example.com/b"}, {"$id": "https://example.com/b", "type": "integer"}]
+---
+value: false
+
+=== an external schema that references a foreign schema
+jsonschema.isCompliantWithExternalSchemas
+"x"
+{"$ref": "https://example.com/a"}
+[{"$id": "https://example.com/a", "$ref": "https://evil.example.org/b"}]
+---
+error: Schema validation failed: the reference 'https://evil.example.org/b' names neither a built-in meta-schema nor a provided schema.
+
+=== a reference to an external schema by a relative reference
+jsonschema.isCompliantWithExternalSchemas
+5
+{"$id": "https://example.com/root", "$ref": "positive"}
+[{"$id": "https://example.com/positive", "minimum": 0}]
+---
+value: true
+
+=== an undefined value with external schemas
+jsonschema.isCompliantWithExternalSchemas
+undefined
+{"type": "string"}
+[]
+---
+value: false
+
+=== a valid value
+jsonschema.validate
+{"a": 1}
+{"type": "object"}
+---
+validation: true []
+
+=== errors at two properties and of the object
+jsonschema.validate
+{"a": 1, "b": "x"}
+{"type": "object", "required": ["c", "d"], "properties": {"a": {"type": "string"}, "b": {"type": "integer", "minimum": 3}}}
+---
+validation: false ["","/a","/b"]
+
+=== an error at an item
+jsonschema.validate
+[1, "x", 2]
+{"items": {"type": "integer"}}
+---
+validation: false ["/1"]
+
+=== an error deep inside
+jsonschema.validate
+{"a": {"b": [1, {"c": "x"}]}}
+{"properties": {"a": {"properties": {"b": {"items": {"properties": {"c": {"type": "integer"}}}}}}}}
+---
+validation: false ["/a/b/1/c"]
+
+=== errors of any of two schemas
+jsonschema.validate
+5
+{"anyOf": [{"type": "string"}, {"type": "boolean"}]}
+---
+validation: false [""]
+
+=== errors of one of two schemas
+jsonschema.validate
+5
+{"oneOf": [{"type": "string"}, {"type": "boolean"}]}
+---
+validation: false [""]
+
+=== an error of a negated schema
+jsonschema.validate
+"x"
+{"not": {"type": "string"}}
+---
+validation: false [""]
+
+=== an error of additional properties
+jsonschema.validate
+{"a": 1}
+{"additionalProperties": false}
+---
+validation: false [""]
+
+=== an error of a pattern
+jsonschema.validate
+{"zip": "ABC"}
+{"properties": {"zip": {"pattern": "^[0-9]{5}$"}}}
+---
+validation: false ["/zip"]
+
+=== an error of a key of patternProperties
+jsonschema.validate
+{"a1": "x"}
+{"patternProperties": {"^a": {"type": "integer"}}}
+---
+validation: false ["/a1"]
+
+=== an error of property names
+jsonschema.validate
+{"ab": 1}
+{"propertyNames": {"maxLength": 1}}
+---
+validation: false [""]
+
+=== an error of a dependent requirement
+jsonschema.validate
+{"card": 1}
+{"dependentRequired": {"card": ["billing"]}}
+---
+validation: false [""]
+
+=== an error of a constant
+jsonschema.validate
+{"a": 2}
+{"properties": {"a": {"const": 1}}}
+---
+validation: false ["/a"]
+
+=== an error of a condition
+jsonschema.validate
+{"country": "US", "zip": "1"}
+{"if": {"properties": {"country": {"const": "US"}}}, "then": {"properties": {"zip": {"minLength": 5}}}}
+---
+validation: false ["/zip"]
+
+=== an error of a reference
+jsonschema.validate
+{"a": -1}
+{"properties": {"a": {"$ref": "#/$defs/p"}}, "$defs": {"p": {"minimum": 0}}}
+---
+validation: false ["/a"]
+
+=== an error of contains
+jsonschema.validate
+[1]
+{"contains": {"type": "string"}}
+---
+validation: false [""]
+
+=== an error of unique items
+jsonschema.validate
+[1, 1]
+{"uniqueItems": true}
+---
+validation: false [""]
+
+=== an undefined value validated
+jsonschema.validate
+undefined
+{"type": "string"}
+---
+validation: false []
+
+=== a key with a slash in the location
+jsonschema.validate
+{"a/b": "x"}
+{"properties": {"a/b": {"type": "integer"}}}
+---
+validation: false ["/a~1b"]
+
+=== a key with a tilde in the location
+jsonschema.validate
+{"a~b": "x"}
+{"properties": {"a~b": {"type": "integer"}}}
+---
+validation: false ["/a~0b"]
+
+=== a format error in draft 7
+jsonschema.validate
+{"mail": "x"}
+{"$schema": "http://json-schema.org/draft-07/schema#", "properties": {"mail": {"format": "email"}}}
+---
+validation: false ["/mail"]
+
+=== an error in an external schema
+jsonschema.validateWithExternalSchemas
+{"shipping": {"zip": "1"}}
+{"properties": {"shipping": {"$ref": "https://example.com/address"}}}
+[{"$id": "https://example.com/address", "properties": {"zip": {"pattern": "^[0-9]{5}$"}}}]
+---
+validation: false ["/shipping/zip"]
+
+=== an invalid pattern in a validation
+jsonschema.validate
+"a"
+{"pattern": "(?=a)"}
+---
+error: The schema holds an invalid regular expression: invalid or unsupported Perl syntax.
+
+=== a refused reference in a validation
+jsonschema.validate
+"a"
+{"$ref": "file:///etc/passwd"}
+---
+error: Schema validation failed: the reference 'file:///etc/passwd' names neither a built-in meta-schema nor a provided schema.
+
+=== a schema whose type is a number
+jsonschema.isCompliant
+"ok"
+{"type": 123}
+---
+error: Invalid JSON Schema.
+
+=== a validation report requires a valid schema
+jsonschema.validate
+"ok"
+{"type": 123}
+---
+error: Invalid JSON Schema.
+
+=== an undefined value against an invalid schema
+jsonschema.isCompliant
+undefined
+{"type": 123}
+---
+error: Invalid JSON Schema.
+
+=== an undefined value cannot produce a report for an invalid schema
+jsonschema.validate
+undefined
+{"type": 123}
+---
+error: Invalid JSON Schema.
+
+=== compliance with an invalid referenced schema
+jsonschema.isCompliantWithExternalSchemas
+"ok"
+{"$ref": "urn:example:subject"}
+[{"$id": "urn:example:subject", "type": 123}]
+---
+error: Invalid JSON Schema.
+
+=== a report against an invalid referenced schema
+jsonschema.validateWithExternalSchemas
+"ok"
+{"$ref": "urn:example:subject"}
+[{"$id": "urn:example:subject", "type": 123}]
+---
+error: Invalid JSON Schema.

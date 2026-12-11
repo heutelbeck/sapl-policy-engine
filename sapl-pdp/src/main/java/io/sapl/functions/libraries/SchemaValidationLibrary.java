@@ -32,7 +32,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @FunctionLibrary(name = SchemaValidationLibrary.NAME, description = SchemaValidationLibrary.DESCRIPTION, libraryDocumentation = SchemaValidationLibrary.DOCUMENTATION)
 public class SchemaValidationLibrary {
@@ -128,6 +131,16 @@ public class SchemaValidationLibrary {
             `result.errors` contains: `[{"path": "/zip", "message": "does not match
             pattern ^[0-9]{5}$", "type": "pattern", "schemaPath": "/properties/zip"}]`.
 
+            ## Schemas
+
+            A schema is a JSON Schema of the dialect its `$schema` names, or of draft 2020-12
+            without one. A schema that does not comply with its dialect is an error of the call
+            and no finding about the value, and so is a provided schema that does not. A
+            reference names a provided schema by its `$id` or a meta-schema of JSON Schema of
+            draft 4, 6, 7, 2019-09 or 2020-12, under `http://json-schema.org/` or
+            `https://json-schema.org/`. No other schema is loaded: no file and nothing from
+            the network.
+
             ## Patterns
 
             The `pattern` and `patternProperties` keywords use the syntax of the Rust
@@ -161,11 +174,11 @@ public class SchemaValidationLibrary {
 
     // JSON Schema field names
     private static final String SCHEMA_ID_FIELD = "$id";
+    private static final String INLINE_SCHEMA   = "mem://inline";
 
     // The names of the meta-schemas of JSON Schema, which the validator holds
-    // itself.
-    private static final List<String> META_SCHEMA_PREFIXES = List.of("https://json-schema.org/draft/",
-            "http://json-schema.org/draft-");
+    // itself, under http and under https.
+    private static final Set<String> META_SCHEMAS = metaSchemas();
 
     // JSON result field names
     private static final String FIELD_VALID  = "valid";
@@ -179,6 +192,7 @@ public class SchemaValidationLibrary {
 
     // Error messages
     static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s";
+    static final String ERROR_INVALID_SCHEMA                  = "Invalid JSON Schema: the schema '%s' does not comply with '%s' at '%s'.";
     static final String ERROR_SCHEMA_TOO_DEEP                 = "Schema validation failed: the schema applies more than %d schemas within one another.";
     static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s";
     static final String ERROR_STACK_EXHAUSTED                 = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
@@ -236,6 +250,7 @@ public class SchemaValidationLibrary {
 
     private static final SchemaRegistry SCHEMA_REGISTRY = SchemaRegistry
             .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+                builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
                 builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, Set.of())));
                 LinearRegularExpressionFactory.applyTo(builder);
             });
@@ -435,17 +450,21 @@ public class SchemaValidationLibrary {
             return validationSubject;
         }
 
-        if (validationSubject instanceof UndefinedValue) {
-            return createValidationResult(false, List.of());
-        }
         try {
             val schemaMap  = buildSchemaMap(externalSchemas);
             val schemaNode = ValueJsonMarshaller.toJsonNode(jsonSchema);
             if (SchemaApplicationDepth.exceeds(schemaNode, schemaMap, MAX_SCHEMA_DEPTH)) {
                 return Value.error(ERROR_SCHEMA_TOO_DEEP, MAX_SCHEMA_DEPTH);
             }
-            val registry    = createSchemaRegistry(schemaMap);
-            val validator   = registry.getSchema(SchemaLocation.of("mem://inline"), schemaNode);
+            val registry  = createSchemaRegistry(schemaMap);
+            val validator = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
+            val problem   = problemOfSchemas(registry, validator, schemaMap);
+            if (problem != null) {
+                return problem;
+            }
+            if (validationSubject instanceof UndefinedValue) {
+                return createValidationResult(false, List.of());
+            }
             val subjectNode = ValueJsonMarshaller.toJsonNode(validationSubject);
             LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
                     LinearRegex.LIMITS.maxTextBytes());
@@ -475,7 +494,53 @@ public class SchemaValidationLibrary {
      */
     private static boolean isLoadable(AbsoluteIri resource, Set<String> providedSchemaIds) {
         val name = resource.toString();
-        return providedSchemaIds.contains(name) || META_SCHEMA_PREFIXES.stream().anyMatch(name::startsWith);
+        return providedSchemaIds.contains(name) || META_SCHEMAS.contains(name);
+    }
+
+    private static Set<String> metaSchemas() {
+        val draft201909 = Stream.of("schema", "meta/applicator", "meta/content", "meta/core", "meta/format",
+                "meta/meta-data", "meta/validation").map("draft/2019-09/"::concat);
+        val draft202012 = Stream
+                .of("schema", "meta/applicator", "meta/content", "meta/core", "meta/format-annotation",
+                        "meta/format-assertion", "meta/meta-data", "meta/unevaluated", "meta/validation")
+                .map("draft/2020-12/"::concat);
+        val olderDrafts = Stream.of("draft-04/schema", "draft-06/schema", "draft-07/schema");
+        return Stream.of(draft201909, draft202012, olderDrafts).flatMap(paths -> paths)
+                .flatMap(path -> Stream.of("http://json-schema.org/" + path, "https://json-schema.org/" + path))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    // A schema that is no JSON Schema of its dialect is a mistake of its author and no
+    // finding about the value. Returns the error, or null if all schemas are valid.
+    private static Value problemOfSchemas(SchemaRegistry registry, Schema schema, Map<String, JsonNode> provided) {
+        val problem = problemOfSchema(registry, schema, INLINE_SCHEMA);
+        if (problem != null) {
+            return problem;
+        }
+        for (val entry : provided.entrySet()) {
+            val id              = entry.getKey();
+            val providedProblem = problemOfSchema(registry, registry.getSchema(SchemaLocation.of(id), entry.getValue()),
+                    id);
+            if (providedProblem != null) {
+                return providedProblem;
+            }
+        }
+        return null;
+    }
+
+    private static Value problemOfSchema(SchemaRegistry registry, Schema schema, String name) {
+        val dialect    = schema.getSchemaContext().getDialect();
+        val metaSchema = registry.getSchema(SchemaLocation.of(dialect.getId()));
+        val node       = schema.getSchemaNode();
+        // Draft 4 tells an integer from a decimal by how the number is written, and a value
+        // holds both alike. So the text of the schema is validated there.
+        val errors = dialect.getSpecificationVersion() == SpecificationVersion.DRAFT_4
+                ? metaSchema.validate(node.toString(), InputFormat.JSON)
+                : metaSchema.validate(node);
+        if (errors.isEmpty()) {
+            return null;
+        }
+        return Value.error(ERROR_INVALID_SCHEMA, name, dialect.getId(), errors.getFirst().getInstanceLocation());
     }
 
     private static HashMap<String, JsonNode> buildSchemaMap(Value externalSchemas) {

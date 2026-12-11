@@ -98,6 +98,7 @@
 - The transitive closures of `graph` list the nodes in the order of the keys of the graph, followed by the nodes that are only named as neighbours in the order of their first mention. `graph.reachable_paths` is `graph.reachablePaths`. The old name still works.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
+- `jsonschema` reports a schema that is no JSON Schema of its dialect as an error instead of `false`, also for an undefined value and for a provided schema. A reference may name the meta-schemas of JSON Schema under `http://json-schema.org/` and `https://json-schema.org/`. No other schema is loaded.
 - `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
 - `mqtt.isMatchingAllTopics` and `mqtt.isMatchingAtLeastOneTopic` follow MQTT 5.0 section 4.7.2: a topic filter that begins with `#` or `+` no longer matches a topic that begins with `$`, such as `$SYS/broker/load`. A policy that covers such topics names their first level, as in `$SYS/#`.
 

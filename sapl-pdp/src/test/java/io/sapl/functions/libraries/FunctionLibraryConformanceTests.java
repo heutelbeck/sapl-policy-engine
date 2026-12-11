@@ -18,7 +18,9 @@
 package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.DefaultLibraries;
@@ -31,6 +33,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
@@ -45,13 +49,18 @@ import static org.assertj.core.api.Assertions.fail;
 class FunctionLibraryConformanceTests {
 
     private static final List<String> LIBRARIES = List.of("bitwise", "cidr", "csv", "digest", "encoding", "graph",
-            "keys", "mac", "math", "numeral", "object", "patterns", "permissions", "reflect", "sanitize", "sapl",
-            "semver", "signature", "standard", "string", "time", "units", "uuid", "x509", "xml", "yaml");
+            "jsonschema", "keys", "mac", "math", "numeral", "object", "patterns", "permissions", "reflect", "sanitize",
+            "sapl", "semver", "signature", "standard", "string", "time", "units", "uuid", "x509", "xml", "yaml");
 
     private static final String CASE_FILE = "/conformance/functions/%s.cases";
     private static final String ERROR     = "error: ";
     private static final String UNDEFINED = "undefined";
     private static final String VALUE     = "value: ";
+
+    private static final String ERRORS     = "errors";
+    private static final String PATH       = "path";
+    private static final String VALID      = "valid";
+    private static final String VALIDATION = "validation: ";
 
     private static final int MAX_SHOWN_CHARACTERS = 300;
 
@@ -106,6 +115,8 @@ class FunctionLibraryConformanceTests {
             assertAgrees(result, valueOf(outcome.substring(VALUE.length())));
         } else if (outcome.startsWith(ERROR)) {
             assertIsError(result);
+        } else if (outcome.startsWith(VALIDATION)) {
+            assertValidates(result, outcome.substring(VALIDATION.length()));
         } else {
             fail("The case states no outcome this test knows: %s", outcome);
         }
@@ -141,6 +152,29 @@ class FunctionLibraryConformanceTests {
         if (!(result instanceof ErrorValue)) {
             fail("The function returned no error but %s.", abbreviated(result.toString()));
         }
+    }
+
+    /**
+     * A validation result is stated as its validity and the instance locations
+     * of its errors, such as {@code false ["", "/a"]}. The messages of the errors
+     * come from the validator of each implementation and are not compared.
+     */
+    private static void assertValidates(Value result, String stated) {
+        val separator = stated.indexOf(' ');
+        val valid     = Value.of(Boolean.parseBoolean(stated.substring(0, separator)));
+        val locations = valueOf(stated.substring(separator + 1));
+        if (!(result instanceof ObjectValue validation) || !valid.equals(validation.get(VALID))
+                || !(validation.get(ERRORS) instanceof ArrayValue errors)
+                || !(locations instanceof ArrayValue statedLocations)
+                || !Set.copyOf(statedLocations).equals(locationsOf(errors))) {
+            fail("The function returned no validation result that is %s but %s.", stated,
+                    abbreviated(result.toString()));
+        }
+    }
+
+    private static Set<Value> locationsOf(ArrayValue errors) {
+        return errors.stream().map(error -> error instanceof ObjectValue object ? object.get(PATH) : error)
+                .collect(Collectors.toSet());
     }
 
     private static String abbreviated(String text) {
