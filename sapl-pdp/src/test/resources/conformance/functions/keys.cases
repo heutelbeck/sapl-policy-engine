@@ -1362,3 +1362,81 @@ keys.publicKeyFromPem
 "b"
 ---
 error: No matching function found for FunctionInvocation[functionName=keys.publicKeyFromPem, arguments=["a", "b"]].
+
+=== a text that is no key as the key of algorithmFromKey
+keys.algorithmFromKey
+"invalid"
+---
+error: Failed to extract key algorithm: No PEM content found.
+
+=== the algorithm of an RSA key of 4096 bits
+keys.algorithmFromKey
+"-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtYGy1BM7wv/ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5/6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1+KKdg24cILVoz+02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD+GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz/z32M6qvqBIEVXuWXSmwY/KvlxrcZHNtwkFTbW4es9+JeoYtwnxCy+WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx/q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp/hPy6N8bsu6KHoR2Kfcas0GRD+Nu0a75hamp+XI1AGVsM8wc4RYAfrYLHQt+1/QyJHmr7momvbHMli/B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V+tqhRva5QjqXrphALB5Mjeo07+Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV+S5AyI/zy+2g2qkqVVP+g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb//ECAwEAAQ==\n-----END PUBLIC KEY-----"
+---
+value: "RSA"
+
+=== a text that is no key as the key of curveFromKey
+keys.curveFromKey
+"invalid"
+---
+error: Failed to extract EC curve: No PEM content found.
+
+=== the curve of an RSA key of 4096 bits
+keys.curveFromKey
+"-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtYGy1BM7wv/ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5/6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1+KKdg24cILVoz+02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD+GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz/z32M6qvqBIEVXuWXSmwY/KvlxrcZHNtwkFTbW4es9+JeoYtwnxCy+WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx/q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp/hPy6N8bsu6KHoR2Kfcas0GRD+Nu0a75hamp+XI1AGVsM8wc4RYAfrYLHQt+1/QyJHmr7momvbHMli/B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V+tqhRva5QjqXrphALB5Mjeo07+Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV+S5AyI/zy+2g2qkqVVP+g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb//ECAwEAAQ==\n-----END PUBLIC KEY-----"
+---
+error: Key is not an EC key.
+
+=== an RSA key of 4096 bits as a JWK
+keys.jwkFromPublicKey
+"-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtYGy1BM7wv/ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5/6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1+KKdg24cILVoz+02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD+GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz/z32M6qvqBIEVXuWXSmwY/KvlxrcZHNtwkFTbW4es9+JeoYtwnxCy+WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx/q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp/hPy6N8bsu6KHoR2Kfcas0GRD+Nu0a75hamp+XI1AGVsM8wc4RYAfrYLHQt+1/QyJHmr7momvbHMli/B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V+tqhRva5QjqXrphALB5Mjeo07+Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV+S5AyI/zy+2g2qkqVVP+g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb//ECAwEAAQ==\n-----END PUBLIC KEY-----"
+---
+value: {"kty":"RSA","n":"tYGy1BM7wv_ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5_6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1-KKdg24cILVoz-02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD-GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz_z32M6qvqBIEVXuWXSmwY_KvlxrcZHNtwkFTbW4es9-JeoYtwnxCy-WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx_q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp_hPy6N8bsu6KHoR2Kfcas0GRD-Nu0a75hamp-XI1AGVsM8wc4RYAfrYLHQt-1_QyJHmr7momvbHMli_B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V-tqhRva5QjqXrphALB5Mjeo07-Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV-S5AyI_zy-2g2qkqVVP-g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb__E","e":"AQAB"}
+
+=== the key of a certificate with an empty body
+keys.publicKeyFromCertificate
+"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----"
+---
+error: Failed to extract public key from certificate: Certificate is not DER encoded.
+
+=== the key of a certificate in PEM given as Base64
+keys.publicKeyFromCertificate
+"LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURFakNDQWZxZ0F3SUJBZ0lHQWFKbkVZVVZNQTBHQ1NxR1NJYjNEUUVCQ3dVQU1FRXhFREFPQmdOVkJBTU1CME4wYUhWc2FIVXhJREFlQmdOVkJBb01GMUluYkhsbGFDQkVaV1Z3SUU5dVpTQlRiMk5wWlhSNU1Rc3dDUVlEVlFRR0V3SlFRVEFlRncweU5ERXlNekV3TURBd01EQmFGdzB5TmpBeE1ERXdNREF3TURCYU1FRXhFREFPQmdOVkJBTU1CME4wYUhWc2FIVXhJREFlQmdOVkJBb01GMUluYkhsbGFDQkVaV1Z3SUU5dVpTQlRiMk5wWlhSNU1Rc3dDUVlEVlFRR0V3SlFRVENDQVNJd0RRWUpLb1pJaHZjTkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFOb2JQZXU3VlVwTEdzbWlWZ3hkVytaMzYvR0RSY0VOTmtsSjNycnBQOHVaenlZbEpNVzZkZmxMc2JnOHFNMVFlZ0p1bndTWVNYamZyays3clFZVmpxYjl1andOKzM5OHdNUTNGUmtTSUZQZVBiQlVjRFo4TlNTQkpsTVc2Ny9LcGtmYkpoL0Y5NWI4em15T2c4ZzNPVHlvYXFpdE9sV2RBbDVLdzV1c09vNmFpbHNjRnhGczdlVHpTakpEZ3paRVk4QUpRd1NJOHlnNkdsaEFwZnVzSUNhQjY4MXRjNk1RRzF5QXl2OVpqUDNaTERFalBWbE9ndUVlZUZHTUNMV0tCb0dMMExDZS9IY1AxZXpranNpUGxkME1oTUl4MmRCbVhvbkJodytVb1RaTlViZTZNN0xDLzVzRUplQkpvZndTWHZNMWM4WGcySEVOaGVCM0pJZW16aFVDQXdFQUFhTVFNQTR3REFZRFZSMFRBUUgvQkFJd0FEQU5CZ2txaGtpRzl3MEJBUXNGQUFPQ0FRRUFvc2hNMm1SS1EvMERIRHlVSHc4Q1oyOHpCNjh3SVV3WFh1S0NSY1JLYmFzMUNOVGxuSHNOU2VRd0MzTjlQY1NPczRyYUw3RDQ4NDlHeS9PT2RZUkMrMVF5TS9ucndjVC82a1RvVW5uNHg4UTc4WktIUGJNcWxJcnN1cXpGNXVCUmZITUpUM0JVMURTWVhXUzQ0SnRINHhoTmVibklLWFpFZ29LTXFIZUUxY2pjZ2xTVWJ2ckQrWnNud2FnZmt1WlhkL2hXNjZCT0hqeGx5RjN1d2ZmclFPOGxFbXVUTkhtTkRCSE1ETE81ZHpwT3hWdlRWMlZjRHdGZW1HMWVMdERrWkFEMG9WSmhyc0xLYmUvaVFSWHVPM1dUOW9pU0FselNCWGk4YmJEaElDNTNYMUpOVkFjKzgySlZlTGl6SW4rbzJnakpUbVVFckgzSnpTaE5yZDRxWFE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0t"
+---
+error: Failed to extract public key from certificate: Certificate is not DER encoded.
+
+=== a JWK of an RSA key of 4096 bits as PEM
+keys.publicKeyFromJwk
+{"kty":"RSA","n":"tYGy1BM7wv_ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5_6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1-KKdg24cILVoz-02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD-GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz_z32M6qvqBIEVXuWXSmwY_KvlxrcZHNtwkFTbW4es9-JeoYtwnxCy-WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx_q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp_hPy6N8bsu6KHoR2Kfcas0GRD-Nu0a75hamp-XI1AGVsM8wc4RYAfrYLHQt-1_QyJHmr7momvbHMli_B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V-tqhRva5QjqXrphALB5Mjeo07-Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV-S5AyI_zy-2g2qkqVVP-g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb__E","e":"AQAB"}
+---
+value: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtYGy1BM7wv/ow8j5JC8h\nTgI7TRFcycVTYsUE1zAqR5XWHt5/6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYP\nTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1+\nKKdg24cILVoz+02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD+GOQuYSO\nK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz/z32M6qvqBIEVXuWXSmwY/Kv\nlxrcZHNtwkFTbW4es9+JeoYtwnxCy+WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGa\npJiZC0GdmiM5B4rZs7sQx/q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp\n/hPy6N8bsu6KHoR2Kfcas0GRD+Nu0a75hamp+XI1AGVsM8wc4RYAfrYLHQt+1/Qy\nJHmr7momvbHMli/B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V+\ntqhRva5QjqXrphALB5Mjeo07+Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRue\nTboi6wuacPPezSezquzlLvGiQRyrbV+S5AyI/zy+2g2qkqVVP+g9DieBfdWqjza4\nljk1DKMNnwwXG3nySipb//ECAwEAAQ==\n-----END PUBLIC KEY-----\n"
+
+=== a text that is no key parsed
+keys.publicKeyFromPem
+"Ph'nglui mglw'nafh Cthulhu"
+---
+error: Failed to parse public key: No PEM content found.
+
+=== a key of one byte parsed
+keys.publicKeyFromPem
+"-----BEGIN PUBLIC KEY-----\nIA==\n-----END PUBLIC KEY-----"
+---
+error: Failed to parse public key: Unsupported key type or invalid key format. Tried algorithms: RSA, EC, EdDSA.
+
+=== an RSA key of 4096 bits parsed
+keys.publicKeyFromPem
+"-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtYGy1BM7wv/ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5/6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1+KKdg24cILVoz+02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD+GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz/z32M6qvqBIEVXuWXSmwY/KvlxrcZHNtwkFTbW4es9+JeoYtwnxCy+WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx/q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp/hPy6N8bsu6KHoR2Kfcas0GRD+Nu0a75hamp+XI1AGVsM8wc4RYAfrYLHQt+1/QyJHmr7momvbHMli/B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V+tqhRva5QjqXrphALB5Mjeo07+Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV+S5AyI/zy+2g2qkqVVP+g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb//ECAwEAAQ==\n-----END PUBLIC KEY-----"
+---
+value: {"algorithm":"RSA","format":"X.509","size":4096}
+
+=== the size of an RSA key of 4096 bits
+keys.sizeFromKey
+"-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtYGy1BM7wv/ow8j5JC8hTgI7TRFcycVTYsUE1zAqR5XWHt5/6GF4Y9n0tNvF4DpQ1RCaVtWOEe8FR8iqPdYPTxqPb3Tr3dD0xwN18tQ5ISXcZ3eBuvKRjWNPMfHBNTrNJTx6NCetihg8NE5eJQ1+KKdg24cILVoz+02JV0e63g2HUi98elsRAAeysSa4108jIA7wJN0GeCCD+GOQuYSOK8RmmTOR7ufwFOmL4ztJ6b31GVCArLMUbsPHMtBz/z32M6qvqBIEVXuWXSmwY/KvlxrcZHNtwkFTbW4es9+JeoYtwnxCy+WWadDCckq2zuGUJ9MSUnQvgYyah2ha3iGapJiZC0GdmiM5B4rZs7sQx/q2VQ3zJOo4cP6qlvZbG9p6V8J0oKbLrHi2GK3zBukp/hPy6N8bsu6KHoR2Kfcas0GRD+Nu0a75hamp+XI1AGVsM8wc4RYAfrYLHQt+1/QyJHmr7momvbHMli/B6J7yL6EFyfeOClhJjjRGKt3YPAcgmJrVxYwQlkX7NVC4Z4V+tqhRva5QjqXrphALB5Mjeo07+Pb6rQekWGrz3Re5g8SfxWOyyrTbYxhaOu0jcRueTboi6wuacPPezSezquzlLvGiQRyrbV+S5AyI/zy+2g2qkqVVP+g9DieBfdWqjza4ljk1DKMNnwwXG3nySipb//ECAwEAAQ==\n-----END PUBLIC KEY-----"
+---
+value: 4096
+
+=== a text that is no key as the key of sizeFromKey
+keys.sizeFromKey
+"invalid"
+---
+error: Failed to extract key size: No PEM content found.

@@ -32,11 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
@@ -54,7 +51,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("KeysFunctionLibrary")
 class KeysFunctionLibraryTests {
 
-    private static final JsonNodeFactory     JSON      = JsonNodeFactory.instance;
     private static final KeysFunctionLibrary KEYS      = new KeysFunctionLibrary();
     private static final Instant             REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 
@@ -71,7 +67,6 @@ class KeysFunctionLibraryTests {
     private static String ecP521PublicKeyPem;
     private static String ed25519PublicKeyPem;
     private static String rsaCertificatePem;
-    private static String ecCertificatePem;
 
     @BeforeAll
     static void setup() throws Exception {
@@ -106,95 +101,7 @@ class KeysFunctionLibraryTests {
         ed25519PublicKeyPem = toPem(edKeyPair.getPublic());
 
         // Generate certificates for the Miskatonic University researchers
-        rsaCertificatePem = toCertPem(generateCertificate(rsa2048KeyPair, "RSA"));
-        ecCertificatePem  = toCertPem(generateCertificate(ecP256KeyPair, "EC"));
-    }
-
-    /* Parameterized Key Parsing Tests */
-
-    static Stream<Arguments> keyTypeTestCases() {
-        return Stream.of(arguments(rsa2048PublicKeyPem, "RSA", "X.509", 2048, null),
-                arguments(rsa4096PublicKeyPem, "RSA", "X.509", 4096, null),
-                arguments(ecP256PublicKeyPem, "EC", "X.509", 256, "secp256r1"),
-                arguments(ecP384PublicKeyPem, "EC", "X.509", 384, "secp384r1"),
-                arguments(ecP521PublicKeyPem, "EC", "X.509", 521, "secp521r1"),
-                arguments(ed25519PublicKeyPem, "EdDSA", "X.509", 256, null));
-    }
-
-    @MethodSource("keyTypeTestCases")
-    @ParameterizedTest(name = "{1} key with size {3}")
-    void whenParsePublicKeyWithVariousKeyTypesThenReturnsCorrectKeyObject(String keyPem, String expectedAlgorithm,
-            String expectedFormat, int expectedSize, String expectedCurve) {
-        val result = KEYS.publicKeyFromPem(Value.of(keyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val keyObject = (ObjectValue) result;
-        assertThat(keyObject).containsEntry("algorithm", Value.of(expectedAlgorithm))
-                .containsEntry("format", Value.of(expectedFormat)).containsEntry("size", Value.of(expectedSize));
-
-        if (expectedCurve != null) {
-            assertThat(keyObject).containsEntry("curve", Value.of(expectedCurve));
-        }
-    }
-
-    static Stream<Arguments> invalidKeyInputs() {
-        return Stream.of(arguments("", "Empty input from the void"),
-                arguments("Ph'nglui mglw'nafh Cthulhu", "Eldritch gibberish"), arguments("""
-                        -----BEGIN PUBLIC KEY-----
-                        invalid
-                        -----END PUBLIC KEY-----""", "Corrupted PEM structure"), arguments("""
-                        -----BEGIN PUBLIC KEY-----
-                        IA==
-                        -----END PUBLIC KEY-----""", "Truncated key data"),
-                arguments("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA", "Base64 without PEM markers"));
-    }
-
-    @ParameterizedTest(name = "{1}")
-    @MethodSource("invalidKeyInputs")
-    void whenParsePublicKeyWithInvalidInputThenReturnsError(String invalidInput, String description) {
-        val result = KEYS.publicKeyFromPem(Value.of(invalidInput));
-
-        assertThat(result).as("Should fail for: " + description).isInstanceOf(ErrorValue.class);
-    }
-
-    /* Certificate Extraction Tests */
-
-    static Stream<Arguments> certificateTestCases() {
-        return Stream.of(arguments("rsaCertificatePem", "RSA"), arguments("ecCertificatePem", "EC"));
-    }
-
-    @MethodSource("certificateTestCases")
-    @ParameterizedTest(name = "Extract {1} key from certificate")
-    void whenExtractPublicKeyFromCertificateWithValidCertThenReturnsValidPem(String certFieldName,
-            String expectedAlgorithm) throws Exception {
-        val certPem = (String) KeysFunctionLibraryTests.class.getDeclaredField(certFieldName).get(null);
-        val result  = KEYS.publicKeyFromCertificate(Value.of(certPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val pemText = (TextValue) result;
-        assertThat(pemText.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY");
-
-        // Verify extracted key can be parsed
-        val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(pemText);
-        assertThat(parsedKey).isNotInstanceOf(ErrorValue.class).containsEntry("algorithm", Value.of(expectedAlgorithm));
-    }
-
-    static Stream<String> invalidCertificates() {
-        return Stream.of("", """
-                -----BEGIN CERTIFICATE-----
-                corrupted
-                -----END CERTIFICATE-----""", "Not a certificate at all", "The Necronomicon, bound in human flesh", """
-                -----BEGIN CERTIFICATE-----
-                -----END CERTIFICATE-----""",
-                Base64.getEncoder().encodeToString(rsaCertificatePem.getBytes(StandardCharsets.UTF_8)));
-    }
-
-    @MethodSource("invalidCertificates")
-    @ParameterizedTest(name = "[{index}] {0}")
-    void whenExtractPublicKeyFromCertificateWithInvalidCertThenReturnsError(String invalidCert) {
-        val result = KEYS.publicKeyFromCertificate(Value.of(invalidCert));
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
+        rsaCertificatePem = toCertPem(generateCertificate(rsa2048KeyPair));
     }
 
     @Test
@@ -203,48 +110,6 @@ class KeysFunctionLibraryTests {
         val parsedKey    = (ObjectValue) KEYS.publicKeyFromPem((TextValue) extractedKey);
 
         assertThat(parsedKey).containsEntry("algorithm", Value.of("RSA")).containsEntry("size", Value.of(2048));
-    }
-
-    @Test
-    void whenExtractPublicKeyFromCertificateWithEcCertificateThenExtractsEcKey() {
-        val extractedKey = KEYS.publicKeyFromCertificate(Value.of(ecCertificatePem));
-        val parsedKey    = (ObjectValue) KEYS.publicKeyFromPem((TextValue) extractedKey);
-
-        assertThat(parsedKey).isNotInstanceOf(ErrorValue.class).containsEntry("algorithm", Value.of("EC"))
-                .containsEntry("size", Value.of(256)).containsEntry("curve", Value.of("secp256r1"));
-    }
-
-    /* Key Information Extraction Tests */
-
-    @MethodSource("keyTypeTestCases")
-    @ParameterizedTest(name = "Extract algorithm from {0}")
-    void whenExtractKeyAlgorithmWithVariousKeysThenReturnsCorrectAlgorithm(String keyPem, String expectedAlgorithm,
-            String ignored1, int ignored2, String ignored3) {
-        val result = KEYS.algorithmFromKey(Value.of(keyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class).isEqualTo(Value.of(expectedAlgorithm));
-    }
-
-    @MethodSource("keyTypeTestCases")
-    @ParameterizedTest(name = "Extract size from key with expected size {3}")
-    void whenExtractKeySizeWithVariousKeysThenReturnsCorrectSize(String keyPem, String ignored1, String ignored2,
-            int expectedSize, String ignored3) {
-        val result = KEYS.sizeFromKey(Value.of(keyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class).isEqualTo(Value.of(expectedSize));
-    }
-
-    static Stream<Arguments> ecCurveTestCases() {
-        return Stream.of(arguments(ecP256PublicKeyPem, "secp256r1"), arguments(ecP384PublicKeyPem, "secp384r1"),
-                arguments(ecP521PublicKeyPem, "secp521r1"));
-    }
-
-    @MethodSource("ecCurveTestCases")
-    @ParameterizedTest(name = "Extract curve {1}")
-    void whenExtractEcCurveWithEcKeysThenReturnsCorrectCurve(String keyPem, String expectedCurve) {
-        val result = KEYS.curveFromKey(Value.of(keyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class).isEqualTo(Value.of(expectedCurve));
     }
 
     static Stream<String> nonEcKeys() {
@@ -257,144 +122,6 @@ class KeysFunctionLibraryTests {
         val result = KEYS.curveFromKey(Value.of(nonEcKeyPem));
 
         assertThat(result).isEqualTo(Value.error(KeysFunctionLibrary.ERROR_KEY_NOT_EC));
-    }
-
-    @ParameterizedTest(name = "[{index}] {0}")
-    @ValueSource(strings = { "", "invalid", "The sign of Hastur" })
-    void whenExtractKeyInformationWithInvalidKeyThenReturnsError(String invalidKey) {
-        assertThat(KEYS.algorithmFromKey(Value.of(invalidKey))).isInstanceOf(ErrorValue.class);
-        assertThat(KEYS.sizeFromKey(Value.of(invalidKey))).isInstanceOf(ErrorValue.class);
-        assertThat(KEYS.curveFromKey(Value.of(invalidKey))).isInstanceOf(ErrorValue.class);
-    }
-
-    /* JWK Conversion Tests: PEM to JWK */
-
-    @Test
-    void whenPublicKeyToJwkWithRsaKeyThenReturnsValidJwk() {
-        val result = KEYS.jwkFromPublicKey(Value.of(rsa2048PublicKeyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val jwk = (ObjectValue) result;
-        assertThat(jwk).containsEntry("kty", Value.of("RSA")).containsKey("n").containsKey("e").satisfies(j -> {
-            assertThat(getTextFieldValue((ObjectValue) j, "n")).isNotEmpty();
-            assertThat(getTextFieldValue((ObjectValue) j, "e")).isNotEmpty();
-        });
-    }
-
-    static Stream<Arguments> ecJwkTestCases() {
-        return Stream.of(arguments(ecP256PublicKeyPem, "P-256"), arguments(ecP384PublicKeyPem, "P-384"),
-                arguments(ecP521PublicKeyPem, "P-521"));
-    }
-
-    @MethodSource("ecJwkTestCases")
-    @ParameterizedTest(name = "EC key with curve {1}")
-    void whenPublicKeyToJwkWithEcKeyThenReturnsValidJwk(String keyPem, String expectedCurve) {
-        val result = KEYS.jwkFromPublicKey(Value.of(keyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val jwk = (ObjectValue) result;
-        assertThat(jwk).containsEntry("kty", Value.of("EC")).containsEntry("crv", Value.of(expectedCurve))
-                .containsKey("x").containsKey("y").satisfies(j -> {
-                    assertThat(getTextFieldValue((ObjectValue) j, "x")).isNotEmpty();
-                    assertThat(getTextFieldValue((ObjectValue) j, "y")).isNotEmpty();
-                });
-    }
-
-    @Test
-    void whenPublicKeyToJwkWithEd25519KeyThenReturnsValidJwk() {
-        val result = KEYS.jwkFromPublicKey(Value.of(ed25519PublicKeyPem));
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val jwk = (ObjectValue) result;
-        assertThat(jwk).containsEntry("kty", Value.of("OKP")).containsEntry("crv", Value.of("Ed25519")).containsKey("x")
-                .satisfies(j -> {
-                    val xValue = getTextFieldValue((ObjectValue) j, "x");
-                    assertThat(xValue).isNotEmpty();
-                    // Verify x parameter is 32 bytes when decoded
-                    assertThat(Base64.getUrlDecoder().decode(xValue)).hasSize(32);
-                });
-    }
-
-    /* JWK Conversion Tests: JWK to PEM */
-
-    @Test
-    void whenJwkToPublicKeyWithRsaJwkThenReturnsValidPem() {
-        val originalJwk = KEYS.jwkFromPublicKey(Value.of(rsa2048PublicKeyPem));
-        val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class).satisfies(
-                actual -> assertThat(actual.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY"));
-
-        // Verify the key can be parsed
-        val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(result);
-        assertThat(parsedKey).containsEntry("algorithm", Value.of("RSA"));
-    }
-
-    @MethodSource("ecJwkTestCases")
-    @ParameterizedTest(name = "EC key with curve {1}")
-    void whenJwkToPublicKeyWithEcJwkThenReturnsValidPem(String keyPem, String expectedCurve) {
-        val originalJwk = KEYS.jwkFromPublicKey(Value.of(keyPem));
-        val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class).satisfies(
-                actual -> assertThat(actual.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY"));
-
-        // Verify the key can be parsed and has correct curve
-        val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(result);
-        assertThat(parsedKey).containsEntry("algorithm", Value.of("EC"));
-    }
-
-    @Test
-    void whenJwkToPublicKeyWithEd25519JwkThenReturnsValidPem() {
-        val originalJwk = KEYS.jwkFromPublicKey(Value.of(ed25519PublicKeyPem));
-        val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
-
-        assertThat(result).isNotInstanceOf(ErrorValue.class).satisfies(
-                actual -> assertThat(actual.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY"));
-
-        // Verify the key can be parsed
-        val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(result);
-        assertThat(parsedKey).containsEntry("algorithm", Value.of("EdDSA"));
-    }
-
-    static Stream<Arguments> invalidJwkTestCases() {
-        return Stream.of(
-                // Missing kty
-                arguments(JSON.objectNode().put("n", "test").put("e", "test"), "missing kty field"),
-                // Invalid kty
-                arguments(JSON.objectNode().put("kty", "SHOGGOTH"), "unsupported key type"),
-                // RSA missing modulus
-                arguments(JSON.objectNode().put("kty", "RSA").put("e", "AQAB"), "missing modulus"),
-                // RSA missing exponent
-                arguments(JSON.objectNode().put("kty", "RSA").put("n", "test"), "missing exponent"),
-                // EC missing curve
-                arguments(JSON.objectNode().put("kty", "EC").put("x", "test").put("y", "test"), "missing curve"),
-                // EC missing x
-                arguments(JSON.objectNode().put("kty", "EC").put("crv", "P-256").put("y", "test"), "missing x"),
-                // EC missing y
-                arguments(JSON.objectNode().put("kty", "EC").put("crv", "P-256").put("x", "test"), "missing y"),
-                // EC unsupported curve
-                arguments(JSON.objectNode().put("kty", "EC").put("crv", "secp256k1").put("x", "test").put("y", "test"),
-                        "unsupported curve"),
-                // OKP missing curve
-                arguments(JSON.objectNode().put("kty", "OKP").put("x", "test"), "missing curve"),
-                // OKP missing x
-                arguments(JSON.objectNode().put("kty", "OKP").put("crv", "Ed25519"), "missing x"),
-                // OKP unsupported curve
-                arguments(JSON.objectNode().put("kty", "OKP").put("crv", "X25519").put("x", "test"),
-                        "unsupported OKP curve"),
-                // Invalid base64 encoding
-                arguments(JSON.objectNode().put("kty", "RSA").put("n", "not!!!base64").put("e", "AQAB"),
-                        "invalid base64"));
-    }
-
-    @MethodSource("invalidJwkTestCases")
-    @ParameterizedTest(name = "Invalid JWK: {1}")
-    void whenJwkToPublicKeyWithInvalidJwkThenReturnsError(tools.jackson.databind.node.ObjectNode invalidJwk,
-            String description) {
-        val result = KEYS.publicKeyFromJwk((ObjectValue) ValueJsonMarshaller.fromJsonNode(invalidJwk));
-
-        assertThat(result).as("Should fail for: " + description).isInstanceOf(ErrorValue.class);
     }
 
     /* Round-trip Conversion Tests */
@@ -487,53 +214,7 @@ class KeysFunctionLibraryTests {
         assertThat(KEYS.curveFromKey(converted)).isEqualTo(curve);
     }
 
-    @Test
-    void whenRsaWithLargeExponentThenHandlesCorrectly() {
-        // RSA keys typically use 65537 (0x10001) as exponent, but can use larger values
-        val jwk      = (ObjectValue) KEYS.jwkFromPublicKey(Value.of(rsa2048PublicKeyPem));
-        val exponent = getTextFieldValue(jwk, "e");
-
-        // Verify exponent is properly base64url encoded without padding
-        assertThat(exponent).doesNotContain("=");
-        assertThat(Base64.getUrlDecoder().decode(exponent)).isNotEmpty();
-    }
-
-    @Test
-    void whenEcCoordinatesThenHandleLeadingZeros() {
-        // EC coordinates should handle leading zeros properly (no sign byte issues)
-        val jwk = (ObjectValue) KEYS.jwkFromPublicKey(Value.of(ecP256PublicKeyPem));
-
-        // Decode and verify proper unsigned representation. P-256 coordinates should
-        // be 32 bytes each.
-        assertThat(Base64.getUrlDecoder().decode(getTextFieldValue(jwk, "x")).length).isLessThanOrEqualTo(32);
-        assertThat(Base64.getUrlDecoder().decode(getTextFieldValue(jwk, "y")).length).isLessThanOrEqualTo(32);
-    }
-
-    @Test
-    void whenEd25519RawKeyThenIsExactly32Bytes() {
-        val jwk = (ObjectValue) KEYS.jwkFromPublicKey(Value.of(ed25519PublicKeyPem));
-
-        assertThat(Base64.getUrlDecoder().decode(getTextFieldValue(jwk, "x")))
-                .as("Ed25519 raw key must be exactly 32 bytes").hasSize(32);
-    }
-
-    /* Error Message Quality Tests */
-
-    @Test
-    void whenRsaJwkLacksModulusThenError() {
-        val missingModulus = KEYS
-                .publicKeyFromJwk((ObjectValue) ValueJsonMarshaller.fromJsonNode(JSON.objectNode().put("kty", "RSA")));
-
-        assertThat(missingModulus).isInstanceOf(ErrorValue.class);
-    }
-
     /* Helper Methods */
-
-    private static String getTextFieldValue(ObjectValue object, String field) {
-        val value = object.get(field);
-        assertThat(value).as("Field '%s' should not be null", field).isNotNull().isInstanceOf(TextValue.class);
-        return ((TextValue) value).value();
-    }
 
     private static String toPem(PublicKey publicKey) {
         val encoded = Base64.getEncoder().encodeToString(publicKey.getEncoded());
@@ -551,7 +232,7 @@ class KeysFunctionLibraryTests {
                 -----END CERTIFICATE-----""".formatted(encoded);
     }
 
-    private static X509Certificate generateCertificate(KeyPair keyPair, String algorithm) throws Exception {
+    private static X509Certificate generateCertificate(KeyPair keyPair) throws Exception {
         val now       = REFERENCE;
         val notBefore = now.minus(1, ChronoUnit.DAYS);
         val notAfter  = now.plus(365, ChronoUnit.DAYS);
@@ -563,15 +244,10 @@ class KeysFunctionLibraryTests {
 
         certBuilder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
 
-        val signatureAlgorithm = switch (algorithm) {
-        case "RSA" -> "SHA256withRSA";
-        case "EC"  -> "SHA256withECDSA";
-        default    -> throw new IllegalArgumentException("Unsupported algorithm: " + algorithm);
-        };
-
-        val signer = new JcaContentSignerBuilder(signatureAlgorithm).build(keyPair.getPrivate());
+        val signer = new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate());
         val holder = certBuilder.build(signer);
 
         return new JcaX509CertificateConverter().getCertificate(holder);
     }
+
 }
