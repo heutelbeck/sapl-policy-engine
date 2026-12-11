@@ -178,7 +178,7 @@ public class YamlFunctionLibrary {
             permit
                var auditEntry = {"user":"bob","action":"READ","resource":"/api/data","timestamp":"2025-01-15T10:30:00Z"};
                var auditYaml = yaml.valToYaml(auditEntry);
-               // auditYaml is "user: \"bob\"\naction: \"READ\"\n..."
+               // auditYaml is "user: \\"bob\\"\\naction: \\"READ\\"\\n..."
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
     public static Value valToYaml(Value value) {

@@ -225,8 +225,8 @@ public class ConfigUtility {
 
     private static ObjectNode getBrokerConfig(JsonNode brokerConfigs, String brokerConfigName) {
         for (val brokerConfig : brokerConfigs) {
-            if (isNamed(brokerConfig, brokerConfigName)) {
-                return (ObjectNode) brokerConfig;
+            if (brokerConfig instanceof ObjectNode named && isNamed(named, brokerConfigName)) {
+                return named;
             }
         }
         return null;

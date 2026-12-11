@@ -27,8 +27,8 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 
-import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import lombok.val;
 
@@ -95,8 +95,8 @@ public class MqttFunctionLibrary {
     static final int MAX_TOPIC_FILTER_BYTES = 8_192;
     static final int MAX_TOPIC_FILTERS      = 32;
 
-    private static final String       SYSTEM_TOPIC_PREFIX = "$";
-    private static final List<String> WILDCARD_LEVELS     = List.of("#", "+");
+    private static final String      SYSTEM_TOPIC_PREFIX = "$";
+    private static final Set<String> WILDCARD_LEVELS     = Set.of("#", "+");
 
     /**
      * This function checks whether all given mqtt topics are matching the wildcard

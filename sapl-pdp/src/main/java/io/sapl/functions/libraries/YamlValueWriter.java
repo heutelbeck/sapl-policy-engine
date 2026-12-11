@@ -42,7 +42,7 @@ final class YamlValueWriter {
     static final String ERROR_UNDEFINED       = "An undefined value cannot be written as YAML.";
 
     private static final String      INDENT     = "  ".repeat(ValueJsonMarshaller.MAX_DEPTH);
-    private static final Pattern     IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Pattern     IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*");
     private static final Set<String> RESERVED   = Set.of("y", "Y", "n", "N", "yes", "Yes", "YES", "no", "No", "NO",
             "on", "On", "ON", "off", "Off", "OFF", "true", "True", "TRUE", "false", "False", "FALSE", "null", "Null",
             "NULL");
@@ -59,47 +59,57 @@ final class YamlValueWriter {
         if (depth >= ValueJsonMarshaller.MAX_DEPTH || (collection && depth + 1 >= ValueJsonMarshaller.MAX_DEPTH)) {
             throw new IllegalArgumentException(ERROR_NESTED_TOO_DEEP);
         }
-        if (value instanceof ObjectValue object && !object.isEmpty()) {
-            if (depth > 0) {
-                output.write('\n');
-            }
-            for (val entry : object.entrySet()) {
-                output.write(INDENT, 0, 2 * depth);
-                val key = entry.getKey();
-                if (IDENTIFIER.matcher(key).matches() && !RESERVED.contains(key)) {
-                    output.write(key);
-                } else {
-                    writeQuoted(output, key);
-                }
-                output.write(':');
-                writeNode(output, entry.getValue(), depth + 1);
-            }
-        } else if (value instanceof ArrayValue array && !array.isEmpty()) {
-            if (depth > 0) {
-                output.write('\n');
-            }
-            for (val item : array) {
-                output.write(INDENT, 0, 2 * depth);
-                output.write('-');
-                writeNode(output, item, depth + 1);
-            }
-        } else {
-            if (depth > 0) {
-                output.write(' ');
-            }
-            switch (value) {
-            case ErrorValue error           ->
-                throw new IllegalArgumentException(ERROR_ERROR_VALUE.formatted(error.message()));
-            case UndefinedValue ignored     -> throw new IllegalArgumentException(ERROR_UNDEFINED);
-            case TextValue(String text)     -> writeQuoted(output, text);
-            case NullValue ignored          -> output.write("null");
-            case BooleanValue(boolean flag) -> output.write(Boolean.toString(flag));
-            case NumberValue(var number)    -> output.write(number.toString());
-            case ArrayValue ignored         -> output.write("[]");
-            case ObjectValue ignored        -> output.write("{}");
-            }
+        switch (value) {
+        case ObjectValue object when !object.isEmpty() -> writeEntries(output, object, depth);
+        case ArrayValue array when !array.isEmpty()    -> writeItems(output, array, depth);
+        default                                        -> writeScalar(output, value, depth);
+        }
+    }
+
+    private static void writeEntries(Writer output, ObjectValue object, int depth) throws IOException {
+        if (depth > 0) {
             output.write('\n');
         }
+        for (val entry : object.entrySet()) {
+            output.write(INDENT, 0, 2 * depth);
+            val key = entry.getKey();
+            if (IDENTIFIER.matcher(key).matches() && !RESERVED.contains(key)) {
+                output.write(key);
+            } else {
+                writeQuoted(output, key);
+            }
+            output.write(':');
+            writeNode(output, entry.getValue(), depth + 1);
+        }
+    }
+
+    private static void writeItems(Writer output, ArrayValue array, int depth) throws IOException {
+        if (depth > 0) {
+            output.write('\n');
+        }
+        for (val item : array) {
+            output.write(INDENT, 0, 2 * depth);
+            output.write('-');
+            writeNode(output, item, depth + 1);
+        }
+    }
+
+    private static void writeScalar(Writer output, Value value, int depth) throws IOException {
+        if (depth > 0) {
+            output.write(' ');
+        }
+        switch (value) {
+        case ErrorValue error           ->
+            throw new IllegalArgumentException(ERROR_ERROR_VALUE.formatted(error.message()));
+        case UndefinedValue ignored     -> throw new IllegalArgumentException(ERROR_UNDEFINED);
+        case TextValue(String text)     -> writeQuoted(output, text);
+        case NullValue ignored          -> output.write("null");
+        case BooleanValue(boolean flag) -> output.write(Boolean.toString(flag));
+        case NumberValue(var number)    -> output.write(number.toString());
+        case ArrayValue ignored         -> output.write("[]");
+        case ObjectValue ignored        -> output.write("{}");
+        }
+        output.write('\n');
     }
 
     private static void writeQuoted(Writer output, String text) throws IOException {

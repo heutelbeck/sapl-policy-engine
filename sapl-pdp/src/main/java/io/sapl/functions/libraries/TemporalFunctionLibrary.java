@@ -34,6 +34,7 @@ import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -95,14 +96,15 @@ public class TemporalFunctionLibrary {
     // of a second is read to the millisecond.
     private static final Pattern ISO_DURATION = Pattern
             .compile(
-                    "-?P(?=[0-9T])(?:(?<weeks>[0-9]++)W|(?:(?<years>[0-9]++)Y)?(?:(?<months>[0-9]++)M)?"
-                            + "(?:(?<days>[0-9]++)D)?(?:T(?=[0-9])(?:(?<hours>[0-9]++)H)?(?:(?<minutes>[0-9]++)M)?"
-                            + "(?:(?<seconds>[0-9]++)(?:[.,](?<fraction>[0-9]{1,3})[0-9]*+)?S)?)?)",
+                    "-?P(?=[\\dT])(?:(?<weeks>\\d++)W|(?:(?<years>\\d++)Y)?(?:(?<months>\\d++)M)?"
+                            + "(?:(?<days>\\d++)D)?(?:T(?=\\d)(?:(?<hours>\\d++)H)?(?:(?<minutes>\\d++)M)?"
+                            + "(?:(?<seconds>\\d++)(?:[.,](?<fraction>\\d{1,3})\\d*+)?S)?)?)",
                     Pattern.CASE_INSENSITIVE);
 
-    // The units of the groups of whole numbers in ISO_DURATION, in the order of the groups.
-    private static final ChronoUnit[] DURATION_UNITS = { ChronoUnit.WEEKS, ChronoUnit.YEARS, ChronoUnit.MONTHS,
-            ChronoUnit.DAYS, ChronoUnit.HOURS, ChronoUnit.MINUTES, ChronoUnit.SECONDS };
+    // The unit of each group of whole numbers in ISO_DURATION.
+    private static final Map<String, ChronoUnit> DURATION_UNITS = Map.of("weeks", ChronoUnit.WEEKS, "years",
+            ChronoUnit.YEARS, "months", ChronoUnit.MONTHS, "days", ChronoUnit.DAYS, "hours", ChronoUnit.HOURS,
+            "minutes", ChronoUnit.MINUTES, "seconds", ChronoUnit.SECONDS);
 
     // 30.436875 and 365.2425 days.
     private static final long MILLIS_PER_MONTH = 2_629_746_000L;
@@ -1024,11 +1026,11 @@ public class TemporalFunctionLibrary {
             val sign     = text.charAt(0) == '-' ? -1 : 1;
             val fraction = parts.group("fraction");
             var millis   = fraction == null ? 0L : sign * Long.parseLong((fraction + "00").substring(0, 3));
-            for (var i = 0; i < DURATION_UNITS.length; i++) {
-                val group = i + 1;
+            for (val part : DURATION_UNITS.entrySet()) {
+                val group = part.getKey();
                 if (parts.start(group) >= 0) {
                     val amount = Long.parseLong(text, parts.start(group), parts.end(group), 10);
-                    val unit   = sign * DURATION_UNITS[i].getDuration().toMillis();
+                    val unit   = sign * part.getValue().getDuration().toMillis();
                     millis = Math.addExact(millis, Math.multiplyExact(amount, unit));
                 }
             }

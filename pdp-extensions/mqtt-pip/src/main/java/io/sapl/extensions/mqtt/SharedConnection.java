@@ -313,7 +313,28 @@ final class SharedConnection {
     // entry for each of their topic filters, and the topic filters only streams
     // that left held are to be unsubscribed.
     private void follow() {
-        val present    = presentMembers();
+        val present = presentMembers();
+        val givenUp = removeEntriesOfStreamsThatLeft(present);
+        followed.retainAll(present);
+        if (outstanding != null && outstanding.subscription != null
+                && !present.contains(outstanding.subscription.member)) {
+            // The acknowledgement of a subscription no stream waits for is not waited
+            // for.
+            forgetOutstanding();
+        }
+        for (val filter : givenUp) {
+            if (!isHeld(filter) && !unsubscribes.contains(filter)) {
+                unsubscribes.add(filter);
+            }
+        }
+        addEntriesOfStreamsThatJoined(present);
+        routes = List.copyOf(entries);
+    }
+
+    // Returns the topic filters the removed entries were subscribed with or were
+    // being subscribed with. The turn passes on if an entry goes whose
+    // subscription the MQTT broker never acknowledged.
+    private Set<MqttTopicFilter> removeEntriesOfStreamsThatLeft(Set<ConnectionMember> present) {
         val givenUp    = new LinkedHashSet<MqttTopicFilter>();
         var turnPasses = false;
         val remaining  = entries.iterator();
@@ -328,21 +349,13 @@ final class SharedConnection {
                 }
             }
         }
-        followed.retainAll(present);
         if (turnPasses) {
             turnSince = clock.instant();
         }
-        if (outstanding != null && outstanding.subscription != null
-                && !present.contains(outstanding.subscription.member)) {
-            // The acknowledgement of a subscription no stream waits for is not waited
-            // for.
-            forgetOutstanding();
-        }
-        for (val filter : givenUp) {
-            if (!isHeld(filter) && !unsubscribes.contains(filter)) {
-                unsubscribes.add(filter);
-            }
-        }
+        return givenUp;
+    }
+
+    private void addEntriesOfStreamsThatJoined(Set<ConnectionMember> present) {
         for (val member : present) {
             if (followed.add(member)) {
                 for (val filter : member.filters()) {
@@ -350,7 +363,6 @@ final class SharedConnection {
                 }
             }
         }
-        routes = List.copyOf(entries);
     }
 
     private Set<ConnectionMember> presentMembers() {

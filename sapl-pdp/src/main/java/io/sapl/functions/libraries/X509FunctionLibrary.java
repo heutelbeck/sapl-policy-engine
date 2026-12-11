@@ -747,26 +747,25 @@ public class X509FunctionLibrary {
             return true;
         }
 
-        if (certName.startsWith("*.")) {
-            val certBaseDomain = certName.substring(2);
-            // RFC 9525: the wildcard occupies only the leftmost label and may not
-            // contain an embedded or partial wildcard.
-            if (certBaseDomain.contains("*")) {
-                return false;
-            }
-            // RFC 9525: reject wildcards spanning a public suffix or TLD. A safe
-            // wildcard base has at least two labels (e.g. *.example.com), never one
-            // (e.g. *.com).
-            if (certBaseDomain.split("\\.").length < 2) {
-                return false;
-            }
-            // RFC 9525: the wildcard substitutes exactly one leftmost label, so the
-            // target must have exactly one more label than the wildcard base.
-            val targetParts = target.split("\\.", 2);
-            return targetParts.length == 2 && !targetParts[0].isEmpty() && targetParts[1].equals(certBaseDomain);
+        if (!certName.startsWith("*.")) {
+            return false;
         }
-
-        return false;
+        val certBaseDomain = certName.substring(2);
+        // RFC 9525: the wildcard occupies only the leftmost label and may not
+        // contain an embedded or partial wildcard.
+        if (certBaseDomain.contains("*")) {
+            return false;
+        }
+        // RFC 9525: reject wildcards spanning a public suffix or TLD. A safe
+        // wildcard base has at least two labels (e.g. *.example.com), never one
+        // (e.g. *.com).
+        if (certBaseDomain.split("\\.").length < 2) {
+            return false;
+        }
+        // RFC 9525: the wildcard substitutes exactly one leftmost label, so the
+        // target must have exactly one more label than the wildcard base.
+        val targetParts = target.split("\\.", 2);
+        return targetParts.length == 2 && !targetParts[0].isEmpty() && targetParts[1].equals(certBaseDomain);
     }
 
     /**
