@@ -1328,3 +1328,465 @@ jsonschema.validateWithExternalSchemas
 [{"$id": "urn:example:subject", "type": 123}]
 ---
 error: Invalid JSON Schema.
+
+=== schemas nested by not as deep as allowed
+jsonschema.isCompliant
+1
+{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
+---
+value: false
+
+=== schemas nested by allOf as deep as allowed
+jsonschema.isCompliant
+1
+{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+---
+value: true
+
+=== a chain of references as long as allowed
+jsonschema.isCompliant
+1
+{"$defs":{"d0":{"not":{"$ref":"#/$defs/d1"}},"d1":{"not":{"$ref":"#/$defs/d2"}},"d2":{"not":{"$ref":"#/$defs/d3"}},"d3":{"not":{"$ref":"#/$defs/d4"}},"d4":{"not":{"$ref":"#/$defs/d5"}},"d5":{"not":{"$ref":"#/$defs/d6"}},"d6":{"not":{"$ref":"#/$defs/d7"}},"d7":{"not":{"$ref":"#/$defs/d8"}},"d8":{"not":{"$ref":"#/$defs/d9"}},"d9":{"not":{"$ref":"#/$defs/d10"}},"d10":{"not":{"$ref":"#/$defs/d11"}},"d11":{"not":{"$ref":"#/$defs/d12"}},"d12":{"not":{"$ref":"#/$defs/d13"}},"d13":{"not":{"$ref":"#/$defs/d14"}},"d14":{"not":{"$ref":"#/$defs/d15"}},"d15":{"not":{"$ref":"#/$defs/d16"}},"d16":{"not":{"$ref":"#/$defs/d17"}},"d17":{"not":{"$ref":"#/$defs/d18"}},"d18":{"not":{"$ref":"#/$defs/d19"}},"d19":{"not":{"$ref":"#/$defs/d20"}},"d20":{"not":{"$ref":"#/$defs/d21"}},"d21":{"not":{"$ref":"#/$defs/d22"}},"d22":{"not":{"$ref":"#/$defs/d23"}},"d23":{"not":{"$ref":"#/$defs/d24"}},"d24":{"not":{"$ref":"#/$defs/d25"}},"d25":{"not":{"$ref":"#/$defs/d26"}},"d26":{"not":{"$ref":"#/$defs/d27"}},"d27":{"not":{"$ref":"#/$defs/d28"}},"d28":{"not":{"$ref":"#/$defs/d29"}},"d29":{"not":{"$ref":"#/$defs/d30"}},"d30":{"not":{"$ref":"#/$defs/d31"}},"d31":{"not":{"$ref":"#/$defs/d32"}},"d32":{"not":{"$ref":"#/$defs/d33"}},"d33":{"not":{"$ref":"#/$defs/d34"}},"d34":{"not":{"$ref":"#/$defs/d35"}},"d35":{"not":{"$ref":"#/$defs/d36"}},"d36":{"not":{"$ref":"#/$defs/d37"}},"d37":{"not":{"$ref":"#/$defs/d38"}},"d38":{"not":{"$ref":"#/$defs/d39"}},"d39":{"not":{"$ref":"#/$defs/d40"}},"d40":{"not":{"$ref":"#/$defs/d41"}},"d41":{"not":{"$ref":"#/$defs/d42"}},"d42":{"not":{"$ref":"#/$defs/d43"}},"d43":{"not":{"$ref":"#/$defs/d44"}},"d44":{"not":{"$ref":"#/$defs/d45"}},"d45":{"not":{"$ref":"#/$defs/d46"}},"d46":{"not":{"$ref":"#/$defs/d47"}},"d47":{"not":{"$ref":"#/$defs/d48"}},"d48":{"not":{"$ref":"#/$defs/d49"}},"d49":{"not":{"$ref":"#/$defs/d50"}},"d50":{"not":{"$ref":"#/$defs/d51"}},"d51":{"not":{"$ref":"#/$defs/d52"}},"d52":{"not":{"$ref":"#/$defs/d53"}},"d53":{"not":{"$ref":"#/$defs/d54"}},"d54":{"not":{"$ref":"#/$defs/d55"}},"d55":{"not":{"$ref":"#/$defs/d56"}},"d56":{"not":{"$ref":"#/$defs/d57"}},"d57":{"not":{"$ref":"#/$defs/d58"}},"d58":{"not":{"$ref":"#/$defs/d59"}},"d59":{"not":{"$ref":"#/$defs/d60"}},"d60":{"not":{"$ref":"#/$defs/d61"}},"d61":{"not":{"$ref":"#/$defs/d62"}},"d62":{"not":{}}},"$ref":"#/$defs/d0"}
+---
+value: false
+
+=== schemas nested by not one deeper than allowed
+jsonschema.isCompliant
+1
+{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
+---
+error: Schema validation failed: the schema applies more than 128 schemas within one another.
+
+=== schemas nested by allOf one deeper than allowed
+jsonschema.isCompliant
+1
+{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+---
+error: Schema validation failed: the schema applies more than 128 schemas within one another.
+
+=== a chain of references just longer than allowed
+jsonschema.isCompliant
+1
+{"$defs":{"d0":{"not":{"$ref":"#/$defs/d1"}},"d1":{"not":{"$ref":"#/$defs/d2"}},"d2":{"not":{"$ref":"#/$defs/d3"}},"d3":{"not":{"$ref":"#/$defs/d4"}},"d4":{"not":{"$ref":"#/$defs/d5"}},"d5":{"not":{"$ref":"#/$defs/d6"}},"d6":{"not":{"$ref":"#/$defs/d7"}},"d7":{"not":{"$ref":"#/$defs/d8"}},"d8":{"not":{"$ref":"#/$defs/d9"}},"d9":{"not":{"$ref":"#/$defs/d10"}},"d10":{"not":{"$ref":"#/$defs/d11"}},"d11":{"not":{"$ref":"#/$defs/d12"}},"d12":{"not":{"$ref":"#/$defs/d13"}},"d13":{"not":{"$ref":"#/$defs/d14"}},"d14":{"not":{"$ref":"#/$defs/d15"}},"d15":{"not":{"$ref":"#/$defs/d16"}},"d16":{"not":{"$ref":"#/$defs/d17"}},"d17":{"not":{"$ref":"#/$defs/d18"}},"d18":{"not":{"$ref":"#/$defs/d19"}},"d19":{"not":{"$ref":"#/$defs/d20"}},"d20":{"not":{"$ref":"#/$defs/d21"}},"d21":{"not":{"$ref":"#/$defs/d22"}},"d22":{"not":{"$ref":"#/$defs/d23"}},"d23":{"not":{"$ref":"#/$defs/d24"}},"d24":{"not":{"$ref":"#/$defs/d25"}},"d25":{"not":{"$ref":"#/$defs/d26"}},"d26":{"not":{"$ref":"#/$defs/d27"}},"d27":{"not":{"$ref":"#/$defs/d28"}},"d28":{"not":{"$ref":"#/$defs/d29"}},"d29":{"not":{"$ref":"#/$defs/d30"}},"d30":{"not":{"$ref":"#/$defs/d31"}},"d31":{"not":{"$ref":"#/$defs/d32"}},"d32":{"not":{"$ref":"#/$defs/d33"}},"d33":{"not":{"$ref":"#/$defs/d34"}},"d34":{"not":{"$ref":"#/$defs/d35"}},"d35":{"not":{"$ref":"#/$defs/d36"}},"d36":{"not":{"$ref":"#/$defs/d37"}},"d37":{"not":{"$ref":"#/$defs/d38"}},"d38":{"not":{"$ref":"#/$defs/d39"}},"d39":{"not":{"$ref":"#/$defs/d40"}},"d40":{"not":{"$ref":"#/$defs/d41"}},"d41":{"not":{"$ref":"#/$defs/d42"}},"d42":{"not":{"$ref":"#/$defs/d43"}},"d43":{"not":{"$ref":"#/$defs/d44"}},"d44":{"not":{"$ref":"#/$defs/d45"}},"d45":{"not":{"$ref":"#/$defs/d46"}},"d46":{"not":{"$ref":"#/$defs/d47"}},"d47":{"not":{"$ref":"#/$defs/d48"}},"d48":{"not":{"$ref":"#/$defs/d49"}},"d49":{"not":{"$ref":"#/$defs/d50"}},"d50":{"not":{"$ref":"#/$defs/d51"}},"d51":{"not":{"$ref":"#/$defs/d52"}},"d52":{"not":{"$ref":"#/$defs/d53"}},"d53":{"not":{"$ref":"#/$defs/d54"}},"d54":{"not":{"$ref":"#/$defs/d55"}},"d55":{"not":{"$ref":"#/$defs/d56"}},"d56":{"not":{"$ref":"#/$defs/d57"}},"d57":{"not":{"$ref":"#/$defs/d58"}},"d58":{"not":{"$ref":"#/$defs/d59"}},"d59":{"not":{"$ref":"#/$defs/d60"}},"d60":{"not":{"$ref":"#/$defs/d61"}},"d61":{"not":{"$ref":"#/$defs/d62"}},"d62":{"not":{"$ref":"#/$defs/d63"}},"d63":{"not":{}}},"$ref":"#/$defs/d0"}
+---
+error: Schema validation failed: the schema applies more than 128 schemas within one another.
+
+=== a schema that is its own reference
+jsonschema.isCompliant
+"text"
+{"$ref":"#"}
+---
+error: Schema validation failed: applying the schema to the value needs more stack than the thread has.
+
+=== a negated schema that is its own reference
+jsonschema.isCompliant
+"text"
+{"not":{"$ref":"#"}}
+---
+error: Schema validation failed: applying the schema to the value needs more stack than the thread has.
+
+=== a schema that references itself beside a type
+jsonschema.isCompliant
+"text"
+{"allOf":[{"type":"string"},{"$ref":"#"}]}
+---
+error: Schema validation failed: applying the schema to the value needs more stack than the thread has.
+
+=== two definitions that reference each other
+jsonschema.isCompliant
+"text"
+{"$defs":{"a":{"$ref":"#/$defs/b"},"b":{"$ref":"#/$defs/a"}},"$ref":"#/$defs/a"}
+---
+error: Schema validation failed: applying the schema to the value needs more stack than the thread has.
+
+=== a decimal above a maximum
+jsonschema.isCompliant
+0.10000000000000000001
+{"maximum":0.1}
+---
+value: false
+
+=== a decimal at a maximum
+jsonschema.isCompliant
+0.10000000000000000001
+{"maximum":0.10000000000000000001}
+---
+value: true
+
+=== an integer above a precise maximum just below it
+jsonschema.isCompliant
+1
+{"maximum":0.99999999999999999}
+---
+value: false
+
+=== a decimal below a minimum
+jsonschema.isCompliant
+0.09999999999999999999
+{"minimum":0.1}
+---
+value: false
+
+=== a decimal below a precise minimum just above it
+jsonschema.isCompliant
+0.1
+{"minimum":0.10000000000000000001}
+---
+value: false
+
+=== a decimal at a minimum written with another scale
+jsonschema.isCompliant
+0.1
+{"minimum":0.10}
+---
+value: true
+
+=== an integer below a precise exclusive maximum
+jsonschema.isCompliant
+1
+{"exclusiveMaximum":1.0000000000000000001}
+---
+value: true
+
+=== a decimal at an exclusive maximum
+jsonschema.isCompliant
+1.0000000000000000001
+{"exclusiveMaximum":1.0000000000000000001}
+---
+value: false
+
+=== a decimal above an exclusive maximum
+jsonschema.isCompliant
+1.0000000000000000002
+{"exclusiveMaximum":1.0000000000000000001}
+---
+value: false
+
+=== an integer above a precise exclusive minimum
+jsonschema.isCompliant
+1
+{"exclusiveMinimum":0.99999999999999999}
+---
+value: true
+
+=== a decimal at an exclusive minimum
+jsonschema.isCompliant
+0.99999999999999999
+{"exclusiveMinimum":0.99999999999999999}
+---
+value: false
+
+=== a decimal below an exclusive minimum
+jsonschema.isCompliant
+0.99999999999999998
+{"exclusiveMinimum":0.99999999999999999}
+---
+value: false
+
+=== a precise decimal against an integer constant
+jsonschema.isCompliant
+1.0000000000000000001
+{"const":1}
+---
+value: false
+
+=== an integer against a precise decimal constant
+jsonschema.isCompliant
+1
+{"const":1.0000000000000000001}
+---
+value: false
+
+=== equal decimals of different scales as a constant
+jsonschema.isCompliant
+1.2300
+{"const":1.23}
+---
+value: true
+
+=== adjacent integers beyond 64 bits as a constant
+jsonschema.isCompliant
+18446744073709551617
+{"const":18446744073709551616}
+---
+value: false
+
+=== the integer above the largest of 64 bits without a sign as a constant
+jsonschema.isCompliant
+18446744073709551616
+{"const":18446744073709551615}
+---
+value: false
+
+=== the integer above the largest of 64 bits with a sign as a constant
+jsonschema.isCompliant
+9223372036854775808
+{"const":9223372036854775807}
+---
+value: false
+
+=== the integer below the smallest of 64 bits with a sign as a constant
+jsonschema.isCompliant
+-9223372036854775809
+{"const":-9223372036854775808}
+---
+value: false
+
+=== a negative integer below a maximum beyond 64 bits
+jsonschema.isCompliant
+-9223372036854775810
+{"maximum":-9223372036854775809}
+---
+value: true
+
+=== a negative integer above a maximum beyond 64 bits
+jsonschema.isCompliant
+-9223372036854775809
+{"maximum":-9223372036854775810}
+---
+value: false
+
+=== adjacent integers beyond the exact range of a double as a constant
+jsonschema.isCompliant
+9007199254740993
+{"const":9007199254740992}
+---
+value: false
+
+=== adjacent negative integers beyond the exact range of a double as a constant
+jsonschema.isCompliant
+-9007199254740993
+{"const":-9007199254740992}
+---
+value: false
+
+=== an integer above a maximum beyond 64 bits
+jsonschema.isCompliant
+18446744073709551617
+{"maximum":18446744073709551616}
+---
+value: false
+
+=== an integer below a minimum beyond 64 bits
+jsonschema.isCompliant
+18446744073709551616
+{"minimum":18446744073709551617}
+---
+value: false
+
+=== an exact decimal multiple of one tenth
+jsonschema.isCompliant
+0.3
+{"multipleOf":0.1}
+---
+value: true
+
+=== a precise decimal that is no multiple of one tenth
+jsonschema.isCompliant
+1.0000000000000000001
+{"multipleOf":0.1}
+---
+value: false
+
+=== an integer that is no multiple of a precise divisor near one tenth
+jsonschema.isCompliant
+1
+{"multipleOf":0.10000000000000000001}
+---
+value: false
+
+=== an odd integer beyond 64 bits as a multiple of two
+jsonschema.isCompliant
+18446744073709551617
+{"multipleOf":2}
+---
+value: false
+
+=== an even integer beyond 64 bits as a multiple of two
+jsonschema.isCompliant
+18446744073709551616
+{"multipleOf":2}
+---
+value: true
+
+=== a positive number with an exponent of -1000 above a maximum of zero
+jsonschema.isCompliant
+1E-1000
+{"maximum":0}
+---
+value: false
+
+=== zero below a minimum with an exponent of -1000
+jsonschema.isCompliant
+0
+{"minimum":1E-1000}
+---
+value: false
+
+=== a number with an exponent of -1000 as its own constant
+jsonschema.isCompliant
+1E-1000
+{"const":1E-1000}
+---
+value: true
+
+=== a negative number with an exponent of -1000 below a minimum of zero
+jsonschema.isCompliant
+-1E-1000
+{"minimum":0}
+---
+value: false
+
+=== a number with an exponent of 1000 above a maximum
+jsonschema.isCompliant
+1E+1000
+{"maximum":9E+999}
+---
+value: false
+
+=== a number with an exponent of 1000 as its own constant
+jsonschema.isCompliant
+1E+1000
+{"const":1E+1000}
+---
+value: true
+
+=== a precise decimal outside an enumeration
+jsonschema.isCompliant
+1.0000000000000000001
+{"enum":[1,2]}
+---
+value: false
+
+=== an integer beyond 64 bits outside an enumeration
+jsonschema.isCompliant
+18446744073709551617
+{"enum":[18446744073709551616,0]}
+---
+value: false
+
+=== equal decimals of different scales in an enumeration
+jsonschema.isCompliant
+1.2300
+{"enum":[1.23,0]}
+---
+value: true
+
+=== distinct precise decimals as unique items
+jsonschema.isCompliant
+[1,1.0000000000000000001]
+{"uniqueItems":true}
+---
+value: true
+
+=== equal decimals of different scales as unique items
+jsonschema.isCompliant
+[1.2300,1.23]
+{"uniqueItems":true}
+---
+value: false
+
+=== adjacent integers beyond 64 bits as unique items
+jsonschema.isCompliant
+[18446744073709551616,18446744073709551617]
+{"uniqueItems":true}
+---
+value: true
+
+=== a nested precise decimal against a constant
+jsonschema.isCompliant
+{"amount":[1.0000000000000000001]}
+{"const":{"amount":[1]}}
+---
+value: false
+
+=== nested equal decimals of different scales as unique items
+jsonschema.isCompliant
+[{"amount":[1.2300]},{"amount":[1.23]}]
+{"uniqueItems":true}
+---
+value: false
+
+=== a precise fraction of type integer
+jsonschema.isCompliant
+1.0000000000000000001
+{"type":"integer"}
+---
+value: false
+
+=== a whole number beyond 64 bits written with a scale of type integer
+jsonschema.isCompliant
+18446744073709551616.00
+{"type":"integer"}
+---
+value: true
+
+=== distinct precise decimals among seventeen unique items
+jsonschema.isCompliant
+[1,1.0000000000000000001,0,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+{"uniqueItems":true}
+---
+value: true
+
+=== equal decimals of different scales among seventeen unique items
+jsonschema.isCompliant
+[1.2300,1.23,0,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+{"uniqueItems":true}
+---
+value: false
+
+=== a reference to the class path with its scheme in capitals
+jsonschema.validateWithExternalSchemas
+5
+{"$ref":"CLASSPATH:schemas/only-integers.json"}
+[]
+---
+error: Schema validation failed: Schema from 'CLASSPATH:schemas/only-integers.json' is not allowed to be loaded.
+
+=== a dialect from the class path with its scheme in capitals
+jsonschema.validateWithExternalSchemas
+5
+{"$schema":"CLASSPATH:schemas/only-integers.json"}
+[]
+---
+error: Schema validation failed: Schema from 'CLASSPATH:schemas/only-integers.json' is not allowed to be loaded.
+
+=== an external schema that references the class path
+jsonschema.validateWithExternalSchemas
+5
+{"$ref":"https://example.com/amount"}
+[{"$id":"https://example.com/amount","$ref":"classpath:schemas/only-integers.json"}]
+---
+error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
+
+=== an external schema that references a local HTTP server
+jsonschema.validateWithExternalSchemas
+5
+{"$ref":"https://example.com/amount"}
+[{"$id":"https://example.com/amount","$ref":"http://127.0.0.1:9/schema"}]
+---
+error: Schema validation failed: Schema from 'http://127.0.0.1:9/schema' is not allowed to be loaded.
+
+=== a dialect from the class path in an external schema
+jsonschema.validateWithExternalSchemas
+5
+{"$ref":"https://example.com/amount"}
+[{"$id":"https://example.com/amount","$schema":"classpath:schemas/only-integers.json"}]
+---
+error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
+
+=== a relative reference below a base on the class path
+jsonschema.validateWithExternalSchemas
+5
+{"$id":"classpath:schemas/","$ref":"only-integers.json"}
+[]
+---
+error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
+
+=== an unresolvable reference into the schema with external schemas
+jsonschema.validateWithExternalSchemas
+"x"
+{"$ref":"#/$defs/missing"}
+[]
+---
+error: Schema validation failed: Reference /$defs/missing cannot be resolved

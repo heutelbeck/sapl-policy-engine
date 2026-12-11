@@ -30,7 +30,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -68,22 +67,6 @@ class SchemaValidationLibraryTests {
         val result = isCompliant(hostile, schema);
 
         assertThat(result).isEqualTo(Value.FALSE);
-    }
-
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("a schema pattern matches any part of the text, and $ only at the end of the text")
-    void whenSchemaPatternMatchedThenSemanticsOfJsonSchemaApply(String description, String pattern, String text,
-            boolean compliant) {
-        val schema = ObjectValue.builder().put("type", Value.of("string")).put("pattern", Value.of(pattern)).build();
-        assertThat(isCompliant(Value.of(text), schema)).isEqualTo(Value.of(compliant));
-    }
-
-    static Stream<Arguments> whenSchemaPatternMatchedThenSemanticsOfJsonSchemaApply() {
-        return Stream.of(arguments("a part of the text", "[0-9]{5}", "zip 12345", true),
-                arguments("an anchored pattern", "^[0-9]{5}$", "12345", true),
-                arguments("a line feed before the end", "^[0-9]{5}$", "12345\n", false),
-                arguments("a long form Unicode property", "^\\p{Letter}+$", "caf\u00e9", true));
     }
 
     private static List<Value> resultsOfEveryFunction(Value validationSubject, ObjectValue jsonSchema) {
@@ -250,93 +233,6 @@ class SchemaValidationLibraryTests {
                 .allSatisfy(result -> assertThat(result).isInstanceOf(ErrorValue.class));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "https://json-schema.org/draft/2020-12/schema",
-            "https://json-schema.org/draft/2019-09/schema", "http://json-schema.org/draft-07/schema#" })
-    @DisplayName("a meta-schema can be named as the dialect of a schema")
-    void whenSchemaNamesMetaSchemaAsDialectThenItIsValidated(String dialect) {
-        val schema = ObjectValue.builder().put("$schema", Value.of(dialect)).put("type", Value.of("integer")).build();
-
-        assertThat(List.of(isCompliant(Value.of(5), schema), isCompliant(Value.of("text"), schema)))
-                .containsExactly(Value.TRUE, Value.FALSE);
-    }
-
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("a schema that references itself below a part of the value validates recursive structures")
-    void whenSchemaReferencesItselfBelowPartOfValueThenRecursiveStructureIsValidated(String subject, boolean complies) {
-        val tree = (ObjectValue) json("""
-                {
-                  "type": "object",
-                  "required": ["name"],
-                  "properties": {
-                    "name": {"type": "string"},
-                    "children": {"type": "array", "items": {"$ref": "#"}}
-                  }
-                }
-                """);
-
-        assertThat(isCompliant(json(subject), tree)).isEqualTo(Value.of(complies));
-    }
-
-    static Stream<Arguments> whenSchemaReferencesItselfBelowPartOfValueThenRecursiveStructureIsValidated() {
-        return Stream.of(arguments("""
-                {"name": "root", "children": [{"name": "a", "children": [{"name": "b"}]}]}""", true), arguments("""
-                {"name": "root", "children": [{"name": "a", "children": [{"children": []}]}]}""", false), arguments("""
-                {"name": "root", "children": [5]}""", false));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { """
-            {"$ref": "#"}""", """
-            {"not": {"$ref": "#"}}""", """
-            {"allOf": [{"type": "string"}, {"$ref": "#"}]}""", """
-            {"$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a"}}, "$ref": "#/$defs/a"}""" })
-    @DisplayName("a schema that leads back to itself without reading into the value is refused")
-    void whenSchemaLeadsBackToItselfWithoutReadingIntoValueThenError(String schema) {
-        assertThat(isCompliant(Value.of("text"), (ObjectValue) json(schema))).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    @DisplayName("an unresolvable $ref makes the schema un-compilable and yields an ErrorValue, not a false validation result")
-    void whenSchemaHasUnresolvableRefThenErrorValue() {
-        val brokenSchema = ObjectValue.builder().put("$ref", Value.of("#/$defs/missing")).build();
-
-        val result = validateWithExternalSchemas(Value.of("x"), brokenSchema, Value.EMPTY_ARRAY);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    void whenValidatingCompliantValueThenReturnsTrue() {
-        val schema = ObjectValue.builder().put("type", Value.of("boolean")).build();
-
-        val result = isCompliant(Value.TRUE, schema);
-
-        assertThat(result).isInstanceOf(BooleanValue.class).isEqualTo(Value.TRUE);
-    }
-
-    @Test
-    void whenValidatingNonCompliantValueThenReturnsFalse() {
-        val schema = ObjectValue.builder().put("type", Value.of("boolean")).build();
-
-        val result = isCompliant(Value.of(123), schema);
-
-        assertThat(result).isInstanceOf(BooleanValue.class).isEqualTo(Value.FALSE);
-    }
-
-    @Test
-    void whenValidatingUndefinedValueThenReturnsFalse() {
-        val schema = ObjectValue.builder().put("type", Value.of("string")).build();
-
-        val result = validate(Value.UNDEFINED, schema);
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val resultObj = (ObjectValue) result;
-        assertThat(resultObj).satisfies(actual -> assertThat(actual.get("valid")).isNotNull().isEqualTo(Value.FALSE),
-                actual -> assertThat((ArrayValue) actual.get("errors")).isEmpty());
-    }
-
     @Test
     void whenValidatingErrorValueThenPropagatesError() {
         val schema     = ObjectValue.builder().put("type", Value.of("string")).build();
@@ -345,25 +241,6 @@ class SchemaValidationLibraryTests {
         val result = validate(errorValue, schema);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    void whenValidateReturnsCompliantThenStructuredResultCorrect() {
-        val schema = ObjectValue.builder().put("type", Value.of("object"))
-                .put("properties",
-                        ObjectValue.builder().put("name", ObjectValue.builder().put("type", Value.of("string")).build())
-                                .put("age", ObjectValue.builder().put("type", Value.of("integer")).build()).build())
-                .build();
-
-        val subject = ObjectValue.builder().put("name", Value.of("Alice")).put("age", Value.of(25)).build();
-
-        val result = validate(subject, schema);
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val resultObj = (ObjectValue) result;
-        assertThat(resultObj).containsKey("valid").containsKey("errors").satisfies(
-                actual -> assertThat(actual.get("valid")).isNotNull().isEqualTo(Value.TRUE),
-                actual -> assertThat((ArrayValue) actual.get("errors")).isEmpty());
     }
 
     @Test
@@ -395,45 +272,6 @@ class SchemaValidationLibraryTests {
     }
 
     @Test
-    void whenValidateWithExternalSchemasThenReferencesAreResolved() {
-        val coordinatesSchema = ObjectValue.builder().put("$id", Value.of("https://example.com/coordinates"))
-                .put("$schema", Value.of("https://json-schema.org/draft/2020-12/schema"))
-                .put("type", Value.of("object"))
-                .put("properties",
-                        ObjectValue.builder().put("x", ObjectValue.builder().put("type", Value.of("integer")).build())
-                                .put("y", ObjectValue.builder().put("type", Value.of("integer")).build())
-                                .put("z", ObjectValue.builder().put("type", Value.of("integer")).build()).build())
-                .build();
-
-        val externals = ArrayValue.builder().add(coordinatesSchema).build();
-
-        val triangleSchema = ObjectValue.builder().put("$id", Value.of("https://example.com/triangle"))
-                .put("type", Value.of("object"))
-                .put("properties", ObjectValue.builder()
-                        .put("A",
-                                ObjectValue.builder().put("$ref", Value.of("https://example.com/coordinates")).build())
-                        .put("B",
-                                ObjectValue.builder().put("$ref", Value.of("https://example.com/coordinates")).build())
-                        .put("C",
-                                ObjectValue.builder().put("$ref", Value.of("https://example.com/coordinates")).build())
-                        .build())
-                .build();
-
-        val validTriangle = ObjectValue.builder()
-                .put("A",
-                        ObjectValue.builder().put("x", Value.of(1)).put("y", Value.of(2)).put("z", Value.of(3)).build())
-                .put("B",
-                        ObjectValue.builder().put("x", Value.of(1)).put("y", Value.of(2)).put("z", Value.of(3)).build())
-                .put("C",
-                        ObjectValue.builder().put("x", Value.of(1)).put("y", Value.of(2)).put("z", Value.of(3)).build())
-                .build();
-
-        val result = isCompliantWithExternalSchemas(validTriangle, triangleSchema, externals);
-
-        assertThat(result).isInstanceOf(BooleanValue.class).isEqualTo(Value.TRUE);
-    }
-
-    @Test
     @Timeout(30)
     @DisplayName("when many array elements are matched against a pattern that would backtrack catastrophically then the validation answers quickly")
     void whenManyElementsMatchBacktrackingPatternThenValidationAnswersQuickly() {
@@ -454,35 +292,6 @@ class SchemaValidationLibraryTests {
         val result = isCompliant(hostileArray, arraySchema);
 
         assertThat(result).isEqualTo(Value.FALSE);
-    }
-
-    @Test
-    void whenValidateWithExternalSchemasAndInvalidDataThenReturnsFalse() {
-        val coordinatesSchema = ObjectValue.builder().put("$id", Value.of("https://example.com/coordinates"))
-                .put("$schema", Value.of("https://json-schema.org/draft/2020-12/schema"))
-                .put("type", Value.of("object"))
-                .put("properties",
-                        ObjectValue.builder().put("x", ObjectValue.builder().put("type", Value.of("integer")).build())
-                                .put("y", ObjectValue.builder().put("type", Value.of("integer")).build())
-                                .put("z", ObjectValue.builder().put("type", Value.of("integer")).build()).build())
-                .build();
-
-        val externals = ArrayValue.builder().add(coordinatesSchema).build();
-
-        val triangleSchema = ObjectValue.builder().put("$id", Value.of("https://example.com/triangle"))
-                .put("type", Value.of("object"))
-                .put("properties",
-                        ObjectValue.builder().put("A",
-                                ObjectValue.builder().put("$ref", Value.of("https://example.com/coordinates")).build())
-                                .build())
-                .build();
-
-        val invalidTriangle = ObjectValue.builder().put("A", ObjectValue.builder().put("x", Value.of("not a number"))
-                .put("y", Value.of(2)).put("z", Value.of(3)).build()).build();
-
-        val result = isCompliantWithExternalSchemas(invalidTriangle, triangleSchema, externals);
-
-        assertThat(result).isInstanceOf(BooleanValue.class).isEqualTo(Value.FALSE);
     }
 
     @MethodSource
