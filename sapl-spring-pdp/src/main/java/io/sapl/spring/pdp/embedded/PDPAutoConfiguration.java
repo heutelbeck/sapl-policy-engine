@@ -234,7 +234,7 @@ public class PDPAutoConfiguration {
             val sourceConfig   = new RemoteBundleSourceConfig(props.getBaseUrl(), props.getPdpIds(),
                     RemoteBundleSourceConfig.FetchMode.valueOf(props.getMode().name()), props.getPollInterval(),
                     props.getLongPollTimeout(), props.getAuthHeaderName(), props.getAuthHeaderValue(),
-                    props.isAllowInsecureHttp(), props.isFollowRedirects(), securityPolicy,
+                    props.isAllowInsecureTransport(), props.isFollowRedirects(), securityPolicy,
                     props.getPdpIdPollIntervals(), props.getFirstBackoff(), props.getMaxBackoff(), props.getRealm(),
                     props.getIndexPath(), props.getStaleAfterNoContact(), props.getFailClosedAfterNoContact());
             log.info("Loading policies from remote bundles: {}", sourceConfig.baseUrl());

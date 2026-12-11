@@ -67,7 +67,7 @@ class RemoteBundleAutoConfigurationTests {
                     assertThat(p.getLongPollTimeout()).isEqualTo(Duration.ofSeconds(30));
                     assertThat(p.getAuthHeaderName()).isNull();
                     assertThat(p.getAuthHeaderValue()).isNull();
-                    assertThat(p.isAllowInsecureHttp()).isFalse();
+                    assertThat(p.isAllowInsecureTransport()).isFalse();
                     assertThat(p.isFollowRedirects()).isTrue();
                     assertThat(p.getPdpIdPollIntervals()).isEmpty();
                     assertThat(p.getFirstBackoff()).isEqualTo(Duration.ofMillis(500));
@@ -85,9 +85,9 @@ class RemoteBundleAutoConfigurationTests {
                     PREFIX + "remoteBundles.longPollTimeout=PT60S",
                     PREFIX + "remoteBundles.authHeaderName=Authorization",
                     PREFIX + "remoteBundles.authHeaderValue=Bearer token123",
-                    PREFIX + "remoteBundles.allowInsecureHttp=true", PREFIX + "remoteBundles.followRedirects=false",
-                    PREFIX + "remoteBundles.firstBackoff=PT1S", PREFIX + "remoteBundles.maxBackoff=PT30S")
-                    .run(context -> {
+                    PREFIX + "remoteBundles.allowInsecureTransport=true",
+                    PREFIX + "remoteBundles.followRedirects=false", PREFIX + "remoteBundles.firstBackoff=PT1S",
+                    PREFIX + "remoteBundles.maxBackoff=PT30S").run(context -> {
                         val props = context.getBean(EmbeddedPDPProperties.class).getRemoteBundles();
                         assertThat(props).satisfies(p -> {
                             assertThat(p.getBaseUrl()).isEqualTo("https://pap.example.com/bundles");
@@ -97,7 +97,7 @@ class RemoteBundleAutoConfigurationTests {
                             assertThat(p.getLongPollTimeout()).isEqualTo(Duration.ofSeconds(60));
                             assertThat(p.getAuthHeaderName()).isEqualTo("Authorization");
                             assertThat(p.getAuthHeaderValue()).isEqualTo("Bearer token123");
-                            assertThat(p.isAllowInsecureHttp()).isTrue();
+                            assertThat(p.isAllowInsecureTransport()).isTrue();
                             assertThat(p.isFollowRedirects()).isFalse();
                             assertThat(p.getFirstBackoff()).isEqualTo(Duration.ofSeconds(1));
                             assertThat(p.getMaxBackoff()).isEqualTo(Duration.ofSeconds(30));
@@ -161,7 +161,7 @@ class RemoteBundleAutoConfigurationTests {
                     PREFIX + "remoteBundles.baseUrl=http://localhost:1/bundles",
                     PREFIX + "remoteBundles.pdpIds[0]=default", PREFIX + "remoteBundles.authHeaderName=Authorization",
                     PREFIX + "remoteBundles.authHeaderValue=Bearer token123",
-                    PREFIX + "remoteBundles.allowInsecureHttp=true", PREFIX + "bundleSecurity.allowUnsigned=true")
+                    PREFIX + "remoteBundles.allowInsecureTransport=true", PREFIX + "bundleSecurity.allowUnsigned=true")
                     .run(context -> {
                         assertThat(context).hasNotFailed().hasSingleBean(DelegatingReactivePolicyDecisionPoint.class);
                     });

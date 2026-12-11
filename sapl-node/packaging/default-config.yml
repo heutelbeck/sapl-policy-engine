@@ -192,7 +192,7 @@ io.sapl:
     #   # longPollTimeout: PT30S
     #   # authHeaderName: Authorization
     #   # authHeaderValue: "Bearer <token>"
-    #   # allowInsecureHttp: false
+    #   # allowInsecureTransport: false
     #   # followRedirects: true
 
 # --- OAuth2 Resource Server ---

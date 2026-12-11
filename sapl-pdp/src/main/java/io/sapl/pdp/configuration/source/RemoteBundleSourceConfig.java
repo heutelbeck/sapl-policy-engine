@@ -51,7 +51,7 @@ import java.util.Objects;
  * optional HTTP header name for authentication (e.g., {@code Authorization})
  * @param authHeaderValue
  * optional HTTP header value for authentication (e.g., {@code Bearer <token>})
- * @param allowInsecureHttp
+ * @param allowInsecureTransport
  * whether authentication credentials may be sent over plaintext HTTP
  * @param followRedirects
  * whether to follow HTTP 3xx redirects
@@ -89,7 +89,7 @@ public record RemoteBundleSourceConfig(
         Duration longPollTimeout,
         @Nullable String authHeaderName,
         @Nullable String authHeaderValue,
-        boolean allowInsecureHttp,
+        boolean allowInsecureTransport,
         boolean followRedirects,
         BundleSecurityPolicy securityPolicy,
         Map<String, Duration> pdpIdPollIntervals,
@@ -110,7 +110,7 @@ public record RemoteBundleSourceConfig(
     static final String ERROR_FAIL_CLOSED_NOT_AFTER_STALE = "The failClosedAfterNoContact must be greater than staleAfterNoContact.";
     static final String ERROR_FIRST_BACKOFF_NON_POSITIVE = "The firstBackoff must be positive.";
     static final String ERROR_INDEX_PATH_BLANK = "The indexPath must not be null or blank when mode is MULTI.";
-    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Remote bundle credentials require https. Credentials over plaintext http are refused unless allowInsecureHttp is true.";
+    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Remote bundle credentials require https. Credentials over plaintext http are refused unless allowInsecureTransport is true.";
     static final String ERROR_LONG_POLL_TIMEOUT_NON_POSITIVE = "The longPollTimeout must be positive.";
     static final String ERROR_LONG_POLL_TIMEOUT_NULL = "The longPollTimeout must not be null.";
     static final String ERROR_MAX_BACKOFF_NON_POSITIVE = "The maxBackoff must be positive.";
@@ -123,7 +123,7 @@ public record RemoteBundleSourceConfig(
     static final String ERROR_REALM_BLANK = "The realm must not be null or blank when mode is MULTI.";
     static final String ERROR_SECURITY_POLICY_NULL = "The securityPolicy must not be null.";
     static final String ERROR_STALE_AFTER_NON_POSITIVE = "The staleAfterNoContact must be positive.";
-    static final String WARN_CREDENTIALS_OVER_PLAINTEXT = "Bundle source sends an authentication credential to '{}' over an unencrypted (http) connection because allowInsecureHttp is true. The credential travels in cleartext and can be read by anything on the network path.";
+    static final String WARN_CREDENTIALS_OVER_PLAINTEXT = "Bundle source sends an authentication credential to '{}' over an unencrypted (http) connection because allowInsecureTransport is true. The credential travels in cleartext and can be read by anything on the network path.";
 
     /**
      * Change detection mode for remote bundle fetching.
@@ -180,7 +180,7 @@ public record RemoteBundleSourceConfig(
             throw new PDPConfigurationException(ERROR_AUTH_HEADER_INCOMPLETE);
         }
         if (authHeaderValue != null) {
-            enforceCredentialTransportSecurity(baseUrl, allowInsecureHttp);
+            enforceCredentialTransportSecurity(baseUrl, allowInsecureTransport);
         }
         if (pdpIdPollIntervals == null) {
             pdpIdPollIntervals = Map.of();
@@ -202,11 +202,15 @@ public record RemoteBundleSourceConfig(
     // operator did not set one, floored so a fast poller does not warn on a brief blip.
     private static Duration defaultStaleAfterNoContact(FetchMode mode, Duration pollInterval,
             Duration longPollTimeout) {
-        final Duration cadence = mode == FetchMode.LONG_POLL ? longPollTimeout : pollInterval;
-        final Duration derived = cadence.multipliedBy(STALE_MULTIPLIER);
+        val cadence = mode == FetchMode.LONG_POLL ? longPollTimeout : pollInterval;
+        val derived = cadence.multipliedBy(STALE_MULTIPLIER);
         return derived.compareTo(STALE_FLOOR) > 0 ? derived : STALE_FLOOR;
     }
 
+    /**
+     * Convenience constructor for single-mode sources without a realm or index
+     * path that refuses to send a credential over plaintext http.
+     */
     public RemoteBundleSourceConfig(String baseUrl,
             List<String> pdpIds,
             FetchMode mode,
@@ -234,14 +238,15 @@ public record RemoteBundleSourceConfig(
             Duration longPollTimeout,
             @Nullable String authHeaderName,
             @Nullable String authHeaderValue,
-            boolean allowInsecureHttp,
+            boolean allowInsecureTransport,
             boolean followRedirects,
             BundleSecurityPolicy securityPolicy,
             Map<String, Duration> pdpIdPollIntervals,
             Duration firstBackoff,
             Duration maxBackoff) {
-        this(baseUrl, pdpIds, mode, pollInterval, longPollTimeout, authHeaderName, authHeaderValue, allowInsecureHttp,
-                followRedirects, securityPolicy, pdpIdPollIntervals, firstBackoff, maxBackoff, null, null, null, null);
+        this(baseUrl, pdpIds, mode, pollInterval, longPollTimeout, authHeaderName, authHeaderValue,
+                allowInsecureTransport, followRedirects, securityPolicy, pdpIdPollIntervals, firstBackoff, maxBackoff,
+                null, null, null, null);
     }
 
     /**
@@ -255,7 +260,7 @@ public record RemoteBundleSourceConfig(
             Duration longPollTimeout,
             @Nullable String authHeaderName,
             @Nullable String authHeaderValue,
-            boolean allowInsecureHttp,
+            boolean allowInsecureTransport,
             boolean followRedirects,
             BundleSecurityPolicy securityPolicy,
             Map<String, Duration> pdpIdPollIntervals,
@@ -263,9 +268,9 @@ public record RemoteBundleSourceConfig(
             Duration maxBackoff,
             @Nullable String realm,
             @Nullable String indexPath) {
-        this(baseUrl, pdpIds, mode, pollInterval, longPollTimeout, authHeaderName, authHeaderValue, allowInsecureHttp,
-                followRedirects, securityPolicy, pdpIdPollIntervals, firstBackoff, maxBackoff, realm, indexPath, null,
-                null);
+        this(baseUrl, pdpIds, mode, pollInterval, longPollTimeout, authHeaderName, authHeaderValue,
+                allowInsecureTransport, followRedirects, securityPolicy, pdpIdPollIntervals, firstBackoff, maxBackoff,
+                realm, indexPath, null, null);
     }
 
     // Redacts the credential so it never reaches logs, dumps, or exception
@@ -275,7 +280,7 @@ public record RemoteBundleSourceConfig(
         return "RemoteBundleSourceConfig[baseUrl=" + baseUrl + ", pdpIds=" + pdpIds + ", mode=" + mode
                 + ", pollInterval=" + pollInterval + ", longPollTimeout=" + longPollTimeout + ", authHeaderName="
                 + authHeaderName + ", authHeaderValue=" + (authHeaderValue == null ? null : "REDACTED")
-                + ", allowInsecureHttp=" + allowInsecureHttp + ", followRedirects=" + followRedirects
+                + ", allowInsecureTransport=" + allowInsecureTransport + ", followRedirects=" + followRedirects
                 + ", securityPolicy=" + securityPolicy + ", pdpIdPollIntervals=" + pdpIdPollIntervals
                 + ", firstBackoff=" + firstBackoff + ", maxBackoff=" + maxBackoff + ", realm=" + realm + ", indexPath="
                 + indexPath + "]";
@@ -289,11 +294,11 @@ public record RemoteBundleSourceConfig(
         return !isEncryptedBaseUrl(baseUrl);
     }
 
-    private static void enforceCredentialTransportSecurity(String baseUrl, boolean allowInsecureHttp) {
+    private static void enforceCredentialTransportSecurity(String baseUrl, boolean allowInsecureTransport) {
         if (!credentialIsExposed(baseUrl)) {
             return;
         }
-        if (!allowInsecureHttp) {
+        if (!allowInsecureTransport) {
             throw new PDPConfigurationException(ERROR_INSECURE_CREDENTIAL_TRANSPORT);
         }
         log.warn(WARN_CREDENTIALS_OVER_PLAINTEXT, baseUrl);

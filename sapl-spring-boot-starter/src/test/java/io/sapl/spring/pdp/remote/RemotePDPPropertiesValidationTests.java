@@ -47,7 +47,7 @@ class RemotePDPPropertiesValidationTests {
     private static final String TLS            = "io.sapl.pdp.remote.tls=true";
     private static final String OAUTH2         = "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp";
     private static final String TOKEN_RELAY    = "io.sapl.pdp.remote.tokenRelay=true";
-    private static final String ALLOW_INSECURE = "io.sapl.pdp.remote.allowInsecureHttp=true";
+    private static final String ALLOW_INSECURE = "io.sapl.pdp.remote.allowInsecureTransport=true";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(EnablePropertiesInApplicationTestRunnerConfiguration.class);
@@ -156,8 +156,8 @@ class RemotePDPPropertiesValidationTests {
                 arguments("timeout beyond the range", new String[] { "timeout=30d" }));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidTimings")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a backoff or timeout the client cannot use stops the configuration")
     void whenBackoffOrTimeoutIsInvalidThenConfigurationFails(String description, String[] timings) {
         val properties = Stream.of(timings).map(timing -> "io.sapl.pdp.remote." + timing).toArray(String[]::new);

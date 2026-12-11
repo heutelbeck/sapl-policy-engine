@@ -1044,7 +1044,7 @@ When `pdpConfigType=REMOTE_BUNDLES`, bundles are fetched from a remote HTTP serv
 | `io.sapl.pdp.embedded.remoteBundles.longPollTimeout` | `PT30S` | Server hold timeout for long-poll mode. |
 | `io.sapl.pdp.embedded.remoteBundles.authHeaderName` | none | HTTP header name for authentication (such as `Authorization`). |
 | `io.sapl.pdp.embedded.remoteBundles.authHeaderValue` | none | HTTP header value for authentication (such as `Bearer <token>`). |
-| `io.sapl.pdp.embedded.remoteBundles.allowInsecureHttp` | `false` | Permit configured auth headers over plaintext HTTP. Use only on trusted local or proxied hops. |
+| `io.sapl.pdp.embedded.remoteBundles.allowInsecureTransport` | `false` | Permit configured auth headers over plaintext HTTP. Use only on trusted local or proxied hops. |
 | `io.sapl.pdp.embedded.remoteBundles.followRedirects` | `true` | Follow HTTP 3xx redirects. |
 | `io.sapl.pdp.embedded.remoteBundles.pdpIdPollIntervals.<id>` | empty | Per-`pdpId` poll interval overrides. |
 | `io.sapl.pdp.embedded.remoteBundles.firstBackoff` | `PT0.5S` | Initial backoff after a fetch failure. |
@@ -1170,7 +1170,7 @@ The token is cached and refreshed by Spring's `OAuth2AuthorizedClientManager`. O
 | `io.sapl.pdp.remote.first-backoff` | transport default | Wait before the first retry after a failure. Set together with `max-backoff`. |
 | `io.sapl.pdp.remote.max-backoff` | transport default | Longest wait between retries. At least `first-backoff`. |
 | `io.sapl.pdp.remote.timeout` | `5s` | How long the client waits for a connection and the first decision before it decides `INDETERMINATE`. |
-| `io.sapl.pdp.remote.allow-insecure-http` | `false` | Permit a connection without TLS: plain `http://`, or RSocket without `tls`, `ssl-bundle` or `ignore-certificates`. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network, so such a connection fails the start unless this is set. The client logs a warning at the start. A Unix domain socket (`socket-path`) never leaves the host and needs neither TLS nor this property. For development only. |
+| `io.sapl.pdp.remote.allow-insecure-transport` | `false` | Permit a connection without TLS: plain `http://`, or RSocket without `tls`, `ssl-bundle` or `ignore-certificates`. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network, so such a connection fails the start unless this is set. The client logs a warning at the start. A Unix domain socket (`socket-path`) never leaves the host and needs neither TLS nor this property. For development only. |
 | `io.sapl.pdp.remote.seal-to` | empty | JWK file with the X25519 public key of the PDP. When set, the secrets of each subscription are sealed to this key before they are sent, so only the PDP can read them. Every secret is sealed, also a text that already is an `ENC[...]` token. A file that cannot be read or holds no usable key fails the start with an error that names this property. |
 | `io.sapl.pdp.remote.allow-unsealed-subscription-secrets` | `false` | Send the secrets of subscriptions as given when `seal-to` is not set. Without this property and without `seal-to`, a request whose subscription holds secrets fails with an exception before anything is sent. The client logs a warning at the start. Has no effect when `seal-to` is set. |
 
@@ -1250,7 +1250,7 @@ The corresponding `pdp.json` configures the JWT PIP with public key resolution.
     "jwt": {
       "secretsKey": "jwt",
       "publicKeyServer": {
-        "uri": "https://auth-server:9000/public-key/{kid}",
+        "url": "https://auth-server:9000/public-key/{kid}",
         "method": "GET",
         "keyCachingTtlMillis": 300000
       }

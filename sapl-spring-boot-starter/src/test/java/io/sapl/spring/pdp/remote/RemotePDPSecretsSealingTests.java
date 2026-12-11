@@ -68,7 +68,7 @@ class RemotePDPSecretsSealingTests {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RemotePDPAutoConfiguration.class))
             .withPropertyValues("io.sapl.pdp.remote.enabled=true", "io.sapl.pdp.remote.key=aKey",
-                    "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true");
+                    "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-transport=true");
 
     private final List<String> received = Collections.synchronizedList(new ArrayList<>());
     private HttpServer         pdp;

@@ -213,9 +213,9 @@ class RemoteBundleSourceConfigTests {
     }
 
     private static RemoteBundleSourceConfig config(String baseUrl, String authName, String authValue,
-            boolean allowInsecureHttp) {
+            boolean allowInsecureTransport) {
         return new RemoteBundleSourceConfig(baseUrl, List.of("default"), RemoteBundleSourceConfig.FetchMode.POLLING,
-                Duration.ofMillis(100), Duration.ofSeconds(5), authName, authValue, allowInsecureHttp, true, POLICY,
-                Map.of(), Duration.ofMillis(50), Duration.ofMillis(200));
+                Duration.ofMillis(100), Duration.ofSeconds(5), authName, authValue, allowInsecureTransport, true,
+                POLICY, Map.of(), Duration.ofMillis(50), Duration.ofMillis(200));
     }
 }

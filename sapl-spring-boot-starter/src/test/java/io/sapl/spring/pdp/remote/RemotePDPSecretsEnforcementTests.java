@@ -95,7 +95,7 @@ class RemotePDPSecretsEnforcementTests {
         registry.add("io.sapl.pdp.remote.type", () -> "http");
         registry.add("io.sapl.pdp.remote.host", () -> "http://127.0.0.1:" + PDP.getAddress().getPort());
         registry.add("io.sapl.pdp.remote.bearer-token", () -> "aToken");
-        registry.add("io.sapl.pdp.remote.allow-insecure-http", () -> "true");
+        registry.add("io.sapl.pdp.remote.allow-insecure-transport", () -> "true");
     }
 
     @Nested

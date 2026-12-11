@@ -142,7 +142,7 @@ class RemotePDPOAuth2IT {
                 "spring.security.oauth2.client.registration." + REGISTRATION_ID
                         + ".authorization-grant-type=client_credentials",
                 "spring.security.oauth2.client.provider." + REGISTRATION_ID + ".token-uri=" + tokenUri,
-                "io.sapl.pdp.remote.allow-insecure-http=true" };
+                "io.sapl.pdp.remote.allow-insecure-transport=true" };
     }
 
     private void runWithPdp(String[] properties, AuthorizationDecision expected) {

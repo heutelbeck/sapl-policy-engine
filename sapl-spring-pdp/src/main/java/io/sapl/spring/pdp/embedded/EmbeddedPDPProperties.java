@@ -348,7 +348,7 @@ public class EmbeddedPDPProperties {
          * Whether authentication credentials may be sent over plaintext HTTP.
          * Keep disabled outside trusted local or proxied deployments.
          */
-        private boolean allowInsecureHttp = false;
+        private boolean allowInsecureTransport = false;
 
         /**
          * Whether to follow HTTP 3xx redirects.

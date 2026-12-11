@@ -49,7 +49,7 @@ All properties live under `io.sapl.pdp.embedded.remoteBundles`:
 | `longPollTimeout`    | `Duration`               | `PT30S`      | Server hold time (LONG_POLL mode).       |
 | `authHeaderName`     | `String`                 | _(none)_     | HTTP header name for authentication.     |
 | `authHeaderValue`    | `String`                 | _(none)_     | HTTP header value for authentication.    |
-| `allowInsecureHttp`  | `boolean`                | `false`      | Permit auth credentials over plaintext HTTP. |
+| `allowInsecureTransport` | `boolean`             | `false`      | Permit auth credentials over plaintext HTTP. |
 | `followRedirects`     | `boolean`                | `true`       | Follow HTTP 3xx redirects.               |
 | `pdpIdPollIntervals`| `Map<String, Duration>`  | _(empty)_    | Per-pdpId poll interval overrides.       |
 | `firstBackoff`        | `Duration`               | `PT0.5S`     | Initial backoff after a fetch failure.   |
@@ -104,7 +104,7 @@ This covers OAuth2 bearer tokens, static API keys, and custom authentication hea
 Both `authHeaderName` and `authHeaderValue` must be provided together or both omitted.
 When an authentication header is configured, the bundle URL must use `https` by default.
 For trusted local or TLS-terminating deployments that intentionally use plaintext HTTP,
-set `allowInsecureHttp: true`. The node logs a warning because the credential is sent
+set `allowInsecureTransport: true`. The node logs a warning because the credential is sent
 in cleartext on that hop.
 
 ### Bundle Security

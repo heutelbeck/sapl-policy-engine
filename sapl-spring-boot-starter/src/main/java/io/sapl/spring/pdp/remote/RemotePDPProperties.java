@@ -57,7 +57,7 @@ public class RemotePDPProperties implements Validator {
     static final String ERROR_HOST_INVALID              = "The host is not a valid URL.";
     static final String ERROR_HOST_REQUIRED_HTTP        = "The host containing the http URL is required.";
     static final String ERROR_HOST_REQUIRED_RSOCKET     = "The host (hostname) is required for the rsocket transport unless socketPath is set.";
-    static final String ERROR_INSECURE_TRANSPORT        = "Refusing to connect to the remote PDP over an unencrypted channel. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
+    static final String ERROR_INSECURE_TRANSPORT        = "Refusing to connect to the remote PDP over an unencrypted channel. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-transport=true to permit this for local development only.";
     static final String ERROR_OAUTH2_WITH_BASIC         = "The oauth2.client-registration-id cannot be combined with key/secret authentication.";
     static final String ERROR_OAUTH2_WITH_BEARER        = "The oauth2.client-registration-id cannot be combined with bearer-token authentication.";
     static final String ERROR_OAUTH2_WITH_TOKEN_RELAY   = "The oauth2.client-registration-id cannot be combined with token-relay authentication.";
@@ -155,7 +155,7 @@ public class RemotePDPProperties implements Validator {
      * read and decisions forged on the network. A Unix domain socket needs no
      * TLS. For development only.
      */
-    private boolean allowInsecureHttp = false;
+    private boolean allowInsecureTransport = false;
 
     /**
      * The interval of the RSocket keep-alive frames. Only used with type
@@ -284,12 +284,12 @@ public class RemotePDPProperties implements Validator {
                 && duration.compareTo(Duration.ofMillis(Integer.MAX_VALUE)) <= 0;
     }
 
-    private static boolean isHttpsHost(RemotePDPProperties properties) {
+    static boolean isHttpsHost(RemotePDPProperties properties) {
         return properties.host.regionMatches(true, 0, "https://", 0, "https://".length());
     }
 
     private void validateTransportSecurity(RemotePDPProperties properties, Errors errors) {
-        if (isChannelEncrypted(properties) || properties.allowInsecureHttp) {
+        if (isChannelEncrypted(properties) || properties.allowInsecureTransport) {
             return;
         }
         errors.reject("insecure-transport", ERROR_INSECURE_TRANSPORT);

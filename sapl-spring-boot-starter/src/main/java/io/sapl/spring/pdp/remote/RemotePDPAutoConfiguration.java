@@ -49,6 +49,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
+import static io.sapl.spring.pdp.remote.RemotePDPProperties.ERROR_INSECURE_TRANSPORT;
+import static io.sapl.spring.pdp.remote.RemotePDPProperties.isHttpsHost;
+
 /**
  * Provides a remote PDP over HTTP or RSocket when {@code io.sapl.pdp.remote.enabled}
  * is set. Refuses to connect over an unencrypted channel unless this is
@@ -61,7 +64,6 @@ import lombok.val;
 @ConditionalOnProperty(prefix = "io.sapl.pdp.remote", name = "enabled", havingValue = "true")
 public class RemotePDPAutoConfiguration {
 
-    static final String ERROR_INSECURE_TRANSPORT                     = "Refusing to connect to the remote PDP over an unencrypted channel. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
     static final String ERROR_OAUTH2_REGISTRATION_REPOSITORY_MISSING = """
             io.sapl.pdp.remote.oauth2.client-registration-id=%s is configured but no \
             ReactiveClientRegistrationRepository bean is available. \
@@ -73,7 +75,7 @@ public class RemotePDPAutoConfiguration {
     static final String ERROR_SSL_BUNDLES_MISSING                    = "The ssl-bundle %s is configured in io.sapl.pdp.remote.ssl-bundle, but no SslBundles bean is available.";
     static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s.";
 
-    static final String WARN_INSECURE_TRANSPORT = "Connecting to the remote PDP over an unencrypted channel because io.sapl.pdp.remote.allow-insecure-http is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls) in production.";
+    static final String WARN_INSECURE_TRANSPORT = "Connecting to the remote PDP over an unencrypted channel because io.sapl.pdp.remote.allow-insecure-transport is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls) in production.";
 
     private static final String TYPE_HTTP    = "http";
     private static final String TYPE_RSOCKET = "rsocket";
@@ -106,11 +108,11 @@ public class RemotePDPAutoConfiguration {
         log.info("Binding to http remote PDP server: {}.", configuration.getHost());
         val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(configuration.getHost());
         applyHttpAuthentication(builder);
-        enforceTransportSecurity(isHttpsHost());
+        enforceTransportSecurity(isHttpsHost(configuration));
         applyHttpTls(builder);
         // Transport decision already vetted above, so the builder's own guard needs the
         // opt-in.
-        if (!isHttpsHost()) {
+        if (!isHttpsHost(configuration)) {
             builder.allowInsecureTransport();
         }
         if (!configuration.getSealTo().isEmpty()) {
@@ -267,14 +269,10 @@ public class RemotePDPAutoConfiguration {
         if (channelEncrypted) {
             return;
         }
-        if (!configuration.isAllowInsecureHttp()) {
+        if (!configuration.isAllowInsecureTransport()) {
             throw new IllegalStateException(ERROR_INSECURE_TRANSPORT);
         }
         log.warn(WARN_INSECURE_TRANSPORT);
-    }
-
-    private boolean isHttpsHost() {
-        return configuration.getHost().regionMatches(true, 0, "https://", 0, "https://".length());
     }
 
     private static String extractCurrentToken() {

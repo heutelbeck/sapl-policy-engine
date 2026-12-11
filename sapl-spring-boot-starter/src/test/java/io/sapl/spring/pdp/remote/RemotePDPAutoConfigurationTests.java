@@ -86,10 +86,11 @@ class RemotePDPAutoConfigurationTests {
                 arguments("rsocket api key", RSocketRemotePolicyDecisionPoint.class, false,
                         new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
                                 "io.sapl.pdp.remote.bearerToken=anApiKey",
-                                "io.sapl.pdp.remote.allow-insecure-http=true" }),
+                                "io.sapl.pdp.remote.allow-insecure-transport=true" }),
                 arguments("rsocket basic", RSocketRemotePolicyDecisionPoint.class, false,
                         new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, "io.sapl.pdp.remote.key=aKey",
-                                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true" }),
+                                "io.sapl.pdp.remote.secret=aSecret",
+                                "io.sapl.pdp.remote.allow-insecure-transport=true" }),
                 arguments("rsocket tls", RSocketRemotePolicyDecisionPoint.class, false,
                         new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
                                 "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.tls=true" }),
@@ -103,12 +104,12 @@ class RemotePDPAutoConfigurationTests {
                 arguments("rsocket oauth2 with registration bean", RSocketRemotePolicyDecisionPoint.class, true,
                         new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
                                 "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp",
-                                "io.sapl.pdp.remote.allow-insecure-http=true" }),
+                                "io.sapl.pdp.remote.allow-insecure-transport=true" }),
                 arguments("http credentials over plaintext explicitly allowed",
                         RemoteHttpReactivePolicyDecisionPoint.class, false,
                         new String[] { HTTP, ENABLED, "io.sapl.pdp.remote.host=http://localhost:8080",
                                 "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret",
-                                "io.sapl.pdp.remote.allow-insecure-http=true" }));
+                                "io.sapl.pdp.remote.allow-insecure-transport=true" }));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -125,7 +126,7 @@ class RemotePDPAutoConfigurationTests {
     }
 
     @Test
-    @DisplayName("an rsocket connection over a unix domain socket starts without allow-insecure-http and without a warning")
+    @DisplayName("an rsocket connection over a unix domain socket starts without allow-insecure-transport and without a warning")
     void whenSocketPathThenRemotePdpStartsWithoutOptInAndWithoutWarning() {
         val appender = new ListAppender<ILoggingEvent>();
         val loggers  = List.of((Logger) LoggerFactory.getLogger(RemotePDPAutoConfiguration.class),
