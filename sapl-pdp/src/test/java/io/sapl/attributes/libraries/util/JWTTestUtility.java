@@ -27,18 +27,25 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
+import lombok.SneakyThrows;
 import lombok.val;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.security.PrivateKey;
+import java.security.Signature;
 import java.security.interfaces.ECPrivateKey;
+import java.security.spec.MGF1ParameterSpec;
+import java.security.spec.PSSParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 
 public class JWTTestUtility {
 
-    static final String ERROR_UNSUPPORTED_KEY = "The type of the provided key is not supported!";
+    static final String ERROR_UNSUPPORTED_KEY = "The type of the provided key is not supported.";
 
     static final long TIME_UNIT             = 2000L; // two seconds in millis
     static final long SYNCHRONOUS_TIME_UNIT = 50L; // fifty milliseconds
@@ -107,7 +114,82 @@ public class JWTTestUtility {
     }
 
     public static String encodeSecretKey(SecretKey secretKey) {
-        return java.util.Base64.getUrlEncoder().encodeToString(secretKey.getEncoded());
+        return Base64.getUrlEncoder().encodeToString(secretKey.getEncoded());
+    }
+
+    /**
+     * @return the base64url text of some bytes, without padding
+     */
+    public static String base64Url(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /**
+     * @return the base64url text of the UTF-8 bytes of a text, without padding
+     */
+    public static String base64Url(String text) {
+        return base64Url(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * @return the ES256 signature of some bytes as base64url, without padding
+     */
+    @SneakyThrows
+    public static String es256Signature(byte[] signed, PrivateKey key) {
+        val signature = Signature.getInstance("SHA256withECDSAinP1363Format");
+        signature.initSign(key);
+        signature.update(signed);
+        return base64Url(signature.sign());
+    }
+
+    /**
+     * Builds a token from two parts as they are, signed with ES256 over exactly
+     * their text. The parts need not be what a library would write.
+     *
+     * @return the token in compact form
+     */
+    public static String es256TokenOfParts(String headerPart, String payloadPart, PrivateKey key) {
+        val signedText = headerPart + "." + payloadPart;
+        return signedText + "." + es256Signature(signedText.getBytes(StandardCharsets.UTF_8), key);
+    }
+
+    /**
+     * Builds a token from the bytes of a header and of a payload as they are,
+     * signed with ES256.
+     *
+     * @return the token in compact form
+     */
+    public static String es256TokenOf(byte[] header, byte[] payload, PrivateKey key) {
+        return es256TokenOfParts(base64Url(header), base64Url(payload), key);
+    }
+
+    /**
+     * Builds a token from the JSON of a header and of a payload as they are,
+     * signed with ES256.
+     *
+     * @return the token in compact form
+     */
+    public static String es256TokenOf(String header, String payload, PrivateKey key) {
+        return es256TokenOf(header.getBytes(StandardCharsets.UTF_8), payload.getBytes(StandardCharsets.UTF_8), key);
+    }
+
+    /**
+     * Builds a token from the JSON of a header and of a payload as they are,
+     * signed with RS256 or PS256. No library is asked whether the key may sign.
+     *
+     * @return the token in compact form
+     */
+    @SneakyThrows
+    public static String rsaTokenOf(String algorithm, String header, String payload, PrivateKey key) {
+        val isPss     = "PS256".equals(algorithm);
+        val signature = Signature.getInstance(isPss ? "RSASSA-PSS" : "SHA256withRSA");
+        if (isPss) {
+            signature.setParameter(new PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1));
+        }
+        val signedText = base64Url(header) + "." + base64Url(payload);
+        signature.initSign(key);
+        signature.update(signedText.getBytes(StandardCharsets.UTF_8));
+        return signedText + "." + base64Url(signature.sign());
     }
 
     public static TextValue replacePayload(TextValue signedJWT, JWTClaimsSet tamperedPayload) {

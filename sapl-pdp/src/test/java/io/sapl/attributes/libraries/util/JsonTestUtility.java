@@ -129,7 +129,7 @@ public class JsonTestUtility {
      * omit
      * @return variables map containing JWT config with public key server
      */
-    public static Map<String, Value> publicKeyUriVariables(MockWebServer server, String method) {
+    public static Map<String, Value> publicKeyUrlVariables(MockWebServer server, String method) {
 
         val keyNode   = MAPPER.createObjectNode();
         val valueNode = serverNode(server, method, null);
@@ -142,10 +142,10 @@ public class JsonTestUtility {
         val valueNode = MAPPER.createObjectNode();
 
         if (null != server) {
-            valueNode.put(JWTKeyProvider.PUBLIC_KEY_URI_KEY, server.url("/") + "public-keys/{kid}");
+            valueNode.put(JWTKeyProvider.PUBLIC_KEY_URL_KEY, server.url("/") + "public-keys/{kid}");
             // The mock web server serves plain http, which the provider rejects
             // by default. Opt in explicitly, mirroring the local-development path.
-            valueNode.put(JWTKeyProvider.ALLOW_INSECURE_HTTP, true);
+            valueNode.put(JWTKeyProvider.ALLOW_INSECURE_TRANSPORT, true);
         }
         if (null != method && !method.isEmpty()) {
             if ("NONETEXT".equals(method)) {

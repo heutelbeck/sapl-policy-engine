@@ -73,7 +73,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@DisplayName("JWTPolicyInformationPoint (vnext)")
+@DisplayName("JWTPolicyInformationPoint")
 class JWTPolicyInformationPointTests {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -139,7 +139,7 @@ class JWTPolicyInformationPointTests {
         @Test
         @DisplayName("no token under jwt key emits MISSING_TOKEN")
         void whenNoTokenInSecretsThenMissingToken() {
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of());
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of());
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -152,7 +152,7 @@ class JWTPolicyInformationPointTests {
         @Test
         @DisplayName("non-text token value emits MISSING_TOKEN")
         void whenTokenValueIsNotTextThenMissingToken() {
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", Value.of(42)));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", Value.of(42)));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream)
@@ -168,7 +168,7 @@ class JWTPolicyInformationPointTests {
         @Test
         @DisplayName("non-JWT string emits MALFORMED")
         void whenMalformedTokenThenMalformed() {
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null),
                     Map.of("jwt", Value.of("MALFORMED TOKEN")));
 
             try (val stream = sut.token(accessCtx)) {
@@ -182,7 +182,7 @@ class JWTPolicyInformationPointTests {
         @Test
         @DisplayName("numeric-string token emits MALFORMED")
         void whenNumericTokenValueInSecretsThenMalformed() {
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", Value.of("50000")));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", Value.of("50000")));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream)
@@ -202,7 +202,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, KeyTestUtility.generateInvalidRSAPublicKey());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -219,7 +219,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().claim("exp", 1.0E33).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, KeyTestUtility.generateInvalidRSAPublicKey());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(field(v, "validity")).isNotNull());
@@ -326,7 +326,7 @@ class JWTPolicyInformationPointTests {
             val header    = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
             val claims    = new JWTClaimsSet.Builder().build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("UNTRUSTED"));
@@ -361,7 +361,7 @@ class JWTPolicyInformationPointTests {
             val header    = new JWSHeader.Builder(JWSAlgorithm.RS256).build();
             val claims    = new JWTClaimsSet.Builder().build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("INCOMPLETE"));
@@ -374,7 +374,7 @@ class JWTPolicyInformationPointTests {
             val header    = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("").build();
             val claims    = new JWTClaimsSet.Builder().build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("INCOMPLETE"));
@@ -388,7 +388,7 @@ class JWTPolicyInformationPointTests {
                     .build();
             val claims    = new JWTClaimsSet.Builder().build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("INCOMPATIBLE"));
@@ -409,7 +409,7 @@ class JWTPolicyInformationPointTests {
             val tamperedClaims = new JWTClaimsSet.Builder().jwtID("").build();
             val originalJwt    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             val source         = JWTTestUtility.replacePayload(originalJwt, tamperedClaims);
-            val accessCtx      = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx      = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("UNTRUSTED"));
@@ -424,7 +424,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -447,7 +447,7 @@ class JWTPolicyInformationPointTests {
             val claims    = new JWTClaimsSet.Builder().expirationTime(Date.from(NOW.minusSeconds(2)))
                     .notBeforeTime(Date.from(NOW.plusSeconds(2))).build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("NEVER_VALID"));
@@ -461,7 +461,7 @@ class JWTPolicyInformationPointTests {
             val header    = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
             val claims    = new JWTClaimsSet.Builder().expirationTime(Date.from(NOW.minusSeconds(2))).build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("EXPIRED"));
@@ -477,7 +477,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().expirationTime(Date.from(expiry)).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("VALID"));
@@ -496,7 +496,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().notBeforeTime(Date.from(nbf)).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("IMMATURE"));
@@ -513,7 +513,7 @@ class JWTPolicyInformationPointTests {
             val header    = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
             val claims    = new JWTClaimsSet.Builder().notBeforeTime(Date.from(NOW.minusSeconds(2))).build();
             val source    = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -534,7 +534,7 @@ class JWTPolicyInformationPointTests {
                     .build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("IMMATURE"));
@@ -556,7 +556,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().expirationTime(expiry).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("VALID"));
@@ -575,7 +575,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().notBeforeTime(Date.from(nbf)).expirationTime(expiry).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("IMMATURE"));
@@ -600,7 +600,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().subject("user123").build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -631,7 +631,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().notBeforeTime(nbf).expirationTime(exp).issueTime(iat).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -657,7 +657,7 @@ class JWTPolicyInformationPointTests {
                     {"sub":"user123","exp":1635251715,"numbers":[%s]}""".formatted(numbers)));
             token.sign(new RSASSASigner(keyPair.getPrivate()));
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null),
                     Map.of("jwt", Value.of(token.serialize())));
 
             try (val stream = sut.token(accessCtx)) {
@@ -671,19 +671,20 @@ class JWTPolicyInformationPointTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a payload that is no JSON object is not exposed")
+        @DisplayName("a payload the engine does not read as a JSON object is not exposed and the token is malformed")
         void whenPayloadIsNoJsonObjectThenPayloadIsNull(String description, String payload) throws JOSEException {
             val header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
             val token  = new JWSObject(header, new Payload(payload));
             token.sign(new RSASSASigner(keyPair.getPrivate()));
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null),
                     Map.of("jwt", Value.of(token.serialize())));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
                     assertThat(field(v, "payload")).isEqualTo(Value.NULL);
                     assertThat(field(v, "scopeArray")).isEqualTo(Value.EMPTY_ARRAY);
+                    assertThat(validity(v)).isEqualTo("MALFORMED");
                 });
             }
         }
@@ -699,8 +700,8 @@ class JWTPolicyInformationPointTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a header the value model does not admit is not exposed")
-        void whenHeaderIsNotAdmittedThenHeaderIsNull(String description, String parameter)
+        @DisplayName("a header the value model does not admit makes the token malformed and nothing of it is exposed")
+        void whenHeaderIsNotAdmittedThenTokenIsMalformed(String description, String parameter)
                 throws JOSEException, ParseException {
             val header = JWSHeader.parse(Base64URL.encode("""
                     {"alg":"RS256","kid":"%s","extra":%s}""".formatted(kid, parameter)));
@@ -708,23 +709,26 @@ class JWTPolicyInformationPointTests {
                     {"sub":"user123"}"""));
             token.sign(new RSASSASigner(keyPair.getPrivate()));
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null),
                     Map.of("jwt", Value.of(token.serialize())));
 
             try (val stream = sut.token(accessCtx)) {
-                StreamAssertions.assertThat(stream)
-                        .awaitsNext(v -> assertThat(field(v, "header")).isEqualTo(Value.NULL));
+                StreamAssertions.assertThat(stream).awaitsNext(v -> {
+                    assertThat(field(v, "header")).isEqualTo(Value.EMPTY_OBJECT);
+                    assertThat(field(v, "payload")).isEqualTo(Value.EMPTY_OBJECT);
+                    assertThat(validity(v)).isEqualTo("MALFORMED");
+                });
             }
         }
 
-        static Stream<Arguments> whenHeaderIsNotAdmittedThenHeaderIsNull() {
+        static Stream<Arguments> whenHeaderIsNotAdmittedThenTokenIsMalformed() {
             return Stream.of(arguments("number outside the value model", "[1E-1001]"));
         }
 
         @Test
         @DisplayName("missing token yields empty header and payload")
         void whenMissingTokenThenEmptyHeaderAndPayload() {
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of());
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of());
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
@@ -749,7 +753,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("myToken", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("myToken", source));
 
             try (val stream = sut.token(accessCtx, Value.of("myToken"))) {
                 StreamAssertions.assertThat(stream)
@@ -801,6 +805,13 @@ class JWTPolicyInformationPointTests {
                 StreamAssertions.assertThat(stream)
                         .awaitsNext(v -> assertThat(field(v, "valid")).isEqualTo(Value.FALSE));
             }
+        }
+
+        @Test
+        @DisplayName("the documentation lists no HMAC algorithm as verified and says that such a token is never trusted")
+        void whenDocumentationIsReadThenNoHmacAlgorithmIsListedAsVerified() {
+            assertThat(JWTPolicyInformationPoint.DOCUMENTATION).doesNotContain("* HMAC").contains(
+                    "A token signed with HS256, HS384 or HS512 is never trusted, because the PIP knows public keys only.");
         }
 
         @Test
@@ -940,7 +951,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().expirationTime(Date.from(NOW.plusSeconds(999_999))).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(validity(v)).isEqualTo("VALID"));
@@ -959,7 +970,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().expirationTime(new Date(999_999_999_999_999L)).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream)
@@ -977,7 +988,7 @@ class JWTPolicyInformationPointTests {
             val claims = new JWTClaimsSet.Builder().expirationTime(new Date(1635251715000L)).build();
             val source = JWTTestUtility.buildAndSignJwt(header, claims, keyPair);
             cacheServerKey(kid, keyPair.getPublic());
-            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null), Map.of("jwt", source));
+            val accessCtx = ctx(JsonTestUtility.publicKeyUrlVariables(server, null), Map.of("jwt", source));
 
             try (val stream = sut.token(accessCtx)) {
                 StreamAssertions.assertThat(stream)

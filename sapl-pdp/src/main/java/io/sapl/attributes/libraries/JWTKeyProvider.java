@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -48,7 +49,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * a TTL-bounded cache. Synchronous: a call to {@link #provide(String,
  * JsonNode)} blocks until the key is available or the request fails.
  * <p>
- * Cache entries are scoped to the (resolved key-server URI, kid) pair
+ * Cache entries are scoped to the (resolved key-server URL, kid) pair
  * so a key fetched for one key-server configuration is never served
  * under a different configuration that happens to reference the same
  * kid, and each entry expires by the TTL of the configuration that
@@ -59,28 +60,34 @@ public class JWTKeyProvider {
 
     static final String ERROR_JWT_KEY_CACHING_CONFIGURATION = "The provided caching configuration was not understood: %s.";
 
-    static final String WARN_JWT_KEY_SERVER_HTTP             = "JWT public-key server returned HTTP {} for kid '{}' at '{}'. Token signatures cannot be verified.";
-    static final String WARN_JWT_KEY_SERVER_INSECURE_ALLOWED = "Fetching JWT trust anchor for kid '{}' from '{}' over an insecure scheme because 'allowInsecureHttp' is enabled in the key-server configuration. A network attacker on this hop can forge tokens this PIP will trust. Do not use in production.";
-    static final String WARN_JWT_KEY_SERVER_INSECURE_SCHEME  = "JWT public-key server URI '{}' for kid '{}' does not use https. The trust anchor is not fetched over an unauthenticated channel. Token signatures cannot be verified. Enable 'allowInsecureHttp' in the key-server configuration only for local development.";
-    static final String WARN_JWT_KEY_SERVER_IO               = "JWT public-key fetch failed for kid '{}' at '{}': {}. Token signatures cannot be verified.";
-    static final String WARN_JWT_KEY_SERVER_OVERSIZE         = "JWT public-key response for kid '{}' from '{}' exceeded the {}-byte limit and was rejected. Token signatures cannot be verified.";
-    static final String WARN_JWT_KEY_SERVER_UNDECODABLE      = "JWT public-key response for kid '{}' from '{}' could not be decoded as an X509 public key.";
+    static final String WARN_JWT_KEY_SERVER_HTTP             = "JWT public-key server returned HTTP {} for kid '{}'. Token signatures cannot be verified.";
+    static final String WARN_JWT_KEY_SERVER_INSECURE_ALLOWED = "Fetching JWT trust anchor for kid '{}' over an insecure scheme because 'allowInsecureTransport' is enabled in the key-server configuration. A network attacker on this hop can forge tokens this PIP will trust. Do not use in production.";
+    static final String WARN_JWT_KEY_SERVER_INSECURE_SCHEME  = "JWT public-key server URL for kid '{}' does not use https. The trust anchor is not fetched over an unauthenticated channel. Token signatures cannot be verified. Enable 'allowInsecureTransport' in the key-server configuration only for local development.";
+    static final String WARN_JWT_KEY_SERVER_IO               = "JWT public-key fetch failed for kid '{}': {}";
+    static final String WARN_JWT_KEY_SERVER_OVERSIZE         = "JWT public-key response for kid '{}' exceeded the {}-byte limit and was rejected. Token signatures cannot be verified.";
+    static final String WARN_JWT_KEY_SERVER_UNDECODABLE      = "JWT public-key response for kid '{}' could not be decoded as an X509 public key.";
+    static final String WARN_JWT_KEY_SERVER_URL_NOT_TEXT     = "The 'url' of the JWT public-key server configuration is not a text. Token signatures cannot be verified.";
+    static final String WARN_JWT_KEY_SERVER_URL_UNUSABLE     = "The URL of the JWT public-key server for kid '{}' is not a valid http or https URL with a host. Token signatures cannot be verified.";
+    static final String WARN_JWT_KID_DOT_SEGMENT             = "JWT public-key fetch rejected: the key id is a dot segment of a path. Token signatures cannot be verified.";
     static final String WARN_JWT_KID_REJECTED                = "JWT public-key fetch rejected: the key id contains characters outside the permitted set [A-Za-z0-9._-]. Token signatures cannot be verified.";
 
     // The kid comes from an unverified JWT header and is interpolated into the
-    // operator's key-server URI template. Restricting it to base64url-safe
-    // characters prevents path, query, authority, or CRLF injection.
-    private static final Regex    SAFE_KEY_ID            = LinearRegex.compileWholeTextOrRefuse("[A-Za-z0-9._-]+");
-    public static final String    PUBLIC_KEY_URI_KEY     = "uri";
-    public static final String    PUBLIC_KEY_METHOD_KEY  = "method";
-    public static final String    KEY_CACHING_TTL_MILLIS = "keyCachingTtlMillis";
-    public static final String    ALLOW_INSECURE_HTTP    = "allowInsecureHttp";
-    static final long             DEFAULT_CACHING_TTL    = 300_000L;
-    private static final Duration HTTP_REQUEST_TIMEOUT   = Duration.ofSeconds(10L);
-    private static final String   HTTPS_SCHEME           = "https";
+    // operator's key-server URL template. Restricting it to base64url-safe
+    // characters prevents path, query, authority, or CRLF injection. A key id
+    // that is a dot segment has only safe characters and would still change the
+    // path of the request.
+    private static final Regex       SAFE_KEY_ID              = LinearRegex.compileWholeTextOrRefuse("[A-Za-z0-9._-]+");
+    private static final Set<String> DOT_SEGMENTS             = Set.of(".", "..");
+    public static final String       PUBLIC_KEY_URL_KEY       = "url";
+    public static final String       PUBLIC_KEY_METHOD_KEY    = "method";
+    public static final String       KEY_CACHING_TTL_MILLIS   = "keyCachingTtlMillis";
+    public static final String       ALLOW_INSECURE_TRANSPORT = "allowInsecureTransport";
+    static final long                DEFAULT_CACHING_TTL      = 300_000L;
+    private static final Duration    HTTP_REQUEST_TIMEOUT     = Duration.ofSeconds(10L);
+    private static final String      HTTPS_SCHEME             = "https";
     // The response body is attacker-controllable on the key-server hop, so cap it
     // to keep an oversized reply from exhausting the heap.
-    private static final int MAX_KEY_RESPONSE_BYTES = 256 * 1024;
+    static final int MAX_KEY_RESPONSE_BYTES = 256 * 1024;
 
     /**
      * Exception indicating a caching error.
@@ -95,6 +102,8 @@ public class JWTKeyProvider {
     private final Queue<CacheEntry>  cachingTimes;
     private final HttpClient         httpClient;
     private final Clock              clock;
+
+    private final JWTRateLimitedLog limitedLog = new JWTRateLimitedLog(log);
 
     /**
      * Creates a JWTKeyProvider backed by the given {@link HttpClient}
@@ -130,8 +139,12 @@ public class JWTKeyProvider {
      * @throws CachingException if the caching configuration is invalid
      */
     public Optional<Key> provide(String kid, JsonNode jPublicKeyServer) throws CachingException {
-        val jUri = jPublicKeyServer.get(PUBLIC_KEY_URI_KEY);
-        if (null == jUri) {
+        val jUrl = jPublicKeyServer.get(PUBLIC_KEY_URL_KEY);
+        if (null == jUrl) {
+            return Optional.empty();
+        }
+        if (!jUrl.isString()) {
+            limitedLog.warn(WARN_JWT_KEY_SERVER_URL_NOT_TEXT);
             return Optional.empty();
         }
 
@@ -146,28 +159,28 @@ public class JWTKeyProvider {
             throw new CachingException(ERROR_JWT_KEY_CACHING_CONFIGURATION.formatted(jTtl));
         }
 
-        val jInsecure         = jPublicKeyServer.get(ALLOW_INSECURE_HTTP);
-        val allowInsecureHttp = null != jInsecure && jInsecure.isBoolean() && jInsecure.booleanValue();
+        val jInsecure              = jPublicKeyServer.get(ALLOW_INSECURE_TRANSPORT);
+        val allowInsecureTransport = null != jInsecure && jInsecure.isBoolean() && jInsecure.booleanValue();
 
-        return fetchPublicKey(kid, jUri.asString(), sMethod, allowInsecureHttp);
+        return fetchPublicKey(kid, jUrl.asString(), sMethod, allowInsecureTransport);
     }
 
     /**
-     * Resolves the key-server URI for the given key id by interpolating
-     * the {@code {kid}} placeholder in the configured URI template. Used
-     * as the URI component of the cache key so cached keys are scoped to
+     * Resolves the key-server URL for the given key id by interpolating
+     * the {@code {kid}} placeholder in the configured URL template. Used
+     * as the URL component of the cache key so cached keys are scoped to
      * the configuration that fetched them.
      *
      * @param jPublicKeyServer the key-server configuration node
      * @param kid the key id
-     * @return the resolved URI, or {@code null} if no URI is configured
+     * @return the resolved URL, or {@code null} if no URL is configured as a text
      */
-    public static String resolveKeyServerUri(JsonNode jPublicKeyServer, String kid) {
-        val jUri = jPublicKeyServer.get(PUBLIC_KEY_URI_KEY);
-        if (null == jUri) {
+    public static String resolveKeyServerUrl(JsonNode jPublicKeyServer, String kid) {
+        val jUrl = jPublicKeyServer.get(PUBLIC_KEY_URL_KEY);
+        if (null == jUrl || !jUrl.isString()) {
             return null;
         }
-        return jUri.asString().replace("{kid}", kid);
+        return jUrl.asString().replace("{kid}", kid);
     }
 
     /**
@@ -190,77 +203,81 @@ public class JWTKeyProvider {
     }
 
     /**
-     * Inserts the key into the cache under the (resolved key-server URI,
+     * Inserts the key into the cache under the (resolved key-server URL,
      * kid) pair, ignoring duplicates. The entry expires after the given
      * TTL in milliseconds, independently of any other entry.
      *
-     * @param keyServerUri the resolved key-server URI the key was fetched from
+     * @param keyServerUrl the resolved key-server URL the key was fetched from
      * @param kid the key id
      * @param key the public key to cache
      * @param ttlMillis the lifetime of this entry in milliseconds
      */
-    public void cache(String keyServerUri, String kid, Key key, long ttlMillis) {
-        if (isCached(keyServerUri, kid)) {
+    public void cache(String keyServerUrl, String kid, Key key, long ttlMillis) {
+        if (isCached(keyServerUrl, kid)) {
             return;
         }
-        val cacheKey = new CacheKey(keyServerUri, kid);
+        val cacheKey = new CacheKey(keyServerUrl, kid);
         keyCache.put(cacheKey, key);
         cachingTimes.add(new CacheEntry(cacheKey, clock.instant(), normalizeTtl(ttlMillis)));
     }
 
     /**
      * Returns {@code true} if the cache currently holds a key under the
-     * given (resolved key-server URI, kid) pair (after pruning expired
+     * given (resolved key-server URL, kid) pair (after pruning expired
      * entries).
      *
-     * @param keyServerUri the resolved key-server URI
+     * @param keyServerUrl the resolved key-server URL
      * @param kid the key id
      * @return whether a non-expired key is cached for this pair
      */
-    public boolean isCached(String keyServerUri, String kid) {
+    public boolean isCached(String keyServerUrl, String kid) {
         pruneCache();
-        return keyCache.containsKey(new CacheKey(keyServerUri, kid));
+        return keyCache.containsKey(new CacheKey(keyServerUrl, kid));
     }
 
     private static long normalizeTtl(long ttlMillis) {
         return ttlMillis >= 0L ? ttlMillis : DEFAULT_CACHING_TTL;
     }
 
-    private Optional<Key> fetchPublicKey(String kid, String publicKeyUri, String publicKeyRequestMethod,
-            boolean allowInsecureHttp) {
+    private Optional<Key> fetchPublicKey(String kid, String publicKeyUrl, String publicKeyRequestMethod,
+            boolean allowInsecureTransport) {
         // A key id the engine cannot search is not known to be safe.
         if (!(SAFE_KEY_ID.isMatch(kid) instanceof IsMatch(var safe) && safe)) {
-            log.warn(WARN_JWT_KID_REJECTED);
+            limitedLog.warn(WARN_JWT_KID_REJECTED);
+            return Optional.empty();
+        }
+        if (DOT_SEGMENTS.contains(kid)) {
+            limitedLog.warn(WARN_JWT_KID_DOT_SEGMENT);
             return Optional.empty();
         }
 
-        val resolvedUri = publicKeyUri.replace("{kid}", kid);
+        val resolvedUrl = publicKeyUrl.replace("{kid}", kid);
+        val request     = requestOf(resolvedUrl, publicKeyRequestMethod);
+        if (request.isEmpty()) {
+            limitedLog.warn(WARN_JWT_KEY_SERVER_URL_UNUSABLE, kid);
+            return Optional.empty();
+        }
+
+        // The scheme is judged before the cache is read, so that a key that came
+        // over an insecure scheme is not used once the opt-in is removed.
+        if (!HTTPS_SCHEME.equalsIgnoreCase(request.get().uri().getScheme())) {
+            if (!allowInsecureTransport) {
+                limitedLog.warn(WARN_JWT_KEY_SERVER_INSECURE_SCHEME, kid);
+                return Optional.empty();
+            }
+            limitedLog.warn(WARN_JWT_KEY_SERVER_INSECURE_ALLOWED, kid);
+        }
+
         pruneCache();
-        val cached = keyCache.get(new CacheKey(resolvedUri, kid));
+        val cached = keyCache.get(new CacheKey(resolvedUrl, kid));
         if (null != cached) {
             return Optional.of(cached);
         }
 
-        if (!isSecureScheme(resolvedUri)) {
-            if (!allowInsecureHttp) {
-                log.warn(WARN_JWT_KEY_SERVER_INSECURE_SCHEME, resolvedUri, kid);
-                return Optional.empty();
-            }
-            log.warn(WARN_JWT_KEY_SERVER_INSECURE_ALLOWED, kid, resolvedUri);
-        }
-
-        val               builder = HttpRequest.newBuilder().uri(URI.create(resolvedUri)).timeout(HTTP_REQUEST_TIMEOUT);
-        final HttpRequest request;
-        if ("post".equalsIgnoreCase(publicKeyRequestMethod)) {
-            request = builder.POST(HttpRequest.BodyPublishers.noBody()).build();
-        } else {
-            request = builder.GET().build();
-        }
-
         try {
-            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            val response = httpClient.send(request.get(), HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() >= 400) {
-                log.warn(WARN_JWT_KEY_SERVER_HTTP, response.statusCode(), kid, resolvedUri);
+                limitedLog.warn(WARN_JWT_KEY_SERVER_HTTP, response.statusCode(), kid);
                 return Optional.empty();
             }
             final byte[] body;
@@ -268,16 +285,21 @@ public class JWTKeyProvider {
                 body = in.readNBytes(MAX_KEY_RESPONSE_BYTES + 1);
             }
             if (body.length > MAX_KEY_RESPONSE_BYTES) {
-                log.warn(WARN_JWT_KEY_SERVER_OVERSIZE, kid, resolvedUri, MAX_KEY_RESPONSE_BYTES);
+                limitedLog.warn(WARN_JWT_KEY_SERVER_OVERSIZE, kid, MAX_KEY_RESPONSE_BYTES);
                 return Optional.empty();
             }
             val key = JWTEncodingDecodingUtils.encodedX509ToPublicKey(new String(body, StandardCharsets.UTF_8));
             if (key.isEmpty()) {
-                log.warn(WARN_JWT_KEY_SERVER_UNDECODABLE, kid, resolvedUri);
+                limitedLog.warn(WARN_JWT_KEY_SERVER_UNDECODABLE, kid);
             }
             return key;
         } catch (IOException e) {
-            log.warn(WARN_JWT_KEY_SERVER_IO, kid, resolvedUri, e.getMessage());
+            limitedLog.warn(WARN_JWT_KEY_SERVER_IO, kid, e.toString());
+            return Optional.empty();
+        } catch (IllegalArgumentException e) {
+            // The client refuses a URL it cannot connect to, such as one with a port
+            // beyond the range of ports. Its message repeats the URL.
+            limitedLog.warn(WARN_JWT_KEY_SERVER_URL_UNUSABLE, kid);
             return Optional.empty();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -285,11 +307,17 @@ public class JWTKeyProvider {
         }
     }
 
-    private static boolean isSecureScheme(String uri) {
+    // The request to a URL, if the URL is one of http or https with a host. The
+    // message of the refusal repeats the URL and is not passed on.
+    private static Optional<HttpRequest> requestOf(String url, String method) {
         try {
-            return HTTPS_SCHEME.equalsIgnoreCase(URI.create(uri).getScheme());
+            val builder = HttpRequest.newBuilder().uri(URI.create(url)).timeout(HTTP_REQUEST_TIMEOUT);
+            if ("post".equalsIgnoreCase(method)) {
+                return Optional.of(builder.POST(HttpRequest.BodyPublishers.noBody()).build());
+            }
+            return Optional.of(builder.GET().build());
         } catch (IllegalArgumentException e) {
-            return false;
+            return Optional.empty();
         }
     }
 
@@ -309,7 +337,7 @@ public class JWTKeyProvider {
         });
     }
 
-    private record CacheKey(String keyServerUri, String kid) {}
+    private record CacheKey(String keyServerUrl, String kid) {}
 
     private record CacheEntry(CacheKey cacheKey, Instant cachingTime, long ttlMillis) {
         boolean hasExpired(Instant now) {

@@ -44,11 +44,18 @@
 - The Traccar PIP takes as entity only the identifier of a device or geofence, a whole number greater than zero in decimal digits. Before, an entity such as an empty text or `0` returned the data of other devices and geofences.
 - The Traccar PIP sends a token in the header `Authorization: Bearer`, no longer in the URL. Credentials directly under `secrets.traccar` count only for the default server, and a `baseUrl` with a query or a fragment is refused.
 - The HTTP PIP reads the entry that `secretsKey` names only from the secrets of the PDP. An entry of the subscription secrets is named with the new `subscriptionSecretsKey`. A header that both entries set is an error.
+- The settings of the PIPs have uniform names, and the old names are no longer read. Traccar: the variable `traccar` instead of `TRACCAR_CONFIG`, `allowInsecureTransport` instead of `allowInsecureHttp`, `username` instead of `userName`. MQTT: `servers`, `defaultServerName`, `host`, `port`, `defaultResponseTimeoutMillis` and `maxPayloadBytes` instead of `brokerConfig`, `defaultBrokerConfigName`, `brokerAddress`, `brokerPort`, `defaultResponseTimeout` and `maxPayloadSize`. JWT: `url` and `allowInsecureTransport` in `publicKeyServer` instead of `uri` and `allowInsecureHttp`.
 - The MQTT PIP reads the certificates it trusts for an MQTT broker as PEM text from `trustedCertificates` in the secrets of the PDP. The settings `tlsTrustStore` and `tlsTrustStorePassword` are gone.
 - `clientId` of the MQTT PIP is the prefix of the client identifier. Every connection adds a random part, so several PDPs with the same configuration can connect to one MQTT broker. Rules of an MQTT broker that name the whole client identifier must name the prefix.
 - `username`, `password` and `trustedCertificates` directly under `secrets.mqtt` count only for the default server. A server that a policy selects by another name needs `secrets.mqtt.<name>`.
 - A stream of `<mqtt.messages>` whose topic filter begins with `#` or `+` no longer gets messages of topics that begin with `$`, such as `$SYS/...`.
 - A stream of `<mqtt.messages>` ends with an error when the MQTT broker refuses its subscription or does not acknowledge it in time. A `maxPayloadBytes` that is not positive is refused.
+- `<jwt.token>` tells a token `EXPIRED` from the instant of `exp` on and counts the fraction of a second of `nbf`, `exp` and `iat`.
+- `<jwt.token>` tells a token `MALFORMED` whose parts are not base64url without padding, or whose header or payload the JSON reader of the engine refuses, such as a duplicate member or a number outside the value model.
+- `<jwt.token>` tells a token `MALFORMED` whose header parameter `jku` or `x5u` is no absolute URI, or whose `jwk` is no public RSA, EC or OKP key.
+- `<jwt.token>` trusts no signature of an RSA key below 2048 bits and no token with `b64` set to `false`.
+- A key id with an entry in the `whitelist` of `jwt` is pinned to that entry. The key server is not asked for it.
+- `<jwt.token>` tells a token `UNTRUSTED` instead of an error when the URL of the key server cannot be requested, and never asks the key server for the key ids `.` and `..`.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
@@ -82,7 +89,6 @@
 - EC keys must use P-256, P-384 or P-521.
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
-- `<jwt.token>` shows `null` for a header or payload with a number outside the value model.
 - `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
 - `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
 
@@ -152,3 +158,6 @@
 - Native executables use GraalVM Community. GeoTools and spatial4j are no longer needed.
 - The HTTP and RSocket clients of a remote PDP end the decision stream of a subscription that cannot be sent, for example one with a value nested deeper than 500 levels. The stream decides `INDETERMINATE` once and completes. It was opened again without end before.
 - The documentation of the HTTP PIP lists `<http.get(requestSettings)>` and its five siblings as environment attributes with their description, instead of as attributes without one.
+- The warnings of the JWT key server no longer contain its URL, which can carry credentials, and the JWT PIP writes each kind of warning or error at most once a minute.
+- Very large values of `exp`, `nbf`, the clock skew and the maximum lifetime of a token no longer overflow in `<jwt.token>`.
+- The documentation of the JWT PIP no longer lists HS256, HS384 and HS512 as verified. A token signed with them was never trusted.

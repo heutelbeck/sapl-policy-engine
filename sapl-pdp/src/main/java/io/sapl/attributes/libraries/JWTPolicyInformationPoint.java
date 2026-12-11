@@ -23,14 +23,12 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.factories.DefaultJWSVerifierFactory;
 import com.nimbusds.jose.proc.JWSVerifierFactory;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
+import com.nimbusds.jose.util.Base64URL;
 import io.sapl.functions.libraries.crypto.EdDsaJwsVerifier;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NullValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
@@ -40,32 +38,28 @@ import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
+import io.sapl.attributes.libraries.JWTToken.TimeClaims;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.json.JsonFactory;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.cfg.JsonNodeFeature;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.security.PublicKey;
-import java.text.ParseException;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 
 /**
  * Policy Information Point for validating and monitoring JSON Web Tokens.
  * <p>
  * Tokens are read from subscription secrets for security. Public key
- * configuration is read from policy variables. The PIP supports RSA, EC, and
- * HMAC via Nimbus DefaultJWSVerifierFactory, plus EdDSA (Ed25519, Ed448) via a
- * JDK-native {@link EdDsaJwsVerifier}.
+ * configuration is read from policy variables. The PIP supports RSA and EC via
+ * Nimbus DefaultJWSVerifierFactory, plus EdDSA (Ed25519, Ed448) via a
+ * JDK-native {@link EdDsaJwsVerifier}. A token signed with HS256, HS384 or
+ * HS512 is never trusted, because the PIP knows public keys only.
  */
 @Slf4j
 @PolicyInformationPoint(name = JWTPolicyInformationPoint.NAME, description = JWTPolicyInformationPoint.DESCRIPTION, pipDocumentation = JWTPolicyInformationPoint.DOCUMENTATION)
@@ -81,16 +75,8 @@ public class JWTPolicyInformationPoint {
     public static final String WHITELIST_VARIABLES_KEY        = "whitelist";
 
     static final long DEFAULT_CLOCK_SKEW_SECONDS   = 0L;
+    static final int  MIN_RSA_KEY_SIZE_BITS        = 2048;
     static final long MAX_REASONABLE_EPOCH_SECONDS = 253_402_300_799L;
-
-    /**
-     * Upper bound on how far ahead an expiration or maturity transition may be
-     * scheduled. The scheduler converts the delay to nanoseconds, and
-     * {@link java.time.Duration#toNanos()} overflows for delays beyond roughly
-     * 292 years. A delay beyond this bound is treated as never firing, so the
-     * token simply stays in its current validity state.
-     */
-    static final long MAX_SCHEDULABLE_DELAY_MILLIS = 100L * 365 * 24 * 60 * 60 * 1000;
 
     public static final String DOCUMENTATION = """
             This Policy Information Point validates JSON Web Tokens and monitors their validity state over time.
@@ -138,15 +124,20 @@ public class JWTPolicyInformationPoint {
 
             **Signature Verification**
 
-            Tokens are verified against all standard JWS algorithms:
+            The signature of a token is verified for these algorithms:
             * RSA: RS256, RS384, RS512, PS256, PS384, PS512
             * ECDSA: ES256, ES384, ES512
-            * HMAC: HS256, HS384, HS512
             * EdDSA: Ed25519 and Ed448
+
+            A token signed with HS256, HS384 or HS512 is never trusted, because the PIP knows public keys only.
+            The signature of an RSA key below 2048 bits is never trusted.
 
             Public keys for signature verification are sourced from:
             * A whitelist of trusted keys configured in policy variables
             * A remote key server that provides public keys on demand
+
+            A key id with an entry in the whitelist is pinned to that entry. The key server is not asked for
+            it, also where the entry is no key.
 
             **Time-based Validation**
 
@@ -167,7 +158,7 @@ public class JWTPolicyInformationPoint {
                   "secretsKey": "jwt",
                   "clockSkewSeconds": 60,
                   "publicKeyServer": {
-                    "uri": "https://authz-server:9000/public-key/{kid}",
+                    "url": "https://authz-server:9000/public-key/{kid}",
                     "method": "GET",
                     "keyCachingTtlMillis": 300000
                   },
@@ -180,10 +171,10 @@ public class JWTPolicyInformationPoint {
             ```
 
             The `publicKeyServer` field configures a remote endpoint that serves public keys on demand,
-            keyed by the token's key ID. The URI must use `https`: a key fetched over plain `http` can be
+            keyed by the token's key ID. The URL must use `https`: a key fetched over plain `http` can be
             substituted by a network attacker who could then forge tokens this PIP would accept as trusted.
-            A non-`https` URI is rejected and the token is treated as untrusted. For local development only,
-            set `"allowInsecureHttp": true` in `publicKeyServer` to permit an `http` URI. This is logged with
+            A non-`https` URL is rejected and the token is treated as untrusted. For local development only,
+            set `"allowInsecureTransport": true` in `publicKeyServer` to permit an `http` URL. This is logged with
             a prominent warning and must never be used in production. TLS authenticates the key server and
             protects the keys in transit. Keys in the `whitelist` are configured locally and are not affected.
 
@@ -201,9 +192,10 @@ public class JWTPolicyInformationPoint {
             **Validity States**
 
             * `VALID`: Token signature is trusted and time claims are satisfied
-            * `EXPIRED`: Token has passed its expiration time
+            * `EXPIRED`: Token has reached its expiration time
             * `IMMATURE`: Token has not yet reached its not-before time
-            * `NEVER_VALID`: Token's not-before time is after its expiration time
+            * `NEVER_VALID`: Token's not-before time is after its expiration time, or its lifetime exceeds
+              `maxTokenLifetimeSeconds`
             * `UNTRUSTED`: Signature verification failed or public key unavailable
             * `INCOMPATIBLE`: Token has critical header parameters
             * `INCOMPLETE`: Required claims (key ID) are missing
@@ -231,10 +223,9 @@ public class JWTPolicyInformationPoint {
     static final String ERROR_JWT_CONFIG_MISSING       = "The key 'jwt' with the configuration of public key server and key whitelist is missing from variables. All JWT tokens will be treated as if the signatures could not be validated.";
     static final String ERROR_KEY_PROVIDER_CONFIG_FAIL = "Key provider rejected the key-server configuration: {}";
 
-    private static final JsonNodeFactory JSON   = JsonNodeFactory.instance;
-    private static final JsonMapper      MAPPER = JsonMapper
-            .builder(JsonFactory.builder().streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS).build())
-            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+    private static final BigDecimal  MAX_REASONABLE_EPOCH_SECONDS_AS_NUMBER = BigDecimal
+            .valueOf(MAX_REASONABLE_EPOCH_SECONDS);
+    private static final Set<String> TIME_CLAIMS                            = Set.of("nbf", "exp", "iat");
 
     private static final JWSVerifierFactory VERIFIER_FACTORY = new DefaultJWSVerifierFactory();
 
@@ -261,6 +252,8 @@ public class JWTPolicyInformationPoint {
         /** No token was found under the configured secrets key. */
         MISSING_TOKEN
     }
+
+    private final JWTRateLimitedLog limitedLog = new JWTRateLimitedLog(log);
 
     private final JWTKeyProvider keyProvider;
     private final Clock          clock;
@@ -371,7 +364,7 @@ public class JWTPolicyInformationPoint {
         if (jwtConfig instanceof ObjectValue jwtConfigObj) {
             val skewValue = jwtConfigObj.get(CLOCK_SKEW_SECONDS_KEY);
             if (skewValue instanceof NumberValue(var value)) {
-                return value.longValue();
+                return JWTValidityTimeline.wholeSecondsOf(value);
             }
         }
         return DEFAULT_CLOCK_SKEW_SECONDS;
@@ -382,7 +375,7 @@ public class JWTPolicyInformationPoint {
         if (jwtConfig instanceof ObjectValue jwtConfigObj) {
             val maxValue = jwtConfigObj.get(MAX_TOKEN_LIFETIME_SECONDS_KEY);
             if (maxValue instanceof NumberValue(var value)) {
-                return value.longValue();
+                return JWTValidityTimeline.wholeSecondsOf(value);
             }
         }
         return 0L;
@@ -395,19 +388,18 @@ public class JWTPolicyInformationPoint {
             return Streams.just(buildTokenValue(null, ValidityState.MISSING_TOKEN));
         }
 
-        SignedJWT signedJwt;
-        try {
-            signedJwt = SignedJWT.parse(value);
-        } catch (ParseException e) {
+        val read = JWTToken.read(value);
+        if (read.isEmpty()) {
             return Streams.just(buildTokenValue(null, ValidityState.MALFORMED));
         }
 
-        val parsedToken = extractParsedToken(signedJwt);
+        val token       = read.get();
+        val parsedToken = new ParsedToken(token.header(), exposedPayloadOf(token));
         // Defer signature validation (which may perform a blocking key-server
         // fetch) off the invoke() body. invoke() runs under the broker's lock, so
         // blocking here would stall every attribute subscription PDP-wide. The
         // deferred factory runs on a virtual thread once the stream is consumed.
-        return Streams.defer(() -> Streams.map(validityStateStream(signedJwt, ctx),
+        return Streams.defer(() -> Streams.map(validityStateStream(token, ctx),
                 state -> buildTokenValue(parsedToken, asState(state))));
     }
 
@@ -453,74 +445,44 @@ public class JWTPolicyInformationPoint {
 
     private record ParsedToken(Value header, Value payload) {}
 
-    private ParsedToken extractParsedToken(SignedJWT signedJwt) {
-        val payload = exactTree(signedJwt.getPayload().toJSONObject(), signedJwt.getPayload().toString());
-
-        ifPresentReplaceEpochFieldWithIsoTime(payload, "nbf");
-        ifPresentReplaceEpochFieldWithIsoTime(payload, "exp");
-        ifPresentReplaceEpochFieldWithIsoTime(payload, "iat");
-
-        val header = signedJwt.getHeader();
-        return new ParsedToken(admitted(exactTree(header.toJSONObject(), header.getParsedBase64URL().decodeToString())),
-                admitted(payload));
-    }
-
-    // A tree the value model does not admit is not exposed, as JSON that is no object.
-    private static Value admitted(JsonNode tree) {
-        val value = ValueJsonMarshaller.fromJsonNode(tree);
-        if (value instanceof ErrorValue) {
+    // A payload that is no JSON object is not exposed.
+    private static Value exposedPayloadOf(JWTToken token) {
+        val payload = token.payload();
+        if (null == payload) {
             return Value.NULL;
         }
-        return value;
+        val exposed = ObjectValue.builder();
+        payload.forEach((name, claim) -> exposed.put(name, TIME_CLAIMS.contains(name) ? asTimestamp(claim) : claim));
+        return exposed.build();
     }
 
-    // The JOSE library reads numbers as double. Only JSON it accepted as an
-    // object is read again, as a tree that keeps the numbers as written.
-    private static JsonNode exactTree(Map<String, Object> accepted, String json) {
-        if (accepted == null) {
-            return JSON.nullNode();
+    // A time claim as a timestamp, where it is a whole number of seconds from the
+    // epoch through the year 9999. Any other claim stays as it is.
+    private static Value asTimestamp(Value claim) {
+        if (!(claim instanceof NumberValue(var seconds)) || seconds.signum() < 0
+                || seconds.compareTo(MAX_REASONABLE_EPOCH_SECONDS_AS_NUMBER) > 0
+                || seconds.stripTrailingZeros().scale() > 0) {
+            return claim;
         }
-        try {
-            return MAPPER.readTree(json);
-        } catch (JacksonException e) {
-            return JSON.nullNode();
-        }
+        return Value.of(Instant.ofEpochSecond(seconds.longValueExact()).toString());
     }
 
-    private void ifPresentReplaceEpochFieldWithIsoTime(JsonNode payload, String key) {
-        // canConvertToLong guards asLong(), which throws on a numeric value outside
-        // 64-bit long range (e.g. a hostile out-of-range or non-finite exp/nbf/iat).
-        if (!(payload.isObject() && payload.has(key) && payload.get(key).isNumber()
-                && payload.get(key).canConvertToLong())) {
-            return;
-        }
-
-        val epochSeconds = payload.get(key).asLong();
-        if (epochSeconds < 0 || epochSeconds > MAX_REASONABLE_EPOCH_SECONDS) {
-            return;
-        }
-
-        val isoString = Instant.ofEpochSecond(epochSeconds).toString();
-        ((ObjectNode) payload).set(key, JSON.stringNode(isoString));
-    }
-
-    private Stream<Value> validityStateStream(SignedJWT signedJwt, AttributeAccessContext ctx) {
-        JWTClaimsSet claims;
-        try {
-            claims = signedJwt.getJWTClaimsSet();
-        } catch (ParseException e) {
+    private Stream<Value> validityStateStream(JWTToken token, AttributeAccessContext ctx) {
+        val claims = token.claims();
+        if (null == claims) {
             return Streams.just(stateValue(ValidityState.MALFORMED));
         }
 
-        if (!hasCompatibleClaims(signedJwt)) {
+        if (token.namesCriticalParameters()) {
             return Streams.just(stateValue(ValidityState.INCOMPATIBLE));
         }
 
-        if (!hasRequiredClaims(signedJwt)) {
+        val keyId = token.keyId();
+        if (null == keyId || keyId.isBlank()) {
             return Streams.just(stateValue(ValidityState.INCOMPLETE));
         }
 
-        val signatureValid = validateSignature(signedJwt, ctx);
+        val signatureValid = validateSignature(token, keyId, ctx);
         if (!signatureValid) {
             return Streams.just(stateValue(ValidityState.UNTRUSTED));
         }
@@ -534,68 +496,61 @@ public class JWTPolicyInformationPoint {
         return Value.of(state.toString());
     }
 
-    private boolean validateSignature(SignedJWT signedJwt, AttributeAccessContext ctx) {
+    private boolean validateSignature(JWTToken token, String keyId, AttributeAccessContext ctx) {
         val jwtConfig = ctx.variables().get(JWT_KEY);
         if (!(jwtConfig instanceof ObjectValue jwtConfigObj)) {
-            log.error(ERROR_JWT_CONFIG_MISSING);
+            limitedLog.error(ERROR_JWT_CONFIG_MISSING);
             return false;
         }
 
-        val keyId = signedJwt.getHeader().getKeyID();
-
-        var publicKey       = Optional.<Key>empty();
-        var isFromWhitelist = false;
-        val whitelist       = jwtConfigObj.get(WHITELIST_VARIABLES_KEY);
+        // A key id with an entry in the whitelist is pinned to that entry. The key
+        // server is not asked for another key, also where the entry is no key.
+        val whitelist = jwtConfigObj.get(WHITELIST_VARIABLES_KEY);
         if (whitelist instanceof ObjectValue whitelistObj && whitelistObj.containsKey(keyId)) {
-            val keyValue = whitelistObj.get(keyId);
-            val key      = JWTEncodingDecodingUtils.jsonNodeToKey(ValueJsonMarshaller.toJsonNode(keyValue));
-            if (key.isPresent()) {
-                publicKey       = key;
-                isFromWhitelist = true;
-            }
+            val key = JWTEncodingDecodingUtils.jsonNodeToKey(ValueJsonMarshaller.toJsonNode(whitelistObj.get(keyId)));
+            return key.isPresent() && isSignedWith(token, key.get());
         }
 
-        String keyServerUri   = null;
-        long   cacheTtlMillis = 0L;
-        if (publicKey.isEmpty()) {
-            val jPublicKeyServer = jwtConfigObj.get(PUBLIC_KEY_VARIABLES_KEY);
-            if (null == jPublicKeyServer) {
-                return false;
-            }
-            try {
-                val jServerNode = ValueJsonMarshaller.toJsonNode(jPublicKeyServer);
-                keyServerUri   = JWTKeyProvider.resolveKeyServerUri(jServerNode, keyId);
-                cacheTtlMillis = JWTKeyProvider.cachingTtlMillis(jServerNode);
-                publicKey      = keyProvider.provide(keyId, jServerNode);
-            } catch (JWTKeyProvider.CachingException e) {
-                log.error(ERROR_KEY_PROVIDER_CONFIG_FAIL, e.getLocalizedMessage());
-                return false;
-            }
-        }
-
-        if (publicKey.isEmpty()) {
+        val jPublicKeyServer = jwtConfigObj.get(PUBLIC_KEY_VARIABLES_KEY);
+        if (null == jPublicKeyServer) {
             return false;
         }
-
-        return verifySignatureOf(keyId, signedJwt, publicKey.get(), isFromWhitelist, keyServerUri, cacheTtlMillis);
+        try {
+            val jServerNode = ValueJsonMarshaller.toJsonNode(jPublicKeyServer);
+            val key         = keyProvider.provide(keyId, jServerNode);
+            if (key.isEmpty() || !isSignedWith(token, key.get())) {
+                return false;
+            }
+            val keyServerUrl = JWTKeyProvider.resolveKeyServerUrl(jServerNode, keyId);
+            if (null != keyServerUrl) {
+                keyProvider.cache(keyServerUrl, keyId, key.get(), JWTKeyProvider.cachingTtlMillis(jServerNode));
+            }
+            return true;
+        } catch (JWTKeyProvider.CachingException e) {
+            limitedLog.error(ERROR_KEY_PROVIDER_CONFIG_FAIL, e.getLocalizedMessage());
+            return false;
+        }
     }
 
-    private boolean verifySignatureOf(String keyId, SignedJWT signedJwt, Key key, boolean isFromWhitelist,
-            String keyServerUri, long cacheTtlMillis) {
+    private static boolean isSignedWith(JWTToken token, Key key) {
+        // RFC 7797 section 7: a JWT must not declare its payload as not encoded.
+        // RFC 7518 sections 3.3 and 3.5: an RSA key has 2048 bits or more.
+        if (token.hasUnencodedPayload()
+                || key instanceof RSAPublicKey rsaKey && rsaKey.getModulus().bitLength() < MIN_RSA_KEY_SIZE_BITS) {
+            return false;
+        }
         try {
-            JWSVerifier verifier = verifierFor(signedJwt.getHeader(), key);
-            val         isValid  = signedJwt.verify(verifier);
-            if (isValid && !isFromWhitelist && null != keyServerUri) {
-                keyProvider.cache(keyServerUri, keyId, key, cacheTtlMillis);
-            }
-            return isValid;
+            val header   = new JWSHeader(JWSAlgorithm.parse(token.algorithm()));
+            val verifier = verifierFor(header, key);
+            return verifier.verify(header, token.signingInput().getBytes(StandardCharsets.UTF_8),
+                    new Base64URL(token.signature()));
         } catch (JOSEException e) {
             return false;
         }
     }
 
     /**
-     * Builds the JWS verifier for the token's algorithm. RSA, EC, and HMAC are
+     * Builds the JWS verifier for the token's algorithm. RSA and EC are
      * delegated to Nimbus' {@link DefaultJWSVerifierFactory}. EdDSA is handled by
      * {@link EdDsaJwsVerifier} (JDK-native, Ed25519 and Ed448), which Nimbus'
      * default factory does not cover without Google Tink.
@@ -607,96 +562,19 @@ public class JWTPolicyInformationPoint {
         return VERIFIER_FACTORY.createJWSVerifier(header, key);
     }
 
-    private Stream<Value> validateTime(JWTClaimsSet claims, long clockSkewSeconds, long maxTokenLifetimeSeconds) {
-        val notBeforeDate  = claims.getNotBeforeTime();
-        val expirationDate = claims.getExpirationTime();
-        val notBefore      = null == notBeforeDate ? null : notBeforeDate.toInstant();
-        val expirationTime = null == expirationDate ? null : expirationDate.toInstant();
-        val now            = clock.instant();
-        val skewMillis     = clockSkewSeconds * 1000L;
-
-        if (isNeverValid(notBefore, expirationTime, claims, now, maxTokenLifetimeSeconds)) {
-            return Streams.just(stateValue(ValidityState.NEVER_VALID));
+    private Stream<Value> validateTime(TimeClaims claims, long clockSkewSeconds, long maxTokenLifetimeSeconds) {
+        val timeline = JWTValidityTimeline.of(claims, clockSkewSeconds, maxTokenLifetimeSeconds, clock.instant());
+        val now      = Streams.just(stateValue(timeline.now()));
+        if (!timeline.isSettled()) {
+            // The token waits for a time no clock reaches. The stream tells nothing
+            // more and stays open.
+            return Streams.concat(now, Streams.fromCallback((emit, complete) -> () -> {}));
         }
-
-        val expWithSkew = null != expirationTime ? saturatingAdd(expirationTime.toEpochMilli(), skewMillis) : 0L;
-        val nbfWithSkew = null != notBefore ? notBefore.toEpochMilli() - skewMillis : 0L;
-
-        if (null != expirationTime && expWithSkew < now.toEpochMilli()) {
-            return Streams.just(stateValue(ValidityState.EXPIRED));
+        var told = now;
+        for (val change : timeline.changes()) {
+            told = Streams.concat(told, Streams.scheduledAt(stateValue(change.state()), change.when(), scheduler));
         }
-
-        return buildValidityTimeline(notBefore, expirationTime, now, nbfWithSkew, expWithSkew);
+        return told;
     }
 
-    private static boolean isNeverValid(Instant notBefore, Instant expirationTime, JWTClaimsSet claims, Instant now,
-            long maxTokenLifetimeSeconds) {
-        if (null != notBefore && null != expirationTime && notBefore.isAfter(expirationTime)) {
-            return true;
-        }
-
-        if (maxTokenLifetimeSeconds > 0 && null != expirationTime) {
-            val issueDate         = claims.getIssueTime();
-            val referenceMillis   = null != issueDate ? issueDate.toInstant().toEpochMilli() : now.toEpochMilli();
-            val lifetimeMillis    = expirationTime.toEpochMilli() - referenceMillis;
-            val maxLifetimeMillis = maxTokenLifetimeSeconds * 1000L;
-            return lifetimeMillis > maxLifetimeMillis;
-        }
-        return false;
-    }
-
-    private Stream<Value> buildValidityTimeline(Instant notBefore, Instant expirationTime, Instant now,
-            long nbfWithSkew, long expWithSkew) {
-        if (null != notBefore && nbfWithSkew > now.toEpochMilli()) {
-            val nbfInstant = Instant.ofEpochMilli(nbfWithSkew);
-            if (null == expirationTime) {
-                return Streams.concat(Streams.just(stateValue(ValidityState.IMMATURE)),
-                        Streams.scheduledAt(stateValue(ValidityState.VALID), nbfInstant, scheduler));
-            }
-            val expInstant = Instant.ofEpochMilli(expWithSkew);
-            if (isBeyondSchedulingHorizon(expInstant, now)) {
-                return Streams.concat(Streams.just(stateValue(ValidityState.IMMATURE)),
-                        Streams.scheduledAt(stateValue(ValidityState.VALID), nbfInstant, scheduler));
-            }
-            return Streams.concat(Streams.just(stateValue(ValidityState.IMMATURE)),
-                    Streams.scheduledAt(stateValue(ValidityState.VALID), nbfInstant, scheduler),
-                    Streams.scheduledAt(stateValue(ValidityState.EXPIRED), expInstant, scheduler));
-        }
-
-        if (null == expirationTime) {
-            return Streams.just(stateValue(ValidityState.VALID));
-        }
-
-        return validThenExpiredAt(Instant.ofEpochMilli(expWithSkew), now);
-    }
-
-    private Stream<Value> validThenExpiredAt(Instant expiry, Instant now) {
-        if (isBeyondSchedulingHorizon(expiry, now)) {
-            return Streams.just(stateValue(ValidityState.VALID));
-        }
-        return Streams.concat(Streams.just(stateValue(ValidityState.VALID)),
-                Streams.scheduledAt(stateValue(ValidityState.EXPIRED), expiry, scheduler));
-    }
-
-    private static boolean isBeyondSchedulingHorizon(Instant when, Instant now) {
-        return when.toEpochMilli() - now.toEpochMilli() > MAX_SCHEDULABLE_DELAY_MILLIS;
-    }
-
-    private static long saturatingAdd(long a, long b) {
-        val result = a + b;
-        if (((a ^ result) & (b ^ result)) < 0) {
-            return Long.MAX_VALUE;
-        }
-        return result;
-    }
-
-    private boolean hasRequiredClaims(SignedJWT jwt) {
-        val keyId = jwt.getHeader().getKeyID();
-        return null != keyId && !keyId.isBlank();
-    }
-
-    private boolean hasCompatibleClaims(SignedJWT jwt) {
-        val header = jwt.getHeader();
-        return null == header.getCriticalParams();
-    }
 }
