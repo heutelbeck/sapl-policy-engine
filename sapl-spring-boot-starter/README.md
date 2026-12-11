@@ -46,6 +46,8 @@ Add the dependency via the SAPL BOM:
 </dependencyManagement>
 ```
 
+A project that imports `spring-boot-dependencies` as a BOM instead of inheriting from `spring-boot-starter-parent` has to declare the SAPL BOM before it. The SAPL BOM manages the TOML and CSV data formats of Jackson in the versions SAPL needs.
+
 ```xml
 <dependency>
     <groupId>io.sapl</groupId>

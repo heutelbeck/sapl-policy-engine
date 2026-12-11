@@ -360,7 +360,7 @@ value: {"i":{"id":"1","":"x"}}
 xml.xmlToVal
 "<a>   </a>"
 ---
-value: {"":"   "}
+value: {}
 
 === an element with white space and a child read
 xml.xmlToVal
@@ -739,3 +739,21 @@ xml.valToXml
 {"title":"West ]]> East"}
 ---
 value: "<root><title>West ]]&gt; East</title></root>"
+
+=== a root with an attribute and white space only read
+xml.xmlToVal
+"<a x=\"1\">   </a>"
+---
+value: {"x":"1"}
+
+=== a child with an attribute and white space only read
+xml.xmlToVal
+"<a><b x=\"1\">   </b></a>"
+---
+value: {"b":{"x":"1"}}
+
+=== a root with character references of spaces only read
+xml.xmlToVal
+"<a>&#32;&#32;</a>"
+---
+value: {}

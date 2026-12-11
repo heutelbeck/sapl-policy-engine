@@ -70,10 +70,23 @@
 		<main.basedir>${project.basedir}/../</main.basedir>
 		<license.skip>true</license.skip>
 		<formatter.skip>true</formatter.skip>
+		<jackson-dataformat-toml.version>3.2.4</jackson-dataformat-toml.version>
+		<jackson-dataformat-csv.version>3.2.4</jackson-dataformat-csv.version>
 	</properties>
 
 	<dependencyManagement>
 		<dependencies>
+			<!-- Spring Boot manages the TOML and CSV data formats of Jackson in 3.1, and SAPL needs 3.2. Remove when Spring Boot manages this version or a newer one. -->
+			<dependency>
+				<groupId>tools.jackson.dataformat</groupId>
+				<artifactId>jackson-dataformat-toml</artifactId>
+				<version>${jackson-dataformat-toml.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>tools.jackson.dataformat</groupId>
+				<artifactId>jackson-dataformat-csv</artifactId>
+				<version>${jackson-dataformat-csv.version}</version>
+			</dependency>
 			<dependency>
 				<groupId>${project.groupId}</groupId>
 				<artifactId>sapl-api</artifactId>

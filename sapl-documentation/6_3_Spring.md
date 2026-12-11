@@ -31,6 +31,31 @@ This walkthrough shows how the pieces fit together end to end. SAPL 5.0 needs Sp
 </dependencyManagement>
 ```
 
+The SAPL BOM also manages the TOML and CSV data formats of Jackson in the versions SAPL needs. The core of Jackson stays the one Spring Boot manages. A project that inherits from `spring-boot-starter-parent` only has to import the SAPL BOM. A project that imports `spring-boot-dependencies` as a BOM has to declare the SAPL BOM before it, because Maven takes the version from the first BOM that manages a dependency:
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.sapl</groupId>
+            <artifactId>sapl-bom</artifactId>
+            <version>5.0.0-SNAPSHOT</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-dependencies</artifactId>
+            <version>4.2.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+Without the SAPL BOM, or with the SAPL BOM after `spring-boot-dependencies`, the application gets the older TOML and CSV data formats that Spring Boot manages, and SAPL does not work with them.
+
 Released SAPL artifacts are available from Maven Central. If you intentionally test unreleased SAPL builds, use the matching `-SNAPSHOT` version and add the Central Portal snapshots repository.
 
 **2. Add the starter dependency.**
