@@ -54,6 +54,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 import static io.sapl.extensions.mqtt.SharedConnection.messageOf;
@@ -136,6 +137,12 @@ public class SaplMqttClient implements Closeable {
     // connection only if they reach the same MQTT broker in the same way with the
     // same credentials.
     private final ConcurrentHashMap<ConnectionSettings, SharedConnection> connections = new ConcurrentHashMap<>();
+
+    // One stream at a time looks for its connection and joins or opens it. A lock
+    // and not the atomic operation of the map: a virtual thread that waits within
+    // the monitor of the map keeps its platform thread on JDK 21, and the streams
+    // that wait there can keep every platform thread from the one whose turn it is.
+    private final ReentrantLock joinLock = new ReentrantLock();
 
     private final Clock         clock;
     private final TimeScheduler scheduler;
@@ -250,21 +257,31 @@ public class SaplMqttClient implements Closeable {
     // Puts the stream on the connection with its settings. A connection is opened
     // only if there is none that takes the stream, so the credentials are read
     // once for a connection and not for a stream that joins it. Opening reads no
-    // file and waits for nothing, so it is done within
-    // the atomic map operation. Settings that open no connection throw out of it
-    // and leave the map as it was.
+    // file and waits for nothing, so it is done while the other streams wait for
+    // their turn. Settings that open no connection throw out of it and leave the
+    // map as it was.
     private SharedConnection join(ConnectionSettings settings, Supplier<SharedConnection> opener,
             ConnectionMember member) {
-        val connection = connections.compute(settings, (key, existing) -> {
+        val connection = joinOrOpen(settings, opener, member);
+        connection.membersChanged();
+        return connection;
+    }
+
+    private SharedConnection joinOrOpen(ConnectionSettings settings, Supplier<SharedConnection> opener,
+            ConnectionMember member) {
+        joinLock.lock();
+        try {
+            val existing = connections.get(settings);
             if (existing != null && existing.admit(member)) {
                 return existing;
             }
             val opened = opener.get();
             opened.admit(member);
+            connections.put(settings, opened);
             return opened;
-        });
-        connection.membersChanged();
-        return connection;
+        } finally {
+            joinLock.unlock();
+        }
     }
 
     // Resolves every setting of a connection, each from the broker configuration
