@@ -5,6 +5,8 @@ without one. The draft decides whether 'format' asserts: drafts 4, 6 and 7 asser
 2020-12 take it as an annotation. A schema may reference only the meta-schemas of these drafts, by
 'http' or 'https', and the external schemas given to the functions by their '$id'. Any other
 reference is refused, so a schema never makes the PDP fetch a URL or read a file or a resource.
+A '$schema' in a subschema is held to the same: one that names no supported draft is an error,
+whether a value reaches the subschema or not.
 
 The keywords 'pattern' and 'patternProperties' use the syntax of the Rust regex crate, as the
 operator '=~': a pattern matches any part of the text, '$' matches at its end only, and '\d', '\w',
@@ -1790,3 +1792,60 @@ jsonschema.validateWithExternalSchemas
 []
 ---
 error: Schema validation failed: Reference /$defs/missing cannot be resolved
+
+=== a dialect from the class path in a subschema
+jsonschema.validateWithExternalSchemas
+{"amount":5}
+{"properties":{"amount":{"allOf":[{"$schema":"classpath:schemas/only-integers.json"}]}}}
+[]
+---
+error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
+
+=== the dialect of draft 2020-12 in a subschema
+jsonschema.isCompliant
+{"amount":5}
+{"properties":{"amount":{"allOf":[{"$schema":"https://json-schema.org/draft/2020-12/schema"}]}}}
+---
+value: true
+
+=== the dialect of draft 7 in a subschema
+jsonschema.isCompliant
+{"amount":5}
+{"properties":{"amount":{"$schema":"http://json-schema.org/draft-07/schema#","type":"integer"}}}
+---
+value: true
+
+=== an unknown dialect in a subschema
+jsonschema.isCompliant
+{"amount":5}
+{"properties":{"amount":{"$schema":"https://example.com/unknown","type":"integer"}}}
+---
+error: Schema validation failed: Schema from 'https://example.com/unknown' is not allowed to be loaded.
+
+=== an unknown dialect in a subschema with an identifier
+jsonschema.isCompliant
+{"amount":5}
+{"properties":{"amount":{"$id":"https://example.com/a","$schema":"https://example.com/unknown","type":"integer"}}}
+---
+error: Schema validation failed: Schema from 'https://example.com/unknown' is not allowed to be loaded.
+
+=== the dialect of draft 7 in a subschema with an identifier
+jsonschema.isCompliant
+{"amount":5}
+{"properties":{"amount":{"$id":"https://example.com/a","$schema":"http://json-schema.org/draft-07/schema#","type":"integer"}}}
+---
+value: true
+
+=== a dialect from the class path in a definition that is not used
+jsonschema.isCompliant
+{"amount":5}
+{"$defs":{"unused":{"$schema":"classpath:schemas/only-integers.json"}},"type":"object"}
+---
+error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
+
+=== a dialect that is a number in a subschema
+jsonschema.isCompliant
+{"amount":5}
+{"properties":{"amount":{"$schema":5}}}
+---
+error: Invalid JSON Schema.
