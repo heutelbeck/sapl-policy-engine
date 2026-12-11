@@ -375,3 +375,144 @@ bitwise.bitwiseAnd
 1
 ---
 error: Function 'bitwise.bitwiseAnd' argument 0: expected NumberValue but received TextValue
+
+=== bitwiseAnd of 0, 999
+bitwise.bitwiseAnd
+0
+999
+---
+value: 0
+
+=== bitwiseOr of -8, 7
+bitwise.bitwiseOr
+-8
+7
+---
+value: -1
+
+=== bitwiseXor of 255, 255
+bitwise.bitwiseXor
+255
+255
+---
+value: 0
+
+=== leftShift of 42, 0
+bitwise.leftShift
+42
+0
+---
+value: 42
+
+=== leftShift of 42, -1
+bitwise.leftShift
+42
+-1
+---
+error: Shift position must be between 0 and 63.
+
+=== rightShift of -1, 5
+bitwise.rightShift
+-1
+5
+---
+value: -1
+
+=== unsignedRightShift of 16, 2
+bitwise.unsignedRightShift
+16
+2
+---
+value: 4
+
+=== unsignedRightShift of -9223372036854775808, 1
+bitwise.unsignedRightShift
+-9223372036854775808
+1
+---
+value: 4611686018427387904
+
+=== setBit of -1, 5
+bitwise.setBit
+-1
+5
+---
+value: -1
+
+=== setBit of 42, 64
+bitwise.setBit
+42
+64
+---
+error: Bit position must be between 0 and 63.
+
+=== clearBit of 0, 5
+bitwise.clearBit
+0
+5
+---
+value: 0
+
+=== clearBit of 42, -1
+bitwise.clearBit
+42
+-1
+---
+error: Bit position must be between 0 and 63.
+
+=== rotateLeft of 1, 3
+bitwise.rotateLeft
+1
+3
+---
+value: 8
+
+=== rotateLeft of 42, 0
+bitwise.rotateLeft
+42
+0
+---
+value: 42
+
+=== rotateRight of 8, 3
+bitwise.rotateRight
+8
+3
+---
+value: 1
+
+=== trailingZeros of 1
+bitwise.trailingZeros
+1
+---
+value: 0
+
+=== trailingZeros of -9223372036854775808
+bitwise.trailingZeros
+-9223372036854775808
+---
+value: 63
+
+=== reverseBits of -9223372036854775808
+bitwise.reverseBits
+-9223372036854775808
+---
+value: 1
+
+=== isPowerOfTwo of 1
+bitwise.isPowerOfTwo
+1
+---
+value: true
+
+=== isPowerOfTwo of 4611686018427387904
+bitwise.isPowerOfTwo
+4611686018427387904
+---
+value: true
+
+=== isPowerOfTwo of 9223372036854775807
+bitwise.isPowerOfTwo
+9223372036854775807
+---
+value: false

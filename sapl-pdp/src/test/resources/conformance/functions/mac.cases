@@ -849,3 +849,21 @@ mac.isValidHmac
 "HmacSHA256"
 ---
 error: Function 'mac.isValidHmac' argument 1: expected TextValue but received NumberValue
+
+=== a correct MAC verified with HmacSHA384
+mac.isValidHmac
+"hello world"
+"2da3bb177b92aae98c3ab22727d7f60c905be1baff71fb4b00a6e410923e6558376590c1faf922ff51ec49be77409ac6"
+"secret"
+"HmacSHA384"
+---
+value: true
+
+=== a correct MAC verified with HmacSHA512
+mac.isValidHmac
+"hello world"
+"6d32239b01dd1750557211629313d95e4f4fcb8ee517e443990ac1afc7562bfd74ffa6118387efd9e168ff86d1da5cef4a55edc63cc4ba289c4c3a8b4f7bdfc2"
+"secret"
+"HmacSHA512"
+---
+value: true
