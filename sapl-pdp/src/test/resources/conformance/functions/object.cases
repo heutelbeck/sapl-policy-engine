@@ -1,0 +1,69 @@
+The library 'object': the keys and the values of an object.
+
+Keys and values come in the order of the object.
+
+=== the keys of an object
+object.keys
+{"name": "Alice", "role": "admin", "active": true}
+---
+value: ["name","role","active"]
+
+=== the keys of an empty object
+object.keys
+{}
+---
+value: []
+
+=== the keys of an object with nested objects
+object.keys
+{"a": {"b": 1}, "c": [1]}
+---
+value: ["a","c"]
+
+=== the keys of an array
+object.keys
+["a"]
+---
+error: Function 'object.keys' argument 0: expected ObjectValue but received ArrayValue
+
+=== the keys of nothing
+object.keys
+undefined
+---
+error: Function 'object.keys' argument 0: expected ObjectValue but received UndefinedValue
+
+=== the keys of no argument
+object.keys
+---
+error: No matching function found for FunctionInvocation[functionName=object.keys, arguments=[]].
+
+=== the values of an object
+object.values
+{"name": "Alice", "role": "admin", "active": true}
+---
+value: ["Alice","admin",true]
+
+=== the values of an empty object
+object.values
+{}
+---
+value: []
+
+=== the values of an object with nested values
+object.values
+{"a": {"b": 1}, "c": [1, null]}
+---
+value: [{"b":1},[1,null]]
+
+=== the values of a text
+object.values
+"a"
+---
+error: Function 'object.values' argument 0: expected ObjectValue but received TextValue
+
+=== the values of two objects
+object.values
+{}
+{}
+---
+error: No matching function found for FunctionInvocation[functionName=object.values, arguments=[{}, {}]].

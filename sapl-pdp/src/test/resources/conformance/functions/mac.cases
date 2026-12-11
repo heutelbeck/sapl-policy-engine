@@ -1,0 +1,851 @@
+The library 'mac': message authentication codes with HMAC over the UTF-8 bytes of a message and
+of a key, the result in lowercase hexadecimal digits, and their comparison in constant time.
+
+hmacSha256, hmacSha384 and hmacSha512 take a message and a key of at most 10,000,000 characters
+each, counted as UTF-16 code units. An empty key is refused. timingSafeEquals compares two codes
+written in hexadecimal digits, without the white space at their ends and without underscores, in
+upper or lower case. isValidHmac computes the code with an algorithm named as the Java runtime
+names it, ignoring case, such as 'HmacSHA256', 'HmacSHA3-512' or 'HmacMD5', and compares it. Digits
+that cannot be read are an error. Error messages are information only and are not compared.
+
+=== a message authenticated with HMAC-SHA256
+mac.hmacSha256
+"hello world"
+"secret"
+---
+value: "734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac48623a"
+
+=== an empty message authenticated with HMAC-SHA256
+mac.hmacSha256
+""
+"secret"
+---
+value: "f9e66e179b6747ae54108f82f8ade8b3c25d76fd30afde6c395822c530196169"
+
+=== a message authenticated with HMAC-SHA256 under an empty key
+mac.hmacSha256
+"hello"
+""
+---
+error: Failed to compute HMAC: Empty key
+
+=== a message authenticated with HMAC-SHA256 under a key longer than the block
+mac.hmacSha256
+"hello"
+"<200 times k>"
+---
+value: "174c64caec6f5e924a5df231d79fbb52a10cd73d1b575ded749f9a8ab81c4886"
+
+=== characters beyond ASCII authenticated with HMAC-SHA256 as UTF-8
+mac.hmacSha256
+"<U+00E4><U+1F600>"
+"<U+00DF>"
+---
+value: "c66d150a78dcb318818a3e7f5c5a19d10fcb4e2127bd59022ca5fd29bab5144b"
+
+=== a number as the message of HMAC-SHA256
+mac.hmacSha256
+1
+"secret"
+---
+error: Function 'mac.hmacSha256' argument 0: expected TextValue but received NumberValue
+
+=== a number as the key of HMAC-SHA256
+mac.hmacSha256
+"hello"
+1
+---
+error: Function 'mac.hmacSha256' argument 1: expected TextValue but received NumberValue
+
+=== a message of 10,000,001 characters authenticated with HMAC-SHA256
+mac.hmacSha256
+"<10000001 times a>"
+"secret"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a key of 10,000,001 characters for HMAC-SHA256
+mac.hmacSha256
+"hello"
+"<10000001 times a>"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a message authenticated with HMAC-SHA384
+mac.hmacSha384
+"hello world"
+"secret"
+---
+value: "2da3bb177b92aae98c3ab22727d7f60c905be1baff71fb4b00a6e410923e6558376590c1faf922ff51ec49be77409ac6"
+
+=== an empty message authenticated with HMAC-SHA384
+mac.hmacSha384
+""
+"secret"
+---
+value: "b818f4664d0826b102b72cf2a687f558368f2152b15b83a7f389e48c335fc455282c61e97335dae370bac31a8196772d"
+
+=== a message authenticated with HMAC-SHA384 under an empty key
+mac.hmacSha384
+"hello"
+""
+---
+error: Failed to compute HMAC: Empty key
+
+=== a message authenticated with HMAC-SHA384 under a key longer than the block
+mac.hmacSha384
+"hello"
+"<200 times k>"
+---
+value: "b8142c57fe5b0c32c846219bfd187071e39b3792c252f61c6cfcfb82ae62226d0308e376df1813be654a35557f2be919"
+
+=== characters beyond ASCII authenticated with HMAC-SHA384 as UTF-8
+mac.hmacSha384
+"<U+00E4><U+1F600>"
+"<U+00DF>"
+---
+value: "317cb382dd8a7b8f78d926c173a83c953faa2eaf5884565f6517017b1c9f1975f34e73a197b824899248df19dd45c02f"
+
+=== a number as the message of HMAC-SHA384
+mac.hmacSha384
+1
+"secret"
+---
+error: Function 'mac.hmacSha384' argument 0: expected TextValue but received NumberValue
+
+=== a number as the key of HMAC-SHA384
+mac.hmacSha384
+"hello"
+1
+---
+error: Function 'mac.hmacSha384' argument 1: expected TextValue but received NumberValue
+
+=== a message of 10,000,001 characters authenticated with HMAC-SHA384
+mac.hmacSha384
+"<10000001 times a>"
+"secret"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a key of 10,000,001 characters for HMAC-SHA384
+mac.hmacSha384
+"hello"
+"<10000001 times a>"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a message authenticated with HMAC-SHA512
+mac.hmacSha512
+"hello world"
+"secret"
+---
+value: "6d32239b01dd1750557211629313d95e4f4fcb8ee517e443990ac1afc7562bfd74ffa6118387efd9e168ff86d1da5cef4a55edc63cc4ba289c4c3a8b4f7bdfc2"
+
+=== an empty message authenticated with HMAC-SHA512
+mac.hmacSha512
+""
+"secret"
+---
+value: "b0e9650c5faf9cd8ae02276671545424104589b3656731ec193b25d01b07561c27637c2d4d68389d6cf5007a8632c26ec89ba80a01c77a6cdd389ec28db43901"
+
+=== a message authenticated with HMAC-SHA512 under an empty key
+mac.hmacSha512
+"hello"
+""
+---
+error: Failed to compute HMAC: Empty key
+
+=== a message authenticated with HMAC-SHA512 under a key longer than the block
+mac.hmacSha512
+"hello"
+"<200 times k>"
+---
+value: "99de81d756eaf11246a55a2e35893958104b5fca0e38f4d78524e54b873cd9bce9c688f1e7a0b0cf02fa5ac761c05fa0058be9e8863ff6c0fa686afc46fd6813"
+
+=== characters beyond ASCII authenticated with HMAC-SHA512 as UTF-8
+mac.hmacSha512
+"<U+00E4><U+1F600>"
+"<U+00DF>"
+---
+value: "febe5d91b81340d02ece9a289e85957f76b20465a377f8374cc7475a5426552e55401a8cd4a46b7096fcf1047ee84380f0a4fc09bccd427a82634761d7e79e89"
+
+=== a number as the message of HMAC-SHA512
+mac.hmacSha512
+1
+"secret"
+---
+error: Function 'mac.hmacSha512' argument 0: expected TextValue but received NumberValue
+
+=== a number as the key of HMAC-SHA512
+mac.hmacSha512
+"hello"
+1
+---
+error: Function 'mac.hmacSha512' argument 1: expected TextValue but received NumberValue
+
+=== a message of 10,000,001 characters authenticated with HMAC-SHA512
+mac.hmacSha512
+"<10000001 times a>"
+"secret"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a key of 10,000,001 characters for HMAC-SHA512
+mac.hmacSha512
+"hello"
+"<10000001 times a>"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a message of 10,000,000 characters authenticated with HMAC-SHA256
+mac.hmacSha256
+"<10000000 times a>"
+"secret"
+---
+value: "941ea9c959818cfa404b8c8fb39045ea2798525e383cc76187e90b0a2df8447c"
+
+=== a message of 10,000,001 UTF-16 code units authenticated with HMAC-SHA256
+mac.hmacSha256
+"<9999999 times a><U+1F600>"
+"secret"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a key of 10,000,000 characters for HMAC-SHA256
+mac.hmacSha256
+"hello"
+"<10000000 times a>"
+---
+value: "599af78b8a2f56f50de772a3c5b8abd58faac4e8d5152529da1022f489034be4"
+
+=== HMAC-SHA256 with one argument
+mac.hmacSha256
+"hello"
+---
+error: No matching function found for FunctionInvocation[functionName=mac.hmacSha256, arguments=["hello"]].
+
+=== identical MACs compared
+mac.timingSafeEquals
+"abc123def456"
+"abc123def456"
+---
+value: true
+
+=== different MACs compared
+mac.timingSafeEquals
+"abc123def456"
+"abc123def457"
+---
+value: false
+
+=== MACs that differ in case compared
+mac.timingSafeEquals
+"abc123DEF456"
+"ABC123def456"
+---
+value: true
+
+=== MACs of different lengths compared
+mac.timingSafeEquals
+"abc123"
+"abc123de"
+---
+value: false
+
+=== two empty MACs compared
+mac.timingSafeEquals
+""
+""
+---
+value: true
+
+=== a MAC compared with an empty one
+mac.timingSafeEquals
+"abc123"
+""
+---
+value: false
+
+=== MACs with underscores compared
+mac.timingSafeEquals
+"ab_c1_23"
+"abc123"
+---
+value: true
+
+=== MACs with white space at their ends compared
+mac.timingSafeEquals
+"  abc123\t\n"
+"abc123"
+---
+value: true
+
+=== MACs with white space inside compared
+mac.timingSafeEquals
+"abc 123"
+"abc123"
+---
+error: Invalid hexadecimal MAC format: string length not even: 7
+
+=== a MAC that is no hexadecimal compared
+mac.timingSafeEquals
+"xyz1"
+"abc1"
+---
+error: Invalid hexadecimal MAC format: not a hexadecimal digit: "x" = 120
+
+=== a second MAC that is no hexadecimal compared
+mac.timingSafeEquals
+"abc1"
+"xyz1"
+---
+error: Invalid hexadecimal MAC format: not a hexadecimal digit: "x" = 120
+
+=== a MAC of odd length compared
+mac.timingSafeEquals
+"abc"
+"abc"
+---
+error: Invalid hexadecimal MAC format: string length not even: 3
+
+=== a second MAC of odd length compared
+mac.timingSafeEquals
+"abc123"
+"abc123def"
+---
+error: Invalid hexadecimal MAC format: string length not even: 9
+
+=== a MAC with a character beyond ASCII compared
+mac.timingSafeEquals
+"a<U+00E9>"
+"ab"
+---
+error: Invalid hexadecimal MAC format: not a hexadecimal digit: "é" = 233
+
+=== a MAC with a fullwidth digit compared
+mac.timingSafeEquals
+"<U+FF11>1"
+"11"
+---
+error: Invalid hexadecimal MAC format: not a hexadecimal digit: "１" = 65297
+
+=== a MAC with an uppercase character whose lowercase is a digit compared
+mac.timingSafeEquals
+"<U+212A>a"
+"ka"
+---
+error: Invalid hexadecimal MAC format: not a hexadecimal digit: "k" = 107
+
+=== a MAC with white space of Unicode at its end compared
+mac.timingSafeEquals
+"ab<U+2003>"
+"ab"
+---
+value: true
+
+=== a MAC with a no-break space at its end compared
+mac.timingSafeEquals
+"ab<U+00A0>"
+"ab"
+---
+error: Invalid hexadecimal MAC format: string length not even: 3
+
+=== a number compared as a MAC
+mac.timingSafeEquals
+1
+"ab"
+---
+error: Function 'mac.timingSafeEquals' argument 0: expected TextValue but received NumberValue
+
+=== undefined compared as a second MAC
+mac.timingSafeEquals
+"ab"
+undefined
+---
+error: Function 'mac.timingSafeEquals' argument 1: expected TextValue but received UndefinedValue
+
+=== a wrong MAC verified with HmacSHA256
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA256"
+---
+value: false
+
+=== a wrong MAC verified with HmacSHA384
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA384"
+---
+value: false
+
+=== a wrong MAC verified with HmacSHA512
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA512"
+---
+value: false
+
+=== a correct MAC verified with HmacSHA256
+mac.isValidHmac
+"hello world"
+"734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac48623a"
+"secret"
+"HmacSHA256"
+---
+value: true
+
+=== a correct MAC in uppercase verified with HmacSHA256
+mac.isValidHmac
+"hello world"
+"734CC62F32841568F45715AEB9F4D7891324E6D948E4C6C60C0621CDAC48623A"
+"secret"
+"HmacSHA256"
+---
+value: true
+
+=== a correct MAC verified under the wrong key
+mac.isValidHmac
+"hello world"
+"734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac48623a"
+"wrong"
+"HmacSHA256"
+---
+value: false
+
+=== a correct MAC of a changed message verified
+mac.isValidHmac
+"hello world!"
+"734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac48623a"
+"secret"
+"HmacSHA256"
+---
+value: false
+
+=== a correct MAC cut short verified
+mac.isValidHmac
+"hello world"
+"734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac4862"
+"secret"
+"HmacSHA256"
+---
+value: false
+
+=== a MAC that is no hexadecimal verified
+mac.isValidHmac
+"hello world"
+"zz"
+"secret"
+"HmacSHA256"
+---
+error: Invalid hexadecimal MAC format: not a hexadecimal digit: "z" = 122
+
+=== a MAC of odd length verified
+mac.isValidHmac
+"hello world"
+"abc"
+"secret"
+"HmacSHA256"
+---
+error: Invalid hexadecimal MAC format: string length not even: 3
+
+=== a wrong MAC verified with the algorithm 'hmacsha256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"hmacsha256"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HMACSHA512'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HMACSHA512"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacMD5'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacMD5"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA1'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA1"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA224'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA224"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA512/224'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA512/224"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA512/256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA512/256"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA3-224'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA3-224"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA3-256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA3-256"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA3-384'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA3-384"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacSHA3-512'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA3-512"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm '1.2.840.113549.2.9'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"1.2.840.113549.2.9"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'OID.1.2.840.113549.2.9'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"OID.1.2.840.113549.2.9"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm '2.16.840.1.101.3.4.2.16'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"2.16.840.1.101.3.4.2.16"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'SslMacMD5'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"SslMacMD5"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'SslMacSHA1'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"SslMacSHA1"
+---
+value: false
+
+=== a wrong MAC verified with the algorithm 'HmacPBESHA256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacPBESHA256"
+---
+error: Invalid key for HMAC: Missing password
+
+=== a wrong MAC verified with the algorithm 'PBEWithHmacSHA256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"PBEWithHmacSHA256"
+---
+error: Invalid key for HMAC: init() failed
+
+=== a wrong MAC verified with the algorithm 'InvalidAlgorithm'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"InvalidAlgorithm"
+---
+error: HMAC algorithm not available: InvalidAlgorithm
+
+=== a wrong MAC verified with the algorithm ''
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+""
+---
+error: HMAC algorithm not available: 
+
+=== a wrong MAC verified with the algorithm 'SHA-256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"SHA-256"
+---
+error: HMAC algorithm not available: SHA-256
+
+=== a wrong MAC verified with the algorithm 'HmacSHA256 '
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA256 "
+---
+error: HMAC algorithm not available: HmacSHA256 
+
+=== a correct MAC verified with the algorithm 'HmacMD5'
+mac.isValidHmac
+"hello world"
+"78d6997b1230f38e59b6d1642dfaa3a4"
+"secret"
+"HmacMD5"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA1'
+mac.isValidHmac
+"hello world"
+"03376ee7ad7bbfceee98660439a4d8b125122a5a"
+"secret"
+"HmacSHA1"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA224'
+mac.isValidHmac
+"hello world"
+"ddd326e77df7f2645cd4c89786477752fd7c7dacb5fa0200bdf6910f"
+"secret"
+"HmacSHA224"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA512/224'
+mac.isValidHmac
+"hello world"
+"e4f1c084cf6dcd88c3e4c7c13d01dd8aaeadfefa7de3a7cb65d66888"
+"secret"
+"HmacSHA512/224"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA512/256'
+mac.isValidHmac
+"hello world"
+"4dacc4208e04a15f985ac6a1b0c13bddc8c85d1906a4486783a0df6d5707c5eb"
+"secret"
+"HmacSHA512/256"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA3-224'
+mac.isValidHmac
+"hello world"
+"a6f215b4098a13ad09a79c0e1a14d053c240bb6c330c3cb7642cb788"
+"secret"
+"HmacSHA3-224"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA3-256'
+mac.isValidHmac
+"hello world"
+"176bf60719f9809d8443b122c7556e57b829c88d69153a15379f842836bea463"
+"secret"
+"HmacSHA3-256"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA3-384'
+mac.isValidHmac
+"hello world"
+"b40337b920c9edc1d066dfc6948ba4f235f7fd53a754a57c7afc60fe1e1b052a0e7e2b1d045e6e58ea13eaa4994eb1f8"
+"secret"
+"HmacSHA3-384"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'HmacSHA3-512'
+mac.isValidHmac
+"hello world"
+"b785e48150b9581afb667244da31772c742b296983cfbaf87c8ae9148914d56bf4b91b84cadd2fef6e95100aeb47e21fe7a99d9356b3a698742ff5fd12aff00a"
+"secret"
+"HmacSHA3-512"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'oid.1.2.840.113549.2.9'
+mac.isValidHmac
+"hello world"
+"734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac48623a"
+"secret"
+"oid.1.2.840.113549.2.9"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'SslMacMD5'
+mac.isValidHmac
+"hello world"
+"6c53107cfaa13902e5c5f02c697fad81"
+"secret"
+"SslMacMD5"
+---
+value: true
+
+=== a correct MAC verified with the algorithm 'SslMacSHA1'
+mac.isValidHmac
+"hello world"
+"b473a484f159c38bb7a7b517465a2cb32f34949e"
+"secret"
+"SslMacSHA1"
+---
+value: true
+
+=== a wrong MAC verified with the algorithm 'HmacPBESHA999'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacPBESHA999"
+---
+error: HMAC algorithm not available: HmacPBESHA999
+
+=== a wrong MAC verified with the algorithm 'PBEWithHmacSHA3-256'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"PBEWithHmacSHA3-256"
+---
+error: HMAC algorithm not available: PBEWithHmacSHA3-256
+
+=== a wrong MAC verified with the algorithm 'HmacSHA3-256/224'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"HmacSHA3-256/224"
+---
+error: HMAC algorithm not available: HmacSHA3-256/224
+
+=== a wrong MAC verified with the algorithm '1.2.840.113549.2.5'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"1.2.840.113549.2.5"
+---
+error: HMAC algorithm not available: 1.2.840.113549.2.5
+
+=== a wrong MAC verified with the algorithm 'OID.'
+mac.isValidHmac
+"hello world"
+"00"
+"secret"
+"OID."
+---
+error: HMAC algorithm not available: OID.
+
+=== a MAC verified under an empty key
+mac.isValidHmac
+"hello"
+"00"
+""
+"HmacSHA256"
+---
+error: Failed to compute HMAC: Empty key
+
+=== a MAC verified under an empty key with an unknown algorithm
+mac.isValidHmac
+"hello"
+"00"
+""
+"Unknown"
+---
+error: Failed to compute HMAC: Empty key
+
+=== a MAC of a message of 10,000,001 characters verified
+mac.isValidHmac
+"<10000001 times a>"
+"00"
+"secret"
+"Unknown"
+---
+error: Input exceeds the maximum length of 10000000 characters.
+
+=== a number as the algorithm of a verification
+mac.isValidHmac
+"hello"
+"00"
+"secret"
+1
+---
+error: Function 'mac.isValidHmac' argument 3: expected TextValue but received NumberValue
+
+=== a number as the expected MAC of a verification
+mac.isValidHmac
+"hello"
+1
+"secret"
+"HmacSHA256"
+---
+error: Function 'mac.isValidHmac' argument 1: expected TextValue but received NumberValue

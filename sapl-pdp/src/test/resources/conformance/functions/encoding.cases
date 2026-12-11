@@ -1,0 +1,733 @@
+The library 'encoding': Base64, URL-safe Base64 and hexadecimal encodings of the UTF-8 bytes of texts.
+
+The encoders pad with '='. Base64 readers require the selected alphabet, zero unused pad bits
+and no whitespace. Lenient readers accept complete padding or no padding. Strict readers require
+complete padding. Empty Base64 input is valid. Validators check binary form; text decoders also
+require UTF-8. Error messages are information only and are not compared. hexDecode and isValidHex
+ignore whitespace at the ends and underscores. Inputs are at most 10,000,000 UTF-16 code units long.
+
+=== a text encoded in Base64
+encoding.base64Encode
+"Hello World"
+---
+value: "SGVsbG8gV29ybGQ="
+
+=== an empty text encoded in Base64
+encoding.base64Encode
+""
+---
+value: ""
+
+=== one byte encoded in Base64
+encoding.base64Encode
+"a"
+---
+value: "YQ=="
+
+=== two bytes encoded in Base64
+encoding.base64Encode
+"ab"
+---
+value: "YWI="
+
+=== characters beyond ASCII encoded in Base64
+encoding.base64Encode
+"<U+00E4><U+1F600>"
+---
+value: "w6Twn5iA"
+
+=== a text that encodes to the characters plus and slash in Base64
+encoding.base64Encode
+"<U+00FB><U+00FF>"
+---
+value: "w7vDvw=="
+
+=== a number encoded in Base64
+encoding.base64Encode
+1
+---
+error: Function 'encoding.base64Encode' argument 0: expected TextValue but received NumberValue
+
+=== a text decoded from Base64
+encoding.base64Decode
+"SGVsbG8gV29ybGQ="
+---
+value: "Hello World"
+
+=== a text decoded from Base64 without padding
+encoding.base64Decode
+"SGVsbG8gV29ybGQ"
+---
+value: "Hello World"
+
+=== an empty text decoded from Base64
+encoding.base64Decode
+""
+---
+value: ""
+
+=== one character decoded from Base64
+encoding.base64Decode
+"S"
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== two characters decoded from Base64
+encoding.base64Decode
+"YQ"
+---
+value: "a"
+
+=== two characters with unused bits decoded from Base64
+encoding.base64Decode
+"YR"
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== two characters and padding decoded from Base64
+encoding.base64Decode
+"YQ=="
+---
+value: "a"
+
+=== two characters and one padding decoded from Base64
+encoding.base64Decode
+"YQ="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== three characters and padding decoded from Base64
+encoding.base64Decode
+"YWI="
+---
+value: "ab"
+
+=== padding alone decoded from Base64
+encoding.base64Decode
+"===="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== one character and padding decoded from Base64
+encoding.base64Decode
+"Y==="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== a character after the padding decoded from Base64
+encoding.base64Decode
+"YQ==YQ"
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== padding inside decoded from Base64
+encoding.base64Decode
+"YWI=YWI="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== a minus sign decoded from Base64
+encoding.base64Decode
+"YQ-="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== a space decoded from Base64
+encoding.base64Decode
+"YQ =="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== a character of ISO 8859-1 decoded from Base64
+encoding.base64Decode
+"YQ<U+00E9>="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== a character beyond ISO 8859-1 decoded from Base64
+encoding.base64Decode
+"YQ<U+20AC>="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== bytes that are no UTF-8 decoded from Base64
+encoding.base64Decode
+"/w=="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 1
+
+=== a truncated UTF-8 sequence decoded from Base64
+encoding.base64Decode
+"4oI="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 2
+
+=== a UTF-8 sequence with a bad third byte decoded from Base64
+encoding.base64Decode
+"4oJB"
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 2
+
+=== an encoded surrogate decoded from Base64
+encoding.base64Decode
+"7aCA"
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 3
+
+=== a truncated encoded surrogate decoded from Base64
+encoding.base64Decode
+"7aA="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 2
+
+=== an overlong UTF-8 sequence decoded from Base64
+encoding.base64Decode
+"wIA="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 1
+
+=== a truncated four byte UTF-8 sequence decoded from Base64
+encoding.base64Decode
+"8J+Y"
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 3
+
+=== a four byte UTF-8 sequence beyond Unicode decoded from Base64
+encoding.base64Decode
+"9JCAgA=="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 1
+
+=== URL-safe characters decoded from Base64
+encoding.base64Decode
+"-_8="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== a text decoded strictly from Base64
+encoding.base64DecodeStrict
+"SGVsbG8gV29ybGQ="
+---
+value: "Hello World"
+
+=== a text without padding decoded strictly from Base64
+encoding.base64DecodeStrict
+"SGVsbG8gV29ybGQ"
+---
+error: Expected canonical Base64 data with required padding.
+
+=== an empty text decoded strictly from Base64
+encoding.base64DecodeStrict
+""
+---
+value: ""
+
+=== padding inside decoded strictly from Base64
+encoding.base64DecodeStrict
+"YQ==YQ=="
+---
+error: Expected canonical Base64 data with required padding.
+
+=== padding alone decoded strictly from Base64
+encoding.base64DecodeStrict
+"===="
+---
+error: Expected canonical Base64 data with required padding.
+
+=== bytes that are no UTF-8 decoded strictly from Base64
+encoding.base64DecodeStrict
+"/w=="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 1
+
+=== URL-safe characters decoded strictly from Base64
+encoding.base64DecodeStrict
+"-_8="
+---
+error: Expected canonical Base64 data with required padding.
+
+=== a valid Base64 text
+encoding.isValidBase64
+"SGVsbG8="
+---
+value: true
+
+=== a Base64 text without padding is valid
+encoding.isValidBase64
+"SGVsbG8"
+---
+value: true
+
+=== an empty text is valid Base64
+encoding.isValidBase64
+""
+---
+value: true
+
+=== one character is no valid Base64
+encoding.isValidBase64
+"S"
+---
+value: false
+
+=== a Base64 text with an invalid character
+encoding.isValidBase64
+"SGV$bG8="
+---
+value: false
+
+=== a Base64 text of bytes that are no UTF-8 is valid
+encoding.isValidBase64
+"/w=="
+---
+value: true
+
+=== a strictly valid Base64 text
+encoding.isValidBase64Strict
+"SGVsbG8="
+---
+value: true
+
+=== a Base64 text without padding is not strictly valid
+encoding.isValidBase64Strict
+"SGVsbG8"
+---
+value: false
+
+=== an empty text is strictly valid Base64
+encoding.isValidBase64Strict
+""
+---
+value: true
+
+=== padding alone is not strictly valid Base64
+encoding.isValidBase64Strict
+"===="
+---
+value: false
+
+=== a padding in the middle is not strictly valid Base64
+encoding.isValidBase64Strict
+"YQ==YQ=="
+---
+value: false
+
+=== URL-safe characters are not strictly valid Base64
+encoding.isValidBase64Strict
+"-_8="
+---
+value: false
+
+=== a character beyond 'z' is not strictly valid Base64
+encoding.isValidBase64Strict
+"YQ{="
+---
+value: false
+
+=== three paddings are not strictly valid Base64
+encoding.isValidBase64Strict
+"Y==="
+---
+value: false
+
+=== a text encoded in URL-safe Base64
+encoding.base64UrlEncode
+"<U+00FB><U+00FF>"
+---
+value: "w7vDvw=="
+
+=== an empty text encoded in URL-safe Base64
+encoding.base64UrlEncode
+""
+---
+value: ""
+
+=== one byte encoded in URL-safe Base64
+encoding.base64UrlEncode
+"a"
+---
+value: "YQ=="
+
+=== a text decoded from URL-safe Base64
+encoding.base64UrlDecode
+"w7vDvw=="
+---
+value: "ûÿ"
+
+=== a text decoded from URL-safe Base64 without padding
+encoding.base64UrlDecode
+"w7vDvw"
+---
+value: "ûÿ"
+
+=== a plus sign decoded from URL-safe Base64
+encoding.base64UrlDecode
+"+/8="
+---
+error: Expected canonical Base64 URL data with optional padding.
+
+=== bytes that are no UTF-8 decoded from URL-safe Base64
+encoding.base64UrlDecode
+"_w=="
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 1
+
+=== one character decoded from URL-safe Base64
+encoding.base64UrlDecode
+"a"
+---
+error: Expected canonical Base64 URL data with optional padding.
+
+=== a text decoded strictly from URL-safe Base64
+encoding.base64UrlDecodeStrict
+"w7vDvw=="
+---
+value: "ûÿ"
+
+=== a text without padding decoded strictly from URL-safe Base64
+encoding.base64UrlDecodeStrict
+"w7vDvw"
+---
+error: Expected canonical Base64 URL data with required padding.
+
+=== a plus sign decoded strictly from URL-safe Base64
+encoding.base64UrlDecodeStrict
+"+/8="
+---
+error: Expected canonical Base64 URL data with required padding.
+
+=== a valid URL-safe Base64 text
+encoding.isValidBase64Url
+"w7vDvw"
+---
+value: true
+
+=== a plus sign is no valid URL-safe Base64
+encoding.isValidBase64Url
+"+/8="
+---
+value: false
+
+=== a strictly valid URL-safe Base64 text
+encoding.isValidBase64UrlStrict
+"w7vDvw=="
+---
+value: true
+
+=== a URL-safe Base64 text without padding is not strictly valid
+encoding.isValidBase64UrlStrict
+"w7vDvw"
+---
+value: false
+
+=== a plus sign is not strictly valid URL-safe Base64
+encoding.isValidBase64UrlStrict
+"+/8="
+---
+value: false
+
+=== a text encoded in hexadecimal
+encoding.hexEncode
+"Hello"
+---
+value: "48656c6c6f"
+
+=== an empty text encoded in hexadecimal
+encoding.hexEncode
+""
+---
+value: ""
+
+=== characters beyond ASCII encoded in hexadecimal
+encoding.hexEncode
+"<U+00E4><U+1F600>"
+---
+value: "c3a4f09f9880"
+
+=== a text decoded from hexadecimal
+encoding.hexDecode
+"48656c6c6f"
+---
+value: "Hello"
+
+=== a text decoded from hexadecimal in upper case
+encoding.hexDecode
+"48656C6C6F"
+---
+value: "Hello"
+
+=== a text decoded from hexadecimal with underscores
+encoding.hexDecode
+"48_65_6c_6c_6f"
+---
+value: "Hello"
+
+=== a text decoded from hexadecimal with white space at the ends
+encoding.hexDecode
+" \t48656c6c6f\n "
+---
+value: "Hello"
+
+=== a text decoded from hexadecimal with white space inside
+encoding.hexDecode
+"48 65"
+---
+error: Invalid hexadecimal data: string length not even: 5
+
+=== an empty text decoded from hexadecimal
+encoding.hexDecode
+""
+---
+value: ""
+
+=== an odd number of digits decoded from hexadecimal
+encoding.hexDecode
+"486"
+---
+error: Invalid hexadecimal data: string length not even: 3
+
+=== a letter that is no hexadecimal digit decoded
+encoding.hexDecode
+"4g"
+---
+error: Invalid hexadecimal data: not a hexadecimal digit: "g" = 103
+
+=== a character beyond ASCII decoded from hexadecimal
+encoding.hexDecode
+"4<U+00E4>"
+---
+error: Invalid hexadecimal data: not a hexadecimal digit: "ä" = 228
+
+=== a prefix 0x decoded from hexadecimal
+encoding.hexDecode
+"0x48"
+---
+error: Invalid hexadecimal data: not a hexadecimal digit: "x" = 120
+
+=== bytes that are no UTF-8 decoded from hexadecimal
+encoding.hexDecode
+"ff"
+---
+error: Decoded data contains invalid UTF-8 sequences: Input length = 1
+
+=== a valid hexadecimal text
+encoding.isValidHex
+"48656c6c6f"
+---
+value: true
+
+=== a hexadecimal text with underscores and white space is valid
+encoding.isValidHex
+" 48_65 "
+---
+value: true
+
+=== an empty text is no valid hexadecimal
+encoding.isValidHex
+""
+---
+value: false
+
+=== an odd number of digits is no valid hexadecimal
+encoding.isValidHex
+"486"
+---
+value: false
+
+=== a letter that is no hexadecimal digit
+encoding.isValidHex
+"4g"
+---
+value: false
+
+=== hexadecimal bytes that are no UTF-8 are valid
+encoding.isValidHex
+"ff"
+---
+value: true
+
+=== an input of 10,000,000 characters encoded in hexadecimal
+encoding.hexEncode
+"<10000000 times a>"
+---
+value: "<10000000 times 61>"
+
+=== an input of 10,000,001 characters encoded in Base64
+encoding.base64Encode
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters decoded from Base64
+encoding.base64Decode
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters decoded strictly from Base64
+encoding.base64DecodeStrict
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters encoded in URL-safe Base64
+encoding.base64UrlEncode
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters decoded from URL-safe Base64
+encoding.base64UrlDecode
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters decoded strictly from URL-safe Base64
+encoding.base64UrlDecodeStrict
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters encoded in hexadecimal
+encoding.hexEncode
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters decoded from hexadecimal
+encoding.hexDecode
+"<10000001 times a>"
+---
+error: Input length 10000001 exceeds maximum allowed length of 10000000.
+
+=== an input of 10,000,001 characters is no valid Base64
+encoding.isValidBase64
+"<10000001 times A>"
+---
+value: false
+
+=== an input of 10,000,001 characters is not strictly valid Base64
+encoding.isValidBase64Strict
+"<10000001 times A>"
+---
+value: false
+
+=== an input of 10,000,001 characters is no valid URL-safe Base64
+encoding.isValidBase64Url
+"<10000001 times A>"
+---
+value: false
+
+=== an input of 10,000,001 characters is not strictly valid URL-safe Base64
+encoding.isValidBase64UrlStrict
+"<10000001 times A>"
+---
+value: false
+
+=== an input of 10,000,001 characters is no valid hexadecimal
+encoding.isValidHex
+"<10000001 times a>"
+---
+value: false
+
+=== a number decoded from hexadecimal
+encoding.hexDecode
+1
+---
+error: Function 'encoding.hexDecode' argument 0: expected TextValue but received NumberValue
+
+=== nonzero padded bits rejected by encoding.base64Decode
+encoding.base64Decode
+"YR=="
+---
+error: Expected canonical Base64 data with optional padding.
+
+=== nonzero padded bits invalid for encoding.isValidBase64
+encoding.isValidBase64
+"YWJ="
+---
+value: false
+
+=== nonzero padded bits rejected by encoding.base64DecodeStrict
+encoding.base64DecodeStrict
+"YR=="
+---
+error: Expected canonical Base64 data with required padding.
+
+=== nonzero padded bits invalid for encoding.isValidBase64Strict
+encoding.isValidBase64Strict
+"YWJ="
+---
+value: false
+
+=== nonzero padded bits rejected by encoding.base64UrlDecode
+encoding.base64UrlDecode
+"YR=="
+---
+error: Expected canonical Base64 URL data with optional padding.
+
+=== nonzero padded bits invalid for encoding.isValidBase64Url
+encoding.isValidBase64Url
+"YWJ="
+---
+value: false
+
+=== URL alphabet text decoded by encoding.base64UrlDecode
+encoding.base64UrlDecode
+"Pz8_"
+---
+value: "???"
+
+=== empty text decoded by encoding.base64UrlDecode
+encoding.base64UrlDecode
+""
+---
+value: ""
+
+=== empty text valid for encoding.isValidBase64Url
+encoding.isValidBase64Url
+""
+---
+value: true
+
+=== nonzero padded bits rejected by encoding.base64UrlDecodeStrict
+encoding.base64UrlDecodeStrict
+"YR=="
+---
+error: Expected canonical Base64 URL data with required padding.
+
+=== nonzero padded bits invalid for encoding.isValidBase64UrlStrict
+encoding.isValidBase64UrlStrict
+"YWJ="
+---
+value: false
+
+=== URL alphabet text decoded by encoding.base64UrlDecodeStrict
+encoding.base64UrlDecodeStrict
+"Pz8_"
+---
+value: "???"
+
+=== empty text decoded by encoding.base64UrlDecodeStrict
+encoding.base64UrlDecodeStrict
+""
+---
+value: ""
+
+=== empty text valid for encoding.isValidBase64UrlStrict
+encoding.isValidBase64UrlStrict
+""
+---
+value: true
+
+=== a slash-bearing text encoded with the standard alphabet
+encoding.base64Encode
+"???"
+---
+value: "Pz8/"
+
+=== an underscore-bearing text encoded with the URL alphabet
+encoding.base64UrlEncode
+"???"
+---
+value: "Pz8_"

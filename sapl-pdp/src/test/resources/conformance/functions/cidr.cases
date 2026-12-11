@@ -1,0 +1,3593 @@
+The library 'cidr': IP addresses and CIDR ranges, read without any name lookup.
+
+IPv4 addresses are dotted quads of decimal parts from 0 to 255 without leading zeros.
+IPv6 addresses use the text forms of RFC 4291 section 2.2, including an embedded dotted quad.
+An optional prefix is decimal from 0 to 32 or 128 without leading zeros. Zones, masks, other
+numeric forms, ranges, wildcards, empty text and surrounding whitespace are invalid.
+
+Results use canonical IPv4 or IPv6 text. Anonymization returns a prefix block. IPv4 addresses
+meet IPv6 through their mapped addresses in ::ffff:0:0/96. Merged blocks are ordered by family
+and lowest address. Counts and usable endpoints stay within the block, including single hosts
+and both endpoints of IPv4 /31 and IPv6 /127 blocks.
+
+=== an IPv4 address in a range
+cidr.contains
+"192.168.1.0/24"
+"192.168.1.100"
+---
+value: true
+
+=== an IPv4 address outside a range
+cidr.contains
+"192.168.1.0/24"
+"192.168.2.1"
+---
+value: false
+
+=== the last address of a range in it
+cidr.contains
+"10.0.0.0/8"
+"10.255.255.255"
+---
+value: true
+
+=== a single address range containing itself
+cidr.contains
+"192.168.1.0/32"
+"192.168.1.0"
+---
+value: true
+
+=== a single address range not containing its neighbour
+cidr.contains
+"192.168.1.0/32"
+"192.168.1.1"
+---
+value: false
+
+=== every IPv4 address in 0.0.0.0/0
+cidr.contains
+"0.0.0.0/0"
+"192.168.1.1"
+---
+value: true
+
+=== a smaller block in a range
+cidr.contains
+"10.20.30.0/24"
+"10.20.30.64/26"
+---
+value: true
+
+=== a block beside a range
+cidr.contains
+"10.20.30.0/24"
+"10.20.31.0/24"
+---
+value: false
+
+=== a larger block not in a range
+cidr.contains
+"10.0.0.0/8"
+"10.0.0.0/7"
+---
+value: false
+
+=== an address with a prefix length but host bits in a range
+cidr.contains
+"10.0.0.0/8"
+"10.0.0.1/7"
+---
+value: true
+
+=== the host bits of the range ignored
+cidr.contains
+"192.168.1.77/24"
+"192.168.1.200"
+---
+value: true
+
+=== an address as a range of one
+cidr.contains
+"1.2.3.4"
+"1.2.3.4"
+---
+value: true
+
+=== an IPv6 address in a range
+cidr.contains
+"2001:db8::/32"
+"2001:db8::1"
+---
+value: true
+
+=== an IPv6 address outside a range
+cidr.contains
+"2001:db8::/32"
+"2001:db9::1"
+---
+value: false
+
+=== an IPv6 block in a range
+cidr.contains
+"2001:db8::/32"
+"2001:db8::/64"
+---
+value: true
+
+=== every IPv6 address in ::/0
+cidr.contains
+"::/0"
+"2001:db8::1"
+---
+value: true
+
+=== an IPv4 address in the whole IPv6 range through its mapping
+cidr.contains
+"::/0"
+"1.2.3.4"
+---
+value: true
+
+=== an IPv4 mapped IPv6 range containing an IPv4 address
+cidr.contains
+"::ffff:0:0/96"
+"1.2.3.4"
+---
+value: true
+
+=== an IPv6 address not in an IPv4 range
+cidr.contains
+"0.0.0.0/0"
+"::1"
+---
+value: false
+
+=== a zoned address tested for containment
+cidr.contains
+"fe80::/10"
+"fe80::1%eth0"
+---
+error: Invalid IP address: fe80::1%eth0.
+
+=== an address tested against a zoned range
+cidr.contains
+"fe80::%eth0/10"
+"fe80::1%eth1"
+---
+error: Invalid CIDR: fe80::%eth0/10.
+
+=== a mask after the address
+cidr.contains
+"192.168.1.0/255.255.255.0"
+"192.168.1.9"
+---
+error: Invalid CIDR: 192.168.1.0/255.255.255.0.
+
+=== a mask without contiguous network bits
+cidr.contains
+"192.168.1.4/255.255.0.255"
+"192.168.0.4"
+---
+error: Invalid CIDR: 192.168.1.4/255.255.0.255.
+
+=== a range in inet_aton form with two parts
+cidr.contains
+"10.1/32"
+"10.0.0.1"
+---
+error: Invalid CIDR: 10.1/32.
+
+=== an address in octal parts
+cidr.contains
+"10.0.0.0/8"
+"012.0.0.1"
+---
+error: Invalid IP address: 012.0.0.1.
+
+=== an address in hexadecimal
+cidr.contains
+"10.0.0.0/8"
+"0x0a000001"
+---
+error: Invalid IP address: 0x0a000001.
+
+=== an address with spaces at its ends
+cidr.contains
+"10.0.0.0/8"
+" 10.0.0.1 "
+---
+error: Invalid IP address:  10.0.0.1 .
+
+=== the empty text tested for containment
+cidr.contains
+"127.0.0.0/8"
+""
+---
+error: Invalid IP address: .
+
+=== a prefix length with leading zeros
+cidr.contains
+"10.0.0.0/008"
+"10.1.1.1"
+---
+error: Invalid CIDR: 10.0.0.0/008.
+
+=== an invalid address in contains
+cidr.contains
+"192.168.1.0/24"
+"999.999.999.999"
+---
+error: Invalid IP address: 999.999.999.999.
+
+=== a text that is no address in contains
+cidr.contains
+"192.168.1.0/24"
+"not-an-ip"
+---
+error: Invalid IP address: not-an-ip.
+
+=== an invalid range in contains
+cidr.contains
+"invalid-cidr"
+"192.168.1.1"
+---
+error: Invalid CIDR: invalid-cidr.
+
+=== a prefix length beyond 32 in contains
+cidr.contains
+"192.168.1.0/33"
+"192.168.1.1"
+---
+error: Invalid CIDR: 192.168.1.0/33.
+
+=== a negative prefix length in contains
+cidr.contains
+"192.168.1.0/-1"
+"192.168.1.1"
+---
+error: Invalid CIDR: 192.168.1.0/-1.
+
+=== a prefix length that is no number in contains
+cidr.contains
+"192.168.1.0/abc"
+"192.168.1.1"
+---
+error: Invalid CIDR: 192.168.1.0/abc.
+
+=== a prefix length beyond 128 for IPv6 in contains
+cidr.contains
+"2001:db8::/129"
+"2001:db8::1"
+---
+error: Invalid CIDR: 2001:db8::/129.
+
+=== an address of five parts in contains
+cidr.contains
+"1.2.3.4.5"
+"1.2.3.4"
+---
+error: Invalid CIDR: 1.2.3.4.5.
+
+=== an IPv4 part beyond 255 in contains
+cidr.contains
+"1.2.3.256"
+"1.2.3.4"
+---
+error: Invalid CIDR: 1.2.3.256.
+
+=== an octal part with the digit 8 in contains
+cidr.contains
+"1.2.3.08"
+"1.2.3.4"
+---
+error: Invalid CIDR: 1.2.3.08.
+
+=== an ambiguous IPv6 compression in contains
+cidr.contains
+"1::2::3"
+"::1"
+---
+error: Invalid CIDR: 1::2::3.
+
+=== an IPv6 address of nine segments in contains
+cidr.contains
+"1:2:3:4:5:6:7:8:9"
+"::1"
+---
+error: Invalid CIDR: 1:2:3:4:5:6:7:8:9.
+
+=== an IPv6 address in brackets in contains
+cidr.contains
+"[::1]"
+"::1"
+---
+error: Invalid CIDR: [::1].
+
+=== an IPv4 address with a port in contains
+cidr.contains
+"1.2.3.4:80"
+"1.2.3.4"
+---
+error: Invalid CIDR: 1.2.3.4:80.
+
+=== a prefix length alone in contains
+cidr.contains
+"/24"
+"1.2.3.4"
+---
+error: Invalid CIDR: /24.
+
+=== a zone on an IPv4 address in contains
+cidr.contains
+"1.2.3.4%eth0"
+"1.2.3.4"
+---
+error: Invalid CIDR: 1.2.3.4%eth0.
+
+=== a non-breaking space before an address in contains
+cidr.contains
+"\u00a01.2.3.4"
+"1.2.3.4"
+---
+error: Invalid CIDR:  1.2.3.4.
+
+=== fullwidth digits in contains
+cidr.contains
+"\uff11.2.3.4"
+"1.2.3.4"
+---
+error: Invalid CIDR: １.2.3.4.
+
+=== a number as the range of contains
+cidr.contains
+1
+"1.2.3.4"
+---
+error: Function 'cidr.contains' argument 0: expected TextValue but received NumberValue
+
+=== undefined as the address of contains
+cidr.contains
+"1.2.3.0/24"
+undefined
+---
+error: Function 'cidr.contains' argument 1: expected TextValue but received UndefinedValue
+
+=== a valid IPv4 address checked
+cidr.isValid
+"192.168.1.1"
+---
+value: true
+
+=== a valid IPv4 range checked
+cidr.isValid
+"10.0.0.0/8"
+---
+value: true
+
+=== a valid IPv6 address checked
+cidr.isValid
+"2001:db8::1"
+---
+value: true
+
+=== a valid IPv6 range checked
+cidr.isValid
+"2001:db8::/32"
+---
+value: true
+
+=== a full IPv6 address checked
+cidr.isValid
+"2001:0db8:0000:0000:0000:0000:0000:0001"
+---
+value: true
+
+=== an IPv6 address with an IPv4 end checked
+cidr.isValid
+"::ffff:192.168.1.1"
+---
+value: true
+
+=== an IPv6 address with a zone checked
+cidr.isValid
+"fe80::1%eth0"
+---
+value: false
+
+=== an IPv6 address with a zone and a prefix length checked
+cidr.isValid
+"fe80::1%eth0/64"
+---
+value: false
+
+=== an IPv6 address with a prefix length before a zone checked
+cidr.isValid
+"fe80::1/64%eth0"
+---
+value: false
+
+=== a zone with a colon checked
+cidr.isValid
+"fe80::1%x:y"
+---
+value: false
+
+=== an IPv4 address of one part checked
+cidr.isValid
+"4294967295"
+---
+value: false
+
+=== one part beyond 32 bits checked
+cidr.isValid
+"4294967296"
+---
+value: false
+
+=== three parts with a last part of 16 bits checked
+cidr.isValid
+"1.2.65535"
+---
+value: false
+
+=== three parts with a last part beyond 16 bits checked
+cidr.isValid
+"1.2.65536"
+---
+value: false
+
+=== binary parts checked
+cidr.isValid
+"0b11.0.0.0"
+---
+value: false
+
+=== a binary digit 2 checked
+cidr.isValid
+"0b2.0.0.0"
+---
+value: false
+
+=== hexadecimal of more than eight digits checked
+cidr.isValid
+"0xffffffffff"
+---
+value: false
+
+=== hexadecimal with leading zeros checked
+cidr.isValid
+"0x00000000ff"
+---
+value: false
+
+=== an IPv6 segment of five digits checked
+cidr.isValid
+"fffff::"
+---
+value: false
+
+=== an IPv6 segment with leading zeros checked
+cidr.isValid
+"00001::"
+---
+value: false
+
+=== the empty text checked
+cidr.isValid
+""
+---
+value: false
+
+=== white space only checked
+cidr.isValid
+"   "
+---
+value: false
+
+=== an asterisk checked
+cidr.isValid
+"*"
+---
+value: false
+
+=== a period at the end checked
+cidr.isValid
+"1.2.3."
+---
+value: false
+
+=== two periods checked
+cidr.isValid
+"1..3.4"
+---
+value: false
+
+=== a single colon at the end of IPv6 checked
+cidr.isValid
+"::1:"
+---
+value: false
+
+=== a sign before an address checked
+cidr.isValid
+"+1.2.3.4"
+---
+value: false
+
+=== a prefix length in hexadecimal checked
+cidr.isValid
+"1.2.3.4/0x18"
+---
+value: false
+
+=== a space inside a prefix length checked
+cidr.isValid
+"1.2.3.4/ 24"
+---
+value: false
+
+=== a hostname checked
+cidr.isValid
+"example.com"
+---
+value: false
+
+=== a mask for IPv6 on IPv4 checked
+cidr.isValid
+"1.2.3.4/ffff::"
+---
+value: false
+
+=== an IPv4 mask on IPv6 checked
+cidr.isValid
+"::1/255.0.0.0"
+---
+value: false
+
+=== a decimal part with the letters of hexadecimal checked
+cidr.isValid
+"abcd"
+---
+value: false
+
+=== an IPv6 address of two segments checked
+cidr.isValid
+"1:2"
+---
+value: false
+
+=== a number checked as an address
+cidr.isValid
+1
+---
+error: Function 'cidr.isValid' argument 0: expected TextValue but received NumberValue
+
+=== a block of four expanded
+cidr.expand
+"192.168.1.0/30"
+---
+value: ["192.168.1.0","192.168.1.1","192.168.1.2","192.168.1.3"]
+
+=== a block of two expanded
+cidr.expand
+"10.0.0.0/31"
+---
+value: ["10.0.0.0","10.0.0.1"]
+
+=== a single address expanded
+cidr.expand
+"192.168.1.1/32"
+---
+value: ["192.168.1.1"]
+
+=== an address without prefix length expanded
+cidr.expand
+"192.168.1.1"
+---
+value: ["192.168.1.1"]
+
+=== an IPv6 block expanded
+cidr.expand
+"2001:db8::/126"
+---
+value: ["2001:db8::","2001:db8::1","2001:db8::2","2001:db8::3"]
+
+=== the host bits ignored when expanding
+cidr.expand
+"192.168.1.3/30"
+---
+value: ["192.168.1.0","192.168.1.1","192.168.1.2","192.168.1.3"]
+
+=== a block of 65536 addresses expanded
+cidr.expand
+"10.0.0.0/16"
+---
+error: CIDR contains 65536 addresses, maximum is 65535.
+
+=== a block of 256 addresses expanded
+cidr.expand
+"10.0.0.0/24"
+---
+value: ["10.0.0.0","10.0.0.1","10.0.0.2","10.0.0.3","10.0.0.4","10.0.0.5","10.0.0.6","10.0.0.7","10.0.0.8","10.0.0.9","10.0.0.10","10.0.0.11","10.0.0.12","10.0.0.13","10.0.0.14","10.0.0.15","10.0.0.16","10.0.0.17","10.0.0.18","10.0.0.19","10.0.0.20","10.0.0.21","10.0.0.22","10.0.0.23","10.0.0.24","10.0.0.25","10.0.0.26","10.0.0.27","10.0.0.28","10.0.0.29","10.0.0.30","10.0.0.31","10.0.0.32","10.0.0.33","10.0.0.34","10.0.0.35","10.0.0.36","10.0.0.37","10.0.0.38","10.0.0.39","10.0.0.40","10.0.0.41","10.0.0.42","10.0.0.43","10.0.0.44","10.0.0.45","10.0.0.46","10.0.0.47","10.0.0.48","10.0.0.49","10.0.0.50","10.0.0.51","10.0.0.52","10.0.0.53","10.0.0.54","10.0.0.55","10.0.0.56","10.0.0.57","10.0.0.58","10.0.0.59","10.0.0.60","10.0.0.61","10.0.0.62","10.0.0.63","10.0.0.64","10.0.0.65","10.0.0.66","10.0.0.67","10.0.0.68","10.0.0.69","10.0.0.70","10.0.0.71","10.0.0.72","10.0.0.73","10.0.0.74","10.0.0.75","10.0.0.76","10.0.0.77","10.0.0.78","10.0.0.79","10.0.0.80","10.0.0.81","10.0.0.82","10.0.0.83","10.0.0.84","10.0.0.85","10.0.0.86","10.0.0.87","10.0.0.88","10.0.0.89","10.0.0.90","10.0.0.91","10.0.0.92","10.0.0.93","10.0.0.94","10.0.0.95","10.0.0.96","10.0.0.97","10.0.0.98","10.0.0.99","10.0.0.100","10.0.0.101","10.0.0.102","10.0.0.103","10.0.0.104","10.0.0.105","10.0.0.106","10.0.0.107","10.0.0.108","10.0.0.109","10.0.0.110","10.0.0.111","10.0.0.112","10.0.0.113","10.0.0.114","10.0.0.115","10.0.0.116","10.0.0.117","10.0.0.118","10.0.0.119","10.0.0.120","10.0.0.121","10.0.0.122","10.0.0.123","10.0.0.124","10.0.0.125","10.0.0.126","10.0.0.127","10.0.0.128","10.0.0.129","10.0.0.130","10.0.0.131","10.0.0.132","10.0.0.133","10.0.0.134","10.0.0.135","10.0.0.136","10.0.0.137","10.0.0.138","10.0.0.139","10.0.0.140","10.0.0.141","10.0.0.142","10.0.0.143","10.0.0.144","10.0.0.145","10.0.0.146","10.0.0.147","10.0.0.148","10.0.0.149","10.0.0.150","10.0.0.151","10.0.0.152","10.0.0.153","10.0.0.154","10.0.0.155","10.0.0.156","10.0.0.157","10.0.0.158","10.0.0.159","10.0.0.160","10.0.0.161","10.0.0.162","10.0.0.163","10.0.0.164","10.0.0.165","10.0.0.166","10.0.0.167","10.0.0.168","10.0.0.169","10.0.0.170","10.0.0.171","10.0.0.172","10.0.0.173","10.0.0.174","10.0.0.175","10.0.0.176","10.0.0.177","10.0.0.178","10.0.0.179","10.0.0.180","10.0.0.181","10.0.0.182","10.0.0.183","10.0.0.184","10.0.0.185","10.0.0.186","10.0.0.187","10.0.0.188","10.0.0.189","10.0.0.190","10.0.0.191","10.0.0.192","10.0.0.193","10.0.0.194","10.0.0.195","10.0.0.196","10.0.0.197","10.0.0.198","10.0.0.199","10.0.0.200","10.0.0.201","10.0.0.202","10.0.0.203","10.0.0.204","10.0.0.205","10.0.0.206","10.0.0.207","10.0.0.208","10.0.0.209","10.0.0.210","10.0.0.211","10.0.0.212","10.0.0.213","10.0.0.214","10.0.0.215","10.0.0.216","10.0.0.217","10.0.0.218","10.0.0.219","10.0.0.220","10.0.0.221","10.0.0.222","10.0.0.223","10.0.0.224","10.0.0.225","10.0.0.226","10.0.0.227","10.0.0.228","10.0.0.229","10.0.0.230","10.0.0.231","10.0.0.232","10.0.0.233","10.0.0.234","10.0.0.235","10.0.0.236","10.0.0.237","10.0.0.238","10.0.0.239","10.0.0.240","10.0.0.241","10.0.0.242","10.0.0.243","10.0.0.244","10.0.0.245","10.0.0.246","10.0.0.247","10.0.0.248","10.0.0.249","10.0.0.250","10.0.0.251","10.0.0.252","10.0.0.253","10.0.0.254","10.0.0.255"]
+
+=== an IPv6 block of 65536 addresses expanded
+cidr.expand
+"2001:db8::/112"
+---
+error: CIDR contains 65536 addresses, maximum is 65535.
+
+=== a large IPv6 block expanded
+cidr.expand
+"2001:db8::/64"
+---
+error: CIDR contains 18446744073709551616 addresses, maximum is 65535.
+
+=== an invalid range expanded
+cidr.expand
+"invalid"
+---
+error: Invalid CIDR: invalid.
+
+=== two overlapping ranges intersected
+cidr.intersects
+"10.0.0.0/8"
+"10.1.0.0/16"
+---
+value: true
+
+=== two disjoint ranges intersected
+cidr.intersects
+"10.0.0.0/8"
+"192.168.0.0/16"
+---
+value: false
+
+=== two neighbouring ranges intersected
+cidr.intersects
+"192.168.1.0/25"
+"192.168.1.128/25"
+---
+value: false
+
+=== a range and itself intersected
+cidr.intersects
+"10.0.0.0/8"
+"10.0.0.0/8"
+---
+value: true
+
+=== a range and one of its addresses intersected
+cidr.intersects
+"10.0.0.0/8"
+"10.1.2.3"
+---
+value: true
+
+=== two IPv6 ranges intersected
+cidr.intersects
+"2001:db8::/32"
+"2001:db8:1::/48"
+---
+value: true
+
+=== an IPv6 range and an IPv4 address in its mapped form intersected
+cidr.intersects
+"::/0"
+"1.2.3.4"
+---
+value: true
+
+=== an IPv4 address and the whole IPv6 range intersected
+cidr.intersects
+"1.2.3.4"
+"::/0"
+---
+value: true
+
+=== an IPv6 range and an IPv4 address outside its mapped form intersected
+cidr.intersects
+"2001:db8::/32"
+"1.2.3.4"
+---
+value: false
+
+=== an IPv4 range and an IPv4-mapped IPv6 address intersected
+cidr.intersects
+"1.2.3.0/24"
+"::ffff:1.2.3.4"
+---
+value: true
+
+=== the mapped IPv6 range and an IPv4 range intersected
+cidr.intersects
+"::ffff:0:0/96"
+"1.2.3.0/24"
+---
+value: true
+
+=== an invalid first range intersected
+cidr.intersects
+"x"
+"10.0.0.0/8"
+---
+error: Invalid first CIDR: x.
+
+=== an invalid second range intersected
+cidr.intersects
+"10.0.0.0/8"
+"x"
+---
+error: Invalid second CIDR: x.
+
+=== two neighbouring ranges merged
+cidr.merge
+["192.168.0.0/24", "192.168.1.0/24"]
+---
+value: ["192.168.0.0/23"]
+
+=== a range and a range inside it merged
+cidr.merge
+["10.0.0.0/8", "10.1.0.0/16"]
+---
+value: ["10.0.0.0/8"]
+
+=== disjoint ranges kept apart
+cidr.merge
+["10.0.0.0/8", "192.168.0.0/16"]
+---
+value: ["10.0.0.0/8","192.168.0.0/16"]
+
+=== duplicates merged
+cidr.merge
+["10.0.0.0/8", "10.0.0.0/8"]
+---
+value: ["10.0.0.0/8"]
+
+=== single addresses merged into a block
+cidr.merge
+["192.168.1.0", "192.168.1.1", "192.168.1.2", "192.168.1.3"]
+---
+value: ["192.168.1.0/30"]
+
+=== single addresses in reverse order merged
+cidr.merge
+["192.168.1.3", "192.168.1.2", "192.168.1.1", "192.168.1.0"]
+---
+value: ["192.168.1.0/30"]
+
+=== three addresses merged into blocks
+cidr.merge
+["10.0.0.1", "10.0.0.2", "10.0.0.3"]
+---
+value: ["10.0.0.1/32","10.0.0.2/31"]
+
+=== IPv4 and IPv6 merged apart
+cidr.merge
+["2001:db8::/33", "10.0.0.0/9", "2001:db8:8000::/33", "10.128.0.0/9"]
+---
+value: ["10.0.0.0/8","2001:db8::/32"]
+
+=== an empty array merged
+cidr.merge
+[]
+---
+value: []
+
+=== a single address merged
+cidr.merge
+["1.2.3.4"]
+---
+value: ["1.2.3.4/32"]
+
+=== a smaller block before a larger one merged
+cidr.merge
+["10.0.1.5", "10.0.0.0/24"]
+---
+value: ["10.0.0.0/24","10.0.1.5/32"]
+
+=== a larger block after a smaller one beside it merged
+cidr.merge
+["10.0.1.0/25", "10.0.0.0/24"]
+---
+value: ["10.0.0.0/24","10.0.1.0/25"]
+
+=== blocks of the same size sorted by address merged
+cidr.merge
+["10.0.2.0/24", "10.0.0.0/24", "10.0.1.0/24"]
+---
+value: ["10.0.0.0/23","10.0.2.0/24"]
+
+=== the highest address merged with its neighbour
+cidr.merge
+["255.255.255.255", "255.255.255.254"]
+---
+value: ["255.255.255.254/31"]
+
+=== the highest address and a block below merged
+cidr.merge
+["255.255.255.0/24", "10.0.0.0/8"]
+---
+value: ["10.0.0.0/8","255.255.255.0/24"]
+
+=== host bits of a range ignored when merging
+cidr.merge
+["10.1.2.3/8"]
+---
+value: ["10.0.0.0/8"]
+
+=== an IPv6 address and its neighbour merged
+cidr.merge
+["::1", "::"]
+---
+value: ["::/127"]
+
+=== a range that is no prefix block merged
+cidr.merge
+["10.0.0.1", "10.0.0.2"]
+---
+value: ["10.0.0.1/32","10.0.0.2/32"]
+
+=== an invalid address merged
+cidr.merge
+["10.0.0.0/8", "x"]
+---
+error: Invalid address: x.
+
+=== a number among addresses merged
+cidr.merge
+["10.0.0.0/8", 1]
+---
+error: Array must contain only strings.
+
+=== 1000 addresses merged
+cidr.merge
+[<999 times "10.0.0.1",>"10.0.0.1"]
+---
+value: ["10.0.0.1/32"]
+
+=== 1001 addresses merged
+cidr.merge
+[<1000 times "10.0.0.1",>"10.0.0.1"]
+---
+error: Address array size 1001 exceeds the maximum of 1000.
+
+=== matches of addresses in ranges
+cidr.containsMatches
+["10.0.0.0/8", "192.168.0.0/16"]
+["10.1.1.1", "192.168.1.1", "172.16.0.1"]
+---
+value: [[0,0],[1,1]]
+
+=== no matches
+cidr.containsMatches
+["10.0.0.0/8"]
+["192.168.1.1"]
+---
+value: []
+
+=== matches of an address in two ranges
+cidr.containsMatches
+["10.0.0.0/8", "10.1.0.0/16"]
+["10.1.1.1"]
+---
+value: [[0,0],[1,0]]
+
+=== matches of empty arrays
+cidr.containsMatches
+[]
+[]
+---
+value: []
+
+=== matches with an invalid range
+cidr.containsMatches
+["x"]
+["10.1.1.1"]
+---
+error: Invalid address: x.
+
+=== matches with a number among the addresses
+cidr.containsMatches
+["10.0.0.0/8"]
+[1]
+---
+error: Array must contain only strings.
+
+=== matches of 10001 ranges
+cidr.containsMatches
+[<10000 times "10.0.0.0/8",>"10.0.0.0/8"]
+[]
+---
+error: Address array size 10001 exceeds the maximum of 10000.
+
+=== matches of 10000 ranges and 101 addresses
+cidr.containsMatches
+[<9999 times "10.0.0.0/8",>"10.0.0.0/8"]
+[<100 times "10.0.0.1",>"10.0.0.1"]
+---
+error: CIDR comparison count 1010000 exceeds the maximum of 1000000.
+
+=== matches of 10000 ranges and 100 addresses, beyond 65535 matches
+cidr.containsMatches
+[<9999 times "10.0.0.0/8",>"10.0.0.0/8"]
+[<99 times "10.0.0.1",>"10.0.0.1"]
+---
+error: CIDR match output exceeds the maximum of 65535 tuples.
+
+=== matches of 65535 ranges
+cidr.containsMatches
+[<65534 times "10.0.0.0/8",>"10.0.0.0/8"]
+["10.0.0.1"]
+---
+error: Address array size 65535 exceeds the maximum of 10000.
+
+=== matches of 10000 ranges and an invalid address
+cidr.containsMatches
+[<9999 times "10.0.0.0/8",>"10.0.0.0/8"]
+["x"]
+---
+error: Invalid address: x.
+
+=== isPrivateIpv4 of '10.1.2.3'
+cidr.isPrivateIpv4
+"10.1.2.3"
+---
+value: true
+
+=== isPrivateIpv4 of '172.16.0.1'
+cidr.isPrivateIpv4
+"172.16.0.1"
+---
+value: true
+
+=== isPrivateIpv4 of '172.31.255.255'
+cidr.isPrivateIpv4
+"172.31.255.255"
+---
+value: true
+
+=== isPrivateIpv4 of '172.32.0.1'
+cidr.isPrivateIpv4
+"172.32.0.1"
+---
+value: false
+
+=== isPrivateIpv4 of '192.168.1.1'
+cidr.isPrivateIpv4
+"192.168.1.1"
+---
+value: true
+
+=== isPrivateIpv4 of '8.8.8.8'
+cidr.isPrivateIpv4
+"8.8.8.8"
+---
+value: false
+
+=== isPrivateIpv4 of 'fc00::1'
+cidr.isPrivateIpv4
+"fc00::1"
+---
+value: false
+
+=== isPrivateIpv4 of '10.0.0.0/8'
+cidr.isPrivateIpv4
+"10.0.0.0/8"
+---
+value: true
+
+=== isPrivateIpv4 of '10.0.0.0/7'
+cidr.isPrivateIpv4
+"10.0.0.0/7"
+---
+value: false
+
+=== isPrivateIpv4 of 'x'
+cidr.isPrivateIpv4
+"x"
+---
+error: Invalid address: x.
+
+=== isLoopback of '127.0.0.1'
+cidr.isLoopback
+"127.0.0.1"
+---
+value: true
+
+=== isLoopback of '127.255.255.255'
+cidr.isLoopback
+"127.255.255.255"
+---
+value: true
+
+=== isLoopback of '128.0.0.1'
+cidr.isLoopback
+"128.0.0.1"
+---
+value: false
+
+=== isLoopback of '::1'
+cidr.isLoopback
+"::1"
+---
+value: true
+
+=== isLoopback of '::2'
+cidr.isLoopback
+"::2"
+---
+value: false
+
+=== isLoopback of ''
+cidr.isLoopback
+""
+---
+error: Invalid address: .
+
+=== isLoopback of 'x'
+cidr.isLoopback
+"x"
+---
+error: Invalid address: x.
+
+=== isLinkLocal of '169.254.1.1'
+cidr.isLinkLocal
+"169.254.1.1"
+---
+value: true
+
+=== isLinkLocal of '169.255.0.1'
+cidr.isLinkLocal
+"169.255.0.1"
+---
+value: false
+
+=== isLinkLocal of 'fe80::1'
+cidr.isLinkLocal
+"fe80::1"
+---
+value: true
+
+=== isLinkLocal of 'fec0::1'
+cidr.isLinkLocal
+"fec0::1"
+---
+value: false
+
+=== isLinkLocal of 'fe80::1%eth0'
+cidr.isLinkLocal
+"fe80::1%eth0"
+---
+error: Invalid address: fe80::1%eth0.
+
+=== isMulticast of '224.0.0.1'
+cidr.isMulticast
+"224.0.0.1"
+---
+value: true
+
+=== isMulticast of '239.255.255.255'
+cidr.isMulticast
+"239.255.255.255"
+---
+value: true
+
+=== isMulticast of '240.0.0.1'
+cidr.isMulticast
+"240.0.0.1"
+---
+value: false
+
+=== isMulticast of 'ff02::1'
+cidr.isMulticast
+"ff02::1"
+---
+value: true
+
+=== isMulticast of 'fe02::1'
+cidr.isMulticast
+"fe02::1"
+---
+value: false
+
+=== isDocumentation of '192.0.2.1'
+cidr.isDocumentation
+"192.0.2.1"
+---
+value: true
+
+=== isDocumentation of '198.51.100.1'
+cidr.isDocumentation
+"198.51.100.1"
+---
+value: true
+
+=== isDocumentation of '203.0.113.1'
+cidr.isDocumentation
+"203.0.113.1"
+---
+value: true
+
+=== isDocumentation of '203.0.114.1'
+cidr.isDocumentation
+"203.0.114.1"
+---
+value: false
+
+=== isDocumentation of '2001:db8::1'
+cidr.isDocumentation
+"2001:db8::1"
+---
+value: true
+
+=== isDocumentation of '2001:db9::1'
+cidr.isDocumentation
+"2001:db9::1"
+---
+value: false
+
+=== isCgnat of '100.64.0.1'
+cidr.isCgnat
+"100.64.0.1"
+---
+value: true
+
+=== isCgnat of '100.127.255.255'
+cidr.isCgnat
+"100.127.255.255"
+---
+value: true
+
+=== isCgnat of '100.128.0.1'
+cidr.isCgnat
+"100.128.0.1"
+---
+value: false
+
+=== isCgnat of '::1'
+cidr.isCgnat
+"::1"
+---
+value: false
+
+=== isBenchmark of '198.18.0.1'
+cidr.isBenchmark
+"198.18.0.1"
+---
+value: true
+
+=== isBenchmark of '198.19.255.255'
+cidr.isBenchmark
+"198.19.255.255"
+---
+value: true
+
+=== isBenchmark of '198.20.0.1'
+cidr.isBenchmark
+"198.20.0.1"
+---
+value: false
+
+=== isBenchmark of '::1'
+cidr.isBenchmark
+"::1"
+---
+value: false
+
+=== isReserved of '240.0.0.1'
+cidr.isReserved
+"240.0.0.1"
+---
+value: true
+
+=== isReserved of '255.255.255.254'
+cidr.isReserved
+"255.255.255.254"
+---
+value: true
+
+=== isReserved of '239.0.0.1'
+cidr.isReserved
+"239.0.0.1"
+---
+value: false
+
+=== isReserved of '::'
+cidr.isReserved
+"::"
+---
+value: true
+
+=== isReserved of '::ffff:1.2.3.4'
+cidr.isReserved
+"::ffff:1.2.3.4"
+---
+value: true
+
+=== isReserved of '100::1'
+cidr.isReserved
+"100::1"
+---
+value: true
+
+=== isReserved of '2001::1'
+cidr.isReserved
+"2001::1"
+---
+value: true
+
+=== isReserved of 'fc00::1'
+cidr.isReserved
+"fc00::1"
+---
+value: true
+
+=== isReserved of '2001:db8::1'
+cidr.isReserved
+"2001:db8::1"
+---
+value: true
+
+=== isReserved of '2001:4860::1'
+cidr.isReserved
+"2001:4860::1"
+---
+value: false
+
+=== isReserved of 'x'
+cidr.isReserved
+"x"
+---
+error: Invalid address: x.
+
+=== isBroadcast of '255.255.255.255'
+cidr.isBroadcast
+"255.255.255.255"
+---
+value: true
+
+=== isBroadcast of '255.255.255.254'
+cidr.isBroadcast
+"255.255.255.254"
+---
+value: false
+
+=== isBroadcast of '::1'
+cidr.isBroadcast
+"::1"
+---
+value: false
+
+=== isPublicRoutable of '8.8.8.8'
+cidr.isPublicRoutable
+"8.8.8.8"
+---
+value: true
+
+=== isPublicRoutable of '10.0.0.1'
+cidr.isPublicRoutable
+"10.0.0.1"
+---
+value: false
+
+=== isPublicRoutable of '127.0.0.1'
+cidr.isPublicRoutable
+"127.0.0.1"
+---
+value: false
+
+=== isPublicRoutable of '169.254.1.1'
+cidr.isPublicRoutable
+"169.254.1.1"
+---
+value: false
+
+=== isPublicRoutable of '224.0.0.1'
+cidr.isPublicRoutable
+"224.0.0.1"
+---
+value: false
+
+=== isPublicRoutable of '192.0.2.1'
+cidr.isPublicRoutable
+"192.0.2.1"
+---
+value: false
+
+=== isPublicRoutable of '100.64.0.1'
+cidr.isPublicRoutable
+"100.64.0.1"
+---
+value: false
+
+=== isPublicRoutable of '198.18.0.1'
+cidr.isPublicRoutable
+"198.18.0.1"
+---
+value: false
+
+=== isPublicRoutable of '240.0.0.1'
+cidr.isPublicRoutable
+"240.0.0.1"
+---
+value: false
+
+=== isPublicRoutable of '255.255.255.255'
+cidr.isPublicRoutable
+"255.255.255.255"
+---
+value: false
+
+=== isPublicRoutable of '2606:4700::1'
+cidr.isPublicRoutable
+"2606:4700::1"
+---
+value: true
+
+=== isPublicRoutable of '::1'
+cidr.isPublicRoutable
+"::1"
+---
+value: false
+
+=== isPublicRoutable of 'fe80::1'
+cidr.isPublicRoutable
+"fe80::1"
+---
+value: false
+
+=== isPublicRoutable of '2001:db8::1'
+cidr.isPublicRoutable
+"2001:db8::1"
+---
+value: false
+
+=== isPublicRoutable of 'fc00::1'
+cidr.isPublicRoutable
+"fc00::1"
+---
+value: false
+
+=== isPublicRoutable of '1.0.0.0/8'
+cidr.isPublicRoutable
+"1.0.0.0/8"
+---
+value: true
+
+=== isPublicRoutable of 'x'
+cidr.isPublicRoutable
+"x"
+---
+error: Invalid IP address: x.
+
+=== isLoopback of a number
+cidr.isLoopback
+1
+---
+error: Function 'cidr.isLoopback' argument 0: expected TextValue but received NumberValue
+
+=== an IPv4 address anonymized to 24 bits
+cidr.anonymizeIp
+"192.168.1.100"
+24
+---
+value: "192.168.1.0/24"
+
+=== an IPv4 address anonymized to 16 bits
+cidr.anonymizeIp
+"192.168.1.100"
+16
+---
+value: "192.168.0.0/16"
+
+=== an IPv4 address anonymized to 0 bits
+cidr.anonymizeIp
+"192.168.1.100"
+0
+---
+value: "0.0.0.0/0"
+
+=== an IPv4 address anonymized to 32 bits
+cidr.anonymizeIp
+"192.168.1.100"
+32
+---
+value: "192.168.1.100/32"
+
+=== an IPv4 address anonymized to 20 bits
+cidr.anonymizeIp
+"192.168.255.100"
+20
+---
+value: "192.168.240.0/20"
+
+=== an IPv6 address anonymized to 48 bits
+cidr.anonymizeIp
+"2001:db8:85a3:1234::8a2e:370:7334"
+48
+---
+value: "2001:db8:85a3::/48"
+
+=== an IPv6 address anonymized to 128 bits
+cidr.anonymizeIp
+"2001:db8::1"
+128
+---
+value: "2001:db8::1/128"
+
+=== an IPv6 address anonymized to 0 bits
+cidr.anonymizeIp
+"2001:db8::1"
+0
+---
+value: "::/0"
+
+=== a zoned IPv6 address anonymized
+cidr.anonymizeIp
+"fe80::1%eth0"
+64
+---
+error: Invalid IP address: fe80::1%eth0.
+
+=== an address with a prefix length anonymized
+cidr.anonymizeIp
+"192.168.1.100/16"
+24
+---
+value: "192.168.0.0/16"
+
+=== a block anonymized to fewer bits
+cidr.anonymizeIp
+"10.0.0.0/8"
+4
+---
+value: "0.0.0.0/4"
+
+=== a block anonymized to more bits
+cidr.anonymizeIp
+"10.0.0.0/8"
+16
+---
+value: "10.0.0.0/8"
+
+=== a block anonymized to more bits within a part
+cidr.anonymizeIp
+"10.0.0.0/8"
+12
+---
+value: "10.0.0.0/8"
+
+=== a block anonymized to bits across parts
+cidr.anonymizeIp
+"10.0.0.0/12"
+24
+---
+value: "10.0.0.0/12"
+
+=== an IPv6 block anonymized to more bits
+cidr.anonymizeIp
+"2001:db8::/32"
+48
+---
+value: "2001:db8::/32"
+
+=== an IPv6 block anonymized to bits within a segment
+cidr.anonymizeIp
+"2001:db8::/32"
+40
+---
+value: "2001:db8::/32"
+
+=== an IPv6 block anonymized to all bits
+cidr.anonymizeIp
+"2001:db8::/32"
+128
+---
+value: "2001:db8::/32"
+
+=== the whole IPv6 range anonymized to 64 bits
+cidr.anonymizeIp
+"::/0"
+64
+---
+value: "::/0"
+
+=== an IPv4 address anonymized to 33 bits
+cidr.anonymizeIp
+"192.168.1.1"
+33
+---
+error: Prefix 33 out of range for IPv4 (0-32).
+
+=== an IPv4 address anonymized to -1 bits
+cidr.anonymizeIp
+"192.168.1.1"
+-1
+---
+error: Prefix -1 out of range for IPv4 (0-32).
+
+=== an IPv6 address anonymized to 129 bits
+cidr.anonymizeIp
+"::1"
+129
+---
+error: Prefix 129 out of range for IPv6 (0-128).
+
+=== an address anonymized to 2.5 bits
+cidr.anonymizeIp
+"192.168.1.1"
+2.5
+---
+error: Prefix length must be an integer: 2.5.
+
+=== an address anonymized to 24.0 bits
+cidr.anonymizeIp
+"192.168.1.1"
+24.0
+---
+value: "192.168.1.0/24"
+
+=== an address anonymized to -2.5 bits
+cidr.anonymizeIp
+"192.168.1.1"
+-2.5
+---
+error: Prefix length must be an integer: -2.5.
+
+=== an address anonymized to 1e10 bits
+cidr.anonymizeIp
+"192.168.1.1"
+1e10
+---
+error: Prefix 10000000000 out of range for IPv4 (0-32).
+
+=== an invalid address anonymized
+cidr.anonymizeIp
+"x"
+24
+---
+error: Invalid IP address: x.
+
+=== an invalid address anonymized to an invalid length
+cidr.anonymizeIp
+"x"
+99
+---
+error: Invalid IP address: x.
+
+=== an address anonymized to a text of bits
+cidr.anonymizeIp
+"1.2.3.4"
+"24"
+---
+error: Function 'cidr.anonymizeIp' argument 1: expected NumberValue but received TextValue
+
+=== an IPv4 prefix hashed
+cidr.hashIpPrefix
+"192.168.1.100"
+24
+"salt"
+---
+value: "b75e36d4ff1df8313d9e6dbed5b4992d6d9a049ca1388bdcfd8865cd5b781595"
+
+=== an IPv4 prefix hashed with an empty salt
+cidr.hashIpPrefix
+"192.168.1.100"
+24
+""
+---
+value: "d01a825c13311b46a70c53405baab8c9aab1ceda5076cf56ef86d1d8c8673f5a"
+
+=== another address of the prefix hashed alike
+cidr.hashIpPrefix
+"192.168.1.1"
+24
+"salt"
+---
+value: "b75e36d4ff1df8313d9e6dbed5b4992d6d9a049ca1388bdcfd8865cd5b781595"
+
+=== an IPv6 prefix hashed
+cidr.hashIpPrefix
+"2001:db8::1"
+48
+"s"
+---
+value: "19f9f536d13b8b1eb4dcb65294942fdcd1ef6de3f52d9bd1e4a34ab7f25fee23"
+
+=== a prefix hashed with a salt beyond ASCII
+cidr.hashIpPrefix
+"10.0.0.1"
+8
+"\u00e4"
+---
+value: "1910e2470e71067d5ec63e04bcbf2f7251161ffd30ac207779b987652aa3989d"
+
+=== an invalid address hashed
+cidr.hashIpPrefix
+"x"
+24
+"s"
+---
+error: Invalid IP address: x.
+
+=== a prefix of 40 bits hashed for IPv4
+cidr.hashIpPrefix
+"1.2.3.4"
+40
+"s"
+---
+error: Prefix 40 out of range for IPv4 (0-32).
+
+=== getNetworkAddress of '192.168.1.100/24'
+cidr.getNetworkAddress
+"192.168.1.100/24"
+---
+value: "192.168.1.0"
+
+=== getNetworkAddress of '10.0.0.0/8'
+cidr.getNetworkAddress
+"10.0.0.0/8"
+---
+value: "10.0.0.0"
+
+=== getNetworkAddress of '2001:db8::1/32'
+cidr.getNetworkAddress
+"2001:db8::1/32"
+---
+value: "2001:db8::"
+
+=== getNetworkAddress of '1.2.3.4'
+cidr.getNetworkAddress
+"1.2.3.4"
+---
+value: "1.2.3.4"
+
+=== getNetworkAddress of '1.2.3.4/0'
+cidr.getNetworkAddress
+"1.2.3.4/0"
+---
+value: "0.0.0.0"
+
+=== getNetworkAddress of 'fe80::1%eth0/64'
+cidr.getNetworkAddress
+"fe80::1%eth0/64"
+---
+error: Invalid CIDR: fe80::1%eth0/64.
+
+=== getNetworkAddress of 'x'
+cidr.getNetworkAddress
+"x"
+---
+error: Invalid CIDR: x.
+
+=== getBroadcastAddress of '192.168.1.100/24'
+cidr.getBroadcastAddress
+"192.168.1.100/24"
+---
+value: "192.168.1.255"
+
+=== getBroadcastAddress of '10.0.0.0/8'
+cidr.getBroadcastAddress
+"10.0.0.0/8"
+---
+value: "10.255.255.255"
+
+=== getBroadcastAddress of '2001:db8::/32'
+cidr.getBroadcastAddress
+"2001:db8::/32"
+---
+value: "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
+
+=== getBroadcastAddress of '1.2.3.4'
+cidr.getBroadcastAddress
+"1.2.3.4"
+---
+value: "1.2.3.4"
+
+=== getBroadcastAddress of 'x'
+cidr.getBroadcastAddress
+"x"
+---
+error: Invalid CIDR: x.
+
+=== getAddressCount of '192.168.1.0/24'
+cidr.getAddressCount
+"192.168.1.0/24"
+---
+value: "256"
+
+=== getAddressCount of '10.0.0.0/8'
+cidr.getAddressCount
+"10.0.0.0/8"
+---
+value: "16777216"
+
+=== getAddressCount of '1.2.3.4'
+cidr.getAddressCount
+"1.2.3.4"
+---
+value: "1"
+
+=== getAddressCount of '1.2.3.4/32'
+cidr.getAddressCount
+"1.2.3.4/32"
+---
+value: "1"
+
+=== getAddressCount of '0.0.0.0/0'
+cidr.getAddressCount
+"0.0.0.0/0"
+---
+value: "4294967296"
+
+=== getAddressCount of '2001:db8::/32'
+cidr.getAddressCount
+"2001:db8::/32"
+---
+value: "79228162514264337593543950336"
+
+=== getAddressCount of '::/0'
+cidr.getAddressCount
+"::/0"
+---
+value: "340282366920938463463374607431768211456"
+
+=== getAddressCount of 'x'
+cidr.getAddressCount
+"x"
+---
+error: Invalid CIDR: x.
+
+=== getUsableHostCount of '192.168.1.0/24'
+cidr.getUsableHostCount
+"192.168.1.0/24"
+---
+value: "254"
+
+=== getUsableHostCount of '192.168.1.0/30'
+cidr.getUsableHostCount
+"192.168.1.0/30"
+---
+value: "2"
+
+=== getUsableHostCount of '192.168.1.0/31'
+cidr.getUsableHostCount
+"192.168.1.0/31"
+---
+value: "2"
+
+=== getUsableHostCount of '192.168.1.0/32'
+cidr.getUsableHostCount
+"192.168.1.0/32"
+---
+value: "1"
+
+=== getUsableHostCount of '1.2.3.4'
+cidr.getUsableHostCount
+"1.2.3.4"
+---
+value: "1"
+
+=== getUsableHostCount of '0.0.0.0/0'
+cidr.getUsableHostCount
+"0.0.0.0/0"
+---
+value: "4294967294"
+
+=== getUsableHostCount of '2001:db8::/64'
+cidr.getUsableHostCount
+"2001:db8::/64"
+---
+value: "18446744073709551615"
+
+=== getUsableHostCount of '::1/128'
+cidr.getUsableHostCount
+"::1/128"
+---
+value: "1"
+
+=== getUsableHostCount of '::1'
+cidr.getUsableHostCount
+"::1"
+---
+value: "1"
+
+=== getUsableHostCount of 'x'
+cidr.getUsableHostCount
+"x"
+---
+error: Invalid CIDR: x.
+
+=== getFirstUsableAddress of '192.168.1.0/24'
+cidr.getFirstUsableAddress
+"192.168.1.0/24"
+---
+value: "192.168.1.1"
+
+=== getFirstUsableAddress of '192.168.1.0/31'
+cidr.getFirstUsableAddress
+"192.168.1.0/31"
+---
+value: "192.168.1.0"
+
+=== getFirstUsableAddress of '192.168.1.5/32'
+cidr.getFirstUsableAddress
+"192.168.1.5/32"
+---
+value: "192.168.1.5"
+
+=== getFirstUsableAddress of '2001:db8::/64'
+cidr.getFirstUsableAddress
+"2001:db8::/64"
+---
+value: "2001:db8::1"
+
+=== getFirstUsableAddress of '255.255.255.255/32'
+cidr.getFirstUsableAddress
+"255.255.255.255/32"
+---
+value: "255.255.255.255"
+
+=== getFirstUsableAddress of '255.255.255.255'
+cidr.getFirstUsableAddress
+"255.255.255.255"
+---
+value: "255.255.255.255"
+
+=== getFirstUsableAddress of 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+cidr.getFirstUsableAddress
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+---
+value: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+
+=== getFirstUsableAddress of 'x'
+cidr.getFirstUsableAddress
+"x"
+---
+error: Invalid CIDR: x.
+
+=== getLastUsableAddress of '192.168.1.0/24'
+cidr.getLastUsableAddress
+"192.168.1.0/24"
+---
+value: "192.168.1.254"
+
+=== getLastUsableAddress of '192.168.1.0/31'
+cidr.getLastUsableAddress
+"192.168.1.0/31"
+---
+value: "192.168.1.1"
+
+=== getLastUsableAddress of '192.168.1.5/32'
+cidr.getLastUsableAddress
+"192.168.1.5/32"
+---
+value: "192.168.1.5"
+
+=== getLastUsableAddress of '2001:db8::/64'
+cidr.getLastUsableAddress
+"2001:db8::/64"
+---
+value: "2001:db8::ffff:ffff:ffff:ffff"
+
+=== getLastUsableAddress of '0.0.0.0/32'
+cidr.getLastUsableAddress
+"0.0.0.0/32"
+---
+value: "0.0.0.0"
+
+=== getLastUsableAddress of '0.0.0.0'
+cidr.getLastUsableAddress
+"0.0.0.0"
+---
+value: "0.0.0.0"
+
+=== getLastUsableAddress of '::'
+cidr.getLastUsableAddress
+"::"
+---
+value: "::"
+
+=== getLastUsableAddress of 'x'
+cidr.getLastUsableAddress
+"x"
+---
+error: Invalid CIDR: x.
+
+=== two addresses in the same /24
+cidr.sameSubnet
+"192.168.1.1"
+"192.168.1.200"
+24
+---
+value: true
+
+=== two addresses in different /24
+cidr.sameSubnet
+"192.168.1.1"
+"192.168.2.1"
+24
+---
+value: false
+
+=== two addresses in the same /16
+cidr.sameSubnet
+"192.168.1.1"
+"192.168.2.1"
+16
+---
+value: true
+
+=== two addresses compared on all bits
+cidr.sameSubnet
+"1.2.3.4"
+"1.2.3.4"
+32
+---
+value: true
+
+=== two addresses compared on no bits
+cidr.sameSubnet
+"1.2.3.4"
+"200.2.3.4"
+0
+---
+value: true
+
+=== IPv4 and IPv6 in the same subnet
+cidr.sameSubnet
+"1.2.3.4"
+"::1"
+0
+---
+value: false
+
+=== two IPv6 addresses in the same /64
+cidr.sameSubnet
+"2001:db8::1"
+"2001:db8::ffff"
+64
+---
+value: true
+
+=== two IPv6 addresses in different /64
+cidr.sameSubnet
+"2001:db8::1"
+"2001:db8:0:1::1"
+64
+---
+value: false
+
+=== addresses of different zones in a subnet
+cidr.sameSubnet
+"fe80::1%a"
+"fe80::2%b"
+64
+---
+error: Invalid first IP: fe80::1%a.
+
+=== addresses of the same zone in a subnet
+cidr.sameSubnet
+"fe80::1%a"
+"fe80::2%a"
+64
+---
+error: Invalid first IP: fe80::1%a.
+
+=== a block and an address in a subnet
+cidr.sameSubnet
+"10.0.0.0/8"
+"10.0.0.1"
+16
+---
+value: false
+
+=== a block and itself in a finer subnet
+cidr.sameSubnet
+"10.0.0.0/8"
+"10.0.0.0/8"
+16
+---
+value: true
+
+=== a block and an address in a coarser subnet
+cidr.sameSubnet
+"10.0.0.0/8"
+"10.0.0.1"
+8
+---
+value: true
+
+=== an IPv4 subnet of 33 bits
+cidr.sameSubnet
+"1.2.3.4"
+"1.2.3.4"
+33
+---
+error: Prefix 33 out of range for IPv4 (0-32).
+
+=== an IPv6 subnet of 129 bits
+cidr.sameSubnet
+"::1"
+"::1"
+129
+---
+error: Prefix 129 out of range for IPv6 (0-128).
+
+=== a subnet of 2.5 bits
+cidr.sameSubnet
+"1.2.3.4"
+"1.2.3.4"
+2.5
+---
+error: Prefix length must be an integer: 2.5.
+
+=== an IPv4 and an IPv6 address compared on 33 bits
+cidr.sameSubnet
+"1.2.3.4"
+"::1"
+33
+---
+value: false
+
+=== an invalid first address in a subnet
+cidr.sameSubnet
+"x"
+"1.2.3.4"
+24
+---
+error: Invalid first IP: x.
+
+=== an invalid second address in a subnet
+cidr.sameSubnet
+"1.2.3.4"
+"x"
+24
+---
+error: Invalid second IP: x.
+
+=== the common prefix of two addresses
+cidr.getCommonPrefixLength
+"192.168.1.1"
+"192.168.1.254"
+---
+value: 24
+
+=== the common prefix of equal addresses
+cidr.getCommonPrefixLength
+"10.0.0.1"
+"10.0.0.1"
+---
+value: 32
+
+=== the common prefix of addresses differing in the first bit
+cidr.getCommonPrefixLength
+"0.0.0.0"
+"128.0.0.0"
+---
+value: 0
+
+=== the common prefix of IPv6 addresses
+cidr.getCommonPrefixLength
+"2001:db8::1"
+"2001:db8::2"
+---
+value: 126
+
+=== the common prefix of equal IPv6 addresses
+cidr.getCommonPrefixLength
+"::1"
+"::1"
+---
+value: 128
+
+=== the common prefix of IPv4 and IPv6
+cidr.getCommonPrefixLength
+"1.2.3.4"
+"::1"
+---
+value: 0
+
+=== the common prefix of blocks
+cidr.getCommonPrefixLength
+"10.0.0.0/8"
+"10.128.0.0/9"
+---
+value: 8
+
+=== the common prefix with an invalid first address
+cidr.getCommonPrefixLength
+"x"
+"1.2.3.4"
+---
+error: Invalid first IP: x.
+
+=== the common prefix with an invalid second address
+cidr.getCommonPrefixLength
+"1.2.3.4"
+"x"
+---
+error: Invalid second IP: x.
+
+=== a /24 subdivided into /26
+cidr.canSubdivide
+"192.168.1.0/24"
+26
+---
+value: true
+
+=== a /24 subdivided into /24
+cidr.canSubdivide
+"192.168.1.0/24"
+24
+---
+value: false
+
+=== a /24 subdivided into /16
+cidr.canSubdivide
+"192.168.1.0/24"
+16
+---
+value: false
+
+=== a /24 subdivided into /32
+cidr.canSubdivide
+"192.168.1.0/24"
+32
+---
+value: true
+
+=== an unaligned range subdivided
+cidr.canSubdivide
+"192.168.1.5/24"
+26
+---
+value: false
+
+=== an address without prefix length subdivided
+cidr.canSubdivide
+"192.168.1.5"
+32
+---
+error: CIDR missing prefix length: 192.168.1.5.
+
+=== an IPv6 range subdivided
+cidr.canSubdivide
+"2001:db8::/32"
+48
+---
+value: true
+
+=== a range subdivided into /33
+cidr.canSubdivide
+"192.168.1.0/24"
+33
+---
+error: Prefix 33 out of range for IPv4 (0-32).
+
+=== a range subdivided into 25.5
+cidr.canSubdivide
+"192.168.1.0/24"
+25.5
+---
+error: Prefix length must be an integer: 25.5.
+
+=== an invalid range subdivided
+cidr.canSubdivide
+"x"
+24
+---
+error: Invalid CIDR: x.
+
+=== an IPv6 range subdivided into /129
+cidr.canSubdivide
+"2001:db8::/32"
+129
+---
+error: Prefix 129 out of range for IPv6 (0-128).
+
+=== the canonical form of '2001:0db8:0000:0000:0000:0000:0000:0001'
+cidr.getNetworkAddress
+"2001:0db8:0000:0000:0000:0000:0000:0001"
+---
+value: "2001:db8::1"
+
+=== the canonical form of '2001:db8:0:0:1:0:0:1'
+cidr.getNetworkAddress
+"2001:db8:0:0:1:0:0:1"
+---
+value: "2001:db8::1:0:0:1"
+
+=== the canonical form of '1:0:0:2:0:0:0:3'
+cidr.getNetworkAddress
+"1:0:0:2:0:0:0:3"
+---
+value: "1:0:0:2::3"
+
+=== the canonical form of '0:0:0:0:0:0:0:0'
+cidr.getNetworkAddress
+"0:0:0:0:0:0:0:0"
+---
+value: "::"
+
+=== the canonical form of '1:2:3:4:5:6:7:0'
+cidr.getNetworkAddress
+"1:2:3:4:5:6:7:0"
+---
+value: "1:2:3:4:5:6:7:0"
+
+=== the canonical form of '0:2:3:4:5:6:7:8'
+cidr.getNetworkAddress
+"0:2:3:4:5:6:7:8"
+---
+value: "0:2:3:4:5:6:7:8"
+
+=== the canonical form of '1:0:3:4:5:6:7:8'
+cidr.getNetworkAddress
+"1:0:3:4:5:6:7:8"
+---
+value: "1:0:3:4:5:6:7:8"
+
+=== the canonical form of 'A:B:C::D'
+cidr.getNetworkAddress
+"A:B:C::D"
+---
+value: "a:b:c::d"
+
+=== the canonical form of '::ffff:1.2.3.4'
+cidr.getNetworkAddress
+"::ffff:1.2.3.4"
+---
+value: "::ffff:102:304"
+
+=== the canonical form of '::1.2'
+cidr.getNetworkAddress
+"::1.2"
+---
+error: Invalid CIDR: ::1.2.
+
+=== the canonical form of '1.2.3'
+cidr.getNetworkAddress
+"1.2.3"
+---
+error: Invalid CIDR: 1.2.3.
+
+=== the canonical form of '1.2'
+cidr.getNetworkAddress
+"1.2"
+---
+error: Invalid CIDR: 1.2.
+
+=== the canonical form of '1'
+cidr.getNetworkAddress
+"1"
+---
+error: Invalid CIDR: 1.
+
+=== the canonical form of '0377.0377.0377.0377'
+cidr.getNetworkAddress
+"0377.0377.0377.0377"
+---
+error: Invalid CIDR: 0377.0377.0377.0377.
+
+=== the canonical form of '0x1.0x2.0x3.0x4'
+cidr.getNetworkAddress
+"0x1.0x2.0x3.0x4"
+---
+error: Invalid CIDR: 0x1.0x2.0x3.0x4.
+
+=== the canonical form of '0X0A.0.0.1'
+cidr.getNetworkAddress
+"0X0A.0.0.1"
+---
+error: Invalid CIDR: 0X0A.0.0.1.
+
+=== the canonical form of '0b1.0B1.0.0'
+cidr.getNetworkAddress
+"0b1.0B1.0.0"
+---
+error: Invalid CIDR: 0b1.0B1.0.0.
+
+=== the canonical form of '1.2.3.4/255.255.255.0'
+cidr.getNetworkAddress
+"1.2.3.4/255.255.255.0"
+---
+error: Invalid CIDR: 1.2.3.4/255.255.255.0.
+
+=== the canonical form of '1.2.3.4/0.0.0.255'
+cidr.getNetworkAddress
+"1.2.3.4/0.0.0.255"
+---
+error: Invalid CIDR: 1.2.3.4/0.0.0.255.
+
+=== the canonical form of '1.2.3.4/24.0'
+cidr.getNetworkAddress
+"1.2.3.4/24.0"
+---
+error: Invalid CIDR: 1.2.3.4/24.0.
+
+=== the canonical form of '::1/::ffff'
+cidr.getNetworkAddress
+"::1/::ffff"
+---
+error: Invalid CIDR: ::1/::ffff.
+
+=== the canonical form of '1:2::/ffff:0::'
+cidr.getNetworkAddress
+"1:2::/ffff:0::"
+---
+error: Invalid CIDR: 1:2::/ffff:0::.
+
+=== the canonical form of 'fe80::1%25eth0'
+cidr.getNetworkAddress
+"fe80::1%25eth0"
+---
+error: Invalid CIDR: fe80::1%25eth0.
+
+=== the canonical form of 'fe80::1%'
+cidr.getNetworkAddress
+"fe80::1%"
+---
+error: Invalid CIDR: fe80::1%.
+
+=== the canonical form of 'fe80::1%x y'
+cidr.getNetworkAddress
+"fe80::1%x y"
+---
+error: Invalid CIDR: fe80::1%x y.
+
+=== the canonical form of '000000000001::'
+cidr.getNetworkAddress
+"000000000001::"
+---
+error: Invalid CIDR: 000000000001::.
+
+=== the canonical form of '1.2.3.4<U+000A>'
+cidr.getNetworkAddress
+"1.2.3.4\n"
+---
+error: Invalid CIDR: 1.2.3.4 .
+
+=== the canonical form of '1.2.3.0004'
+cidr.getNetworkAddress
+"1.2.3.0004"
+---
+error: Invalid CIDR: 1.2.3.0004.
+
+=== the canonical form of '00000000000001.2.3.4'
+cidr.getNetworkAddress
+"00000000000001.2.3.4"
+---
+error: Invalid CIDR: 00000000000001.2.3.4.
+
+=== getNetworkAddress of ""
+cidr.getNetworkAddress
+""
+---
+error: Invalid CIDR: .
+
+=== getNetworkAddress of " "
+cidr.getNetworkAddress
+" "
+---
+error: Invalid CIDR:  .
+
+=== isValid of " "
+cidr.isValid
+" "
+---
+value: false
+
+=== getNetworkAddress of "\t127.0.0.1"
+cidr.getNetworkAddress
+"\t127.0.0.1"
+---
+error: Invalid CIDR: 	127.0.0.1.
+
+=== isValid of "\t127.0.0.1"
+cidr.isValid
+"\t127.0.0.1"
+---
+value: false
+
+=== getNetworkAddress of "127.0.0.1 "
+cidr.getNetworkAddress
+"127.0.0.1 "
+---
+error: Invalid CIDR: 127.0.0.1 .
+
+=== isValid of "127.0.0.1 "
+cidr.isValid
+"127.0.0.1 "
+---
+value: false
+
+=== getNetworkAddress of "fe80::1%eth0"
+cidr.getNetworkAddress
+"fe80::1%eth0"
+---
+error: Invalid CIDR: fe80::1%eth0.
+
+=== isValid of "fe80::1%"
+cidr.isValid
+"fe80::1%"
+---
+value: false
+
+=== isValid of "1.2.3.4/255.255.255.0"
+cidr.isValid
+"1.2.3.4/255.255.255.0"
+---
+value: false
+
+=== getNetworkAddress of "::1/ffff::"
+cidr.getNetworkAddress
+"::1/ffff::"
+---
+error: Invalid CIDR: ::1/ffff::.
+
+=== isValid of "::1/ffff::"
+cidr.isValid
+"::1/ffff::"
+---
+value: false
+
+=== isValid of "1"
+cidr.isValid
+"1"
+---
+value: false
+
+=== isValid of "1.2"
+cidr.isValid
+"1.2"
+---
+value: false
+
+=== isValid of "1.2.3"
+cidr.isValid
+"1.2.3"
+---
+value: false
+
+=== getNetworkAddress of "010.0.0.1"
+cidr.getNetworkAddress
+"010.0.0.1"
+---
+error: Invalid CIDR: 010.0.0.1.
+
+=== isValid of "010.0.0.1"
+cidr.isValid
+"010.0.0.1"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.04"
+cidr.getNetworkAddress
+"1.2.3.04"
+---
+error: Invalid CIDR: 1.2.3.04.
+
+=== isValid of "1.2.3.04"
+cidr.isValid
+"1.2.3.04"
+---
+value: false
+
+=== getNetworkAddress of "0x7f.0.0.1"
+cidr.getNetworkAddress
+"0x7f.0.0.1"
+---
+error: Invalid CIDR: 0x7f.0.0.1.
+
+=== isValid of "0x7f.0.0.1"
+cidr.isValid
+"0x7f.0.0.1"
+---
+value: false
+
+=== getNetworkAddress of "0b1.0.0.1"
+cidr.getNetworkAddress
+"0b1.0.0.1"
+---
+error: Invalid CIDR: 0b1.0.0.1.
+
+=== isValid of "0b1.0.0.1"
+cidr.isValid
+"0b1.0.0.1"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/008"
+cidr.getNetworkAddress
+"1.2.3.4/008"
+---
+error: Invalid CIDR: 1.2.3.4/008.
+
+=== isValid of "1.2.3.4/008"
+cidr.isValid
+"1.2.3.4/008"
+---
+value: false
+
+=== getNetworkAddress of "::1/064"
+cidr.getNetworkAddress
+"::1/064"
+---
+error: Invalid CIDR: ::1/064.
+
+=== isValid of "::1/064"
+cidr.isValid
+"::1/064"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/33"
+cidr.getNetworkAddress
+"1.2.3.4/33"
+---
+error: Invalid CIDR: 1.2.3.4/33.
+
+=== isValid of "1.2.3.4/33"
+cidr.isValid
+"1.2.3.4/33"
+---
+value: false
+
+=== getNetworkAddress of "::1/129"
+cidr.getNetworkAddress
+"::1/129"
+---
+error: Invalid CIDR: ::1/129.
+
+=== isValid of "::1/129"
+cidr.isValid
+"::1/129"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/"
+cidr.getNetworkAddress
+"1.2.3.4/"
+---
+error: Invalid CIDR: 1.2.3.4/.
+
+=== isValid of "1.2.3.4/"
+cidr.isValid
+"1.2.3.4/"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/+24"
+cidr.getNetworkAddress
+"1.2.3.4/+24"
+---
+error: Invalid CIDR: 1.2.3.4/+24.
+
+=== isValid of "1.2.3.4/+24"
+cidr.isValid
+"1.2.3.4/+24"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/-1"
+cidr.getNetworkAddress
+"1.2.3.4/-1"
+---
+error: Invalid CIDR: 1.2.3.4/-1.
+
+=== isValid of "1.2.3.4/-1"
+cidr.isValid
+"1.2.3.4/-1"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/24/1"
+cidr.getNetworkAddress
+"1.2.3.4/24/1"
+---
+error: Invalid CIDR: 1.2.3.4/24/1.
+
+=== isValid of "1.2.3.4/24/1"
+cidr.isValid
+"1.2.3.4/24/1"
+---
+value: false
+
+=== isValid of "1.2.3.4/24.0"
+cidr.isValid
+"1.2.3.4/24.0"
+---
+value: false
+
+=== getNetworkAddress of "20010db8000000000000000000000001"
+cidr.getNetworkAddress
+"20010db8000000000000000000000001"
+---
+error: Invalid CIDR: 20010db8000000000000000000000001.
+
+=== isValid of "20010db8000000000000000000000001"
+cidr.isValid
+"20010db8000000000000000000000001"
+---
+value: false
+
+=== getNetworkAddress of "4)+k&C#VzJ4br>0wv%Yp"
+cidr.getNetworkAddress
+"4)+k&C#VzJ4br>0wv%Yp"
+---
+error: Invalid CIDR: 4)+k&C#VzJ4br>0wv%Yp.
+
+=== isValid of "4)+k&C#VzJ4br>0wv%Yp"
+cidr.isValid
+"4)+k&C#VzJ4br>0wv%Yp"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.0-10"
+cidr.getNetworkAddress
+"1.2.3.0-10"
+---
+error: Invalid CIDR: 1.2.3.0-10.
+
+=== isValid of "1.2.3.0-10"
+cidr.isValid
+"1.2.3.0-10"
+---
+value: false
+
+=== getNetworkAddress of "-1.2.3.4"
+cidr.getNetworkAddress
+"-1.2.3.4"
+---
+error: Invalid CIDR: -1.2.3.4.
+
+=== isValid of "-1.2.3.4"
+cidr.isValid
+"-1.2.3.4"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.*"
+cidr.getNetworkAddress
+"1.2.3.*"
+---
+error: Invalid CIDR: 1.2.3.*.
+
+=== isValid of "1.2.3.*"
+cidr.isValid
+"1.2.3.*"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3._"
+cidr.getNetworkAddress
+"1.2.3._"
+---
+error: Invalid CIDR: 1.2.3._.
+
+=== isValid of "1.2.3._"
+cidr.isValid
+"1.2.3._"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.%"
+cidr.getNetworkAddress
+"1.2.3.%"
+---
+error: Invalid CIDR: 1.2.3.%.
+
+=== isValid of "1.2.3.%"
+cidr.isValid
+"1.2.3.%"
+---
+value: false
+
+=== getNetworkAddress of "*"
+cidr.getNetworkAddress
+"*"
+---
+error: Invalid CIDR: *.
+
+=== getNetworkAddress of "::ffff:010.0.0.1"
+cidr.getNetworkAddress
+"::ffff:010.0.0.1"
+---
+error: Invalid CIDR: ::ffff:010.0.0.1.
+
+=== isValid of "::ffff:010.0.0.1"
+cidr.isValid
+"::ffff:010.0.0.1"
+---
+value: false
+
+=== getNetworkAddress of "::ffff:1.2"
+cidr.getNetworkAddress
+"::ffff:1.2"
+---
+error: Invalid CIDR: ::ffff:1.2.
+
+=== isValid of "::ffff:1.2"
+cidr.isValid
+"::ffff:1.2"
+---
+value: false
+
+=== getNetworkAddress of "::ffff:0x1.2.3.4"
+cidr.getNetworkAddress
+"::ffff:0x1.2.3.4"
+---
+error: Invalid CIDR: ::ffff:0x1.2.3.4.
+
+=== isValid of "::ffff:0x1.2.3.4"
+cidr.isValid
+"::ffff:0x1.2.3.4"
+---
+value: false
+
+=== getNetworkAddress of "::ffff:0b1.2.3.4"
+cidr.getNetworkAddress
+"::ffff:0b1.2.3.4"
+---
+error: Invalid CIDR: ::ffff:0b1.2.3.4.
+
+=== isValid of "::ffff:0b1.2.3.4"
+cidr.isValid
+"::ffff:0b1.2.3.4"
+---
+value: false
+
+=== getNetworkAddress of "00000::1"
+cidr.getNetworkAddress
+"00000::1"
+---
+error: Invalid CIDR: 00000::1.
+
+=== isValid of "00000::1"
+cidr.isValid
+"00000::1"
+---
+value: false
+
+=== getNetworkAddress of "2001:db8::1::2"
+cidr.getNetworkAddress
+"2001:db8::1::2"
+---
+error: Invalid CIDR: 2001:db8::1::2.
+
+=== isValid of "2001:db8::1::2"
+cidr.isValid
+"2001:db8::1::2"
+---
+value: false
+
+=== getNetworkAddress of "256.1.2.3"
+cidr.getNetworkAddress
+"256.1.2.3"
+---
+error: Invalid CIDR: 256.1.2.3.
+
+=== isValid of "256.1.2.3"
+cidr.isValid
+"256.1.2.3"
+---
+value: false
+
+=== getNetworkAddress of "[::1]"
+cidr.getNetworkAddress
+"[::1]"
+---
+error: Invalid CIDR: [::1].
+
+=== isValid of "[::1]"
+cidr.isValid
+"[::1]"
+---
+value: false
+
+=== getNetworkAddress of "::/0128"
+cidr.getNetworkAddress
+"::/0128"
+---
+error: Invalid CIDR: ::/0128.
+
+=== isValid of "::/0128"
+cidr.isValid
+"::/0128"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/000"
+cidr.getNetworkAddress
+"1.2.3.4/000"
+---
+error: Invalid CIDR: 1.2.3.4/000.
+
+=== isValid of "1.2.3.4/000"
+cidr.isValid
+"1.2.3.4/000"
+---
+value: false
+
+=== getNetworkAddress of "::ffff:1.2.3.004"
+cidr.getNetworkAddress
+"::ffff:1.2.3.004"
+---
+error: Invalid CIDR: ::ffff:1.2.3.004.
+
+=== isValid of "::ffff:1.2.3.004"
+cidr.isValid
+"::ffff:1.2.3.004"
+---
+value: false
+
+=== RFC address text "0.0.0.0" checked
+cidr.isValid
+"0.0.0.0"
+---
+value: true
+
+=== RFC address text "0.0.0.0" written canonically
+cidr.getNetworkAddress
+"0.0.0.0"
+---
+value: "0.0.0.0"
+
+=== RFC address text "255.255.255.255/32" checked
+cidr.isValid
+"255.255.255.255/32"
+---
+value: true
+
+=== RFC address text "255.255.255.255/32" written canonically
+cidr.getNetworkAddress
+"255.255.255.255/32"
+---
+value: "255.255.255.255"
+
+=== RFC address text "1.2.3.4/0" checked
+cidr.isValid
+"1.2.3.4/0"
+---
+value: true
+
+=== RFC address text "::" checked
+cidr.isValid
+"::"
+---
+value: true
+
+=== RFC address text "::" written canonically
+cidr.getNetworkAddress
+"::"
+---
+value: "::"
+
+=== RFC address text "::/0" checked
+cidr.isValid
+"::/0"
+---
+value: true
+
+=== RFC address text "::/0" written canonically
+cidr.getNetworkAddress
+"::/0"
+---
+value: "::"
+
+=== RFC address text "::1/128" checked
+cidr.isValid
+"::1/128"
+---
+value: true
+
+=== RFC address text "::1/128" written canonically
+cidr.getNetworkAddress
+"::1/128"
+---
+value: "::1"
+
+=== RFC address text "1:2:3:4:5:6:7:8" checked
+cidr.isValid
+"1:2:3:4:5:6:7:8"
+---
+value: true
+
+=== RFC address text "1:2:3:4:5:6:7:8" written canonically
+cidr.getNetworkAddress
+"1:2:3:4:5:6:7:8"
+---
+value: "1:2:3:4:5:6:7:8"
+
+=== RFC address text "0001:0002:0003:0004:0005:0006:0007:0008" checked
+cidr.isValid
+"0001:0002:0003:0004:0005:0006:0007:0008"
+---
+value: true
+
+=== RFC address text "0001:0002:0003:0004:0005:0006:0007:0008" written canonically
+cidr.getNetworkAddress
+"0001:0002:0003:0004:0005:0006:0007:0008"
+---
+value: "1:2:3:4:5:6:7:8"
+
+=== RFC address text "ABCD::Ef01" checked
+cidr.isValid
+"ABCD::Ef01"
+---
+value: true
+
+=== RFC address text "ABCD::Ef01" written canonically
+cidr.getNetworkAddress
+"ABCD::Ef01"
+---
+value: "abcd::ef01"
+
+=== RFC address text "1:2:3:4:5:6:192.0.2.1" checked
+cidr.isValid
+"1:2:3:4:5:6:192.0.2.1"
+---
+value: true
+
+=== RFC address text "1:2:3:4:5:6:192.0.2.1" written canonically
+cidr.getNetworkAddress
+"1:2:3:4:5:6:192.0.2.1"
+---
+value: "1:2:3:4:5:6:c000:201"
+
+=== RFC address text "::192.0.2.1" checked
+cidr.isValid
+"::192.0.2.1"
+---
+value: true
+
+=== RFC address text "::192.0.2.1" written canonically
+cidr.getNetworkAddress
+"::192.0.2.1"
+---
+value: "::c000:201"
+
+=== RFC address text "::ffff:192.0.2.1" checked
+cidr.isValid
+"::ffff:192.0.2.1"
+---
+value: true
+
+=== RFC address text "::ffff:192.0.2.1" written canonically
+cidr.getNetworkAddress
+"::ffff:192.0.2.1"
+---
+value: "::ffff:c000:201"
+
+=== getUsableHostCount of "192.0.2.1"
+cidr.getUsableHostCount
+"192.0.2.1"
+---
+value: "1"
+
+=== getFirstUsableAddress of "192.0.2.1"
+cidr.getFirstUsableAddress
+"192.0.2.1"
+---
+value: "192.0.2.1"
+
+=== getLastUsableAddress of "192.0.2.1"
+cidr.getLastUsableAddress
+"192.0.2.1"
+---
+value: "192.0.2.1"
+
+=== getUsableHostCount of "0.0.0.0"
+cidr.getUsableHostCount
+"0.0.0.0"
+---
+value: "1"
+
+=== getFirstUsableAddress of "0.0.0.0"
+cidr.getFirstUsableAddress
+"0.0.0.0"
+---
+value: "0.0.0.0"
+
+=== getUsableHostCount of "255.255.255.255"
+cidr.getUsableHostCount
+"255.255.255.255"
+---
+value: "1"
+
+=== getLastUsableAddress of "255.255.255.255"
+cidr.getLastUsableAddress
+"255.255.255.255"
+---
+value: "255.255.255.255"
+
+=== getUsableHostCount of "0.0.0.0/32"
+cidr.getUsableHostCount
+"0.0.0.0/32"
+---
+value: "1"
+
+=== getFirstUsableAddress of "0.0.0.0/32"
+cidr.getFirstUsableAddress
+"0.0.0.0/32"
+---
+value: "0.0.0.0"
+
+=== getUsableHostCount of "255.255.255.255/32"
+cidr.getUsableHostCount
+"255.255.255.255/32"
+---
+value: "1"
+
+=== getLastUsableAddress of "255.255.255.255/32"
+cidr.getLastUsableAddress
+"255.255.255.255/32"
+---
+value: "255.255.255.255"
+
+=== getUsableHostCount of "192.0.2.1/31"
+cidr.getUsableHostCount
+"192.0.2.1/31"
+---
+value: "2"
+
+=== getFirstUsableAddress of "192.0.2.1/31"
+cidr.getFirstUsableAddress
+"192.0.2.1/31"
+---
+value: "192.0.2.0"
+
+=== getLastUsableAddress of "192.0.2.1/31"
+cidr.getLastUsableAddress
+"192.0.2.1/31"
+---
+value: "192.0.2.1"
+
+=== getUsableHostCount of "255.255.255.255/31"
+cidr.getUsableHostCount
+"255.255.255.255/31"
+---
+value: "2"
+
+=== getFirstUsableAddress of "255.255.255.255/31"
+cidr.getFirstUsableAddress
+"255.255.255.255/31"
+---
+value: "255.255.255.254"
+
+=== getLastUsableAddress of "255.255.255.255/31"
+cidr.getLastUsableAddress
+"255.255.255.255/31"
+---
+value: "255.255.255.255"
+
+=== getUsableHostCount of "192.0.2.1/30"
+cidr.getUsableHostCount
+"192.0.2.1/30"
+---
+value: "2"
+
+=== getFirstUsableAddress of "192.0.2.1/30"
+cidr.getFirstUsableAddress
+"192.0.2.1/30"
+---
+value: "192.0.2.1"
+
+=== getLastUsableAddress of "192.0.2.1/30"
+cidr.getLastUsableAddress
+"192.0.2.1/30"
+---
+value: "192.0.2.2"
+
+=== getUsableHostCount of "::"
+cidr.getUsableHostCount
+"::"
+---
+value: "1"
+
+=== getFirstUsableAddress of "::"
+cidr.getFirstUsableAddress
+"::"
+---
+value: "::"
+
+=== getFirstUsableAddress of "::1"
+cidr.getFirstUsableAddress
+"::1"
+---
+value: "::1"
+
+=== getLastUsableAddress of "::1"
+cidr.getLastUsableAddress
+"::1"
+---
+value: "::1"
+
+=== getFirstUsableAddress of "::1/128"
+cidr.getFirstUsableAddress
+"::1/128"
+---
+value: "::1"
+
+=== getLastUsableAddress of "::1/128"
+cidr.getLastUsableAddress
+"::1/128"
+---
+value: "::1"
+
+=== getUsableHostCount of "2001:db8::1/127"
+cidr.getUsableHostCount
+"2001:db8::1/127"
+---
+value: "2"
+
+=== getFirstUsableAddress of "2001:db8::1/127"
+cidr.getFirstUsableAddress
+"2001:db8::1/127"
+---
+value: "2001:db8::"
+
+=== getLastUsableAddress of "2001:db8::1/127"
+cidr.getLastUsableAddress
+"2001:db8::1/127"
+---
+value: "2001:db8::1"
+
+=== getUsableHostCount of "2001:db8::1/126"
+cidr.getUsableHostCount
+"2001:db8::1/126"
+---
+value: "3"
+
+=== getFirstUsableAddress of "2001:db8::1/126"
+cidr.getFirstUsableAddress
+"2001:db8::1/126"
+---
+value: "2001:db8::1"
+
+=== getLastUsableAddress of "2001:db8::1/126"
+cidr.getLastUsableAddress
+"2001:db8::1/126"
+---
+value: "2001:db8::3"
+
+=== getUsableHostCount of "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/127"
+cidr.getUsableHostCount
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/127"
+---
+value: "2"
+
+=== getFirstUsableAddress of "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/127"
+cidr.getFirstUsableAddress
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/127"
+---
+value: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe"
+
+=== getLastUsableAddress of "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/127"
+cidr.getLastUsableAddress
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/127"
+---
+value: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+
+=== getUsableHostCount of "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"
+cidr.getUsableHostCount
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"
+---
+value: "1"
+
+=== getFirstUsableAddress of "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"
+cidr.getFirstUsableAddress
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"
+---
+value: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+
+=== getLastUsableAddress of "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"
+cidr.getLastUsableAddress
+"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"
+---
+value: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+
+=== getUsableHostCount of "::/0"
+cidr.getUsableHostCount
+"::/0"
+---
+value: "340282366920938463463374607431768211455"
+
+=== getFirstUsableAddress of "::/0"
+cidr.getFirstUsableAddress
+"::/0"
+---
+value: "::1"
+
+=== getLastUsableAddress of "::/0"
+cidr.getLastUsableAddress
+"::/0"
+---
+value: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+
+=== blocks merged in address order ["192.168.0.0/16", "10.0.0.0/8"]
+cidr.merge
+["192.168.0.0/16", "10.0.0.0/8"]
+---
+value: ["10.0.0.0/8","192.168.0.0/16"]
+
+=== blocks merged in address order ["255.255.255.255", "0.0.0.0/1"]
+cidr.merge
+["255.255.255.255", "0.0.0.0/1"]
+---
+value: ["0.0.0.0/1","255.255.255.255/32"]
+
+=== blocks merged in address order ["::/64", "2001:db8:1::/48"]
+cidr.merge
+["::/64", "2001:db8:1::/48"]
+---
+value: ["::/64","2001:db8:1::/48"]
+
+=== blocks merged in address order ["ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "::/1"]
+cidr.merge
+["ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "::/1"]
+---
+value: ["::/1","ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"]
+
+=== blocks merged in address order ["0.0.0.0/0", "255.255.255.255", "::/0", "::1"]
+cidr.merge
+["0.0.0.0/0", "255.255.255.255", "::/0", "::1"]
+---
+value: ["0.0.0.0/0","::/0"]
+
+=== blocks merged in address order ["10.0.0.0/24", "10.0.1.0/25", "10.0.1.128/25", "10.0.0.1", "10.0.0.0/24"]
+cidr.merge
+["10.0.0.0/24", "10.0.1.0/25", "10.0.1.128/25", "10.0.0.1", "10.0.0.0/24"]
+---
+value: ["10.0.0.0/23"]
+
+=== mapped address membership contains ["1.2.3.4", "::/0"]
+cidr.contains
+"1.2.3.4"
+"::/0"
+---
+value: false
+
+=== mapped address membership contains ["1.2.3.0/24", "::/0"]
+cidr.contains
+"1.2.3.0/24"
+"::/0"
+---
+value: false
+
+=== mapped address membership contains ["::/0", "1.2.3.0/24"]
+cidr.contains
+"::/0"
+"1.2.3.0/24"
+---
+value: true
+
+=== mapped address membership intersects ["1.2.3.0/24", "::/0"]
+cidr.intersects
+"1.2.3.0/24"
+"::/0"
+---
+value: true
+
+=== mapped address membership intersects ["::/0", "1.2.3.0/24"]
+cidr.intersects
+"::/0"
+"1.2.3.0/24"
+---
+value: true
+
+=== mapped address membership contains ["1.2.3.4", "::ffff:0:0/96"]
+cidr.contains
+"1.2.3.4"
+"::ffff:0:0/96"
+---
+value: false
+
+=== mapped address membership intersects ["::ffff:0:0/96", "1.2.3.4"]
+cidr.intersects
+"::ffff:0:0/96"
+"1.2.3.4"
+---
+value: true
+
+=== mapped address membership intersects ["1.2.3.4", "::ffff:0:0/96"]
+cidr.intersects
+"1.2.3.4"
+"::ffff:0:0/96"
+---
+value: true
+
+=== mapped address membership contains ["1.2.3.0/24", "::ffff:1.2.3.4"]
+cidr.contains
+"1.2.3.0/24"
+"::ffff:1.2.3.4"
+---
+value: true
+
+=== mapped address membership contains ["::ffff:1.2.3.4", "1.2.3.0/24"]
+cidr.contains
+"::ffff:1.2.3.4"
+"1.2.3.0/24"
+---
+value: false
+
+=== mapped address membership intersects ["::ffff:1.2.3.4", "1.2.3.0/24"]
+cidr.intersects
+"::ffff:1.2.3.4"
+"1.2.3.0/24"
+---
+value: true
+
+=== mapped address membership contains ["::fffe:0:0/95", "1.2.3.4"]
+cidr.contains
+"::fffe:0:0/95"
+"1.2.3.4"
+---
+value: true
+
+=== mapped address membership contains ["1.2.3.4", "::fffe:0:0/95"]
+cidr.contains
+"1.2.3.4"
+"::fffe:0:0/95"
+---
+value: false
+
+=== mapped address membership intersects ["::fffe:0:0/95", "1.2.3.4"]
+cidr.intersects
+"::fffe:0:0/95"
+"1.2.3.4"
+---
+value: true
+
+=== mapped address membership intersects ["1.2.3.4", "::fffe:0:0/95"]
+cidr.intersects
+"1.2.3.4"
+"::fffe:0:0/95"
+---
+value: true
+
+=== mapped address membership contains ["1.2.3.0/24", "::fffe:0:0/95"]
+cidr.contains
+"1.2.3.0/24"
+"::fffe:0:0/95"
+---
+value: false
+
+=== mapped address membership contains ["::fffe:0:0/95", "1.2.3.0/24"]
+cidr.contains
+"::fffe:0:0/95"
+"1.2.3.0/24"
+---
+value: true
+
+=== mapped address membership intersects ["1.2.3.0/24", "::fffe:0:0/95"]
+cidr.intersects
+"1.2.3.0/24"
+"::fffe:0:0/95"
+---
+value: true
+
+=== mapped address membership intersects ["::fffe:0:0/95", "1.2.3.0/24"]
+cidr.intersects
+"::fffe:0:0/95"
+"1.2.3.0/24"
+---
+value: true
+
+=== mapped address membership contains ["1.2.3.0/24", "2001:db8::/32"]
+cidr.contains
+"1.2.3.0/24"
+"2001:db8::/32"
+---
+value: false
+
+=== mapped address membership contains ["2001:db8::/32", "1.2.3.0/24"]
+cidr.contains
+"2001:db8::/32"
+"1.2.3.0/24"
+---
+value: false
+
+=== mapped address membership intersects ["1.2.3.0/24", "2001:db8::/32"]
+cidr.intersects
+"1.2.3.0/24"
+"2001:db8::/32"
+---
+value: false
+
+=== mapped address membership intersects ["2001:db8::/32", "1.2.3.0/24"]
+cidr.intersects
+"2001:db8::/32"
+"1.2.3.0/24"
+---
+value: false
+
+=== mapped address membership contains ["::ffff:2.0.0.0/104", "1.2.3.4"]
+cidr.contains
+"::ffff:2.0.0.0/104"
+"1.2.3.4"
+---
+value: false
+
+=== mapped address membership contains ["1.2.3.4", "::ffff:2.0.0.0/104"]
+cidr.contains
+"1.2.3.4"
+"::ffff:2.0.0.0/104"
+---
+value: false
+
+=== mapped address membership intersects ["::ffff:2.0.0.0/104", "1.2.3.4"]
+cidr.intersects
+"::ffff:2.0.0.0/104"
+"1.2.3.4"
+---
+value: false
+
+=== mapped address membership intersects ["1.2.3.4", "::ffff:2.0.0.0/104"]
+cidr.intersects
+"1.2.3.4"
+"::ffff:2.0.0.0/104"
+---
+value: false
+
+=== mapped address matches across families
+cidr.containsMatches
+["::/0", "::ffff:0:0/96", "1.2.3.0/24"]
+["1.2.3.4", "::ffff:1.2.3.4", "2001:db8::1"]
+---
+value: [[0,0],[0,1],[0,2],[1,0],[1,1],[2,0],[2,1]]
+
+=== an unaligned input block anonymized to a finer prefix
+cidr.anonymizeIp
+"10.1.2.3/8"
+24
+---
+value: "10.0.0.0/8"
+
+=== an input block anonymized and hashed at its existing prefix
+cidr.hashIpPrefix
+"10.0.0.0/8"
+24
+"salt"
+---
+value: "1c1120f1acd345689574aff620f158cda237e21fc589f01df907ceeabce50687"
+
+=== getNetworkAddress of "1.2.3.4/24/0"
+cidr.getNetworkAddress
+"1.2.3.4/24/0"
+---
+error: Invalid CIDR: 1.2.3.4/24/0.
+
+=== isValid of "1.2.3.4/24/0"
+cidr.isValid
+"1.2.3.4/24/0"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4/0/0"
+cidr.getNetworkAddress
+"1.2.3.4/0/0"
+---
+error: Invalid CIDR: 1.2.3.4/0/0.
+
+=== isValid of "1.2.3.4/0/0"
+cidr.isValid
+"1.2.3.4/0/0"
+---
+value: false
+
+=== getNetworkAddress of "::1/128/0"
+cidr.getNetworkAddress
+"::1/128/0"
+---
+error: Invalid CIDR: ::1/128/0.
+
+=== isValid of "::1/128/0"
+cidr.isValid
+"::1/128/0"
+---
+value: false
+
+=== getNetworkAddress of "1.2.3.4 /0"
+cidr.getNetworkAddress
+"1.2.3.4 /0"
+---
+error: Invalid CIDR: 1.2.3.4 /0.
+
+=== isValid of "1.2.3.4 /0"
+cidr.isValid
+"1.2.3.4 /0"
+---
+value: false
+
+=== getNetworkAddress of "::1\t/0"
+cidr.getNetworkAddress
+"::1\t/0"
+---
+error: Invalid CIDR: ::1	/0.
+
+=== isValid of "::1\t/0"
+cidr.isValid
+"::1\t/0"
+---
+value: false
+
+=== getNetworkAddress of "::ffff:1.2.3.4 /0"
+cidr.getNetworkAddress
+"::ffff:1.2.3.4 /0"
+---
+error: Invalid CIDR: ::ffff:1.2.3.4 /0.
+
+=== isValid of "::ffff:1.2.3.4 /0"
+cidr.isValid
+"::ffff:1.2.3.4 /0"
+---
+value: false
+
+=== this-network address is not global
+cidr.isPublicRoutable
+"0.0.0.0"
+---
+value: false
+
+=== IPv4 dummy address is not global
+cidr.isPublicRoutable
+"192.0.0.8"
+---
+value: false
+
+=== PCP IPv4 exception is global
+cidr.isPublicRoutable
+"192.0.0.9"
+---
+value: true
+
+=== TURN IPv4 exception is global
+cidr.isPublicRoutable
+"192.0.0.10"
+---
+value: true
+
+=== AMT IPv6 exception is global
+cidr.isPublicRoutable
+"2001:3::1"
+---
+value: true
+
+=== new documentation prefix is not global
+cidr.isPublicRoutable
+"3fff::1"
+---
+value: false
+
+=== a mixed whole block is not wholly global
+cidr.isPublicRoutable
+"8.0.0.0/6"
+---
+value: false
+
+=== a specific IPv6 exception pair is global
+cidr.isPublicRoutable
+"2001:1::2/127"
+---
+value: true
+
+=== well-known translation prefix is global
+cidr.isPublicRoutable
+"64:ff9b::192.0.2.1"
+---
+value: true
+
+=== local-use translation prefix is not global
+cidr.isPublicRoutable
+"64:ff9b:1::1"
+---
+value: false
+
+=== non-global dummy IPv6 prefix
+cidr.isPublicRoutable
+"100:0:0:1::1"
+---
+value: false

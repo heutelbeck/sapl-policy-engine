@@ -1,0 +1,377 @@
+The library 'bitwise': operations on the bits of signed 64 bit integers.
+
+Numbers must be whole and in the range of a signed 64 bit integer. Bit positions and shifts are 0
+to 63. Negative numbers are in two's complement.
+
+=== decimal mask 4.00 contains bit 2.0
+bitwise.testBit
+4.00
+2.0
+---
+value: true
+
+=== bitwiseAnd of 12, 10
+bitwise.bitwiseAnd
+12
+10
+---
+value: 8
+
+=== bitwiseAnd of -1, 255
+bitwise.bitwiseAnd
+-1
+255
+---
+value: 255
+
+=== bitwiseAnd of 9223372036854775808, 1
+bitwise.bitwiseAnd
+9223372036854775808
+1
+---
+error: Value out of long range.
+
+=== bitwiseAnd of 1.5, 1
+bitwise.bitwiseAnd
+1.5
+1
+---
+error: Value out of long range.
+
+=== bitwiseOr of 12, 10
+bitwise.bitwiseOr
+12
+10
+---
+value: 14
+
+=== bitwiseOr of 0, 0
+bitwise.bitwiseOr
+0
+0
+---
+value: 0
+
+=== bitwiseXor of 12, 10
+bitwise.bitwiseXor
+12
+10
+---
+value: 6
+
+=== bitwiseXor of -1, 1
+bitwise.bitwiseXor
+-1
+1
+---
+value: -2
+
+=== bitwiseNot of 0
+bitwise.bitwiseNot
+0
+---
+value: -1
+
+=== bitwiseNot of -1
+bitwise.bitwiseNot
+-1
+---
+value: 0
+
+=== bitwiseNot of 9223372036854775807
+bitwise.bitwiseNot
+9223372036854775807
+---
+value: -9223372036854775808
+
+=== testBit of 5, 0
+bitwise.testBit
+5
+0
+---
+value: true
+
+=== testBit of 5, 1
+bitwise.testBit
+5
+1
+---
+value: false
+
+=== testBit of -1, 63
+bitwise.testBit
+-1
+63
+---
+value: true
+
+=== testBit of 5, 64
+bitwise.testBit
+5
+64
+---
+error: Bit position must be between 0 and 63.
+
+=== testBit of 5, -1
+bitwise.testBit
+5
+-1
+---
+error: Bit position must be between 0 and 63.
+
+=== testBit of 5, 1.5
+bitwise.testBit
+5
+1.5
+---
+error: Value out of long range.
+
+=== testBit of 9223372036854775808, 0
+bitwise.testBit
+9223372036854775808
+0
+---
+error: Value out of long range.
+
+=== testBit of 1, 63.5
+bitwise.testBit
+1
+63.5
+---
+error: Value out of long range.
+
+=== setBit of 0, 63
+bitwise.setBit
+0
+63
+---
+value: -9223372036854775808
+
+=== setBit of 5, 1
+bitwise.setBit
+5
+1
+---
+value: 7
+
+=== clearBit of -1, 63
+bitwise.clearBit
+-1
+63
+---
+value: 9223372036854775807
+
+=== clearBit of 5, 0
+bitwise.clearBit
+5
+0
+---
+value: 4
+
+=== toggleBit of 5, 0
+bitwise.toggleBit
+5
+0
+---
+value: 4
+
+=== toggleBit of 5, 1
+bitwise.toggleBit
+5
+1
+---
+value: 7
+
+=== bitCount of 255
+bitwise.bitCount
+255
+---
+value: 8
+
+=== bitCount of -1
+bitwise.bitCount
+-1
+---
+value: 64
+
+=== bitCount of 0
+bitwise.bitCount
+0
+---
+value: 0
+
+=== leftShift of 1, 63
+bitwise.leftShift
+1
+63
+---
+value: -9223372036854775808
+
+=== leftShift of 1, 64
+bitwise.leftShift
+1
+64
+---
+error: Shift position must be between 0 and 63.
+
+=== leftShift of -1, 1
+bitwise.leftShift
+-1
+1
+---
+value: -2
+
+=== leftShift of 3, 62
+bitwise.leftShift
+3
+62
+---
+value: -4611686018427387904
+
+=== rightShift of -8, 1
+bitwise.rightShift
+-8
+1
+---
+value: -4
+
+=== rightShift of 8, 3
+bitwise.rightShift
+8
+3
+---
+value: 1
+
+=== rightShift of 1, -1
+bitwise.rightShift
+1
+-1
+---
+error: Shift position must be between 0 and 63.
+
+=== unsignedRightShift of -8, 1
+bitwise.unsignedRightShift
+-8
+1
+---
+value: 9223372036854775804
+
+=== unsignedRightShift of -1, 63
+bitwise.unsignedRightShift
+-1
+63
+---
+value: 1
+
+=== rotateLeft of -9223372036854775808, 1
+bitwise.rotateLeft
+-9223372036854775808
+1
+---
+value: 1
+
+=== rotateLeft of 1, 63
+bitwise.rotateLeft
+1
+63
+---
+value: -9223372036854775808
+
+=== rotateRight of 1, 1
+bitwise.rotateRight
+1
+1
+---
+value: -9223372036854775808
+
+=== rotateRight of 3, 64
+bitwise.rotateRight
+3
+64
+---
+error: Shift position must be between 0 and 63.
+
+=== leadingZeros of 1
+bitwise.leadingZeros
+1
+---
+value: 63
+
+=== leadingZeros of 0
+bitwise.leadingZeros
+0
+---
+value: 64
+
+=== leadingZeros of -1
+bitwise.leadingZeros
+-1
+---
+value: 0
+
+=== trailingZeros of 8
+bitwise.trailingZeros
+8
+---
+value: 3
+
+=== trailingZeros of 0
+bitwise.trailingZeros
+0
+---
+value: 64
+
+=== reverseBits of 1
+bitwise.reverseBits
+1
+---
+value: -9223372036854775808
+
+=== reverseBits of -1
+bitwise.reverseBits
+-1
+---
+value: -1
+
+=== reverseBits of 0
+bitwise.reverseBits
+0
+---
+value: 0
+
+=== isPowerOfTwo of 64
+bitwise.isPowerOfTwo
+64
+---
+value: true
+
+=== isPowerOfTwo of 0
+bitwise.isPowerOfTwo
+0
+---
+value: false
+
+=== isPowerOfTwo of -64
+bitwise.isPowerOfTwo
+-64
+---
+value: false
+
+=== isPowerOfTwo of 6
+bitwise.isPowerOfTwo
+6
+---
+value: false
+
+=== isPowerOfTwo of -9223372036854775808
+bitwise.isPowerOfTwo
+-9223372036854775808
+---
+value: false
+
+=== bitwiseAnd of a text
+bitwise.bitwiseAnd
+"1"
+1
+---
+error: Function 'bitwise.bitwiseAnd' argument 0: expected NumberValue but received TextValue

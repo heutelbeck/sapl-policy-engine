@@ -1,0 +1,829 @@
+The library 'string': case, white space, search, parts and building of texts.
+
+Lengths and positions count Unicode code points; combining marks count separately.
+White space follows Java's String.trim, strip and isBlank. Repeat counts and padding targets
+are at most 10,000; output budgets remain at most 10,000,000 UTF-16 code units.
+
+=== a text in lower case
+string.toLowerCase
+"Hello World"
+---
+value: "hello world"
+
+=== a text with a capital I with a dot in lower case
+string.toLowerCase
+"<U+0130>"
+---
+value: "i<U+0307>"
+
+=== a text ending in a capital sigma in lower case
+string.toLowerCase
+"<U+039F><U+0394><U+039F><U+03A3>"
+---
+value: "<U+03BF><U+03B4><U+03BF><U+03C2>"
+
+=== a number in lower case
+string.toLowerCase
+1
+---
+error: Function 'string.toLowerCase' argument 0: expected TextValue but received NumberValue
+
+=== a text in upper case
+string.toUpperCase
+"Hello World"
+---
+value: "HELLO WORLD"
+
+=== a sharp s in upper case
+string.toUpperCase
+"stra<U+00DF>e"
+---
+value: "STRASSE"
+
+=== two texts equal but for case
+string.equalsIgnoreCase
+"Administrator"
+"ADMINISTRATOR"
+---
+value: true
+
+=== two different texts ignoring case
+string.equalsIgnoreCase
+"admin"
+"user"
+---
+value: false
+
+=== a sharp s and SS ignoring case
+string.equalsIgnoreCase
+"<U+00DF>"
+"SS"
+---
+value: false
+
+=== a Greek final sigma and a sigma ignoring case
+string.equalsIgnoreCase
+"<U+03C2>"
+"<U+03C3>"
+---
+value: true
+
+=== a text with spaces trimmed
+string.trim
+"  text  "
+---
+value: "text"
+
+=== a text with control characters trimmed
+string.trim
+"\u0001text\u001f"
+---
+value: "text"
+
+=== a text with a no-break space trimmed
+string.trim
+"<U+00A0>text<U+00A0>"
+---
+value: "<U+00A0>text<U+00A0>"
+
+=== a text with an ideographic space trimmed
+string.trim
+"<U+3000>text<U+3000>"
+---
+value: "<U+3000>text<U+3000>"
+
+=== a text of white space only trimmed
+string.trim
+"   "
+---
+value: ""
+
+=== white space inside a trimmed text is kept
+string.trim
+"  a  b  "
+---
+value: "a  b"
+
+=== a text trimmed at its start
+string.trimStart
+"  text  "
+---
+value: "text  "
+
+=== a text with an ideographic space trimmed at its start
+string.trimStart
+"<U+3000>text"
+---
+value: "text"
+
+=== a text with a no-break space trimmed at its start
+string.trimStart
+"<U+00A0>text"
+---
+value: "<U+00A0>text"
+
+=== a text with a control character trimmed at its start
+string.trimStart
+"\u0001text"
+---
+value: "\u0001text"
+
+=== a text with a tab and a line feed trimmed at its start
+string.trimStart
+"\t\ntext"
+---
+value: "text"
+
+=== a text trimmed at its end
+string.trimEnd
+"  text  "
+---
+value: "  text"
+
+=== a text with a line feed trimmed at its end
+string.trimEnd
+"text\n"
+---
+value: "text"
+
+=== a text with a tab and a line feed trimmed at its end
+string.trimEnd
+"text\t\n"
+---
+value: "text"
+
+=== a blank text
+string.isBlank
+" \t\n"
+---
+value: true
+
+=== the empty text is blank
+string.isBlank
+""
+---
+value: true
+
+=== a text with a no-break space is blank
+string.isBlank
+"<U+00A0>"
+---
+value: false
+
+=== a text with a character is not blank
+string.isBlank
+" a "
+---
+value: false
+
+=== a text containing another
+string.contains
+"read:documents"
+"documents"
+---
+value: true
+
+=== a text not containing another
+string.contains
+"read"
+"write"
+---
+value: false
+
+=== a text containing the empty text
+string.contains
+"read"
+""
+---
+value: true
+
+=== a text containing another in a different case
+string.contains
+"The Cultist"
+"cultist"
+---
+value: false
+
+=== a text starting with another
+string.startsWith
+"/api/public"
+"/api"
+---
+value: true
+
+=== a text not starting with another
+string.startsWith
+"/api"
+"/api/public"
+---
+value: false
+
+=== a text starting with another in a different case
+string.startsWith
+"Necronomicon"
+"necro"
+---
+value: false
+
+=== a text ending with another
+string.endsWith
+"file.pdf"
+".pdf"
+---
+value: true
+
+=== a text not ending with another
+string.endsWith
+"file.pdf"
+".docx"
+---
+value: false
+
+=== a text ending with another in a different case
+string.endsWith
+"manuscript"
+"SCRIPT"
+---
+value: false
+
+=== the length of a text
+string.length
+"hello"
+---
+value: 5
+
+=== the length of a text with a character outside the Basic Multilingual Plane
+string.length
+"a<U+1F600>"
+---
+value: 2
+
+=== the length of the empty text
+string.length
+""
+---
+value: 0
+
+=== the empty text is empty
+string.isEmpty
+""
+---
+value: true
+
+=== a space is not empty
+string.isEmpty
+" "
+---
+value: false
+
+=== a text from a position
+string.substring
+"hello world"
+6
+---
+value: "world"
+
+=== a text from its end
+string.substring
+"hello"
+5
+---
+value: ""
+
+=== a text from a position beyond its end
+string.substring
+"hello"
+6
+---
+error: Start index out of bounds: 6.
+
+=== a text from a negative position
+string.substring
+"hello"
+-1
+---
+error: Start index out of bounds: -1.
+
+=== a text from a fractional position
+string.substring
+"hello"
+1.5
+---
+error: NumberValue out of range.
+
+=== a text from a position written with a fraction of zero
+string.substring
+"hello"
+1.0
+---
+value: "ello"
+
+=== a text from a position beyond 32 bits
+string.substring
+"hello"
+3000000000
+---
+error: NumberValue out of range.
+
+=== a text from its start
+string.substring
+"hello"
+0
+---
+value: "hello"
+
+=== a text from the position two to the power of 32
+string.substring
+"hello"
+4294967296
+---
+error: Start index exceeds integer range.
+
+=== a part of a text
+string.substringRange
+"hello world"
+0
+5
+---
+value: "hello"
+
+=== an empty part of a text
+string.substringRange
+"hello"
+2
+2
+---
+value: ""
+
+=== a part of a text that ends before it starts
+string.substringRange
+"hello"
+3
+2
+---
+error: End index out of bounds: 2.
+
+=== a part of a text that ends beyond it
+string.substringRange
+"hello"
+0
+6
+---
+error: End index out of bounds: 6.
+
+=== a part of a text that starts before it
+string.substringRange
+"hello"
+-1
+2
+---
+error: Start index out of bounds: -1.
+
+=== a part of a text that ends beyond 32 bits
+string.substringRange
+"hello"
+0
+3000000000
+---
+error: NumberValue out of range.
+
+=== a part of a text that ends at two to the power of 32
+string.substringRange
+"hello"
+0
+4294967296
+---
+error: End index exceeds integer range.
+
+=== the position of a text
+string.indexOf
+"hello world"
+"o"
+---
+value: 4
+
+=== the position of a text that is missing
+string.indexOf
+"hello"
+"x"
+---
+value: -1
+
+=== the position of the empty text
+string.indexOf
+"hello"
+""
+---
+value: 0
+
+=== the position of a text after a character outside the Basic Multilingual Plane
+string.indexOf
+"<U+1F600>x"
+"x"
+---
+value: 1
+
+=== the last position of a text
+string.lastIndexOf
+"hello world"
+"o"
+---
+value: 7
+
+=== the last position of the empty text
+string.lastIndexOf
+"hello"
+""
+---
+value: 5
+
+=== the last position of a text that is missing
+string.lastIndexOf
+"hello"
+"x"
+---
+value: -1
+
+=== texts joined
+string.join
+["a", "b", "c"]
+":"
+---
+value: "a:b:c"
+
+=== no texts joined
+string.join
+[]
+":"
+---
+value: ""
+
+=== an empty text and a text joined
+string.join
+["", "b"]
+":"
+---
+value: ":b"
+
+=== texts and a number joined
+string.join
+["a", 1]
+":"
+---
+error: All array elements must be text values.
+
+=== a number and texts joined
+string.join
+[1, "a"]
+":"
+---
+error: All array elements must be text values.
+
+=== texts joined beyond the maximum length
+string.join
+["<5000001 times a>", "<5000000 times b>"]
+""
+---
+error: Output exceeds the maximum length of 10000000 characters.
+
+=== texts concatenated
+string.concat
+"a"
+"b"
+"c"
+---
+value: "abc"
+
+=== no texts concatenated
+string.concat
+---
+value: ""
+
+=== a text and a number concatenated
+string.concat
+"a"
+1
+---
+error: Function 'string.concat' varargs argument 1: expected TextValue but received NumberValue
+
+=== texts concatenated beyond the maximum length
+string.concat
+"<5000001 times a>"
+"<5000000 times b>"
+---
+error: Output exceeds the maximum length of 10000000 characters.
+
+=== one text concatenated
+string.concat
+"a"
+---
+value: "a"
+
+=== every occurrence of a text replaced
+string.replace
+"a-b-c"
+"-"
+"+"
+---
+value: "a+b+c"
+
+=== a text replaced by a longer one
+string.replace
+"aaa"
+"a"
+"bb"
+---
+value: "bbbbbb"
+
+=== the empty text replaced
+string.replace
+"abc"
+""
+"x"
+---
+error: Target string cannot be empty.
+
+=== a text replaced beyond the maximum length
+string.replace
+"<5000000 times a>"
+"a"
+"aaa"
+---
+error: Output exceeds the maximum length of 10000000 characters.
+
+=== a text replaced by the dollar sign
+string.replace
+"a"
+"a"
+"$1"
+---
+value: "$1"
+
+=== a missing text replaced
+string.replace
+"abc"
+"x"
+"y"
+---
+value: "abc"
+
+=== the first occurrence of a text replaced
+string.replaceFirst
+"a-b-c"
+"-"
+"+"
+---
+value: "a+b-c"
+
+=== a missing text replaced first
+string.replaceFirst
+"abc"
+"x"
+"y"
+---
+value: "abc"
+
+=== the empty text replaced first
+string.replaceFirst
+"abc"
+""
+"y"
+---
+error: Target string cannot be empty.
+
+=== the first occurrence of a text replaced by the dollar sign
+string.replaceFirst
+"cat cat"
+"cat"
+"$1"
+---
+value: "$1 cat"
+
+=== a text padded on the left
+string.leftPad
+"42"
+5
+"0"
+---
+value: "00042"
+
+=== a text padded on the left that is long enough
+string.leftPad
+"12345"
+3
+"0"
+---
+value: "12345"
+
+=== a text padded on the left with two characters
+string.leftPad
+"42"
+5
+"ab"
+---
+error: Padding must be exactly one character.
+
+=== a text padded on the left with a character outside the Basic Multilingual Plane
+string.leftPad
+"42"
+5
+"<U+1F600>"
+---
+value: "<U+1F600><U+1F600><U+1F600>42"
+
+=== a text padded on the left to a negative length
+string.leftPad
+"42"
+-5
+"0"
+---
+value: "42"
+
+=== a text padded on the left beyond the maximum
+string.leftPad
+"42"
+10001
+"0"
+---
+error: Count exceeds maximum allowed value of 10000.
+
+=== a long text padded on the left beyond the maximum
+string.leftPad
+"<10002 times a>"
+10001
+"0"
+---
+value: "<10002 times a>"
+
+=== a text padded on the left to a fractional length
+string.leftPad
+"42"
+2.5
+"0"
+---
+error: NumberValue out of range.
+
+=== a text padded on the left with the empty text
+string.leftPad
+"42"
+5
+""
+---
+error: Padding must be exactly one character.
+
+=== a text padded on the left to the length two to the power of 32
+string.leftPad
+"42"
+4294967296
+"0"
+---
+error: Target length exceeds integer range.
+
+=== a text padded on the right
+string.rightPad
+"ab"
+4
+"-"
+---
+value: "ab--"
+
+=== a text padded on the right beyond the maximum
+string.rightPad
+"ab"
+20000
+"-"
+---
+error: Count exceeds maximum allowed value of 10000.
+
+=== a text padded on the right that is long enough
+string.rightPad
+"12345"
+3
+"-"
+---
+value: "12345"
+
+=== a text padded on the right with two characters
+string.rightPad
+"ab"
+4
+"xy"
+---
+error: Padding must be exactly one character.
+
+=== a text padded on the right to a fractional length
+string.rightPad
+"ab"
+4.5
+"-"
+---
+error: Target length must be an integer.
+
+=== a text repeated
+string.repeat
+"ab"
+3
+---
+value: "ababab"
+
+=== a text repeated no times
+string.repeat
+"ab"
+0
+---
+value: ""
+
+=== a text repeated a negative number of times
+string.repeat
+"ab"
+-1
+---
+error: Count cannot be negative.
+
+=== a text repeated beyond the maximum count
+string.repeat
+"a"
+10001
+---
+error: Count exceeds maximum allowed value of 10000.
+
+=== a text repeated beyond the maximum length
+string.repeat
+"<1001 times a>"
+10000
+---
+error: Output exceeds the maximum length of 10000000 characters.
+
+=== a text repeated a number of times beyond 32 bits
+string.repeat
+"a"
+3000000000
+---
+error: NumberValue out of range.
+
+=== a text repeated the maximum count
+string.repeat
+"a"
+10000
+---
+value: "<10000 times a>"
+
+=== a text repeated up to the maximum length
+string.repeat
+"<1000 times a>"
+9000
+---
+value: "<9000000 times a>"
+
+=== a text repeated two to the power of 32 times
+string.repeat
+"a"
+4294967296
+---
+error: Count exceeds integer range.
+
+=== a text reversed
+string.reverse
+"abc"
+---
+value: "cba"
+
+=== a text with a character outside the Basic Multilingual Plane reversed
+string.reverse
+"a<U+1F600>b"
+---
+value: "b<U+1F600>a"
+
+=== the empty text reversed
+string.reverse
+""
+---
+value: ""
+
+=== multiple leading and trailing empty fields keep separators
+string.join
+["", "", "b", ""]
+":"
+---
+value: "::b:"
+
+=== all empty fields still have separators
+string.join
+["", ""]
+":"
+---
+value: ":"
+
+=== one text joined
+string.join
+["a"]
+":"
+---
+value: "a"
+
+=== an empty text between texts joined
+string.join
+["a", "", "b"]
+":"
+---
+value: "a::b"

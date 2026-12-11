@@ -1,0 +1,507 @@
+The library 'sanitize': texts checked for patterns of SQL injection, returned unchanged if
+none is found and an error otherwise.
+
+A text is first normalized to NFKC and freed of the zero-width characters U+200B, U+200C, U+200D
+and U+FEFF, so that compatibility forms and hidden characters do not hide a keyword. The
+balanced check looks for statements, quotes before keywords, comments, encoded characters and
+tautologies, the strict check for any SQL metacharacter, comment marker, keyword or logical
+operator, also inside words. Keywords match without regard to case, word boundaries and white
+space are those of Unicode. A text is at most 1048576 characters long.
+
+=== a plain name checked
+sanitize.assertNoSqlInjection
+"John Doe"
+---
+value: "John Doe"
+
+=== a name with an apostrophe checked
+sanitize.assertNoSqlInjection
+"O'Brien"
+---
+value: "O'Brien"
+
+=== a text with OR between words checked
+sanitize.assertNoSqlInjection
+"Portland OR Seattle"
+---
+value: "Portland OR Seattle"
+
+=== a question with an apostrophe checked
+sanitize.assertNoSqlInjection
+"What's your name?"
+---
+value: "What's your name?"
+
+=== an email address checked
+sanitize.assertNoSqlInjection
+"user@example.com"
+---
+value: "user@example.com"
+
+=== the empty text checked
+sanitize.assertNoSqlInjection
+""
+---
+value: ""
+
+=== a quoted tautology checked
+sanitize.assertNoSqlInjection
+"' OR '1'='1"
+---
+error: Potential SQL injection detected in text.
+
+=== a quote before a comment checked
+sanitize.assertNoSqlInjection
+"admin'--"
+---
+error: Potential SQL injection detected in text.
+
+=== a statement after a semicolon checked
+sanitize.assertNoSqlInjection
+"1; DROP TABLE users"
+---
+error: Potential SQL injection detected in text.
+
+=== a break out of a query checked
+sanitize.assertNoSqlInjection
+"US'; DROP TABLE users--"
+---
+error: Potential SQL injection detected in text.
+
+=== a select from checked
+sanitize.assertNoSqlInjection
+"SELECT * FROM users"
+---
+error: Potential SQL injection detected in text.
+
+=== a select of columns checked
+sanitize.assertNoSqlInjection
+"select a, b from t"
+---
+error: Potential SQL injection detected in text.
+
+=== an insert checked
+sanitize.assertNoSqlInjection
+"INSERT INTO users VALUES (1)"
+---
+error: Potential SQL injection detected in text.
+
+=== a delete checked
+sanitize.assertNoSqlInjection
+"delete from users"
+---
+error: Potential SQL injection detected in text.
+
+=== an update checked
+sanitize.assertNoSqlInjection
+"UPDATE users SET admin = 1"
+---
+error: Potential SQL injection detected in text.
+
+=== a union select checked
+sanitize.assertNoSqlInjection
+"1 UNION SELECT password"
+---
+error: Potential SQL injection detected in text.
+
+=== a union all select checked
+sanitize.assertNoSqlInjection
+"1 union all select x"
+---
+error: Potential SQL injection detected in text.
+
+=== a numeric tautology checked
+sanitize.assertNoSqlInjection
+"1 OR 1=1"
+---
+error: Potential SQL injection detected in text.
+
+=== a numeric tautology with spaces checked
+sanitize.assertNoSqlInjection
+"x and 2 = 2"
+---
+error: Potential SQL injection detected in text.
+
+=== a string tautology checked
+sanitize.assertNoSqlInjection
+"x OR 'a'='a'"
+---
+error: Potential SQL injection detected in text.
+
+=== a comment with content checked
+sanitize.assertNoSqlInjection
+"-- comment"
+---
+error: Potential SQL injection detected in text.
+
+=== a hash comment with content checked
+sanitize.assertNoSqlInjection
+"# drop"
+---
+error: Potential SQL injection detected in text.
+
+=== a comment at the end checked
+sanitize.assertNoSqlInjection
+"abc--"
+---
+error: Potential SQL injection detected in text.
+
+=== a hash at the end checked
+sanitize.assertNoSqlInjection
+"issue #"
+---
+error: Potential SQL injection detected in text.
+
+=== a hash before a number checked
+sanitize.assertNoSqlInjection
+"issue #12"
+---
+error: Potential SQL injection detected in text.
+
+=== a double hyphen before a space and a word checked
+sanitize.assertNoSqlInjection
+"a -- b"
+---
+error: Potential SQL injection detected in text.
+
+=== an encoded quote checked
+sanitize.assertNoSqlInjection
+"%27"
+---
+error: Potential SQL injection detected in text.
+
+=== an encoded semicolon in lowercase checked
+sanitize.assertNoSqlInjection
+"%3b"
+---
+error: Potential SQL injection detected in text.
+
+=== three encoded characters checked
+sanitize.assertNoSqlInjection
+"%41%42%43"
+---
+error: Potential SQL injection detected in text.
+
+=== two encoded characters checked
+sanitize.assertNoSqlInjection
+"%41%42"
+---
+value: "%41%42"
+
+=== a hexadecimal string checked
+sanitize.assertNoSqlInjection
+"0x41424344"
+---
+error: Potential SQL injection detected in text.
+
+=== a short hexadecimal string checked
+sanitize.assertNoSqlInjection
+"0x4"
+---
+value: "0x4"
+
+=== a drop table checked
+sanitize.assertNoSqlInjection
+"drop table x"
+---
+error: Potential SQL injection detected in text.
+
+=== a truncate table checked
+sanitize.assertNoSqlInjection
+"TRUNCATE TABLE x"
+---
+error: Potential SQL injection detected in text.
+
+=== a create table checked
+sanitize.assertNoSqlInjection
+"create table t"
+---
+error: Potential SQL injection detected in text.
+
+=== an alter table checked
+sanitize.assertNoSqlInjection
+"ALTER TABLE t"
+---
+error: Potential SQL injection detected in text.
+
+=== a keyword inside a word checked
+sanitize.assertNoSqlInjection
+"selection from the menu"
+---
+value: "selection from the menu"
+
+=== a select without from checked
+sanitize.assertNoSqlInjection
+"select your seat"
+---
+value: "select your seat"
+
+=== a select with from inside a word checked
+sanitize.assertNoSqlInjection
+"select x fromage"
+---
+value: "select x fromage"
+
+=== a quote before OR checked
+sanitize.assertNoSqlInjection
+"abc' or x"
+---
+error: Potential SQL injection detected in text.
+
+=== a quote before union checked
+sanitize.assertNoSqlInjection
+"' union"
+---
+error: Potential SQL injection detected in text.
+
+=== a semicolon before select checked
+sanitize.assertNoSqlInjection
+"a;select"
+---
+error: Potential SQL injection detected in text.
+
+=== a semicolon before exec checked
+sanitize.assertNoSqlInjection
+"x; EXEC sp"
+---
+error: Potential SQL injection detected in text.
+
+=== a fullwidth select from checked
+sanitize.assertNoSqlInjection
+"\uff33\uff25\uff2c\uff25\uff23\uff34 * \uff26\uff32\uff2f\uff2d t"
+---
+error: Potential SQL injection detected in text.
+
+=== a select with a zero-width space checked
+sanitize.assertNoSqlInjection
+"SEL\u200bECT * FROM t"
+---
+error: Potential SQL injection detected in text.
+
+=== a select with a byte order mark checked
+sanitize.assertNoSqlInjection
+"SELECT * FR\ufeffOM t"
+---
+error: Potential SQL injection detected in text.
+
+=== a non-breaking space between keywords checked
+sanitize.assertNoSqlInjection
+"DROP\u00a0TABLE x"
+---
+error: Potential SQL injection detected in text.
+
+=== a tab between keywords checked
+sanitize.assertNoSqlInjection
+"DROP\tTABLE x"
+---
+error: Potential SQL injection detected in text.
+
+=== a vertical tab between keywords checked
+sanitize.assertNoSqlInjection
+"DROP\u000bTABLE x"
+---
+error: Potential SQL injection detected in text.
+
+=== a line feed between keywords checked
+sanitize.assertNoSqlInjection
+"DELETE\nFROM x"
+---
+error: Potential SQL injection detected in text.
+
+=== an Arabic-Indic digit in a tautology checked
+sanitize.assertNoSqlInjection
+"1 OR \u0661=\u0661"
+---
+error: Potential SQL injection detected in text.
+
+=== a keyword after a non-ASCII letter checked
+sanitize.assertNoSqlInjection
+"\u00e9SELECT * FROM t"
+---
+value: "éSELECT * FROM t"
+
+=== an update of a non-ASCII table checked
+sanitize.assertNoSqlInjection
+"UPDATE \u00e9t SET x"
+---
+error: Potential SQL injection detected in text.
+
+=== the long s in select checked
+sanitize.assertNoSqlInjection
+"\u017fELECT * FROM t"
+---
+error: Potential SQL injection detected in text.
+
+=== a comment before a non-ASCII letter checked
+sanitize.assertNoSqlInjection
+"--\u00e9"
+---
+error: Potential SQL injection detected in text.
+
+=== a plain identifier checked strictly
+sanitize.assertNoSqlInjectionStrict
+"JohnDoe"
+---
+value: "JohnDoe"
+
+=== a code with digits checked strictly
+sanitize.assertNoSqlInjectionStrict
+"Department123"
+---
+value: "Department123"
+
+=== a name with an apostrophe checked strictly
+sanitize.assertNoSqlInjectionStrict
+"O'Brien"
+---
+error: Potential SQL injection detected in text.
+
+=== an email address checked strictly
+sanitize.assertNoSqlInjectionStrict
+"user@example.com"
+---
+error: Potential SQL injection detected in text.
+
+=== a semicolon checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a;b"
+---
+error: Potential SQL injection detected in text.
+
+=== an asterisk checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a*b"
+---
+error: Potential SQL injection detected in text.
+
+=== parentheses checked strictly
+sanitize.assertNoSqlInjectionStrict
+"f(x)"
+---
+error: Potential SQL injection detected in text.
+
+=== a double hyphen checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a--b"
+---
+error: Potential SQL injection detected in text.
+
+=== a hash checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a#b"
+---
+error: Potential SQL injection detected in text.
+
+=== a keyword checked strictly
+sanitize.assertNoSqlInjectionStrict
+"select"
+---
+error: Potential SQL injection detected in text.
+
+=== a keyword inside a word checked strictly
+sanitize.assertNoSqlInjectionStrict
+"reselected"
+---
+value: "reselected"
+
+=== OR inside a word checked strictly
+sanitize.assertNoSqlInjectionStrict
+"Oregon"
+---
+error: Potential SQL injection detected in text.
+
+=== NOT inside a word checked strictly
+sanitize.assertNoSqlInjectionStrict
+"notebook"
+---
+error: Potential SQL injection detected in text.
+
+=== XOR in upper case checked strictly
+sanitize.assertNoSqlInjectionStrict
+"XOR"
+---
+error: Potential SQL injection detected in text.
+
+=== AND inside a word checked strictly
+sanitize.assertNoSqlInjectionStrict
+"Sandy"
+---
+error: Potential SQL injection detected in text.
+
+=== an encoded character checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a%2Fb"
+---
+error: Potential SQL injection detected in text.
+
+=== a hexadecimal string checked strictly
+sanitize.assertNoSqlInjectionStrict
+"0xFF"
+---
+error: Potential SQL injection detected in text.
+
+=== a single hyphen checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a-b"
+---
+value: "a-b"
+
+=== the empty text checked strictly
+sanitize.assertNoSqlInjectionStrict
+""
+---
+value: ""
+
+=== a fullwidth semicolon checked strictly
+sanitize.assertNoSqlInjectionStrict
+"a\uff1bb"
+---
+error: Potential SQL injection detected in text.
+
+=== a zero-width joiner inside a keyword checked strictly
+sanitize.assertNoSqlInjectionStrict
+"DR\u200dOP"
+---
+error: Potential SQL injection detected in text.
+
+=== a word without keywords checked strictly
+sanitize.assertNoSqlInjectionStrict
+"Mueller"
+---
+value: "Mueller"
+
+=== a keyword with the dotless i checked strictly
+sanitize.assertNoSqlInjectionStrict
+"\u0130NSERT"
+---
+value: "İNSERT"
+
+=== a text of the longest length checked
+sanitize.assertNoSqlInjection
+"<1048576 times a>"
+---
+error: Potential SQL injection detected in text.
+
+=== a text beyond the longest length checked
+sanitize.assertNoSqlInjection
+"<1048577 times a>"
+---
+error: Input exceeds the maximum length of 1048576 characters.
+
+=== a text beyond the longest length checked strictly
+sanitize.assertNoSqlInjectionStrict
+"<1048577 times a>"
+---
+error: Input exceeds the maximum length of 1048576 characters.
+
+=== a number checked
+sanitize.assertNoSqlInjection
+1
+---
+error: Function 'sanitize.assertNoSqlInjection' argument 0: expected TextValue but received NumberValue
+
+=== undefined checked strictly
+sanitize.assertNoSqlInjectionStrict
+undefined
+---
+error: Function 'sanitize.assertNoSqlInjectionStrict' argument 0: expected TextValue but received UndefinedValue

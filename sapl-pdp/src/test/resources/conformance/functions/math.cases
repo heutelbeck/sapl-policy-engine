@@ -1,0 +1,395 @@
+The library 'math': minimum, maximum, rounding, powers, roots, logarithms and constants.
+
+min, max, abs, ceil, floor, round, sign and clamp operate on exact decimals. pow, sqrt, log, log10
+and logb use double precision floating point. pi and e return the double precision constants.
+
+=== the smaller of two numbers
+math.min
+5
+3
+---
+value: 3
+
+=== the smaller of two negative numbers
+math.min
+-10
+-5
+---
+value: -10
+
+=== the smaller of two equal numbers written differently
+math.min
+2.0
+2
+---
+value: 2.0
+
+=== the smaller of two integers beyond doubles
+math.min
+9007199254740993
+9007199254740992
+---
+value: 9007199254740992
+
+=== the larger of two numbers
+math.max
+2.5
+2.7
+---
+value: 2.7
+
+=== a text as number
+math.max
+"1"
+2
+---
+error: Function 'math.max' argument 0: expected NumberValue but received TextValue
+
+=== the absolute value of a negative number
+math.abs
+-5
+---
+value: 5
+
+=== the absolute value of a huge negative number
+math.abs
+-1e400
+---
+value: 1E+400
+
+=== the ceiling of a fraction
+math.ceil
+3.2
+---
+value: 4
+
+=== the ceiling of a negative fraction
+math.ceil
+-3.2
+---
+value: -3
+
+=== the ceiling of a whole number
+math.ceil
+5.0
+---
+value: 5
+
+=== the floor of a fraction
+math.floor
+3.8
+---
+value: 3
+
+=== the floor of a negative fraction
+math.floor
+-3.2
+---
+value: -4
+
+=== a fraction rounded
+math.round
+3.5
+---
+value: 4
+
+=== a negative half rounded
+math.round
+-3.5
+---
+value: -3
+
+=== a negative fraction rounded
+math.round
+-3.6
+---
+value: -4
+
+=== a large integer rounded
+math.round
+9007199254740993
+---
+value: 9007199254740993
+
+=== a power
+math.pow
+2
+3
+---
+value: 8.0
+
+=== a negative power
+math.pow
+2
+-1
+---
+value: 0.5
+
+=== a square root as power
+math.pow
+4
+0.5
+---
+value: 2.0
+
+=== a power of a negative base with a fractional exponent
+math.pow
+-1
+0.5
+---
+error: Power operation resulted in NaN (e.g., negative base with fractional exponent).
+
+=== a power beyond doubles
+math.pow
+10
+400
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== zero to a negative power
+math.pow
+0
+-1
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== one to an exponent beyond doubles
+math.pow
+1
+1e400
+---
+error: Power operation resulted in NaN (e.g., negative base with fractional exponent).
+
+=== minus one to an exponent beyond doubles
+math.pow
+-1
+1e400
+---
+error: Power operation resulted in NaN (e.g., negative base with fractional exponent).
+
+=== a square root
+math.sqrt
+16
+---
+value: 4.0
+
+=== the square root of two
+math.sqrt
+2
+---
+value: 1.4142135623730951
+
+=== the square root of a negative number
+math.sqrt
+-1
+---
+error: Cannot calculate square root of a negative number.
+
+=== the square root of zero
+math.sqrt
+0
+---
+value: 0
+
+=== the square root of a number beyond doubles
+math.sqrt
+1e400
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== the sign of a negative number
+math.sign
+-5
+---
+value: -1
+
+=== the sign of zero
+math.sign
+0
+---
+value: 0
+
+=== the sign of a positive fraction
+math.sign
+3.7
+---
+value: 1
+
+=== a number within bounds clamped
+math.clamp
+5
+0
+10
+---
+value: 5.0
+
+=== a number below bounds clamped
+math.clamp
+-5
+0
+10
+---
+value: 0
+
+=== a number above bounds clamped
+math.clamp
+15
+0
+10
+---
+value: 10
+
+=== a fraction clamped
+math.clamp
+0.1
+0
+1
+---
+value: 0.1
+
+=== a number clamped to bounds in the wrong order
+math.clamp
+5
+10
+0
+---
+error: Minimum must be less than or equal to maximum.
+
+=== a large integer clamped
+math.clamp
+9007199254740993
+0
+1e20
+---
+value: 9007199254740993
+
+=== pi
+math.pi
+---
+value: 3.141592653589793
+
+=== e
+math.e
+---
+value: 2.718281828459045
+
+=== the natural logarithm of one
+math.log
+1
+---
+value: 0
+
+=== the natural logarithm of ten
+math.log
+10
+---
+value: 2.302585092994046
+
+=== the natural logarithm of zero
+math.log
+0
+---
+error: Logarithm requires a positive value.
+
+=== the natural logarithm of a negative number
+math.log
+-1
+---
+error: Logarithm requires a positive value.
+
+=== the natural logarithm of a number beyond doubles
+math.log
+1e400
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== the decimal logarithm of 1000
+math.log10
+1000
+---
+value: 3.0
+
+=== the decimal logarithm of 0.1
+math.log10
+0.1
+---
+value: -1.0
+
+=== the decimal logarithm of zero
+math.log10
+0
+---
+error: Logarithm requires a positive value.
+
+=== the logarithm of 8 to the base 2
+math.logb
+8
+2
+---
+value: 3.0
+
+=== the logarithm to the base 1
+math.logb
+10
+1
+---
+error: Logarithm base must be positive and not equal to 1.
+
+=== the logarithm to a negative base
+math.logb
+10
+-2
+---
+error: Logarithm base must be positive and not equal to 1.
+
+=== the logarithm of a negative number to a base
+math.logb
+-1
+10
+---
+error: Logarithm requires a positive value.
+
+=== the logarithm of 100 to the base 10
+math.logb
+100
+10
+---
+value: 2.0
+
+=== a function of the library with an argument too many
+math.pi
+1
+---
+error: No matching function found for FunctionInvocation[functionName=math.pi, arguments=[1]].
+
+=== clamp selects an exact lower bound
+math.clamp
+9007199254740992
+9007199254740993
+9007199254740994
+---
+value: 9007199254740993
+
+=== clamp selects an exact upper bound
+math.clamp
+9007199254740995
+9007199254740993
+9007199254740994
+---
+value: 9007199254740994
+
+=== clamp rejects reversed bounds equal as doubles
+math.clamp
+9007199254740992
+9007199254740993
+9007199254740992
+---
+error: Minimum must be less than or equal to maximum.
+
+=== clamp keeps a finite quantity beyond double range
+math.clamp
+1e1000
+0
+2e1000
+---
+value: 1E+1000

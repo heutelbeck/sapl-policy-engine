@@ -1,0 +1,243 @@
+The library 'standard': the length of texts, arrays and objects, the text form of any value, and
+a fallback for an error.
+
+Text length counts Unicode code points, including combining marks separately. The text form
+of a value writes texts in quotation marks without escapes, separates elements and entries by
+a comma and a space, and joins a key and its value with '='.
+
+=== the length of a text
+standard.length
+"ABC"
+---
+value: 3
+
+=== the length of the empty text
+standard.length
+""
+---
+value: 0
+
+=== the length of a text with a character outside the Basic Multilingual Plane
+standard.length
+"<U+1F338>"
+---
+value: 1
+
+=== the length of a text of characters of the Basic Multilingual Plane
+standard.length
+"<U+591A><U+8A00><U+8A9E>"
+---
+value: 3
+
+=== the length of an array
+standard.length
+[false, false, false, false]
+---
+value: 4
+
+=== the length of the empty array
+standard.length
+[]
+---
+value: 0
+
+=== the length of an object
+standard.length
+{"key1": 1, "key2": 2}
+---
+value: 2
+
+=== the length of the empty object
+standard.length
+{}
+---
+value: 0
+
+=== the length of a number
+standard.length
+5
+---
+error: Argument must be a text, array, or object.
+
+=== the length of a boolean
+standard.length
+true
+---
+error: Argument must be a text, array, or object.
+
+=== the length of null
+standard.length
+null
+---
+error: Argument must be a text, array, or object.
+
+=== the length of undefined
+standard.length
+undefined
+---
+error: Argument must be a text, array, or object.
+
+=== the length without an argument
+standard.length
+---
+error: No matching function found for FunctionInvocation[functionName=standard.length, arguments=[]].
+
+=== the length of two arguments
+standard.length
+"a"
+"b"
+---
+error: No matching function found for FunctionInvocation[functionName=standard.length, arguments=["a", "b"]].
+
+=== a text as text
+standard.toString
+"ABC"
+---
+value: "ABC"
+
+=== true as text
+standard.toString
+true
+---
+value: "true"
+
+=== null as text
+standard.toString
+null
+---
+value: "null"
+
+=== undefined as text
+standard.toString
+undefined
+---
+value: "undefined"
+
+=== a whole number as text
+standard.toString
+42
+---
+value: "42"
+
+=== a negative number as text
+standard.toString
+-17
+---
+value: "-17"
+
+=== a decimal fraction as text
+standard.toString
+0.123
+---
+value: "0.123"
+
+=== a decimal fraction with a trailing zero as text
+standard.toString
+1.50
+---
+value: "1.5"
+
+=== a decimal at the lower boundary for plain notation
+standard.toString
+0.00000100
+---
+value: "0.000001"
+
+=== a decimal at the upper boundary for plain notation
+standard.toString
+1e21
+---
+value: "1E+21"
+
+=== every significant digit survives scientific notation
+standard.toString
+1000000000000000000001
+---
+value: "1.000000000000000000001E+21"
+
+=== a whole number written with a fraction as text
+standard.toString
+2.0
+---
+value: "2"
+
+=== a whole number written with an exponent as text
+standard.toString
+1e2
+---
+value: "100"
+
+=== a whole number beyond 64 bits written with an exponent as text
+standard.toString
+1e20
+---
+value: "100000000000000000000"
+
+=== a small number as text
+standard.toString
+1.5e-7
+---
+value: "1.5E-7"
+
+=== an array as text
+standard.toString
+[1, 2, 3]
+---
+value: "[1, 2, 3]"
+
+=== the empty array as text
+standard.toString
+[]
+---
+value: "[]"
+
+=== an array of texts as text
+standard.toString
+["a", "b\"c"]
+---
+value: "[\"a\", \"b\"c\"]"
+
+=== an object as text
+standard.toString
+{"a": 1, "b": "x"}
+---
+value: "{\"a\"=1, \"b\"=\"x\"}"
+
+=== the empty object as text
+standard.toString
+{}
+---
+value: "{}"
+
+=== nested arrays and objects as text
+standard.toString
+[{"a": [null, true]}, []]
+---
+value: "[{\"a\"=[null, true]}, []]"
+
+=== a value without an error is kept
+standard.onErrorMap
+"ORIGINAL"
+"FALLBACK"
+---
+value: "ORIGINAL"
+
+=== undefined without an error is kept
+standard.onErrorMap
+undefined
+999
+---
+value: undefined
+
+=== null without an error is kept
+standard.onErrorMap
+null
+999
+---
+value: null
+
+=== a fallback without the guarded value
+standard.onErrorMap
+999
+---
+error: No matching function found for FunctionInvocation[functionName=standard.onErrorMap, arguments=[999]].

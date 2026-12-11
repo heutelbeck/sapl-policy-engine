@@ -1,0 +1,1241 @@
+The library 'reflect': the kind of a value.
+
+Error values cannot be written as arguments, so the cases of errors are not here. A call with an
+error among its arguments reaches 'isError', 'isDefined' and 'typeOf', which accept errors. For
+every other function of the library the error is the value of the call.
+
+=== isArray of an array
+reflect.isArray
+[1]
+---
+value: true
+
+=== isArray of an empty array
+reflect.isArray
+[]
+---
+value: true
+
+=== isArray of an object
+reflect.isArray
+{"a": 1}
+---
+value: false
+
+=== isArray of an empty object
+reflect.isArray
+{}
+---
+value: false
+
+=== isArray of a text
+reflect.isArray
+"a"
+---
+value: false
+
+=== isArray of an empty text
+reflect.isArray
+""
+---
+value: false
+
+=== isArray of an integer
+reflect.isArray
+1
+---
+value: false
+
+=== isArray of a fraction
+reflect.isArray
+1.5
+---
+value: false
+
+=== isArray of a whole number with a fraction of zeros
+reflect.isArray
+2.0
+---
+value: false
+
+=== isArray of a number in exponent form
+reflect.isArray
+1e3
+---
+value: false
+
+=== isArray of a small number in exponent form
+reflect.isArray
+1e-3
+---
+value: false
+
+=== isArray of a huge number
+reflect.isArray
+1e1000
+---
+value: false
+
+=== isArray of a negative integer
+reflect.isArray
+-7
+---
+value: false
+
+=== isArray of true
+reflect.isArray
+true
+---
+value: false
+
+=== isArray of false
+reflect.isArray
+false
+---
+value: false
+
+=== isArray of null
+reflect.isArray
+null
+---
+value: false
+
+=== isArray of undefined
+reflect.isArray
+undefined
+---
+value: false
+
+=== isObject of an array
+reflect.isObject
+[1]
+---
+value: false
+
+=== isObject of an empty array
+reflect.isObject
+[]
+---
+value: false
+
+=== isObject of an object
+reflect.isObject
+{"a": 1}
+---
+value: true
+
+=== isObject of an empty object
+reflect.isObject
+{}
+---
+value: true
+
+=== isObject of a text
+reflect.isObject
+"a"
+---
+value: false
+
+=== isObject of an empty text
+reflect.isObject
+""
+---
+value: false
+
+=== isObject of an integer
+reflect.isObject
+1
+---
+value: false
+
+=== isObject of a fraction
+reflect.isObject
+1.5
+---
+value: false
+
+=== isObject of a whole number with a fraction of zeros
+reflect.isObject
+2.0
+---
+value: false
+
+=== isObject of a number in exponent form
+reflect.isObject
+1e3
+---
+value: false
+
+=== isObject of a small number in exponent form
+reflect.isObject
+1e-3
+---
+value: false
+
+=== isObject of a huge number
+reflect.isObject
+1e1000
+---
+value: false
+
+=== isObject of a negative integer
+reflect.isObject
+-7
+---
+value: false
+
+=== isObject of true
+reflect.isObject
+true
+---
+value: false
+
+=== isObject of false
+reflect.isObject
+false
+---
+value: false
+
+=== isObject of null
+reflect.isObject
+null
+---
+value: false
+
+=== isObject of undefined
+reflect.isObject
+undefined
+---
+value: false
+
+=== isText of an array
+reflect.isText
+[1]
+---
+value: false
+
+=== isText of an empty array
+reflect.isText
+[]
+---
+value: false
+
+=== isText of an object
+reflect.isText
+{"a": 1}
+---
+value: false
+
+=== isText of an empty object
+reflect.isText
+{}
+---
+value: false
+
+=== isText of a text
+reflect.isText
+"a"
+---
+value: true
+
+=== isText of an empty text
+reflect.isText
+""
+---
+value: true
+
+=== isText of an integer
+reflect.isText
+1
+---
+value: false
+
+=== isText of a fraction
+reflect.isText
+1.5
+---
+value: false
+
+=== isText of a whole number with a fraction of zeros
+reflect.isText
+2.0
+---
+value: false
+
+=== isText of a number in exponent form
+reflect.isText
+1e3
+---
+value: false
+
+=== isText of a small number in exponent form
+reflect.isText
+1e-3
+---
+value: false
+
+=== isText of a huge number
+reflect.isText
+1e1000
+---
+value: false
+
+=== isText of a negative integer
+reflect.isText
+-7
+---
+value: false
+
+=== isText of true
+reflect.isText
+true
+---
+value: false
+
+=== isText of false
+reflect.isText
+false
+---
+value: false
+
+=== isText of null
+reflect.isText
+null
+---
+value: false
+
+=== isText of undefined
+reflect.isText
+undefined
+---
+value: false
+
+=== isNumber of an array
+reflect.isNumber
+[1]
+---
+value: false
+
+=== isNumber of an empty array
+reflect.isNumber
+[]
+---
+value: false
+
+=== isNumber of an object
+reflect.isNumber
+{"a": 1}
+---
+value: false
+
+=== isNumber of an empty object
+reflect.isNumber
+{}
+---
+value: false
+
+=== isNumber of a text
+reflect.isNumber
+"a"
+---
+value: false
+
+=== isNumber of an empty text
+reflect.isNumber
+""
+---
+value: false
+
+=== isNumber of an integer
+reflect.isNumber
+1
+---
+value: true
+
+=== isNumber of a fraction
+reflect.isNumber
+1.5
+---
+value: true
+
+=== isNumber of a whole number with a fraction of zeros
+reflect.isNumber
+2.0
+---
+value: true
+
+=== isNumber of a number in exponent form
+reflect.isNumber
+1e3
+---
+value: true
+
+=== isNumber of a small number in exponent form
+reflect.isNumber
+1e-3
+---
+value: true
+
+=== isNumber of a huge number
+reflect.isNumber
+1e1000
+---
+value: true
+
+=== isNumber of a negative integer
+reflect.isNumber
+-7
+---
+value: true
+
+=== isNumber of true
+reflect.isNumber
+true
+---
+value: false
+
+=== isNumber of false
+reflect.isNumber
+false
+---
+value: false
+
+=== isNumber of null
+reflect.isNumber
+null
+---
+value: false
+
+=== isNumber of undefined
+reflect.isNumber
+undefined
+---
+value: false
+
+=== isInteger of an array
+reflect.isInteger
+[1]
+---
+value: false
+
+=== isInteger of an empty array
+reflect.isInteger
+[]
+---
+value: false
+
+=== isInteger of an object
+reflect.isInteger
+{"a": 1}
+---
+value: false
+
+=== isInteger of an empty object
+reflect.isInteger
+{}
+---
+value: false
+
+=== isInteger of a text
+reflect.isInteger
+"a"
+---
+value: false
+
+=== isInteger of an empty text
+reflect.isInteger
+""
+---
+value: false
+
+=== isInteger of an integer
+reflect.isInteger
+1
+---
+value: true
+
+=== isInteger of a fraction
+reflect.isInteger
+1.5
+---
+value: false
+
+=== isInteger of a whole number with a fraction of zeros
+reflect.isInteger
+2.0
+---
+value: true
+
+=== isInteger of a number in exponent form
+reflect.isInteger
+1e3
+---
+value: true
+
+=== isInteger of a small number in exponent form
+reflect.isInteger
+1e-3
+---
+value: false
+
+=== isInteger of a huge number
+reflect.isInteger
+1e1000
+---
+value: true
+
+=== isInteger of a negative integer
+reflect.isInteger
+-7
+---
+value: true
+
+=== isInteger of true
+reflect.isInteger
+true
+---
+value: false
+
+=== isInteger of false
+reflect.isInteger
+false
+---
+value: false
+
+=== isInteger of null
+reflect.isInteger
+null
+---
+value: false
+
+=== isInteger of undefined
+reflect.isInteger
+undefined
+---
+value: false
+
+=== isBoolean of an array
+reflect.isBoolean
+[1]
+---
+value: false
+
+=== isBoolean of an empty array
+reflect.isBoolean
+[]
+---
+value: false
+
+=== isBoolean of an object
+reflect.isBoolean
+{"a": 1}
+---
+value: false
+
+=== isBoolean of an empty object
+reflect.isBoolean
+{}
+---
+value: false
+
+=== isBoolean of a text
+reflect.isBoolean
+"a"
+---
+value: false
+
+=== isBoolean of an empty text
+reflect.isBoolean
+""
+---
+value: false
+
+=== isBoolean of an integer
+reflect.isBoolean
+1
+---
+value: false
+
+=== isBoolean of a fraction
+reflect.isBoolean
+1.5
+---
+value: false
+
+=== isBoolean of a whole number with a fraction of zeros
+reflect.isBoolean
+2.0
+---
+value: false
+
+=== isBoolean of a number in exponent form
+reflect.isBoolean
+1e3
+---
+value: false
+
+=== isBoolean of a small number in exponent form
+reflect.isBoolean
+1e-3
+---
+value: false
+
+=== isBoolean of a huge number
+reflect.isBoolean
+1e1000
+---
+value: false
+
+=== isBoolean of a negative integer
+reflect.isBoolean
+-7
+---
+value: false
+
+=== isBoolean of true
+reflect.isBoolean
+true
+---
+value: true
+
+=== isBoolean of false
+reflect.isBoolean
+false
+---
+value: true
+
+=== isBoolean of null
+reflect.isBoolean
+null
+---
+value: false
+
+=== isBoolean of undefined
+reflect.isBoolean
+undefined
+---
+value: false
+
+=== isNull of an array
+reflect.isNull
+[1]
+---
+value: false
+
+=== isNull of an empty array
+reflect.isNull
+[]
+---
+value: false
+
+=== isNull of an object
+reflect.isNull
+{"a": 1}
+---
+value: false
+
+=== isNull of an empty object
+reflect.isNull
+{}
+---
+value: false
+
+=== isNull of a text
+reflect.isNull
+"a"
+---
+value: false
+
+=== isNull of an empty text
+reflect.isNull
+""
+---
+value: false
+
+=== isNull of an integer
+reflect.isNull
+1
+---
+value: false
+
+=== isNull of a fraction
+reflect.isNull
+1.5
+---
+value: false
+
+=== isNull of a whole number with a fraction of zeros
+reflect.isNull
+2.0
+---
+value: false
+
+=== isNull of a number in exponent form
+reflect.isNull
+1e3
+---
+value: false
+
+=== isNull of a small number in exponent form
+reflect.isNull
+1e-3
+---
+value: false
+
+=== isNull of a huge number
+reflect.isNull
+1e1000
+---
+value: false
+
+=== isNull of a negative integer
+reflect.isNull
+-7
+---
+value: false
+
+=== isNull of true
+reflect.isNull
+true
+---
+value: false
+
+=== isNull of false
+reflect.isNull
+false
+---
+value: false
+
+=== isNull of null
+reflect.isNull
+null
+---
+value: true
+
+=== isNull of undefined
+reflect.isNull
+undefined
+---
+value: false
+
+=== isUndefined of an array
+reflect.isUndefined
+[1]
+---
+value: false
+
+=== isUndefined of an empty array
+reflect.isUndefined
+[]
+---
+value: false
+
+=== isUndefined of an object
+reflect.isUndefined
+{"a": 1}
+---
+value: false
+
+=== isUndefined of an empty object
+reflect.isUndefined
+{}
+---
+value: false
+
+=== isUndefined of a text
+reflect.isUndefined
+"a"
+---
+value: false
+
+=== isUndefined of an empty text
+reflect.isUndefined
+""
+---
+value: false
+
+=== isUndefined of an integer
+reflect.isUndefined
+1
+---
+value: false
+
+=== isUndefined of a fraction
+reflect.isUndefined
+1.5
+---
+value: false
+
+=== isUndefined of a whole number with a fraction of zeros
+reflect.isUndefined
+2.0
+---
+value: false
+
+=== isUndefined of a number in exponent form
+reflect.isUndefined
+1e3
+---
+value: false
+
+=== isUndefined of a small number in exponent form
+reflect.isUndefined
+1e-3
+---
+value: false
+
+=== isUndefined of a huge number
+reflect.isUndefined
+1e1000
+---
+value: false
+
+=== isUndefined of a negative integer
+reflect.isUndefined
+-7
+---
+value: false
+
+=== isUndefined of true
+reflect.isUndefined
+true
+---
+value: false
+
+=== isUndefined of false
+reflect.isUndefined
+false
+---
+value: false
+
+=== isUndefined of null
+reflect.isUndefined
+null
+---
+value: false
+
+=== isUndefined of undefined
+reflect.isUndefined
+undefined
+---
+value: true
+
+=== isDefined of an array
+reflect.isDefined
+[1]
+---
+value: true
+
+=== isDefined of an empty array
+reflect.isDefined
+[]
+---
+value: true
+
+=== isDefined of an object
+reflect.isDefined
+{"a": 1}
+---
+value: true
+
+=== isDefined of an empty object
+reflect.isDefined
+{}
+---
+value: true
+
+=== isDefined of a text
+reflect.isDefined
+"a"
+---
+value: true
+
+=== isDefined of an empty text
+reflect.isDefined
+""
+---
+value: true
+
+=== isDefined of an integer
+reflect.isDefined
+1
+---
+value: true
+
+=== isDefined of a fraction
+reflect.isDefined
+1.5
+---
+value: true
+
+=== isDefined of a whole number with a fraction of zeros
+reflect.isDefined
+2.0
+---
+value: true
+
+=== isDefined of a number in exponent form
+reflect.isDefined
+1e3
+---
+value: true
+
+=== isDefined of a small number in exponent form
+reflect.isDefined
+1e-3
+---
+value: true
+
+=== isDefined of a huge number
+reflect.isDefined
+1e1000
+---
+value: true
+
+=== isDefined of a negative integer
+reflect.isDefined
+-7
+---
+value: true
+
+=== isDefined of true
+reflect.isDefined
+true
+---
+value: true
+
+=== isDefined of false
+reflect.isDefined
+false
+---
+value: true
+
+=== isDefined of null
+reflect.isDefined
+null
+---
+value: true
+
+=== isDefined of undefined
+reflect.isDefined
+undefined
+---
+value: false
+
+=== isError of an array
+reflect.isError
+[1]
+---
+value: false
+
+=== isError of an empty array
+reflect.isError
+[]
+---
+value: false
+
+=== isError of an object
+reflect.isError
+{"a": 1}
+---
+value: false
+
+=== isError of an empty object
+reflect.isError
+{}
+---
+value: false
+
+=== isError of a text
+reflect.isError
+"a"
+---
+value: false
+
+=== isError of an empty text
+reflect.isError
+""
+---
+value: false
+
+=== isError of an integer
+reflect.isError
+1
+---
+value: false
+
+=== isError of a fraction
+reflect.isError
+1.5
+---
+value: false
+
+=== isError of a whole number with a fraction of zeros
+reflect.isError
+2.0
+---
+value: false
+
+=== isError of a number in exponent form
+reflect.isError
+1e3
+---
+value: false
+
+=== isError of a small number in exponent form
+reflect.isError
+1e-3
+---
+value: false
+
+=== isError of a huge number
+reflect.isError
+1e1000
+---
+value: false
+
+=== isError of a negative integer
+reflect.isError
+-7
+---
+value: false
+
+=== isError of true
+reflect.isError
+true
+---
+value: false
+
+=== isError of false
+reflect.isError
+false
+---
+value: false
+
+=== isError of null
+reflect.isError
+null
+---
+value: false
+
+=== isError of undefined
+reflect.isError
+undefined
+---
+value: false
+
+=== isEmpty of an array
+reflect.isEmpty
+[1]
+---
+value: false
+
+=== isEmpty of an empty array
+reflect.isEmpty
+[]
+---
+value: true
+
+=== isEmpty of an object
+reflect.isEmpty
+{"a": 1}
+---
+value: false
+
+=== isEmpty of an empty object
+reflect.isEmpty
+{}
+---
+value: true
+
+=== isEmpty of a text
+reflect.isEmpty
+"a"
+---
+value: false
+
+=== isEmpty of an empty text
+reflect.isEmpty
+""
+---
+value: false
+
+=== isEmpty of an integer
+reflect.isEmpty
+1
+---
+value: false
+
+=== isEmpty of a fraction
+reflect.isEmpty
+1.5
+---
+value: false
+
+=== isEmpty of a whole number with a fraction of zeros
+reflect.isEmpty
+2.0
+---
+value: false
+
+=== isEmpty of a number in exponent form
+reflect.isEmpty
+1e3
+---
+value: false
+
+=== isEmpty of a small number in exponent form
+reflect.isEmpty
+1e-3
+---
+value: false
+
+=== isEmpty of a huge number
+reflect.isEmpty
+1e1000
+---
+value: false
+
+=== isEmpty of a negative integer
+reflect.isEmpty
+-7
+---
+value: false
+
+=== isEmpty of true
+reflect.isEmpty
+true
+---
+value: false
+
+=== isEmpty of false
+reflect.isEmpty
+false
+---
+value: false
+
+=== isEmpty of null
+reflect.isEmpty
+null
+---
+value: false
+
+=== isEmpty of undefined
+reflect.isEmpty
+undefined
+---
+value: false
+
+=== typeOf of an array
+reflect.typeOf
+[1]
+---
+value: "ARRAY"
+
+=== typeOf of an empty array
+reflect.typeOf
+[]
+---
+value: "ARRAY"
+
+=== typeOf of an object
+reflect.typeOf
+{"a": 1}
+---
+value: "OBJECT"
+
+=== typeOf of an empty object
+reflect.typeOf
+{}
+---
+value: "OBJECT"
+
+=== typeOf of a text
+reflect.typeOf
+"a"
+---
+value: "STRING"
+
+=== typeOf of an empty text
+reflect.typeOf
+""
+---
+value: "STRING"
+
+=== typeOf of an integer
+reflect.typeOf
+1
+---
+value: "NUMBER"
+
+=== typeOf of a fraction
+reflect.typeOf
+1.5
+---
+value: "NUMBER"
+
+=== typeOf of a whole number with a fraction of zeros
+reflect.typeOf
+2.0
+---
+value: "NUMBER"
+
+=== typeOf of a number in exponent form
+reflect.typeOf
+1e3
+---
+value: "NUMBER"
+
+=== typeOf of a small number in exponent form
+reflect.typeOf
+1e-3
+---
+value: "NUMBER"
+
+=== typeOf of a huge number
+reflect.typeOf
+1e1000
+---
+value: "NUMBER"
+
+=== typeOf of a negative integer
+reflect.typeOf
+-7
+---
+value: "NUMBER"
+
+=== typeOf of true
+reflect.typeOf
+true
+---
+value: "BOOLEAN"
+
+=== typeOf of false
+reflect.typeOf
+false
+---
+value: "BOOLEAN"
+
+=== typeOf of null
+reflect.typeOf
+null
+---
+value: "NULL"
+
+=== typeOf of undefined
+reflect.typeOf
+undefined
+---
+value: "undefined"
+
+=== typeOf without an argument
+reflect.typeOf
+---
+error: No matching function found for FunctionInvocation[functionName=reflect.typeOf, arguments=[]].
+
+=== isArray with two arguments
+reflect.isArray
+1
+2
+---
+error: No matching function found for FunctionInvocation[functionName=reflect.isArray, arguments=[1, 2]].

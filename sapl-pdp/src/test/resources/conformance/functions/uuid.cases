@@ -1,0 +1,187 @@
+The library 'uuid': the parts of a UUID.
+
+A UUID is read as Java's UUID.fromString reads it: five groups of hexadecimal digits separated by
+hyphens, at most 36 characters in all. A group may have more or fewer digits than usual and a
+leading plus sign. Its value keeps as many low bits as the group has in the standard form. The bits
+are written as signed 64 bit numbers. timestamp, clockSequence and node are present for version 1
+only.
+
+=== a random UUID parsed
+uuid.parse
+"550e8400-e29b-41d4-a716-446655440000"
+---
+value: {"leastSignificantBits":-6406858213580079104,"mostSignificantBits":6128981282234515924,"version":4,"variant":2}
+
+=== a time based UUID parsed
+uuid.parse
+"c232ab00-9414-11ec-b3c8-9f6bdeced846"
+---
+value: {"leastSignificantBits":-5491964459929905082,"mostSignificantBits":-4453309062543306260,"version":1,"variant":2,"timestamp":138648505420000000,"clockSequence":13256,"node":175285648414790}
+
+=== a UUID in upper case parsed
+uuid.parse
+"550E8400-E29B-41D4-A716-446655440000"
+---
+value: {"leastSignificantBits":-6406858213580079104,"mostSignificantBits":6128981282234515924,"version":4,"variant":2}
+
+=== the nil UUID parsed
+uuid.parse
+"00000000-0000-0000-0000-000000000000"
+---
+value: {"leastSignificantBits":0,"mostSignificantBits":0,"version":0,"variant":0}
+
+=== the max UUID parsed
+uuid.parse
+"ffffffff-ffff-ffff-ffff-ffffffffffff"
+---
+value: {"leastSignificantBits":-1,"mostSignificantBits":-1,"version":15,"variant":7}
+
+=== a UUID of version 1 with all bits set parsed
+uuid.parse
+"ffffffff-ffff-1fff-ffff-ffffffffffff"
+---
+value: {"leastSignificantBits":-1,"mostSignificantBits":-57345,"version":1,"variant":7,"timestamp":1152921504606846975,"clockSequence":16383,"node":281474976710655}
+
+=== a UUID of the variant of Microsoft parsed
+uuid.parse
+"550e8400-e29b-41d4-c716-446655440000"
+---
+value: {"leastSignificantBits":-4101015204366385152,"mostSignificantBits":6128981282234515924,"version":4,"variant":6}
+
+=== a UUID of the reserved variant parsed
+uuid.parse
+"550e8400-e29b-41d4-e716-446655440000"
+---
+value: {"leastSignificantBits":-1795172195152691200,"mostSignificantBits":6128981282234515924,"version":4,"variant":7}
+
+=== a UUID of the variant of NCS parsed
+uuid.parse
+"550e8400-e29b-41d4-0716-446655440000"
+---
+value: {"leastSignificantBits":510670814061002752,"mostSignificantBits":6128981282234515924,"version":4,"variant":0}
+
+=== a UUID of version 7 parsed
+uuid.parse
+"01890a5d-ac96-774b-bcce-b302099a8057"
+---
+value: {"leastSignificantBits":-4841735728044277673,"mostSignificantBits":110631063291066187,"version":7,"variant":2}
+
+=== a UUID with short groups parsed
+uuid.parse
+"1-2-3-4-5"
+---
+value: {"leastSignificantBits":1125899906842629,"mostSignificantBits":4295098371,"version":0,"variant":0}
+
+=== a UUID with a group of nine digits parsed
+uuid.parse
+"123456789-1-1-1-1"
+---
+value: {"leastSignificantBits":281474976710657,"mostSignificantBits":2541551402828759041,"version":0,"variant":0}
+
+=== a UUID with plus signs parsed
+uuid.parse
+"+1-+2-+3-+4-+5"
+---
+value: {"leastSignificantBits":1125899906842629,"mostSignificantBits":4295098371,"version":0,"variant":0}
+
+=== a UUID without hyphens parsed
+uuid.parse
+"550e8400e29b41d4a716446655440000"
+---
+error: Invalid UUID: Invalid UUID string: 550e8400e29b41d4a716446655440000.
+
+=== a UUID with too few groups parsed
+uuid.parse
+"550e8400-e29b-41d4-a716"
+---
+error: Invalid UUID: Invalid UUID string: 550e8400-e29b-41d4-a716.
+
+=== a UUID with too many groups parsed
+uuid.parse
+"1-2-3-4-5-6"
+---
+error: Invalid UUID: Invalid UUID string: 1-2-3-4-5-6.
+
+=== a UUID longer than 36 characters parsed
+uuid.parse
+"550e8400-e29b-41d4-a716-4466554400000"
+---
+error: Invalid UUID: UUID string too large.
+
+=== a UUID with an empty group parsed
+uuid.parse
+"550e8400--41d4-a716-446655440000"
+---
+error: Invalid UUID: For input string: "" under radix 16.
+
+=== a UUID with an empty first group parsed
+uuid.parse
+"-1-2-3-4"
+---
+error: Invalid UUID: For input string: "" under radix 16.
+
+=== a UUID with an empty last group parsed
+uuid.parse
+"1-2-3-4-"
+---
+error: Invalid UUID: For input string: "" under radix 16.
+
+=== a UUID with a letter that is no hexadecimal digit parsed
+uuid.parse
+"550e8400-e29b-41d4-a716-44665544000g"
+---
+error: Invalid UUID: Error at index 11 in: "44665544000g".
+
+=== a UUID of 36 characters with a letter that is no hexadecimal digit parsed
+uuid.parse
+"g50e8400-e29b-41d4-a716-446655440000"
+---
+error: Invalid UUID: Error at index 0 in: "g50e8400".
+
+=== a UUID with a lone plus sign parsed
+uuid.parse
+"+-2-3-4-5"
+---
+error: Invalid UUID: Error at index 1 in: "+".
+
+=== a UUID with a group beyond 64 bits parsed
+uuid.parse
+"1-2-3-4-10000000000000000"
+---
+error: Invalid UUID: Error at index 16 in: "10000000000000000".
+
+=== a UUID with a group of sixteen digits beyond the signed range parsed
+uuid.parse
+"1-2-3-4-8000000000000000"
+---
+error: Invalid UUID: Error at index 15 in: "8000000000000000".
+
+=== a UUID with a group of the largest signed value parsed
+uuid.parse
+"1-2-3-4-7fffffffffffffff"
+---
+value: {"leastSignificantBits":1407374883553279,"mostSignificantBits":4295098371,"version":0,"variant":0}
+
+=== a UUID with white space parsed
+uuid.parse
+" 550e8400-e29b-41d4-a716-446655440000"
+---
+error: Invalid UUID: UUID string too large.
+
+=== an empty text parsed as a UUID
+uuid.parse
+""
+---
+error: Invalid UUID: Invalid UUID string: .
+
+=== a UUID with braces parsed
+uuid.parse
+"{550e8400-e29b-41d4-a716-446655440000}"
+---
+error: Invalid UUID: UUID string too large.
+
+=== a number parsed as a UUID
+uuid.parse
+1
+---
+error: Function 'uuid.parse' argument 0: expected TextValue but received NumberValue

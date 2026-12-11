@@ -1,0 +1,465 @@
+The library 'units': numbers with SI and binary unit prefixes, and sizes in bytes.
+
+A text is a number, optionally with a sign, a fraction and an exponent, followed by an optional unit,
+with white space between them allowed, at most 110 characters after removing the characters up to
+the space at its ends. The units are m (one thousandth), K, M, G, T, P and E (powers of 1000) and
+Ki, Mi, Gi, Ti, Pi and Ei (powers of 1024), in any case except m and M, which differ. parseBytes
+takes the units up to T and Ti, with an optional B, in any case, so that m stands for M there. The
+result is exact. Digits and letters are the ASCII ones, of the characters that the Java engine
+takes for digits and letters in Unicode.
+
+=== the units '10K' parsed
+units.parse
+"10K"
+---
+value: 10000
+
+=== the units '5.5M' parsed
+units.parse
+"5.5M"
+---
+value: 5500000.0
+
+=== the units '1e3G' parsed
+units.parse
+"1e3G"
+---
+value: 1.000000000E+12
+
+=== the units '2Ki' parsed
+units.parse
+"2Ki"
+---
+value: 2048
+
+=== the units '1Mi' parsed
+units.parse
+"1Mi"
+---
+value: 1048576
+
+=== the units '500m' parsed
+units.parse
+"500m"
+---
+value: 0.500
+
+=== the units '1.5k' parsed
+units.parse
+"1.5k"
+---
+value: 1500.0
+
+=== the units '42' parsed
+units.parse
+"42"
+---
+value: 42
+
+=== the units '-3K' parsed
+units.parse
+"-3K"
+---
+value: -3000
+
+=== the units '+2M' parsed
+units.parse
+"+2M"
+---
+value: 2000000
+
+=== the units '1T' parsed
+units.parse
+"1T"
+---
+value: 1000000000000
+
+=== the units '1P' parsed
+units.parse
+"1P"
+---
+value: 1000000000000000
+
+=== the units '1E' parsed
+units.parse
+"1E"
+---
+value: 1000000000000000000
+
+=== the units '1Ei' parsed
+units.parse
+"1Ei"
+---
+value: 1152921504606846976
+
+=== the units '1Pi' parsed
+units.parse
+"1Pi"
+---
+value: 1125899906842624
+
+=== the units '1Gi' parsed
+units.parse
+"1Gi"
+---
+value: 1073741824
+
+=== the units '1Ti' parsed
+units.parse
+"1Ti"
+---
+value: 1099511627776
+
+=== the units '10 K' parsed
+units.parse
+"10 K"
+---
+value: 10000
+
+=== the units '  7M  ' parsed
+units.parse
+"  7M  "
+---
+value: 7000000
+
+=== the units '0' parsed
+units.parse
+"0"
+---
+value: 0
+
+=== the units '0.000K' parsed
+units.parse
+"0.000K"
+---
+value: 0
+
+=== the units '1.0' parsed
+units.parse
+"1.0"
+---
+value: 1
+
+=== the units '3e-3K' parsed
+units.parse
+"3e-3K"
+---
+value: 3.000
+
+=== the units '1e' parsed
+units.parse
+"1e"
+---
+value: 1000000000000000000
+
+=== the units '1eK' parsed
+units.parse
+"1eK"
+---
+error: Unknown unit: 'eK'. Supported units: m, K/Ki, M/Mi, G/Gi, T/Ti, P/Pi, E/Ei.
+
+=== the units '1e+2' parsed
+units.parse
+"1e+2"
+---
+value: 1E+2
+
+=== the units '1E2K' parsed
+units.parse
+"1E2K"
+---
+value: 1.000E+5
+
+=== the units '2KI' parsed
+units.parse
+"2KI"
+---
+value: 2048
+
+=== the units '2kI' parsed
+units.parse
+"2kI"
+---
+value: 2048
+
+=== the units '2ki' parsed
+units.parse
+"2ki"
+---
+value: 2048
+
+=== the units '2mi' parsed
+units.parse
+"2mi"
+---
+value: 2097152
+
+=== the units '2mI' parsed
+units.parse
+"2mI"
+---
+value: 2097152
+
+=== the units '5MM' parsed
+units.parse
+"5MM"
+---
+error: Unknown unit: 'MM'. Supported units: m, K/Ki, M/Mi, G/Gi, T/Ti, P/Pi, E/Ei.
+
+=== the units '5Q' parsed
+units.parse
+"5Q"
+---
+error: Unknown unit: 'Q'. Supported units: m, K/Ki, M/Mi, G/Gi, T/Ti, P/Pi, E/Ei.
+
+=== the units '5 K B' parsed
+units.parse
+"5 K B"
+---
+error: Invalid unit format: '5 K B'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units 'K' parsed
+units.parse
+"K"
+---
+error: Invalid unit format: 'K'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units '' parsed
+units.parse
+""
+---
+error: Invalid unit format: ''. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units '   ' parsed
+units.parse
+"   "
+---
+error: Invalid unit format: ''. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units '.5K' parsed
+units.parse
+".5K"
+---
+error: Invalid unit format: '.5K'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units '5.K' parsed
+units.parse
+"5.K"
+---
+value: 5000
+
+=== the units '5..K' parsed
+units.parse
+"5..K"
+---
+error: Invalid unit format: '5..K'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units '1,000' parsed
+units.parse
+"1,000"
+---
+error: Invalid unit format: '1,000'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the units '1e99999999999' parsed
+units.parse
+"1e99999999999"
+---
+error: Cannot parse numeric value: '1e99999999999'.
+
+=== the units '0x10' parsed
+units.parse
+"0x10"
+---
+error: Invalid unit format: '0x10'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== a text of 110 characters parsed as units
+units.parse
+"<109 times 1>K"
+---
+value: 1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000
+
+=== a text of 111 characters parsed as units
+units.parse
+"<110 times 1>K"
+---
+error: Input too long (max 110 characters): '11111111111111111111111111111111111111111111111111...'.
+
+=== a number parsed as units
+units.parse
+1
+---
+error: Function 'units.parse' argument 0: expected TextValue but received NumberValue
+
+=== the bytes '1KB' parsed
+units.parseBytes
+"1KB"
+---
+value: 1000
+
+=== the bytes '1KiB' parsed
+units.parseBytes
+"1KiB"
+---
+value: 1024
+
+=== the bytes '1kb' parsed
+units.parseBytes
+"1kb"
+---
+value: 1000
+
+=== the bytes '1kib' parsed
+units.parseBytes
+"1kib"
+---
+value: 1024
+
+=== the bytes '512' parsed
+units.parseBytes
+"512"
+---
+value: 512
+
+=== the bytes '512B' parsed
+units.parseBytes
+"512B"
+---
+value: 512
+
+=== the bytes '512b' parsed
+units.parseBytes
+"512b"
+---
+value: 512
+
+=== the bytes '1MB' parsed
+units.parseBytes
+"1MB"
+---
+value: 1000000
+
+=== the bytes '1MiB' parsed
+units.parseBytes
+"1MiB"
+---
+value: 1048576
+
+=== the bytes '2GiB' parsed
+units.parseBytes
+"2GiB"
+---
+value: 2147483648
+
+=== the bytes '1TB' parsed
+units.parseBytes
+"1TB"
+---
+value: 1000000000000
+
+=== the bytes '1TiB' parsed
+units.parseBytes
+"1TiB"
+---
+value: 1099511627776
+
+=== the bytes '1PB' parsed
+units.parseBytes
+"1PB"
+---
+error: Unknown byte unit: 'PB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '1EB' parsed
+units.parseBytes
+"1EB"
+---
+error: Unknown byte unit: 'EB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '1PiB' parsed
+units.parseBytes
+"1PiB"
+---
+error: Unknown byte unit: 'PiB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '1EiB' parsed
+units.parseBytes
+"1EiB"
+---
+error: Unknown byte unit: 'EiB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '1.5GB' parsed
+units.parseBytes
+"1.5GB"
+---
+value: 1500000000.0
+
+=== the bytes '1mb' parsed
+units.parseBytes
+"1mb"
+---
+value: 1000000
+
+=== the bytes '1mB' parsed
+units.parseBytes
+"1mB"
+---
+value: 1000000
+
+=== the bytes '100 MB' parsed
+units.parseBytes
+"100 MB"
+---
+value: 100000000
+
+=== the bytes 'B' parsed
+units.parseBytes
+"B"
+---
+error: Invalid byte format: 'B'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the bytes '' parsed
+units.parseBytes
+""
+---
+error: Invalid byte format: ''. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').
+
+=== the bytes '1XB' parsed
+units.parseBytes
+"1XB"
+---
+error: Unknown byte unit: 'XB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '1BB' parsed
+units.parseBytes
+"1BB"
+---
+error: Unknown byte unit: 'BB'. Supported units: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB (byte suffix optional, case-insensitive).
+
+=== the bytes '1K' parsed
+units.parseBytes
+"1K"
+---
+value: 1000
+
+=== the bytes '1Ki' parsed
+units.parseBytes
+"1Ki"
+---
+value: 1024
+
+=== the bytes '-1KB' parsed
+units.parseBytes
+"-1KB"
+---
+value: -1000
+
+=== the bytes '1e3KB' parsed
+units.parseBytes
+"1e3KB"
+---
+value: 1.000E+6
+
+=== a text of 111 characters parsed as bytes
+units.parseBytes
+"<108 times 1>KiB"
+---
+error: Input too long (max 110 characters): '11111111111111111111111111111111111111111111111111...'.

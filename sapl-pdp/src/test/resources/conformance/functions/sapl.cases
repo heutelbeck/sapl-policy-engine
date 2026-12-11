@@ -1,0 +1,10 @@
+The library 'sapl': information about the engine and its system.
+
+What 'info' returns depends on the engine and the system it runs on, so only calls with the wrong
+number of arguments are here.
+
+=== info with an argument
+sapl.info
+1
+---
+error: No matching function found for FunctionInvocation[functionName=sapl.info, arguments=[1]].

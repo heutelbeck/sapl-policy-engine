@@ -1,0 +1,1654 @@
+The library 'permissions': permission bitmasks as 64-bit integers, and POSIX modes.
+
+A permission value is a whole number within the range of a signed 64-bit integer. The masks of an
+array are combined with OR, or with AND for 'combineAll', and each must be a number, whole and
+within the range. A whole decimal and its integer spelling have the same permission bits.
+
+=== permission value 6.00 contains read and write
+permissions.hasAll
+6.00
+[4, 2]
+---
+value: true
+
+=== hasAll of read and write against read and write
+permissions.hasAll
+6
+[4, 2]
+---
+value: true
+
+=== hasAll of read against read and write
+permissions.hasAll
+4
+[4, 2]
+---
+value: false
+
+=== hasAll of nothing against read
+permissions.hasAll
+0
+[4]
+---
+value: false
+
+=== hasAll of all against no masks
+permissions.hasAll
+7
+[]
+---
+value: true
+
+=== hasAll of read, write and execute against execute
+permissions.hasAll
+7
+[1]
+---
+value: true
+
+=== hasAll of a negative value
+permissions.hasAll
+-1
+[1, 2]
+---
+value: true
+
+=== hasAll of the largest value
+permissions.hasAll
+9223372036854775807
+[4611686018427387904]
+---
+value: true
+
+=== hasAll of the smallest value
+permissions.hasAll
+-9223372036854775808
+[-9223372036854775808]
+---
+value: true
+
+=== hasAll of a value beyond the range
+permissions.hasAll
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasAll of a fractional value
+permissions.hasAll
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasAll with a mask that is no number
+permissions.hasAll
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== hasAll with a fractional mask
+permissions.hasAll
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== hasAll with a mask beyond the range
+permissions.hasAll
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasAll with a mask in exponent form
+permissions.hasAll
+1000
+[1e3]
+---
+value: true
+
+=== hasAll of a value in exponent form
+permissions.hasAll
+1e3
+[8]
+---
+value: true
+
+=== hasAny of read and write against read and write
+permissions.hasAny
+6
+[4, 2]
+---
+value: true
+
+=== hasAny of read against read and write
+permissions.hasAny
+4
+[4, 2]
+---
+value: true
+
+=== hasAny of nothing against read
+permissions.hasAny
+0
+[4]
+---
+value: false
+
+=== hasAny of all against no masks
+permissions.hasAny
+7
+[]
+---
+value: false
+
+=== hasAny of read, write and execute against execute
+permissions.hasAny
+7
+[1]
+---
+value: true
+
+=== hasAny of a negative value
+permissions.hasAny
+-1
+[1, 2]
+---
+value: true
+
+=== hasAny of the largest value
+permissions.hasAny
+9223372036854775807
+[4611686018427387904]
+---
+value: true
+
+=== hasAny of the smallest value
+permissions.hasAny
+-9223372036854775808
+[-9223372036854775808]
+---
+value: true
+
+=== hasAny of a value beyond the range
+permissions.hasAny
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasAny of a fractional value
+permissions.hasAny
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasAny with a mask that is no number
+permissions.hasAny
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== hasAny with a fractional mask
+permissions.hasAny
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== hasAny with a mask beyond the range
+permissions.hasAny
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasAny with a mask in exponent form
+permissions.hasAny
+1000
+[1e3]
+---
+value: true
+
+=== hasAny of a value in exponent form
+permissions.hasAny
+1e3
+[8]
+---
+value: true
+
+=== hasNone of read and write against read and write
+permissions.hasNone
+6
+[4, 2]
+---
+value: false
+
+=== hasNone of read against read and write
+permissions.hasNone
+4
+[4, 2]
+---
+value: false
+
+=== hasNone of nothing against read
+permissions.hasNone
+0
+[4]
+---
+value: true
+
+=== hasNone of all against no masks
+permissions.hasNone
+7
+[]
+---
+value: true
+
+=== hasNone of read, write and execute against execute
+permissions.hasNone
+7
+[1]
+---
+value: false
+
+=== hasNone of a negative value
+permissions.hasNone
+-1
+[1, 2]
+---
+value: false
+
+=== hasNone of the largest value
+permissions.hasNone
+9223372036854775807
+[4611686018427387904]
+---
+value: false
+
+=== hasNone of the smallest value
+permissions.hasNone
+-9223372036854775808
+[-9223372036854775808]
+---
+value: false
+
+=== hasNone of a value beyond the range
+permissions.hasNone
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasNone of a fractional value
+permissions.hasNone
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasNone with a mask that is no number
+permissions.hasNone
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== hasNone with a fractional mask
+permissions.hasNone
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== hasNone with a mask beyond the range
+permissions.hasNone
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasNone with a mask in exponent form
+permissions.hasNone
+1000
+[1e3]
+---
+value: false
+
+=== hasNone of a value in exponent form
+permissions.hasNone
+1e3
+[8]
+---
+value: false
+
+=== hasOnly of read and write against read and write
+permissions.hasOnly
+6
+[4, 2]
+---
+value: true
+
+=== hasOnly of read against read and write
+permissions.hasOnly
+4
+[4, 2]
+---
+value: true
+
+=== hasOnly of nothing against read
+permissions.hasOnly
+0
+[4]
+---
+value: true
+
+=== hasOnly of all against no masks
+permissions.hasOnly
+7
+[]
+---
+value: false
+
+=== hasOnly of read, write and execute against execute
+permissions.hasOnly
+7
+[1]
+---
+value: false
+
+=== hasOnly of a negative value
+permissions.hasOnly
+-1
+[1, 2]
+---
+value: false
+
+=== hasOnly of the largest value
+permissions.hasOnly
+9223372036854775807
+[4611686018427387904]
+---
+value: false
+
+=== hasOnly of the smallest value
+permissions.hasOnly
+-9223372036854775808
+[-9223372036854775808]
+---
+value: true
+
+=== hasOnly of a value beyond the range
+permissions.hasOnly
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasOnly of a fractional value
+permissions.hasOnly
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasOnly with a mask that is no number
+permissions.hasOnly
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== hasOnly with a fractional mask
+permissions.hasOnly
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== hasOnly with a mask beyond the range
+permissions.hasOnly
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasOnly with a mask in exponent form
+permissions.hasOnly
+1000
+[1e3]
+---
+value: true
+
+=== hasOnly of a value in exponent form
+permissions.hasOnly
+1e3
+[8]
+---
+value: false
+
+=== grant of read and write against read and write
+permissions.grant
+6
+[4, 2]
+---
+value: 6
+
+=== grant of read against read and write
+permissions.grant
+4
+[4, 2]
+---
+value: 6
+
+=== grant of nothing against read
+permissions.grant
+0
+[4]
+---
+value: 4
+
+=== grant of all against no masks
+permissions.grant
+7
+[]
+---
+value: 7
+
+=== grant of read, write and execute against execute
+permissions.grant
+7
+[1]
+---
+value: 7
+
+=== grant of a negative value
+permissions.grant
+-1
+[1, 2]
+---
+value: -1
+
+=== grant of the largest value
+permissions.grant
+9223372036854775807
+[4611686018427387904]
+---
+value: 9223372036854775807
+
+=== grant of the smallest value
+permissions.grant
+-9223372036854775808
+[-9223372036854775808]
+---
+value: -9223372036854775808
+
+=== grant of a value beyond the range
+permissions.grant
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== grant of a fractional value
+permissions.grant
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== grant with a mask that is no number
+permissions.grant
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== grant with a fractional mask
+permissions.grant
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== grant with a mask beyond the range
+permissions.grant
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== grant with a mask in exponent form
+permissions.grant
+1000
+[1e3]
+---
+value: 1000
+
+=== grant of a value in exponent form
+permissions.grant
+1e3
+[8]
+---
+value: 1000
+
+=== revoke of read and write against read and write
+permissions.revoke
+6
+[4, 2]
+---
+value: 0
+
+=== revoke of read against read and write
+permissions.revoke
+4
+[4, 2]
+---
+value: 0
+
+=== revoke of nothing against read
+permissions.revoke
+0
+[4]
+---
+value: 0
+
+=== revoke of all against no masks
+permissions.revoke
+7
+[]
+---
+value: 7
+
+=== revoke of read, write and execute against execute
+permissions.revoke
+7
+[1]
+---
+value: 6
+
+=== revoke of a negative value
+permissions.revoke
+-1
+[1, 2]
+---
+value: -4
+
+=== revoke of the largest value
+permissions.revoke
+9223372036854775807
+[4611686018427387904]
+---
+value: 4611686018427387903
+
+=== revoke of the smallest value
+permissions.revoke
+-9223372036854775808
+[-9223372036854775808]
+---
+value: 0
+
+=== revoke of a value beyond the range
+permissions.revoke
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== revoke of a fractional value
+permissions.revoke
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== revoke with a mask that is no number
+permissions.revoke
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== revoke with a fractional mask
+permissions.revoke
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== revoke with a mask beyond the range
+permissions.revoke
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== revoke with a mask in exponent form
+permissions.revoke
+1000
+[1e3]
+---
+value: 0
+
+=== revoke of a value in exponent form
+permissions.revoke
+1e3
+[8]
+---
+value: 992
+
+=== toggle of read and write against read and write
+permissions.toggle
+6
+[4, 2]
+---
+value: 0
+
+=== toggle of read against read and write
+permissions.toggle
+4
+[4, 2]
+---
+value: 2
+
+=== toggle of nothing against read
+permissions.toggle
+0
+[4]
+---
+value: 4
+
+=== toggle of all against no masks
+permissions.toggle
+7
+[]
+---
+value: 7
+
+=== toggle of read, write and execute against execute
+permissions.toggle
+7
+[1]
+---
+value: 6
+
+=== toggle of a negative value
+permissions.toggle
+-1
+[1, 2]
+---
+value: -4
+
+=== toggle of the largest value
+permissions.toggle
+9223372036854775807
+[4611686018427387904]
+---
+value: 4611686018427387903
+
+=== toggle of the smallest value
+permissions.toggle
+-9223372036854775808
+[-9223372036854775808]
+---
+value: 0
+
+=== toggle of a value beyond the range
+permissions.toggle
+9223372036854775808
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== toggle of a fractional value
+permissions.toggle
+2.5
+[1]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== toggle with a mask that is no number
+permissions.toggle
+7
+["4"]
+---
+error: All permission masks must be numbers.
+
+=== toggle with a fractional mask
+permissions.toggle
+7
+[1.5]
+---
+error: All permission masks must be integers.
+
+=== toggle with a mask beyond the range
+permissions.toggle
+7
+[-9223372036854775809]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== toggle with a mask in exponent form
+permissions.toggle
+1000
+[1e3]
+---
+value: 0
+
+=== toggle of a value in exponent form
+permissions.toggle
+1e3
+[8]
+---
+value: 992
+
+=== hasAll of a text
+permissions.hasAll
+"7"
+[1]
+---
+error: Function 'permissions.hasAll' argument 0: expected NumberValue but received TextValue
+
+=== hasExact of equal values
+permissions.hasExact
+6
+6
+---
+value: true
+
+=== hasExact of a subset
+permissions.hasExact
+4
+6
+---
+value: false
+
+=== hasExact of disjoint values
+permissions.hasExact
+4
+3
+---
+value: false
+
+=== hasExact of a superset
+permissions.hasExact
+7
+6
+---
+value: false
+
+=== hasExact of the largest and the smallest value
+permissions.hasExact
+9223372036854775807
+-9223372036854775808
+---
+value: false
+
+=== hasExact of a value beyond the range
+permissions.hasExact
+9223372036854775808
+1
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasExact of a fraction
+permissions.hasExact
+1
+0.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== hasExact of zeros
+permissions.hasExact
+0
+0
+---
+value: true
+
+=== isSubsetOf of equal values
+permissions.isSubsetOf
+6
+6
+---
+value: true
+
+=== isSubsetOf of a subset
+permissions.isSubsetOf
+4
+6
+---
+value: true
+
+=== isSubsetOf of disjoint values
+permissions.isSubsetOf
+4
+3
+---
+value: false
+
+=== isSubsetOf of a superset
+permissions.isSubsetOf
+7
+6
+---
+value: false
+
+=== isSubsetOf of the largest and the smallest value
+permissions.isSubsetOf
+9223372036854775807
+-9223372036854775808
+---
+value: false
+
+=== isSubsetOf of a value beyond the range
+permissions.isSubsetOf
+9223372036854775808
+1
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== isSubsetOf of a fraction
+permissions.isSubsetOf
+1
+0.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== isSubsetOf of zeros
+permissions.isSubsetOf
+0
+0
+---
+value: true
+
+=== overlaps of equal values
+permissions.overlaps
+6
+6
+---
+value: true
+
+=== overlaps of a subset
+permissions.overlaps
+4
+6
+---
+value: true
+
+=== overlaps of disjoint values
+permissions.overlaps
+4
+3
+---
+value: false
+
+=== overlaps of a superset
+permissions.overlaps
+7
+6
+---
+value: true
+
+=== overlaps of the largest and the smallest value
+permissions.overlaps
+9223372036854775807
+-9223372036854775808
+---
+value: false
+
+=== overlaps of a value beyond the range
+permissions.overlaps
+9223372036854775808
+1
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== overlaps of a fraction
+permissions.overlaps
+1
+0.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== overlaps of zeros
+permissions.overlaps
+0
+0
+---
+value: false
+
+=== areDisjoint of equal values
+permissions.areDisjoint
+6
+6
+---
+value: false
+
+=== areDisjoint of a subset
+permissions.areDisjoint
+4
+6
+---
+value: false
+
+=== areDisjoint of disjoint values
+permissions.areDisjoint
+4
+3
+---
+value: true
+
+=== areDisjoint of a superset
+permissions.areDisjoint
+7
+6
+---
+value: false
+
+=== areDisjoint of the largest and the smallest value
+permissions.areDisjoint
+9223372036854775807
+-9223372036854775808
+---
+value: true
+
+=== areDisjoint of a value beyond the range
+permissions.areDisjoint
+9223372036854775808
+1
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== areDisjoint of a fraction
+permissions.areDisjoint
+1
+0.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== areDisjoint of zeros
+permissions.areDisjoint
+0
+0
+---
+value: true
+
+=== combine of all
+permissions.combine
+[1, 2, 4]
+---
+value: 7
+
+=== combine of an empty array
+permissions.combine
+[]
+---
+value: 0
+
+=== combine of negative masks
+permissions.combine
+[-8, 1]
+---
+value: -7
+
+=== combine of texts
+permissions.combine
+["a"]
+---
+error: All permission masks must be numbers.
+
+=== combine of a fraction
+permissions.combine
+[0.5]
+---
+error: All permission masks must be integers.
+
+=== combine of the extremes
+permissions.combine
+[9223372036854775807, -9223372036854775808]
+---
+value: -1
+
+=== combine of a mask beyond the range
+permissions.combine
+[9223372036854775808]
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== combineAll of overlapping masks
+permissions.combineAll
+[7, 6, 2]
+---
+value: 2
+
+=== combineAll of disjoint masks
+permissions.combineAll
+[4, 2]
+---
+value: 0
+
+=== combineAll of an empty array
+permissions.combineAll
+[]
+---
+error: Cannot combine empty array with AND.
+
+=== combineAll of one mask
+permissions.combineAll
+[5]
+---
+value: 5
+
+=== combineAll of texts
+permissions.combineAll
+["a"]
+---
+error: All permission masks must be numbers.
+
+=== combineAll of a fraction
+permissions.combineAll
+[0.5]
+---
+error: All permission masks must be integers.
+
+=== combineAll of negative masks
+permissions.combineAll
+[-1, -2]
+---
+value: -2
+
+=== unixOwner of 493
+permissions.unixOwner
+493
+---
+value: 7
+
+=== unixOwner of 420
+permissions.unixOwner
+420
+---
+value: 6
+
+=== unixOwner of 0
+permissions.unixOwner
+0
+---
+value: 0
+
+=== unixOwner of 7
+permissions.unixOwner
+7
+---
+value: 0
+
+=== unixOwner of 4
+permissions.unixOwner
+4
+---
+value: 0
+
+=== unixOwner of 2
+permissions.unixOwner
+2
+---
+value: 0
+
+=== unixOwner of 1
+permissions.unixOwner
+1
+---
+value: 0
+
+=== unixOwner of -1
+permissions.unixOwner
+-1
+---
+value: 7
+
+=== unixOwner of 9223372036854775808
+permissions.unixOwner
+9223372036854775808
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixOwner of 1.5
+permissions.unixOwner
+1.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixGroup of 493
+permissions.unixGroup
+493
+---
+value: 5
+
+=== unixGroup of 420
+permissions.unixGroup
+420
+---
+value: 4
+
+=== unixGroup of 0
+permissions.unixGroup
+0
+---
+value: 0
+
+=== unixGroup of 7
+permissions.unixGroup
+7
+---
+value: 0
+
+=== unixGroup of 4
+permissions.unixGroup
+4
+---
+value: 0
+
+=== unixGroup of 2
+permissions.unixGroup
+2
+---
+value: 0
+
+=== unixGroup of 1
+permissions.unixGroup
+1
+---
+value: 0
+
+=== unixGroup of -1
+permissions.unixGroup
+-1
+---
+value: 7
+
+=== unixGroup of 9223372036854775808
+permissions.unixGroup
+9223372036854775808
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixGroup of 1.5
+permissions.unixGroup
+1.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixOther of 493
+permissions.unixOther
+493
+---
+value: 5
+
+=== unixOther of 420
+permissions.unixOther
+420
+---
+value: 4
+
+=== unixOther of 0
+permissions.unixOther
+0
+---
+value: 0
+
+=== unixOther of 7
+permissions.unixOther
+7
+---
+value: 7
+
+=== unixOther of 4
+permissions.unixOther
+4
+---
+value: 4
+
+=== unixOther of 2
+permissions.unixOther
+2
+---
+value: 2
+
+=== unixOther of 1
+permissions.unixOther
+1
+---
+value: 1
+
+=== unixOther of -1
+permissions.unixOther
+-1
+---
+value: 7
+
+=== unixOther of 9223372036854775808
+permissions.unixOther
+9223372036854775808
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixOther of 1.5
+permissions.unixOther
+1.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixCanRead of 493
+permissions.unixCanRead
+493
+---
+value: true
+
+=== unixCanRead of 420
+permissions.unixCanRead
+420
+---
+value: true
+
+=== unixCanRead of 0
+permissions.unixCanRead
+0
+---
+value: false
+
+=== unixCanRead of 7
+permissions.unixCanRead
+7
+---
+value: true
+
+=== unixCanRead of 4
+permissions.unixCanRead
+4
+---
+value: true
+
+=== unixCanRead of 2
+permissions.unixCanRead
+2
+---
+value: false
+
+=== unixCanRead of 1
+permissions.unixCanRead
+1
+---
+value: false
+
+=== unixCanRead of -1
+permissions.unixCanRead
+-1
+---
+value: true
+
+=== unixCanRead of 9223372036854775808
+permissions.unixCanRead
+9223372036854775808
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixCanRead of 1.5
+permissions.unixCanRead
+1.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixCanWrite of 493
+permissions.unixCanWrite
+493
+---
+value: false
+
+=== unixCanWrite of 420
+permissions.unixCanWrite
+420
+---
+value: false
+
+=== unixCanWrite of 0
+permissions.unixCanWrite
+0
+---
+value: false
+
+=== unixCanWrite of 7
+permissions.unixCanWrite
+7
+---
+value: true
+
+=== unixCanWrite of 4
+permissions.unixCanWrite
+4
+---
+value: false
+
+=== unixCanWrite of 2
+permissions.unixCanWrite
+2
+---
+value: true
+
+=== unixCanWrite of 1
+permissions.unixCanWrite
+1
+---
+value: false
+
+=== unixCanWrite of -1
+permissions.unixCanWrite
+-1
+---
+value: true
+
+=== unixCanWrite of 9223372036854775808
+permissions.unixCanWrite
+9223372036854775808
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixCanWrite of 1.5
+permissions.unixCanWrite
+1.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixCanExecute of 493
+permissions.unixCanExecute
+493
+---
+value: true
+
+=== unixCanExecute of 420
+permissions.unixCanExecute
+420
+---
+value: false
+
+=== unixCanExecute of 0
+permissions.unixCanExecute
+0
+---
+value: false
+
+=== unixCanExecute of 7
+permissions.unixCanExecute
+7
+---
+value: true
+
+=== unixCanExecute of 4
+permissions.unixCanExecute
+4
+---
+value: false
+
+=== unixCanExecute of 2
+permissions.unixCanExecute
+2
+---
+value: false
+
+=== unixCanExecute of 1
+permissions.unixCanExecute
+1
+---
+value: true
+
+=== unixCanExecute of -1
+permissions.unixCanExecute
+-1
+---
+value: true
+
+=== unixCanExecute of 9223372036854775808
+permissions.unixCanExecute
+9223372036854775808
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixCanExecute of 1.5
+permissions.unixCanExecute
+1.5
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixMode of 755
+permissions.unixMode
+7
+5
+5
+---
+value: 493
+
+=== unixMode of 644
+permissions.unixMode
+6
+4
+4
+---
+value: 420
+
+=== unixMode of 000
+permissions.unixMode
+0
+0
+0
+---
+value: 0
+
+=== unixMode of an owner of 8
+permissions.unixMode
+8
+0
+0
+---
+error: Owner permissions must be between 0 and 7.
+
+=== unixMode of a group of -1
+permissions.unixMode
+7
+-1
+0
+---
+error: Group permissions must be between 0 and 7.
+
+=== unixMode of an other of 9
+permissions.unixMode
+7
+7
+9
+---
+error: Other permissions must be between 0 and 7.
+
+=== unixMode of an owner beyond the range
+permissions.unixMode
+9223372036854775808
+0
+0
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixMode of a fractional group
+permissions.unixMode
+7
+0.5
+0
+---
+error: Permission value must be an integer within the 64-bit range.
+
+=== unixMode of all invalid
+permissions.unixMode
+8
+8
+8
+---
+error: Owner permissions must be between 0 and 7.
+
+=== the constant posixRead
+permissions.posixRead
+---
+value: 4
+
+=== the constant posixWrite
+permissions.posixWrite
+---
+value: 2
+
+=== the constant posixExecute
+permissions.posixExecute
+---
+value: 1
+
+=== the constant posixAll
+permissions.posixAll
+---
+value: 7
+
+=== the constant posixNone
+permissions.posixNone
+---
+value: 0
+
+=== the constant posixRW
+permissions.posixRW
+---
+value: 6
+
+=== the constant posixRX
+permissions.posixRX
+---
+value: 5
+
+=== the constant posixWX
+permissions.posixWX
+---
+value: 3
+
+=== the constant posixMode755
+permissions.posixMode755
+---
+value: 493
+
+=== the constant posixMode644
+permissions.posixMode644
+---
+value: 420
+
+=== the constant posixMode777
+permissions.posixMode777
+---
+value: 511
+
+=== the constant posixMode600
+permissions.posixMode600
+---
+value: 384
+
+=== the constant posixMode666
+permissions.posixMode666
+---
+value: 438
+
+=== the constant noPermissions
+permissions.noPermissions
+---
+value: 0
+
+=== the constant allPermissions
+permissions.allPermissions
+---
+value: -1
+
+=== posixRead with an argument
+permissions.posixRead
+1
+---
+error: No matching function found for FunctionInvocation[functionName=permissions.posixRead, arguments=[1]].
+
+=== the bit 0
+permissions.bit
+0
+---
+value: 1
+
+=== the bit 1
+permissions.bit
+1
+---
+value: 2
+
+=== the bit 10
+permissions.bit
+10
+---
+value: 1024
+
+=== the bit 62
+permissions.bit
+62
+---
+value: 4611686018427387904
+
+=== the bit 63
+permissions.bit
+63
+---
+value: -9223372036854775808
+
+=== the bit 64
+permissions.bit
+64
+---
+error: Bit position must be between 0 and 63.
+
+=== the bit -1
+permissions.bit
+-1
+---
+error: Bit position must be between 0 and 63.
+
+=== the bit 1.5
+permissions.bit
+1.5
+---
+error: Bit position must be between 0 and 63.
+
+=== the bit 2.0
+permissions.bit
+2.0
+---
+value: 4
+
+=== the bit 1e1
+permissions.bit
+1e1
+---
+value: 1024
+
+=== the bit 1e100
+permissions.bit
+1e100
+---
+error: Bit position must be between 0 and 63.
+
+=== the bit of a text
+permissions.bit
+"1"
+---
+error: Function 'permissions.bit' argument 0: expected NumberValue but received TextValue
+
+=== hasAll with undefined
+permissions.hasAll
+undefined
+[1]
+---
+error: Function 'permissions.hasAll' argument 0: expected NumberValue but received UndefinedValue

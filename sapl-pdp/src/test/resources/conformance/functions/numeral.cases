@@ -1,0 +1,770 @@
+The library 'numeral': whole numbers written in hexadecimal, binary and octal, and back.
+
+A text is read with an optional minus sign before an optional prefix 0x, 0b or 0o in any case, then
+an optional plus sign and digits, underscores ignored, white space at the ends removed, as an
+unsigned 64 bit number, whose bits are then taken as a signed 64 bit number, negated after a minus
+sign. Digits are the ASCII digits and letters and their fullwidth forms. Numbers are written as the
+bits of a signed 64 bit number, so negative numbers in two's complement, hexadecimal in upper case.
+Widths are 1 to 256. A number with a fraction fails as Java's longValueExact fails.
+
+=== the hex text 'FF' read
+numeral.fromHex
+"FF"
+---
+value: 255
+
+=== the hex text 'ff' read
+numeral.fromHex
+"ff"
+---
+value: 255
+
+=== the hex text '0xFF' read
+numeral.fromHex
+"0xFF"
+---
+value: 255
+
+=== the hex text '0XFF' read
+numeral.fromHex
+"0XFF"
+---
+value: 255
+
+=== the hex text '-FF' read
+numeral.fromHex
+"-FF"
+---
+value: -255
+
+=== the hex text '-0xFF' read
+numeral.fromHex
+"-0xFF"
+---
+value: -255
+
+=== the hex text 'FF_FF' read
+numeral.fromHex
+"FF_FF"
+---
+value: 65535
+
+=== the hex text '  FF  ' read
+numeral.fromHex
+"  FF  "
+---
+value: 255
+
+=== the hex text '+FF' read
+numeral.fromHex
+"+FF"
+---
+value: 255
+
+=== the hex text 'FFFFFFFFFFFFFFFF' read
+numeral.fromHex
+"FFFFFFFFFFFFFFFF"
+---
+value: -1
+
+=== the hex text '10000000000000000' read
+numeral.fromHex
+"10000000000000000"
+---
+error: Invalid hex string: 10000000000000000
+
+=== the hex text '8000000000000000' read
+numeral.fromHex
+"8000000000000000"
+---
+value: -9223372036854775808
+
+=== the hex text '7FFFFFFFFFFFFFFF' read
+numeral.fromHex
+"7FFFFFFFFFFFFFFF"
+---
+value: 9223372036854775807
+
+=== the hex text '0x' read
+numeral.fromHex
+"0x"
+---
+error: Invalid hex string: 0x
+
+=== the hex text '-' read
+numeral.fromHex
+"-"
+---
+error: Invalid hex string: -
+
+=== the hex text '' read
+numeral.fromHex
+""
+---
+error: Cannot parse empty hex string.
+
+=== the hex text '  ' read
+numeral.fromHex
+"  "
+---
+error: Cannot parse empty hex string.
+
+=== the hex text 'G' read
+numeral.fromHex
+"G"
+---
+error: Invalid hex string: G
+
+=== the hex text '0b1' read
+numeral.fromHex
+"0b1"
+---
+value: 177
+
+=== the hex text '--1' read
+numeral.fromHex
+"--1"
+---
+error: Invalid hex string: --1
+
+=== the hex text '+' read
+numeral.fromHex
+"+"
+---
+error: Invalid hex string: +
+
+=== the hex text '_' read
+numeral.fromHex
+"_"
+---
+error: Invalid hex string: _
+
+=== the hex text '1_' read
+numeral.fromHex
+"1_"
+---
+value: 1
+
+=== the hex text '-+1' read
+numeral.fromHex
+"-+1"
+---
+value: -1
+
+=== the hex text '0x-1' read
+numeral.fromHex
+"0x-1"
+---
+error: Invalid hex string: 0x-1
+
+=== the hex text '<U+FF21>' read
+numeral.fromHex
+"<U+FF21>"
+---
+value: 10
+
+=== the binary text '1010' read
+numeral.fromBinary
+"1010"
+---
+value: 10
+
+=== the binary text '0b1010' read
+numeral.fromBinary
+"0b1010"
+---
+value: 10
+
+=== the binary text '0B1010' read
+numeral.fromBinary
+"0B1010"
+---
+value: 10
+
+=== the binary text '-0b1010' read
+numeral.fromBinary
+"-0b1010"
+---
+value: -10
+
+=== the binary text '1111_0000' read
+numeral.fromBinary
+"1111_0000"
+---
+value: 240
+
+=== the binary text '2' read
+numeral.fromBinary
+"2"
+---
+error: Invalid binary string: 2
+
+=== the binary text '<64 times 1>' read
+numeral.fromBinary
+"<64 times 1>"
+---
+value: -1
+
+=== the binary text '<65 times 1>' read
+numeral.fromBinary
+"<65 times 1>"
+---
+error: Invalid binary string: 11111111111111111111111111111111111111111111111111111111111111111
+
+=== the binary text '0b' read
+numeral.fromBinary
+"0b"
+---
+error: Invalid binary string: 0b
+
+=== the binary text '' read
+numeral.fromBinary
+""
+---
+error: Cannot parse empty binary string.
+
+=== the octal text '17' read
+numeral.fromOctal
+"17"
+---
+value: 15
+
+=== the octal text '0o17' read
+numeral.fromOctal
+"0o17"
+---
+value: 15
+
+=== the octal text '0O17' read
+numeral.fromOctal
+"0O17"
+---
+value: 15
+
+=== the octal text '-17' read
+numeral.fromOctal
+"-17"
+---
+value: -15
+
+=== the octal text '8' read
+numeral.fromOctal
+"8"
+---
+error: Invalid octal string: 8
+
+=== the octal text '1777777777777777777777' read
+numeral.fromOctal
+"1777777777777777777777"
+---
+value: -1
+
+=== the octal text '2000000000000000000000' read
+numeral.fromOctal
+"2000000000000000000000"
+---
+error: Invalid octal string: 2000000000000000000000
+
+=== the octal text '0o' read
+numeral.fromOctal
+"0o"
+---
+error: Invalid octal string: 0o
+
+=== the octal text '' read
+numeral.fromOctal
+""
+---
+error: Cannot parse empty octal string.
+
+=== a number read as hex
+numeral.fromHex
+255
+---
+error: Function 'numeral.fromHex' argument 0: expected TextValue but received NumberValue
+
+=== the number 255 written by toHex
+numeral.toHex
+255
+---
+value: "FF"
+
+=== the number 0 written by toHex
+numeral.toHex
+0
+---
+value: "0"
+
+=== the number -1 written by toHex
+numeral.toHex
+-1
+---
+value: "FFFFFFFFFFFFFFFF"
+
+=== the number 9223372036854775807 written by toHex
+numeral.toHex
+9223372036854775807
+---
+value: "7FFFFFFFFFFFFFFF"
+
+=== the number -9223372036854775808 written by toHex
+numeral.toHex
+-9223372036854775808
+---
+value: "8000000000000000"
+
+=== the number 9223372036854775808 written by toHex
+numeral.toHex
+9223372036854775808
+---
+error: NumberValue out of range.
+
+=== the number 1.5 written by toHex
+numeral.toHex
+1.5
+---
+error: Function 'numeral.toHex' execution failed: Rounding necessary
+
+=== the number 2.0 written by toHex
+numeral.toHex
+2.0
+---
+value: "2"
+
+=== the number 1E+2 written by toHex
+numeral.toHex
+1E+2
+---
+value: "64"
+
+=== the number 10 written by toBinary
+numeral.toBinary
+10
+---
+value: "1010"
+
+=== the number -1 written by toBinary
+numeral.toBinary
+-1
+---
+value: "1111111111111111111111111111111111111111111111111111111111111111"
+
+=== the number 0 written by toBinary
+numeral.toBinary
+0
+---
+value: "0"
+
+=== the number 8 written by toOctal
+numeral.toOctal
+8
+---
+value: "10"
+
+=== the number -1 written by toOctal
+numeral.toOctal
+-1
+---
+value: "1777777777777777777777"
+
+=== the number 0 written by toOctal
+numeral.toOctal
+0
+---
+value: "0"
+
+=== the number 255 written by toHexPrefixed
+numeral.toHexPrefixed
+255
+---
+value: "0xFF"
+
+=== the number -1 written by toHexPrefixed
+numeral.toHexPrefixed
+-1
+---
+value: "0xFFFFFFFFFFFFFFFF"
+
+=== the number 5 written by toBinaryPrefixed
+numeral.toBinaryPrefixed
+5
+---
+value: "0b101"
+
+=== the number -1 written by toBinaryPrefixed
+numeral.toBinaryPrefixed
+-1
+---
+value: "0b1111111111111111111111111111111111111111111111111111111111111111"
+
+=== the number 8 written by toOctalPrefixed
+numeral.toOctalPrefixed
+8
+---
+value: "0o10"
+
+=== the number 9223372036854775808 written by toOctalPrefixed
+numeral.toOctalPrefixed
+9223372036854775808
+---
+error: NumberValue out of range.
+
+=== a text written as hex
+numeral.toHex
+"255"
+---
+error: Function 'numeral.toHex' argument 0: expected NumberValue but received TextValue
+
+=== the number 255 written by toHexPadded to width 4
+numeral.toHexPadded
+255
+4
+---
+value: "00FF"
+
+=== the number 255 written by toHexPadded to width 1
+numeral.toHexPadded
+255
+1
+---
+value: "FF"
+
+=== the number 255 written by toHexPadded to width 0
+numeral.toHexPadded
+255
+0
+---
+error: Width must be positive.
+
+=== the number 255 written by toHexPadded to width -1
+numeral.toHexPadded
+255
+-1
+---
+error: Width must be positive.
+
+=== the number 255 written by toHexPadded to width 256
+numeral.toHexPadded
+255
+256
+---
+value: "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000FF"
+
+=== the number 255 written by toHexPadded to width 257
+numeral.toHexPadded
+255
+257
+---
+error: Width must not exceed 256.
+
+=== the number -1 written by toHexPadded to width 4
+numeral.toHexPadded
+-1
+4
+---
+value: "FFFFFFFFFFFFFFFF"
+
+=== the number 255 written by toHexPadded to width 2.5
+numeral.toHexPadded
+255
+2.5
+---
+error: Function 'numeral.toHexPadded' execution failed: Rounding necessary
+
+=== the number 1.5 written by toHexPadded to width 4
+numeral.toHexPadded
+1.5
+4
+---
+error: Function 'numeral.toHexPadded' execution failed: Rounding necessary
+
+=== the number 9223372036854775808 written by toHexPadded to width 4
+numeral.toHexPadded
+9223372036854775808
+4
+---
+error: NumberValue out of range.
+
+=== the number 255 written by toHexPadded to width 300
+numeral.toHexPadded
+255
+300
+---
+error: Width must not exceed 256.
+
+=== the number 5 written by toHexPadded to width 8
+numeral.toHexPadded
+5
+8
+---
+value: "00000005"
+
+=== the number 255 written by toBinaryPadded to width 4
+numeral.toBinaryPadded
+255
+4
+---
+value: "11111111"
+
+=== the number 255 written by toBinaryPadded to width 1
+numeral.toBinaryPadded
+255
+1
+---
+value: "11111111"
+
+=== the number 255 written by toBinaryPadded to width 0
+numeral.toBinaryPadded
+255
+0
+---
+error: Width must be positive.
+
+=== the number 255 written by toBinaryPadded to width -1
+numeral.toBinaryPadded
+255
+-1
+---
+error: Width must be positive.
+
+=== the number 255 written by toBinaryPadded to width 256
+numeral.toBinaryPadded
+255
+256
+---
+value: "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111111"
+
+=== the number 255 written by toBinaryPadded to width 257
+numeral.toBinaryPadded
+255
+257
+---
+error: Width must not exceed 256.
+
+=== the number -1 written by toBinaryPadded to width 4
+numeral.toBinaryPadded
+-1
+4
+---
+value: "1111111111111111111111111111111111111111111111111111111111111111"
+
+=== the number 255 written by toBinaryPadded to width 2.5
+numeral.toBinaryPadded
+255
+2.5
+---
+error: Function 'numeral.toBinaryPadded' execution failed: Rounding necessary
+
+=== the number 1.5 written by toBinaryPadded to width 4
+numeral.toBinaryPadded
+1.5
+4
+---
+error: Function 'numeral.toBinaryPadded' execution failed: Rounding necessary
+
+=== the number 9223372036854775808 written by toBinaryPadded to width 4
+numeral.toBinaryPadded
+9223372036854775808
+4
+---
+error: NumberValue out of range.
+
+=== the number 255 written by toBinaryPadded to width 300
+numeral.toBinaryPadded
+255
+300
+---
+error: Width must not exceed 256.
+
+=== the number 5 written by toBinaryPadded to width 8
+numeral.toBinaryPadded
+5
+8
+---
+value: "00000101"
+
+=== the number 255 written by toOctalPadded to width 4
+numeral.toOctalPadded
+255
+4
+---
+value: "0377"
+
+=== the number 255 written by toOctalPadded to width 1
+numeral.toOctalPadded
+255
+1
+---
+value: "377"
+
+=== the number 255 written by toOctalPadded to width 0
+numeral.toOctalPadded
+255
+0
+---
+error: Width must be positive.
+
+=== the number 255 written by toOctalPadded to width -1
+numeral.toOctalPadded
+255
+-1
+---
+error: Width must be positive.
+
+=== the number 255 written by toOctalPadded to width 256
+numeral.toOctalPadded
+255
+256
+---
+value: "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000377"
+
+=== the number 255 written by toOctalPadded to width 257
+numeral.toOctalPadded
+255
+257
+---
+error: Width must not exceed 256.
+
+=== the number -1 written by toOctalPadded to width 4
+numeral.toOctalPadded
+-1
+4
+---
+value: "1777777777777777777777"
+
+=== the number 255 written by toOctalPadded to width 2.5
+numeral.toOctalPadded
+255
+2.5
+---
+error: Function 'numeral.toOctalPadded' execution failed: Rounding necessary
+
+=== the number 1.5 written by toOctalPadded to width 4
+numeral.toOctalPadded
+1.5
+4
+---
+error: Function 'numeral.toOctalPadded' execution failed: Rounding necessary
+
+=== the number 9223372036854775808 written by toOctalPadded to width 4
+numeral.toOctalPadded
+9223372036854775808
+4
+---
+error: NumberValue out of range.
+
+=== the number 255 written by toOctalPadded to width 300
+numeral.toOctalPadded
+255
+300
+---
+error: Width must not exceed 256.
+
+=== the number 5 written by toOctalPadded to width 8
+numeral.toOctalPadded
+5
+8
+---
+value: "00000005"
+
+=== the text 'FF' checked by isValidHex
+numeral.isValidHex
+"FF"
+---
+value: true
+
+=== the text '0xFF' checked by isValidHex
+numeral.isValidHex
+"0xFF"
+---
+value: true
+
+=== the text '-FF' checked by isValidHex
+numeral.isValidHex
+"-FF"
+---
+value: true
+
+=== the text 'G' checked by isValidHex
+numeral.isValidHex
+"G"
+---
+value: false
+
+=== the text '' checked by isValidHex
+numeral.isValidHex
+""
+---
+value: false
+
+=== the text '  ' checked by isValidHex
+numeral.isValidHex
+"  "
+---
+value: false
+
+=== the text 'FF_FF' checked by isValidHex
+numeral.isValidHex
+"FF_FF"
+---
+value: true
+
+=== the text '0x' checked by isValidHex
+numeral.isValidHex
+"0x"
+---
+value: false
+
+=== the text '10000000000000000' checked by isValidHex
+numeral.isValidHex
+"10000000000000000"
+---
+value: false
+
+=== the text '1010' checked by isValidBinary
+numeral.isValidBinary
+"1010"
+---
+value: true
+
+=== the text '0b1010' checked by isValidBinary
+numeral.isValidBinary
+"0b1010"
+---
+value: true
+
+=== the text '2' checked by isValidBinary
+numeral.isValidBinary
+"2"
+---
+value: false
+
+=== the text '' checked by isValidBinary
+numeral.isValidBinary
+""
+---
+value: false
+
+=== the text '17' checked by isValidOctal
+numeral.isValidOctal
+"17"
+---
+value: true
+
+=== the text '0o17' checked by isValidOctal
+numeral.isValidOctal
+"0o17"
+---
+value: true
+
+=== the text '8' checked by isValidOctal
+numeral.isValidOctal
+"8"
+---
+value: false
+
+=== the text '' checked by isValidOctal
+numeral.isValidOctal
+""
+---
+value: false

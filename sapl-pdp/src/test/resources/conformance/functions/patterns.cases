@@ -1,0 +1,1233 @@
+The library 'patterns': glob patterns and regular expressions in the syntax of the Rust regex crate.
+
+A glob pattern is translated into a regular expression that matches the whole text: '*' matches
+within a segment, '**' across segments, '?' one character of a segment, '[...]' and '[!...]' a set
+of characters, '{a,b}' alternatives, and a backslash makes the next character literal. Segments
+end at the characters of the delimiters, '.' when none are given. A regular expression is matched
+in time linear in the length of the text. 'findMatches' and its siblings find the matches that do
+not overlap, from left to right, and step one character ahead after an empty match. 'replaceAll'
+inserts a group with '$1' or '${name}', and a backslash makes the next character of the
+replacement literal. 'split' cuts the text at each match and drops an empty match at its start.
+
+Patterns and templates have at most 1000 characters, the texts they are matched against at most
+100000, a result at most 10000 matches or segments, the result of 'replaceAll' at most 10000000
+characters. A glob pattern nests at most 50 levels of alternatives and has at most 30 groups of
+alternatives on one level. Lengths count UTF-16 code units, as the Java engine counts characters.
+The reason after 'Invalid regular expression' comes from the reader of regular expressions.
+
+=== a wildcard within a segment
+patterns.matchGlob
+"/api/*/documents"
+"/api/v1/documents"
+["/"]
+---
+value: true
+
+=== a wildcard does not cross a delimiter
+patterns.matchGlob
+"/api/*/documents"
+"/api/v1/admin/documents"
+["/"]
+---
+value: false
+
+=== a double wildcard crosses delimiters
+patterns.matchGlob
+"/api/**/admin"
+"/api/v1/x/admin"
+["/"]
+---
+value: true
+
+=== a domain with the default delimiter
+patterns.matchGlob
+"*.example.com"
+"api.example.com"
+[]
+---
+value: true
+
+=== a domain with a subdomain too many
+patterns.matchGlob
+"*.example.com"
+"foo.api.example.com"
+[]
+---
+value: false
+
+=== a question mark matches one character of a segment
+patterns.matchGlob
+"user?"
+"user1"
+["."]
+---
+value: true
+
+=== a question mark does not match a delimiter
+patterns.matchGlob
+"a?b"
+"a.b"
+["."]
+---
+value: false
+
+=== a question mark does not match two characters
+patterns.matchGlob
+"a?"
+"abc"
+["."]
+---
+value: false
+
+=== alternatives
+patterns.matchGlob
+"report.{pdf,docx,xlsx}"
+"report.docx"
+["."]
+---
+value: true
+
+=== alternatives without the text
+patterns.matchGlob
+"report.{pdf,docx}"
+"report.txt"
+["."]
+---
+value: false
+
+=== nested alternatives
+patterns.matchGlob
+"{a,b{c,d}}x"
+"bdx"
+[]
+---
+value: true
+
+=== an empty alternative
+patterns.matchGlob
+"a{,b}"
+"a"
+[]
+---
+value: true
+
+=== a wildcard inside alternatives
+patterns.matchGlob
+"{img,doc}/*"
+"doc/x"
+["/"]
+---
+value: true
+
+=== a character set
+patterns.matchGlob
+"file[0-9].txt"
+"file7.txt"
+[]
+---
+value: true
+
+=== a negated character set
+patterns.matchGlob
+"file[!0-9].txt"
+"file7.txt"
+[]
+---
+value: false
+
+=== a negated character set with another character
+patterns.matchGlob
+"file[!0-9].txt"
+"fileA.txt"
+[]
+---
+value: true
+
+=== a hyphen at the start of a set
+patterns.matchGlob
+"[-a]"
+"-"
+[]
+---
+value: true
+
+=== a hyphen at the end of a set
+patterns.matchGlob
+"[a-]"
+"-"
+[]
+---
+value: true
+
+=== a caret in a set
+patterns.matchGlob
+"[^a]"
+"^"
+[]
+---
+value: true
+
+=== an escaped bracket in a set
+patterns.matchGlob
+"[\\]a]"
+"]"
+[]
+---
+value: true
+
+=== an empty set
+patterns.matchGlob
+"a[]b"
+"ab"
+[]
+---
+error: Invalid glob pattern: missing closing ]
+
+=== a reversed range in a set
+patterns.matchGlob
+"[z-a]"
+"b"
+[]
+---
+error: Invalid glob pattern:
+
+=== an escaped wildcard
+patterns.matchGlob
+"a\\*b"
+"a*b"
+[]
+---
+value: true
+
+=== an escaped wildcard against other text
+patterns.matchGlob
+"a\\*b"
+"axb"
+[]
+---
+value: false
+
+=== an escaped letter is the letter
+patterns.matchGlob
+"\\d"
+"d"
+[]
+---
+value: true
+
+=== a backslash at the end
+patterns.matchGlob
+"a\\"
+"a\\"
+[]
+---
+value: true
+
+=== regular expression characters are literal
+patterns.matchGlob
+"a+b(c)$^|"
+"a+b(c)$^|"
+[]
+---
+value: true
+
+=== a dot is literal
+patterns.matchGlob
+"a.b"
+"axb"
+[]
+---
+value: false
+
+=== a closing brace without an opening one
+patterns.matchGlob
+"a}b"
+"a}b"
+[]
+---
+value: true
+
+=== a comma outside of alternatives
+patterns.matchGlob
+"a,b"
+"a,b"
+[]
+---
+value: true
+
+=== several delimiters
+patterns.matchGlob
+"a*b"
+"a:b"
+[":", "/"]
+---
+value: false
+
+=== several delimiters, one between
+patterns.matchGlob
+"a*b"
+"a/xb"
+[":", "/"]
+---
+value: false
+
+=== a delimiter of two characters counts each
+patterns.matchGlob
+"a*c"
+"abc"
+["xb"]
+---
+value: false
+
+=== a delimiter that is a closing bracket
+patterns.matchGlob
+"a*b"
+"a]b"
+["]"]
+---
+value: false
+
+=== a delimiter that is a hyphen
+patterns.matchGlob
+"a*b"
+"a-b"
+["-"]
+---
+value: false
+
+=== only empty delimiters match like no delimiters
+patterns.matchGlob
+"a*b"
+"a.x.b"
+[""]
+---
+value: true
+
+=== a delimiter that is no text
+patterns.matchGlob
+"a*"
+"ab"
+[1]
+---
+error: All delimiters must be text values.
+
+=== the empty pattern against the empty text
+patterns.matchGlob
+""
+""
+[]
+---
+value: true
+
+=== an unclosed set
+patterns.matchGlob
+"ab[cd"
+"abc"
+[]
+---
+error: Unclosed character class starting at position 2.
+
+=== an unclosed set inside alternatives counts from the alternative
+patterns.matchGlob
+"xy{a,b[c}"
+"xyb"
+[]
+---
+error: Unclosed character class starting at position 1.
+
+=== an unclosed group of alternatives
+patterns.matchGlob
+"ab{c,d"
+"abc"
+[]
+---
+error: Unclosed alternative group starting at position 2.
+
+=== 30 groups of alternatives
+patterns.matchGlob
+"<30 times {a,b}>"
+"<30 times a>"
+[]
+---
+value: true
+
+=== 31 groups of alternatives
+patterns.matchGlob
+"<31 times {a,b}>"
+"<31 times a>"
+[]
+---
+error: Too many alternative groups (max 30 groups).
+
+=== alternatives nested 50 levels deep
+patterns.matchGlob
+"<50 times {>a<50 times }>"
+"a"
+[]
+---
+value: true
+
+=== alternatives nested 51 levels deep
+patterns.matchGlob
+"<51 times {>a<51 times }>"
+"a"
+[]
+---
+error: Glob pattern too deeply nested (max 50 levels).
+
+=== a pattern of 1000 characters
+patterns.matchGlob
+"<1000 times a>"
+"<1000 times a>"
+[]
+---
+value: true
+
+=== a pattern of 1001 characters
+patterns.matchGlob
+"<1001 times a>"
+"a"
+[]
+---
+error: Pattern too long (max 1000 characters).
+
+=== a text of 100001 characters
+patterns.matchGlob
+"*"
+"<100001 times a>"
+[]
+---
+error: Input too long (max 65536 characters).
+
+=== 500 wildcards of one character
+patterns.matchGlob
+"<500 times ?>"
+"a"
+[]
+---
+error: Invalid glob pattern: expression too long
+
+=== a character outside the Basic Multilingual Plane
+patterns.matchGlob
+"?"
+"😀"
+[]
+---
+value: true
+
+=== an escaped character outside the Basic Multilingual Plane
+patterns.matchGlob
+"\\😀"
+"😀"
+[]
+---
+value: true
+
+=== a wildcard without delimiters crosses everything
+patterns.matchGlobWithoutDelimiters
+"report_*.pdf"
+"report_2024/q1.pdf"
+---
+value: true
+
+=== a double wildcard without delimiters
+patterns.matchGlobWithoutDelimiters
+"a**b"
+"a.x/b"
+---
+value: true
+
+=== a question mark without delimiters matches a dot
+patterns.matchGlobWithoutDelimiters
+"a?b"
+"a.b"
+---
+value: true
+
+=== alternatives without delimiters
+patterns.matchGlobWithoutDelimiters
+"status_{active,pending}"
+"status_pending"
+---
+value: true
+
+=== a mismatch without delimiters
+patterns.matchGlobWithoutDelimiters
+"status_{active,pending}"
+"status_closed"
+---
+value: false
+
+=== a pattern of 1001 characters without delimiters
+patterns.matchGlobWithoutDelimiters
+"<1001 times a>"
+"a"
+---
+error: Pattern too long (max 1000 characters).
+
+=== every glob character escaped
+patterns.escapeGlob
+"*?[]{}\\-!"
+---
+value: "\\*\\?\\[\\]\\{\\}\\\\\\-\\!"
+
+=== other characters are kept
+patterns.escapeGlob
+"a.b/c$"
+---
+value: "a.b/c$"
+
+=== an escaped text matches itself
+patterns.escapeGlob
+"literal*text"
+---
+value: "literal\\*text"
+
+=== the empty text escaped
+patterns.escapeGlob
+""
+---
+value: ""
+
+=== a valid regular expression
+patterns.isValidRegex
+"[a-z]+@[a-z]+"
+---
+value: true
+
+=== an unclosed group is no regular expression
+patterns.isValidRegex
+"(abc"
+---
+value: false
+
+=== a look-ahead is no regular expression
+patterns.isValidRegex
+"(?=a)b"
+---
+value: false
+
+=== a backreference is no regular expression
+patterns.isValidRegex
+"(a)\\1"
+---
+value: false
+
+=== a quantifier on a quantifier is a regular expression
+patterns.isValidRegex
+"a*+"
+---
+value: true
+
+=== a regular expression too large
+patterns.isValidRegex
+"(?:a{100}){101}"
+---
+value: false
+
+=== a regular expression of 1001 characters
+patterns.isValidRegex
+"<1001 times a>"
+---
+value: false
+
+=== the empty regular expression
+patterns.isValidRegex
+""
+---
+value: true
+
+=== all matches
+patterns.findMatches
+"\\d+"
+"a1b22c333"
+---
+value: ["1","22","333"]
+
+=== no match
+patterns.findMatches
+"\\d+"
+"abc"
+---
+value: []
+
+=== digits are ASCII digits
+patterns.findMatches
+"\\d"
+"1٣"
+---
+value: ["1","٣"]
+
+=== empty matches step one character ahead
+patterns.findMatches
+"x*"
+"abc"
+---
+value: ["","","",""]
+
+=== an empty match after a match
+patterns.findMatches
+"a*"
+"baaa"
+---
+value: ["","aaa"]
+
+=== the empty pattern in the empty text
+patterns.findMatches
+""
+""
+---
+value: [""]
+
+=== matches do not overlap
+patterns.findMatches
+"aa"
+"aaaaa"
+---
+value: ["aa","aa"]
+
+=== the first alternative that matches
+patterns.findMatches
+"a|ab"
+"abab"
+---
+value: ["a","a"]
+
+=== a lazy repetition
+patterns.findMatches
+"a+?"
+"aaa"
+---
+value: ["a","a","a"]
+
+=== a word boundary
+patterns.findMatches
+"\\b\\w+\\b"
+"one two"
+---
+value: ["one","two"]
+
+=== a start anchor matches at the start only
+patterns.findMatches
+"^a"
+"aaa"
+---
+value: ["a"]
+
+=== multi line mode
+patterns.findMatches
+"(?m)^\\w"
+"ab\ncd"
+---
+value: ["a","c"]
+
+=== matches of characters outside the Basic Multilingual Plane
+patterns.findMatches
+"."
+"a😀b"
+---
+value: ["a","😀","b"]
+
+=== matching without regard to case
+patterns.findMatches
+"(?i)k"
+"KkK"
+---
+value: ["K","k","K"]
+
+=== an invalid regular expression
+patterns.findMatches
+"("
+"a"
+---
+error: Invalid regular expression '(':
+
+=== a look-behind
+patterns.findMatches
+"(?<=a)b"
+"ab"
+---
+error: Invalid regular expression '(?<=a)b': invalid named capture.
+
+=== a regular expression of 1001 characters to find
+patterns.findMatches
+"<1001 times a>"
+"a"
+---
+error: Pattern too long (max 1000 characters).
+
+=== a text of 100001 characters to search
+patterns.findMatches
+"a"
+"<100001 times a>"
+---
+error: Input too long (max 65536 characters).
+
+=== 10000 matches at most
+patterns.findMatches
+"a"
+"<10001 times a>"
+---
+value: [<9999 times "a", >"a"]
+
+=== the first two matches
+patterns.findMatchesLimited
+"\\d"
+"1234"
+2
+---
+value: ["1","2"]
+
+=== a limit of zero
+patterns.findMatchesLimited
+"\\d"
+"1234"
+0
+---
+value: []
+
+=== a limit above the matches
+patterns.findMatchesLimited
+"\\d"
+"12"
+5
+---
+value: ["1","2"]
+
+=== a negative limit
+patterns.findMatchesLimited
+"\\d"
+"12"
+-1
+---
+error: Limit must be non-negative.
+
+=== a negative limit with an invalid pattern
+patterns.findMatchesLimited
+"("
+"12"
+-1
+---
+error: Limit must be non-negative.
+
+=== a limit above 10000
+patterns.findMatchesLimited
+"a"
+"<10001 times a>"
+20000
+---
+value: [<9999 times "a", >"a"]
+
+=== a limit with a fraction
+patterns.findMatchesLimited
+"\\d"
+"1234"
+2.5
+---
+error: Function 'patterns.findMatchesLimited' execution failed: Rounding necessary
+
+=== a limit written with a fraction of zeros
+patterns.findMatchesLimited
+"\\d"
+"1234"
+2.0
+---
+value: ["1","2"]
+
+=== a limit beyond the range of integers
+patterns.findMatchesLimited
+"\\d"
+"1234"
+99999999999999999999
+---
+value: ["1","2","3","4"]
+
+=== an invalid regular expression with a limit
+patterns.findMatchesLimited
+"["
+"a"
+1
+---
+error: Invalid regular expression '[': missing closing ].
+
+=== matches with their groups
+patterns.findAllSubmatch
+"(\\w+):(\\w+)"
+"a:b c:d"
+---
+value: [["a:b","a","b"],["c:d","c","d"]]
+
+=== a group that takes no part is null
+patterns.findAllSubmatch
+"(a)|(b)"
+"ab"
+---
+value: [["a","a",null],["b",null,"b"]]
+
+=== a pattern without groups
+patterns.findAllSubmatch
+"\\d"
+"12"
+---
+value: [["1"],["2"]]
+
+=== nested groups
+patterns.findAllSubmatch
+"((a)(b)?)"
+"aab"
+---
+value: [["a","a","a",null],["ab","ab","a","b"]]
+
+=== named groups
+patterns.findAllSubmatch
+"(?P<key>\\w+)=(?<value>\\w+)"
+"a=1"
+---
+value: [["a=1","a","1"]]
+
+=== groups in no match
+patterns.findAllSubmatch
+"(a)(b)"
+"xyz"
+---
+value: []
+
+=== an empty group
+patterns.findAllSubmatch
+"(x*)"
+"ab"
+---
+value: [["",""],["",""],["",""]]
+
+=== an invalid regular expression with groups
+patterns.findAllSubmatch
+"(a"
+"a"
+---
+error: Invalid regular expression '(a':
+
+=== 10000 matches with groups at most
+patterns.findAllSubmatch
+"(a)"
+"<10001 times a>"
+---
+value: [<9999 times ["a", "a"], >["a", "a"]]
+
+=== the first match with its groups
+patterns.findAllSubmatchLimited
+"(\\d{4})-(\\d{2})"
+"2024-01 2025-02"
+1
+---
+value: [["2024-01","2024","01"]]
+
+=== a negative limit for groups
+patterns.findAllSubmatchLimited
+"(\\d)"
+"1"
+-5
+---
+error: Limit must be non-negative.
+
+=== a limit of zero for groups
+patterns.findAllSubmatchLimited
+"(\\d)"
+"1"
+0
+---
+value: []
+
+=== a limit with a fraction for groups
+patterns.findAllSubmatchLimited
+"(\\d)"
+"1"
+0.5
+---
+error: Function 'patterns.findAllSubmatchLimited' execution failed: Rounding necessary
+
+=== all matches replaced
+patterns.replaceAll
+"a1b22"
+"\\d+"
+"#"
+---
+value: "a#b#"
+
+=== groups inserted by number
+patterns.replaceAll
+"12/31/2024"
+"(\\d{2})/(\\d{2})/(\\d{4})"
+"$3-$1-$2"
+---
+value: "2024-12-31"
+
+=== a group inserted by name
+patterns.replaceAll
+"a=1"
+"(?P<key>\\w+)=(?P<value>\\w+)"
+"${value}=${key}"
+---
+value: "1=a"
+
+=== a group number of two digits within the groups
+patterns.replaceAll
+"abcdefghijk"
+"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)"
+"$11"
+---
+value: "k"
+
+=== a group number followed by a digit beyond the groups
+patterns.replaceAll
+"ab"
+"(a)(b)"
+"$12"
+---
+value: ""
+
+=== a group number beyond the groups
+patterns.replaceAll
+"ab"
+"(a)"
+"$2"
+---
+value: "b"
+
+=== the whole match by number zero
+patterns.replaceAll
+"ab"
+"b"
+"[$0]"
+---
+value: "a[b]"
+
+=== a group that takes no part inserts nothing
+patterns.replaceAll
+"b"
+"(a)?b"
+"<$1>"
+---
+value: "<>"
+
+=== a named group that takes no part inserts null
+patterns.replaceAll
+"b"
+"(?P<x>a)?b"
+"<${x}>"
+---
+value: "<>"
+
+=== an unknown group name
+patterns.replaceAll
+"ab"
+"a"
+"${nope}"
+---
+value: "b"
+
+=== a group name without its closing brace
+patterns.replaceAll
+"ab"
+"(?P<x>a)"
+"${x"
+---
+value: "${xb"
+
+=== a group name with a space
+patterns.replaceAll
+"ab"
+"(?P<x>a)"
+"${x }"
+---
+value: "b"
+
+=== a backslash makes a dollar literal
+patterns.replaceAll
+"ab"
+"a"
+"\\$1"
+---
+value: "\\b"
+
+=== a dollar before a letter is literal
+patterns.replaceAll
+"ab"
+"a"
+"$x"
+---
+value: "b"
+
+=== a dollar at the end is literal
+patterns.replaceAll
+"ab"
+"a"
+"x$"
+---
+value: "x$b"
+
+=== a backslash at the end is literal
+patterns.replaceAll
+"ab"
+"a"
+"x\\"
+---
+value: "x\\b"
+
+=== a double backslash
+patterns.replaceAll
+"ab"
+"a"
+"\\\\"
+---
+value: "\\\\b"
+
+=== empty matches replaced between characters
+patterns.replaceAll
+"abc"
+"x*"
+"-"
+---
+value: "-a-b-c-"
+
+=== no match leaves the text
+patterns.replaceAll
+"abc"
+"\\d"
+"#"
+---
+value: "abc"
+
+=== the empty text replaced
+patterns.replaceAll
+""
+""
+"x"
+---
+value: "x"
+
+=== an invalid regular expression to replace
+patterns.replaceAll
+"abc"
+"(?!a)"
+"#"
+---
+error: Invalid regular expression '(?!a)': invalid or unsupported Perl syntax.
+
+=== a pattern of 1001 characters to replace
+patterns.replaceAll
+"abc"
+"<1001 times a>"
+"#"
+---
+error: Pattern too long (max 1000 characters).
+
+=== a result beyond the text limit
+patterns.replaceAll
+"<40000 times a>"
+"a"
+"bb"
+---
+error: Searching with the regular expression 'a' failed: result too long.
+
+=== a result of exactly the text limit
+patterns.replaceAll
+"<32768 times a>"
+"a"
+"bb"
+---
+value: "<65536 times b>"
+
+=== replaced around a character outside the Basic Multilingual Plane
+patterns.replaceAll
+"a😀b"
+"😀"
+"-"
+---
+value: "a-b"
+
+=== split at commas
+patterns.split
+","
+"a,b,c"
+---
+value: ["a","b","c"]
+
+=== split at white space
+patterns.split
+"\\s+"
+"a  b\tc"
+---
+value: ["a","b","c"]
+
+=== empty segments are kept
+patterns.split
+","
+"a,,b,"
+---
+value: ["a","","b",""]
+
+=== a delimiter at the start
+patterns.split
+","
+",a"
+---
+value: ["","a"]
+
+=== split by an empty match
+patterns.split
+""
+"abc"
+---
+value: ["","a","b","c",""]
+
+=== split without a match
+patterns.split
+","
+"abc"
+---
+value: ["abc"]
+
+=== the empty text split
+patterns.split
+","
+""
+---
+value: [""]
+
+=== split with a group in the pattern
+patterns.split
+"(-)"
+"a-b"
+---
+value: ["a","b"]
+
+=== an invalid regular expression to split
+patterns.split
+"["
+"a"
+---
+error: Invalid regular expression '[': missing closing ].
+
+=== 10000 segments at most
+patterns.split
+","
+"<10001 times a,>"
+---
+value: [<9999 times "a", >"a,a,"]
+
+=== a template with a pattern
+patterns.matchTemplate
+"/api/{{v[12]}}/users"
+"/api/v1/users"
+"{{"
+"}}"
+---
+value: true
+
+=== a template that does not match
+patterns.matchTemplate
+"/api/{{v[12]}}/users"
+"/api/v3/users"
+"{{"
+"}}"
+---
+value: false
+
+=== a template with digits
+patterns.matchTemplate
+"tenant:{{\\d+}}:resource"
+"tenant:42:resource"
+"{{"
+"}}"
+---
+value: true
+
+=== a pattern that ends in a brace ends at the first closing delimiter
+patterns.matchTemplate
+"user-{{[a-z]+}}-{{\\d{4}}}"
+"user-bob-2024"
+"{{"
+"}}"
+---
+error: Invalid regex in template: unclosed counted repetition
+
+=== literal text is not a pattern
+patterns.matchTemplate
+"a.b{{x}}"
+"aXbx"
+"{{"
+"}}"
+---
+value: false
+
+=== an escaped literal
+patterns.matchTemplate
+"file\\*{{\\d+}}\\.txt"
+"file*12.txt"
+"{{"
+"}}"
+---
+value: true
+
+=== a template without patterns
+patterns.matchTemplate
+"a+b"
+"a+b"
+"{{"
+"}}"
+---
+value: true
+
+=== a template with other delimiters
+patterns.matchTemplate
+"id-<\\d+>"
+"id-7"
+"<"
+">"
+---
+value: true
+
+=== a template with an unclosed pattern
+patterns.matchTemplate
+"a{{b"
+"ab"
+"{{"
+"}}"
+---
+error: Invalid template format: mismatched or nested delimiters.
+
+=== a template with empty delimiters
+patterns.matchTemplate
+"a"
+"a"
+""
+"}}"
+---
+error: Delimiters cannot be empty.
+
+=== a template with an invalid pattern
+patterns.matchTemplate
+"{{(}}"
+"a"
+"{{"
+"}}"
+---
+error: Invalid regex in template:
+
+=== a template of 1001 characters
+patterns.matchTemplate
+"<1001 times a>"
+"a"
+"{{"
+"}}"
+---
+error: Template or value exceeds maximum length.
+
+=== a template whose pattern holds a closing delimiter
+patterns.matchTemplate
+"{{a}}b}}"
+"ab}}"
+"{{"
+"}}"
+---
+value: true
