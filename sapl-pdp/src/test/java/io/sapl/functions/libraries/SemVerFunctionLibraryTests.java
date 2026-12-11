@@ -365,7 +365,8 @@ class SemVerFunctionLibraryTests {
     }
 
     private static Stream<Arguments> satisfiesTestCases() {
-        return Stream.of(arguments("2.5.0", ">=2.0.0", true), arguments("1.5.0", ">=2.0.0", false),
+        return Stream.of(arguments("5.0.0", "^0.x", false), arguments("0.0.9", "^0.0.x", true),
+                arguments("2.5.0", ">=2.0.0", true), arguments("1.5.0", ">=2.0.0", false),
                 arguments("2.5.0", ">=2.0.0 <3.0.0", true), arguments("3.0.0", ">=2.0.0 <3.0.0", false),
                 arguments("1.2.5", "1.2.x", true), arguments("1.3.0", "1.2.x", false),
                 arguments("1.2.5", "~1.2.3", true), arguments("1.3.0", "~1.2.3", false),
@@ -399,10 +400,10 @@ class SemVerFunctionLibraryTests {
     }
 
     @Test
-    void satisfiesWhenInvalidRangeThenReturnsFalse() {
+    void satisfiesWhenInvalidRangeThenReturnsError() {
         val result = SemVerFunctionLibrary.satisfies(Value.of("1.0.0"), Value.of(">>invalid<<"));
 
-        assertThat(result).isEqualTo(Value.FALSE);
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
@@ -429,21 +430,21 @@ class SemVerFunctionLibraryTests {
     }
 
     @Test
-    void maxSatisfyingWhenMixedTypesThenFiltersOnlyStrings() {
+    void maxSatisfyingWhenMixedTypesThenReturnsIndexedError() {
         val array = ArrayValue.builder().add(Value.of("1.0.0")).add(Value.of(123)).add(Value.of("2.0.0"))
                 .add(Value.TRUE).add(Value.of("1.5.0")).build();
 
         val result = SemVerFunctionLibrary.maxSatisfying(array, Value.of(">=1.0.0"));
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class).isEqualTo(Value.of("2.0.0"));
+        assertThat(result).isEqualTo(Value.error(SemVerFunctionLibrary.ERROR_INVALID_VERSION_AT_INDEX, 1));
     }
 
     @Test
-    void maxSatisfyingWhenInvalidRangeThenReturnsNull() {
+    void maxSatisfyingWhenInvalidRangeThenReturnsError() {
         val versions = createVersionArray("1.0.0", "2.0.0");
         val result   = SemVerFunctionLibrary.maxSatisfying(versions, Value.of(">>invalid<<"));
 
-        assertThat(result).isEqualTo(Value.NULL);
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
@@ -598,13 +599,13 @@ class SemVerFunctionLibraryTests {
     }
 
     @Test
-    void arrayContainsNonStringsThenFiltersCorrectly() {
+    void arrayContainsNonStringsThenReturnsIndexedError() {
         val array = ArrayValue.builder().add(Value.of("1.0.0")).add(Value.of(42)).add(Value.of("2.0.0"))
                 .add(ObjectValue.builder().build()).add(Value.of("1.5.0")).add(Value.EMPTY_ARRAY).build();
 
         val result = SemVerFunctionLibrary.maxSatisfying(array, Value.of("*"));
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class).isEqualTo(Value.of("2.0.0"));
+        assertThat(result).isEqualTo(Value.error(SemVerFunctionLibrary.ERROR_INVALID_VERSION_AT_INDEX, 1));
     }
 
     @Test

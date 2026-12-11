@@ -259,7 +259,11 @@ class PdpVoterSourceEngineVersionTests {
                 arguments("5.0.0", "*", true), arguments("5.0.0-SNAPSHOT", "*", false),
                 arguments("5.0.0+build.42", "5.0.0", true), arguments("unknown", "*", false), arguments("", "*", false),
                 arguments("${project.version}", "*", false), arguments("5.0.01", "*", false),
-                arguments("5.0", "*", false), arguments("invalid", ">=5.0.0", false));
+                arguments("5.0", "*", false), arguments("invalid", ">=5.0.0", false), arguments("0.9.0", "^0.x", true),
+                arguments("5.0.0", "^0.x", false), arguments("0.0.9", "^0.0.x", true),
+                arguments("0.1.0", "^0.0.x", false), arguments("1.0.0-alpha10", ">=1.0.0-alpha9", false),
+                arguments("9007199254740991.0.0", "^9007199254740991", true),
+                arguments("9007199254740992.0.0", "*", false), arguments("5.0.0", ">=6 ||", true));
     }
 
     private static PdpVoterSource source() {

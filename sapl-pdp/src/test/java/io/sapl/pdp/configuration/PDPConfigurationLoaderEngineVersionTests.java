@@ -123,11 +123,11 @@ class PDPConfigurationLoaderEngineVersionTests {
     }
 
     static Stream<Arguments> acceptedRequirements() {
-        return cases(null, ">=5.0.0", "^5.0.0", ">=5.0.0-0");
+        return cases(null, ">=5.0.0", "^5.0.0", ">=5.0.0-0", ">=5.0.0 ||");
     }
 
     static Stream<Arguments> invalidRanges() {
-        return cases("", "5.0.01", ">=5.0.0 garbage", ">=5.0.0 ||");
+        return cases("", "5.0.01", ">=5.0.0 garbage", ">=5.0.0 || garbage");
     }
 
     static Stream<Arguments> invalidJsonTypes() {

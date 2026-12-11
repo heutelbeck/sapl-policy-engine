@@ -1,0 +1,24 @@
+invalid version 0	
+invalid version 1	 
+invalid version 2	1
+invalid version 3	1.2
+invalid version 4	1.2.3.4
+invalid version 5	V1.2.3
+invalid version 6	=1.2.3
+invalid version 7	vv1.2.3
+invalid version 8	01.2.3
+invalid version 9	1.02.3
+invalid version 10	1.2.03
+invalid version 11	1.2.3-01
+invalid version 12	1.2.3-
+invalid version 13	1.2.3+
+invalid version 14	1.2.3-alpha..1
+invalid version 15	1.2.3+build..1
+invalid version 16	1.2.3+a+b
+invalid version 17	1.2.3-abc_def
+invalid version 18	 1.2.3
+invalid version 19	1.2.3 
+invalid version 20	9007199254740992.0.0
+invalid version 21	1.9007199254740992.0
+invalid version 22	1.0.9007199254740992
+invalid version 26	999999999999999999999.0.0

@@ -1,0 +1,114 @@
+zero major caret accepts 0.0.0	0.0.0	^0.x	true
+zero major caret accepts 0.9.9	0.9.9	^0.x	true
+zero major caret rejects 1.0.0	1.0.0	^0.x	false
+zero major caret rejects 5.0.0	5.0.0	^0.x	false
+zero major minor caret accepts 0.0.0	0.0.0	^0.0.x	true
+zero major minor caret accepts 0.0.9	0.0.9	^0.0.x	true
+zero major minor caret rejects 0.1.0	0.1.0	^0.0.x	false
+zero major minor caret rejects 1.0.0	1.0.0	^0.0.x	false
+zero partial caret accepts 0.9.9	0.9.9	^0	true
+zero partial caret rejects 1.0.0	1.0.0	^0	false
+zero minor partial caret accepts 0.0.9	0.0.9	^0.0	true
+zero minor partial caret rejects 0.1.0	0.1.0	^0.0	false
+zero patch caret accepts 0.0.3	0.0.3	^0.0.3	true
+zero patch caret rejects 0.0.2	0.0.2	^0.0.3	false
+zero patch caret rejects 0.0.4	0.0.4	^0.0.3	false
+zero minor caret accepts 0.2.3	0.2.3	^0.2.3	true
+zero minor caret accepts 0.2.9	0.2.9	^0.2.3	true
+zero minor caret rejects 0.2.2	0.2.2	^0.2.3	false
+zero minor caret rejects 0.3.0	0.3.0	^0.2.3	false
+partial major caret accepts 1.2.0	1.2.0	^1.2.x	true
+partial major caret accepts 1.9.9	1.9.9	^1.2.x	true
+partial major caret rejects 1.1.9	1.1.9	^1.2.x	false
+partial major caret rejects 2.0.0	2.0.0	^1.2.x	false
+major caret accepts 1.2.3	1.2.3	^1.2.3	true
+major caret accepts 1.9.9	1.9.9	^1.2.3	true
+major caret rejects 1.2.2	1.2.2	^1.2.3	false
+major caret rejects 2.0.0	2.0.0	^1.2.3	false
+prerelease caret accepts 0.0.3-beta.3	0.0.3-beta.3	^0.0.3-beta.2	true
+prerelease caret accepts 0.0.3	0.0.3	^0.0.3-beta.2	true
+prerelease caret rejects 0.0.3-beta.1	0.0.3-beta.1	^0.0.3-beta.2	false
+prerelease caret rejects 0.0.4-alpha	0.0.4-alpha	^0.0.3-beta.2	false
+prerelease tilde accepts 1.2.3-beta.3	1.2.3-beta.3	~1.2.3-beta.2	true
+prerelease tilde accepts 1.2.3	1.2.3	~1.2.3-beta.2	true
+prerelease tilde accepts 1.2.9	1.2.9	~1.2.3-beta.2	true
+prerelease tilde rejects 1.2.3-beta.1	1.2.3-beta.1	~1.2.3-beta.2	false
+prerelease tilde rejects 1.2.4-beta	1.2.4-beta	~1.2.3-beta.2	false
+prerelease tilde rejects 1.3.0	1.3.0	~1.2.3-beta.2	false
+Ruby tilde accepts 1.2.0	1.2.0	~>1.2	true
+Ruby tilde accepts 1.2.9	1.2.9	~>1.2	true
+Ruby tilde rejects 1.3.0	1.3.0	~>1.2	false
+major tilde accepts 1.0.0	1.0.0	~1	true
+major tilde accepts 1.9.9	1.9.9	~1	true
+major tilde rejects 2.0.0	2.0.0	~1	false
+mixed hyphen precision accepts 1.2.0	1.2.0	1.2 - 2.3.4	true
+mixed hyphen precision accepts 2.3.4	2.3.4	1.2 - 2.3.4	true
+mixed hyphen precision rejects 1.1.9	1.1.9	1.2 - 2.3.4	false
+mixed hyphen precision rejects 2.3.5	2.3.5	1.2 - 2.3.4	false
+partial hyphen upper accepts 1.2.3	1.2.3	1.2.3 - 2.3	true
+partial hyphen upper accepts 2.3.99	2.3.99	1.2.3 - 2.3	true
+partial hyphen upper rejects 2.4.0	2.4.0	1.2.3 - 2.3	false
+prerelease hyphen accepts 1.2.3-beta	1.2.3-beta	1.2.3-alpha - 2.3.4-rc.2	true
+prerelease hyphen accepts 2.3.4-rc.1	2.3.4-rc.1	1.2.3-alpha - 2.3.4-rc.2	true
+prerelease hyphen rejects 1.2.4-beta	1.2.4-beta	1.2.3-alpha - 2.3.4-rc.2	false
+prerelease hyphen rejects 2.3.4	2.3.4	1.2.3-alpha - 2.3.4-rc.2	false
+wildcard hyphen accepts 0.0.0	0.0.0	* - *	true
+wildcard hyphen accepts 9.0.0	9.0.0	* - *	true
+wildcard hyphen rejects 1.0.0-alpha	1.0.0-alpha	* - *	false
+upper wildcard hyphen accepts 1.2.0	1.2.0	1.2 - *	true
+upper wildcard hyphen accepts 99.0.0	99.0.0	1.2 - *	true
+upper wildcard hyphen rejects 1.1.9	1.1.9	1.2 - *	false
+greater partial accepts 1.3.0	1.3.0	>1.2	true
+greater partial accepts 2.0.0	2.0.0	>1.2	true
+greater partial rejects 1.2.9	1.2.9	>1.2	false
+greater partial rejects 1.3.0-alpha	1.3.0-alpha	>1.2	false
+less partial accepts 1.1.9	1.1.9	<1.2	true
+less partial rejects 1.2.0	1.2.0	<1.2	false
+less partial rejects 1.2.0-alpha	1.2.0-alpha	<1.2	false
+less equal partial accepts 1.2.99	1.2.99	<=1.2	true
+less equal partial rejects 1.3.0	1.3.0	<=1.2	false
+greater equal wildcard accepts 0.0.0	0.0.0	>=x	true
+greater equal wildcard accepts 99.0.0	99.0.0	>=x	true
+greater equal wildcard rejects 1.0.0-alpha	1.0.0-alpha	>=x	false
+greater wildcard rejects 0.0.0	0.0.0	>*	false
+greater wildcard rejects 99.0.0	99.0.0	>*	false
+less wildcard rejects 0.0.0	0.0.0	<*	false
+less wildcard rejects 99.0.0	99.0.0	<*	false
+less equal wildcard accepts 0.0.0	0.0.0	<=*	true
+less equal wildcard accepts 99.0.0	99.0.0	<=*	true
+less equal wildcard rejects 1.0.0-alpha	1.0.0-alpha	<=*	false
+empty range accepts 1.0.0	1.0.0		true
+empty range rejects 1.0.0-alpha	1.0.0-alpha		false
+empty alternatives accepts 1.0.0	1.0.0	||	true
+empty alternatives rejects 1.0.0-alpha	1.0.0-alpha	||	false
+trailing alternative accepts 1.0.0	1.0.0	>=2 ||	true
+trailing alternative rejects 1.0.0-alpha	1.0.0-alpha	>=2 ||	false
+all alternatives validated accepts 1.0.0	1.0.0	>=1.0.0 || <0.0.0	true
+all alternatives validated rejects 0.0.0	0.0.0	>=1.0.0 || <0.0.0	false
+wildcard components checked accepts 1.0.0	1.0.0	x.2147483647.x	true
+prerelease exclusion accepts 1.2.3-beta	1.2.3-beta	>=1.2.3-alpha <2.0.0	true
+prerelease exclusion accepts 1.9.9	1.9.9	>=1.2.3-alpha <2.0.0	true
+prerelease exclusion rejects 1.2.4-alpha	1.2.4-alpha	>=1.2.3-alpha <2.0.0	false
+upper boundary prerelease excluded rejects 2.0.0-alpha	2.0.0-alpha	^1.2.3 >=2.0.0-alpha	false
+AND cannot grant prerelease accepts 1.2.3-beta	1.2.3-beta	1.x >=1.2.3-alpha	true
+AND cannot grant prerelease rejects 2.0.0-alpha	2.0.0-alpha	1.x >=1.2.3-alpha	false
+OR cannot grant prerelease rejects 1.2.4-beta	1.2.4-beta	>=1.2.3-alpha <1.2.3 || >=1.0.0	false
+maximum major caret accepts 9007199254740991.1.0	9007199254740991.1.0	^9007199254740991.0.0	true
+maximum major caret rejects 9007199254740990.0.0	9007199254740990.0.0	^9007199254740991.0.0	false
+maximum minor tilde accepts 1.9007199254740991.9007199254740991	1.9007199254740991.9007199254740991	~1.9007199254740991.0	true
+maximum minor tilde rejects 2.0.0	2.0.0	~1.9007199254740991.0	false
+maximum patch caret accepts 0.0.9007199254740991	0.0.9007199254740991	^0.0.9007199254740991	true
+maximum patch caret rejects 0.1.0	0.1.0	^0.0.9007199254740991	false
+maximum partial range accepts 1.9007199254740991.9007199254740991	1.9007199254740991.9007199254740991	1.9007199254740991.x	true
+maximum partial range rejects 2.0.0	2.0.0	1.9007199254740991.x	false
+maximum major comparison accepts 9007199254740991.0.0	9007199254740991.0.0	>=9007199254740991.0.0	true
+maximum major comparison rejects 9007199254740990.0.0	9007199254740990.0.0	>=9007199254740991.0.0	false
+maximum numeric prerelease accepts 1.0.0	1.0.0	>=1.0.0-9007199254740991	true
+maximum numeric prerelease rejects 1.0.0-9007199254740990	1.0.0-9007199254740990	>=1.0.0-9007199254740991	false
+spaced caret accepts 0.0.1	0.0.1	^ 0.0.x	true
+spaced caret rejects 0.1.0	0.1.0	^ 0.0.x	false
+spaced tilde accepts 1.2.9	1.2.9	~> 1.2	true
+spaced tilde rejects 1.3.0	1.3.0	~> 1.2	false
+large prerelease comparator	1.0.0	>=1.0.0-9007199254740992	true
+large build comparator	1.0.0	1.0.0+9007199254740992	true
+large prerelease on wildcard	1.0.0	1.x.x-9007199254740992	true

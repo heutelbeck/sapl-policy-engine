@@ -1,0 +1,18 @@
+normal release	1.2.3	1.2.3	true	false
+initial development	0.1.0	0.1.0	false	false
+initial prerelease	0.0.0-alpha	0.0.0-alpha	false	true
+tagged release	v1.2.3	1.2.3	true	false
+ordinary undef identifier	1.2.3-undef	1.2.3-undef	false	true
+build with leading zeros	1.2.3+00001	1.2.3+00001	true	false
+numeric build maximum	1.2.3+0009007199254740991	1.2.3+0009007199254740991	true	false
+numeric prerelease maximum	1.2.3-9007199254740991	1.2.3-9007199254740991	false	true
+all components maximum	9007199254740991.9007199254740991.9007199254740991	9007199254740991.9007199254740991.9007199254740991	true	false
+identifier with hyphens	1.2.3--alpha-+build-	1.2.3--alpha-+build-	false	true
+large mixed identifier	1.2.3-a9999999999999999999999999	1.2.3-a9999999999999999999999999	false	true
+long prerelease identifier	1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	false	true
+long build identifier	1.0.0+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	1.0.0+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	true	false
+prerelease beyond core limit	1.2.3-9007199254740992	1.2.3-9007199254740992	false	true
+build beyond core limit	1.2.3+9007199254740992	1.2.3+9007199254740992	true	false
+leading zeros in large build	1.2.3+0009007199254740992	1.2.3+0009007199254740992	true	false
+prerelease beyond machine integer	1.2.3-999999999999999999999	1.2.3-999999999999999999999	false	true
+build beyond machine integer	1.2.3+999999999999999999999	1.2.3+999999999999999999999	true	false

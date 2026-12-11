@@ -1,0 +1,16 @@
+missing components	1	1.0.0
+missing patch	1.2	1.2.0
+suffixes removed	v1.2.3-alpha+build	1.2.3
+first match wins	release 1.2.3 and 4.5.6	1.2.3
+leading zeros refused	01.002.0003	null
+no digits	abc	null
+empty input		null
+maximum component	9007199254740991	9007199254740991.0.0
+beyond maximum	9007199254740992	null
+sixteen digits	1234567890123456	1234567890123456.0.0
+seventeen digits	12345678901234567	null
+next match after long number	12345678901234567 then 2.3	2.3.0
+long minor omitted	1.12345678901234567.3	1.0.0
+long patch omitted	1.2.12345678901234567	1.2.0
+ASCII digit search	x1y	1.0.0
+large old integer	9999999999	9999999999.0.0

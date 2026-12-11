@@ -1,0 +1,35 @@
+invalid range 0	garbage
+invalid range 1	>=1.0.0 garbage
+invalid range 2	garbage || >=1.0.0
+invalid range 3	>=1.0.0 || garbage
+invalid range 4	=>1.0.0
+invalid range 5	>==1.0.0
+invalid range 6	==1.0.0
+invalid range 7	[1.0,2.0)
+invalid range 8	latest
+invalid range 9	latest.integration
+invalid range 10	+
+invalid range 11	1.+
+invalid range 12	>=
+invalid range 13	^
+invalid range 14	~>
+invalid range 15	1.2.3, <2
+invalid range 16	1.2.3 -
+invalid range 17	1.2.3 - 2.0.0 - 3.0.0
+invalid range 18	1.02.x
+invalid range 19	1.2.03
+invalid range 20	1.2.3-01
+invalid range 21	1.2.3-alpha..1
+invalid range 22	1.2-alpha
+invalid range 23	1.2+build
+invalid range 24	>=9007199254740992.0.0
+invalid range 25	~1.9007199254740992.0
+invalid range 26	^0.0.9007199254740992
+invalid range 29	x.9007199254740992.x
+invalid range 31	1.x.x-01
+invalid range 32	1.2.3 | 2.3.4
+invalid range 33	1.2.3 ||| 2.3.4
+invalid range 34	>=  =1.0.0
+invalid range 35	V1.2.3
+invalid range 36	1.2.3.4
+invalid range 37	1..2

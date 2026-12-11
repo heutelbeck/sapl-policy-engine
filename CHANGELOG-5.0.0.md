@@ -84,7 +84,7 @@
 - `xml.valToXml` refuses names that are no element names.
 - Timestamps in `time` and `x509.isValidAt` need seconds and an offset. `time.timeBetween` counts weeks and longer in UTC.
 - The `time` functions and the `<time.*>` attributes refuse the time zone names under `SystemV/`, which the IANA time zone database no longer holds.
-- `semver.isPreRelease` is true only with pre-release identifiers. Caret ranges below 1.0 follow node-semver.
+- `semver` follows SemVer 2.0.0 and the range grammar of node-semver. `isPreRelease` is true only with pre-release identifiers, and `isStable` needs a major version above zero. An invalid range is an error in `satisfies`, `maxSatisfying` and `minSatisfying`, as is an entry of the array that is no version. Major, minor and patch go up to 9007199254740991. `requiredEngineVersion` in `pdp.json` reads its range the same way.
 - `x509.extractCommonName` returns the most specific CN.
 - `x509` refuses a certificate whose validity has fractional seconds, and the Base64 of a PEM text where the Base64 of a certificate is expected.
 - EC keys must use P-256, P-384 or P-521.

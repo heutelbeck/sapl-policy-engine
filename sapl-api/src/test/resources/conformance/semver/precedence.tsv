@@ -1,0 +1,19 @@
+precedence 1.0.0-alpha before 1.0.0-alpha.1	1.0.0-alpha	1.0.0-alpha.1	-1
+precedence 1.0.0-alpha.1 before 1.0.0-alpha.beta	1.0.0-alpha.1	1.0.0-alpha.beta	-1
+precedence 1.0.0-alpha.beta before 1.0.0-beta	1.0.0-alpha.beta	1.0.0-beta	-1
+precedence 1.0.0-beta before 1.0.0-beta.2	1.0.0-beta	1.0.0-beta.2	-1
+precedence 1.0.0-beta.2 before 1.0.0-beta.11	1.0.0-beta.2	1.0.0-beta.11	-1
+precedence 1.0.0-beta.11 before 1.0.0-rc.1	1.0.0-beta.11	1.0.0-rc.1	-1
+precedence 1.0.0-rc.1 before 1.0.0	1.0.0-rc.1	1.0.0	-1
+mixed identifiers in ASCII order	1.0.0-alpha10	1.0.0-alpha9	-1
+comparison has unit sign	1.0.0-a1b2c3	1.0.0-a1	1
+upper case before lower case	1.0.0-Z	1.0.0-a	-1
+numeric before alphabetic	1.0.0-9	1.0.0-a	-1
+undef before release	1.0.0-undef	1.0.0	-1
+undef is ordinary text	1.0.0-undef	1.0.0-alpha	1
+undef is an extra identifier	1.0.0-alpha.undef	1.0.0-alpha	1
+large numeric identifier	1.0.0-9007199254740991	1.0.0-9007199254740990	1
+build metadata has no precedence	1.0.0+a	1.0.0+b	0
+large components compare	9007199254740991.0.0	2147483648.0.0	1
+large numeric suffix length	1.0.0-100000000000000000000	1.0.0-99999999999999999999	1
+large numeric suffix digits	1.0.0-99999999999999999998	1.0.0-99999999999999999999	-1

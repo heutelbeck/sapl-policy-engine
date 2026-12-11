@@ -1,0 +1,3154 @@
+The library 'semver': semantic versions, their precedence and node style ranges.
+
+Versions follow Semantic Versioning 2.0.0 with an optional lowercase 'v' prefix and no whitespace
+trimming. Major, minor and patch are at most 9007199254740991. Numeric prerelease
+identifiers have no leading zeros. Build identifiers may have leading zeros. Non numeric
+identifiers compare in ASCII order. Build metadata has no precedence. A version is stable when
+its major is above zero and it has no prerelease identifiers. A version is a prerelease exactly
+when it has prerelease identifiers.
+
+Ranges follow the node grammar with comparators, x and star wildcards, tilde, caret, hyphen
+ranges, conjunction and alternatives separated by '||'. Empty alternatives match all releases.
+Prereleases require a comparator naming a prerelease of the same numeric core in the matching
+alternative. Invalid syntax or numbers are errors, including unknown tokens, Ivy syntax and
+latest. Version selection validates the range even for an empty array and refuses every invalid
+array entry with its zero based index. Coercion extracts the first sequence with at most sixteen
+digits per component, fills missing components with zero, and drops all suffixes. An invalid
+first match is an error.
+
+=== a version parsed
+semver.parse
+"1.2.3"
+---
+value: {"version":"1.2.3","major":1,"minor":2,"patch":3,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":[]}
+
+=== a version with pre-release and build parsed
+semver.parse
+"1.0.0-beta.2+build.456"
+---
+value: {"version":"1.0.0-beta.2+build.456","major":1,"minor":0,"patch":0,"isStable":false,"isPreRelease":true,"preRelease":["beta","2"],"buildMetadata":["build","456"]}
+
+=== a version with a v parsed
+semver.parse
+"v2.3.5-alpha"
+---
+value: {"version":"2.3.5-alpha","major":2,"minor":3,"patch":5,"isStable":false,"isPreRelease":true,"preRelease":["alpha"],"buildMetadata":[]}
+
+=== a version with white space parsed
+semver.parse
+"   1.2.3   "
+---
+error: Invalid semantic version: '   1.2.3   '.
+
+=== a version below 1 parsed
+semver.parse
+"0.1.0"
+---
+value: {"version":"0.1.0","major":0,"minor":1,"patch":0,"isStable":false,"isPreRelease":false,"preRelease":[],"buildMetadata":[]}
+
+=== a version with build metadata only parsed
+semver.parse
+"1.0.0+build.123.sha.5114f85"
+---
+value: {"version":"1.0.0+build.123.sha.5114f85","major":1,"minor":0,"patch":0,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":["build","123","sha","5114f85"]}
+
+=== a version with a capital V parsed
+semver.parse
+"V1.0.0"
+---
+error: Invalid semantic version: 'V1.0.0'.
+
+=== a version with two parts parsed
+semver.parse
+"1.2"
+---
+error: Invalid semantic version: '1.2'.
+
+=== a version with four parts parsed
+semver.parse
+"1.0.0.0"
+---
+error: Invalid semantic version: '1.0.0.0'.
+
+=== a version with a leading zero parsed
+semver.parse
+"01.2.3"
+---
+error: Invalid semantic version: '01.2.3'.
+
+=== a version with a numeric pre-release identifier with a leading zero parsed
+semver.parse
+"1.2.3-01"
+---
+error: Invalid semantic version: '1.2.3-01'.
+
+=== a version with an alphanumeric pre-release identifier with a leading zero parsed
+semver.parse
+"1.2.3-01a"
+---
+value: {"version":"1.2.3-01a","major":1,"minor":2,"patch":3,"isStable":false,"isPreRelease":true,"preRelease":["01a"],"buildMetadata":[]}
+
+=== a version with an empty pre-release identifier parsed
+semver.parse
+"1.2.3-alpha..1"
+---
+error: Invalid semantic version: '1.2.3-alpha..1'.
+
+=== a version with a hyphen in its pre-release parsed
+semver.parse
+"1.2.3-a-b--c"
+---
+value: {"version":"1.2.3-a-b--c","major":1,"minor":2,"patch":3,"isStable":false,"isPreRelease":true,"preRelease":["a-b--c"],"buildMetadata":[]}
+
+=== a version with the largest major parsed
+semver.parse
+"2147483647.0.0"
+---
+value: {"version":"2147483647.0.0","major":2147483647,"minor":0,"patch":0,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":[]}
+
+=== a version with a major beyond the largest parsed
+semver.parse
+"2147483648.0.0"
+---
+value: {"version":"2147483648.0.0","major":2147483648,"minor":0,"patch":0,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":[]}
+
+=== a version with a pre-release identifier of many digits parsed
+semver.parse
+"1.0.0-99999999999999999999"
+---
+value: {"version":"1.0.0-99999999999999999999","major":1,"minor":0,"patch":0,"isStable":false,"isPreRelease":true,"preRelease":["99999999999999999999"],"buildMetadata":[]}
+
+=== an empty text parsed as a version
+semver.parse
+""
+---
+error: Invalid semantic version: ''.
+
+=== letters parsed as a version
+semver.parse
+"a.b.c"
+---
+error: Invalid semantic version: 'a.b.c'.
+
+=== a number parsed as a version
+semver.parse
+1
+---
+error: Function 'semver.parse' argument 0: expected TextValue but received NumberValue
+
+=== a valid version
+semver.isValid
+"1.0.0-alpha"
+---
+value: true
+
+=== an invalid version
+semver.isValid
+"1.0"
+---
+value: false
+
+=== a version with a v is valid
+semver.isValid
+"v1.0.0"
+---
+value: true
+
+=== a version with a major beyond the largest is invalid
+semver.isValid
+"2147483648.0.0"
+---
+value: true
+
+=== a lower version compared
+semver.compare
+"1.0.0"
+"2.0.0"
+---
+value: -1
+
+=== an equal version compared
+semver.compare
+"1.0.0"
+"1.0.0"
+---
+value: 0
+
+=== a higher minor compared
+semver.compare
+"1.1.0"
+"1.0.0"
+---
+value: 1
+
+=== a pre-release compared with its release
+semver.compare
+"1.0.0-alpha"
+"1.0.0"
+---
+value: -1
+
+=== versions differing in build metadata compared
+semver.compare
+"1.0.0+build.1"
+"1.0.0+build.2"
+---
+value: 0
+
+=== alpha compared with beta
+semver.compare
+"1.0.0-alpha"
+"1.0.0-beta"
+---
+value: -1
+
+=== numeric identifiers compared as numbers
+semver.compare
+"1.0.0-2"
+"1.0.0-10"
+---
+value: -1
+
+=== a numeric identifier compared with a text
+semver.compare
+"1.0.0-1"
+"1.0.0-alpha"
+---
+value: -1
+
+=== a shorter pre-release compared with a longer one
+semver.compare
+"1.0.0-alpha"
+"1.0.0-alpha.1"
+---
+value: -1
+
+=== alphanumeric identifiers compared by their digits
+semver.compare
+"1.0.0-rc2"
+"1.0.0-rc10"
+---
+value: 1
+
+=== alphanumeric identifiers with different prefixes compared
+semver.compare
+"1.0.0-a10"
+"1.0.0-b2"
+---
+value: -1
+
+=== alphanumeric identifiers with digits first compared
+semver.compare
+"1.0.0-1a"
+"1.0.0-1b"
+---
+value: -1
+
+=== alphanumeric identifiers with more parts compared
+semver.compare
+"1.0.0-a1b"
+"1.0.0-a1"
+---
+value: 1
+
+=== alphanumeric identifiers with equal digits compared by the rest
+semver.compare
+"1.0.0-a1b"
+"1.0.0-a1c"
+---
+value: -1
+
+=== alphanumeric identifiers with several runs of digits compared
+semver.compare
+"1.0.0-a1b2"
+"1.0.0-a1b10"
+---
+value: 1
+
+=== an identifier undef compared
+semver.compare
+"1.0.0-undef"
+"1.0.0-alpha"
+---
+value: 1
+
+=== pre-release identifiers in upper and lower case compared
+semver.compare
+"1.0.0-Alpha"
+"1.0.0-alpha"
+---
+value: -1
+
+=== numeric identifiers beyond 64 bits compared
+semver.compare
+"1.0.0-99999999999999999999"
+"1.0.0-1"
+---
+value: 1
+
+=== an invalid version compared
+semver.compare
+"1.0"
+"1.0.0"
+---
+error: Invalid semantic version: '1.0'.
+
+=== an invalid second version compared
+semver.compare
+"1.0.0"
+"x"
+---
+error: Invalid semantic version: 'x'.
+
+=== equal versions
+semver.equals
+"1.0.0+build.1"
+"1.0.0+build.2"
+---
+value: true
+
+=== different versions
+semver.equals
+"1.0.0"
+"1.0.1"
+---
+value: false
+
+=== a version with a v equal to one without
+semver.equals
+"v1.0.0"
+"1.0.0"
+---
+value: true
+
+=== an invalid version in equals
+semver.equals
+"1"
+"1.0.0"
+---
+error: Invalid semantic version: '1'.
+
+=== a lower version
+semver.isLower
+"1.0.0-alpha"
+"1.0.0"
+---
+value: true
+
+=== a version not lower
+semver.isLower
+"2.0.0"
+"1.0.0"
+---
+value: false
+
+=== an invalid version in isLower
+semver.isLower
+"1.0.0"
+""
+---
+error: Invalid semantic version: ''.
+
+=== a higher version
+semver.isHigher
+"2.0.0"
+"1.0.0"
+---
+value: true
+
+=== an equal version not higher
+semver.isHigher
+"1.0.0"
+"1.0.0"
+---
+value: false
+
+=== an invalid version in isHigher
+semver.isHigher
+"x"
+"1.0.0"
+---
+error: Invalid semantic version: 'x'.
+
+=== an equal version lower or equal
+semver.isLowerOrEqual
+"1.0.0"
+"1.0.0+b"
+---
+value: true
+
+=== a higher version not lower or equal
+semver.isLowerOrEqual
+"1.0.1"
+"1.0.0"
+---
+value: false
+
+=== an invalid version in isLowerOrEqual
+semver.isLowerOrEqual
+"1.0.0"
+"1"
+---
+error: Invalid semantic version: '1'.
+
+=== a higher version higher or equal
+semver.isHigherOrEqual
+"2.5.0"
+"2.0.0"
+---
+value: true
+
+=== a lower version not higher or equal
+semver.isHigherOrEqual
+"1.0.0-rc.1"
+"1.0.0"
+---
+value: false
+
+=== an invalid version in isHigherOrEqual
+semver.isHigherOrEqual
+"1"
+"1.0.0"
+---
+error: Invalid semantic version: '1'.
+
+=== versions with the same major
+semver.haveSameMajor
+"1.0.0"
+"1.5.3"
+---
+value: true
+
+=== versions with different majors
+semver.haveSameMajor
+"1.0.0"
+"2.0.0"
+---
+value: false
+
+=== an invalid version in haveSameMajor
+semver.haveSameMajor
+"1"
+"1.0.0"
+---
+error: Invalid semantic version: '1'.
+
+=== versions with the same minor
+semver.haveSameMinor
+"1.2.0"
+"1.2.5"
+---
+value: true
+
+=== versions with the same minor and different majors
+semver.haveSameMinor
+"1.2.0"
+"2.2.0"
+---
+value: false
+
+=== an invalid version in haveSameMinor
+semver.haveSameMinor
+"1.2"
+"1.2.0"
+---
+error: Invalid semantic version: '1.2'.
+
+=== versions with the same patch
+semver.haveSamePatch
+"1.2.3-alpha"
+"1.2.3-beta"
+---
+value: true
+
+=== versions with different patches
+semver.haveSamePatch
+"1.2.3"
+"1.2.4"
+---
+value: false
+
+=== an invalid version in haveSamePatch
+semver.haveSamePatch
+"1.2.3"
+"1.2"
+---
+error: Invalid semantic version: '1.2'.
+
+=== a compatible version
+semver.isCompatibleWith
+"2.3.5"
+"2.8.1"
+---
+value: true
+
+=== an incompatible major
+semver.isCompatibleWith
+"1.0.0"
+"2.0.0"
+---
+value: false
+
+=== a compatible version below 1 with the same minor
+semver.isCompatibleWith
+"0.2.0"
+"0.2.5"
+---
+value: true
+
+=== an incompatible version below 1 with another minor
+semver.isCompatibleWith
+"0.2.0"
+"0.3.0"
+---
+value: false
+
+=== a version of major 1 compatible with major 0
+semver.isCompatibleWith
+"1.0.0"
+"0.1.0"
+---
+value: false
+
+=== an invalid version in isCompatibleWith
+semver.isCompatibleWith
+"1"
+"1.0.0"
+---
+error: Invalid semantic version: '1'.
+
+=== a version between two others
+semver.isBetween
+"2.0.0"
+"1.0.0"
+"3.0.0"
+---
+value: true
+
+=== a version at the lower bound
+semver.isBetween
+"1.0.0"
+"1.0.0"
+"3.0.0"
+---
+value: true
+
+=== a version at the upper bound
+semver.isBetween
+"3.0.0"
+"1.0.0"
+"3.0.0"
+---
+value: true
+
+=== a version above the bounds
+semver.isBetween
+"4.0.0"
+"1.0.0"
+"3.0.0"
+---
+value: false
+
+=== a version with bounds reversed
+semver.isBetween
+"2.0.0"
+"3.0.0"
+"1.0.0"
+---
+value: false
+
+=== an invalid bound in isBetween
+semver.isBetween
+"2.0.0"
+"1.0.0"
+"3"
+---
+error: Invalid semantic version: '3'.
+
+=== a pre-release
+semver.isPreRelease
+"1.0.0-alpha"
+---
+value: true
+
+=== a release is no pre-release
+semver.isPreRelease
+"1.0.0"
+---
+value: false
+
+=== a version below 1 without identifiers is no prerelease
+semver.isPreRelease
+"0.9.0"
+---
+value: false
+
+=== an invalid version in isPreRelease
+semver.isPreRelease
+"1.0"
+---
+error: Invalid semantic version: '1.0'.
+
+=== a stable version
+semver.isStable
+"1.0.0+build.123"
+---
+value: true
+
+=== a pre-release is not stable
+semver.isStable
+"1.0.0-beta.1"
+---
+value: false
+
+=== a version below 1 is not stable
+semver.isStable
+"0.1.0"
+---
+value: false
+
+=== an invalid version in isStable
+semver.isStable
+"x"
+---
+error: Invalid semantic version: 'x'.
+
+=== the major of a version
+semver.getMajor
+"10.20.30"
+---
+value: 10
+
+=== the major of an invalid version
+semver.getMajor
+"10.20"
+---
+error: Invalid semantic version: '10.20'.
+
+=== the minor of a version
+semver.getMinor
+"10.20.30"
+---
+value: 20
+
+=== the minor of an invalid version
+semver.getMinor
+""
+---
+error: Invalid semantic version: ''.
+
+=== the patch of a version
+semver.getPatch
+"v10.20.30-rc.1"
+---
+value: 30
+
+=== the patch of an invalid version
+semver.getPatch
+"1"
+---
+error: Invalid semantic version: '1'.
+
+=== the version '1.5.0' in the range '>=1.0.0'
+semver.satisfies
+"1.5.0"
+">=1.0.0"
+---
+value: true
+
+=== the version '0.9.0' in the range '>=1.0.0'
+semver.satisfies
+"0.9.0"
+">=1.0.0"
+---
+value: false
+
+=== the version '1.5.0' in the range '>=1.0.0 <2.0.0'
+semver.satisfies
+"1.5.0"
+">=1.0.0 <2.0.0"
+---
+value: true
+
+=== the version '2.0.0' in the range '>=1.0.0 <2.0.0'
+semver.satisfies
+"2.0.0"
+">=1.0.0 <2.0.0"
+---
+value: false
+
+=== the version '1.5.0' in the range '>= 1.0.0'
+semver.satisfies
+"1.5.0"
+">= 1.0.0"
+---
+value: true
+
+=== the version '1.0.0' in the range '=1.0.0'
+semver.satisfies
+"1.0.0"
+"=1.0.0"
+---
+value: true
+
+=== the version '1.0.0' in the range '1.0.0'
+semver.satisfies
+"1.0.0"
+"1.0.0"
+---
+value: true
+
+=== the version '1.0.0' in the range 'v1.0.0'
+semver.satisfies
+"1.0.0"
+"v1.0.0"
+---
+value: true
+
+=== the version '1.0.1' in the range '<=1.0.0'
+semver.satisfies
+"1.0.1"
+"<=1.0.0"
+---
+value: false
+
+=== the version '0.5.0' in the range '<1.0.0'
+semver.satisfies
+"0.5.0"
+"<1.0.0"
+---
+value: true
+
+=== the version '1.0.1' in the range '>1.0.0'
+semver.satisfies
+"1.0.1"
+">1.0.0"
+---
+value: true
+
+=== the version '2.5.0' in the range '>=1.0.0 <2.0.0 || >=2.5.0'
+semver.satisfies
+"2.5.0"
+">=1.0.0 <2.0.0 || >=2.5.0"
+---
+value: true
+
+=== the version '1.5.0' in the range '1.2.3 - 2.3.4'
+semver.satisfies
+"1.5.0"
+"1.2.3 - 2.3.4"
+---
+value: true
+
+=== the version '2.3.4' in the range '1.2.3 - 2.3.4'
+semver.satisfies
+"2.3.4"
+"1.2.3 - 2.3.4"
+---
+value: true
+
+=== the version '2.3.5' in the range '1.2.3 - 2.3.4'
+semver.satisfies
+"2.3.5"
+"1.2.3 - 2.3.4"
+---
+value: false
+
+=== the version '2.9.9' in the range '1.2 - 2.x'
+semver.satisfies
+"2.9.9"
+"1.2 - 2.x"
+---
+value: true
+
+=== the version '3.0.0' in the range '1.2 - 2'
+semver.satisfies
+"3.0.0"
+"1.2 - 2"
+---
+value: false
+
+=== the version '2.3.4' in the range '1.2.3 - 2.3.4-rc'
+semver.satisfies
+"2.3.4"
+"1.2.3 - 2.3.4-rc"
+---
+value: false
+
+=== the version '1.2.5' in the range '1.2.x'
+semver.satisfies
+"1.2.5"
+"1.2.x"
+---
+value: true
+
+=== the version '1.3.0' in the range '1.2.x'
+semver.satisfies
+"1.3.0"
+"1.2.x"
+---
+value: false
+
+=== the version '1.9.9' in the range '1.x'
+semver.satisfies
+"1.9.9"
+"1.x"
+---
+value: true
+
+=== the version '2.0.0' in the range '1'
+semver.satisfies
+"2.0.0"
+"1"
+---
+value: false
+
+=== the version '5.0.0' in the range '*'
+semver.satisfies
+"5.0.0"
+"*"
+---
+value: true
+
+=== the version '5.0.0' in the range ''
+semver.satisfies
+"5.0.0"
+""
+---
+value: true
+
+=== the version '1.2.9' in the range '~1.2.3'
+semver.satisfies
+"1.2.9"
+"~1.2.3"
+---
+value: true
+
+=== the version '1.3.0' in the range '~1.2.3'
+semver.satisfies
+"1.3.0"
+"~1.2.3"
+---
+value: false
+
+=== the version '1.2.0' in the range '~1.2'
+semver.satisfies
+"1.2.0"
+"~1.2"
+---
+value: true
+
+=== the version '1.9.0' in the range '~1'
+semver.satisfies
+"1.9.0"
+"~1"
+---
+value: true
+
+=== the version '1.2.4' in the range '~1.2.3-beta'
+semver.satisfies
+"1.2.4"
+"~1.2.3-beta"
+---
+value: true
+
+=== the version '1.9.0' in the range '^1.2.3'
+semver.satisfies
+"1.9.0"
+"^1.2.3"
+---
+value: true
+
+=== the version '2.0.0' in the range '^1.2.3'
+semver.satisfies
+"2.0.0"
+"^1.2.3"
+---
+value: false
+
+=== the version '0.2.9' in the range '^0.2.3'
+semver.satisfies
+"0.2.9"
+"^0.2.3"
+---
+value: true
+
+=== the version '0.3.0' in the range '^0.2.3'
+semver.satisfies
+"0.3.0"
+"^0.2.3"
+---
+value: false
+
+=== the version '0.0.3' in the range '^0.0.3'
+semver.satisfies
+"0.0.3"
+"^0.0.3"
+---
+value: true
+
+=== the version '0.0.4' in the range '^0.0.3'
+semver.satisfies
+"0.0.4"
+"^0.0.3"
+---
+value: false
+
+=== the version '1.5.0' in the range '^1.x'
+semver.satisfies
+"1.5.0"
+"^1.x"
+---
+value: true
+
+=== the version '0.5.0' in the range '^0.x'
+semver.satisfies
+"0.5.0"
+"^0.x"
+---
+value: true
+
+=== the version '1.2.3-beta' in the range '^1.2.3-alpha'
+semver.satisfies
+"1.2.3-beta"
+"^1.2.3-alpha"
+---
+value: true
+
+=== the version '1.2.4-beta' in the range '^1.2.3-alpha'
+semver.satisfies
+"1.2.4-beta"
+"^1.2.3-alpha"
+---
+value: false
+
+=== the version '1.0.0-alpha' in the range '*'
+semver.satisfies
+"1.0.0-alpha"
+"*"
+---
+value: false
+
+=== the version '1.0.0-rc.1' in the range '>=1.0.0-alpha'
+semver.satisfies
+"1.0.0-rc.1"
+">=1.0.0-alpha"
+---
+value: true
+
+=== the version '1.0.1-rc.1' in the range '>=1.0.0-alpha'
+semver.satisfies
+"1.0.1-rc.1"
+">=1.0.0-alpha"
+---
+value: false
+
+=== the version '1.5.0' in the range '>1.x'
+semver.satisfies
+"1.5.0"
+">1.x"
+---
+value: false
+
+=== the version '2.5.0' in the range '>1.x'
+semver.satisfies
+"2.5.0"
+">1.x"
+---
+value: true
+
+=== the version '1.5.0' in the range '>1.2.x'
+semver.satisfies
+"1.5.0"
+">1.2.x"
+---
+value: true
+
+=== the version '1.2.9' in the range '<=1.2.x'
+semver.satisfies
+"1.2.9"
+"<=1.2.x"
+---
+value: true
+
+=== the version '1.3.0' in the range '<=1.2.x'
+semver.satisfies
+"1.3.0"
+"<=1.2.x"
+---
+value: false
+
+=== the version '1.3.0' in the range '<1.2.x'
+semver.satisfies
+"1.3.0"
+"<1.2.x"
+---
+value: false
+
+=== the version '1.0.0' in the range '=1.x'
+semver.satisfies
+"1.0.0"
+"=1.x"
+---
+value: true
+
+=== the version '1.5.0' in the range '>=1.x'
+semver.satisfies
+"1.5.0"
+">=1.x"
+---
+value: true
+
+=== the version '1.5.0' in the range '[1.0,2.0]'
+semver.satisfies
+"1.5.0"
+"[1.0,2.0]"
+---
+error: Invalid range: '[1.0,2.0]'.
+
+=== the version '2.0.0' in the range '[1.0,2.0['
+semver.satisfies
+"2.0.0"
+"[1.0,2.0["
+---
+error: Invalid range: '[1.0,2.0['.
+
+=== the version '1.0.0' in the range ']1.0,2.0]'
+semver.satisfies
+"1.0.0"
+"]1.0,2.0]"
+---
+error: Invalid range: ']1.0,2.0]'.
+
+=== the version '1.0.0' in the range '[1.0.0,)'
+semver.satisfies
+"1.0.0"
+"[1.0.0,)"
+---
+error: Invalid range: '[1.0.0,)'.
+
+=== the version '3.0.0' in the range '(,2.0.0]'
+semver.satisfies
+"3.0.0"
+"(,2.0.0]"
+---
+error: Invalid range: '(,2.0.0]'.
+
+=== the version '1.5.0' in the range 'latest'
+semver.satisfies
+"1.5.0"
+"latest"
+---
+error: Invalid range: 'latest'.
+
+=== the version '1.0.0' in the range 'garbage'
+semver.satisfies
+"1.0.0"
+"garbage"
+---
+error: Invalid range: 'garbage'.
+
+=== the version '1.0.0' in the range '>=x'
+semver.satisfies
+"1.0.0"
+">=x"
+---
+value: true
+
+=== the version '1.0.0' in the range '>=1.0.0 garbage'
+semver.satisfies
+"1.0.0"
+">=1.0.0 garbage"
+---
+error: Invalid range: '>=1.0.0 garbage'.
+
+=== the version '1.0.0' in the range '^1.2.3 ^2'
+semver.satisfies
+"1.0.0"
+"^1.2.3 ^2"
+---
+value: false
+
+=== the version '1.0.0' in the range '||'
+semver.satisfies
+"1.0.0"
+"||"
+---
+value: true
+
+=== the version '1.0.0' in the range '>=1.0.0 ||'
+semver.satisfies
+"1.0.0"
+">=1.0.0 ||"
+---
+value: true
+
+=== the version '3.0.0' in the range '1.x 3.x'
+semver.satisfies
+"3.0.0"
+"1.x 3.x"
+---
+value: false
+
+=== the version '1.0.0' in the range '>=2147483648.0.0'
+semver.satisfies
+"1.0.0"
+">=2147483648.0.0"
+---
+value: false
+
+=== the version '1.0.0' in the range '^2147483647.0.0'
+semver.satisfies
+"1.0.0"
+"^2147483647.0.0"
+---
+value: false
+
+=== the version '1.0.0' in the range '~2147483647.2147483647.0'
+semver.satisfies
+"1.0.0"
+"~2147483647.2147483647.0"
+---
+value: false
+
+=== the version '1.0.0' in the range '>=99999999999.0.0'
+semver.satisfies
+"1.0.0"
+">=99999999999.0.0"
+---
+value: false
+
+=== the version '1.0.0' in the range '^99999999999'
+semver.satisfies
+"1.0.0"
+"^99999999999"
+---
+value: false
+
+=== the version '1.0.0' in the range '=>1.0.0'
+semver.satisfies
+"1.0.0"
+"=>1.0.0"
+---
+error: Invalid range: '=>1.0.0'.
+
+=== the version '1.0.0' in the range '>==1.0.0'
+semver.satisfies
+"1.0.0"
+">==1.0.0"
+---
+error: Invalid range: '>==1.0.0'.
+
+=== the version '1.0.0-alpha' in the range '1.0.0-alpha'
+semver.satisfies
+"1.0.0-alpha"
+"1.0.0-alpha"
+---
+value: true
+
+=== the version '1' in the range '>=1.0.0'
+semver.satisfies
+"1"
+">=1.0.0"
+---
+error: Invalid semantic version: '1'.
+
+=== the version '1.0.0' in the range '1.0.0 - 2.0.0 - 3.0.0'
+semver.satisfies
+"1.0.0"
+"1.0.0 - 2.0.0 - 3.0.0"
+---
+error: Invalid range: '1.0.0 - 2.0.0 - 3.0.0'.
+
+=== the version '  1.0.0  ' in the range '  >=1.0.0  '
+semver.satisfies
+"  1.0.0  "
+"  >=1.0.0  "
+---
+error: Invalid semantic version: '  1.0.0  '.
+
+=== the highest version in a range
+semver.maxSatisfying
+["1.0.0", "1.5.0", "2.0.0", "1.9.9"]
+"^1.0.0"
+---
+value: "1.9.9"
+
+=== the highest version in a range without one
+semver.maxSatisfying
+["3.0.0"]
+"^1.0.0"
+---
+value: null
+
+=== the highest version in a range of no versions
+semver.maxSatisfying
+[]
+"*"
+---
+value: null
+
+=== the highest version in a range refuses other values
+semver.maxSatisfying
+[1, "1.2.0", null, "1.1.0"]
+"1.x"
+---
+error: Invalid semantic version at index 0.
+
+=== the highest version in a range with an invalid version
+semver.maxSatisfying
+["1.0.0", "x"]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== the highest version in a range with equal versions
+semver.maxSatisfying
+["1.0.0+a", "1.0.0+b"]
+"*"
+---
+value: "1.0.0+a"
+
+=== the highest version in a range written with a v
+semver.maxSatisfying
+["v1.0.0"]
+"*"
+---
+value: "1.0.0"
+
+=== the lowest version in a range
+semver.minSatisfying
+["1.0.0", "1.5.0", "2.0.0", "1.9.9"]
+"^1.0.0"
+---
+value: "1.0.0"
+
+=== the lowest version in a range without one
+semver.minSatisfying
+["3.0.0"]
+"^1.0.0"
+---
+value: null
+
+=== the lowest version in a range with an invalid version
+semver.minSatisfying
+["x"]
+"*"
+---
+error: Invalid semantic version at index 0.
+
+=== the lowest version in a range of pre-releases
+semver.minSatisfying
+["1.0.0-beta", "1.0.0-alpha", "1.0.0"]
+">=1.0.0-alpha"
+---
+value: "1.0.0-alpha"
+
+=== the text '1' coerced
+semver.coerce
+"1"
+---
+value: "1.0.0"
+
+=== the text '1.2' coerced
+semver.coerce
+"1.2"
+---
+value: "1.2.0"
+
+=== the text '1.2.3' coerced
+semver.coerce
+"1.2.3"
+---
+value: "1.2.3"
+
+=== the text 'v1.2.3' coerced
+semver.coerce
+"v1.2.3"
+---
+value: "1.2.3"
+
+=== the text 'version 1.2.3 final' coerced
+semver.coerce
+"version 1.2.3 final"
+---
+value: "1.2.3"
+
+=== the text '1.2.3.4' coerced
+semver.coerce
+"1.2.3.4"
+---
+value: "1.2.3"
+
+=== the text '01.002.0003' coerced
+semver.coerce
+"01.002.0003"
+---
+error: Cannot coerce to valid semantic version.
+
+=== the text 'abc' coerced
+semver.coerce
+"abc"
+---
+error: Cannot coerce to valid semantic version.
+
+=== the text 'x1y' coerced
+semver.coerce
+"x1y"
+---
+value: "1.0.0"
+
+=== the text '1.2.3-alpha' coerced
+semver.coerce
+"1.2.3-alpha"
+---
+value: "1.2.3"
+
+=== the text '12345678901234567' coerced
+semver.coerce
+"12345678901234567"
+---
+error: Cannot coerce to valid semantic version.
+
+=== the text '1234567890123456' coerced
+semver.coerce
+"1234567890123456"
+---
+value: "1234567890123456.0.0"
+
+=== the text '9999999999' coerced
+semver.coerce
+"9999999999"
+---
+value: "9999999999.0.0"
+
+=== the text 'a1.b2' coerced
+semver.coerce
+"a1.b2"
+---
+value: "1.0.0"
+
+=== the text '1.2.3.' coerced
+semver.coerce
+"1.2.3."
+---
+value: "1.2.3"
+
+=== an empty text coerced
+semver.coerce
+""
+---
+error: Cannot coerce empty string.
+
+=== a blank text coerced
+semver.coerce
+" "
+---
+error: Cannot coerce to valid semantic version.
+
+=== the difference of '1.0.0' and '2.0.0'
+semver.diff
+"1.0.0"
+"2.0.0"
+---
+value: "major"
+
+=== the difference of '1.0.0' and '1.1.0'
+semver.diff
+"1.0.0"
+"1.1.0"
+---
+value: "minor"
+
+=== the difference of '1.0.0' and '1.0.1'
+semver.diff
+"1.0.0"
+"1.0.1"
+---
+value: "patch"
+
+=== the difference of '1.0.0' and '1.0.0-alpha'
+semver.diff
+"1.0.0"
+"1.0.0-alpha"
+---
+value: "prerelease"
+
+=== the difference of '1.0.0-alpha' and '1.0.0-beta'
+semver.diff
+"1.0.0-alpha"
+"1.0.0-beta"
+---
+value: "prerelease"
+
+=== the difference of '2.3.5' and '2.3.5+build'
+semver.diff
+"2.3.5"
+"2.3.5+build"
+---
+value: "none"
+
+=== the difference of '1.0.0' and '1.0.0'
+semver.diff
+"1.0.0"
+"1.0.0"
+---
+value: "none"
+
+=== the difference of '2.0.0' and '1.0.0'
+semver.diff
+"2.0.0"
+"1.0.0"
+---
+value: "major"
+
+=== the difference of '1.0.0' and 'x'
+semver.diff
+"1.0.0"
+"x"
+---
+error: Invalid semantic version: 'x'.
+
+=== alphanumeric identifiers with different lengths return a unit sign
+semver.compare
+"1.0.0-a1b2c3"
+"1.0.0-a1"
+---
+value: 1
+
+=== alphanumeric identifiers compare lexically
+semver.compare
+"1.0.0-1a1b"
+"1.0.0-1a1c"
+---
+value: -1
+
+=== the highest version in a range with a number beyond the integers
+semver.maxSatisfying
+["1.0.0"]
+">=99999999999.0.0"
+---
+value: null
+
+=== the highest version in a range with a number beyond the integers and no versions
+semver.maxSatisfying
+[1]
+">=99999999999.0.0"
+---
+error: Invalid semantic version at index 0.
+
+=== caret with zero major rejects later majors
+semver.satisfies
+"5.0.0"
+"^0.x"
+---
+value: false
+
+=== caret with zero major and minor permits patch updates
+semver.satisfies
+"0.0.9"
+"^0.0.x"
+---
+value: true
+
+=== mixed identifiers follow ASCII order
+semver.compare
+"1.0.0-alpha10"
+"1.0.0-alpha9"
+---
+value: -1
+
+=== an invalid suffix is an error even after a satisfied comparator
+semver.satisfies
+"1.0.0"
+">=1.0.0 garbage"
+---
+error: Invalid range: '>=1.0.0 garbage'.
+
+=== strict parser normal release
+semver.parse
+"1.2.3"
+---
+value: {"version": "1.2.3", "major": 1, "minor": 2, "patch": 3, "isStable": true, "isPreRelease": false, "preRelease": [], "buildMetadata": []}
+
+=== strict parser initial development
+semver.parse
+"0.1.0"
+---
+value: {"version": "0.1.0", "major": 0, "minor": 1, "patch": 0, "isStable": false, "isPreRelease": false, "preRelease": [], "buildMetadata": []}
+
+=== strict parser initial prerelease
+semver.parse
+"0.0.0-alpha"
+---
+value: {"version": "0.0.0-alpha", "major": 0, "minor": 0, "patch": 0, "isStable": false, "isPreRelease": true, "preRelease": ["alpha"], "buildMetadata": []}
+
+=== strict parser tagged release
+semver.parse
+"v1.2.3"
+---
+value: {"version": "1.2.3", "major": 1, "minor": 2, "patch": 3, "isStable": true, "isPreRelease": false, "preRelease": [], "buildMetadata": []}
+
+=== strict parser ordinary undef identifier
+semver.parse
+"1.2.3-undef"
+---
+value: {"version": "1.2.3-undef", "major": 1, "minor": 2, "patch": 3, "isStable": false, "isPreRelease": true, "preRelease": ["undef"], "buildMetadata": []}
+
+=== strict parser build with leading zeros
+semver.parse
+"1.2.3+00001"
+---
+value: {"version": "1.2.3+00001", "major": 1, "minor": 2, "patch": 3, "isStable": true, "isPreRelease": false, "preRelease": [], "buildMetadata": ["00001"]}
+
+=== strict parser numeric build maximum
+semver.parse
+"1.2.3+0009007199254740991"
+---
+value: {"version": "1.2.3+0009007199254740991", "major": 1, "minor": 2, "patch": 3, "isStable": true, "isPreRelease": false, "preRelease": [], "buildMetadata": ["0009007199254740991"]}
+
+=== strict parser numeric prerelease maximum
+semver.parse
+"1.2.3-9007199254740991"
+---
+value: {"version": "1.2.3-9007199254740991", "major": 1, "minor": 2, "patch": 3, "isStable": false, "isPreRelease": true, "preRelease": ["9007199254740991"], "buildMetadata": []}
+
+=== strict parser all components maximum
+semver.parse
+"9007199254740991.9007199254740991.9007199254740991"
+---
+value: {"version": "9007199254740991.9007199254740991.9007199254740991", "major": 9007199254740991, "minor": 9007199254740991, "patch": 9007199254740991, "isStable": true, "isPreRelease": false, "preRelease": [], "buildMetadata": []}
+
+=== strict parser identifier with hyphens
+semver.parse
+"1.2.3--alpha-+build-"
+---
+value: {"version": "1.2.3--alpha-+build-", "major": 1, "minor": 2, "patch": 3, "isStable": false, "isPreRelease": true, "preRelease": ["-alpha-"], "buildMetadata": ["build-"]}
+
+=== strict parser large mixed identifier
+semver.parse
+"1.2.3-a9999999999999999999999999"
+---
+value: {"version": "1.2.3-a9999999999999999999999999", "major": 1, "minor": 2, "patch": 3, "isStable": false, "isPreRelease": true, "preRelease": ["a9999999999999999999999999"], "buildMetadata": []}
+
+=== strict parser invalid version 0
+semver.parse
+""
+---
+error: Invalid semantic version: ''.
+
+=== strict parser invalid version 1
+semver.parse
+" "
+---
+error: Invalid semantic version: ' '.
+
+=== strict parser invalid version 2
+semver.parse
+"1"
+---
+error: Invalid semantic version: '1'.
+
+=== strict parser invalid version 3
+semver.parse
+"1.2"
+---
+error: Invalid semantic version: '1.2'.
+
+=== strict parser invalid version 4
+semver.parse
+"1.2.3.4"
+---
+error: Invalid semantic version: '1.2.3.4'.
+
+=== strict parser invalid version 5
+semver.parse
+"V1.2.3"
+---
+error: Invalid semantic version: 'V1.2.3'.
+
+=== strict parser invalid version 6
+semver.parse
+"=1.2.3"
+---
+error: Invalid semantic version: '=1.2.3'.
+
+=== strict parser invalid version 7
+semver.parse
+"vv1.2.3"
+---
+error: Invalid semantic version: 'vv1.2.3'.
+
+=== strict parser invalid version 8
+semver.parse
+"01.2.3"
+---
+error: Invalid semantic version: '01.2.3'.
+
+=== strict parser invalid version 9
+semver.parse
+"1.02.3"
+---
+error: Invalid semantic version: '1.02.3'.
+
+=== strict parser invalid version 10
+semver.parse
+"1.2.03"
+---
+error: Invalid semantic version: '1.2.03'.
+
+=== strict parser invalid version 11
+semver.parse
+"1.2.3-01"
+---
+error: Invalid semantic version: '1.2.3-01'.
+
+=== strict parser invalid version 12
+semver.parse
+"1.2.3-"
+---
+error: Invalid semantic version: '1.2.3-'.
+
+=== strict parser invalid version 13
+semver.parse
+"1.2.3+"
+---
+error: Invalid semantic version: '1.2.3+'.
+
+=== strict parser invalid version 14
+semver.parse
+"1.2.3-alpha..1"
+---
+error: Invalid semantic version: '1.2.3-alpha..1'.
+
+=== strict parser invalid version 15
+semver.parse
+"1.2.3+build..1"
+---
+error: Invalid semantic version: '1.2.3+build..1'.
+
+=== strict parser invalid version 16
+semver.parse
+"1.2.3+a+b"
+---
+error: Invalid semantic version: '1.2.3+a+b'.
+
+=== strict parser invalid version 17
+semver.parse
+"1.2.3-abc_def"
+---
+error: Invalid semantic version: '1.2.3-abc_def'.
+
+=== strict parser invalid version 18
+semver.parse
+" 1.2.3"
+---
+error: Invalid semantic version: ' 1.2.3'.
+
+=== strict parser invalid version 19
+semver.parse
+"1.2.3 "
+---
+error: Invalid semantic version: '1.2.3 '.
+
+=== strict parser invalid version 20
+semver.parse
+"9007199254740992.0.0"
+---
+error: Invalid semantic version: '9007199254740992.0.0'.
+
+=== strict parser invalid version 21
+semver.parse
+"1.9007199254740992.0"
+---
+error: Invalid semantic version: '1.9007199254740992.0'.
+
+=== strict parser invalid version 22
+semver.parse
+"1.0.9007199254740992"
+---
+error: Invalid semantic version: '1.0.9007199254740992'.
+
+=== prerelease beyond core limit
+semver.parse
+"1.2.3-9007199254740992"
+---
+value: {"version":"1.2.3-9007199254740992","major":1,"minor":2,"patch":3,"isStable":false,"isPreRelease":true,"preRelease":["9007199254740992"],"buildMetadata":[]}
+
+=== build beyond core limit
+semver.parse
+"1.2.3+9007199254740992"
+---
+value: {"version":"1.2.3+9007199254740992","major":1,"minor":2,"patch":3,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":["9007199254740992"]}
+
+=== leading zeros in large build
+semver.parse
+"1.2.3+0009007199254740992"
+---
+value: {"version":"1.2.3+0009007199254740992","major":1,"minor":2,"patch":3,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":["0009007199254740992"]}
+
+=== strict parser invalid version 26
+semver.parse
+"999999999999999999999.0.0"
+---
+error: Invalid semantic version: '999999999999999999999.0.0'.
+
+=== prerelease beyond machine integer
+semver.parse
+"1.2.3-999999999999999999999"
+---
+value: {"version":"1.2.3-999999999999999999999","major":1,"minor":2,"patch":3,"isStable":false,"isPreRelease":true,"preRelease":["999999999999999999999"],"buildMetadata":[]}
+
+=== build beyond machine integer
+semver.parse
+"1.2.3+999999999999999999999"
+---
+value: {"version":"1.2.3+999999999999999999999","major":1,"minor":2,"patch":3,"isStable":true,"isPreRelease":false,"preRelease":[],"buildMetadata":["999999999999999999999"]}
+
+=== precedence 1.0.0-alpha before 1.0.0-alpha.1
+semver.compare
+"1.0.0-alpha"
+"1.0.0-alpha.1"
+---
+value: -1
+
+=== precedence 1.0.0-alpha.1 before 1.0.0-alpha.beta
+semver.compare
+"1.0.0-alpha.1"
+"1.0.0-alpha.beta"
+---
+value: -1
+
+=== precedence 1.0.0-alpha.beta before 1.0.0-beta
+semver.compare
+"1.0.0-alpha.beta"
+"1.0.0-beta"
+---
+value: -1
+
+=== precedence 1.0.0-beta before 1.0.0-beta.2
+semver.compare
+"1.0.0-beta"
+"1.0.0-beta.2"
+---
+value: -1
+
+=== precedence 1.0.0-beta.2 before 1.0.0-beta.11
+semver.compare
+"1.0.0-beta.2"
+"1.0.0-beta.11"
+---
+value: -1
+
+=== precedence 1.0.0-beta.11 before 1.0.0-rc.1
+semver.compare
+"1.0.0-beta.11"
+"1.0.0-rc.1"
+---
+value: -1
+
+=== precedence 1.0.0-rc.1 before 1.0.0
+semver.compare
+"1.0.0-rc.1"
+"1.0.0"
+---
+value: -1
+
+=== mixed identifiers in ASCII order
+semver.compare
+"1.0.0-alpha10"
+"1.0.0-alpha9"
+---
+value: -1
+
+=== comparison has unit sign
+semver.compare
+"1.0.0-a1b2c3"
+"1.0.0-a1"
+---
+value: 1
+
+=== upper case before lower case
+semver.compare
+"1.0.0-Z"
+"1.0.0-a"
+---
+value: -1
+
+=== numeric before alphabetic
+semver.compare
+"1.0.0-9"
+"1.0.0-a"
+---
+value: -1
+
+=== undef before release
+semver.compare
+"1.0.0-undef"
+"1.0.0"
+---
+value: -1
+
+=== undef is ordinary text
+semver.compare
+"1.0.0-undef"
+"1.0.0-alpha"
+---
+value: 1
+
+=== undef is an extra identifier
+semver.compare
+"1.0.0-alpha.undef"
+"1.0.0-alpha"
+---
+value: 1
+
+=== large numeric identifier
+semver.compare
+"1.0.0-9007199254740991"
+"1.0.0-9007199254740990"
+---
+value: 1
+
+=== build metadata has no precedence
+semver.compare
+"1.0.0+a"
+"1.0.0+b"
+---
+value: 0
+
+=== large components compare
+semver.compare
+"9007199254740991.0.0"
+"2147483648.0.0"
+---
+value: 1
+
+=== zero major caret accepts 0.0.0
+semver.satisfies
+"0.0.0"
+"^0.x"
+---
+value: true
+
+=== zero major caret accepts 0.9.9
+semver.satisfies
+"0.9.9"
+"^0.x"
+---
+value: true
+
+=== zero major caret rejects 1.0.0
+semver.satisfies
+"1.0.0"
+"^0.x"
+---
+value: false
+
+=== zero major caret rejects 5.0.0
+semver.satisfies
+"5.0.0"
+"^0.x"
+---
+value: false
+
+=== zero major minor caret accepts 0.0.0
+semver.satisfies
+"0.0.0"
+"^0.0.x"
+---
+value: true
+
+=== zero major minor caret accepts 0.0.9
+semver.satisfies
+"0.0.9"
+"^0.0.x"
+---
+value: true
+
+=== zero major minor caret rejects 0.1.0
+semver.satisfies
+"0.1.0"
+"^0.0.x"
+---
+value: false
+
+=== zero major minor caret rejects 1.0.0
+semver.satisfies
+"1.0.0"
+"^0.0.x"
+---
+value: false
+
+=== zero partial caret accepts 0.9.9
+semver.satisfies
+"0.9.9"
+"^0"
+---
+value: true
+
+=== zero partial caret rejects 1.0.0
+semver.satisfies
+"1.0.0"
+"^0"
+---
+value: false
+
+=== zero minor partial caret accepts 0.0.9
+semver.satisfies
+"0.0.9"
+"^0.0"
+---
+value: true
+
+=== zero minor partial caret rejects 0.1.0
+semver.satisfies
+"0.1.0"
+"^0.0"
+---
+value: false
+
+=== zero patch caret accepts 0.0.3
+semver.satisfies
+"0.0.3"
+"^0.0.3"
+---
+value: true
+
+=== zero patch caret rejects 0.0.2
+semver.satisfies
+"0.0.2"
+"^0.0.3"
+---
+value: false
+
+=== zero patch caret rejects 0.0.4
+semver.satisfies
+"0.0.4"
+"^0.0.3"
+---
+value: false
+
+=== zero minor caret accepts 0.2.3
+semver.satisfies
+"0.2.3"
+"^0.2.3"
+---
+value: true
+
+=== zero minor caret accepts 0.2.9
+semver.satisfies
+"0.2.9"
+"^0.2.3"
+---
+value: true
+
+=== zero minor caret rejects 0.2.2
+semver.satisfies
+"0.2.2"
+"^0.2.3"
+---
+value: false
+
+=== zero minor caret rejects 0.3.0
+semver.satisfies
+"0.3.0"
+"^0.2.3"
+---
+value: false
+
+=== partial major caret accepts 1.2.0
+semver.satisfies
+"1.2.0"
+"^1.2.x"
+---
+value: true
+
+=== partial major caret accepts 1.9.9
+semver.satisfies
+"1.9.9"
+"^1.2.x"
+---
+value: true
+
+=== partial major caret rejects 1.1.9
+semver.satisfies
+"1.1.9"
+"^1.2.x"
+---
+value: false
+
+=== partial major caret rejects 2.0.0
+semver.satisfies
+"2.0.0"
+"^1.2.x"
+---
+value: false
+
+=== major caret accepts 1.2.3
+semver.satisfies
+"1.2.3"
+"^1.2.3"
+---
+value: true
+
+=== major caret accepts 1.9.9
+semver.satisfies
+"1.9.9"
+"^1.2.3"
+---
+value: true
+
+=== major caret rejects 1.2.2
+semver.satisfies
+"1.2.2"
+"^1.2.3"
+---
+value: false
+
+=== major caret rejects 2.0.0
+semver.satisfies
+"2.0.0"
+"^1.2.3"
+---
+value: false
+
+=== prerelease caret accepts 0.0.3-beta.3
+semver.satisfies
+"0.0.3-beta.3"
+"^0.0.3-beta.2"
+---
+value: true
+
+=== prerelease caret accepts 0.0.3
+semver.satisfies
+"0.0.3"
+"^0.0.3-beta.2"
+---
+value: true
+
+=== prerelease caret rejects 0.0.3-beta.1
+semver.satisfies
+"0.0.3-beta.1"
+"^0.0.3-beta.2"
+---
+value: false
+
+=== prerelease caret rejects 0.0.4-alpha
+semver.satisfies
+"0.0.4-alpha"
+"^0.0.3-beta.2"
+---
+value: false
+
+=== prerelease tilde accepts 1.2.3-beta.3
+semver.satisfies
+"1.2.3-beta.3"
+"~1.2.3-beta.2"
+---
+value: true
+
+=== prerelease tilde accepts 1.2.3
+semver.satisfies
+"1.2.3"
+"~1.2.3-beta.2"
+---
+value: true
+
+=== prerelease tilde accepts 1.2.9
+semver.satisfies
+"1.2.9"
+"~1.2.3-beta.2"
+---
+value: true
+
+=== prerelease tilde rejects 1.2.3-beta.1
+semver.satisfies
+"1.2.3-beta.1"
+"~1.2.3-beta.2"
+---
+value: false
+
+=== prerelease tilde rejects 1.2.4-beta
+semver.satisfies
+"1.2.4-beta"
+"~1.2.3-beta.2"
+---
+value: false
+
+=== prerelease tilde rejects 1.3.0
+semver.satisfies
+"1.3.0"
+"~1.2.3-beta.2"
+---
+value: false
+
+=== Ruby tilde accepts 1.2.0
+semver.satisfies
+"1.2.0"
+"~>1.2"
+---
+value: true
+
+=== Ruby tilde accepts 1.2.9
+semver.satisfies
+"1.2.9"
+"~>1.2"
+---
+value: true
+
+=== Ruby tilde rejects 1.3.0
+semver.satisfies
+"1.3.0"
+"~>1.2"
+---
+value: false
+
+=== major tilde accepts 1.0.0
+semver.satisfies
+"1.0.0"
+"~1"
+---
+value: true
+
+=== major tilde accepts 1.9.9
+semver.satisfies
+"1.9.9"
+"~1"
+---
+value: true
+
+=== major tilde rejects 2.0.0
+semver.satisfies
+"2.0.0"
+"~1"
+---
+value: false
+
+=== mixed hyphen precision accepts 1.2.0
+semver.satisfies
+"1.2.0"
+"1.2 - 2.3.4"
+---
+value: true
+
+=== mixed hyphen precision accepts 2.3.4
+semver.satisfies
+"2.3.4"
+"1.2 - 2.3.4"
+---
+value: true
+
+=== mixed hyphen precision rejects 1.1.9
+semver.satisfies
+"1.1.9"
+"1.2 - 2.3.4"
+---
+value: false
+
+=== mixed hyphen precision rejects 2.3.5
+semver.satisfies
+"2.3.5"
+"1.2 - 2.3.4"
+---
+value: false
+
+=== partial hyphen upper accepts 1.2.3
+semver.satisfies
+"1.2.3"
+"1.2.3 - 2.3"
+---
+value: true
+
+=== partial hyphen upper accepts 2.3.99
+semver.satisfies
+"2.3.99"
+"1.2.3 - 2.3"
+---
+value: true
+
+=== partial hyphen upper rejects 2.4.0
+semver.satisfies
+"2.4.0"
+"1.2.3 - 2.3"
+---
+value: false
+
+=== prerelease hyphen accepts 1.2.3-beta
+semver.satisfies
+"1.2.3-beta"
+"1.2.3-alpha - 2.3.4-rc.2"
+---
+value: true
+
+=== prerelease hyphen accepts 2.3.4-rc.1
+semver.satisfies
+"2.3.4-rc.1"
+"1.2.3-alpha - 2.3.4-rc.2"
+---
+value: true
+
+=== prerelease hyphen rejects 1.2.4-beta
+semver.satisfies
+"1.2.4-beta"
+"1.2.3-alpha - 2.3.4-rc.2"
+---
+value: false
+
+=== prerelease hyphen rejects 2.3.4
+semver.satisfies
+"2.3.4"
+"1.2.3-alpha - 2.3.4-rc.2"
+---
+value: false
+
+=== wildcard hyphen accepts 0.0.0
+semver.satisfies
+"0.0.0"
+"* - *"
+---
+value: true
+
+=== wildcard hyphen accepts 9.0.0
+semver.satisfies
+"9.0.0"
+"* - *"
+---
+value: true
+
+=== wildcard hyphen rejects 1.0.0-alpha
+semver.satisfies
+"1.0.0-alpha"
+"* - *"
+---
+value: false
+
+=== upper wildcard hyphen accepts 1.2.0
+semver.satisfies
+"1.2.0"
+"1.2 - *"
+---
+value: true
+
+=== upper wildcard hyphen accepts 99.0.0
+semver.satisfies
+"99.0.0"
+"1.2 - *"
+---
+value: true
+
+=== upper wildcard hyphen rejects 1.1.9
+semver.satisfies
+"1.1.9"
+"1.2 - *"
+---
+value: false
+
+=== greater partial accepts 1.3.0
+semver.satisfies
+"1.3.0"
+">1.2"
+---
+value: true
+
+=== greater partial accepts 2.0.0
+semver.satisfies
+"2.0.0"
+">1.2"
+---
+value: true
+
+=== greater partial rejects 1.2.9
+semver.satisfies
+"1.2.9"
+">1.2"
+---
+value: false
+
+=== greater partial rejects 1.3.0-alpha
+semver.satisfies
+"1.3.0-alpha"
+">1.2"
+---
+value: false
+
+=== less partial accepts 1.1.9
+semver.satisfies
+"1.1.9"
+"<1.2"
+---
+value: true
+
+=== less partial rejects 1.2.0
+semver.satisfies
+"1.2.0"
+"<1.2"
+---
+value: false
+
+=== less partial rejects 1.2.0-alpha
+semver.satisfies
+"1.2.0-alpha"
+"<1.2"
+---
+value: false
+
+=== less equal partial accepts 1.2.99
+semver.satisfies
+"1.2.99"
+"<=1.2"
+---
+value: true
+
+=== less equal partial rejects 1.3.0
+semver.satisfies
+"1.3.0"
+"<=1.2"
+---
+value: false
+
+=== greater equal wildcard accepts 0.0.0
+semver.satisfies
+"0.0.0"
+">=x"
+---
+value: true
+
+=== greater equal wildcard accepts 99.0.0
+semver.satisfies
+"99.0.0"
+">=x"
+---
+value: true
+
+=== greater equal wildcard rejects 1.0.0-alpha
+semver.satisfies
+"1.0.0-alpha"
+">=x"
+---
+value: false
+
+=== greater wildcard rejects 0.0.0
+semver.satisfies
+"0.0.0"
+">*"
+---
+value: false
+
+=== greater wildcard rejects 99.0.0
+semver.satisfies
+"99.0.0"
+">*"
+---
+value: false
+
+=== less wildcard rejects 0.0.0
+semver.satisfies
+"0.0.0"
+"<*"
+---
+value: false
+
+=== less wildcard rejects 99.0.0
+semver.satisfies
+"99.0.0"
+"<*"
+---
+value: false
+
+=== less equal wildcard accepts 0.0.0
+semver.satisfies
+"0.0.0"
+"<=*"
+---
+value: true
+
+=== less equal wildcard accepts 99.0.0
+semver.satisfies
+"99.0.0"
+"<=*"
+---
+value: true
+
+=== less equal wildcard rejects 1.0.0-alpha
+semver.satisfies
+"1.0.0-alpha"
+"<=*"
+---
+value: false
+
+=== empty range accepts 1.0.0
+semver.satisfies
+"1.0.0"
+""
+---
+value: true
+
+=== empty range rejects 1.0.0-alpha
+semver.satisfies
+"1.0.0-alpha"
+""
+---
+value: false
+
+=== empty alternatives accepts 1.0.0
+semver.satisfies
+"1.0.0"
+"||"
+---
+value: true
+
+=== empty alternatives rejects 1.0.0-alpha
+semver.satisfies
+"1.0.0-alpha"
+"||"
+---
+value: false
+
+=== trailing alternative accepts 1.0.0
+semver.satisfies
+"1.0.0"
+">=2 ||"
+---
+value: true
+
+=== trailing alternative rejects 1.0.0-alpha
+semver.satisfies
+"1.0.0-alpha"
+">=2 ||"
+---
+value: false
+
+=== all alternatives validated accepts 1.0.0
+semver.satisfies
+"1.0.0"
+">=1.0.0 || <0.0.0"
+---
+value: true
+
+=== all alternatives validated rejects 0.0.0
+semver.satisfies
+"0.0.0"
+">=1.0.0 || <0.0.0"
+---
+value: false
+
+=== wildcard components checked accepts 1.0.0
+semver.satisfies
+"1.0.0"
+"x.2147483647.x"
+---
+value: true
+
+=== prerelease exclusion accepts 1.2.3-beta
+semver.satisfies
+"1.2.3-beta"
+">=1.2.3-alpha <2.0.0"
+---
+value: true
+
+=== prerelease exclusion accepts 1.9.9
+semver.satisfies
+"1.9.9"
+">=1.2.3-alpha <2.0.0"
+---
+value: true
+
+=== prerelease exclusion rejects 1.2.4-alpha
+semver.satisfies
+"1.2.4-alpha"
+">=1.2.3-alpha <2.0.0"
+---
+value: false
+
+=== upper boundary prerelease excluded rejects 2.0.0-alpha
+semver.satisfies
+"2.0.0-alpha"
+"^1.2.3 >=2.0.0-alpha"
+---
+value: false
+
+=== AND cannot grant prerelease accepts 1.2.3-beta
+semver.satisfies
+"1.2.3-beta"
+"1.x >=1.2.3-alpha"
+---
+value: true
+
+=== AND cannot grant prerelease rejects 2.0.0-alpha
+semver.satisfies
+"2.0.0-alpha"
+"1.x >=1.2.3-alpha"
+---
+value: false
+
+=== OR cannot grant prerelease rejects 1.2.4-beta
+semver.satisfies
+"1.2.4-beta"
+">=1.2.3-alpha <1.2.3 || >=1.0.0"
+---
+value: false
+
+=== maximum major caret accepts 9007199254740991.1.0
+semver.satisfies
+"9007199254740991.1.0"
+"^9007199254740991.0.0"
+---
+value: true
+
+=== maximum major caret rejects 9007199254740990.0.0
+semver.satisfies
+"9007199254740990.0.0"
+"^9007199254740991.0.0"
+---
+value: false
+
+=== maximum minor tilde accepts 1.9007199254740991.9007199254740991
+semver.satisfies
+"1.9007199254740991.9007199254740991"
+"~1.9007199254740991.0"
+---
+value: true
+
+=== maximum minor tilde rejects 2.0.0
+semver.satisfies
+"2.0.0"
+"~1.9007199254740991.0"
+---
+value: false
+
+=== maximum patch caret accepts 0.0.9007199254740991
+semver.satisfies
+"0.0.9007199254740991"
+"^0.0.9007199254740991"
+---
+value: true
+
+=== maximum patch caret rejects 0.1.0
+semver.satisfies
+"0.1.0"
+"^0.0.9007199254740991"
+---
+value: false
+
+=== maximum partial range accepts 1.9007199254740991.9007199254740991
+semver.satisfies
+"1.9007199254740991.9007199254740991"
+"1.9007199254740991.x"
+---
+value: true
+
+=== maximum partial range rejects 2.0.0
+semver.satisfies
+"2.0.0"
+"1.9007199254740991.x"
+---
+value: false
+
+=== maximum major comparison accepts 9007199254740991.0.0
+semver.satisfies
+"9007199254740991.0.0"
+">=9007199254740991.0.0"
+---
+value: true
+
+=== maximum major comparison rejects 9007199254740990.0.0
+semver.satisfies
+"9007199254740990.0.0"
+">=9007199254740991.0.0"
+---
+value: false
+
+=== maximum numeric prerelease accepts 1.0.0
+semver.satisfies
+"1.0.0"
+">=1.0.0-9007199254740991"
+---
+value: true
+
+=== maximum numeric prerelease rejects 1.0.0-9007199254740990
+semver.satisfies
+"1.0.0-9007199254740990"
+">=1.0.0-9007199254740991"
+---
+value: false
+
+=== spaced caret accepts 0.0.1
+semver.satisfies
+"0.0.1"
+"^ 0.0.x"
+---
+value: true
+
+=== spaced caret rejects 0.1.0
+semver.satisfies
+"0.1.0"
+"^ 0.0.x"
+---
+value: false
+
+=== spaced tilde accepts 1.2.9
+semver.satisfies
+"1.2.9"
+"~> 1.2"
+---
+value: true
+
+=== spaced tilde rejects 1.3.0
+semver.satisfies
+"1.3.0"
+"~> 1.2"
+---
+value: false
+
+=== invalid range 0
+semver.satisfies
+"1.0.0"
+"garbage"
+---
+error: Invalid range: 'garbage'.
+
+=== invalid range 1
+semver.satisfies
+"1.0.0"
+">=1.0.0 garbage"
+---
+error: Invalid range: '>=1.0.0 garbage'.
+
+=== invalid range 2
+semver.satisfies
+"1.0.0"
+"garbage || >=1.0.0"
+---
+error: Invalid range: 'garbage || >=1.0.0'.
+
+=== invalid range 3
+semver.satisfies
+"1.0.0"
+">=1.0.0 || garbage"
+---
+error: Invalid range: '>=1.0.0 || garbage'.
+
+=== invalid range 4
+semver.satisfies
+"1.0.0"
+"=>1.0.0"
+---
+error: Invalid range: '=>1.0.0'.
+
+=== invalid range 5
+semver.satisfies
+"1.0.0"
+">==1.0.0"
+---
+error: Invalid range: '>==1.0.0'.
+
+=== invalid range 6
+semver.satisfies
+"1.0.0"
+"==1.0.0"
+---
+error: Invalid range: '==1.0.0'.
+
+=== invalid range 7
+semver.satisfies
+"1.0.0"
+"[1.0,2.0)"
+---
+error: Invalid range: '[1.0,2.0)'.
+
+=== invalid range 8
+semver.satisfies
+"1.0.0"
+"latest"
+---
+error: Invalid range: 'latest'.
+
+=== invalid range 9
+semver.satisfies
+"1.0.0"
+"latest.integration"
+---
+error: Invalid range: 'latest.integration'.
+
+=== invalid range 10
+semver.satisfies
+"1.0.0"
+"+"
+---
+error: Invalid range: '+'.
+
+=== invalid range 11
+semver.satisfies
+"1.0.0"
+"1.+"
+---
+error: Invalid range: '1.+'.
+
+=== invalid range 12
+semver.satisfies
+"1.0.0"
+">="
+---
+error: Invalid range: '>='.
+
+=== invalid range 13
+semver.satisfies
+"1.0.0"
+"^"
+---
+error: Invalid range: '^'.
+
+=== invalid range 14
+semver.satisfies
+"1.0.0"
+"~>"
+---
+error: Invalid range: '~>'.
+
+=== invalid range 15
+semver.satisfies
+"1.0.0"
+"1.2.3, <2"
+---
+error: Invalid range: '1.2.3, <2'.
+
+=== invalid range 16
+semver.satisfies
+"1.0.0"
+"1.2.3 -"
+---
+error: Invalid range: '1.2.3 -'.
+
+=== invalid range 17
+semver.satisfies
+"1.0.0"
+"1.2.3 - 2.0.0 - 3.0.0"
+---
+error: Invalid range: '1.2.3 - 2.0.0 - 3.0.0'.
+
+=== invalid range 18
+semver.satisfies
+"1.0.0"
+"1.02.x"
+---
+error: Invalid range: '1.02.x'.
+
+=== invalid range 19
+semver.satisfies
+"1.0.0"
+"1.2.03"
+---
+error: Invalid range: '1.2.03'.
+
+=== invalid range 20
+semver.satisfies
+"1.0.0"
+"1.2.3-01"
+---
+error: Invalid range: '1.2.3-01'.
+
+=== invalid range 21
+semver.satisfies
+"1.0.0"
+"1.2.3-alpha..1"
+---
+error: Invalid range: '1.2.3-alpha..1'.
+
+=== invalid range 22
+semver.satisfies
+"1.0.0"
+"1.2-alpha"
+---
+error: Invalid range: '1.2-alpha'.
+
+=== invalid range 23
+semver.satisfies
+"1.0.0"
+"1.2+build"
+---
+error: Invalid range: '1.2+build'.
+
+=== invalid range 24
+semver.satisfies
+"1.0.0"
+">=9007199254740992.0.0"
+---
+error: Invalid range: '>=9007199254740992.0.0'.
+
+=== invalid range 25
+semver.satisfies
+"1.0.0"
+"~1.9007199254740992.0"
+---
+error: Invalid range: '~1.9007199254740992.0'.
+
+=== invalid range 26
+semver.satisfies
+"1.0.0"
+"^0.0.9007199254740992"
+---
+error: Invalid range: '^0.0.9007199254740992'.
+
+=== large prerelease comparator
+semver.satisfies
+"1.0.0"
+">=1.0.0-9007199254740992"
+---
+value: true
+
+=== large build comparator
+semver.satisfies
+"1.0.0"
+"1.0.0+9007199254740992"
+---
+value: true
+
+=== invalid range 29
+semver.satisfies
+"1.0.0"
+"x.9007199254740992.x"
+---
+error: Invalid range: 'x.9007199254740992.x'.
+
+=== large prerelease on wildcard
+semver.satisfies
+"1.0.0"
+"1.x.x-9007199254740992"
+---
+value: true
+
+=== invalid range 31
+semver.satisfies
+"1.0.0"
+"1.x.x-01"
+---
+error: Invalid range: '1.x.x-01'.
+
+=== invalid range 32
+semver.satisfies
+"1.0.0"
+"1.2.3 | 2.3.4"
+---
+error: Invalid range: '1.2.3 | 2.3.4'.
+
+=== invalid range 33
+semver.satisfies
+"1.0.0"
+"1.2.3 ||| 2.3.4"
+---
+error: Invalid range: '1.2.3 ||| 2.3.4'.
+
+=== invalid range 34
+semver.satisfies
+"1.0.0"
+">=  =1.0.0"
+---
+error: Invalid range: '>=  =1.0.0'.
+
+=== invalid range 35
+semver.satisfies
+"1.0.0"
+"V1.2.3"
+---
+error: Invalid range: 'V1.2.3'.
+
+=== invalid range 36
+semver.satisfies
+"1.0.0"
+"1.2.3.4"
+---
+error: Invalid range: '1.2.3.4'.
+
+=== invalid range 37
+semver.satisfies
+"1.0.0"
+"1..2"
+---
+error: Invalid range: '1..2'.
+
+=== coercion missing components
+semver.coerce
+"1"
+---
+value: "1.0.0"
+
+=== coercion missing patch
+semver.coerce
+"1.2"
+---
+value: "1.2.0"
+
+=== coercion suffixes removed
+semver.coerce
+"v1.2.3-alpha+build"
+---
+value: "1.2.3"
+
+=== coercion first match wins
+semver.coerce
+"release 1.2.3 and 4.5.6"
+---
+value: "1.2.3"
+
+=== coercion leading zeros refused
+semver.coerce
+"01.002.0003"
+---
+error: Cannot coerce to valid semantic version.
+
+=== coercion no digits
+semver.coerce
+"abc"
+---
+error: Cannot coerce to valid semantic version.
+
+=== coercion empty input
+semver.coerce
+""
+---
+error: Cannot coerce empty string.
+
+=== coercion maximum component
+semver.coerce
+"9007199254740991"
+---
+value: "9007199254740991.0.0"
+
+=== coercion beyond maximum
+semver.coerce
+"9007199254740992"
+---
+error: Cannot coerce to valid semantic version.
+
+=== coercion sixteen digits
+semver.coerce
+"1234567890123456"
+---
+value: "1234567890123456.0.0"
+
+=== coercion seventeen digits
+semver.coerce
+"12345678901234567"
+---
+error: Cannot coerce to valid semantic version.
+
+=== coercion next match after long number
+semver.coerce
+"12345678901234567 then 2.3"
+---
+value: "2.3.0"
+
+=== coercion long minor omitted
+semver.coerce
+"1.12345678901234567.3"
+---
+value: "1.0.0"
+
+=== coercion long patch omitted
+semver.coerce
+"1.2.12345678901234567"
+---
+value: "1.2.0"
+
+=== coercion ASCII digit search
+semver.coerce
+"x1y"
+---
+value: "1.0.0"
+
+=== coercion large old integer
+semver.coerce
+"9999999999"
+---
+value: "9999999999.0.0"
+
+=== maxSatisfying empty invalid range
+semver.maxSatisfying
+[]
+"garbage"
+---
+error: Invalid range: 'garbage'.
+
+=== maxSatisfying no text invalid range
+semver.maxSatisfying
+[1]
+"garbage"
+---
+error: Invalid range: 'garbage'.
+
+=== maxSatisfying non text entry
+semver.maxSatisfying
+[1, "1.0.0"]
+"*"
+---
+error: Invalid semantic version at index 0.
+
+=== maxSatisfying invalid text after match
+semver.maxSatisfying
+["1.0.0", "broken"]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== maxSatisfying nested entry
+semver.maxSatisfying
+["1.0.0", []]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== maxSatisfying null entry
+semver.maxSatisfying
+["1.0.0", null]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== maxSatisfying invalid version outside range
+semver.maxSatisfying
+["1.0.0", "broken"]
+">2"
+---
+error: Invalid semantic version at index 1.
+
+=== maxSatisfying invalid later alternative
+semver.maxSatisfying
+[]
+"* || garbage"
+---
+error: Invalid range: '* || garbage'.
+
+=== minSatisfying empty invalid range
+semver.minSatisfying
+[]
+"garbage"
+---
+error: Invalid range: 'garbage'.
+
+=== minSatisfying no text invalid range
+semver.minSatisfying
+[1]
+"garbage"
+---
+error: Invalid range: 'garbage'.
+
+=== minSatisfying non text entry
+semver.minSatisfying
+[1, "1.0.0"]
+"*"
+---
+error: Invalid semantic version at index 0.
+
+=== minSatisfying invalid text after match
+semver.minSatisfying
+["1.0.0", "broken"]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== minSatisfying nested entry
+semver.minSatisfying
+["1.0.0", []]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== minSatisfying null entry
+semver.minSatisfying
+["1.0.0", null]
+"*"
+---
+error: Invalid semantic version at index 1.
+
+=== minSatisfying invalid version outside range
+semver.minSatisfying
+["1.0.0", "broken"]
+">2"
+---
+error: Invalid semantic version at index 1.
+
+=== minSatisfying invalid later alternative
+semver.minSatisfying
+[]
+"* || garbage"
+---
+error: Invalid range: '* || garbage'.
+
+=== tab suffix
+semver.isValid
+"1.2.3\t"
+---
+value: false
+
+=== newline suffix
+semver.isValid
+"1.2.3\n"
+---
+value: false
+
+=== non ASCII identifier
+semver.isValid
+"1.2.3-\u00e9"
+---
+value: false
+
+=== non ASCII digits
+semver.isValid
+"\u0661.2.3"
+---
+value: false
+
+=== vertical tab separates comparators
+semver.satisfies
+"1.5.0"
+">=1.0.0\u000b<2.0.0"
+---
+value: true
+
+=== range whitespace includes line endings
+semver.satisfies
+"1.5.0"
+"\r\n>=1.0.0\t<2.0.0\f"
+---
+value: true
+
+=== zero bytes are not range whitespace
+semver.satisfies
+"1.5.0"
+"\u0000>=1.0.0"
+---
+error: Invalid range:
+
+=== control bytes are not range whitespace
+semver.satisfies
+"1.5.0"
+">=1.0.0\u001f"
+---
+error: Invalid range:
+
+=== non ASCII space is not range whitespace
+semver.satisfies
+"1.5.0"
+"\u00a0>=1.0.0"
+---
+error: Invalid range:
+
+=== a line ending can separate an operator from its operand
+semver.satisfies
+"1.5.0"
+">=\n1.0.0"
+---
+value: true
+
+=== long prerelease identifiers have no length limit
+semver.isValid
+"1.0.0-<300 times a>"
+---
+value: true
+
+=== long build identifiers have no length limit
+semver.isValid
+"1.0.0+<300 times b>"
+---
+value: true
