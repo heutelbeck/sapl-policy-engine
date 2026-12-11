@@ -51,10 +51,10 @@ class SampleCoverageInformation {
 
         policy.recordTargetHit(true);
 
-        policy.recordConditionHit(0, 10, true);
-        policy.recordConditionHit(0, 10, false);
+        policy.recordConditionHit(0, 10, 10, 0, 0, true);
+        policy.recordConditionHit(0, 10, 10, 0, 0, false);
 
-        policy.recordConditionHit(1, 12, true);
+        policy.recordConditionHit(1, 12, 12, 0, 0, true);
 
         return List.of(policy);
     }

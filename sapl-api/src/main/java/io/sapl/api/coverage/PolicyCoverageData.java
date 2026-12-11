@@ -111,20 +111,6 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Records a condition evaluation from a ConditionHit (legacy, line-only
-     * version).
-     *
-     * @param statementId the 0-based statement index
-     * @param line the 1-based metadata line
-     * @param result the evaluation result
-     */
-    public void recordConditionHit(int statementId, int line, boolean result) {
-        val key    = positionKey(line, 0);
-        val newHit = BranchHit.of(statementId, line, result);
-        branchHitsByPosition.merge(key, newHit, BranchHit::mergeHitCounts);
-    }
-
-    /**
      * Records a condition evaluation with full position data.
      * <p>
      * This overload captures precise character positions for highlighting

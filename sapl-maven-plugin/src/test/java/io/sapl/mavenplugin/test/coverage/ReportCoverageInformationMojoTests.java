@@ -144,8 +144,8 @@ class ReportCoverageInformationMojoTests {
 
         val policy = new PolicyCoverageData("elder-access-policy", "policy \"test\"\npermit", "policy");
         policy.recordTargetHit(true);
-        policy.recordConditionHit(0, 2, true);
-        policy.recordConditionHit(0, 2, false);
+        policy.recordConditionHit(0, 2, 2, 0, 0, true);
+        policy.recordConditionHit(0, 2, 2, 0, 0, false);
         coverageRecord.addPolicyCoverage(policy);
         coverageRecord.recordDecision(Decision.PERMIT);
 

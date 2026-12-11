@@ -39,7 +39,7 @@ class BranchHitTests {
     @Test
     @DisplayName("creates hit with true result")
     void whenOfWithTrueResultThenTrueHitsIsOne() {
-        val hit = BranchHit.of(0, 5, true);
+        val hit = BranchHit.of(0, 5, 5, 0, 0, true);
 
         assertThat(hit).satisfies(h -> {
             assertThat(h.statementId()).isZero();
@@ -52,7 +52,7 @@ class BranchHitTests {
     @Test
     @DisplayName("creates hit with false result")
     void whenOfWithFalseResultThenFalseHitsIsOne() {
-        val hit = BranchHit.of(3, 10, false);
+        val hit = BranchHit.of(3, 10, 10, 0, 0, false);
 
         assertThat(hit).satisfies(h -> {
             assertThat(h.statementId()).isEqualTo(3);
@@ -65,8 +65,8 @@ class BranchHitTests {
     @Test
     @DisplayName("merges compatible hits by summing counts")
     void whenMergeCompatibleHitsThenCountsSummed() {
-        val hit1   = new BranchHit(0, 5, 2, 1);
-        val hit2   = new BranchHit(0, 5, 1, 3);
+        val hit1   = new BranchHit(0, 5, 5, 0, 0, 2, 1);
+        val hit2   = new BranchHit(0, 5, 5, 0, 0, 1, 3);
         val merged = hit1.merge(hit2);
 
         assertThat(merged).satisfies(h -> {
@@ -80,19 +80,10 @@ class BranchHitTests {
     @Test
     @DisplayName("merge throws on different statementId")
     void whenMergeDifferentStatementIdThenThrows() {
-        val hit1 = new BranchHit(0, 5, 1, 0);
-        val hit2 = new BranchHit(1, 5, 0, 1);
+        val hit1 = new BranchHit(0, 5, 5, 0, 0, 1, 0);
+        val hit2 = new BranchHit(1, 5, 5, 0, 0, 0, 1);
 
         assertThatThrownBy(() -> hit1.merge(hit2)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    @DisplayName("mergeByLine throws on different line")
-    void whenMergeByLineDifferentLineThenThrows() {
-        val hit1 = new BranchHit(0, 5, 1, 0);
-        val hit2 = new BranchHit(0, 6, 0, 1);
-
-        assertThatThrownBy(() -> hit1.mergeByLine(hit2)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -100,7 +91,7 @@ class BranchHitTests {
     @DisplayName("coverage status detection")
     void whenCheckingCoverageStatusThenCorrectResult(String description, int trueHits, int falseHits,
             boolean expectedFully, boolean expectedPartially, int expectedCoveredCount) {
-        val hit = new BranchHit(0, 1, trueHits, falseHits);
+        val hit = new BranchHit(0, 1, 1, 0, 0, trueHits, falseHits);
 
         assertThat(hit.isFullyCovered()).as("isFullyCovered").isEqualTo(expectedFully);
         assertThat(hit.isPartiallyCovered()).as("isPartiallyCovered").isEqualTo(expectedPartially);
@@ -118,35 +109,35 @@ class BranchHitTests {
     @Test
     @DisplayName("total branch count is 2 for conditions")
     void whenGetTotalBranchCountForConditionThenTwo() {
-        assertThat(new BranchHit(0, 1, 0, 0).totalBranchCount()).isEqualTo(2);
-        assertThat(new BranchHit(0, 1, 5, 3).totalBranchCount()).isEqualTo(2);
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 0).totalBranchCount()).isEqualTo(2);
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 5, 3).totalBranchCount()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("total branch count is 1 for target expressions")
     void whenGetTotalBranchCountForTargetThenOne() {
         // Negative statementId (except special constants) = target expression
-        assertThat(new BranchHit(-1, 1, 0, 0).totalBranchCount()).isEqualTo(1);
-        assertThat(new BranchHit(-5, 1, 1, 0).totalBranchCount()).isEqualTo(1);
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).totalBranchCount()).isEqualTo(1);
+        assertThat(new BranchHit(-5, 1, 1, 0, 0, 1, 0).totalBranchCount()).isEqualTo(1);
     }
 
     @Test
     @DisplayName("total branch count is 1 for single-branch policy outcome")
     void whenGetTotalBranchCountForSingleBranchPolicyThenOne() {
-        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 0, 0).totalBranchCount()).isEqualTo(1);
+        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 0, 0).totalBranchCount()).isEqualTo(1);
     }
 
     @Test
     @DisplayName("total branch count is 2 for two-branch policy outcome")
     void whenGetTotalBranchCountForTwoBranchPolicyThenTwo() {
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 0, 0).totalBranchCount()).isEqualTo(2);
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 0, 0).totalBranchCount()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("record equality works correctly")
     void whenComparingEqualHitsThenEqual() {
-        val hit1 = new BranchHit(2, 7, 3, 4);
-        val hit2 = new BranchHit(2, 7, 3, 4);
+        val hit1 = new BranchHit(2, 7, 7, 0, 0, 3, 4);
+        val hit2 = new BranchHit(2, 7, 7, 0, 0, 3, 4);
 
         assertThat(hit1).isEqualTo(hit2).hasSameHashCodeAs(hit2);
     }
@@ -154,10 +145,11 @@ class BranchHitTests {
     @Test
     @DisplayName("record inequality works correctly")
     void whenComparingDifferentHitsThenNotEqual() {
-        val base = new BranchHit(2, 7, 3, 4);
+        val base = new BranchHit(2, 7, 7, 0, 0, 3, 4);
 
-        assertThat(base).isNotEqualTo(new BranchHit(1, 7, 3, 4)).isNotEqualTo(new BranchHit(2, 8, 3, 4))
-                .isNotEqualTo(new BranchHit(2, 7, 2, 4)).isNotEqualTo(new BranchHit(2, 7, 3, 5));
+        assertThat(base).isNotEqualTo(new BranchHit(1, 7, 7, 0, 0, 3, 4))
+                .isNotEqualTo(new BranchHit(2, 8, 8, 0, 0, 3, 4)).isNotEqualTo(new BranchHit(2, 7, 7, 0, 0, 2, 4))
+                .isNotEqualTo(new BranchHit(2, 7, 7, 0, 0, 3, 5));
     }
 
     @Test
@@ -193,67 +185,68 @@ class BranchHitTests {
     @Test
     @DisplayName("isPolicyOutcome returns true only for policy outcome IDs")
     void whenCheckingIsPolicyOutcomeThenCorrectResult() {
-        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 0, 0).isPolicyOutcome()).isTrue();
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 0, 0).isPolicyOutcome()).isTrue();
-        assertThat(new BranchHit(0, 1, 0, 0).isPolicyOutcome()).isFalse();
-        assertThat(new BranchHit(-1, 1, 0, 0).isPolicyOutcome()).isFalse();
+        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 0, 0).isPolicyOutcome()).isTrue();
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 0, 0).isPolicyOutcome()).isTrue();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 0).isPolicyOutcome()).isFalse();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isPolicyOutcome()).isFalse();
     }
 
     @Test
     @DisplayName("isTargetExpression returns true for negative IDs except policy constants")
     void whenCheckingIsTargetExpressionThenCorrectResult() {
-        assertThat(new BranchHit(-1, 1, 0, 0).isTargetExpression()).isTrue();
-        assertThat(new BranchHit(-100, 1, 0, 0).isTargetExpression()).isTrue();
-        assertThat(new BranchHit(0, 1, 0, 0).isTargetExpression()).isFalse();
-        assertThat(new BranchHit(5, 1, 0, 0).isTargetExpression()).isFalse();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isTargetExpression()).isTrue();
+        assertThat(new BranchHit(-100, 1, 1, 0, 0, 0, 0).isTargetExpression()).isTrue();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
+        assertThat(new BranchHit(5, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
         // Policy outcome constants are NOT target expressions
-        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 0, 0).isTargetExpression()).isFalse();
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 0, 0).isTargetExpression()).isFalse();
+        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
     }
 
     @Test
     @DisplayName("isSingleBranch returns true for targets and single-branch policies")
     void whenCheckingIsSingleBranchThenCorrectResult() {
         // Target expressions are single-branch
-        assertThat(new BranchHit(-1, 1, 0, 0).isSingleBranch()).isTrue();
-        assertThat(new BranchHit(-50, 1, 0, 0).isSingleBranch()).isTrue();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isSingleBranch()).isTrue();
+        assertThat(new BranchHit(-50, 1, 1, 0, 0, 0, 0).isSingleBranch()).isTrue();
         // Single-branch policy outcome is single-branch
-        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 0, 0).isSingleBranch()).isTrue();
+        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 0, 0).isSingleBranch()).isTrue();
         // Conditions and two-branch policies are NOT single-branch
-        assertThat(new BranchHit(0, 1, 0, 0).isSingleBranch()).isFalse();
-        assertThat(new BranchHit(5, 1, 0, 0).isSingleBranch()).isFalse();
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 0, 0).isSingleBranch()).isFalse();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 0).isSingleBranch()).isFalse();
+        assertThat(new BranchHit(5, 1, 1, 0, 0, 0, 0).isSingleBranch()).isFalse();
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 0, 0).isSingleBranch()).isFalse();
     }
 
     @Test
     @DisplayName("coveredBranchCount respects single-branch semantics")
     void whenGettingCoveredBranchCountForSingleBranchThenMaxOne() {
         // Single-branch: only trueHits matters, returns 0 or 1
-        assertThat(new BranchHit(-1, 1, 0, 0).coveredBranchCount()).isZero();
-        assertThat(new BranchHit(-1, 1, 1, 0).coveredBranchCount()).isEqualTo(1);
-        assertThat(new BranchHit(-1, 1, 5, 0).coveredBranchCount()).isEqualTo(1);
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).coveredBranchCount()).isZero();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 1, 0).coveredBranchCount()).isEqualTo(1);
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 5, 0).coveredBranchCount()).isEqualTo(1);
         // Even with falseHits, single-branch only counts trueHits
-        assertThat(new BranchHit(-1, 1, 0, 5).coveredBranchCount()).isZero();
-        assertThat(new BranchHit(-1, 1, 1, 5).coveredBranchCount()).isEqualTo(1);
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 5).coveredBranchCount()).isZero();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 1, 5).coveredBranchCount()).isEqualTo(1);
     }
 
     @Test
     @DisplayName("isFullyCoveredSemantic respects branch type")
     void whenCheckingIsFullyCoveredSemanticThenUsesCorrectSemantics() {
         // Two-branch condition: needs both true and false
-        assertThat(new BranchHit(0, 1, 1, 0).isFullyCoveredSemantic()).isFalse();
-        assertThat(new BranchHit(0, 1, 0, 1).isFullyCoveredSemantic()).isFalse();
-        assertThat(new BranchHit(0, 1, 1, 1).isFullyCoveredSemantic()).isTrue();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 1, 0).isFullyCoveredSemantic()).isFalse();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 1).isFullyCoveredSemantic()).isFalse();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 1, 1).isFullyCoveredSemantic()).isTrue();
 
         // Single-branch target: only needs trueHits
-        assertThat(new BranchHit(-1, 1, 0, 0).isFullyCoveredSemantic()).isFalse();
-        assertThat(new BranchHit(-1, 1, 1, 0).isFullyCoveredSemantic()).isTrue();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isFullyCoveredSemantic()).isFalse();
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 1, 0).isFullyCoveredSemantic()).isTrue();
 
         // Single-branch policy: only needs trueHits
-        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0).isFullyCoveredSemantic()).isTrue();
+        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 1, 0).isFullyCoveredSemantic())
+                .isTrue();
 
         // Two-branch policy: needs both
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0).isFullyCoveredSemantic()).isFalse();
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 1).isFullyCoveredSemantic()).isTrue();
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 1, 0).isFullyCoveredSemantic()).isFalse();
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 1, 1).isFullyCoveredSemantic()).isTrue();
     }
 }

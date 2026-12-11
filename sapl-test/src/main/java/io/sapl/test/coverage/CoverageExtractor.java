@@ -32,7 +32,6 @@ import io.sapl.compiler.model.Coverage.PdpCoverage;
 import io.sapl.compiler.model.Coverage.PolicyCoverage;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
 import io.sapl.compiler.model.Coverage.TargetResult;
-import io.sapl.compiler.pdp.PdpVoterMetadata;
 import io.sapl.compiler.document.Vote;
 import io.sapl.compiler.document.VoteWithCoverage;
 import lombok.experimental.UtilityClass;
@@ -72,12 +71,6 @@ public class CoverageExtractor {
 
         if (docCoverage instanceof PdpCoverage pdpCoverage) {
             return extractFromContainedDocuments(pdpCoverage.documentCoverages(), vote, policySources);
-        }
-
-        // Legacy shape: PDP-level coverage encoded as a PolicySetCoverage with
-        // PdpVoterMetadata. Retained until every producer emits PdpCoverage.
-        if (docCoverage instanceof PolicySetCoverage psc && psc.voter() instanceof PdpVoterMetadata) {
-            return extractFromContainedDocuments(psc.policyCoverages(), vote, policySources);
         }
 
         return List.of(extractDocumentCoverage(docCoverage, vote, policySources));
@@ -231,7 +224,7 @@ public class CoverageExtractor {
             coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, boolValue);
         } else {
             // No location. Use line 0 as fallback.
-            coverage.recordConditionHit(statementId, 0, boolValue);
+            coverage.recordConditionHit(statementId, 0, 0, 0, 0, boolValue);
         }
     }
 

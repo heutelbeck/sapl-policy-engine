@@ -89,9 +89,9 @@ class PolicyCoverageDataTests {
     void whenRecordConditionHitsThenBranchesAccumulated() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(0, 3, false);
-        coverage.recordConditionHit(1, 5, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
+        coverage.recordConditionHit(1, 5, 5, 0, 0, true);
 
         assertThat(coverage).satisfies(c -> {
             assertThat(c.getConditionCount()).isEqualTo(2);
@@ -105,9 +105,9 @@ class PolicyCoverageDataTests {
     void whenCalculateBranchCoverageThenCorrectPercentage() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(0, 3, false);
-        coverage.recordConditionHit(1, 5, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
+        coverage.recordConditionHit(1, 5, 5, 0, 0, true);
 
         assertThat(coverage.getBranchCoveragePercent()).isEqualTo(75.0);
     }
@@ -125,12 +125,12 @@ class PolicyCoverageDataTests {
     void whenMergeSameDocumentThenCombinesCoverage() {
         val coverage1 = new PolicyCoverageData("ritual-policy", "", "policy");
         coverage1.recordTargetHit(true);
-        coverage1.recordConditionHit(0, 3, true);
+        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
 
         val coverage2 = new PolicyCoverageData("ritual-policy", "", "policy");
         coverage2.recordTargetHit(false);
-        coverage2.recordConditionHit(0, 3, false);
-        coverage2.recordConditionHit(1, 5, true);
+        coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
+        coverage2.recordConditionHit(1, 5, 5, 0, 0, true);
 
         coverage1.merge(coverage2);
 
@@ -155,8 +155,8 @@ class PolicyCoverageDataTests {
     @DisplayName("returns branch hits as immutable list")
     void whenGetBranchHitsThenReturnsImmutableList() {
         val coverage = new PolicyCoverageData("test", "", "policy");
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(1, 5, false);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(1, 5, 5, 0, 0, false);
 
         val hits = coverage.getBranchHits();
 
@@ -193,8 +193,8 @@ class PolicyCoverageDataTests {
     void whenGetCoveredLinesThenReturnsCorrectLines() {
         val coverage = new PolicyCoverageData("test", "", "policy");
         coverage.recordTargetHit(true);
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(1, 5, false);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(1, 5, 5, 0, 0, false);
 
         assertThat(coverage.getCoveredLines()).containsExactlyInAnyOrder(1, 3, 5);
     }
@@ -204,7 +204,7 @@ class PolicyCoverageDataTests {
     void whenTargetNotMatchedThenLine1NotIncluded() {
         val coverage = new PolicyCoverageData("test", "", "policy");
         coverage.recordTargetHit(false);
-        coverage.recordConditionHit(0, 3, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
 
         assertThat(coverage.getCoveredLines()).containsExactly(3);
     }

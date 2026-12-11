@@ -133,6 +133,7 @@
 - The module `sapl-api-proto` is `sapl-api-codecs`.
 - `Matchers.textMatching` and `text with regex` match the whole text.
 - `Secrets` prints the names of the secrets with every value as `REDACTED`, instead of `SECRETS REDACTED` or `NO SECRETS`.
+- `PolicyCoverageData.recordConditionHit`, `BranchHit.of` and the constructor of `BranchHit` take the whole position of a condition. The forms that take only a line and `BranchHit.mergeByLine` are removed.
 - A database extension of the attribute repository names in `AttributeRepositoryProvider.mostValueBytes()` the most bytes of a value its database holds.
 - A PIP with a method annotated with both `@Attribute` and `@EnvironmentAttribute` is refused. Such a method was only ever an environment attribute. Declare one method for the attribute and one for the environment attribute.
 

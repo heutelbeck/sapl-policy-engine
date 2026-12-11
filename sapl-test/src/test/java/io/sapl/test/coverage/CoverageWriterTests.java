@@ -145,8 +145,8 @@ class CoverageWriterTests {
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("elder-policy", "", "policy");
         coverage.recordTargetHit(true);
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(0, 3, false);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
@@ -168,7 +168,7 @@ class CoverageWriterTests {
                 "policy");
         coverage.recordTargetHit(true);
         coverage.recordTargetHit(false);
-        coverage.recordConditionHit(0, 5, true);
+        coverage.recordConditionHit(0, 5, 5, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
@@ -191,9 +191,9 @@ class CoverageWriterTests {
         val writer         = new CoverageWriter(tempDir);
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("policy", "", "policy");
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(0, 3, false);
-        coverage.recordConditionHit(1, 7, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
+        coverage.recordConditionHit(1, 7, 7, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
@@ -281,11 +281,11 @@ class CoverageWriterTests {
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("policy", "", "policy");
         // 3 conditions: 2 fully covered, 1 partially = 5/6 branches = 83.333...%
-        coverage.recordConditionHit(0, 3, true);
-        coverage.recordConditionHit(0, 3, false);
-        coverage.recordConditionHit(1, 5, true);
-        coverage.recordConditionHit(1, 5, false);
-        coverage.recordConditionHit(2, 7, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
+        coverage.recordConditionHit(1, 5, 5, 0, 0, true);
+        coverage.recordConditionHit(1, 5, 5, 0, 0, false);
+        coverage.recordConditionHit(2, 7, 7, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);

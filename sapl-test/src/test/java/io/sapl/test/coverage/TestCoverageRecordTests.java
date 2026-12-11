@@ -138,11 +138,11 @@ class TestCoverageRecordTests {
         val coverageRecord = new TestCoverageRecord("test");
 
         val coverage1 = new PolicyCoverageData("policy1", "", "policy");
-        coverage1.recordConditionHit(0, 3, true);
-        coverage1.recordConditionHit(0, 3, false);
+        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
+        coverage1.recordConditionHit(0, 3, 3, 0, 0, false);
 
         val coverage2 = new PolicyCoverageData("policy2", "", "policy");
-        coverage2.recordConditionHit(0, 5, true);
+        coverage2.recordConditionHit(0, 5, 5, 0, 0, true);
 
         coverageRecord.addPolicyCoverage(coverage1);
         coverageRecord.addPolicyCoverage(coverage2);
@@ -171,7 +171,7 @@ class TestCoverageRecordTests {
 
         val coverage1 = new PolicyCoverageData("shared-policy", "", "policy");
         coverage1.recordTargetHit(true);
-        coverage1.recordConditionHit(0, 3, true);
+        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
         record1.addPolicyCoverage(coverage1);
 
         val record2 = new TestCoverageRecord("test2");
@@ -182,7 +182,7 @@ class TestCoverageRecordTests {
 
         val coverage2 = new PolicyCoverageData("shared-policy", "", "policy");
         coverage2.recordTargetHit(false);
-        coverage2.recordConditionHit(0, 3, false);
+        coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
         record2.addPolicyCoverage(coverage2);
 
         val unique = new PolicyCoverageData("unique-policy", "", "policy");
@@ -204,12 +204,12 @@ class TestCoverageRecordTests {
     void whenMergeRecords_thenBranchCoveragesCombined() {
         val record1   = new TestCoverageRecord("test1");
         val coverage1 = new PolicyCoverageData("policy", "", "policy");
-        coverage1.recordConditionHit(0, 3, true);
+        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
         record1.addPolicyCoverage(coverage1);
 
         val record2   = new TestCoverageRecord("test2");
         val coverage2 = new PolicyCoverageData("policy", "", "policy");
-        coverage2.recordConditionHit(0, 3, false);
+        coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
         record2.addPolicyCoverage(coverage2);
 
         record1.merge(record2);

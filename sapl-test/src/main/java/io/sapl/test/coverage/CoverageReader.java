@@ -218,8 +218,7 @@ public class CoverageReader {
             val trueHits    = branch.path("trueHits").asInt(0);
             val falseHits   = branch.path("falseHits").asInt(0);
 
-            // Read full position data (new format) or fall back to line-only (legacy)
-            val startLine = branch.has("startLine") ? branch.path("startLine").asInt(1) : branch.path("line").asInt(1);
+            val startLine = branch.path("startLine").asInt(1);
             val endLine   = branch.has("endLine") ? branch.path("endLine").asInt(startLine) : startLine;
             val startChar = branch.path("startChar").asInt(0);
             val endChar   = branch.path("endChar").asInt(0);

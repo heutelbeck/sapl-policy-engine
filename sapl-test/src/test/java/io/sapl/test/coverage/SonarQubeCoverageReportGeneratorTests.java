@@ -52,7 +52,7 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenCoverageDataExists_thenGeneratesXml() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"elder-access","documentType":"policy","filePath":"policies/elder.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"line":5,"trueHits":1,"falseHits":1}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"elder-access","documentType":"policy","filePath":"policies/elder.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"startLine":5,"endLine":5,"trueHits":1,"falseHits":1}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);
@@ -68,8 +68,8 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenMultipleTestRecords_thenAggregatesCoverage() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"line":3,"trueHits":1,"falseHits":0}]}]}
-                        {"testIdentifier":"test-2","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","targetTrueHits":0,"targetFalseHits":1,"branches":[{"statementId":0,"line":3,"trueHits":0,"falseHits":1}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"startLine":3,"endLine":3,"trueHits":1,"falseHits":0}]}]}
+                        {"testIdentifier":"test-2","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","targetTrueHits":0,"targetFalseHits":1,"branches":[{"statementId":0,"startLine":3,"endLine":3,"trueHits":0,"falseHits":1}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);
@@ -142,7 +142,7 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenConditionsHaveBranches_thenIncludesBranchData() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"line":7,"trueHits":3,"falseHits":0}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"startLine":7,"endLine":7,"trueHits":3,"falseHits":0}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);
@@ -157,7 +157,7 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenTargetEvaluatedAndBranchOnLine1_thenSingleLineToCoverForLine1() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"line":1,"trueHits":1,"falseHits":1}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","targetTrueHits":1,"targetFalseHits":0,"branches":[{"statementId":0,"startLine":1,"endLine":1,"trueHits":1,"falseHits":1}]}]}
                         """);
 
         val generator    = new SonarQubeCoverageReportGenerator(tempDir);

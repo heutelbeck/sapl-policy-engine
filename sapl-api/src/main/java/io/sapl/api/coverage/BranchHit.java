@@ -56,7 +56,6 @@ public record BranchHit(
         int trueHits,
         int falseHits) {
 
-    static final String ERROR_CANNOT_MERGE_DIFFERENT_LINES = "Cannot merge BranchHits with different lines: %d vs %d.";
     static final String ERROR_CANNOT_MERGE_DIFFERENT_STATEMENT_IDS = "Cannot merge BranchHits with different statementId: %d vs %d.";
 
     /**
@@ -72,32 +71,6 @@ public record BranchHit(
      * NOT_APPLICABLE (conditions fail).
      */
     public static final int POLICY_TWO_BRANCH_ID = Integer.MIN_VALUE + 1;
-
-    /**
-     * Backwards-compatible constructor for legacy code that only has line number.
-     *
-     * @param statementId the statement index
-     * @param line the metadata line
-     * @param trueHits count of true evaluations
-     * @param falseHits count of false evaluations
-     */
-    public BranchHit(int statementId, int line, int trueHits, int falseHits) {
-        this(statementId, line, line, 0, 0, trueHits, falseHits);
-    }
-
-    /**
-     * Creates a new BranchHit with a single hit recorded (legacy, line-only
-     * version).
-     *
-     * @param statementId the statement index
-     * @param line the metadata line
-     * @param result the evaluation result (true increments trueHits, false
-     * increments falseHits)
-     * @return a new BranchHit with one hit recorded
-     */
-    public static BranchHit of(int statementId, int line, boolean result) {
-        return result ? new BranchHit(statementId, line, 1, 0) : new BranchHit(statementId, line, 0, 1);
-    }
 
     /**
      * Creates a new BranchHit with full position data and a single hit recorded.
@@ -173,26 +146,6 @@ public record BranchHit(
     public BranchHit mergeHitCounts(BranchHit other) {
         return new BranchHit(statementId, startLine, endLine, startChar, endChar, trueHits + other.trueHits,
                 falseHits + other.falseHits);
-    }
-
-    /**
-     * Merges another BranchHit into this one by start line only.
-     * <p>
-     * This method is used when merging coverage from different policies that
-     * share the same metadata file (e.g., inner policies within a policy set).
-     * The statementId is ignored since it's only unique within each policy.
-     * Position data is preserved from the first hit.
-     *
-     * @param other the BranchHit to merge
-     * @return a new BranchHit with combined hit counts
-     * @throws IllegalArgumentException if lines differ
-     */
-    public BranchHit mergeByLine(BranchHit other) {
-        if (this.startLine != other.startLine) {
-            throw new IllegalArgumentException(
-                    ERROR_CANNOT_MERGE_DIFFERENT_LINES.formatted(startLine, other.startLine));
-        }
-        return mergeHitCounts(other);
     }
 
     /**

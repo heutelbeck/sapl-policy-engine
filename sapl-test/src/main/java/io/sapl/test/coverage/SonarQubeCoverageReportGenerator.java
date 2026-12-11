@@ -193,8 +193,7 @@ public class SonarQubeCoverageReportGenerator {
         val trueHits    = getIntOrZero(branch, "trueHits");
         val falseHits   = getIntOrZero(branch, "falseHits");
 
-        // Support both new format (startLine/endLine) and legacy (line)
-        val startLine = getIntOrZero(branch, branch.has("startLine") ? "startLine" : "line");
+        val startLine = getIntOrZero(branch, "startLine");
         val endLine   = branch.has("endLine") ? getIntOrZero(branch, "endLine") : startLine;
         val startChar = getIntOrZero(branch, "startChar");
         val endChar   = getIntOrZero(branch, "endChar");
