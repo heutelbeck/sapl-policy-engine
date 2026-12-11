@@ -25,7 +25,6 @@ import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
-import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.snakeyaml.engine.v2.api.LoadSettings;
@@ -41,8 +40,6 @@ import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
 import org.snakeyaml.engine.v2.nodes.Tag;
 import org.snakeyaml.engine.v2.resolver.CoreScalarResolver;
 import org.snakeyaml.engine.v2.resolver.ScalarResolver;
-import tools.jackson.core.JacksonException;
-import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -81,6 +78,15 @@ public class YamlFunctionLibrary {
             Keys are the text as read, so `1: a` has the key `"1"`, and a duplicate key keeps the
             last value. Any failure makes the whole call an error.
 
+            ## Writing
+
+            A value is written as block YAML with two spaces of indentation and a line feed after
+            every line. Every text is written in double quotes, so no text can be read as a number,
+            a boolean or null. A key is written plain when it is an identifier of letters, digits
+            and underscores and no word YAML reads as a boolean or null, and in double quotes
+            otherwise. An empty array is `[]` and an empty object is `{}`. A number is written as
+            SAPL writes it as JSON.
+
             ## Limits
 
             To bound memory and computation on untrusted input, the following limits apply:
@@ -117,7 +123,6 @@ public class YamlFunctionLibrary {
 
     private static final LoadSettings   LOAD_SETTINGS = LoadSettings.builder().build();
     private static final ScalarResolver CORE_SCHEMA   = new CoreScalarResolver(false);
-    private static final YAMLMapper     YAML_MAPPER   = YAMLMapper.builder().build();
 
     /**
      * Converts a well-formed YAML document into a SAPL value.
@@ -164,7 +169,8 @@ public class YamlFunctionLibrary {
      * ErrorValue if conversion fails
      */
     @Function(docs = """
-            ```valToYaml(value)```: Converts a SAPL value into a YAML string representation.
+            ```valToYaml(value)```: Converts a SAPL value into block YAML. Every text is written
+            in double quotes.
 
             **Example:**
             ```sapl
@@ -172,16 +178,14 @@ public class YamlFunctionLibrary {
             permit
                var auditEntry = {"user":"bob","action":"READ","resource":"/api/data","timestamp":"2025-01-15T10:30:00Z"};
                var auditYaml = yaml.valToYaml(auditEntry);
-               // auditYaml contains YAML-formatted audit log entry
+               // auditYaml is "user: \"bob\"\naction: \"READ\"\n..."
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
     public static Value valToYaml(Value value) {
         try {
-            val jsonNode   = ValueJsonMarshaller.toJsonNode(value);
-            val yamlString = TextOutputLimits.write(writer -> YAML_MAPPER.writeValue(writer, jsonNode));
-            return Value.of(yamlString);
-        } catch (JacksonException | IllegalArgumentException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_CONVERT, TextOutputLimits.reason(exception));
+            return Value.of(YamlValueWriter.write(value));
+        } catch (IllegalArgumentException | IOException exception) {
+            return Value.error(ERROR_FAILED_TO_CONVERT, exception.getMessage());
         }
     }
 
@@ -314,7 +318,7 @@ public class YamlFunctionLibrary {
             var tag     = Tag.STR;
             if (scalar.getTag().isPresent()) {
                 tag = new Tag(scalar.getTag().get());
-                if (!Tag.STR.equals(tag) && !tag.equals(content)) {
+                if (!Tag.STR.equals(tag) && !tag.equals(content) && !isDecimalIntegerAsFloat(tag, content, text)) {
                     return Value.error(ERROR_TAG_MISMATCH, tag);
                 }
             } else if (scalar.isPlain()) {
@@ -330,6 +334,11 @@ public class YamlFunctionLibrary {
                 return numberOf(text);
             }
             return Value.of(text);
+        }
+
+        // A decimal integer is a float of the core schema as well. Octal and hexadecimal are not.
+        private static boolean isDecimalIntegerAsFloat(Tag tag, Tag content, String text) {
+            return Tag.FLOAT.equals(tag) && Tag.INT.equals(content) && !text.startsWith("0o") && !text.startsWith("0x");
         }
 
         private static Value numberOf(String text) {

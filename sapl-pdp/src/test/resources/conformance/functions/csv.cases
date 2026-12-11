@@ -1,0 +1,521 @@
+The library 'csv': CSV text with a header line to an array of objects, and back.
+
+Reading follows RFC 4180 with a header line. Empty lines are skipped and one initial byte order
+mark is removed. Header names are taken as written and must be distinct. Fields remain text,
+spaces included. LF and CRLF end records. A record with fewer fields than the header leaves the
+missing keys absent, a record with more fields is an error. Malformed text is an error.
+The input limit is 1048576 UTF-16 units.
+
+Writing takes columns from the first object's keys and ends records with CRLF. Keys and text
+cells starting with '=', '+', '-', '@', tab or CR receive an apostrophe. A field with a comma, a
+double quote or a line break is quoted, and quotes are doubled. Cells must be text, numbers,
+booleans or null. Distinct keys in a row must stay distinct after formula escaping, a collision
+rejects the whole export. Null is empty and numbers use SAPL wire format. The output limit is
+10000000 UTF-16 units.
+
+Not stated here: a trailing separator, an empty header name, a carriage return without a line
+feed, an object without keys and a record of one empty field.
+
+=== a table read
+csv.csvToVal
+"name,role\nAlice,admin\nBob,user\n"
+---
+value: [{"name":"Alice","role":"admin"},{"name":"Bob","role":"user"}]
+
+=== a table without a final line break read
+csv.csvToVal
+"name,role\nAlice,admin"
+---
+value: [{"name":"Alice","role":"admin"}]
+
+=== a header only read
+csv.csvToVal
+"name,role\n"
+---
+value: []
+
+=== an empty text read
+csv.csvToVal
+""
+---
+error: Failed to parse CSV:
+
+=== quoted fields read
+csv.csvToVal
+"name,note\n\"Smith, John\",\"said \"\"hi\"\"\"\n"
+---
+value: [{"name":"Smith, John","note":"said \"hi\""}]
+
+=== a quoted field with a line break read
+csv.csvToVal
+"a,b\n\"x\ny\",z\n"
+---
+value: [{"a":"x\ny","b":"z"}]
+
+=== a row with fewer fields read
+csv.csvToVal
+"a,b,c\n1,2\n"
+---
+value: [{"a":"1","b":"2"}]
+
+=== a row with more fields read
+csv.csvToVal
+"a,b\n1,2,3\n"
+---
+error: Failed to parse CSV:
+
+=== an empty line in a table read
+csv.csvToVal
+"a,b\n1,2\n\n3,4\n"
+---
+value: [{"a":"1","b":"2"},{"a":"3","b":"4"}]
+
+=== white space around fields read
+csv.csvToVal
+"a , b\n 1 , 2 \n"
+---
+value: [{"a ":" 1 "," b":" 2 "}]
+
+=== numbers in a table read
+csv.csvToVal
+"n,m\n1,2.5\n"
+---
+value: [{"n":"1","m":"2.5"}]
+
+=== a duplicate header read
+csv.csvToVal
+"a,a\n1,2\n"
+---
+error: Failed to parse CSV:
+
+=== an empty header read
+csv.csvToVal
+",b\n1,2\n"
+---
+value: [{"":"1","b":"2"}]
+
+=== carriage returns read
+csv.csvToVal
+"a,b\r\n1,2\r\n"
+---
+value: [{"a":"1","b":"2"}]
+
+=== an unclosed quote read
+csv.csvToVal
+"a,b\n\"1,2\n"
+---
+error: Failed to parse CSV:
+
+=== a quote inside a field read
+csv.csvToVal
+"a,b\nx\"y,2\n"
+---
+value: [{"a":"x\"y","b":"2"}]
+
+=== a semicolon separated table read
+csv.csvToVal
+"a;b\n1;2\n"
+---
+value: [{"a;b":"1;2"}]
+
+=== a single column read
+csv.csvToVal
+"a\n1\n2\n"
+---
+value: [{"a":"1"},{"a":"2"}]
+
+=== empty fields read
+csv.csvToVal
+"a,b\n,\n"
+---
+value: [{"a":"","b":""}]
+
+=== a header with a line break only read
+csv.csvToVal
+"\n"
+---
+error: Failed to parse CSV:
+
+=== characters beyond ASCII read
+csv.csvToVal
+"n\n\u00e4\ud83d\ude00\n"
+---
+value: [{"n":"ä😀"}]
+
+=== a byte order mark read
+csv.csvToVal
+"\ufeffa,b\n1,2\n"
+---
+value: [{"a":"1","b":"2"}]
+
+=== text after a closing quote read
+csv.csvToVal
+"a,b\n\"x\"y,2\n"
+---
+error: Failed to parse CSV:
+
+=== a number read as CSV
+csv.csvToVal
+1
+---
+error: Function 'csv.csvToVal' argument 0: expected TextValue but received NumberValue
+
+=== a text of 1048577 characters read as CSV
+csv.csvToVal
+"a\n<1048575 times b>"
+---
+error: Input exceeds the maximum length of 1048576 characters.
+
+=== a table written
+csv.valToCsv
+[{"name": "Alice", "role": "admin"}, {"name": "Bob", "role": "user"}]
+---
+value: "name,role\r\nAlice,admin\r\nBob,user\r\n"
+
+=== an empty array written
+csv.valToCsv
+[]
+---
+value: ""
+
+=== numbers and booleans written
+csv.valToCsv
+[{"n": 1, "d": 2.50, "b": true, "z": null}]
+---
+value: "n,d,b,z\r\n1,2.50,true,\r\n"
+
+=== a field with a comma written
+csv.valToCsv
+[{"a": "x,y"}]
+---
+value: "a\r\n\"x,y\"\r\n"
+
+=== a field with a quote written
+csv.valToCsv
+[{"a": "say \"hi\""}]
+---
+value: "a\r\n\"say \"\"hi\"\"\"\r\n"
+
+=== a field with a line break written
+csv.valToCsv
+[{"a": "x\ny"}]
+---
+value: "a\r\n\"x\ny\"\r\n"
+
+=== an empty field written
+csv.valToCsv
+[{"a": ""}]
+---
+value: "a\r\n\r\n"
+
+=== a formula written
+csv.valToCsv
+[{"a": "=SUM(A1)", "b": "+1", "c": "-1", "d": "@x", "e": "\tx", "f": "\rx"}]
+---
+value: "a,b,c,d,e,f\r\n'=SUM(A1),'+1,'-1,'@x,'\tx,\"'\rx\"\r\n"
+
+=== a formula as a key written
+csv.valToCsv
+[{"=a": 1}]
+---
+value: "'=a\r\n1\r\n"
+
+=== a later row with a missing key written
+csv.valToCsv
+[{"a": 1, "b": 2}, {"a": 3}]
+---
+value: "a,b\r\n1,2\r\n3,\r\n"
+
+=== a later row with another key written
+csv.valToCsv
+[{"a": 1}, {"b": 2}]
+---
+error: Failed to generate CSV: Unrecognized column 'b': known columns: ["a"].
+
+=== a later row with keys in another order written
+csv.valToCsv
+[{"a": 1, "b": 2}, {"b": 3, "a": 4}]
+---
+value: "a,b\r\n1,2\r\n4,3\r\n"
+
+=== a nested object written
+csv.valToCsv
+[{"a": {"b": 1}}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== a nested array written
+csv.valToCsv
+[{"a": [1, 2]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== an array of texts written
+csv.valToCsv
+[{"a": ["x", "y"]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== a first element that is no object written
+csv.valToCsv
+[1]
+---
+error: CSV array must contain objects.
+
+=== a later element that is no object written
+csv.valToCsv
+[{"a": 1}, 2]
+---
+error: CSV array element at index 1 is not an object.
+
+=== a large number written
+csv.valToCsv
+[{"a": 1e20}]
+---
+value: "a\r\n1E+20\r\n"
+
+=== characters beyond ASCII written
+csv.valToCsv
+[{"a": "\u00e4"}]
+---
+value: "a\r\n\u00e4\r\n"
+
+=== a field with a semicolon written
+csv.valToCsv
+[{"a": "x;y"}]
+---
+value: "a\r\nx;y\r\n"
+
+=== a field with a hash written
+csv.valToCsv
+[{"a": "#x"}]
+---
+value: "a\r\n#x\r\n"
+
+=== a key with a comma written
+csv.valToCsv
+[{"a,b": 1}]
+---
+value: "\"a,b\"\r\n1\r\n"
+
+=== a text written as CSV
+csv.valToCsv
+"x"
+---
+error: Function 'csv.valToCsv' argument 0: expected ArrayValue but received TextValue
+
+=== a final empty line read
+csv.csvToVal
+"a,b\n1,2\n\n"
+---
+value: [{"a":"1","b":"2"}]
+
+=== two final empty lines read
+csv.csvToVal
+"a,b\n1,2\n\n\n"
+---
+value: [{"a":"1","b":"2"}]
+
+=== a quoted empty field read
+csv.csvToVal
+"a,b\n\"\",2\n"
+---
+value: [{"a":"","b":"2"}]
+
+=== a quoted header read
+csv.csvToVal
+"\"a,b\",c\n1,2\n"
+---
+value: [{"a,b":"1","c":"2"}]
+
+=== a line of white space read
+csv.csvToVal
+"a,b\n  \n"
+---
+value: [{"a":"  "}]
+
+=== a row of separators only read
+csv.csvToVal
+"a,b,c\n,,\n"
+---
+value: [{"a":"","b":"","c":""}]
+
+=== a quote alone read
+csv.csvToVal
+"a\n\"\n"
+---
+error: Failed to parse CSV:
+
+=== a doubled quote alone read
+csv.csvToVal
+"a\n\"\"\"\"\n"
+---
+value: [{"a":"\""}]
+
+=== a quoted field followed by a separator read
+csv.csvToVal
+"a,b\n\"x\",\n"
+---
+value: [{"a":"x","b":""}]
+
+=== an empty first line and a header read
+csv.csvToVal
+"\na,b\n1,2\n"
+---
+value: [{"a":"1","b":"2"}]
+
+=== a comment line read
+csv.csvToVal
+"a,b\n#x,y\n"
+---
+value: [{"a":"#x","b":"y"}]
+
+=== a NUL character read
+csv.csvToVal
+"a\nx\u0000y\n"
+---
+value: [{"a":"x\u0000y"}]
+
+=== three header columns and one value read
+csv.csvToVal
+"a,b,c\n1\n"
+---
+value: [{"a":"1"}]
+
+=== a later row with two other keys written
+csv.valToCsv
+[{"a": 1, "b": 2}, {"c": 2, "d": 3}]
+---
+error: Failed to generate CSV: Unrecognized column 'c': known columns: ["a","b"].
+
+=== an array of objects in a field written
+csv.valToCsv
+[{"a": [{"b": 1}]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== an array with a comma in a field written
+csv.valToCsv
+[{"a": ["x,y", "z"]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== an array with a semicolon in a field written
+csv.valToCsv
+[{"a": ["x;y"]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== an empty array in a field written
+csv.valToCsv
+[{"a": []}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== an array of arrays in a field written
+csv.valToCsv
+[{"a": [[1]]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== an array with null written
+csv.valToCsv
+[{"a": [null, 1]}]
+---
+error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+
+=== a field with a dash written
+csv.valToCsv
+[{"a": "-x"}]
+---
+value: "a\r\n'-x\r\n"
+
+=== a field with a space inside written
+csv.valToCsv
+[{"a": "x y"}]
+---
+value: "a\r\nx y\r\n"
+
+=== a field with a tab inside written
+csv.valToCsv
+[{"a": "x\ty"}]
+---
+value: "a\r\nx\ty\r\n"
+
+=== a field with special characters written
+csv.valToCsv
+[{"a": "x!y", "b": "x/y", "c": "x.y", "d": "x'y", "e": "x\\y"}]
+---
+value: "a,b,c,d,e\r\nx!y,x/y,x.y,x'y,x\\y\r\n"
+
+=== a negative number written
+csv.valToCsv
+[{"a": -1}]
+---
+value: "a\r\n-1\r\n"
+
+=== a key with a space written
+csv.valToCsv
+[{"a b": 1}]
+---
+value: "a b\r\n1\r\n"
+
+=== a field with a carriage return written
+csv.valToCsv
+[{"a": "x\ry"}]
+---
+value: "a\r\n\"x\ry\"\r\n"
+
+=== a decimal number written
+csv.valToCsv
+[{"a": 0.0000001}]
+---
+value: "a\r\n1E-7\r\n"
+
+=== a field of characters beyond the plane written
+csv.valToCsv
+[{"a": "\ud83d\ude00"}]
+---
+value: "a\r\n\ud83d\ude00\r\n"
+
+=== a written table beyond 10,000,000 characters
+csv.valToCsv
+[{"a": "<10000000 times x>"}]
+---
+error: Failed to generate CSV: Output exceeds the maximum length of 10000000 characters.
+
+=== colliding escaped headers in the first row
+csv.valToCsv
+[{"-x": 1, "'-x": 2}]
+---
+error: Failed to generate CSV: Duplicate CSV header.
+
+=== colliding escaped headers in reverse order
+csv.valToCsv
+[{"'-x": 2, "-x": 1}]
+---
+error: Failed to generate CSV: Duplicate CSV header.
+
+=== colliding escaped headers in a later row
+csv.valToCsv
+[{"'-x": 0}, {"-x": null, "'-x": ""}]
+---
+error: Failed to generate CSV: Duplicate CSV header.
+
+=== colliding escaped unknown headers in a later row
+csv.valToCsv
+[{"a": 0}, {"'-x": "", "-x": null}]
+---
+error: Failed to generate CSV: Duplicate CSV header.
+
+=== repeated escaped column across rows
+csv.valToCsv
+[{"-x": 1}, {"'-x": 2}]
+---
+value: "'-x\r\n1\r\n2\r\n"
+
+=== one already quoted header
+csv.valToCsv
+[{"'-x": null}]
+---
+value: "'-x\r\n\r\n"

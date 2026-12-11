@@ -28,6 +28,7 @@ import tools.jackson.dataformat.csv.CsvFactory;
 import tools.jackson.dataformat.csv.CsvMapper;
 import tools.jackson.dataformat.csv.CsvReadFeature;
 import tools.jackson.dataformat.csv.CsvSchema;
+import tools.jackson.dataformat.csv.CsvWriteFeature;
 
 import java.io.IOException;
 import java.util.Map;
@@ -160,7 +161,9 @@ public class CsvFunctionLibrary {
 
     private static final CsvMapper CSV_MAPPER = CsvMapper
             .builder(CsvFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
-            .disable(CsvReadFeature.TRIM_HEADER_SPACES).build();
+            .disable(CsvReadFeature.TRIM_HEADER_SPACES).enable(CsvWriteFeature.STRICT_CHECK_FOR_QUOTING,
+                    CsvWriteFeature.QUOTE_STRINGS_WITH_LEADING_TRAILING_WHITESPACE)
+            .build();
 
     static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
     static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
@@ -210,10 +213,7 @@ public class CsvFunctionLibrary {
             return Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS);
         }
         val schema = CsvSchema.emptySchema().withHeader();
-        var text   = csv.value();
-        if (text.startsWith(BYTE_ORDER_MARK)) {
-            text = text.substring(1);
-        }
+        val text   = withoutLeadingEmptyLines(csv.value());
         try (MappingIterator<Map<String, String>> iterator = CSV_MAPPER.readerFor(Map.class).with(schema)
                 .readValues(text)) {
             val rows          = iterator.readAll();
@@ -318,6 +318,15 @@ public class CsvFunctionLibrary {
         } catch (JacksonException | IOException exception) {
             return Value.error(ERROR_FAILED_TO_GENERATE_CSV, TextOutputLimits.reason(exception));
         }
+    }
+
+    // The header is the first line that is not empty, after an optional byte order mark.
+    private static String withoutLeadingEmptyLines(String text) {
+        var start = text.startsWith(BYTE_ORDER_MARK) ? 1 : 0;
+        while (start < text.length() && (text.charAt(start) == '\r' || text.charAt(start) == '\n')) {
+            start++;
+        }
+        return text.substring(start);
     }
 
     private static ArrayNode convertToJacksonArrayNode(ArrayValue array) {

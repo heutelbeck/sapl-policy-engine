@@ -78,8 +78,9 @@
 - `patterns.replaceAll` uses the replacement syntax of the regex crate, and `patterns.split` keeps empty parts.
 - `cidr` accepts only standard address forms. `/31`, `/32`, `/127` and `/128` are fully usable, `anonymizeIp` keeps the prefix, IPv4 matches IPv6 as `::ffff:0:0/96`, and `isPublicRoutable` follows the IANA registries.
 - Base64 in `encoding` needs zero pad bits. Only the lenient functions accept missing padding.
-- `csv` rejects duplicate headers and non-scalar cells, writes CRLF, skips empty lines and keeps names as written.
+- `csv` rejects duplicate headers and non-scalar cells, writes CRLF, skips empty lines, also before the header, and keeps names as written. `csv.valToCsv` quotes a field only where CSV requires it or where it begins or ends with white space.
 - `yaml.yamlToVal` reads YAML 1.2 Core and exactly one document. `.inf`, `.nan` and unknown tags are errors.
+- `yaml.valToYaml` writes block YAML without a document start marker, with every text in double quotes.
 - `toml` refuses `inf`, `nan` and integers beyond 64 bits. `valToToml` takes objects only.
 - `xml.valToXml` writes objects only, under the fixed element `root`, and refuses names that are no element names. An array is written as repeated elements, `null` as an empty element, and an array in an array is an error.
 - Timestamps in `time` and `x509.isValidAt` need seconds and an offset. `time.timeBetween` counts weeks and longer in UTC.
