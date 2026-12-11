@@ -54,9 +54,9 @@ public class TomlFunctionLibrary {
 
             ## Reading and Writing
 
-            A text is read by TOML 1.0 into an object. Integers are signed 64-bit values and
-            floats keep their digits. Dates and times are text. Infinity, NaN and integers beyond
-            64 bit are errors. Only an object can be written, and it must not contain null or
+            A text is read by TOML 1.1 into an object. Integers are signed 64-bit values and
+            floats keep their digits. Dates and times are text, and a time written without
+            seconds has the seconds `:00`. Infinity, NaN and integers beyond 64 bit are errors. Only an object can be written, and it must not contain null or
             whole numbers beyond 64 bit. The empty object writes the empty text.
 
             ## Limits

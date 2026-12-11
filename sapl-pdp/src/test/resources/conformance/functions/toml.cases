@@ -1,0 +1,581 @@
+The library 'toml': TOML 1.1 text to SAPL objects and SAPL objects to TOML text.
+
+tomlToVal reads at most 1048576 UTF-16 code units. Integers fit signed 64 bits, finite decimal
+floats retain their digits within the SAPL number domain, tables are objects, and dates and
+times are texts. A date-time separating space becomes T, a z suffix becomes Z, and a time
+written without seconds has the seconds :00. Infinity, NaN and a duplicate key are errors of the
+whole call.
+
+valToToml requires an object. An empty root object writes an empty document. Null is refused
+at every position, and so is a whole number outside signed 64 bits. Output has at most
+10000000 UTF-16 code units. Written text reads back to the value it was written from. The
+exact characters of written text are not stated here, except where a case states them.
+
+=== a document read
+toml.tomlToVal
+"title = \"x\"\n[owner]\nname = \"Tom\"\nage = 42\n"
+---
+value: {"title":"x","owner":{"name":"Tom","age":42}}
+
+=== values of all kinds read
+toml.tomlToVal
+"s = \"a\"\ni = 1\nf = 2.5\nb = true\nd = 1979-05-27T07:32:00Z\nld = 1979-05-27\nlt = 07:32:00\nldt = 1979-05-27T07:32:00\na = [1, 2]\n"
+---
+value: {"s":"a","i":1,"f":2.5,"b":true,"d":"1979-05-27T07:32:00Z","ld":"1979-05-27","lt":"07:32:00","ldt":"1979-05-27T07:32:00","a":[1,2]}
+
+=== an array of tables read
+toml.tomlToVal
+"[[p]]\nn = 1\n[[p]]\nn = 2\n"
+---
+value: {"p":[{"n":1},{"n":2}]}
+
+=== an inline table read
+toml.tomlToVal
+"t = { a = 1, b = \"x\" }\n"
+---
+value: {"t":{"a":1,"b":"x"}}
+
+=== dotted keys read
+toml.tomlToVal
+"a.b.c = 1\n"
+---
+value: {"a":{"b":{"c":1}}}
+
+=== quoted keys read
+toml.tomlToVal
+"\"a b\" = 1\n"
+---
+value: {"a b":1}
+
+=== hexadecimal, octal and binary integers read
+toml.tomlToVal
+"h = 0xFF\no = 0o17\nb = 0b101\n"
+---
+value: {"h":255,"o":15,"b":5}
+
+=== an integer with underscores read
+toml.tomlToVal
+"i = 1_000\n"
+---
+value: {"i":1000}
+
+=== a float with an exponent read
+toml.tomlToVal
+"f = 1e20\n"
+---
+value: {"f":1E+20}
+
+=== a multi line text read
+toml.tomlToVal
+"s = \"\"\"\nline1\nline2\"\"\"\n"
+---
+value: {"s":"line1\nline2"}
+
+=== a literal text read
+toml.tomlToVal
+"s = 'C:\\\\path'\n"
+---
+value: {"s":"C:\\\\path"}
+
+=== an empty document read
+toml.tomlToVal
+""
+---
+value: {}
+
+=== a comment read
+toml.tomlToVal
+"# c\na = 1 # d\n"
+---
+value: {"a":1}
+
+=== a key given twice read
+toml.tomlToVal
+"a = 1\na = 2\n"
+---
+error: Failed to parse TOML:
+
+=== a table given twice read
+toml.tomlToVal
+"[a]\nx = 1\n[a]\ny = 2\n"
+---
+error: Failed to parse TOML:
+
+=== a missing value read
+toml.tomlToVal
+"a =\n"
+---
+error: Failed to parse TOML:
+
+=== text without a key read
+toml.tomlToVal
+"hello\n"
+---
+error: Failed to parse TOML:
+
+=== an unclosed table header read
+toml.tomlToVal
+"[a\n"
+---
+error: Failed to parse TOML:
+
+=== a mixed array read
+toml.tomlToVal
+"a = [1, \"x\"]\n"
+---
+value: {"a":[1,"x"]}
+
+=== a nested array read
+toml.tomlToVal
+"a = [[1], [2]]\n"
+---
+value: {"a":[[1],[2]]}
+
+=== a date time with an offset read
+toml.tomlToVal
+"d = 1979-05-27T00:32:00-07:00\n"
+---
+value: {"d":"1979-05-27T00:32:00-07:00"}
+
+=== a date time with fractions read
+toml.tomlToVal
+"d = 1979-05-27T00:32:00.999999Z\n"
+---
+value: {"d":"1979-05-27T00:32:00.999999Z"}
+
+=== a negative zero read
+toml.tomlToVal
+"f = -0.0\n"
+---
+value: {"f":0}
+
+=== a time with fractions read
+toml.tomlToVal
+"t = 00:32:00.5\n"
+---
+value: {"t":"00:32:00.5"}
+
+=== a number read as TOML
+toml.tomlToVal
+1
+---
+error: Function 'toml.tomlToVal' argument 0: expected TextValue but received NumberValue
+
+=== an array of objects written
+toml.valToToml
+{"p": [{"n": 1}, {"n": 2}]}
+---
+value: "p = [{n = 1}, {n = 2}]\n"
+
+=== a nested object written
+toml.valToToml
+{"a": {"b": {"c": 1}}}
+---
+value: "a.b.c = 1\n"
+
+=== a null written
+toml.valToToml
+{"a": null}
+---
+error: Failed to convert value to TOML: TOML has no null.
+
+=== a text with quotes written
+toml.valToToml
+{"a": "say \"hi\"\n"}
+---
+value: "a = \"say \\\"hi\\\"\\n\"\n"
+
+=== an array written
+toml.valToToml
+[1, 2]
+---
+error: Failed to convert value to TOML: TOML documents are tables. The value must be an object.
+
+=== a text written
+toml.valToToml
+"x"
+---
+error: Failed to convert value to TOML: TOML documents are tables. The value must be an object.
+
+=== a number written
+toml.valToToml
+1
+---
+error: Failed to convert value to TOML: TOML documents are tables. The value must be an object.
+
+=== an empty object written
+toml.valToToml
+{}
+---
+value: ""
+
+=== a large number written
+toml.valToToml
+{"a": 1e20}
+---
+error: A whole number must fit in signed 64 bits.
+
+=== a decimal with trailing zeros written
+toml.valToToml
+{"a": 2.50}
+---
+value: "a = 2.50\n"
+
+=== keys after a nested object written
+toml.valToToml
+{"a": {"b": 1}, "c": 2}
+---
+value: "a.b = 1\nc = 2\n"
+
+=== undefined written
+toml.valToToml
+undefined
+---
+error: Failed to convert value to TOML: Cannot marshall UndefinedValue to JSON.
+
+=== a precise float read
+toml.tomlToVal
+"f = 0.12345678901234567890123\n"
+---
+value: {"f":0.12345678901234567890123}
+
+=== a date time with a space read
+toml.tomlToVal
+"d = 1979-05-27 07:32:00Z\n"
+---
+value: {"d":"1979-05-27T07:32:00Z"}
+
+=== a date time with milliseconds read
+toml.tomlToVal
+"d = 1979-05-27T07:32:00.123+01:30\n"
+---
+value: {"d":"1979-05-27T07:32:00.123+01:30"}
+
+=== a time with nanoseconds read
+toml.tomlToVal
+"t = 07:32:00.123456789\n"
+---
+value: {"t":"07:32:00.123456789"}
+
+=== an integer of 11 digits read
+toml.tomlToVal
+"i = 12345678901\n"
+---
+value: {"i":12345678901}
+
+=== an integer of 10 digits read
+toml.tomlToVal
+"i = 1234567890\n"
+---
+value: {"i":1234567890}
+
+=== a float with underscores read
+toml.tomlToVal
+"f = 1_000.5\n"
+---
+value: {"f":1000.5}
+
+=== a float without fraction read
+toml.tomlToVal
+"f = 3e2\n"
+---
+value: {"f":3E+2}
+
+=== an integer with a plus read
+toml.tomlToVal
+"i = +5\n"
+---
+value: {"i":5}
+
+=== an integer with a leading zero read
+toml.tomlToVal
+"i = 01\n"
+---
+error: Failed to parse TOML:
+
+=== a text with unicode escapes read
+toml.tomlToVal
+"s = \"\\u00e4\\U0001F600\"\n"
+---
+value: {"s":"ä😀"}
+
+=== a table header with spaces read
+toml.tomlToVal
+"[ a . b ]\nc = 1\n"
+---
+value: {"a":{"b":{"c":1}}}
+
+=== a super table after a sub table read
+toml.tomlToVal
+"[a.b]\nx = 1\n[a]\ny = 2\n"
+---
+value: {"a":{"b":{"x":1},"y":2}}
+
+=== an array of tables in a table read
+toml.tomlToVal
+"[a]\n[[a.b]]\nx = 1\n"
+---
+value: {"a":{"b":[{"x":1}]}}
+
+=== a hexadecimal float read
+toml.tomlToVal
+"f = 0x1.0p1\n"
+---
+error: Failed to parse TOML:
+
+=== a key with a dash read
+toml.tomlToVal
+"a-b = 1\n"
+---
+value: {"a-b":1}
+
+=== a trailing comma in an inline table read
+toml.tomlToVal
+"t = {a = 1,}\n"
+---
+value: {"t":{"a":1}}
+
+=== a line break in an inline table read
+toml.tomlToVal
+"t = {a = 1,\nb = 2}\n"
+---
+value: {"t":{"a":1,"b":2}}
+
+=== a control character in a text read
+toml.tomlToVal
+"s = \"a\u0001b\"\n"
+---
+error: Failed to parse TOML:
+
+=== an array with a trailing comma read
+toml.tomlToVal
+"a = [1, 2,]\n"
+---
+value: {"a":[1,2]}
+
+=== a nested inline table read
+toml.tomlToVal
+"a = {b = {c = 1}}\n"
+---
+value: {"a":{"b":{"c":1}}}
+
+=== a deeply nested array read
+toml.tomlToVal
+"a = <500 times [><500 times ]>\n"
+---
+error: Failed to parse TOML:
+
+=== a text with a single quote written
+toml.valToToml
+{"a": "it's"}
+---
+value: "a = \"it's\"\n"
+
+=== a text with a control character written
+toml.valToToml
+{"a": "x\u0001y"}
+---
+value: "a = \"x\\u0001y\"\n"
+
+=== a text with a line break only written
+toml.valToToml
+{"a": "x\ny"}
+---
+value: "a = \"x\\ny\"\n"
+
+=== a key with a dash written
+toml.valToToml
+{"a-b": 1, "a_b": 2, "aB9": 3}
+---
+value: "a-b = 1\na_b = 2\naB9 = 3\n"
+
+=== a key with a quote written
+toml.valToToml
+{"a'b": 1}
+---
+value: "\"a'b\" = 1\n"
+
+=== an empty array written
+toml.valToToml
+{"a": []}
+---
+value: "a = []\n"
+
+=== an empty nested object written
+toml.valToToml
+{"a": {}}
+---
+value: "a = {}\n"
+
+=== a nested array of objects written
+toml.valToToml
+{"a": {"b": [{"c": 1}]}}
+---
+value: "a.b = [{c = 1}]\n"
+
+=== an array of arrays written
+toml.valToToml
+{"a": [[1, 2], [3]]}
+---
+value: "a = [[1, 2], [3]]\n"
+
+=== booleans in an array written
+toml.valToToml
+{"a": [true, null]}
+---
+error: Failed to convert value to TOML: TOML has no null.
+
+=== a negative number written
+toml.valToToml
+{"a": -1.5}
+---
+value: "a = -1.5\n"
+
+=== a small number written
+toml.valToToml
+{"a": 0.0000001}
+---
+value: "a = 1E-7\n"
+
+=== an object with null in an array written
+toml.valToToml
+{"a": [{"b": null}]}
+---
+error: Failed to convert value to TOML: TOML has no null.
+
+=== an object nested three deep with siblings written
+toml.valToToml
+{"a": {"b": {"c": 1}, "d": 2}, "e": 3}
+---
+value: "a.b.c = 1\na.d = 2\ne = 3\n"
+
+=== a date time with fractions ending in zero read
+toml.tomlToVal
+"d = 1979-05-27T07:32:00.500Z\n"
+---
+value: {"d":"1979-05-27T07:32:00.500Z"}
+
+=== a local date time with a space read
+toml.tomlToVal
+"d = 1979-05-27 07:32:00\n"
+---
+value: {"d":"1979-05-27T07:32:00"}
+
+=== a time without seconds read
+toml.tomlToVal
+"t = 07:32\n"
+---
+value: {"t":"07:32:00"}
+
+=== a date-time without seconds read
+toml.tomlToVal
+"t = 1979-05-27T07:32Z\n"
+---
+value: {"t":"1979-05-27T07:32:00Z"}
+
+=== a date-time without seconds and with an offset read
+toml.tomlToVal
+"t = 1979-05-27T07:32-07:00\n"
+---
+value: {"t":"1979-05-27T07:32:00-07:00"}
+
+=== a local date-time without seconds and with a space read
+toml.tomlToVal
+"t = 1979-05-27 07:32\n"
+---
+value: {"t":"1979-05-27T07:32:00"}
+
+=== the escape of the escape character read
+toml.tomlToVal
+"t = \"a\\eb\"\n"
+---
+value: {"t":"a\u001bb"}
+
+=== a hexadecimal escape of two digits read
+toml.tomlToVal
+"t = \"\\x41\\xe9\"\n"
+---
+value: {"t":"Aé"}
+
+=== a comment in an inline table over several lines read
+toml.tomlToVal
+"t = {\n  a = 1, # one\n  b = 2,\n}\n"
+---
+value: {"t":{"a":1,"b":2}}
+
+=== a positive float read
+toml.tomlToVal
+"f = +1.5\n"
+---
+value: {"f":1.5}
+
+=== a float with an exponent and fraction read
+toml.tomlToVal
+"f = 6.626e-34\n"
+---
+value: {"f":6.626E-34}
+
+=== a text with a unit separator written
+toml.valToToml
+{"a": "x\u001fy"}
+---
+value: "a = \"x\\u001fy\"\n"
+
+=== a text with a quote and a backslash written
+toml.valToToml
+{"a": "it's C:\\x"}
+---
+value: "a = \"it's C:\\\\x\"\n"
+
+=== a text with a carriage return written
+toml.valToToml
+{"a": "x\ry"}
+---
+value: "a = \"x\\u000dy\"\n"
+
+=== a text with delete written
+toml.valToToml
+{"a": "x\u007fy"}
+---
+value: "a = \"x\\u007fy\"\n"
+
+=== an inline table with a nested object written
+toml.valToToml
+{"a": [{"b": {"c": 1}, "d": []}]}
+---
+value: "a = [{b = {c = 1}, d = []}]\n"
+
+=== a written document beyond 10,000,000 characters
+toml.valToToml
+{"a": "<10000000 times x>"}
+---
+error: Failed to convert value to TOML: Output exceeds the maximum length of 10000000 characters.
+
+=== a text with a tab and an apostrophe written
+toml.valToToml
+{"a": "x\t'"}
+---
+value: "a = \"x\t'\"\n"
+=== signed 64-bit integer endpoints read
+toml.tomlToVal
+"lo = -9223372036854775808\nhi = 9223372036854775807"
+---
+value: {"lo":-9223372036854775808,"hi":9223372036854775807}
+
+=== an overflowing positive integer refused
+toml.tomlToVal
+"n = 9223372036854775808"
+---
+error: Failed to parse TOML:
+
+=== an overflowing negative integer refused
+toml.tomlToVal
+"n = -9223372036854775809"
+---
+error: Failed to parse TOML:
+
+=== a bare wire integer beyond signed 64-bit refused
+toml.valToToml
+{"n":18446744073709551615}
+---
+error: Failed to convert value to TOML: TOML integers must fit in a signed 64-bit value.
