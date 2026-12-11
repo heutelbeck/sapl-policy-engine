@@ -22,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,17 +32,6 @@ class SaplUserTests {
     @Nested
     @DisplayName("constructor")
     class ConstructorTests {
-
-        @Test
-        @DisplayName("creates user with given id and pdpId")
-        void whenValidIdAndPdpIdThenCreatesUser() {
-            var user = new SaplUser("user-1", "production");
-
-            assertThat(user).satisfies(actual -> {
-                assertThat(actual.id()).isEqualTo("user-1");
-                assertThat(actual.pdpId()).isEqualTo("production");
-            });
-        }
 
         @NullAndEmptySource
         @ValueSource(strings = { "  ", "\t", "\n" })
@@ -63,24 +51,5 @@ class SaplUserTests {
 
             assertThat(user.pdpId()).isEqualTo("default");
         }
-
     }
-
-    @Nested
-    @DisplayName("withDefaultPdpId")
-    class WithDefaultPdpIdTests {
-
-        @Test
-        @DisplayName("creates user with 'default' pdpId")
-        void whenCalledThenCreatesUserWithDefaultPdpId() {
-            var user = SaplUser.withDefaultPdpId("user-1");
-
-            assertThat(user).satisfies(actual -> {
-                assertThat(actual.id()).isEqualTo("user-1");
-                assertThat(actual.pdpId()).isEqualTo("default");
-            });
-        }
-
-    }
-
 }

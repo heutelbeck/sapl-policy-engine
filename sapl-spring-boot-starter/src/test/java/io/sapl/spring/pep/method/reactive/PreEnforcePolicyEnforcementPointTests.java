@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -38,6 +40,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import io.sapl.spring.testsupport.SaplPepTestApp;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -223,36 +228,25 @@ class PreEnforcePolicyEnforcementPointTests {
     @DisplayName("Mono: decisions other than PERMIT")
     class MonoDenialDecisions {
 
-        @Test
-        @DisplayName("DENY raises AccessDeniedException")
-        void whenDenyThenAccessDenied() {
-            decide(AuthorizationDecision.DENY);
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Decisions other than PERMIT raise AccessDeniedException")
+        void whenDecisionIsNotPermitThenAccessDenied(String description, AuthorizationDecision decision,
+                Decision expected) {
+            decide(decision);
 
-            assertAccessDenied(watch.openCaseFile(), Decision.DENY);
+            assertAccessDenied(watch.openCaseFile(), expected);
         }
 
-        @Test
-        @DisplayName("INDETERMINATE raises AccessDeniedException")
-        void whenIndeterminateThenAccessDenied() {
-            decide(AuthorizationDecision.INDETERMINATE);
-
-            assertAccessDenied(watch.openCaseFile(), Decision.INDETERMINATE);
-        }
-
-        @Test
-        @DisplayName("NOT_APPLICABLE raises AccessDeniedException")
-        void whenNotApplicableThenAccessDenied() {
-            decide(AuthorizationDecision.NOT_APPLICABLE);
-
-            assertAccessDenied(watch.openCaseFile(), Decision.NOT_APPLICABLE);
-        }
-
-        @Test
-        @DisplayName("SUSPEND raises AccessDeniedException. Reactive one-shot PEPs cannot suspend, so the warrant is refused outright")
-        void whenSuspendThenAccessDenied() {
-            decide(AuthorizationDecision.SUSPEND);
-
-            assertAccessDenied(watch.openCaseFile(), Decision.SUSPEND);
+        static Stream<Arguments> whenDecisionIsNotPermitThenAccessDenied() {
+            return Stream.of(arguments("DENY raises AccessDeniedException", AuthorizationDecision.DENY, Decision.DENY),
+                    arguments("INDETERMINATE raises AccessDeniedException", AuthorizationDecision.INDETERMINATE,
+                            Decision.INDETERMINATE),
+                    arguments("NOT_APPLICABLE raises AccessDeniedException", AuthorizationDecision.NOT_APPLICABLE,
+                            Decision.NOT_APPLICABLE),
+                    arguments(
+                            "SUSPEND raises AccessDeniedException. Reactive one-shot PEPs cannot suspend, so the warrant is refused outright",
+                            AuthorizationDecision.SUSPEND, Decision.SUSPEND));
         }
     }
 

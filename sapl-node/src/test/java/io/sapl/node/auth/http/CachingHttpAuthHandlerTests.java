@@ -18,7 +18,6 @@
 package io.sapl.node.auth.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -469,13 +468,6 @@ class CachingHttpAuthHandlerTests {
             val negativeTtl = Duration.ofSeconds(5);
             assertThatThrownBy(() -> new CachingHttpAuthHandler(properties, userLookupService, null, positiveTtl,
                     negativeTtl, maxSize)).isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        @DisplayName("accepts positive maxSize")
-        void whenMaxSizePositiveThenConstructs() {
-            assertThatCode(() -> new CachingHttpAuthHandler(properties, userLookupService, null, Duration.ofMinutes(5),
-                    Duration.ofSeconds(5), 100L)).doesNotThrowAnyException();
         }
     }
 

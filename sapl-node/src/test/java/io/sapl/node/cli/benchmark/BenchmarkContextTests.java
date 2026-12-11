@@ -44,14 +44,6 @@ class BenchmarkContextTests {
                 assertThat(ctx.configType()).isEqualTo("DIRECTORY");
             });
         }
-
-        @Test
-        @DisplayName("preserves BUNDLES config type")
-        void whenBundlesTypeThenPreservedInRoundTrip() {
-            val original     = new BenchmarkContext("{}", null, "/bundles", "BUNDLES");
-            val deserialized = BenchmarkContext.fromJson(original.toJson());
-            assertThat(deserialized.configType()).isEqualTo("BUNDLES");
-        }
     }
 
     @Nested

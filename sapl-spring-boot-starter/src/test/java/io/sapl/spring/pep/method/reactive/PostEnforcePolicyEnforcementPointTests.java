@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -36,6 +38,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import io.sapl.spring.testsupport.SaplPepTestApp;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -213,52 +218,29 @@ class PostEnforcePolicyEnforcementPointTests {
     @DisplayName("Decisions other than PERMIT: the wards refuse to open the case")
     class DenialDecisions {
 
-        @Test
-        @DisplayName("DENY raises AccessDeniedException")
-        void whenDenyThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Decisions other than PERMIT raise AccessDeniedException")
+        void whenDecisionIsNotPermitThenAccessDenied(String description, AuthorizationDecision decision,
+                Decision expected) {
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(decision));
 
             StepVerifier.create(archive.fetchNecronomiconPassage())
                     .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
                             .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                                    .formatted(Decision.DENY)))
+                                    .formatted(expected)))
                     .verify(STEP_TIMEOUT);
         }
 
-        @Test
-        @DisplayName("INDETERMINATE raises AccessDeniedException")
-        void whenIndeterminateThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.INDETERMINATE));
-
-            StepVerifier.create(archive.fetchNecronomiconPassage())
-                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
-                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                                    .formatted(Decision.INDETERMINATE)))
-                    .verify(STEP_TIMEOUT);
-        }
-
-        @Test
-        @DisplayName("NOT_APPLICABLE raises AccessDeniedException")
-        void whenNotApplicableThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.NOT_APPLICABLE));
-
-            StepVerifier.create(archive.fetchNecronomiconPassage())
-                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
-                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                                    .formatted(Decision.NOT_APPLICABLE)))
-                    .verify(STEP_TIMEOUT);
-        }
-
-        @Test
-        @DisplayName("SUSPEND raises AccessDeniedException. Reactive one-shot PEPs cannot suspend, so the wards stay shut")
-        void whenSuspendThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.SUSPEND));
-
-            StepVerifier.create(archive.fetchNecronomiconPassage())
-                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
-                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                                    .formatted(Decision.SUSPEND)))
-                    .verify(STEP_TIMEOUT);
+        static Stream<Arguments> whenDecisionIsNotPermitThenAccessDenied() {
+            return Stream.of(arguments("DENY raises AccessDeniedException", AuthorizationDecision.DENY, Decision.DENY),
+                    arguments("INDETERMINATE raises AccessDeniedException", AuthorizationDecision.INDETERMINATE,
+                            Decision.INDETERMINATE),
+                    arguments("NOT_APPLICABLE raises AccessDeniedException", AuthorizationDecision.NOT_APPLICABLE,
+                            Decision.NOT_APPLICABLE),
+                    arguments(
+                            "SUSPEND raises AccessDeniedException. Reactive one-shot PEPs cannot suspend, so the wards stay shut",
+                            AuthorizationDecision.SUSPEND, Decision.SUSPEND));
         }
     }
 

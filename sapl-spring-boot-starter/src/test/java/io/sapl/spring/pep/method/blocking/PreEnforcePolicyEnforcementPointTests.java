@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -29,12 +30,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import io.sapl.spring.testsupport.SaplPepTestApp;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -256,43 +261,26 @@ class PreEnforcePolicyEnforcementPointTests {
     @DisplayName("Decisions other than PERMIT: the Patrician declines to authorise")
     class DenialDecisions {
 
-        @Test
-        @DisplayName("DENY raises AccessDeniedException")
-        void whenDenyThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Decisions other than PERMIT raise AccessDeniedException")
+        void whenDecisionIsNotPermitThenAccessDenied(String description, AuthorizationDecision decision,
+                Decision expected) {
+            when(pdp.decideOnce(any(), anyString())).thenReturn(decision);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile).withMessage(
-                    PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT.formatted(Decision.DENY));
+                    PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT.formatted(expected));
         }
 
-        @Test
-        @DisplayName("INDETERMINATE raises AccessDeniedException")
-        void whenIndeterminateThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.INDETERMINATE);
-
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                            .formatted(Decision.INDETERMINATE));
-        }
-
-        @Test
-        @DisplayName("NOT_APPLICABLE raises AccessDeniedException")
-        void whenNotApplicableThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.NOT_APPLICABLE);
-
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                            .formatted(Decision.NOT_APPLICABLE));
-        }
-
-        @Test
-        @DisplayName("SUSPEND raises AccessDeniedException. One-shot PEPs cannot suspend, so the warrant is refused outright")
-        void whenSuspendThenAccessDenied() {
-            when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.SUSPEND);
-
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
-                            .formatted(Decision.SUSPEND));
+        static Stream<Arguments> whenDecisionIsNotPermitThenAccessDenied() {
+            return Stream.of(arguments("DENY raises AccessDeniedException", AuthorizationDecision.DENY, Decision.DENY),
+                    arguments("INDETERMINATE raises AccessDeniedException", AuthorizationDecision.INDETERMINATE,
+                            Decision.INDETERMINATE),
+                    arguments("NOT_APPLICABLE raises AccessDeniedException", AuthorizationDecision.NOT_APPLICABLE,
+                            Decision.NOT_APPLICABLE),
+                    arguments(
+                            "SUSPEND raises AccessDeniedException. One-shot PEPs cannot suspend, so the warrant is refused outright",
+                            AuthorizationDecision.SUSPEND, Decision.SUSPEND));
         }
     }
 
