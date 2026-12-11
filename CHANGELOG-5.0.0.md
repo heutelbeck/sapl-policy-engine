@@ -91,6 +91,7 @@
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
 - `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
+- `mqtt.isMatchingAllTopics` and `mqtt.isMatchingAtLeastOneTopic` follow MQTT 5.0 section 4.7.2: a topic filter that begins with `#` or `+` no longer matches a topic that begins with `$`, such as `$SYS/broker/load`. A policy that covers such topics names their first level, as in `$SYS/#`.
 
 ### SAPL Node, CLI and transports
 

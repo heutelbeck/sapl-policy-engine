@@ -19,6 +19,7 @@ package io.sapl.extensions.mqtt;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,6 +204,54 @@ class MqttFunctionLibraryTests {
 
             assertThat(resultAll).isInstanceOf(ErrorValue.class);
             assertThat(resultAtLeastOne).isInstanceOf(ErrorValue.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Topics that begin with $ are matched as MQTT 5.0 section 4.7.2 rules")
+    class TopicsThatBeginWithADollarSign {
+
+        static List<Arguments> filtersAndSystemTopics() {
+            return List.of(
+                    arguments("a multi-level wildcard alone does not match a $ topic", "#", "$SYS/broker/load", false),
+                    arguments("a leading single-level wildcard does not match a $ topic", "+/broker/load",
+                            "$SYS/broker/load", false),
+                    arguments("a leading wildcard of a shared subscription does not match a $ topic", "$share/group/#",
+                            "$SYS/broker/load", false),
+                    arguments("a filter that names the $ level matches below it", "$SYS/#", "$SYS/broker/load", true),
+                    arguments("a wildcard after the $ level matches", "$SYS/+/load", "$SYS/broker/load", true),
+                    arguments("a multi-level wildcard alone still matches every other topic", "#", "first/second",
+                            true));
+        }
+
+        @MethodSource("filtersAndSystemTopics")
+        @ParameterizedTest(name = "{0}: {1} and {2}")
+        @DisplayName("a single topic matches in both functions as MQTT rules")
+        void whenSingleTopicIsMatchedThenBothFunctionsFollowMqtt(String description, String filter, String topic,
+                boolean expected) {
+            val all        = MqttFunctionLibrary.isMatchingAllTopics(Value.of(filter), Value.of(topic));
+            val atLeastOne = MqttFunctionLibrary.isMatchingAtLeastOneTopic(Value.of(filter), Value.of(topic));
+
+            assertThat(List.of(all, atLeastOne)).containsOnly(Value.of(expected));
+        }
+
+        @Test
+        @DisplayName("an array with a $ topic does not match a leading wildcard as a whole, and its other topic does")
+        void whenArrayHoldsSystemTopicThenOnlyTheOtherTopicMatchesLeadingWildcard() {
+            val topics     = Value.ofArray(Value.of("$SYS/broker/load"), Value.of("first/second"));
+            val all        = MqttFunctionLibrary.isMatchingAllTopics(Value.of("#"), topics);
+            val atLeastOne = MqttFunctionLibrary.isMatchingAtLeastOneTopic(Value.of("#"), topics);
+
+            assertThat(List.of(all, atLeastOne)).containsExactly(Value.FALSE, Value.TRUE);
+        }
+
+        @Test
+        @DisplayName("an array of $ topics alone matches no leading wildcard")
+        void whenArrayHoldsOnlySystemTopicsThenNoLeadingWildcardMatches() {
+            val topics     = Value.ofArray(Value.of("$SYS/broker/load"), Value.of("$internal/state"));
+            val atLeastOne = MqttFunctionLibrary.isMatchingAtLeastOneTopic(Value.of("#"), topics);
+
+            assertThat(atLeastOne).isEqualTo(Value.FALSE);
         }
     }
 }

@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.mqtt;
 
+import com.hivemq.client.mqtt.datatypes.MqttSharedTopicFilter;
 import com.hivemq.client.mqtt.datatypes.MqttTopic;
 import com.hivemq.client.mqtt.datatypes.MqttTopicFilter;
 
@@ -26,6 +27,7 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 
+import java.util.List;
 import java.util.Optional;
 
 import lombok.val;
@@ -49,6 +51,10 @@ public class MqttFunctionLibrary {
 
             - `+` matches exactly one topic level: `home/+/temperature` matches `home/kitchen/temperature`
             - `#` matches zero or more levels: `sensors/#` matches `sensors/floor1/room2/temp`
+
+            A wildcard at the first level does not match a topic that begins with `$`, as MQTT 5.0
+            section 4.7.2 rules: `#` and `+/broker/load` do not match `$SYS/broker/load`, and
+            `$SYS/#` does.
 
             ## Access Control Patterns
 
@@ -88,6 +94,9 @@ public class MqttFunctionLibrary {
 
     static final int MAX_TOPIC_FILTER_BYTES = 8_192;
     static final int MAX_TOPIC_FILTERS      = 32;
+
+    private static final String       SYSTEM_TOPIC_PREFIX = "$";
+    private static final List<String> WILDCARD_LEVELS     = List.of("#", "+");
 
     /**
      * This function checks whether all given mqtt topics are matching the wildcard
@@ -188,7 +197,7 @@ public class MqttFunctionLibrary {
             return Value.error(ERROR_TOPIC_CONTAINS_WILDCARD);
         }
         val mqttTopic = MqttTopic.of(topic.value());
-        return Value.of(mqttTopicFilter.matches(mqttTopic));
+        return Value.of(matches(mqttTopicFilter, mqttTopic));
     }
 
     private static Value isMatchingAllTopicsInArray(MqttTopicFilter mqttTopicFilter, ArrayValue topics) {
@@ -202,7 +211,7 @@ public class MqttFunctionLibrary {
                 return Value.error(ERROR_TOPIC_CONTAINS_WILDCARD);
             }
             val mqttTopic = MqttTopic.of(topic.value());
-            if (!mqttTopicFilter.matches(mqttTopic)) {
+            if (!matches(mqttTopicFilter, mqttTopic)) {
                 return Value.FALSE;
             }
         }
@@ -220,11 +229,25 @@ public class MqttFunctionLibrary {
                 return Value.error(ERROR_TOPIC_CONTAINS_WILDCARD);
             }
             val mqttTopic = MqttTopic.of(topic.value());
-            if (mqttTopicFilter.matches(mqttTopic)) {
+            if (matches(mqttTopicFilter, mqttTopic)) {
                 return Value.TRUE;
             }
         }
         return Value.FALSE;
+    }
+
+    // MQTT 5.0 section 4.7.2: a topic filter that begins with a wildcard does
+    // not match a topic that begins with $.
+    private static boolean matches(MqttTopicFilter mqttTopicFilter, MqttTopic mqttTopic) {
+        val isSystemTopic = mqttTopic.toString().startsWith(SYSTEM_TOPIC_PREFIX);
+        return !(isSystemTopic && beginsWithWildcard(mqttTopicFilter)) && mqttTopicFilter.matches(mqttTopic);
+    }
+
+    private static boolean beginsWithWildcard(MqttTopicFilter mqttTopicFilter) {
+        if (mqttTopicFilter instanceof MqttSharedTopicFilter shared) {
+            return beginsWithWildcard(shared.getTopicFilter());
+        }
+        return WILDCARD_LEVELS.contains(mqttTopicFilter.getLevels().get(0));
     }
 
     private static Optional<Value> topicArrayLimitError(ArrayValue topics) {
