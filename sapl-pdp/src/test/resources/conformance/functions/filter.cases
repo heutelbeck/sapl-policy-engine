@@ -416,3 +416,12 @@ value: undefined
 filter.remove
 ---
 error: No matching function found for FunctionInvocation[functionName=filter.remove, arguments=[]].
+
+=== a text with a combining mark, blackened as a character of its own
+filter.blacken
+"e\u0301b"
+1
+1
+"X"
+---
+value: "eXb"

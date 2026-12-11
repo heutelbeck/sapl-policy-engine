@@ -3152,3 +3152,152 @@ semver.isValid
 "1.0.0+<300 times b>"
 ---
 value: true
+
+=== two versions with different pre-releases compared for equality
+semver.equals
+"1.0.0-alpha"
+"1.0.0-beta"
+---
+value: false
+
+=== a pre-release lower than a later pre-release
+semver.isLower
+"1.0.0-alpha"
+"1.0.0-beta"
+---
+value: true
+
+=== a pre-release lower than the same pre-release with one more identifier
+semver.isLower
+"1.0.0-alpha"
+"1.0.0-alpha.1"
+---
+value: true
+
+=== a numeric pre-release lower than a higher numeric pre-release
+semver.isLower
+"1.0.0-1"
+"1.0.0-2"
+---
+value: true
+
+=== a version not lower than itself
+semver.isLower
+"1.0.0"
+"1.0.0"
+---
+value: false
+
+=== a release higher than its pre-release
+semver.isHigher
+"1.0.0"
+"1.0.0-alpha"
+---
+value: true
+
+=== a version below a range of versions
+semver.isBetween
+"0.5.0"
+"1.0.0"
+"3.0.0"
+---
+value: false
+
+=== a version with build metadata that is no pre-release
+semver.isPreRelease
+"1.0.0+build.123"
+---
+value: false
+
+=== a version of four parts checked
+semver.isValid
+"1.0.0.0"
+---
+value: false
+
+=== a version with an empty pre-release checked
+semver.isValid
+"1.0.0-"
+---
+value: false
+
+=== a version with empty build metadata checked
+semver.isValid
+"1.0.0+"
+---
+value: false
+
+=== a version with two prefixes checked
+semver.isValid
+"vv1.0.0"
+---
+value: false
+
+=== a version with a prefix in upper case checked
+semver.isValid
+"V1.0.0"
+---
+value: false
+
+=== the highest version of a list with elements that are no text
+semver.maxSatisfying
+["1.0.0",123,"2.0.0",true,"1.5.0"]
+">=1.0.0"
+---
+error: Invalid semantic version at index 1.
+
+=== the highest version for a range that is no range
+semver.maxSatisfying
+["1.0.0","2.0.0"]
+">>invalid<<"
+---
+error: Invalid range: '>>invalid<<'.
+
+=== the highest version of a list for the range '^0.0.x'
+semver.maxSatisfying
+["0.0.5","0.1.0","0.0.9"]
+"^0.0.x"
+---
+value: "0.0.9"
+
+=== a version within a caret range with a wildcard patch below 1
+semver.satisfies
+"0.1.9"
+"^0.1.x"
+---
+value: true
+
+=== a version beyond a caret range with a wildcard patch below 1
+semver.satisfies
+"0.2.0"
+"^0.1.x"
+---
+value: false
+
+=== a version within a caret range with an asterisk
+semver.satisfies
+"0.0.5"
+"^0.0.*"
+---
+value: true
+
+=== a version within a caret range with wildcards in upper case
+semver.satisfies
+"0.5.0"
+"^0.X.X"
+---
+value: true
+
+=== a version beyond a caret range with a wildcard minor
+semver.satisfies
+"2.0.0"
+"^1.x"
+---
+value: false
+
+=== a version within the first of two ranges joined by or
+semver.satisfies
+"0.0.5"
+"^0.0.x || 2.0.0"
+---
+value: true

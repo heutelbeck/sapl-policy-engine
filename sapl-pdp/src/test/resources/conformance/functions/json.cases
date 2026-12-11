@@ -420,3 +420,9 @@ json.valToJson
 <499 times [>1<499 times ]>
 ---
 value: "<499 times [>1<499 times ]>"
+
+=== a text with a surrogate without its pair read
+json.jsonToVal
+"[\"\\ud83d\"]"
+---
+error: Failed to parse JSON: A JSON text holds a surrogate without its pair.
