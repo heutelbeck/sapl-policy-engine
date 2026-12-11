@@ -1,0 +1,1493 @@
+The library 'signature': verification of RSA signatures with SHA-256, SHA-384 and SHA-512
+(PKCS #1 v1.5), ECDSA signatures on P-256, P-384 and P-521 and Ed25519 signatures of the UTF-8
+bytes of a message, with a public key in PEM.
+
+A key is read as in keys.cases, for the algorithm of the function, and an ECDSA key must lie on the
+curve the function names. A signature is hexadecimal digits, else standard Base64, without the
+white space at its ends. An ECDSA signature is DER. Error messages are information only and
+are not compared.
+
+Ed25519 requires canonical encodings and nonidentity public keys in the prime-order subgroup.
+Invalid keys or undecodable signature text produce an error value. Invalid signature bytes,
+including noncanonical encodings and small order R points, return false.
+
+The keys and signatures are made by scripts/generate-crypto-fixtures.sh, see keys.cases.
+
+=== a signature of RSA with SHA-256 in hexadecimal verified
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-256 in uppercase hexadecimal verified
+signature.isValidRsaSha256
+"hello"
+"0F43D9A0EEFEA7B1A742A8E5A4E9CE62F545613C852DA5A55B7D8A1E9CD192F29075210ABA85A8F8BF47A51596DA80F841CFF12315F2D2C701AB840ADF9FAFF16AE02F029B62A21F8CD0F139D2261AC51C33A65D8A9B99D66D5C80BB03E13C30AEEC0FCE77E601816543C6AB99A7EC599A3758F48FF558C55D85C7DF23627FCF9120459CFE58882D6C10DF7AF44B1FC6A206B14E3314538FB914AB9ADB7E81FD5A15B97EEFD3DC5DCB6EAF653F0C3FBED172666D53A54C65C2C039AA30F2AEE8EE612F1B0B2279DC7164D01B6645705AAC1BAAAC66D072E59CE7C5398480D5AEC3A159FA6FE7A649E354BD1C1A7FD286D6AD8D42EE0660571EF085EA58ABCE8C"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-256 in Base64 verified
+signature.isValidRsaSha256
+"hello"
+"D0PZoO7+p7GnQqjlpOnOYvVFYTyFLaWlW32KHpzRkvKQdSEKuoWo+L9HpRWW2oD4Qc/xIxXy0scBq4QK35+v8WrgLwKbYqIfjNDxOdImGsUcM6ZdipuZ1m1cgLsD4TwwruwPznfmAYFlQ8armafsWZo3WPSP9VjFXYXH3yNif8+RIEWc/liILWwQ33r0Sx/GogaxTjMUU4+5FKua236B/VoVuX7v09xdy26vZT8MP77RcmZtU6VMZcLAOaow8q7o7mEvGwsiedxxZNAbZkVwWqwbqqxm0HLlnOfFOYSA1a7DoVn6b+emSeNUvRwaf9KG1q2NQu4GYFce8IXqWKvOjA=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-256 with white space at its ends verified
+signature.isValidRsaSha256
+"hello"
+"  D0PZoO7+p7GnQqjlpOnOYvVFYTyFLaWlW32KHpzRkvKQdSEKuoWo+L9HpRWW2oD4Qc/xIxXy0scBq4QK35+v8WrgLwKbYqIfjNDxOdImGsUcM6ZdipuZ1m1cgLsD4TwwruwPznfmAYFlQ8armafsWZo3WPSP9VjFXYXH3yNif8+RIEWc/liILWwQ33r0Sx/GogaxTjMUU4+5FKua236B/VoVuX7v09xdy26vZT8MP77RcmZtU6VMZcLAOaow8q7o7mEvGwsiedxxZNAbZkVwWqwbqqxm0HLlnOfFOYSA1a7DoVn6b+emSeNUvRwaf9KG1q2NQu4GYFce8IXqWKvOjA==\n\t"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-256 with white space inside verified
+signature.isValidRsaSha256
+"hello"
+"D0PZoO7+p7 GnQqjlpOnOYvVFYTyFLaWlW32KHpzRkvKQdSEKuoWo+L9HpRWW2oD4Qc/xIxXy0scBq4QK35+v8WrgLwKbYqIfjNDxOdImGsUcM6ZdipuZ1m1cgLsD4TwwruwPznfmAYFlQ8armafsWZo3WPSP9VjFXYXH3yNif8+RIEWc/liILWwQ33r0Sx/GogaxTjMUU4+5FKua236B/VoVuX7v09xdy26vZT8MP77RcmZtU6VMZcLAOaow8q7o7mEvGwsiedxxZNAbZkVwWqwbqqxm0HLlnOfFOYSA1a7DoVn6b+emSeNUvRwaf9KG1q2NQu4GYFce8IXqWKvOjA=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 345. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of RSA with SHA-256 in URL-safe Base64 verified
+signature.isValidRsaSha256
+"hello"
+"D0PZoO7-p7GnQqjlpOnOYvVFYTyFLaWlW32KHpzRkvKQdSEKuoWo-L9HpRWW2oD4Qc_xIxXy0scBq4QK35-v8WrgLwKbYqIfjNDxOdImGsUcM6ZdipuZ1m1cgLsD4TwwruwPznfmAYFlQ8armafsWZo3WPSP9VjFXYXH3yNif8-RIEWc_liILWwQ33r0Sx_GogaxTjMUU4-5FKua236B_VoVuX7v09xdy26vZT8MP77RcmZtU6VMZcLAOaow8q7o7mEvGwsiedxxZNAbZkVwWqwbqqxm0HLlnOfFOYSA1a7DoVn6b-emSeNUvRwaf9KG1q2NQu4GYFce8IXqWKvOjA=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-256 without its Base64 padding verified
+signature.isValidRsaSha256
+"hello"
+"D0PZoO7+p7GnQqjlpOnOYvVFYTyFLaWlW32KHpzRkvKQdSEKuoWo+L9HpRWW2oD4Qc/xIxXy0scBq4QK35+v8WrgLwKbYqIfjNDxOdImGsUcM6ZdipuZ1m1cgLsD4TwwruwPznfmAYFlQ8armafsWZo3WPSP9VjFXYXH3yNif8+RIEWc/liILWwQ33r0Sx/GogaxTjMUU4+5FKua236B/VoVuX7v09xdy26vZT8MP77RcmZtU6VMZcLAOaow8q7o7mEvGwsiedxxZNAbZkVwWqwbqqxm0HLlnOfFOYSA1a7DoVn6b+emSeNUvRwaf9KG1q2NQu4GYFce8IXqWKvOjA"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-256 of another message verified
+signature.isValidRsaSha256
+"hello!"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-256 with its last byte changed verified
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce80"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-256 one byte short verified
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 255 but was expecting 256
+
+=== a signature of RSA with SHA-256 one byte long verified
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c00"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 257 but was expecting 256
+
+=== an empty signature of RSA with SHA-256 verified
+signature.isValidRsaSha256
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 0 but was expecting 256
+
+=== a signature of RSA with SHA-256 that is neither hexadecimal nor Base64 verified
+signature.isValidRsaSha256
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of RSA with SHA-256 verified with a key that is no PEM
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of RSA with SHA-256 verified with a key of 262,145 characters
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of RSA with SHA-256
+signature.isValidRsaSha256
+1
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidRsaSha256' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of RSA with SHA-256
+signature.isValidRsaSha256
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidRsaSha256' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of RSA with SHA-256
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+undefined
+---
+error: Function 'signature.isValidRsaSha256' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of RSA with SHA-384 in hexadecimal verified
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-384 in uppercase hexadecimal verified
+signature.isValidRsaSha384
+"hello"
+"89F52E282508EDC4B7A0D9D1A2B1A419A07867AFB61A8E8EF6F79EA9B863BF8987C991B8EF5E2E397285CBE9F8EA3326859CFFFC8B86343AADE70B01FD1FBCF33E19D457BAC42339CF09852A89BC64B0759474B02AE9A059F8A892AF03FD2C408F5CED7BA49F19F9CF73569677D8C33D99E42273980795699AC7413488588AFFDDDA7DE0F9FC27CC0BF3C595066A09BC324E8E857EEF3DEB3F61B94D3B86F3E1156F06940B0D4DFE168D52AD22464CDBD65FCE58AF205F1AC1AF798CF341E8B9CB29989F1E4B4CDE916511AC5CD907399F5858F95479C22A07DFC619C5C56067C29E4AD93B25E2D826877940E8AE644D10281A6AFB60EDD92FF8B47A1D89D7C9"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-384 in Base64 verified
+signature.isValidRsaSha384
+"hello"
+"ifUuKCUI7cS3oNnRorGkGaB4Z6+2Go6O9veeqbhjv4mHyZG4714uOXKFy+n46jMmhZz//IuGNDqt5wsB/R+88z4Z1Fe6xCM5zwmFKom8ZLB1lHSwKumgWfiokq8D/SxAj1zte6SfGfnPc1aWd9jDPZnkInOYB5VpmsdBNIhYiv/d2n3g+fwnzAvzxZUGagm8Mk6OhX7vPes/YblNO4bz4RVvBpQLDU3+Fo1SrSJGTNvWX85YryBfGsGveYzzQei5yymYnx5LTN6RZRGsXNkHOZ9YWPlUecIqB9/GGcXFYGfCnkrZOyXi2CaHeUDormRNECgaavtg7dkv+LR6HYnXyQ=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-384 with white space at its ends verified
+signature.isValidRsaSha384
+"hello"
+"  ifUuKCUI7cS3oNnRorGkGaB4Z6+2Go6O9veeqbhjv4mHyZG4714uOXKFy+n46jMmhZz//IuGNDqt5wsB/R+88z4Z1Fe6xCM5zwmFKom8ZLB1lHSwKumgWfiokq8D/SxAj1zte6SfGfnPc1aWd9jDPZnkInOYB5VpmsdBNIhYiv/d2n3g+fwnzAvzxZUGagm8Mk6OhX7vPes/YblNO4bz4RVvBpQLDU3+Fo1SrSJGTNvWX85YryBfGsGveYzzQei5yymYnx5LTN6RZRGsXNkHOZ9YWPlUecIqB9/GGcXFYGfCnkrZOyXi2CaHeUDormRNECgaavtg7dkv+LR6HYnXyQ==\n\t"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-384 with white space inside verified
+signature.isValidRsaSha384
+"hello"
+"ifUuKCUI7c S3oNnRorGkGaB4Z6+2Go6O9veeqbhjv4mHyZG4714uOXKFy+n46jMmhZz//IuGNDqt5wsB/R+88z4Z1Fe6xCM5zwmFKom8ZLB1lHSwKumgWfiokq8D/SxAj1zte6SfGfnPc1aWd9jDPZnkInOYB5VpmsdBNIhYiv/d2n3g+fwnzAvzxZUGagm8Mk6OhX7vPes/YblNO4bz4RVvBpQLDU3+Fo1SrSJGTNvWX85YryBfGsGveYzzQei5yymYnx5LTN6RZRGsXNkHOZ9YWPlUecIqB9/GGcXFYGfCnkrZOyXi2CaHeUDormRNECgaavtg7dkv+LR6HYnXyQ=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 345. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of RSA with SHA-384 in URL-safe Base64 verified
+signature.isValidRsaSha384
+"hello"
+"ifUuKCUI7cS3oNnRorGkGaB4Z6-2Go6O9veeqbhjv4mHyZG4714uOXKFy-n46jMmhZz__IuGNDqt5wsB_R-88z4Z1Fe6xCM5zwmFKom8ZLB1lHSwKumgWfiokq8D_SxAj1zte6SfGfnPc1aWd9jDPZnkInOYB5VpmsdBNIhYiv_d2n3g-fwnzAvzxZUGagm8Mk6OhX7vPes_YblNO4bz4RVvBpQLDU3-Fo1SrSJGTNvWX85YryBfGsGveYzzQei5yymYnx5LTN6RZRGsXNkHOZ9YWPlUecIqB9_GGcXFYGfCnkrZOyXi2CaHeUDormRNECgaavtg7dkv-LR6HYnXyQ=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-384 without its Base64 padding verified
+signature.isValidRsaSha384
+"hello"
+"ifUuKCUI7cS3oNnRorGkGaB4Z6+2Go6O9veeqbhjv4mHyZG4714uOXKFy+n46jMmhZz//IuGNDqt5wsB/R+88z4Z1Fe6xCM5zwmFKom8ZLB1lHSwKumgWfiokq8D/SxAj1zte6SfGfnPc1aWd9jDPZnkInOYB5VpmsdBNIhYiv/d2n3g+fwnzAvzxZUGagm8Mk6OhX7vPes/YblNO4bz4RVvBpQLDU3+Fo1SrSJGTNvWX85YryBfGsGveYzzQei5yymYnx5LTN6RZRGsXNkHOZ9YWPlUecIqB9/GGcXFYGfCnkrZOyXi2CaHeUDormRNECgaavtg7dkv+LR6HYnXyQ"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-384 of another message verified
+signature.isValidRsaSha384
+"hello!"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-384 with its last byte changed verified
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c0"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-384 one byte short verified
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 255 but was expecting 256
+
+=== a signature of RSA with SHA-384 one byte long verified
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c900"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 257 but was expecting 256
+
+=== an empty signature of RSA with SHA-384 verified
+signature.isValidRsaSha384
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 0 but was expecting 256
+
+=== a signature of RSA with SHA-384 that is neither hexadecimal nor Base64 verified
+signature.isValidRsaSha384
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of RSA with SHA-384 verified with a key that is no PEM
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of RSA with SHA-384 verified with a key of 262,145 characters
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of RSA with SHA-384
+signature.isValidRsaSha384
+1
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidRsaSha384' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of RSA with SHA-384
+signature.isValidRsaSha384
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidRsaSha384' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of RSA with SHA-384
+signature.isValidRsaSha384
+"hello"
+"89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
+undefined
+---
+error: Function 'signature.isValidRsaSha384' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of RSA with SHA-512 in hexadecimal verified
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-512 in uppercase hexadecimal verified
+signature.isValidRsaSha512
+"hello"
+"61E9034DE467FC6E0C6CE201C6BD38ABA64AC2BC5E70ABBB1E792011C62BE4AB8CF8756C1895A51CB70CCDDD1C56B102AEDCCC8C6CB546303DF0B0BE7F0FA56E6134F46113B6C001560417433A9C173327A5800A49516E99E38531A4383E8C67E419DBEC1C07BF20EDAC8969FA8584D3536BA7A64483012D11E81B3F6D7544263FE04AAF554A6ACA11CEA7DB4D7C9C4727366EC9DC417E98BC44A33A4E58AD6BEA3E7F4B6083EED563AB19E65BE36126FAD38AAA2598942A14531CE9EAF343A4FB5AC90AA3F740AEC98BCD9AB283270ECC0599E3356A8522F578926E1CABC90025A6189C79FBC3782D4A1CCFCE86C8AB7D19AB914C25CEFFFE9015B9C462F85C"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-512 in Base64 verified
+signature.isValidRsaSha512
+"hello"
+"YekDTeRn/G4MbOIBxr04q6ZKwrxecKu7HnkgEcYr5KuM+HVsGJWlHLcMzd0cVrECrtzMjGy1RjA98LC+fw+lbmE09GETtsABVgQXQzqcFzMnpYAKSVFumeOFMaQ4Poxn5Bnb7BwHvyDtrIlp+oWE01Nrp6ZEgwEtEegbP211RCY/4EqvVUpqyhHOp9tNfJxHJzZuydxBfpi8RKM6Tlita+o+f0tgg+7VY6sZ5lvjYSb604qqJZiUKhRTHOnq80Ok+1rJCqP3QK7Ji82asoMnDswFmeM1aoUi9XiSbhyryQAlphicefvDeC1KHM/OhsirfRmrkUwlzv/+kBW5xGL4XA=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-512 with white space at its ends verified
+signature.isValidRsaSha512
+"hello"
+"  YekDTeRn/G4MbOIBxr04q6ZKwrxecKu7HnkgEcYr5KuM+HVsGJWlHLcMzd0cVrECrtzMjGy1RjA98LC+fw+lbmE09GETtsABVgQXQzqcFzMnpYAKSVFumeOFMaQ4Poxn5Bnb7BwHvyDtrIlp+oWE01Nrp6ZEgwEtEegbP211RCY/4EqvVUpqyhHOp9tNfJxHJzZuydxBfpi8RKM6Tlita+o+f0tgg+7VY6sZ5lvjYSb604qqJZiUKhRTHOnq80Ok+1rJCqP3QK7Ji82asoMnDswFmeM1aoUi9XiSbhyryQAlphicefvDeC1KHM/OhsirfRmrkUwlzv/+kBW5xGL4XA==\n\t"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-512 with white space inside verified
+signature.isValidRsaSha512
+"hello"
+"YekDTeRn/G 4MbOIBxr04q6ZKwrxecKu7HnkgEcYr5KuM+HVsGJWlHLcMzd0cVrECrtzMjGy1RjA98LC+fw+lbmE09GETtsABVgQXQzqcFzMnpYAKSVFumeOFMaQ4Poxn5Bnb7BwHvyDtrIlp+oWE01Nrp6ZEgwEtEegbP211RCY/4EqvVUpqyhHOp9tNfJxHJzZuydxBfpi8RKM6Tlita+o+f0tgg+7VY6sZ5lvjYSb604qqJZiUKhRTHOnq80Ok+1rJCqP3QK7Ji82asoMnDswFmeM1aoUi9XiSbhyryQAlphicefvDeC1KHM/OhsirfRmrkUwlzv/+kBW5xGL4XA=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 345. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of RSA with SHA-512 in URL-safe Base64 verified
+signature.isValidRsaSha512
+"hello"
+"YekDTeRn_G4MbOIBxr04q6ZKwrxecKu7HnkgEcYr5KuM-HVsGJWlHLcMzd0cVrECrtzMjGy1RjA98LC-fw-lbmE09GETtsABVgQXQzqcFzMnpYAKSVFumeOFMaQ4Poxn5Bnb7BwHvyDtrIlp-oWE01Nrp6ZEgwEtEegbP211RCY_4EqvVUpqyhHOp9tNfJxHJzZuydxBfpi8RKM6Tlita-o-f0tgg-7VY6sZ5lvjYSb604qqJZiUKhRTHOnq80Ok-1rJCqP3QK7Ji82asoMnDswFmeM1aoUi9XiSbhyryQAlphicefvDeC1KHM_OhsirfRmrkUwlzv_-kBW5xGL4XA=="
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-512 without its Base64 padding verified
+signature.isValidRsaSha512
+"hello"
+"YekDTeRn/G4MbOIBxr04q6ZKwrxecKu7HnkgEcYr5KuM+HVsGJWlHLcMzd0cVrECrtzMjGy1RjA98LC+fw+lbmE09GETtsABVgQXQzqcFzMnpYAKSVFumeOFMaQ4Poxn5Bnb7BwHvyDtrIlp+oWE01Nrp6ZEgwEtEegbP211RCY/4EqvVUpqyhHOp9tNfJxHJzZuydxBfpi8RKM6Tlita+o+f0tgg+7VY6sZ5lvjYSb604qqJZiUKhRTHOnq80Ok+1rJCqP3QK7Ji82asoMnDswFmeM1aoUi9XiSbhyryQAlphicefvDeC1KHM/OhsirfRmrkUwlzv/+kBW5xGL4XA"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of RSA with SHA-512 of another message verified
+signature.isValidRsaSha512
+"hello!"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-512 with its last byte changed verified
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f850"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-512 one byte short verified
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f8"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 255 but was expecting 256
+
+=== a signature of RSA with SHA-512 one byte long verified
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c00"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 257 but was expecting 256
+
+=== an empty signature of RSA with SHA-512 verified
+signature.isValidRsaSha512
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 0 but was expecting 256
+
+=== a signature of RSA with SHA-512 that is neither hexadecimal nor Base64 verified
+signature.isValidRsaSha512
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of RSA with SHA-512 verified with a key that is no PEM
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of RSA with SHA-512 verified with a key of 262,145 characters
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of RSA with SHA-512
+signature.isValidRsaSha512
+1
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidRsaSha512' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of RSA with SHA-512
+signature.isValidRsaSha512
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidRsaSha512' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of RSA with SHA-512
+signature.isValidRsaSha512
+"hello"
+"61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
+undefined
+---
+error: Function 'signature.isValidRsaSha512' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of ECDSA on P-256 in hexadecimal verified
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-256 in uppercase hexadecimal verified
+signature.isValidEcdsaP256
+"hello"
+"304502201C8C38A16CCC2E96E35C220F556D9BF124806B204413436482A83DAFFE2031770221009963D32B707C4BC6C83505DB3F6DFD9250BA05909C97BE592FC46BF1A9CBCC26"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-256 in Base64 verified
+signature.isValidEcdsaP256
+"hello"
+"MEUCIByMOKFszC6W41wiD1Vtm/EkgGsgRBNDZIKoPa/+IDF3AiEAmWPTK3B8S8bINQXbP239klC6BZCcl75ZL8Rr8anLzCY="
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-256 with white space at its ends verified
+signature.isValidEcdsaP256
+"hello"
+"  MEUCIByMOKFszC6W41wiD1Vtm/EkgGsgRBNDZIKoPa/+IDF3AiEAmWPTK3B8S8bINQXbP239klC6BZCcl75ZL8Rr8anLzCY=\n\t"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-256 with white space inside verified
+signature.isValidEcdsaP256
+"hello"
+"MEUCIByMOK FszC6W41wiD1Vtm/EkgGsgRBNDZIKoPa/+IDF3AiEAmWPTK3B8S8bINQXbP239klC6BZCcl75ZL8Rr8anLzCY="
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 97. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of ECDSA on P-256 in URL-safe Base64 verified
+signature.isValidEcdsaP256
+"hello"
+"MEUCIByMOKFszC6W41wiD1Vtm_EkgGsgRBNDZIKoPa_-IDF3AiEAmWPTK3B8S8bINQXbP239klC6BZCcl75ZL8Rr8anLzCY="
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-256 without its Base64 padding verified
+signature.isValidEcdsaP256
+"hello"
+"MEUCIByMOKFszC6W41wiD1Vtm/EkgGsgRBNDZIKoPa/+IDF3AiEAmWPTK3B8S8bINQXbP239klC6BZCcl75ZL8Rr8anLzCY"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-256 of another message verified
+signature.isValidEcdsaP256
+"hello!"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 with its last byte changed verified
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc20"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 one byte short verified
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-256 one byte long verified
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc2600"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== an empty signature of ECDSA on P-256 verified
+signature.isValidEcdsaP256
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-256 that is neither hexadecimal nor Base64 verified
+signature.isValidEcdsaP256
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of ECDSA on P-256 verified with a key that is no PEM
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of ECDSA on P-256 verified with a key of 262,145 characters
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of ECDSA on P-256
+signature.isValidEcdsaP256
+1
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEcdsaP256' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of ECDSA on P-256
+signature.isValidEcdsaP256
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEcdsaP256' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of ECDSA on P-256
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+undefined
+---
+error: Function 'signature.isValidEcdsaP256' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of ECDSA on P-384 in hexadecimal verified
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-384 in uppercase hexadecimal verified
+signature.isValidEcdsaP384
+"hello"
+"3065023100FB364BAFCD82A9CDC279A13F4E73833A57FFDE1E6FA6A903E750C470AB68A6F06E8E37A3679C87B74346B983A7C750A0023016B4F29BBD35731BBC317244DAA388BC989DFA4768F684846CE9DED1D9EDD6B00D435A6DB926ACE944808858A90950C0"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-384 in Base64 verified
+signature.isValidEcdsaP384
+"hello"
+"MGUCMQD7NkuvzYKpzcJ5oT9Oc4M6V//eHm+mqQPnUMRwq2im8G6ON6NnnIe3Q0a5g6fHUKACMBa08pu9NXMbvDFyRNqjiLyYnfpHaPaEhGzp3tHZ7dawDUNabbkmrOlEgIhYqQlQwA=="
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-384 with white space at its ends verified
+signature.isValidEcdsaP384
+"hello"
+"  MGUCMQD7NkuvzYKpzcJ5oT9Oc4M6V//eHm+mqQPnUMRwq2im8G6ON6NnnIe3Q0a5g6fHUKACMBa08pu9NXMbvDFyRNqjiLyYnfpHaPaEhGzp3tHZ7dawDUNabbkmrOlEgIhYqQlQwA==\n\t"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-384 with white space inside verified
+signature.isValidEcdsaP384
+"hello"
+"MGUCMQD7Nk uvzYKpzcJ5oT9Oc4M6V//eHm+mqQPnUMRwq2im8G6ON6NnnIe3Q0a5g6fHUKACMBa08pu9NXMbvDFyRNqjiLyYnfpHaPaEhGzp3tHZ7dawDUNabbkmrOlEgIhYqQlQwA=="
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 141. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of ECDSA on P-384 in URL-safe Base64 verified
+signature.isValidEcdsaP384
+"hello"
+"MGUCMQD7NkuvzYKpzcJ5oT9Oc4M6V__eHm-mqQPnUMRwq2im8G6ON6NnnIe3Q0a5g6fHUKACMBa08pu9NXMbvDFyRNqjiLyYnfpHaPaEhGzp3tHZ7dawDUNabbkmrOlEgIhYqQlQwA=="
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-384 without its Base64 padding verified
+signature.isValidEcdsaP384
+"hello"
+"MGUCMQD7NkuvzYKpzcJ5oT9Oc4M6V//eHm+mqQPnUMRwq2im8G6ON6NnnIe3Q0a5g6fHUKACMBa08pu9NXMbvDFyRNqjiLyYnfpHaPaEhGzp3tHZ7dawDUNabbkmrOlEgIhYqQlQwA"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-384 of another message verified
+signature.isValidEcdsaP384
+"hello!"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-384 with its last byte changed verified
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c1"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-384 one byte short verified
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-384 one byte long verified
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c000"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== an empty signature of ECDSA on P-384 verified
+signature.isValidEcdsaP384
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-384 that is neither hexadecimal nor Base64 verified
+signature.isValidEcdsaP384
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of ECDSA on P-384 verified with a key that is no PEM
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of ECDSA on P-384 verified with a key of 262,145 characters
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of ECDSA on P-384
+signature.isValidEcdsaP384
+1
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEcdsaP384' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of ECDSA on P-384
+signature.isValidEcdsaP384
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEcdsaP384' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of ECDSA on P-384
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+undefined
+---
+error: Function 'signature.isValidEcdsaP384' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of ECDSA on P-521 in hexadecimal verified
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-521 in uppercase hexadecimal verified
+signature.isValidEcdsaP521
+"hello"
+"308188024201020DED400C6C5FDD00307AF21E0437D8F07C32210EF77AC144DAA5ADB8CE1573262C1EDC64724A95801669A80A1DB3D0DB6BCABFAB5AD779A9835B6FF4BE0D9E8A024201EDA5C1B676BBEBA9170DDDB3F7CE4BC00E68E99F2B1DDCC7909CD0DD03654EE86FF4CED1D146F1C7F74738D2226B98D84A1FA4BEC9D3ACF61AC26E9D03766ED866"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-521 in Base64 verified
+signature.isValidEcdsaP521
+"hello"
+"MIGIAkIBAg3tQAxsX90AMHryHgQ32PB8MiEO93rBRNqlrbjOFXMmLB7cZHJKlYAWaagKHbPQ22vKv6ta13mpg1tv9L4NnooCQgHtpcG2drvrqRcN3bP3zkvADmjpnysd3MeQnNDdA2VO6G/0ztHRRvHH90c40iJrmNhKH6S+ydOs9hrCbp0Ddm7YZg=="
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-521 with white space at its ends verified
+signature.isValidEcdsaP521
+"hello"
+"  MIGIAkIBAg3tQAxsX90AMHryHgQ32PB8MiEO93rBRNqlrbjOFXMmLB7cZHJKlYAWaagKHbPQ22vKv6ta13mpg1tv9L4NnooCQgHtpcG2drvrqRcN3bP3zkvADmjpnysd3MeQnNDdA2VO6G/0ztHRRvHH90c40iJrmNhKH6S+ydOs9hrCbp0Ddm7YZg==\n\t"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-521 with white space inside verified
+signature.isValidEcdsaP521
+"hello"
+"MIGIAkIBAg 3tQAxsX90AMHryHgQ32PB8MiEO93rBRNqlrbjOFXMmLB7cZHJKlYAWaagKHbPQ22vKv6ta13mpg1tv9L4NnooCQgHtpcG2drvrqRcN3bP3zkvADmjpnysd3MeQnNDdA2VO6G/0ztHRRvHH90c40iJrmNhKH6S+ydOs9hrCbp0Ddm7YZg=="
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 189. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of ECDSA on P-521 in URL-safe Base64 verified
+signature.isValidEcdsaP521
+"hello"
+"MIGIAkIBAg3tQAxsX90AMHryHgQ32PB8MiEO93rBRNqlrbjOFXMmLB7cZHJKlYAWaagKHbPQ22vKv6ta13mpg1tv9L4NnooCQgHtpcG2drvrqRcN3bP3zkvADmjpnysd3MeQnNDdA2VO6G_0ztHRRvHH90c40iJrmNhKH6S-ydOs9hrCbp0Ddm7YZg=="
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-521 without its Base64 padding verified
+signature.isValidEcdsaP521
+"hello"
+"MIGIAkIBAg3tQAxsX90AMHryHgQ32PB8MiEO93rBRNqlrbjOFXMmLB7cZHJKlYAWaagKHbPQ22vKv6ta13mpg1tv9L4NnooCQgHtpcG2drvrqRcN3bP3zkvADmjpnysd3MeQnNDdA2VO6G/0ztHRRvHH90c40iJrmNhKH6S+ydOs9hrCbp0Ddm7YZg"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of ECDSA on P-521 of another message verified
+signature.isValidEcdsaP521
+"hello!"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-521 with its last byte changed verified
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed860"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-521 one byte short verified
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed8"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-521 one byte long verified
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed86600"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== an empty signature of ECDSA on P-521 verified
+signature.isValidEcdsaP521
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-521 that is neither hexadecimal nor Base64 verified
+signature.isValidEcdsaP521
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of ECDSA on P-521 verified with a key that is no PEM
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of ECDSA on P-521 verified with a key of 262,145 characters
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of ECDSA on P-521
+signature.isValidEcdsaP521
+1
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEcdsaP521' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of ECDSA on P-521
+signature.isValidEcdsaP521
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEcdsaP521' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of ECDSA on P-521
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+undefined
+---
+error: Function 'signature.isValidEcdsaP521' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of Ed25519 in hexadecimal verified
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 in uppercase hexadecimal verified
+signature.isValidEd25519
+"hello"
+"E6A2C9EBB7C26D8D109B24B5D178D5453163308F20DCA759BD4A749B44B250F518B265CB59ED46D0F0776D23A0C3561EAA0A8286FA371CC38D57854E79CA7E05"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 in Base64 verified
+signature.isValidEd25519
+"hello"
+"5qLJ67fCbY0QmyS10XjVRTFjMI8g3KdZvUp0m0SyUPUYsmXLWe1G0PB3bSOgw1YeqgqChvo3HMONV4VOecp+BQ=="
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 with white space at its ends verified
+signature.isValidEd25519
+"hello"
+"  5qLJ67fCbY0QmyS10XjVRTFjMI8g3KdZvUp0m0SyUPUYsmXLWe1G0PB3bSOgw1YeqgqChvo3HMONV4VOecp+BQ==\n\t"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 with white space inside verified
+signature.isValidEd25519
+"hello"
+"5qLJ67fCbY 0QmyS10XjVRTFjMI8g3KdZvUp0m0SyUPUYsmXLWe1G0PB3bSOgw1YeqgqChvo3HMONV4VOecp+BQ=="
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: string length not even: 89. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of Ed25519 in URL-safe Base64 verified
+signature.isValidEd25519
+"hello"
+"5qLJ67fCbY0QmyS10XjVRTFjMI8g3KdZvUp0m0SyUPUYsmXLWe1G0PB3bSOgw1YeqgqChvo3HMONV4VOecp-BQ=="
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 without its Base64 padding verified
+signature.isValidEd25519
+"hello"
+"5qLJ67fCbY0QmyS10XjVRTFjMI8g3KdZvUp0m0SyUPUYsmXLWe1G0PB3bSOgw1YeqgqChvo3HMONV4VOecp+BQ"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 of another message verified
+signature.isValidEd25519
+"hello!"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of Ed25519 with its last byte changed verified
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e00"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of Ed25519 one byte short verified
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of Ed25519 one byte long verified
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e0500"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== an empty signature of Ed25519 verified
+signature.isValidEd25519
+"hello"
+""
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of Ed25519 that is neither hexadecimal nor Base64 verified
+signature.isValidEd25519
+"hello"
+"not a signature!"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature must be in hexadecimal or Base64 format. Hex parsing failed: not a hexadecimal digit: "n" = 110. Base64 parsing failed: Illegal base64 character 20
+
+=== a signature of Ed25519 verified with a key that is no PEM
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"not a key"
+---
+error: No PEM content found.
+
+=== a signature of Ed25519 verified with a key of 262,145 characters
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"<262145 times a>"
+---
+error: Cryptographic input exceeds the maximum length of 262144 characters.
+
+=== a number as the message of Ed25519
+signature.isValidEd25519
+1
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEd25519' argument 0: expected TextValue but received NumberValue
+
+=== a number as the signature of Ed25519
+signature.isValidEd25519
+"hello"
+1
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+error: Function 'signature.isValidEd25519' argument 1: expected TextValue but received NumberValue
+
+=== undefined as the key of Ed25519
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+undefined
+---
+error: Function 'signature.isValidEd25519' argument 2: expected TextValue but received UndefinedValue
+
+=== a signature of RSA with SHA-256 verified with an RSA key of 3072 bits
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA5hfgObluOih5deI5TSEK\nc8Cj0807W8Vn35SOJtEe/r+JXEuSRF//TM4OE1epf5E6jhQNSuMAQsTpryacmO96\nqLI+Ct7aUK/zL3VSGtnmZfw8u9lvt9KPQdS4/I11Y9/cuMnb8m83X6ttIxrzGLcn\nVZ1G+NMg9EH9vKQ+OzVgvAdrSsOJIKcrJWVcZSQvtscmcRw43n6k44EoSXxuWfKJ\nnhAvNxpCdHIcqVW8AwJRc2m8hdxd1XxOKB0fXVnCvshVALf5ll1RgPTYRpkozrUi\n2RaHeF5dznolPUKS5lsXX+LrAkMCN/o3a4IkidgN370rqbpEPJX+LHNOENuSIkwf\nyHhM07usf/+Rd+PXev0ihsPeDgEdOmNxDBZ31qNGiY2XHPByJH9VQhJk1pCWAXAW\nUTTTGD+ImNAH19Rwik5AZwUvrpGNXiHTb7Iwvyfc+xyqsjoyucU33jRMlpDvveZG\nXruBxkQ2r869npfeCDWWHdz0yezJhDCZZ4eaAGHcDbWDAgMBAAE=\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Bad signature length: got 256 but was expecting 384
+
+=== a signature of RSA with SHA-256 verified as RSA with SHA-384
+signature.isValidRsaSha384
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-256 verified with an EC key
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: Invalid RSA public key
+
+=== a signature of RSA with SHA-256 verified with an Ed25519 key
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: Invalid RSA public key
+
+=== a signature of RSA with SHA-256 verified with an RSA key for RSASSA-PSS only
+signature.isValidRsaSha256
+"hello"
+"0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
+"-----BEGIN PUBLIC KEY-----\nMIIBIDALBgkqhkiG9w0BAQoDggEPADCCAQoCggEBAIAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPEC\nAwEAAQ==\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: Expected a RSA key, but got RSASSA-PSS
+
+=== a signature of RSA with SHA-512 verified with an RSA key of 512 bits
+signature.isValidRsaSha512
+"hello"
+"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPECAwEAAQ==\n-----END PUBLIC KEY-----\n"
+---
+error: RSA verification requires a 2048 to 16384 bit modulus and an odd exponent from 3 to 8589934591.
+
+=== a signature of RSA with SHA-256 verified with an RSA key of 512 bits
+signature.isValidRsaSha256
+"hello"
+"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPECAwEAAQ==\n-----END PUBLIC KEY-----\n"
+---
+error: RSA verification requires a 2048 to 16384 bit modulus and an odd exponent from 3 to 8589934591.
+
+=== a signature of RSA with SHA-256 verified with an RSA key of 511 bits
+signature.isValidRsaSha256
+"hello"
+"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMFswDQYJKoZIhvcNAQEBBQADSgAwRwJAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8QIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: RSA verification requires a 2048 to 16384 bit modulus and an odd exponent from 3 to 8589934591.
+
+=== a signature of RSA with SHA-256 larger than the modulus verified
+signature.isValidRsaSha256
+"hello"
+"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of RSA with SHA-256 of zeros verified
+signature.isValidRsaSha256
+"hello"
+"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 verified with a key on P-384
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
+---
+error: Public key is not on the expected elliptic curve. Expected secp256r1 but the key uses secp384r1.
+
+=== a signature of ECDSA on P-384 verified with a key on P-256
+signature.isValidEcdsaP384
+"hello"
+"3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Public key is not on the expected elliptic curve. Expected secp384r1 but the key uses secp256r1.
+
+=== a signature of ECDSA on P-521 verified with a key on P-256
+signature.isValidEcdsaP521
+"hello"
+"308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Public key is not on the expected elliptic curve. Expected secp521r1 but the key uses secp256r1.
+
+=== a signature of ECDSA on secp256k1 verified as ECDSA on P-256
+signature.isValidEcdsaP256
+"hello"
+"3046022100c6fd7c5797da18b861cb62b9fd7e8894b394499e0baee3ad0966cbdc478cb592022100b6c6d1293a419ae573c7bcd3c7c088e35937303f070aab8b8d838de4ca4340e4"
+"-----BEGIN PUBLIC KEY-----\nMFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEU8wXXdroEzqBIbizgaaXtx69Vvo+Ec8H\nQ/XxPkTfnMDUKOt5VtJTj17MHJ/2R1NPwDqbqac3HBBq4ZjCSb+Q3A==\n-----END PUBLIC KEY-----\n"
+---
+error: Public key is not on the expected elliptic curve. Expected secp256r1 but the key uses unknown.
+
+=== a signature of ECDSA on P-256 verified with a key on brainpoolP256r1
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMFowFAYHKoZIzj0CAQYJKyQDAwIIAQEHA0IABB6GZE8ZvydGRQucGCaDAFt6m239\n9qh6IXZvMhYiL7iMU94T602830vVROVcHPQdDLmjH2uwlHDWigKXiFRKeaw=\n-----END PUBLIC KEY-----\n"
+---
+error: Public key is not on the expected elliptic curve. Expected secp256r1 but the key uses unknown.
+
+=== a signature of ECDSA on P-256 verified with an RSA key
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: EC domain parameters must be encoded in the algorithm identifier
+
+=== a signature of ECDSA on P-256 verified with an Ed25519 key
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: EC domain parameters must be encoded in the algorithm identifier
+
+=== a signature of ECDSA on P-256 verified with a key off the curve
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAQIDBAUGBwgJCgsMDQ4PEBESExQV\nFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QA==\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 verified with a compressed key
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgACHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIw=\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: Invalid EC key
+
+=== a signature of ECDSA on P-256 as r and s without DER verified
+signature.isValidEcdsaP256
+"hello"
+"1c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031779963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-256 followed by a byte verified
+signature.isValidEcdsaP256
+"hello"
+"304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc2600"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Signature verification failed: Invalid encoding for signature
+
+=== a signature of ECDSA on P-256 with r and s swapped verified
+signature.isValidEcdsaP256
+"hello"
+"30450221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc2602201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe203177"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 with zero for r and s verified
+signature.isValidEcdsaP256
+"hello"
+"3006020100020100"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 with r and s of the order verified
+signature.isValidEcdsaP256
+"hello"
+"3046022100ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551022100ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a signature of ECDSA on P-256 with the high s verified
+signature.isValidEcdsaP256
+"hello"
+"304402201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770220669c2cd38f83b43a37cafa24c092026d6c2cf51d0a7fe02bc3f55ed15297592b"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== a signature of Ed25519 verified with an Ed448 key
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMEMwBQYDK2VxAzoAweJUDtEeYQKlyBKnorpHDxc6DfVlil4tkn+GkQk91GRDcfD5\nVwT622sHJm2PCzcwdvtwe9c3icwA\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid public key: Parameters must be Ed25519
+
+=== a signature of Ed25519 verified with an RSA key
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: Unsupported OID: 1.2.840.113549.1.1.1
+
+=== a signature of Ed25519 verified with an EC key
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
+---
+error: Failed to verify signature: java.security.InvalidKeyException: Unsupported OID: 1.2.840.10045.2.1
+
+=== a signature of Ed25519 verified with a key that is no point
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid public key: Invalid point
+
+=== a signature of Ed25519 with s not below the order verified
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f505865b2874505928c71465c67ebd3533aa0a8286fa371cc38d57854e79ca7e15"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== the first test vector of RFC 8032 verified
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: true
+
+=== the first test vector of RFC 8032 verified for another message
+signature.isValidEd25519
+"x"
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== a message beyond ASCII signed with Ed25519 verified
+signature.isValidEd25519
+"<U+00E4>"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 with two arguments
+signature.isValidEd25519
+"hello"
+"e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
+---
+error: No matching function found for FunctionInvocation[functionName=signature.isValidEd25519, arguments=["hello", "e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"]].
+
+=== Ed25519 rejects the identity public key
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key of order four
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key of order two
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7P///////////////////////////////////////38=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key of order eight
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJuiVj8KyJ7BFw/SJ8u+Y8NXfrAXTxjM5sTgCiG1T/AU=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key of mixed order
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAlZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZk=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a noncanonical identity public key
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7v///////////////////////////////////////38=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects an identity public key with a sign bit
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key one byte short
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCkwBQYDK2VwAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key one byte long
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCswBQYDK2VwAyIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects an empty public key
+signature.isValidEd25519
+"An arbitrary message."
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMAowBQYDK2VwAwEA\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects the identity public key for an empty message
+signature.isValidEd25519
+""
+"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects an X25519 public key
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VuAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a signature with identity R
+signature.isValidEd25519
+""
+"01000000000000000000000000000000000000000000000000000000000000005fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with order four R
+signature.isValidEd25519
+""
+"00000000000000000000000000000000000000000000000000000000000000005fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with order two R
+signature.isValidEd25519
+""
+"ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with order eight R
+signature.isValidEd25519
+""
+"26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc055fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with mixed order R
+signature.isValidEd25519
+""
+"95999999999999999999999999999999999999999999999999999999999999995fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with noncanonical R
+signature.isValidEd25519
+""
+"eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with an invalid R sign bit
+signature.isValidEd25519
+""
+"01000000000000000000000000000000000000000000000000000000000000805fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with R that is not a point
+signature.isValidEd25519
+""
+"02000000000000000000000000000000000000000000000000000000000000005fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with S equal to the group order
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects a signature with S above the group order
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+value: false
+
+=== Ed25519 rejects algorithm parameters
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCwwBwYDK2VwBQADIQDXWpgBgrEKt9VL/tPJZAc6DuFy89qmIyWvAhpo9wdRGg==\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a public key with unused bits
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEB11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.
+
+=== Ed25519 rejects a missing algorithm and point
+signature.isValidEd25519
+""
+"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+"-----BEGIN PUBLIC KEY-----\nMAA=\n-----END PUBLIC KEY-----\n"
+---
+error: Invalid Ed25519 public key. Expected a canonical point of prime order.

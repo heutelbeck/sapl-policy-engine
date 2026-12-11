@@ -24,7 +24,10 @@ import io.sapl.api.model.Value;
 import io.sapl.functions.libraries.crypto.CryptoException;
 import io.sapl.functions.libraries.crypto.KeyUtils;
 import lombok.val;
+import org.bouncycastle.asn1.edec.EdECObjectIdentifiers;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
@@ -32,10 +35,16 @@ import java.security.PublicKey;
 import java.security.Signature;
 import java.security.SignatureException;
 import java.security.interfaces.ECPublicKey;
+import java.security.interfaces.RSAPublicKey;
 import java.util.Base64;
 import java.util.HexFormat;
 
 import static io.sapl.functions.libraries.crypto.CryptoConstants.*;
+import static io.sapl.functions.libraries.crypto.PemUtils.decodePublicKeyPem;
+import static org.bouncycastle.math.ec.rfc8032.Ed25519.PUBLIC_KEY_SIZE;
+import static org.bouncycastle.math.ec.rfc8032.Ed25519.SIGNATURE_SIZE;
+import static org.bouncycastle.math.ec.rfc8032.Ed25519.validatePublicKeyFull;
+import static org.bouncycastle.math.ec.rfc8032.Ed25519.verify;
 
 /**
  * Provides digital signature verification functions for verifying message
@@ -55,8 +64,8 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.*;
  * Signature Format Requirements:
  * <ul>
  * <li>Hexadecimal: lowercase or uppercase, no delimiters</li>
- * <li>Base64: standard or URL-safe encoding accepted</li>
- * <li>Whitespace is automatically stripped</li>
+ * <li>Base64: standard or URL-safe alphabet, with optional padding</li>
+ * <li>Whitespace is stripped from the ends</li>
  * </ul>
  * <p>
  * Thread Safety: All verification functions are thread-safe and can be called
@@ -75,6 +84,8 @@ public class SignatureFunctionLibrary {
 
             Verify digital signatures using public key cryptography. All functions take
             a message, signature, and PEM-encoded public key, returning true if valid.
+            Signature text accepts hexadecimal, standard Base64, or URL-safe Base64, with optional padding.
+            Whitespace is stripped from the ends.
 
             ## Algorithm Selection
 
@@ -129,6 +140,7 @@ public class SignatureFunctionLibrary {
             To bound memory and computation on untrusted input, the following limits apply:
 
             - The PEM-encoded public key is limited to 256 KB (262144 characters).
+            - RSA verification requires a modulus of 2048 to 16384 bits and an odd public exponent from 3 to 8589934591.
 
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
@@ -141,11 +153,19 @@ public class SignatureFunctionLibrary {
 
     private static final int NO_CURVE_CHECK = 0;
 
+    private static final int        MIN_RSA_VERIFICATION_BITS = 2048;
+    private static final int        MAX_RSA_VERIFICATION_BITS = 16384;
+    private static final BigInteger MAX_RSA_PUBLIC_EXPONENT   = BigInteger.valueOf((1L << 33) - 1);
+
     static final String ERROR_ALGORITHM_NOT_SUPPORTED  = "Signature algorithm not supported: %s.";
     static final String ERROR_CURVE_MISMATCH           = "Public key is not on the expected elliptic curve. Expected %s but the key uses %s.";
+    static final String ERROR_ED25519_PUBLIC_KEY       = "Invalid Ed25519 public key. Expected a canonical point of prime order.";
+    static final String ERROR_ED25519_SIGNATURE_FORMAT = "Ed25519 signatures must be in hexadecimal or Base64 format.";
+    static final String ERROR_ED25519_VERIFICATION     = "Ed25519 signature verification failed.";
     static final String ERROR_FAILED_TO_VERIFY         = "Failed to verify signature: %s";
     static final String ERROR_INVALID_PUBLIC_KEY       = "Invalid public key: %s";
     static final String ERROR_NOT_EC_KEY               = "Public key is not an elliptic curve key.";
+    static final String ERROR_RSA_KEY_PARAMETERS       = "RSA verification requires a 2048 to 16384 bit modulus and an odd exponent from 3 to 8589934591.";
     static final String ERROR_SIGNATURE_FORMAT_INVALID = "Signature must be in hexadecimal or Base64 format. Hex parsing failed: %s. Base64 parsing failed: %s";
     static final String ERROR_VERIFICATION_FAILED      = "Signature verification failed: %s";
 
@@ -153,14 +173,14 @@ public class SignatureFunctionLibrary {
             ```isValidRsaSha256(TEXT message, TEXT signature, TEXT publicKeyPem)```: Validates an RSA signature using SHA-256.
 
             Checks whether the signature was created using the private key corresponding to the
-            public key. Signature must be in hexadecimal or Base64 format.
+            public key. Signature must be in hexadecimal, standard Base64, or URL-safe Base64 format. Base64 padding is optional.
 
             Use for API authentication, document signing, and general RSA signature validation
             where SHA-256 hash strength is sufficient.
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The RSA public key in PEM format
 
             **Examples:**
@@ -186,7 +206,7 @@ public class SignatureFunctionLibrary {
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The RSA public key in PEM format
 
             **Examples:**
@@ -209,7 +229,7 @@ public class SignatureFunctionLibrary {
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The RSA public key in PEM format
 
             **Examples:**
@@ -233,7 +253,7 @@ public class SignatureFunctionLibrary {
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The EC public key in PEM format
 
             **Examples:**
@@ -256,7 +276,7 @@ public class SignatureFunctionLibrary {
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The EC public key in PEM format
 
             **Examples:**
@@ -279,7 +299,7 @@ public class SignatureFunctionLibrary {
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The EC public key in PEM format
 
             **Examples:**
@@ -301,10 +321,13 @@ public class SignatureFunctionLibrary {
             Ed25519 curve. Ed25519 is fast, secure, and has small keys and signatures.
 
             Standard in SSH keys, TLS 1.3, Signal Protocol, and many blockchain implementations.
+            Public keys must canonically encode a nonidentity point in the prime-order subgroup.
+            Invalid keys or signature text produce an error value. Invalid signature bytes,
+            including noncanonical encodings and small order R points, return false.
 
             **Parameters:**
             - message: The original message that was signed
-            - signature: The signature in hexadecimal or Base64 format
+            - signature: The signature in hexadecimal, standard Base64, or URL-safe Base64 format
             - publicKeyPem: The Ed25519 public key in PEM format
 
             **Examples:**
@@ -315,8 +338,53 @@ public class SignatureFunctionLibrary {
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value isValidEd25519(TextValue message, TextValue signature, TextValue publicKeyPem) {
-        return verifySignature(message.value(), signature.value(), publicKeyPem.value(), ALGORITHM_ED25519,
-                ALGORITHM_EDDSA, NO_CURVE_CHECK);
+        try {
+            val publicKey      = ed25519PublicKey(publicKeyPem.value());
+            val signatureBytes = parseEd25519Signature(signature.value());
+            return verifyEd25519(message.value(), signatureBytes, publicKey);
+        } catch (CryptoException exception) {
+            return Value.error(exception.getMessage());
+        } catch (IllegalArgumentException exception) {
+            return Value.error(ERROR_ED25519_SIGNATURE_FORMAT);
+        } catch (IllegalStateException exception) {
+            return Value.error(ERROR_ED25519_VERIFICATION);
+        }
+    }
+
+    private static byte[] parseEd25519Signature(String signature) {
+        val text = signature.strip();
+        try {
+            return HexFormat.of().parseHex(text);
+        } catch (IllegalArgumentException hexParsingFailed) {
+            return parseSignatureBase64(text);
+        }
+    }
+
+    private static byte[] ed25519PublicKey(String pem) {
+        val der = decodePublicKeyPem(pem);
+        try {
+            val info = SubjectPublicKeyInfo.getInstance(der);
+            if (!EdECObjectIdentifiers.id_Ed25519.equals(info.getAlgorithm().getAlgorithm())
+                    || info.getAlgorithm().getParameters() != null) {
+                throw new CryptoException(ERROR_ED25519_PUBLIC_KEY);
+            }
+            val point = info.getPublicKeyData().getOctets();
+            if (point.length != PUBLIC_KEY_SIZE || !validatePublicKeyFull(point, 0)) {
+                throw new CryptoException(ERROR_ED25519_PUBLIC_KEY);
+            }
+            return point;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            throw new CryptoException(ERROR_ED25519_PUBLIC_KEY, exception);
+        }
+    }
+
+    private static Value verifyEd25519(String message, byte[] signature, byte[] publicKey) {
+        // With a prime-order public key, a valid R must also be a prime-order point.
+        if (signature.length != SIGNATURE_SIZE || !validatePublicKeyFull(signature, 0)) {
+            return Value.FALSE;
+        }
+        val bytes = message.getBytes(StandardCharsets.UTF_8);
+        return Value.of(verify(signature, 0, publicKey, 0, bytes, 0, bytes.length));
     }
 
     /**
@@ -352,7 +420,11 @@ public class SignatureFunctionLibrary {
                 }
             }
             val signatureBytes = parseSignature(signatureString);
-            val messageBytes   = message.getBytes(StandardCharsets.UTF_8);
+            if (publicKey instanceof RSAPublicKey rsaKey
+                    && !allowsRsaVerification(rsaKey.getModulus().bitLength(), rsaKey.getPublicExponent())) {
+                return Value.error(ERROR_RSA_KEY_PARAMETERS);
+            }
+            val messageBytes = message.getBytes(StandardCharsets.UTF_8);
 
             val signature = Signature.getInstance(signatureAlgorithm);
             signature.initVerify(publicKey);
@@ -371,6 +443,12 @@ public class SignatureFunctionLibrary {
         } catch (Exception exception) {
             return Value.error(ERROR_FAILED_TO_VERIFY, exception.getMessage());
         }
+    }
+
+    static boolean allowsRsaVerification(int modulusBits, BigInteger exponent) {
+        return modulusBits >= MIN_RSA_VERIFICATION_BITS && modulusBits <= MAX_RSA_VERIFICATION_BITS
+                && exponent.compareTo(BigInteger.valueOf(3)) >= 0 && exponent.testBit(0)
+                && exponent.compareTo(MAX_RSA_PUBLIC_EXPONENT) <= 0;
     }
 
     /**

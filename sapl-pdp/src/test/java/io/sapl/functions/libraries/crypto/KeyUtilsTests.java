@@ -27,12 +27,12 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.CURVE_UNKNOWN;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.security.KeyPairGenerator;
+import java.security.Provider;
 import java.security.Security;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -41,14 +41,10 @@ import lombok.val;
 @DisplayName("KeyUtils key size and EC curve identification")
 class KeyUtilsTests {
 
-    @BeforeAll
-    static void registerProvider() {
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-            Security.addProvider(new BouncyCastleProvider());
-        }
-    }
+    private static final Provider BOUNCY_CASTLE = new BouncyCastleProvider();
+    private static final Provider SUN_EC        = Security.getProvider("SunEC");
 
-    private static ECPublicKey generateKey(String standardName, String provider) throws Exception {
+    private static ECPublicKey generateKey(String standardName, Provider provider) throws Exception {
         val generator = KeyPairGenerator.getInstance("EC", provider);
         generator.initialize(new ECGenParameterSpec(standardName));
         return (ECPublicKey) generator.generateKeyPair().getPublic();
@@ -73,7 +69,7 @@ class KeyUtilsTests {
     @Test
     @DisplayName("a secp256k1 key is not mistaken for the NIST P-256 curve")
     void whenKeyIsSecp256k1ThenJwkCurveIsUnknown() throws Exception {
-        val key = generateKey("secp256k1", BouncyCastleProvider.PROVIDER_NAME);
+        val key = generateKey("secp256k1", BOUNCY_CASTLE);
 
         assertThat(KeyUtils.getJwkCurveName(key)).isEqualTo(CURVE_UNKNOWN);
     }
@@ -81,7 +77,7 @@ class KeyUtilsTests {
     @Test
     @DisplayName("a secp256k1 key is not labelled with a NIST curve name")
     void whenKeyIsSecp256k1ThenEcCurveNameIsUnknown() throws Exception {
-        val key = generateKey("secp256k1", BouncyCastleProvider.PROVIDER_NAME);
+        val key = generateKey("secp256k1", BOUNCY_CASTLE);
 
         assertThat(KeyUtils.extractEcCurveName(key)).isEqualTo(CURVE_UNKNOWN);
     }
@@ -89,7 +85,7 @@ class KeyUtilsTests {
     @Test
     @DisplayName("the NIST P-256 curve is identified by JWK name and standard name")
     void whenKeyIsP256ThenIdentifiedAsP256() throws Exception {
-        val key = generateKey("secp256r1", "SunEC");
+        val key = generateKey("secp256r1", SUN_EC);
 
         assertThat(KeyUtils.getJwkCurveName(key)).isEqualTo(CURVE_P256_JWK);
         assertThat(KeyUtils.extractEcCurveName(key)).isEqualTo(CURVE_SECP256R1);
@@ -98,7 +94,7 @@ class KeyUtilsTests {
     @Test
     @DisplayName("the NIST P-384 curve is identified by JWK name and standard name")
     void whenKeyIsP384ThenIdentifiedAsP384() throws Exception {
-        val key = generateKey("secp384r1", "SunEC");
+        val key = generateKey("secp384r1", SUN_EC);
 
         assertThat(KeyUtils.getJwkCurveName(key)).isEqualTo(CURVE_P384_JWK);
         assertThat(KeyUtils.extractEcCurveName(key)).isEqualTo(CURVE_SECP384R1);
@@ -107,7 +103,7 @@ class KeyUtilsTests {
     @Test
     @DisplayName("the NIST P-521 curve is identified by JWK name and standard name")
     void whenKeyIsP521ThenIdentifiedAsP521() throws Exception {
-        val key = generateKey("secp521r1", "SunEC");
+        val key = generateKey("secp521r1", SUN_EC);
 
         assertThat(KeyUtils.getJwkCurveName(key)).isEqualTo(CURVE_P521_JWK);
         assertThat(KeyUtils.extractEcCurveName(key)).isEqualTo(CURVE_SECP521R1);

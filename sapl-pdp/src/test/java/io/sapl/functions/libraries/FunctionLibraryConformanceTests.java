@@ -45,8 +45,8 @@ import static org.assertj.core.api.Assertions.fail;
 class FunctionLibraryConformanceTests {
 
     private static final List<String> LIBRARIES = List.of("bitwise", "cidr", "digest", "encoding", "mac", "math",
-            "numeral", "object", "patterns", "permissions", "reflect", "sanitize", "sapl", "standard", "string",
-            "units", "uuid");
+            "numeral", "object", "patterns", "permissions", "reflect", "sanitize", "sapl", "signature", "standard",
+            "string", "units", "uuid");
 
     private static final String CASE_FILE = "/conformance/functions/%s.cases";
     private static final String ERROR     = "error: ";

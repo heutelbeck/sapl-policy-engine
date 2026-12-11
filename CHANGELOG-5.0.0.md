@@ -88,6 +88,7 @@
 - `x509.extractCommonName` returns the most specific CN.
 - `x509` refuses a certificate whose validity has fractional seconds, and the Base64 of a PEM text where the Base64 of a certificate is expected.
 - EC keys must use P-256, P-384 or P-521.
+- `signature.isValidEd25519` refuses a public key that is no canonical point of prime order, and a signature that cannot be one is `false` instead of an error. The RSA functions of `signature` verify only with a key of 2048 to 16384 bits.
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
