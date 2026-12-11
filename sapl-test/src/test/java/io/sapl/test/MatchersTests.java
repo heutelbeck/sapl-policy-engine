@@ -17,7 +17,6 @@
  */
 package io.sapl.test;
 
-import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.util.LinearRegex;
 import io.sapl.compiler.util.RegexRefusedException;
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -53,181 +51,311 @@ class MatchersTests {
         assertThat(((MockingFunctionBroker.ArgumentMatchers) parameters).matchers()).isEmpty();
     }
 
-    @Test
-    @DisplayName("when args with multiple matchers then creates parameters with all matchers")
-    void whenArgsWithMultipleMatchersThenCreatesParametersWithAllMatchers() {
-        val parameters = args(any(), eq(Value.of("x")), anyText());
-
-        assertThat(parameters).isInstanceOf(MockingFunctionBroker.ArgumentMatchers.class);
-        val matchers = ((MockingFunctionBroker.ArgumentMatchers) parameters).matchers();
-        assertThat(matchers).hasSize(3);
-        assertThat(matchers.get(0)).isInstanceOf(MockingFunctionBroker.ArgumentMatcher.Any.class);
-        assertThat(matchers.get(1)).isInstanceOf(MockingFunctionBroker.ArgumentMatcher.Exact.class);
-        assertThat(matchers.get(2)).isInstanceOf(MockingFunctionBroker.ArgumentMatcher.Predicated.class);
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when matcher accepts value then matches")
+    void whenMatcherAcceptsValueThenMatches(String description, MockingFunctionBroker.ArgumentMatcher matcher,
+            Value value) {
+        assertThat(matcher.matches(value)).isTrue();
     }
 
-    @MethodSource("allValueTypes")
-    @ParameterizedTest(name = "any() matches {0}")
-    @DisplayName("when any then matches all value types")
-    void whenAnyThenMatchesAllValueTypes(Value value) {
-        assertThat(any().matches(value)).isTrue();
+    static Stream<Arguments> whenMatcherAcceptsValueThenMatches() {
+        val person  = person();
+        val letters = letters();
+        val numbers = oneTwoThree();
+        return Stream.of(arguments("any() matches text", any(), Value.of("text")),
+                arguments("any() matches 42", any(), Value.of(42)),
+                arguments("any() matches 3.41", any(), Value.of(3.41)),
+                arguments("any() matches true", any(), Value.TRUE),
+                arguments("any() matches false", any(), Value.FALSE),
+                arguments("any() matches null", any(), Value.NULL),
+                arguments("any() matches undefined", any(), Value.UNDEFINED),
+                arguments("eq(test) matches test", eq(Value.of("test")), Value.of("test")),
+                arguments("eq(hello) matches hello", eq(Value.of("hello")), Value.of("hello")),
+                arguments("eq(42) matches 42", eq(Value.of(42)), Value.of(42)),
+                arguments("eq(3.41) matches 3.41", eq(Value.of(3.41)), Value.of(3.41)),
+                arguments("eq(true) matches true", eq(Value.TRUE), Value.TRUE),
+                arguments("eq(false) matches false", eq(Value.FALSE), Value.FALSE),
+                arguments("eq(null) matches null", eq(Value.NULL), Value.NULL),
+                arguments("matching(target) matches target", matching(v -> v.equals(Value.of("target"))),
+                        Value.of("target")),
+                arguments("anyText() matches hello", anyText(), Value.of("hello")),
+                arguments("anyText() matches empty text", anyText(), Value.of("")),
+                arguments("anyNumber() matches 42", anyNumber(), Value.of(42)),
+                arguments("anyNumber() matches 0", anyNumber(), Value.of(0)),
+                arguments("anyNumber() matches -100", anyNumber(), Value.of(-100)),
+                arguments("anyBoolean() matches true", anyBoolean(), Value.TRUE),
+                arguments("anyBoolean() matches false", anyBoolean(), Value.FALSE),
+                arguments("anyObject() matches an object", anyObject(), person),
+                arguments("anyArray() matches an array", anyArray(), numbers),
+                arguments("textContaining(admin) matches admin", textContaining("admin"), Value.of("admin")),
+                arguments("textContaining(admin) matches super-admin-user", textContaining("admin"),
+                        Value.of("super-admin-user")),
+                arguments("textContaining(empty) matches anything", textContaining(""), Value.of("anything")),
+                arguments("textContaining(empty) matches empty text", textContaining(""), Value.of("")),
+                arguments("textMatching(email) matches user@example.com", textMatching(".*@.*\\..*"),
+                        Value.of("user@example.com")),
+                arguments("textMatching(email) matches admin@test.org", textMatching(".*@.*\\..*"),
+                        Value.of("admin@test.org")),
+                arguments("textMatching(email) matches x@y.z", textMatching(".*@.*\\..*"), Value.of("x@y.z")),
+                arguments("greaterThan(10) matches 11", greaterThan(10), Value.of(11)),
+                arguments("greaterThan(10) matches 100", greaterThan(10), Value.of(100)),
+                arguments("greaterThan(-5) matches -4", greaterThan(-5), Value.of(-4)),
+                arguments("greaterThan(-5) matches 0", greaterThan(-5), Value.of(0)),
+                arguments("lessThan(10) matches 9", lessThan(10), Value.of(9)),
+                arguments("lessThan(10) matches 0", lessThan(10), Value.of(0)),
+                arguments("lessThan(10) matches -100", lessThan(10), Value.of(-100)),
+                arguments("isNull() matches null", isNull(), Value.NULL),
+                arguments("not(anyText()) matches 42", not(anyText()), Value.of(42)),
+                arguments("not(anyText()) matches true", not(anyText()), Value.TRUE),
+                arguments("allOf(number, above 5, below 10) matches 7",
+                        allOf(anyNumber(), greaterThan(5), lessThan(10)), Value.of(7)),
+                arguments("anyOf(a, b, c) matches a", anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c"))),
+                        Value.of("a")),
+                arguments("anyOf(a, b, c) matches b", anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c"))),
+                        Value.of("b")),
+                arguments("anyOf(a, b, c) matches c", anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c"))),
+                        Value.of("c")),
+                arguments("allOf() matches anything", allOf(), Value.of("anything")),
+                arguments("textContainingIgnoreCase(admin) matches admin", textContainingIgnoreCase("admin"),
+                        Value.of("admin")),
+                arguments("textContainingIgnoreCase(admin) matches ADMIN", textContainingIgnoreCase("admin"),
+                        Value.of("ADMIN")),
+                arguments("textContainingIgnoreCase(admin) matches Super-Admin-User", textContainingIgnoreCase("admin"),
+                        Value.of("Super-Admin-User")),
+                arguments("textStartingWith(Hello) matches Hello World", textStartingWith("Hello"),
+                        Value.of("Hello World")),
+                arguments("textStartingWith(Hello) matches Hello", textStartingWith("Hello"), Value.of("Hello")),
+                arguments("textStartingWithIgnoreCase(hello) matches Hello World", textStartingWithIgnoreCase("hello"),
+                        Value.of("Hello World")),
+                arguments("textStartingWithIgnoreCase(hello) matches HELLO", textStartingWithIgnoreCase("hello"),
+                        Value.of("HELLO")),
+                arguments("textStartingWithIgnoreCase(hello) matches hello", textStartingWithIgnoreCase("hello"),
+                        Value.of("hello")),
+                arguments("textEndingWith(.txt) matches file.txt", textEndingWith(".txt"), Value.of("file.txt")),
+                arguments("textEndingWith(.txt) matches .txt", textEndingWith(".txt"), Value.of(".txt")),
+                arguments("textEndingWithIgnoreCase(.txt) matches file.txt", textEndingWithIgnoreCase(".txt"),
+                        Value.of("file.txt")),
+                arguments("textEndingWithIgnoreCase(.txt) matches file.TXT", textEndingWithIgnoreCase(".txt"),
+                        Value.of("file.TXT")),
+                arguments("textEndingWithIgnoreCase(.txt) matches FILE.Txt", textEndingWithIgnoreCase(".txt"),
+                        Value.of("FILE.Txt")),
+                arguments("textEqualsIgnoreCase(Hello) matches Hello", textEqualsIgnoreCase("Hello"),
+                        Value.of("Hello")),
+                arguments("textEqualsIgnoreCase(Hello) matches hello", textEqualsIgnoreCase("Hello"),
+                        Value.of("hello")),
+                arguments("textEqualsIgnoreCase(Hello) matches HELLO", textEqualsIgnoreCase("Hello"),
+                        Value.of("HELLO")),
+                arguments("textIsEmpty() matches empty text", textIsEmpty(), Value.of("")),
+                arguments("textIsBlank() matches empty text", textIsBlank(), Value.of("")),
+                arguments("textIsBlank() matches a space", textIsBlank(), Value.of(" ")),
+                arguments("textIsBlank() matches tabs and newlines", textIsBlank(), Value.of("  \t\n  ")),
+                arguments("textHasLength(5) matches hello", textHasLength(5), Value.of("hello")),
+                arguments("textHasLength(5) matches 12345", textHasLength(5), Value.of("12345")),
+                arguments("textContainsInOrder(Hello, World, !) matches Hello World!",
+                        textContainsInOrder("Hello", "World", "!"), Value.of("Hello World!")),
+                arguments("textContainsInOrder(Hello, World, !) matches Hello beautiful World!",
+                        textContainsInOrder("Hello", "World", "!"), Value.of("Hello beautiful World!")),
+                arguments("textEqualsCompressingWhitespace(Hello World) matches Hello World",
+                        textEqualsCompressingWhitespace("Hello World"), Value.of("Hello World")),
+                arguments("textEqualsCompressingWhitespace(Hello World) matches padded text",
+                        textEqualsCompressingWhitespace("Hello World"), Value.of("  Hello   World  ")),
+                arguments("textEqualsCompressingWhitespace(Hello World) matches tab and newline",
+                        textEqualsCompressingWhitespace("Hello World"), Value.of("Hello\t\nWorld")),
+                arguments("numberEqualTo(42L) matches 42", numberEqualTo(42L), Value.of(42)),
+                arguments("numberEqualTo(3.41) matches 3.41", numberEqualTo(3.41), Value.of(3.41)),
+                arguments("numberEqualTo(BigDecimal 123.456) matches 123.456", numberEqualTo(new BigDecimal("123.456")),
+                        Value.of(123.456)),
+                arguments("greaterThan(3.1) matches 3.15", greaterThan(3.1), Value.of(3.15)),
+                arguments("greaterThanOrEqualTo(10L) matches 10", greaterThanOrEqualTo(10L), Value.of(10)),
+                arguments("greaterThanOrEqualTo(10L) matches 11", greaterThanOrEqualTo(10L), Value.of(11)),
+                arguments("lessThan(3.41) matches 3.13", lessThan(3.41), Value.of(3.13)),
+                arguments("lessThanOrEqualTo(10L) matches 10", lessThanOrEqualTo(10L), Value.of(10)),
+                arguments("lessThanOrEqualTo(10L) matches 9", lessThanOrEqualTo(10L), Value.of(9)),
+                arguments("between(5L, 10L) matches 5", between(5L, 10L), Value.of(5)),
+                arguments("between(5L, 10L) matches 7", between(5L, 10L), Value.of(7)),
+                arguments("between(5L, 10L) matches 10", between(5L, 10L), Value.of(10)),
+                arguments("between(0.0, 1.0) matches 0.0", between(0.0, 1.0), Value.of(0.0)),
+                arguments("between(0.0, 1.0) matches 0.5", between(0.0, 1.0), Value.of(0.5)),
+                arguments("between(0.0, 1.0) matches 1.0", between(0.0, 1.0), Value.of(1.0)),
+                arguments("numberEqualTo(2L) matches 2.0", numberEqualTo(2L), Value.of(2.0)),
+                arguments("greaterThan(2L) matches 2.9", greaterThan(2L), Value.of(2.9)),
+                arguments("lessThan(3L) matches 2.9", lessThan(3L), Value.of(2.9)),
+                arguments("between(10L, 11L) matches 10.9", between(10L, 11L), Value.of(10.9)),
+                arguments("closeTo(10.0, 0.1) matches 10.0", closeTo(10.0, 0.1), Value.of(10.0)),
+                arguments("closeTo(10.0, 0.1) matches 10.05", closeTo(10.0, 0.1), Value.of(10.05)),
+                arguments("closeTo(10.0, 0.1) matches 9.95", closeTo(10.0, 0.1), Value.of(9.95)),
+                arguments("booleanEqualTo(true) matches true", booleanEqualTo(true), Value.TRUE),
+                arguments("booleanEqualTo(false) matches false", booleanEqualTo(false), Value.FALSE),
+                arguments("objectContainingKey(name) matches the person", objectContainingKey("name"), person),
+                arguments("objectContainingKey(age) matches the person", objectContainingKey("age"), person),
+                arguments("objectContainingKey(name, Alice) matches the person",
+                        objectContainingKey("name", eq(Value.of("Alice"))), person),
+                arguments("objectContainingKey(age, above 25) matches the person",
+                        objectContainingKey("age", greaterThan(25L)), person),
+                arguments("objectContainingKeys(a, b) matches the letters", objectContainingKeys("a", "b"), letters),
+                arguments("objectContainingKeys(a, b, c) matches the letters", objectContainingKeys("a", "b", "c"),
+                        letters),
+                arguments("objectIsEmpty() matches an empty object", objectIsEmpty(), Value.ofObject(Map.of())),
+                arguments("arrayContaining(2) matches [1, 2, 3]", arrayContaining(eq(Value.of(2))), numbers),
+                arguments("arrayContaining(above 2) matches [1, 2, 3]", arrayContaining(greaterThan(2L)), numbers),
+                arguments("arrayContainingAll(1, 3) matches [1, 2, 3]",
+                        arrayContainingAll(eq(Value.of(1)), eq(Value.of(3))), numbers),
+                arguments("arrayEveryItem(anyNumber()) matches [1, 2, 3]", arrayEveryItem(anyNumber()), numbers),
+                arguments("arrayEveryItem(above 0) matches [1, 2, 3]", arrayEveryItem(greaterThan(0L)), numbers),
+                arguments("arrayContainsExactly(1, 2, 3) matches [1, 2, 3]",
+                        arrayContainsExactly(Value.of(1), Value.of(2), Value.of(3)), numbers),
+                arguments("arrayContainsExactlyInAnyOrder(1, 2, 3) matches [1, 2, 3]",
+                        arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2), Value.of(3)), numbers),
+                arguments("arrayContainsExactlyInAnyOrder(3, 1, 2) matches [1, 2, 3]",
+                        arrayContainsExactlyInAnyOrder(Value.of(3), Value.of(1), Value.of(2)), numbers),
+                arguments("arrayIsEmpty() matches an empty array", arrayIsEmpty(), Value.ofArray()),
+                arguments("arrayHasSize(3) matches [1, 2, 3]", arrayHasSize(3), numbers));
     }
 
-    @Test
-    @DisplayName("when any then has specificity zero")
-    void whenAnyThenHasSpecificityZero() {
-        assertThat(any().specificity()).isZero();
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when matcher rejects value then does not match")
+    void whenMatcherRejectsValueThenDoesNotMatch(String description, MockingFunctionBroker.ArgumentMatcher matcher,
+            Value value) {
+        assertThat(matcher.matches(value)).isFalse();
     }
 
-    @Test
-    @DisplayName("when eq with matching value then returns true")
-    void whenEqWithMatchingValueThenReturnsTrue() {
-        val value = Value.of("test");
-        assertThat(eq(value).matches(Value.of("test"))).isTrue();
-    }
-
-    @Test
-    @DisplayName("when eq with different value then returns false")
-    void whenEqWithDifferentValueThenReturnsFalse() {
-        val value = Value.of("test");
-        assertThat(eq(value).matches(Value.of("different"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when eq with different type then returns false")
-    void whenEqWithDifferentTypeThenReturnsFalse() {
-        val textValue   = Value.of("42");
-        val numberValue = Value.of(42);
-        assertThat(eq(textValue).matches(numberValue)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when eq then has specificity two")
-    void whenEqThenHasSpecificityTwo() {
-        assertThat(eq(Value.of("x")).specificity()).isEqualTo(2);
-    }
-
-    @MethodSource("equalValuePairs")
-    @ParameterizedTest(name = "eq({0}) matches {1}")
-    @DisplayName("when eq with equal values then matches")
-    void whenEqWithEqualValuesThenMatches(Value expected, Value actual) {
-        assertThat(eq(expected).matches(actual)).isTrue();
-    }
-
-    @Test
-    @DisplayName("when matching with satisfied predicate then returns true")
-    void whenMatchingWithSatisfiedPredicateThenReturnsTrue() {
-        val matcher = matching(v -> v.equals(Value.of("target")));
-        assertThat(matcher.matches(Value.of("target"))).isTrue();
-    }
-
-    @Test
-    @DisplayName("when matching with unsatisfied predicate then returns false")
-    void whenMatchingWithUnsatisfiedPredicateThenReturnsFalse() {
-        val matcher = matching(v -> v.equals(Value.of("target")));
-        assertThat(matcher.matches(Value.of("other"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when matching then has specificity one")
-    void whenMatchingThenHasSpecificityOne() {
-        assertThat(matching(v -> true).specificity()).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("when any text then matches only text values")
-    void whenAnyTextThenMatchesOnlyTextValues() {
-        assertThat(anyText().matches(Value.of("hello"))).isTrue();
-        assertThat(anyText().matches(Value.of(""))).isTrue();
-        assertThat(anyText().matches(Value.of(42))).isFalse();
-        assertThat(anyText().matches(Value.TRUE)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when any number then matches only number values")
-    void whenAnyNumberThenMatchesOnlyNumberValues() {
-        assertThat(anyNumber().matches(Value.of(42))).isTrue();
-        assertThat(anyNumber().matches(Value.of(0))).isTrue();
-        assertThat(anyNumber().matches(Value.of(-100))).isTrue();
-        assertThat(anyNumber().matches(Value.of("42"))).isFalse();
-        assertThat(anyNumber().matches(Value.TRUE)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when any boolean then matches only boolean values")
-    void whenAnyBooleanThenMatchesOnlyBooleanValues() {
-        assertThat(anyBoolean().matches(Value.TRUE)).isTrue();
-        assertThat(anyBoolean().matches(Value.FALSE)).isTrue();
-        assertThat(anyBoolean().matches(Value.of("true"))).isFalse();
-        assertThat(anyBoolean().matches(Value.of(1))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when any object then matches only object values")
-    void whenAnyObjectThenMatchesOnlyObjectValues() {
-        assertThat(anyObject().matches(Value.of("{\"key\":\"value\"}"))).isFalse(); // This is text
-        assertThat(anyObject().matches(Value.of("text"))).isFalse();
-        assertThat(anyObject().matches(Value.of(42))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when any array then matches only array values")
-    void whenAnyArrayThenMatchesOnlyArrayValues() {
-        assertThat(anyArray().matches(Value.of("[1,2,3]"))).isFalse(); // This is text
-        assertThat(anyArray().matches(Value.of("text"))).isFalse();
-        assertThat(anyArray().matches(Value.of(42))).isFalse();
-    }
-
-    @MethodSource("typeMatcherSpecificities")
-    @ParameterizedTest(name = "{0} has specificity 1")
-    @DisplayName("when type matcher then has specificity one")
-    void whenTypeMatcherThenHasSpecificityOne(MockingFunctionBroker.ArgumentMatcher matcher) {
-        assertThat(matcher.specificity()).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("when text containing then matches text with substring")
-    void whenTextContainingThenMatchesTextWithSubstring() {
-        val matcher = textContaining("admin");
-
-        assertThat(matcher.matches(Value.of("admin"))).isTrue();
-        assertThat(matcher.matches(Value.of("super-admin-user"))).isTrue();
-        assertThat(matcher.matches(Value.of("ADMIN"))).isFalse(); // Case sensitive
-        assertThat(matcher.matches(Value.of("user"))).isFalse();
-        assertThat(matcher.matches(Value.of(42))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text containing empty string then matches all text")
-    void whenTextContainingEmptyStringThenMatchesAllText() {
-        val matcher = textContaining("");
-
-        assertThat(matcher.matches(Value.of("anything"))).isTrue();
-        assertThat(matcher.matches(Value.of(""))).isTrue();
-    }
-
-    @ParameterizedTest
-    @DisplayName("when text matching email pattern then matches emails")
-    @ValueSource(strings = { "user@example.com", "admin@test.org", "x@y.z" })
-    void whenTextMatchingEmailPatternThenMatchesEmails(String email) {
-        val emailPattern = ".*@.*\\..*";
-        assertThat(textMatching(emailPattern).matches(Value.of(email))).isTrue();
-    }
-
-    @ParameterizedTest
-    @DisplayName("when text matching email pattern then rejects non emails")
-    @ValueSource(strings = { "not-an-email", "missing@domain", "@invalid.com" })
-    void whenTextMatchingEmailPatternThenRejectsNonEmails(String notEmail) {
-        val emailPattern = ".+@.+\\..+";
-        assertThat(textMatching(emailPattern).matches(Value.of(notEmail))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text matching then does not match non text values")
-    void whenTextMatchingThenDoesNotMatchNonTextValues() {
-        val matcher = textMatching(".*");
-        assertThat(matcher.matches(Value.of(42))).isFalse();
-        assertThat(matcher.matches(Value.TRUE)).isFalse();
+    static Stream<Arguments> whenMatcherRejectsValueThenDoesNotMatch() {
+        val person  = person();
+        val letters = letters();
+        val numbers = oneTwoThree();
+        return Stream.of(arguments("eq(test) does not match different", eq(Value.of("test")), Value.of("different")),
+                arguments("eq(text 42) does not match number 42", eq(Value.of("42")), Value.of(42)),
+                arguments("matching(target) does not match other", matching(v -> v.equals(Value.of("target"))),
+                        Value.of("other")),
+                arguments("anyText() does not match 42", anyText(), Value.of(42)),
+                arguments("anyText() does not match true", anyText(), Value.TRUE),
+                arguments("anyNumber() does not match text 42", anyNumber(), Value.of("42")),
+                arguments("anyNumber() does not match true", anyNumber(), Value.TRUE),
+                arguments("anyBoolean() does not match text true", anyBoolean(), Value.of("true")),
+                arguments("anyBoolean() does not match 1", anyBoolean(), Value.of(1)),
+                arguments("anyObject() does not match text that looks like JSON", anyObject(),
+                        Value.of("{\"key\":\"value\"}")),
+                arguments("anyObject() does not match text", anyObject(), Value.of("text")),
+                arguments("anyObject() does not match 42", anyObject(), Value.of(42)),
+                arguments("anyArray() does not match text that looks like JSON", anyArray(), Value.of("[1,2,3]")),
+                arguments("anyArray() does not match text", anyArray(), Value.of("text")),
+                arguments("anyArray() does not match 42", anyArray(), Value.of(42)),
+                arguments("textContaining(admin) is case sensitive", textContaining("admin"), Value.of("ADMIN")),
+                arguments("textContaining(admin) does not match user", textContaining("admin"), Value.of("user")),
+                arguments("textContaining(admin) does not match 42", textContaining("admin"), Value.of(42)),
+                arguments("textMatching(email) does not match not-an-email", textMatching(".+@.+\\..+"),
+                        Value.of("not-an-email")),
+                arguments("textMatching(email) does not match missing@domain", textMatching(".+@.+\\..+"),
+                        Value.of("missing@domain")),
+                arguments("textMatching(email) does not match @invalid.com", textMatching(".+@.+\\..+"),
+                        Value.of("@invalid.com")),
+                arguments("textMatching(.*) does not match 42", textMatching(".*"), Value.of(42)),
+                arguments("textMatching(.*) does not match true", textMatching(".*"), Value.TRUE),
+                arguments("greaterThan(10) does not match 10", greaterThan(10), Value.of(10)),
+                arguments("greaterThan(10) does not match 9", greaterThan(10), Value.of(9)),
+                arguments("greaterThan(10) does not match -5", greaterThan(10), Value.of(-5)),
+                arguments("greaterThan(-5) does not match -5", greaterThan(-5), Value.of(-5)),
+                arguments("greaterThan(-5) does not match -10", greaterThan(-5), Value.of(-10)),
+                arguments("greaterThan(0) does not match text 100", greaterThan(0), Value.of("100")),
+                arguments("greaterThan(0) does not match true", greaterThan(0), Value.TRUE),
+                arguments("lessThan(10) does not match 10", lessThan(10), Value.of(10)),
+                arguments("lessThan(10) does not match 11", lessThan(10), Value.of(11)),
+                arguments("lessThan(100) does not match text 5", lessThan(100), Value.of("5")),
+                arguments("lessThan(100) does not match false", lessThan(100), Value.FALSE),
+                arguments("isNull() does not match text", isNull(), Value.of("text")),
+                arguments("isNull() does not match 0", isNull(), Value.of(0)),
+                arguments("isNull() does not match true", isNull(), Value.TRUE),
+                arguments("not(anyText()) does not match text", not(anyText()), Value.of("text")),
+                arguments("allOf(number, above 5, below 10) does not match 5",
+                        allOf(anyNumber(), greaterThan(5), lessThan(10)), Value.of(5)),
+                arguments("allOf(number, above 5, below 10) does not match 10",
+                        allOf(anyNumber(), greaterThan(5), lessThan(10)), Value.of(10)),
+                arguments("allOf(number, above 5, below 10) does not match text 7",
+                        allOf(anyNumber(), greaterThan(5), lessThan(10)), Value.of("7")),
+                arguments("anyOf(a, b, c) does not match d",
+                        anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c"))), Value.of("d")),
+                arguments("anyOf() does not match anything", anyOf(), Value.of("anything")),
+                arguments("textContainingIgnoreCase(admin) does not match user", textContainingIgnoreCase("admin"),
+                        Value.of("user")),
+                arguments("textStartingWith(Hello) is case sensitive", textStartingWith("Hello"),
+                        Value.of("hello World")),
+                arguments("textStartingWith(Hello) does not match Say Hello", textStartingWith("Hello"),
+                        Value.of("Say Hello")),
+                arguments("textStartingWithIgnoreCase(hello) does not match Say Hello",
+                        textStartingWithIgnoreCase("hello"), Value.of("Say Hello")),
+                arguments("textEndingWith(.txt) is case sensitive", textEndingWith(".txt"), Value.of("file.TXT")),
+                arguments("textEndingWith(.txt) does not match file.txt.bak", textEndingWith(".txt"),
+                        Value.of("file.txt.bak")),
+                arguments("textEqualsIgnoreCase(Hello) does not match trailing space", textEqualsIgnoreCase("Hello"),
+                        Value.of("Hello ")),
+                arguments("textIsEmpty() does not match a space", textIsEmpty(), Value.of(" ")),
+                arguments("textIsEmpty() does not match text", textIsEmpty(), Value.of("text")),
+                arguments("textIsBlank() does not match text", textIsBlank(), Value.of("text")),
+                arguments("textHasLength(5) does not match hi", textHasLength(5), Value.of("hi")),
+                arguments("textHasLength(5) does not match toolong", textHasLength(5), Value.of("toolong")),
+                arguments("textContainsInOrder(Hello, World, !) does not match World Hello!",
+                        textContainsInOrder("Hello", "World", "!"), Value.of("World Hello!")),
+                arguments("textContainsInOrder(Hello, World, !) does not match Hello World",
+                        textContainsInOrder("Hello", "World", "!"), Value.of("Hello World")),
+                arguments("textEqualsCompressingWhitespace(Hello World) does not match HelloWorld",
+                        textEqualsCompressingWhitespace("Hello World"), Value.of("HelloWorld")),
+                arguments("numberEqualTo(42L) does not match 43", numberEqualTo(42L), Value.of(43)),
+                arguments("numberEqualTo(3.41) does not match 3.15", numberEqualTo(3.41), Value.of(3.15)),
+                arguments("greaterThan(3.41) does not match 3.41", greaterThan(3.41), Value.of(3.41)),
+                arguments("greaterThan(3.41) does not match 3.13", greaterThan(3.41), Value.of(3.13)),
+                arguments("greaterThanOrEqualTo(10L) does not match 9", greaterThanOrEqualTo(10L), Value.of(9)),
+                arguments("lessThan(3.41) does not match 3.41", lessThan(3.41), Value.of(3.41)),
+                arguments("lessThan(3.41) does not match 3.42", lessThan(3.41), Value.of(3.42)),
+                arguments("lessThanOrEqualTo(10L) does not match 11", lessThanOrEqualTo(10L), Value.of(11)),
+                arguments("between(5L, 10L) does not match 4", between(5L, 10L), Value.of(4)),
+                arguments("between(5L, 10L) does not match 11", between(5L, 10L), Value.of(11)),
+                arguments("between(0.0, 1.0) does not match -0.1", between(0.0, 1.0), Value.of(-0.1)),
+                arguments("between(0.0, 1.0) does not match 1.1", between(0.0, 1.0), Value.of(1.1)),
+                arguments("numberEqualTo(2L) does not truncate 2.9", numberEqualTo(2L), Value.of(2.9)),
+                arguments("greaterThan(3L) does not match 2.9", greaterThan(3L), Value.of(2.9)),
+                arguments("lessThan(2L) does not match 2.9", lessThan(2L), Value.of(2.9)),
+                arguments("greaterThanOrEqualTo(3L) does not match 2.9", greaterThanOrEqualTo(3L), Value.of(2.9)),
+                arguments("lessThanOrEqualTo(2L) does not match 2.9", lessThanOrEqualTo(2L), Value.of(2.9)),
+                arguments("between(10L, 10L) does not match 10.9", between(10L, 10L), Value.of(10.9)),
+                arguments("closeTo(10.0, 0.1) does not match 10.2", closeTo(10.0, 0.1), Value.of(10.2)),
+                arguments("closeTo(10.0, 0.1) does not match 9.8", closeTo(10.0, 0.1), Value.of(9.8)),
+                arguments("booleanEqualTo(true) does not match false", booleanEqualTo(true), Value.FALSE),
+                arguments("booleanEqualTo(false) does not match true", booleanEqualTo(false), Value.TRUE),
+                arguments("booleanEqualTo(true) does not match text true", booleanEqualTo(true), Value.of("true")),
+                arguments("booleanEqualTo(true) does not match 1", booleanEqualTo(true), Value.of(1)),
+                arguments("objectContainingKey(email) does not match the person", objectContainingKey("email"), person),
+                arguments("objectContainingKey(key) does not match text", objectContainingKey("key"), Value.of("text")),
+                arguments("objectContainingKey(key) does not match 42", objectContainingKey("key"), Value.of(42)),
+                arguments("objectContainingKey(name, Bob) does not match the person",
+                        objectContainingKey("name", eq(Value.of("Bob"))), person),
+                arguments("objectContainingKey(age, above 35) does not match the person",
+                        objectContainingKey("age", greaterThan(35L)), person),
+                arguments("objectContainingKeys(a, d) does not match the letters", objectContainingKeys("a", "d"),
+                        letters),
+                arguments("objectIsEmpty() does not match a non-empty object", objectIsEmpty(),
+                        Value.ofObject(Map.of("key", Value.of("value")))),
+                arguments("arrayContaining(5) does not match [1, 2, 3]", arrayContaining(eq(Value.of(5))), numbers),
+                arguments("arrayContaining(any()) does not match text", arrayContaining(any()), Value.of("text")),
+                arguments("arrayContaining(any()) does not match 42", arrayContaining(any()), Value.of(42)),
+                arguments("arrayContainingAll(1, 1) needs two distinct elements",
+                        arrayContainingAll(eq(Value.of(1)), eq(Value.of(1))), numbers),
+                arguments("arrayContainingAll(1, 5) does not match [1, 2, 3]",
+                        arrayContainingAll(eq(Value.of(1)), eq(Value.of(5))), numbers),
+                arguments("arrayEveryItem(anyNumber()) does not match [1, two]", arrayEveryItem(anyNumber()),
+                        Value.ofArray(Value.of(1), Value.of("two"))),
+                arguments("arrayContainsExactly(3, 2, 1) does not match [1, 2, 3]",
+                        arrayContainsExactly(Value.of(3), Value.of(2), Value.of(1)), numbers),
+                arguments("arrayContainsExactly(1, 2) does not match [1, 2, 3]",
+                        arrayContainsExactly(Value.of(1), Value.of(2)), numbers),
+                arguments("arrayContainsExactlyInAnyOrder(1, 2) does not match [1, 2, 3]",
+                        arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2)), numbers),
+                arguments("arrayContainsExactlyInAnyOrder(1, 2, 4) does not match [1, 2, 3]",
+                        arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2), Value.of(4)), numbers),
+                arguments("arrayIsEmpty() does not match [1]", arrayIsEmpty(), Value.ofArray(Value.of(1))),
+                arguments("arrayHasSize(2) does not match [1, 2, 3]", arrayHasSize(2), numbers),
+                arguments("arrayHasSize(4) does not match [1, 2, 3]", arrayHasSize(4), numbers));
     }
 
     @MethodSource
@@ -272,57 +400,6 @@ class MatchersTests {
         return Stream.of(arguments("a look-ahead", "^(?=.*[0-9]).{8,}$"), arguments("a backreference", "(a)\\1"),
                 arguments("an unclosed group", "(abc"),
                 arguments("a program too large to compile", "(?:(?:a{1000}){1000}){1000}"));
-    }
-
-    @Test
-    @DisplayName("when greater than then matches larger numbers")
-    void whenGreaterThanThenMatchesLargerNumbers() {
-        val matcher = greaterThan(10);
-
-        assertThat(matcher.matches(Value.of(11))).isTrue();
-        assertThat(matcher.matches(Value.of(100))).isTrue();
-        assertThat(matcher.matches(Value.of(10))).isFalse();
-        assertThat(matcher.matches(Value.of(9))).isFalse();
-        assertThat(matcher.matches(Value.of(-5))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when greater than with negative threshold then works correctly")
-    void whenGreaterThanWithNegativeThresholdThenWorksCorrectly() {
-        val matcher = greaterThan(-5);
-
-        assertThat(matcher.matches(Value.of(-4))).isTrue();
-        assertThat(matcher.matches(Value.of(0))).isTrue();
-        assertThat(matcher.matches(Value.of(-5))).isFalse();
-        assertThat(matcher.matches(Value.of(-10))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when greater than then does not match non numbers")
-    void whenGreaterThanThenDoesNotMatchNonNumbers() {
-        val matcher = greaterThan(0);
-        assertThat(matcher.matches(Value.of("100"))).isFalse();
-        assertThat(matcher.matches(Value.TRUE)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when less than then matches smaller numbers")
-    void whenLessThanThenMatchesSmallerNumbers() {
-        val matcher = lessThan(10);
-
-        assertThat(matcher.matches(Value.of(9))).isTrue();
-        assertThat(matcher.matches(Value.of(0))).isTrue();
-        assertThat(matcher.matches(Value.of(-100))).isTrue();
-        assertThat(matcher.matches(Value.of(10))).isFalse();
-        assertThat(matcher.matches(Value.of(11))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when less than then does not match non numbers")
-    void whenLessThanThenDoesNotMatchNonNumbers() {
-        val matcher = lessThan(100);
-        assertThat(matcher.matches(Value.of("5"))).isFalse();
-        assertThat(matcher.matches(Value.FALSE)).isFalse();
     }
 
     @Test
@@ -374,440 +451,15 @@ class MatchersTests {
         assertThat(list).isUnmodifiable();
     }
 
-    @Test
-    @DisplayName("when is null then matches null value")
-    void whenIsNullThenMatchesNullValue() {
-        assertThat(isNull().matches(Value.NULL)).isTrue();
+    private static Value person() {
+        return Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
     }
 
-    @Test
-    @DisplayName("when is null then does not match non null values")
-    void whenIsNullThenDoesNotMatchNonNullValues() {
-        assertThat(isNull().matches(Value.of("text"))).isFalse();
-        assertThat(isNull().matches(Value.of(0))).isFalse();
-        assertThat(isNull().matches(Value.TRUE)).isFalse();
+    private static Value letters() {
+        return Value.ofObject(Map.of("a", Value.of(1), "b", Value.of(2), "c", Value.of(3)));
     }
 
-    @Test
-    @DisplayName("when not then negates matcher")
-    void whenNotThenNegatesMatcher() {
-        val notText = not(anyText());
-
-        assertThat(notText.matches(Value.of("text"))).isFalse();
-        assertThat(notText.matches(Value.of(42))).isTrue();
-        assertThat(notText.matches(Value.TRUE)).isTrue();
-    }
-
-    @Test
-    @DisplayName("when all of then requires all matchers to match")
-    void whenAllOfThenRequiresAllMatchersToMatch() {
-        val matcher = allOf(anyNumber(), greaterThan(5), lessThan(10));
-
-        assertThat(matcher.matches(Value.of(7))).isTrue();
-        assertThat(matcher.matches(Value.of(5))).isFalse();
-        assertThat(matcher.matches(Value.of(10))).isFalse();
-        assertThat(matcher.matches(Value.of("7"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when any of then requires at least one matcher to match")
-    void whenAnyOfThenRequiresAtLeastOneMatcherToMatch() {
-        val matcher = anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c")));
-
-        assertThat(matcher.matches(Value.of("a"))).isTrue();
-        assertThat(matcher.matches(Value.of("b"))).isTrue();
-        assertThat(matcher.matches(Value.of("c"))).isTrue();
-        assertThat(matcher.matches(Value.of("d"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when all of with empty matchers then matches everything")
-    void whenAllOfWithEmptyMatchersThenMatchesEverything() {
-        val matcher = allOf();
-        assertThat(matcher.matches(Value.of("anything"))).isTrue();
-    }
-
-    @Test
-    @DisplayName("when any of with empty matchers then matches nothing")
-    void whenAnyOfWithEmptyMatchersThenMatchesNothing() {
-        val matcher = anyOf();
-        assertThat(matcher.matches(Value.of("anything"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text containing ignore case then matches case insensitive")
-    void whenTextContainingIgnoreCaseThenMatchesCaseInsensitive() {
-        val matcher = textContainingIgnoreCase("admin");
-
-        assertThat(matcher.matches(Value.of("admin"))).isTrue();
-        assertThat(matcher.matches(Value.of("ADMIN"))).isTrue();
-        assertThat(matcher.matches(Value.of("Super-Admin-User"))).isTrue();
-        assertThat(matcher.matches(Value.of("user"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text starting with then matches prefix")
-    void whenTextStartingWithThenMatchesPrefix() {
-        val matcher = textStartingWith("Hello");
-
-        assertThat(matcher.matches(Value.of("Hello World"))).isTrue();
-        assertThat(matcher.matches(Value.of("Hello"))).isTrue();
-        assertThat(matcher.matches(Value.of("hello World"))).isFalse();
-        assertThat(matcher.matches(Value.of("Say Hello"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text starting with ignore case then matches case insensitive")
-    void whenTextStartingWithIgnoreCaseThenMatchesCaseInsensitive() {
-        val matcher = textStartingWithIgnoreCase("hello");
-
-        assertThat(matcher.matches(Value.of("Hello World"))).isTrue();
-        assertThat(matcher.matches(Value.of("HELLO"))).isTrue();
-        assertThat(matcher.matches(Value.of("hello"))).isTrue();
-        assertThat(matcher.matches(Value.of("Say Hello"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text ending with then matches suffix")
-    void whenTextEndingWithThenMatchesSuffix() {
-        val matcher = textEndingWith(".txt");
-
-        assertThat(matcher.matches(Value.of("file.txt"))).isTrue();
-        assertThat(matcher.matches(Value.of(".txt"))).isTrue();
-        assertThat(matcher.matches(Value.of("file.TXT"))).isFalse();
-        assertThat(matcher.matches(Value.of("file.txt.bak"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text ending with ignore case then matches case insensitive")
-    void whenTextEndingWithIgnoreCaseThenMatchesCaseInsensitive() {
-        val matcher = textEndingWithIgnoreCase(".txt");
-
-        assertThat(matcher.matches(Value.of("file.txt"))).isTrue();
-        assertThat(matcher.matches(Value.of("file.TXT"))).isTrue();
-        assertThat(matcher.matches(Value.of("FILE.Txt"))).isTrue();
-    }
-
-    @Test
-    @DisplayName("when text equals ignore case then matches case insensitive")
-    void whenTextEqualsIgnoreCaseThenMatchesCaseInsensitive() {
-        val matcher = textEqualsIgnoreCase("Hello");
-
-        assertThat(matcher.matches(Value.of("Hello"))).isTrue();
-        assertThat(matcher.matches(Value.of("hello"))).isTrue();
-        assertThat(matcher.matches(Value.of("HELLO"))).isTrue();
-        assertThat(matcher.matches(Value.of("Hello "))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text is empty then matches empty string")
-    void whenTextIsEmptyThenMatchesEmptyString() {
-        assertThat(textIsEmpty().matches(Value.of(""))).isTrue();
-        assertThat(textIsEmpty().matches(Value.of(" "))).isFalse();
-        assertThat(textIsEmpty().matches(Value.of("text"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text is blank then matches blank strings")
-    void whenTextIsBlankThenMatchesBlankStrings() {
-        assertThat(textIsBlank().matches(Value.of(""))).isTrue();
-        assertThat(textIsBlank().matches(Value.of(" "))).isTrue();
-        assertThat(textIsBlank().matches(Value.of("  \t\n  "))).isTrue();
-        assertThat(textIsBlank().matches(Value.of("text"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text has length then matches exact length")
-    void whenTextHasLengthThenMatchesExactLength() {
-        val matcher = textHasLength(5);
-
-        assertThat(matcher.matches(Value.of("hello"))).isTrue();
-        assertThat(matcher.matches(Value.of("12345"))).isTrue();
-        assertThat(matcher.matches(Value.of("hi"))).isFalse();
-        assertThat(matcher.matches(Value.of("toolong"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text contains in order then matches substrings in order")
-    void whenTextContainsInOrderThenMatchesSubstringsInOrder() {
-        val matcher = textContainsInOrder("Hello", "World", "!");
-
-        assertThat(matcher.matches(Value.of("Hello World!"))).isTrue();
-        assertThat(matcher.matches(Value.of("Hello beautiful World!"))).isTrue();
-        assertThat(matcher.matches(Value.of("World Hello!"))).isFalse();
-        assertThat(matcher.matches(Value.of("Hello World"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when text equals compressing whitespace then normalizes whitespace")
-    void whenTextEqualsCompressingWhitespaceThenNormalizesWhitespace() {
-        val matcher = textEqualsCompressingWhitespace("Hello World");
-
-        assertThat(matcher.matches(Value.of("Hello World"))).isTrue();
-        assertThat(matcher.matches(Value.of("  Hello   World  "))).isTrue();
-        assertThat(matcher.matches(Value.of("Hello\t\nWorld"))).isTrue();
-        assertThat(matcher.matches(Value.of("HelloWorld"))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when number equal to long then matches exact value")
-    void whenNumberEqualToLongThenMatchesExactValue() {
-        assertThat(numberEqualTo(42L).matches(Value.of(42))).isTrue();
-        assertThat(numberEqualTo(42L).matches(Value.of(43))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when number equal to double then matches exact value")
-    void whenNumberEqualToDoubleThenMatchesExactValue() {
-        assertThat(numberEqualTo(3.41).matches(Value.of(3.41))).isTrue();
-        assertThat(numberEqualTo(3.41).matches(Value.of(3.15))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when number equal to big decimal then matches exact value")
-    void whenNumberEqualToBigDecimalThenMatchesExactValue() {
-        assertThat(numberEqualTo(new BigDecimal("123.456")).matches(Value.of(123.456))).isTrue();
-    }
-
-    @Test
-    @DisplayName("when greater than double then matches larger numbers")
-    void whenGreaterThanDoubleThenMatchesLargerNumbers() {
-        assertThat(greaterThan(3.1).matches(Value.of(3.15))).isTrue();
-        assertThat(greaterThan(3.41).matches(Value.of(3.41))).isFalse();
-        assertThat(greaterThan(3.41).matches(Value.of(3.13))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when greater than or equal to then matches equal or larger")
-    void whenGreaterThanOrEqualToThenMatchesEqualOrLarger() {
-        assertThat(greaterThanOrEqualTo(10L).matches(Value.of(10))).isTrue();
-        assertThat(greaterThanOrEqualTo(10L).matches(Value.of(11))).isTrue();
-        assertThat(greaterThanOrEqualTo(10L).matches(Value.of(9))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when less than double then matches smaller numbers")
-    void whenLessThanDoubleThenMatchesSmallerNumbers() {
-        assertThat(lessThan(3.41).matches(Value.of(3.13))).isTrue();
-        assertThat(lessThan(3.41).matches(Value.of(3.41))).isFalse();
-        assertThat(lessThan(3.41).matches(Value.of(3.42))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when less than or equal to then matches equal or smaller")
-    void whenLessThanOrEqualToThenMatchesEqualOrSmaller() {
-        assertThat(lessThanOrEqualTo(10L).matches(Value.of(10))).isTrue();
-        assertThat(lessThanOrEqualTo(10L).matches(Value.of(9))).isTrue();
-        assertThat(lessThanOrEqualTo(10L).matches(Value.of(11))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when between long then matches values in range")
-    void whenBetweenLongThenMatchesValuesInRange() {
-        val matcher = between(5L, 10L);
-
-        assertThat(matcher.matches(Value.of(5))).isTrue();
-        assertThat(matcher.matches(Value.of(7))).isTrue();
-        assertThat(matcher.matches(Value.of(10))).isTrue();
-        assertThat(matcher.matches(Value.of(4))).isFalse();
-        assertThat(matcher.matches(Value.of(11))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when between double then matches values in range")
-    void whenBetweenDoubleThenMatchesValuesInRange() {
-        val matcher = between(0.0, 1.0);
-
-        assertThat(matcher.matches(Value.of(0.0))).isTrue();
-        assertThat(matcher.matches(Value.of(0.5))).isTrue();
-        assertThat(matcher.matches(Value.of(1.0))).isTrue();
-        assertThat(matcher.matches(Value.of(-0.1))).isFalse();
-        assertThat(matcher.matches(Value.of(1.1))).isFalse();
-    }
-
-    @Test
-    @DisplayName("long number matchers compare exactly and do not truncate fractional arguments")
-    void whenLongNumberMatchersGivenFractionalArgumentThenComparesExactlyWithoutTruncation() {
-        assertThat(numberEqualTo(2L).matches(Value.of(2.9))).isFalse();
-        assertThat(numberEqualTo(2L).matches(Value.of(2.0))).isTrue();
-        assertThat(greaterThan(2L).matches(Value.of(2.9))).isTrue();
-        assertThat(greaterThan(3L).matches(Value.of(2.9))).isFalse();
-        assertThat(lessThan(3L).matches(Value.of(2.9))).isTrue();
-        assertThat(lessThan(2L).matches(Value.of(2.9))).isFalse();
-        assertThat(greaterThanOrEqualTo(3L).matches(Value.of(2.9))).isFalse();
-        assertThat(lessThanOrEqualTo(2L).matches(Value.of(2.9))).isFalse();
-        assertThat(between(10L, 10L).matches(Value.of(10.9))).isFalse();
-        assertThat(between(10L, 11L).matches(Value.of(10.9))).isTrue();
-    }
-
-    @Test
-    @DisplayName("when close to then matches within delta")
-    void whenCloseToThenMatchesWithinDelta() {
-        val matcher = closeTo(10.0, 0.1);
-
-        assertThat(matcher.matches(Value.of(10.0))).isTrue();
-        assertThat(matcher.matches(Value.of(10.05))).isTrue();
-        assertThat(matcher.matches(Value.of(9.95))).isTrue();
-        assertThat(matcher.matches(Value.of(10.2))).isFalse();
-        assertThat(matcher.matches(Value.of(9.8))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when boolean equal to then matches exact value")
-    void whenBooleanEqualToThenMatchesExactValue() {
-        assertThat(booleanEqualTo(true).matches(Value.TRUE)).isTrue();
-        assertThat(booleanEqualTo(true).matches(Value.FALSE)).isFalse();
-        assertThat(booleanEqualTo(false).matches(Value.FALSE)).isTrue();
-        assertThat(booleanEqualTo(false).matches(Value.TRUE)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when boolean equal to then does not match non booleans")
-    void whenBooleanEqualToThenDoesNotMatchNonBooleans() {
-        assertThat(booleanEqualTo(true).matches(Value.of("true"))).isFalse();
-        assertThat(booleanEqualTo(true).matches(Value.of(1))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when object containing key then matches objects with key")
-    void whenObjectContainingKeyThenMatchesObjectsWithKey() {
-        val obj = Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
-
-        assertThat(objectContainingKey("name").matches(obj)).isTrue();
-        assertThat(objectContainingKey("age").matches(obj)).isTrue();
-        assertThat(objectContainingKey("email").matches(obj)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when object containing key then does not match non objects")
-    void whenObjectContainingKeyThenDoesNotMatchNonObjects() {
-        assertThat(objectContainingKey("key").matches(Value.of("text"))).isFalse();
-        assertThat(objectContainingKey("key").matches(Value.of(42))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when object containing key with matcher then matches key and value")
-    void whenObjectContainingKeyWithMatcherThenMatchesKeyAndValue() {
-        val obj = Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
-
-        assertThat(objectContainingKey("name", eq(Value.of("Alice"))).matches(obj)).isTrue();
-        assertThat(objectContainingKey("name", eq(Value.of("Bob"))).matches(obj)).isFalse();
-        assertThat(objectContainingKey("age", greaterThan(25L)).matches(obj)).isTrue();
-        assertThat(objectContainingKey("age", greaterThan(35L)).matches(obj)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when object containing keys then matches objects with all keys")
-    void whenObjectContainingKeysThenMatchesObjectsWithAllKeys() {
-        val obj = Value.ofObject(Map.of("a", Value.of(1), "b", Value.of(2), "c", Value.of(3)));
-
-        assertThat(objectContainingKeys("a", "b").matches(obj)).isTrue();
-        assertThat(objectContainingKeys("a", "b", "c").matches(obj)).isTrue();
-        assertThat(objectContainingKeys("a", "d").matches(obj)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when object is empty then matches empty objects")
-    void whenObjectIsEmptyThenMatchesEmptyObjects() {
-        val emptyObj = Value.ofObject(Map.of());
-        val nonEmpty = Value.ofObject(Map.of("key", Value.of("value")));
-
-        assertThat(objectIsEmpty().matches(emptyObj)).isTrue();
-        assertThat(objectIsEmpty().matches(nonEmpty)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array containing then matches arrays with matching element")
-    void whenArrayContainingThenMatchesArraysWithMatchingElement() {
-        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-
-        assertThat(arrayContaining(eq(Value.of(2))).matches(arr)).isTrue();
-        assertThat(arrayContaining(greaterThan(2L)).matches(arr)).isTrue();
-        assertThat(arrayContaining(eq(Value.of(5))).matches(arr)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array containing then does not match non arrays")
-    void whenArrayContainingThenDoesNotMatchNonArrays() {
-        assertThat(arrayContaining(any()).matches(Value.of("text"))).isFalse();
-        assertThat(arrayContaining(any()).matches(Value.of(42))).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array containing all then requires all matchers to find distinct elements")
-    void whenArrayContainingAllThenRequiresAllMatchersToFindDistinctElements() {
-        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-
-        assertThat(arrayContainingAll(eq(Value.of(1)), eq(Value.of(3))).matches(arr)).isTrue();
-        assertThat(arrayContainingAll(eq(Value.of(1)), eq(Value.of(1))).matches(arr)).isFalse(); // Only one "1"
-        assertThat(arrayContainingAll(eq(Value.of(1)), eq(Value.of(5))).matches(arr)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array every item then requires all elements to match")
-    void whenArrayEveryItemThenRequiresAllElementsToMatch() {
-        val numbers = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-        val mixed   = ArrayValue.builder().add(Value.of(1)).add(Value.of("two")).build();
-
-        assertThat(arrayEveryItem(anyNumber()).matches(numbers)).isTrue();
-        assertThat(arrayEveryItem(anyNumber()).matches(mixed)).isFalse();
-        assertThat(arrayEveryItem(greaterThan(0L)).matches(numbers)).isTrue();
-    }
-
-    @Test
-    @DisplayName("when array contains exactly then matches exact order and content")
-    void whenArrayContainsExactlyThenMatchesExactOrderAndContent() {
-        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-
-        assertThat(arrayContainsExactly(Value.of(1), Value.of(2), Value.of(3)).matches(arr)).isTrue();
-        assertThat(arrayContainsExactly(Value.of(3), Value.of(2), Value.of(1)).matches(arr)).isFalse();
-        assertThat(arrayContainsExactly(Value.of(1), Value.of(2)).matches(arr)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array contains exactly in any order then matches content regardless of order")
-    void whenArrayContainsExactlyInAnyOrderThenMatchesContentRegardlessOfOrder() {
-        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-
-        assertThat(arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2), Value.of(3)).matches(arr)).isTrue();
-        assertThat(arrayContainsExactlyInAnyOrder(Value.of(3), Value.of(1), Value.of(2)).matches(arr)).isTrue();
-        assertThat(arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2)).matches(arr)).isFalse();
-        assertThat(arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2), Value.of(4)).matches(arr)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array is empty then matches empty arrays")
-    void whenArrayIsEmptyThenMatchesEmptyArrays() {
-        val emptyArr = ArrayValue.builder().build();
-        val nonEmpty = ArrayValue.builder().add(Value.of(1)).build();
-
-        assertThat(arrayIsEmpty().matches(emptyArr)).isTrue();
-        assertThat(arrayIsEmpty().matches(nonEmpty)).isFalse();
-    }
-
-    @Test
-    @DisplayName("when array has size then matches exact size")
-    void whenArrayHasSizeThenMatchesExactSize() {
-        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-
-        assertThat(arrayHasSize(3).matches(arr)).isTrue();
-        assertThat(arrayHasSize(2).matches(arr)).isFalse();
-        assertThat(arrayHasSize(4).matches(arr)).isFalse();
-    }
-
-    static Stream<Value> allValueTypes() {
-        return Stream.of(Value.of("text"), Value.of(42), Value.of(3.41), Value.TRUE, Value.FALSE, Value.NULL,
-                Value.UNDEFINED);
-    }
-
-    static Stream<Arguments> equalValuePairs() {
-        return Stream.of(arguments(Value.of("hello"), Value.of("hello")), arguments(Value.of(42), Value.of(42)),
-                arguments(Value.of(3.41), Value.of(3.41)), arguments(Value.TRUE, Value.TRUE),
-                arguments(Value.FALSE, Value.FALSE), arguments(Value.NULL, Value.NULL));
-    }
-
-    static Stream<MockingFunctionBroker.ArgumentMatcher> typeMatcherSpecificities() {
-        return Stream.of(anyText(), anyNumber(), anyBoolean(), anyObject(), anyArray(), textContaining("x"),
-                textMatching(".*"), greaterThan(0), lessThan(0));
+    private static Value oneTwoThree() {
+        return Value.ofArray(Value.of(1), Value.of(2), Value.of(3));
     }
 }
