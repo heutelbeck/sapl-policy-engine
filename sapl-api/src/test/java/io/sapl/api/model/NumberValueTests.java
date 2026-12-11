@@ -22,6 +22,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -203,17 +204,6 @@ class NumberValueTests {
     }
 
     @Test
-    @DisplayName("Pattern matching extracts value correctly")
-    void whenPatternMatchingUsedThenExtractsValueCorrectly() {
-        Value accessLevel = Value.of(3);
-
-        assertThat(accessLevel).isInstanceOf(NumberValue.class);
-        if (accessLevel instanceof NumberValue(BigDecimal level)) {
-            assertThat(level).isEqualByComparingTo(BigDecimal.valueOf(3));
-        }
-    }
-
-    @Test
     @DisplayName("Constants have expected types")
     void whenConstantsCheckedThenHaveExpectedTypes() {
         assertThat(Value.ZERO).isInstanceOf(NumberValue.class);
@@ -273,56 +263,38 @@ class NumberValueTests {
         assertThat(new NumberValue(number).value()).isSameAs(number);
     }
 
-    @Test
-    @DisplayName("Common values have distinct hashes")
-    void whenCommonValuesHashedThenHaveDistinctHashes() {
-        val values = Stream
-                .of(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.TEN, new BigDecimal("0.1"), new BigDecimal("0.01"),
-                        new BigDecimal("-1"), new BigDecimal("100"), new BigDecimal("1000"))
-                .map(NumberValue::new).toList();
-
-        val hashes = values.stream().map(NumberValue::hashCode).distinct().count();
-
-        assertThat(hashes).isEqualTo(values.size());
-    }
-
     @MethodSource
-    @DisplayName("Powers of 10 hash consistently")
-    @ParameterizedTest(name = "Powers of 10: {0} equals {1}")
-    void whenPowersOfTenThenHashConsistently(String decimalNotation, String exponentialNotation) {
-        val decimal     = new NumberValue(new BigDecimal(decimalNotation));
-        val exponential = new NumberValue(new BigDecimal(exponentialNotation));
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Equal numbers share a hashCode and different numbers have distinct hashCodes")
+    void whenNumbersHashedThenHashCodesFollowEquality(String description, List<String> numerals,
+            int expectedDistinctNumbers) {
+        val values = numerals.stream().map(BigDecimal::new).map(NumberValue::new).toList();
 
-        assertThat(decimal).isEqualTo(exponential).hasSameHashCodeAs(exponential);
+        assertThat(values.stream().distinct().count()).isEqualTo(expectedDistinctNumbers);
+        assertThat(values.stream().map(NumberValue::hashCode).distinct().count()).isEqualTo(expectedDistinctNumbers);
     }
 
-    static Stream<Arguments> whenPowersOfTenThenHashConsistently() {
-        return Stream.of(arguments("10", "1E1"), arguments("100", "1E2"), arguments("1000", "1E3"),
-                arguments("0.1", "1E-1"), arguments("0.01", "1E-2"), arguments("0.001", "1E-3"));
-    }
-
-    @Test
-    @DisplayName("Zero hash uses fast path")
-    void whenZeroHashedThenUsesFastPath() {
-        val zero         = new NumberValue(BigDecimal.ZERO);
-        val expectedHash = BigDecimal.ZERO.hashCode();
-
-        assertThat(zero.hashCode()).isEqualTo(expectedHash);
-    }
-
-    @MethodSource
-    @ParameterizedTest(name = "JSON number: {0}")
-    @DisplayName("Typical JSON numbers hash correctly")
-    void whenTypicalJsonNumbersHashedThenHashCorrectly(String jsonValue) {
-        val value1 = new NumberValue(new BigDecimal(jsonValue));
-        val value2 = new NumberValue(new BigDecimal(jsonValue));
-
-        assertThat(value1).hasSameHashCodeAs(value2);
-    }
-
-    static Stream<String> whenTypicalJsonNumbersHashedThenHashCorrectly() {
-        return Stream.of("0", "1", "-1", "0.5", "1.5", "10.5", "123.456", "-789.012", "1000000", "0.000001",
-                "3.41159265", "2.71828182");
+    static Stream<Arguments> whenNumbersHashedThenHashCodesFollowEquality() {
+        return Stream.of(
+                arguments("common values have distinct hashes",
+                        List.of("0", "1", "10", "0.1", "0.01", "-1", "100", "1000"), 8),
+                arguments("10 equals 1E1", List.of("10", "1E1"), 1),
+                arguments("100 equals 1E2", List.of("100", "1E2"), 1),
+                arguments("1000 equals 1E3", List.of("1000", "1E3"), 1),
+                arguments("0.1 equals 1E-1", List.of("0.1", "1E-1"), 1),
+                arguments("0.01 equals 1E-2", List.of("0.01", "1E-2"), 1),
+                arguments("0.001 equals 1E-3", List.of("0.001", "1E-3"), 1),
+                arguments("JSON number 0", List.of("0", "0"), 1), arguments("JSON number 1", List.of("1", "1"), 1),
+                arguments("JSON number -1", List.of("-1", "-1"), 1),
+                arguments("JSON number 0.5", List.of("0.5", "0.5"), 1),
+                arguments("JSON number 1.5", List.of("1.5", "1.5"), 1),
+                arguments("JSON number 10.5", List.of("10.5", "10.5"), 1),
+                arguments("JSON number 123.456", List.of("123.456", "123.456"), 1),
+                arguments("JSON number -789.012", List.of("-789.012", "-789.012"), 1),
+                arguments("JSON number 1000000", List.of("1000000", "1000000"), 1),
+                arguments("JSON number 0.000001", List.of("0.000001", "0.000001"), 1),
+                arguments("JSON number 3.41159265", List.of("3.41159265", "3.41159265"), 1),
+                arguments("JSON number 2.71828182", List.of("2.71828182", "2.71828182"), 1));
     }
 
     @Test

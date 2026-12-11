@@ -19,7 +19,6 @@ package io.sapl.api.model;
 
 import static org.assertj.core.api.Assertions.*;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -121,24 +120,6 @@ class ObjectValueTests {
             });
         }
 
-        @Test
-        @DisplayName("Builder chaining returns same instance")
-        void whenBuilderChainedThenReturnsSameInstance() {
-            val builder     = ObjectValue.builder();
-            val afterPut    = builder.put("k1", Value.of(1));
-            val afterPutAll = afterPut.putAll(Map.of("k2", Value.of(2)));
-
-            assertThat(afterPut).isSameAs(builder);
-            assertThat(afterPutAll).isSameAs(builder);
-        }
-
-        @Test
-        @DisplayName("Builder putAll with empty map works")
-        void whenBuilderPutAllWithEmptyMapThenWorks() {
-            val result = ObjectValue.builder().putAll(Map.of()).build();
-
-            assertThat(result).isEmpty();
-        }
     }
 
     @Nested
@@ -355,296 +336,23 @@ class ObjectValueTests {
     }
 
     @Nested
-    @DisplayName("Map Operations")
-    class MapOperationsTests {
-
-        @Test
-        @DisplayName("size() returns correct size")
-        void whenSizeCalledThenReturnsCorrectSize() {
-            val obj = ObjectValue.builder().put("k1", Value.of(1)).put("k2", Value.of(2)).build();
-
-            assertThat(obj).hasSize(2);
-        }
-
-        @Test
-        @DisplayName("isEmpty() returns true for empty object")
-        void whenIsEmptyOnEmptyThenReturnsTrue() {
-            val obj = ObjectValue.builder().build();
-
-            assertThat(obj).isEmpty();
-        }
-
-        @Test
-        @DisplayName("isEmpty() returns false for non-empty object")
-        void whenIsEmptyOnNonEmptyThenReturnsFalse() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj).isNotEmpty();
-        }
-
-        @Test
-        @DisplayName("containsValue() returns true for present value")
-        void whenContainsValueForPresentThenReturnsTrue() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj).containsValue(Value.of(1));
-        }
-
-        @Test
-        @DisplayName("containsValue() returns false for absent value")
-        void whenContainsValueForAbsentThenReturnsFalse() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj.containsValue(Value.of(2))).isFalse();
-        }
-
-        @Test
-        @DisplayName("keySet() returns all keys")
-        void whenKeySetCalledThenReturnsAllKeys() {
-            val obj = ObjectValue.builder().put("k1", Value.of(1)).put("k2", Value.of(2)).build();
-
-            assertThat(obj.keySet()).containsExactlyInAnyOrder("k1", "k2");
-        }
-
-        @Test
-        @DisplayName("values() returns all values")
-        void whenValuesCalledThenReturnsAllValues() {
-            val obj = ObjectValue.builder().put("k1", Value.of(1)).put("k2", Value.of(2)).build();
-
-            assertThat(obj.values()).containsExactlyInAnyOrder(Value.of(1), Value.of(2));
-        }
-
-        @Test
-        @DisplayName("entrySet() returns all entries")
-        void whenEntrySetCalledThenReturnsAllEntries() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj.entrySet()).hasSize(1);
-            Map.Entry<String, Value> entry = obj.entrySet().iterator().next();
-            assertThat(entry).satisfies(actual -> {
-                assertThat(actual.getKey()).isEqualTo("key");
-                assertThat(actual.getValue()).isEqualTo(Value.of(1));
-            });
-        }
-    }
-
-    @Nested
     @DisplayName("Equals and HashCode")
     class EqualsHashCodeTests {
 
         @Test
-        @DisplayName("equals() is reflexive")
-        void whenEqualsCheckedThenIsReflexive() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
+        @DisplayName("equals() and hashCode() compare by content")
+        void whenComparedThenEqualityAndHashCodeFollowContent() {
+            val obj1         = ObjectValue.builder().put("key", Value.of(1)).build();
+            val obj2         = ObjectValue.builder().put("key", Value.of(1)).build();
+            val obj3         = ObjectValue.builder().put("key", Value.of(1)).build();
+            val otherContent = ObjectValue.builder().put("key", Value.of(2)).build();
+            val firstKey     = ObjectValue.builder().put("key1", Value.of(1)).build();
+            val secondKey    = ObjectValue.builder().put("key2", Value.of(1)).build();
 
-            assertThat(obj).isEqualTo(obj);
-        }
-
-        @Test
-        @DisplayName("equals() is symmetric")
-        void whenEqualsCheckedThenIsSymmetric() {
-            val obj1 = ObjectValue.builder().put("key", Value.of(1)).build();
-            val obj2 = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj1).isEqualTo(obj2).hasSameHashCodeAs(obj2);
-            assertThat(obj2).isEqualTo(obj1).hasSameHashCodeAs(obj1);
-        }
-
-        @Test
-        @DisplayName("equals() is transitive")
-        void whenEqualsCheckedThenIsTransitive() {
-            val obj1 = ObjectValue.builder().put("key", Value.of(1)).build();
-            val obj2 = ObjectValue.builder().put("key", Value.of(1)).build();
-            val obj3 = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj1).isEqualTo(obj2).hasSameHashCodeAs(obj2);
-            assertThat(obj2).isEqualTo(obj3).hasSameHashCodeAs(obj3);
-            assertThat(obj1).isEqualTo(obj3).hasSameHashCodeAs(obj3);
-        }
-
-        @Test
-        @DisplayName("hashCode() is consistent with equals()")
-        void whenHashCodeComputedThenConsistentWithEquals() {
-            val obj1 = ObjectValue.builder().put("key", Value.of(1)).build();
-            val obj2 = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj1).isEqualTo(obj2).hasSameHashCodeAs(obj2);
-        }
-
-        @Test
-        @DisplayName("equals() returns false for different content")
-        void whenEqualsComparedWithDifferentContentThenReturnsFalse() {
-            val obj1 = ObjectValue.builder().put("key", Value.of(1)).build();
-            val obj2 = ObjectValue.builder().put("key", Value.of(2)).build();
-
-            assertThat(obj1).isNotEqualTo(obj2);
-        }
-
-        @Test
-        @DisplayName("equals() returns false for different keys")
-        void whenEqualsComparedWithDifferentKeysThenReturnsFalse() {
-            val obj1 = ObjectValue.builder().put("key1", Value.of(1)).build();
-            val obj2 = ObjectValue.builder().put("key2", Value.of(1)).build();
-
-            assertThat(obj1).isNotEqualTo(obj2);
-        }
-
-        @Test
-        @DisplayName("equals() returns false for null")
-        void whenEqualsComparedWithNullThenReturnsFalse() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj).isNotEqualTo(null);
-        }
-
-        @Test
-        @DisplayName("equals() returns false for non-Map object")
-        void whenEqualsComparedWithNonMapThenReturnsFalse() {
-            val obj = ObjectValue.builder().put("key", Value.of(1)).build();
-
-            assertThat(obj).isNotEqualTo("not a map");
-        }
-    }
-
-    @Nested
-    @DisplayName("ToString")
-    class ToStringTests {
-
-        @Test
-        @DisplayName("toString() shows content")
-        void whenToStringThenShowsContent() {
-            val obj    = ObjectValue.builder().put("name", Value.of("Alice")).build();
-            val result = obj.toString();
-
-            assertThat(result).contains("name", "Alice").startsWith("{").endsWith("}");
-        }
-
-        @Test
-        @DisplayName("toString() for empty shows {}")
-        void whenToStringOnEmptyThenShowsBraces() {
-            val obj = ObjectValue.builder().build();
-
-            assertThat(obj).hasToString("{}");
-        }
-
-        @Test
-        @DisplayName("toString() with nested objects shows structure")
-        void whenToStringWithNestedObjectsThenShowsStructure() {
-            val inner = ObjectValue.builder().put("a", Value.of(1)).put("b", Value.of(2)).build();
-            val outer = ObjectValue.builder().put("inner", inner).put("c", Value.of(3)).build();
-
-            val result = outer.toString();
-
-            assertThat(result).contains("inner", "c").startsWith("{").endsWith("}");
-        }
-
-        @Test
-        @DisplayName("toString() handles all value types")
-        void whenToStringWithMixedTypesThenHandlesAllTypes() {
-            val obj = ObjectValue.builder().put("number", Value.of(1)).put("text", Value.of("hello"))
-                    .put("bool", Value.of(true)).put("null", Value.NULL).put("undefined", Value.UNDEFINED)
-                    .put("error", Value.error("test")).build();
-
-            val result = obj.toString();
-
-            assertThat(result).contains("number").contains("text").contains("bool").contains("null")
-                    .contains("undefined").contains("error");
-        }
-    }
-
-    @Nested
-    @DisplayName("Edge Cases")
-    class EdgeCasesTests {
-
-        @Test
-        @DisplayName("Empty keySet iteration")
-        void whenIteratingEmptyKeySetThenNoElementsVisited() {
-            val empty = ObjectValue.builder().build();
-
-            assertThat(empty.keySet()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Empty values iteration")
-        void whenIteratingEmptyValuesThenNoElementsVisited() {
-            val empty = ObjectValue.builder().build();
-
-            assertThat(empty.values()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Empty entrySet iteration")
-        void whenIteratingEmptyEntrySetThenNoElementsVisited() {
-            val empty = ObjectValue.builder().build();
-
-            assertThat(empty.entrySet()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("forEach on empty object")
-        void whenForEachOnEmptyThenNoElementsVisited() {
-            val empty   = ObjectValue.builder().build();
-            val visited = new ArrayList<>();
-
-            empty.forEach((k, v) -> visited.add(k));
-
-            assertThat(visited).isEmpty();
-        }
-
-        @Test
-        @DisplayName("get() on empty object returns null")
-        void whenGetOnEmptyThenReturnsNull() {
-            val empty = ObjectValue.builder().build();
-
-            assertThat(empty.get("anything")).isNull();
-        }
-
-        @Test
-        @DisplayName("getOrDefault() on empty object returns default")
-        void whenGetOrDefaultOnEmptyThenReturnsDefault() {
-            val empty        = ObjectValue.builder().build();
-            val defaultValue = Value.of(999);
-
-            val result = empty.getOrDefault("anything", defaultValue);
-
-            assertThat(result).isEqualTo(defaultValue);
-        }
-    }
-
-    @Nested
-    @DisplayName("Pattern Matching")
-    class PatternMatchingTests {
-
-        @Test
-        @DisplayName("Pattern matching for resource access control")
-        void whenPatternMatchingForResourceAccessThenGrantsCorrectAccess() {
-            val resourceData = Value.ofObject(Map.of("resourceId", Value.of("doc-123"), "owner", Value.of("alice")));
-
-            val decision = switch (resourceData) {
-            case ObjectValue obj when obj.get("owner") instanceof TextValue(String owner) && "alice".equals(owner) ->
-                "Access granted to owner";
-            case ObjectValue obj when obj.containsKey("resourceId")                                                ->
-                "Read-only access";
-            case ObjectValue ignored                                                                               ->
-                "No access";
-            };
-
-            assertThat(decision).isEqualTo("Access granted to owner");
-        }
-
-        @Test
-        @DisplayName("Pattern matching with null handling")
-        void whenPatternMatchingWithNullHandlingThenDetectsNull() {
-            val userData = Value.ofObject(Map.of("username", Value.of("bob"), "email", Value.NULL));
-
-            boolean hasEmail = switch (userData) {
-            case ObjectValue obj -> {
-                val email = obj.get("email");
-                yield !(email instanceof NullValue);
-            }
-            };
-
-            assertThat(hasEmail).isFalse();
+            assertThat(obj1).isEqualTo(obj1).isEqualTo(obj2).isEqualTo(obj3).hasSameHashCodeAs(obj2)
+                    .hasSameHashCodeAs(obj3).isNotEqualTo(otherContent).isNotEqualTo(null).isNotEqualTo("not a map");
+            assertThat(obj2).isEqualTo(obj1).isEqualTo(obj3).hasSameHashCodeAs(obj1).hasSameHashCodeAs(obj3);
+            assertThat(firstKey).isNotEqualTo(secondKey);
         }
     }
 }

@@ -84,23 +84,6 @@ class BooleanValueTests {
     }
 
     @Test
-    @DisplayName("Pattern matching extracts value correctly")
-    void when_patternMatchingUsed_then_extractsValueCorrectly() {
-        Value granted = Value.of(true);
-        Value denied  = Value.of(false);
-
-        assertThat(granted).isInstanceOf(BooleanValue.class);
-        assertThat(denied).isInstanceOf(BooleanValue.class);
-
-        if (granted instanceof BooleanValue(boolean allowed)) {
-            assertThat(allowed).isTrue();
-        }
-        if (denied instanceof BooleanValue(boolean allowed)) {
-            assertThat(allowed).isFalse();
-        }
-    }
-
-    @Test
     @DisplayName("Value.TRUE constant is true")
     void when_trueConstantChecked_then_isTrue() {
         assertThat(Value.TRUE.value()).isTrue();

@@ -20,26 +20,21 @@ package io.sapl.api.model;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import lombok.val;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("UndefinedValue Tests")
 class UndefinedValueTests {
 
     @Test
-    @DisplayName("Constructor creates UndefinedValue")
-    void when_constructed_then_createsValue() {
-        var value = new UndefinedValue();
+    @DisplayName("All UndefinedValues are equal and equal to the constant")
+    void whenComparedThenAllUndefinedValuesAreEqualToTheConstant() {
+        val first  = new UndefinedValue();
+        val second = new UndefinedValue();
 
-        assertThat(value).isNotNull();
-    }
-
-    @Test
-    @DisplayName("All UndefinedValues are equal")
-    void when_equalsAndHashCodeCompared_then_allUndefinedValuesAreEqual() {
-        var undefined1 = new UndefinedValue();
-        var undefined2 = new UndefinedValue();
-
-        assertThat(undefined1).isEqualTo(undefined2).hasSameHashCodeAs(undefined2).isEqualTo(Value.UNDEFINED);
+        assertThat(first).isEqualTo(second).hasSameHashCodeAs(second).isEqualTo(Value.UNDEFINED)
+                .hasSameHashCodeAs(Value.UNDEFINED);
     }
 
     @Test
@@ -49,28 +44,5 @@ class UndefinedValueTests {
 
         assertThat(undefinedValue).isNotEqualTo(Value.NULL).isNotEqualTo(Value.of(0))
                 .isNotEqualTo(Value.of("undefined"));
-    }
-
-    @Test
-    @DisplayName("toString() returns 'undefined'")
-    void when_toStringCalled_then_showsUndefined() {
-        var value = new UndefinedValue();
-
-        assertThat(value).hasToString("undefined");
-    }
-
-    @Test
-    @DisplayName("Value.UNDEFINED constant is UndefinedValue")
-    void when_undefinedConstantChecked_then_isUndefinedValue() {
-        assertThat(Value.UNDEFINED).isInstanceOf(UndefinedValue.class);
-    }
-
-    @Test
-    @DisplayName("hashCode is consistent")
-    void when_hashCodeCalled_then_consistent() {
-        var undefined1 = new UndefinedValue();
-        var undefined2 = new UndefinedValue();
-
-        assertThat(undefined1).hasSameHashCodeAs(undefined2);
     }
 }

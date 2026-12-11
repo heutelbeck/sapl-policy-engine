@@ -158,44 +158,6 @@ class ErrorValueTests {
     }
 
     @Test
-    @DisplayName("Pattern matching for error recovery works correctly")
-    void when_patternMatchingUsedForErrorRecovery_then_matchesCorrectly() {
-        Value result = Value.error("Database connection failed");
-
-        var recovery = switch (result) {
-        case ErrorValue(String msg, Throwable ignore, SourceLocation ignoreLoc) when msg != null && msg.contains(
-                "Database")                                                                                                  ->
-            "Retry with backup";
-        case ErrorValue(String msg, Throwable ignore, SourceLocation ignoreLoc) when msg != null && msg.contains(
-                "Network")                                                                                                   ->
-            "Check connectivity";
-        case ErrorValue e                                                                                                    ->
-            "Generic recovery";
-        default                                                                                                              ->
-            "No recovery needed";
-        };
-
-        assertThat(recovery).isEqualTo("Retry with backup");
-    }
-
-    @Test
-    @DisplayName("Pattern matching with cause inspection works correctly")
-    void when_patternMatchingUsedWithCauseInspection_then_matchesCorrectly() {
-        Value result = Value.error("Failed", new IllegalArgumentException());
-
-        var isValidationError = switch (result) {
-        case ErrorValue(String ignore, Throwable cause, SourceLocation ignoreLoc) when cause instanceof IllegalArgumentException ->
-            true;
-        case ErrorValue e                                                                                                        ->
-            false;
-        default                                                                                                                  ->
-            false;
-        };
-
-        assertThat(isValidationError).isTrue();
-    }
-
-    @Test
     @DisplayName("Constructor with location creates error with metadata location")
     void when_constructorWithLocationUsed_then_createsErrorWithLocation() {
         var location = new SourceLocation("test.sapl", null, 1, 10, 5, 5);

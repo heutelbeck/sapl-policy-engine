@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.JsonNodeType;
 
 @DisplayName("ValueJsonMarshaller Tests")
 class ValueJsonMarshallerTests {
@@ -207,61 +208,31 @@ class ValueJsonMarshallerTests {
                 arguments("object", Value.EMPTY_OBJECT, ObjectValue.class));
     }
 
-    @Test
-    @DisplayName("Round-trip simple array preserves value")
-    void whenRoundTripSimpleArrayThenPreservesValue() {
-        val original = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.of(ENTITY_AZATHOTH),
+    @MethodSource("collections")
+    @ParameterizedTest(name = "round-trip: {0}")
+    @DisplayName("Round-trip collection preserves value")
+    void whenRoundTripCollectionThenPreservesValue(String description, Value original, Class<?> expectedType,
+            JsonNodeType expectedNodeType, int expectedSize) {
+        val node   = ValueJsonMarshaller.toJsonNode(original);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
+
+        assertThat(result).isEqualTo(original).isInstanceOf(expectedType);
+        assertThat(node.getNodeType()).isEqualTo(expectedNodeType);
+        assertThat(node).hasSize(expectedSize);
+    }
+
+    static Stream<Arguments> collections() {
+        val simpleArray   = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.of(ENTITY_AZATHOTH),
                 Value.of(ENTITY_NYARLATHOTEP));
-        val node     = ValueJsonMarshaller.toJsonNode(original);
-        val result   = ValueJsonMarshaller.fromJsonNode(node);
-
-        assertThat(result).isEqualTo(original).isInstanceOf(ArrayValue.class);
-        assertThat(node.isArray()).isTrue();
-        assertThat(node).hasSize(3);
-    }
-
-    @Test
-    @DisplayName("Round-trip mixed type array preserves value")
-    void whenRoundTripMixedTypeArrayThenPreservesValue() {
-        val original = Value.ofArray(Value.of(true), Value.of(SANITY_THRESHOLD), Value.of(LOCATION_RLYEH), Value.NULL,
-                Value.ofArray(Value.of("nested")));
-        val node     = ValueJsonMarshaller.toJsonNode(original);
-        val result   = ValueJsonMarshaller.fromJsonNode(node);
-
-        assertThat(result).isEqualTo(original);
-        assertThat((ArrayValue) result).hasSize(5);
-    }
-
-    @Test
-    @DisplayName("Round-trip simple object preserves value")
-    void whenRoundTripSimpleObjectThenPreservesValue() {
-        val original = Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
-                "sanity", Value.of(SANITY_THRESHOLD), "awakened", Value.of(false)));
-        val node     = ValueJsonMarshaller.toJsonNode(original);
-        val result   = ValueJsonMarshaller.fromJsonNode(node);
-
-        assertThat(result).isEqualTo(original).isInstanceOf(ObjectValue.class);
-        assertThat(node.isObject()).isTrue();
-        assertThat(node).hasSize(4);
-    }
-
-    @Test
-    @DisplayName("Round-trip nested object preserves value")
-    void whenRoundTripNestedObjectThenPreservesValue() {
-        val original = Value.ofObject(Map.of("cultist",
+        val mixedArray    = Value.ofArray(Value.of(true), Value.of(SANITY_THRESHOLD), Value.of(LOCATION_RLYEH),
+                Value.NULL, Value.ofArray(Value.of("nested")));
+        val simpleObject  = Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "location",
+                Value.of(LOCATION_RLYEH), "sanity", Value.of(SANITY_THRESHOLD), "awakened", Value.of(false)));
+        val nestedObject  = Value.ofObject(Map.of("cultist",
                 Value.ofObject(Map.of("name", Value.of("Abdul Alhazred"), "title", Value.of("Mad Arab"), "sanity",
                         Value.of(0))),
                 "tome", Value.ofObject(Map.of("name", Value.of("Necronomicon"), "forbidden", Value.of(true)))));
-        val node     = ValueJsonMarshaller.toJsonNode(original);
-        val result   = ValueJsonMarshaller.fromJsonNode(node);
-
-        assertThat(result).isEqualTo(original);
-    }
-
-    @Test
-    @DisplayName("Round-trip complex structure preserves value")
-    void whenRoundTripComplexStructureThenPreservesValue() {
-        val original = Value.ofObject(Map.of("entities",
+        val complex       = Value.ofObject(Map.of("entities",
                 Value.ofArray(
                         Value.ofObject(Map.of("name", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
                                 "power", Value.of(HORROR_LEVEL_MAX))),
@@ -269,25 +240,18 @@ class ValueJsonMarshallerTests {
                                 Value.of("Court of Azathoth"), "power", Value.of(Integer.MAX_VALUE)))),
                 "investigators", Value.ofArray(Value.of("Herbert West"), Value.of("Randolph Carter")), "active",
                 Value.of(true)));
-        val node     = ValueJsonMarshaller.toJsonNode(original);
-        val result   = ValueJsonMarshaller.fromJsonNode(node);
-
-        assertThat(result).isEqualTo(original);
-    }
-
-    @Test
-    @DisplayName("Round-trip access control policy preserves value")
-    void whenRoundTripAccessControlPolicyThenPreservesValue() {
-        val original = Value.ofObject(Map.of("subject",
+        val accessControl = Value.ofObject(Map.of("subject",
                 Value.ofObject(Map.of("userId", Value.of("alice"), "clearanceLevel", Value.of(3), "roles",
                         Value.ofArray(Value.of("analyst"), Value.of("viewer")))),
                 "resource", Value.ofObject(Map.of("documentId", Value.of("doc-12345"), "classification",
                         Value.of("confidential"), "department", Value.of("intelligence"))),
                 "action", Value.of("read")));
-        val node     = ValueJsonMarshaller.toJsonNode(original);
-        val result   = ValueJsonMarshaller.fromJsonNode(node);
-
-        assertThat(result).isEqualTo(original);
+        return Stream.of(arguments("simple array", simpleArray, ArrayValue.class, JsonNodeType.ARRAY, 3),
+                arguments("mixed type array", mixedArray, ArrayValue.class, JsonNodeType.ARRAY, 5),
+                arguments("simple object", simpleObject, ObjectValue.class, JsonNodeType.OBJECT, 4),
+                arguments("nested object", nestedObject, ObjectValue.class, JsonNodeType.OBJECT, 2),
+                arguments("complex structure", complex, ObjectValue.class, JsonNodeType.OBJECT, 3),
+                arguments("access control policy", accessControl, ObjectValue.class, JsonNodeType.OBJECT, 3));
     }
 
     // Error Handling Tests

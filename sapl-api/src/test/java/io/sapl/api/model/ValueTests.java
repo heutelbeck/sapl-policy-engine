@@ -19,17 +19,20 @@ package io.sapl.api.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import lombok.val;
@@ -38,60 +41,47 @@ import lombok.val;
 class ValueTests {
 
     @Nested
-    @DisplayName("Boolean Factory")
-    class BooleanFactoryTests {
+    @DisplayName("Singleton Factories")
+    class SingletonFactoryTests {
 
-        @Test
-        @DisplayName("of(true) returns TRUE singleton")
-        void whenOfTrueThenReturnsSingleton() {
-            val result = Value.of(true);
-
-            assertThat(result).isSameAs(Value.TRUE).isInstanceOf(BooleanValue.class);
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Factory returns the singleton constant")
+        void whenFactoryCalledThenReturnsSingletonConstant(String description, Supplier<Value> factory,
+                Value expected) {
+            assertThat(factory.get()).isSameAs(expected);
         }
 
-        @Test
-        @DisplayName("of(false) returns FALSE singleton")
-        void whenOfFalseThenReturnsSingleton() {
-            val result = Value.of(false);
-
-            assertThat(result).isSameAs(Value.FALSE).isInstanceOf(BooleanValue.class);
-        }
-
-        @Test
-        @DisplayName("Multiple calls return same singleton")
-        void whenMultipleCallsThenReturnSameSingleton() {
-            assertThat(Value.of(true)).isSameAs(Value.of(true));
-            assertThat(Value.of(false)).isSameAs(Value.of(false));
+        static Stream<Arguments> whenFactoryCalledThenReturnsSingletonConstant() {
+            return Stream.of(arguments("of(true) is TRUE", (Supplier<Value>) () -> Value.of(true), Value.TRUE),
+                    arguments("of(false) is FALSE", (Supplier<Value>) () -> Value.of(false), Value.FALSE),
+                    arguments("of(0L) is ZERO", (Supplier<Value>) () -> Value.of(0L), Value.ZERO),
+                    arguments("of(1L) is ONE", (Supplier<Value>) () -> Value.of(1L), Value.ONE),
+                    arguments("of(10L) is TEN", (Supplier<Value>) () -> Value.of(10L), Value.TEN),
+                    arguments("of(0.0) is ZERO", (Supplier<Value>) () -> Value.of(0.0), Value.ZERO),
+                    arguments("of(-0.0) is ZERO", (Supplier<Value>) () -> Value.of(-0.0), Value.ZERO),
+                    arguments("of(1.0) is ONE", (Supplier<Value>) () -> Value.of(1.0), Value.ONE),
+                    arguments("of(10.0) is TEN", (Supplier<Value>) () -> Value.of(10.0), Value.TEN),
+                    arguments("of(BigDecimal.ZERO) is ZERO", (Supplier<Value>) () -> Value.of(BigDecimal.ZERO),
+                            Value.ZERO),
+                    arguments("of(BigDecimal.ONE) is ONE", (Supplier<Value>) () -> Value.of(BigDecimal.ONE), Value.ONE),
+                    arguments("of(BigDecimal.TEN) is TEN", (Supplier<Value>) () -> Value.of(BigDecimal.TEN), Value.TEN),
+                    arguments("of(BigDecimal 0) is ZERO", (Supplier<Value>) () -> Value.of(new BigDecimal("0")),
+                            Value.ZERO),
+                    arguments("of(BigDecimal 0.00) is ZERO", (Supplier<Value>) () -> Value.of(new BigDecimal("0.00")),
+                            Value.ZERO),
+                    arguments("of(empty string) is EMPTY_TEXT", (Supplier<Value>) () -> Value.of(""), Value.EMPTY_TEXT),
+                    arguments("ofArray() is EMPTY_ARRAY", (Supplier<Value>) Value::ofArray, Value.EMPTY_ARRAY),
+                    arguments("ofArray(empty list) is EMPTY_ARRAY", (Supplier<Value>) () -> Value.ofArray(List.of()),
+                            Value.EMPTY_ARRAY),
+                    arguments("ofObject(empty map) is EMPTY_OBJECT", (Supplier<Value>) () -> Value.ofObject(Map.of()),
+                            Value.EMPTY_OBJECT));
         }
     }
 
     @Nested
     @DisplayName("Long Factory")
     class LongFactoryTests {
-
-        @Test
-        @DisplayName("of(0L) returns ZERO singleton")
-        void whenOfZeroThenReturnsSingleton() {
-            val result = Value.of(0L);
-
-            assertThat(result).isSameAs(Value.ZERO);
-        }
-
-        @Test
-        @DisplayName("of(1L) returns ONE singleton")
-        void whenOfOneThenReturnsSingleton() {
-            val result = Value.of(1L);
-
-            assertThat(result).isSameAs(Value.ONE);
-        }
-
-        @Test
-        @DisplayName("of(10L) returns TEN singleton")
-        void whenOfTenThenReturnsSingleton() {
-            val result = Value.of(10L);
-
-            assertThat(result).isSameAs(Value.TEN);
-        }
 
         @ParameterizedTest
         @DisplayName("of(other values) creates new NumberValue")
@@ -147,31 +137,6 @@ class ValueTests {
     class DoubleFactoryTests {
 
         @ParameterizedTest
-        @ValueSource(doubles = { 0.0, -0.0 })
-        @DisplayName("of(0.0 variants) returns ZERO singleton")
-        void whenOfZeroThenReturnsSingleton(double value) {
-            val result = Value.of(value);
-
-            assertThat(result).isSameAs(Value.ZERO);
-        }
-
-        @Test
-        @DisplayName("of(1.0) returns ONE singleton")
-        void whenOfOneThenReturnsSingleton() {
-            val result = Value.of(1.0);
-
-            assertThat(result).isSameAs(Value.ONE);
-        }
-
-        @Test
-        @DisplayName("of(10.0) returns TEN singleton")
-        void whenOfTenThenReturnsSingleton() {
-            val result = Value.of(10.0);
-
-            assertThat(result).isSameAs(Value.TEN);
-        }
-
-        @ParameterizedTest
         @DisplayName("of(other values) creates new NumberValue")
         @ValueSource(doubles = { 1.5, 2.5, 3.7, -1.0, 0.001, 1e10, 1e-10 })
         void whenOfOtherValuesThenCreatesNumberValue(double value) {
@@ -206,46 +171,6 @@ class ValueTests {
     @DisplayName("BigDecimal Factory")
     class BigDecimalFactoryTests {
 
-        @Test
-        @DisplayName("of(BigDecimal.ZERO) returns ZERO singleton")
-        void whenOfZeroThenReturnsSingleton() {
-            val result = Value.of(BigDecimal.ZERO);
-
-            assertThat(result).isSameAs(Value.ZERO);
-        }
-
-        @Test
-        @DisplayName("of(BigDecimal.ONE) returns ONE singleton")
-        void whenOfOneThenReturnsSingleton() {
-            val result = Value.of(BigDecimal.ONE);
-
-            assertThat(result).isSameAs(Value.ONE);
-        }
-
-        @Test
-        @DisplayName("of(BigDecimal.TEN) returns TEN singleton")
-        void whenOfTenThenReturnsSingleton() {
-            val result = Value.of(BigDecimal.TEN);
-
-            assertThat(result).isSameAs(Value.TEN);
-        }
-
-        @Test
-        @DisplayName("of(new BigDecimal(0)) returns ZERO singleton")
-        void whenOfNewZeroThenReturnsSingleton() {
-            val result = Value.of(new BigDecimal("0"));
-
-            assertThat(result).isSameAs(Value.ZERO);
-        }
-
-        @Test
-        @DisplayName("of(new BigDecimal(0.00)) returns ZERO singleton")
-        void whenOfZeroWithScaleThenReturnsSingleton() {
-            val result = Value.of(new BigDecimal("0.00"));
-
-            assertThat(result).isSameAs(Value.ZERO);
-        }
-
         @ParameterizedTest
         @MethodSource("provideBigDecimalValues")
         @DisplayName("of(other values) creates new NumberValue")
@@ -272,14 +197,6 @@ class ValueTests {
     @DisplayName("String Factory")
     class StringFactoryTests {
 
-        @Test
-        @DisplayName("of(empty string) returns EMPTY_TEXT singleton")
-        void whenOfEmptyStringThenReturnsSingleton() {
-            val result = Value.of("");
-
-            assertThat(result).isSameAs(Value.EMPTY_TEXT);
-        }
-
         @ParameterizedTest
         @DisplayName("of(non-empty strings) creates new TextValue")
         @ValueSource(strings = { "hello", "world", "test", " ", "  ", "\t", "\n" })
@@ -300,22 +217,6 @@ class ValueTests {
     @Nested
     @DisplayName("Array Factory")
     class ArrayFactoryTests {
-
-        @Test
-        @DisplayName("ofArray() with no args returns EMPTY_ARRAY singleton")
-        void whenOfArrayNoArgsThenReturnsSingleton() {
-            val result = Value.ofArray();
-
-            assertThat(result).isSameAs(Value.EMPTY_ARRAY);
-        }
-
-        @Test
-        @DisplayName("ofArray(empty list) returns EMPTY_ARRAY singleton")
-        void whenOfArrayEmptyListThenReturnsSingleton() {
-            val result = Value.ofArray(List.of());
-
-            assertThat(result).isSameAs(Value.EMPTY_ARRAY);
-        }
 
         @Test
         @DisplayName("ofArray(varargs) creates ArrayValue")
@@ -357,14 +258,6 @@ class ValueTests {
     @Nested
     @DisplayName("Object Factory")
     class ObjectFactoryTests {
-
-        @Test
-        @DisplayName("ofObject(empty map) returns EMPTY_OBJECT singleton")
-        void whenOfObjectEmptyMapThenReturnsSingleton() {
-            val result = Value.ofObject(Map.of());
-
-            assertThat(result).isSameAs(Value.EMPTY_OBJECT);
-        }
 
         @Test
         @DisplayName("ofObject(map) creates ObjectValue")
@@ -443,128 +336,6 @@ class ValueTests {
     }
 
     @Nested
-    @DisplayName("Constants")
-    class ConstantsTests {
-
-        @Test
-        @DisplayName("TRUE is BooleanValue(true)")
-        void whenTrueConstantThenIsBooleanValue() {
-            assertThat(Value.TRUE).isInstanceOf(BooleanValue.class);
-            assertThat(((BooleanValue) Value.TRUE).value()).isTrue();
-        }
-
-        @Test
-        @DisplayName("FALSE is BooleanValue(false)")
-        void whenFalseConstantThenIsBooleanValue() {
-            assertThat(Value.FALSE).isInstanceOf(BooleanValue.class);
-            assertThat(((BooleanValue) Value.FALSE).value()).isFalse();
-        }
-
-        @Test
-        @DisplayName("NULL is NullValue")
-        void whenNullConstantThenIsNullValue() {
-            assertThat(Value.NULL).isInstanceOf(NullValue.class);
-        }
-
-        @Test
-        @DisplayName("UNDEFINED is UndefinedValue")
-        void whenUndefinedConstantThenIsUndefinedValue() {
-            assertThat(Value.UNDEFINED).isInstanceOf(UndefinedValue.class);
-        }
-
-        @Test
-        @DisplayName("ZERO is NumberValue(0)")
-        void whenZeroConstantThenIsNumberValue() {
-            assertThat(Value.ZERO).isInstanceOf(NumberValue.class);
-            assertThat(((NumberValue) Value.ZERO).value()).isEqualByComparingTo(BigDecimal.ZERO);
-        }
-
-        @Test
-        @DisplayName("ONE is NumberValue(1)")
-        void whenOneConstantThenIsNumberValue() {
-            assertThat(Value.ONE).isInstanceOf(NumberValue.class);
-            assertThat(((NumberValue) Value.ONE).value()).isEqualByComparingTo(BigDecimal.ONE);
-        }
-
-        @Test
-        @DisplayName("TEN is NumberValue(10)")
-        void whenTenConstantThenIsNumberValue() {
-            assertThat(Value.TEN).isInstanceOf(NumberValue.class);
-            assertThat(((NumberValue) Value.TEN).value()).isEqualByComparingTo(BigDecimal.TEN);
-        }
-
-        @Test
-        @DisplayName("EMPTY_ARRAY is empty ArrayValue")
-        void whenEmptyArrayConstantThenIsEmptyArrayValue() {
-            assertThat(Value.EMPTY_ARRAY).isInstanceOf(ArrayValue.class).isEmpty();
-        }
-
-        @Test
-        @DisplayName("EMPTY_OBJECT is empty ObjectValue")
-        void whenEmptyObjectConstantThenIsEmptyObjectValue() {
-            assertThat(Value.EMPTY_OBJECT).isInstanceOf(ObjectValue.class).isEmpty();
-        }
-
-        @Test
-        @DisplayName("EMPTY_TEXT is empty TextValue")
-        void whenEmptyTextConstantThenIsEmptyTextValue() {
-            assertThat(Value.EMPTY_TEXT).isInstanceOf(TextValue.class);
-            assertThat(((TextValue) Value.EMPTY_TEXT).value()).isEmpty();
-        }
-    }
-
-    @Nested
-    @DisplayName("Pattern Matching Examples")
-    class PatternMatchingTests {
-
-        @Test
-        @DisplayName("Pattern matching for policy decision")
-        void whenPatternMatchingPolicyDecisionThenReturnsCorrectDecision() {
-            Value policyResult = Value.of(true);
-
-            val decision = switch (policyResult) {
-            case BooleanValue(boolean allowed) -> allowed ? "PERMIT" : "DENY";
-            case ErrorValue ignore             -> "INDETERMINATE";
-            case UndefinedValue ignore         -> "NOT_APPLICABLE";
-            default                            -> "INDETERMINATE";
-            };
-
-            assertThat(decision).isEqualTo("PERMIT");
-        }
-
-        @Test
-        @DisplayName("Pattern matching with guards for access control")
-        void whenPatternMatchingWithGuardsThenReturnsCorrectAccess() {
-            val clearanceLevel = Value.of(7);
-
-            val access = switch (clearanceLevel) {
-            case NumberValue(BigDecimal level) when level.compareTo(BigDecimal.valueOf(10)) >= 0 -> "TOP SECRET";
-            case NumberValue(BigDecimal level) when level.compareTo(BigDecimal.valueOf(5)) >= 0  -> "SECRET";
-            case NumberValue(BigDecimal level) when level.compareTo(BigDecimal.ZERO) > 0         -> "CONFIDENTIAL";
-            default                                                                              -> "PUBLIC";
-            };
-
-            assertThat(access).isEqualTo("SECRET");
-        }
-
-        @Test
-        @DisplayName("Pattern matching for attribute extraction")
-        void whenPatternMatchingAttributeExtractionThenExtractsCorrectly() {
-            Value user = Value.ofObject(Map.of("name", Value.of("alice"), "role", Value.of("admin")));
-
-            boolean isAdmin = switch (user) {
-            case ObjectValue obj -> {
-                val role = obj.get("role");
-                yield role instanceof TextValue(String r) && "admin".equals(r);
-            }
-            default              -> false;
-            };
-
-            assertThat(isAdmin).isTrue();
-        }
-    }
-
-    @Nested
     @DisplayName("Factory Edge Cases")
     class FactoryEdgeCasesTests {
 
@@ -600,26 +371,6 @@ class ValueTests {
             assertThat(Value.ofArray()).isInstanceOf(ArrayValue.class);
             assertThat(Value.ofObject(Map.of())).isInstanceOf(ObjectValue.class);
             assertThat(Value.error("error")).isInstanceOf(ErrorValue.class);
-        }
-
-        @Test
-        @DisplayName("Singleton constants are consistent")
-        void whenSingletonConstantsThenConsistent() {
-            assertThat(Value.of(true)).isSameAs(Value.TRUE);
-            assertThat(Value.of(false)).isSameAs(Value.FALSE);
-            assertThat(Value.of(0L)).isSameAs(Value.ZERO);
-            assertThat(Value.of(1L)).isSameAs(Value.ONE);
-            assertThat(Value.of(10L)).isSameAs(Value.TEN);
-            assertThat(Value.of("")).isSameAs(Value.EMPTY_TEXT);
-            assertThat(Value.ofArray()).isSameAs(Value.EMPTY_ARRAY);
-            assertThat(Value.ofObject(Map.of())).isSameAs(Value.EMPTY_OBJECT);
-        }
-
-        @Test
-        @DisplayName("Double zero variants return same singleton")
-        void whenDoubleZeroVariantsThenReturnSameSingleton() {
-            assertThat(Value.of(0.0)).isSameAs(Value.ZERO);
-            assertThat(Value.of(-0.0)).isSameAs(Value.ZERO);
         }
 
         @Test

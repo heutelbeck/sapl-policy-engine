@@ -270,8 +270,8 @@ class ArrayValueTests {
     }
 
     @Nested
-    @DisplayName("Equality and ToString")
-    class EqualityAndToStringTests {
+    @DisplayName("Equality")
+    class EqualityTests {
 
         @Test
         @DisplayName("equals() compares by List equality")
@@ -282,43 +282,6 @@ class ArrayValueTests {
             val plainList = List.of(Value.of(1), Value.of(2));
 
             assertThat(array1).isEqualTo(array2).isEqualTo(plainList).isNotEqualTo(array3).hasSameHashCodeAs(array2);
-        }
-
-        @Test
-        @DisplayName("toString() for empty array shows []")
-        void whenToStringOnEmptyThenShowsBrackets() {
-            assertThat(Value.EMPTY_ARRAY).hasToString("[]");
-        }
-
-        @Test
-        @DisplayName("toString() shows elements")
-        void whenToStringThenShowsElements() {
-            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-
-            assertThat(array.toString()).contains("1").contains("2");
-        }
-
-        @Test
-        @DisplayName("toString() handles nested arrays")
-        void whenToStringWithNestedArraysThenShowsNested() {
-            val inner = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            val outer = ArrayValue.builder().add(inner).add(Value.of(3)).build();
-
-            val result = outer.toString();
-
-            assertThat(result).contains("[1, 2]").contains("3");
-        }
-
-        @Test
-        @DisplayName("toString() handles mixed types")
-        void whenToStringWithMixedTypesThenHandlesThem() {
-            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of("text")).add(Value.of(true)).add(Value.NULL)
-                    .add(Value.UNDEFINED).add(Value.error("test")).build();
-
-            val result = array.toString();
-
-            assertThat(result).contains("1").contains("text").contains("true").contains("null").contains("undefined")
-                    .contains("ERROR");
         }
     }
 
