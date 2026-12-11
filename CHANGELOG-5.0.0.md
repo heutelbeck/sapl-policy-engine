@@ -44,6 +44,11 @@
 - The Traccar PIP takes as entity only the identifier of a device or geofence, a whole number greater than zero in decimal digits. Before, an entity such as an empty text or `0` returned the data of other devices and geofences.
 - The Traccar PIP sends a token in the header `Authorization: Bearer`, no longer in the URL. Credentials directly under `secrets.traccar` count only for the default server, and a `baseUrl` with a query or a fragment is refused.
 - The HTTP PIP reads the entry that `secretsKey` names only from the secrets of the PDP. An entry of the subscription secrets is named with the new `subscriptionSecretsKey`. A header that both entries set is an error.
+- The MQTT PIP reads the certificates it trusts for an MQTT broker as PEM text from `trustedCertificates` in the secrets of the PDP. The settings `tlsTrustStore` and `tlsTrustStorePassword` are gone.
+- `clientId` of the MQTT PIP is the prefix of the client identifier. Every connection adds a random part, so several PDPs with the same configuration can connect to one MQTT broker. Rules of an MQTT broker that name the whole client identifier must name the prefix.
+- `username`, `password` and `trustedCertificates` directly under `secrets.mqtt` count only for the default server. A server that a policy selects by another name needs `secrets.mqtt.<name>`.
+- A stream of `<mqtt.messages>` whose topic filter begins with `#` or `+` no longer gets messages of topics that begin with `$`, such as `$SYS/...`.
+- A stream of `<mqtt.messages>` ends with an error when the MQTT broker refuses its subscription or does not acknowledge it in time. A `maxPayloadBytes` that is not positive is refused.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
@@ -116,6 +121,8 @@
 
 ## Fixes and improvements
 
+- The MQTT PIP shares a connection only between streams whose settings and credentials for the MQTT broker are all equal, and unsubscribes a topic filter with its last stream.
+- An MQTT user name or password that MQTT cannot carry gives an error that no longer repeats the user name.
 - A PIP connection survives a change of the PDP configuration if the attribute is unchanged.
 - A slow decision holds up only itself, and a failed evaluation recovers with the next attribute values.
 - A PIP that cannot be attached or throws an `Error` gives an error value. A cyclic attribute dependency is an error, also with `fresh`.

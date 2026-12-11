@@ -30,8 +30,11 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Objects;
 
 /**
  * Test helpers for the MQTT IT: a Testcontainer-managed Eclipse
@@ -44,7 +47,7 @@ class MqttTestUtility {
     static final String CLIENT_ID       = "SAPL_MQTT_TEST_PUBLISHER";
     static final String MOSQUITTO_IMAGE = "eclipse-mosquitto:2.0";
 
-    public static GenericContainer<?> newMosquittoContainer() {
+    static GenericContainer<?> newMosquittoContainer() {
         return new GenericContainer<>(DockerImageName.parse(MOSQUITTO_IMAGE)).withExposedPorts(1883)
                 .withCommand("mosquitto", "-c", "/mosquitto-no-auth.conf")
                 .waitingFor(Wait.forLogMessage(".*mosquitto version.*", 1).withStartupTimeout(Duration.ofMinutes(2L)));
@@ -58,7 +61,7 @@ class MqttTestUtility {
      *
      * @return the configured, not-yet-started container
      */
-    public static GenericContainer<?> newTlsMosquittoContainer() {
+    static GenericContainer<?> newTlsMosquittoContainer() {
         return new GenericContainer<>(DockerImageName.parse(MOSQUITTO_IMAGE)).withExposedPorts(1883, 8883)
                 .withCopyFileToContainer(MountableFile.forClasspathResource("tls/mosquitto-tls.conf"),
                         "/mosquitto/config/mosquitto.conf")
@@ -70,18 +73,31 @@ class MqttTestUtility {
                 .waitingFor(Wait.forLogMessage(".*mosquitto version.*", 1).withStartupTimeout(Duration.ofMinutes(2L)));
     }
 
-    public static Mqtt5BlockingClient startPublisher(String host, int port) {
+    /**
+     * @param name the name of a file of the test material under
+     * {@code src/test/resources/tls}
+     * @return the text of the file
+     */
+    static String tlsMaterial(String name) {
+        try (val in = Objects.requireNonNull(MqttTestUtility.class.getResourceAsStream("/tls/" + name))) {
+            return new String(in.readAllBytes(), StandardCharsets.US_ASCII);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static Mqtt5BlockingClient startPublisher(String host, int port) {
         val mqttClient     = Mqtt5Client.builder().identifier(CLIENT_ID).serverHost(host).serverPort(port)
                 .buildBlocking();
         val connAckMessage = mqttClient.connect();
         if (connAckMessage.getReasonCode() != Mqtt5ConnAckReasonCode.SUCCESS) {
-            throw new IllegalStateException(
-                    "Connection to the mqtt broker couldn't be established: " + connAckMessage.getReasonCode());
+            throw new IllegalStateException("The connection to the MQTT broker could not be established: %s."
+                    .formatted(connAckMessage.getReasonCode()));
         }
         return mqttClient;
     }
 
-    public static Mqtt5Publish buildMqttPublishMessage(String topic, String payload, boolean retain) {
+    static Mqtt5Publish buildMqttPublishMessage(String topic, String payload, boolean retain) {
         return Mqtt5Publish.builder().topic(topic).qos(MqttQos.AT_MOST_ONCE).retain(retain)
                 .payloadFormatIndicator(Mqtt5PayloadFormatIndicator.UTF_8)
                 .payload(payload.getBytes(StandardCharsets.UTF_8)).build();

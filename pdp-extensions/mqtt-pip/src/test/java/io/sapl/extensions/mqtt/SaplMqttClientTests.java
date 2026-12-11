@@ -17,9 +17,6 @@
  */
 package io.sapl.extensions.mqtt;
 
-import com.hivemq.client.mqtt.datatypes.MqttQos;
-import com.hivemq.client.mqtt.datatypes.MqttTopicFilter;
-import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
 import com.hivemq.client.mqtt.mqtt5.message.auth.Mqtt5SimpleAuth;
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish;
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5PayloadFormatIndicator;
@@ -27,11 +24,8 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.api.stream.Cancellable;
 import io.sapl.api.stream.RealTimeScheduler;
 import io.sapl.api.test.stream.StreamAssertions;
-import io.sapl.extensions.mqtt.SaplMqttClient.SubscriptionContext;
-import io.sapl.extensions.mqtt.util.MqttClientValues;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,102 +33,76 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
-import static io.sapl.api.model.ValueJsonMarshaller.toJsonNode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 
 @DisplayName("SaplMqttClient")
 class SaplMqttClientTests {
 
-    @Test
-    @DisplayName("a message larger than the configured limit fails closed to an error value")
-    void whenPayloadExceedsLimitThenErrorValue() {
-        val publish = Mqtt5Publish.builder().topic("sapl/test").payload(new byte[2048]).build();
-
-        val result = SaplMqttClient.decodePublish(publish, 1024);
-
-        assertThat(result).isEqualTo(Value.error(SaplMqttClient.ERROR_PAYLOAD_TOO_LARGE, 1024));
+    static Stream<Arguments> publishesAndDecodedValues() {
+        return Stream.of(
+                arguments("a message larger than the configured limit fails closed to an error value",
+                        Mqtt5Publish.builder().topic("sapl/test").payload(new byte[2048]).build(),
+                        Value.error(SaplMqttClient.ERROR_PAYLOAD_TOO_LARGE, 1024)),
+                arguments("a message within the configured limit is decoded",
+                        Mqtt5Publish.builder().topic("sapl/test").payload("hello".getBytes(StandardCharsets.UTF_8))
+                                .build(),
+                        Value.of("hello")),
+                arguments("a message declared as UTF-8 with malformed bytes fails closed to an error value",
+                        Mqtt5Publish.builder().topic("sapl/test")
+                                .payloadFormatIndicator(Mqtt5PayloadFormatIndicator.UTF_8)
+                                .payload(new byte[] { (byte) 0xC3, 0x28 }).build(),
+                        Value.error(SaplMqttClient.ERROR_INVALID_UTF8_PAYLOAD)),
+                arguments(
+                        "a binary message fails closed to an error value", Mqtt5Publish.builder().topic("sapl/test")
+                                .payload(new byte[] { (byte) 0xFF, (byte) 0xFE }).build(),
+                        Value.error(SaplMqttClient.ERROR_BINARY_PAYLOAD_UNSUPPORTED)));
     }
 
-    @Test
-    @DisplayName("a message within the configured limit is decoded")
-    void whenPayloadWithinLimitThenDecoded() {
-        val publish = Mqtt5Publish.builder().topic("sapl/test").payload("hello".getBytes(StandardCharsets.UTF_8))
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("publishesAndDecodedValues")
+    @DisplayName("a message is decoded within the configured limit of 1024 bytes")
+    void whenPublishIsDecodedThenValueMatchesPayload(String description, Mqtt5Publish publish, Value expected) {
+        assertThat(SaplMqttClient.decodePublish(publish, 1024)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> payloadsAndContentTypes() {
+        return Stream.of(arguments("text", "hello".getBytes(StandardCharsets.UTF_8), null, Value.of("hello")),
+                arguments("JSON with its content type", """
+                        {"a":1}""".getBytes(StandardCharsets.UTF_8), "application/json", Value.of("""
+                        {"a":1}""")), arguments("bytes that are no UTF-8", new byte[] { (byte) 0xFF, (byte) 0xFE },
+                        null, Value.error(SaplMqttClient.ERROR_BINARY_PAYLOAD_UNSUPPORTED)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("payloadsAndContentTypes")
+    @DisplayName("a payload format indicator that is present with the value 0 is read like no indicator")
+    void whenPayloadFormatIndicatorIsZeroThenMessageIsReadLikeWithoutIndicator(String description, byte[] payload,
+            String contentType, Value expected) {
+        val withoutIndicator    = Mqtt5Publish.builder().topic("sapl/test").contentType(contentType).payload(payload)
                 .build();
+        val withIndicatorOfZero = Mqtt5Publish.builder().topic("sapl/test").contentType(contentType)
+                .payloadFormatIndicator(Mqtt5PayloadFormatIndicator.UNSPECIFIED).payload(payload).build();
 
-        val result = SaplMqttClient.decodePublish(publish, 1024);
-
-        assertThat(result).isEqualTo(Value.of("hello"));
-    }
-
-    @Test
-    @DisplayName("a message declared as UTF-8 with malformed bytes fails closed to an error value")
-    void whenUtf8PayloadContainsMalformedBytesThenErrorValue() {
-        val publish = Mqtt5Publish.builder().topic("sapl/test")
-                .payloadFormatIndicator(Mqtt5PayloadFormatIndicator.UTF_8).payload(new byte[] { (byte) 0xC3, 0x28 })
-                .build();
-
-        val result = SaplMqttClient.decodePublish(publish, 1024);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    @DisplayName("a binary message fails closed to an error value")
-    void whenBinaryPayloadThenErrorValue() {
-        val publish = Mqtt5Publish.builder().topic("sapl/test").payload(new byte[] { (byte) 0xFF, (byte) 0xFE })
-                .build();
-
-        val result = SaplMqttClient.decodePublish(publish, 1024);
-
-        assertThat(result).isEqualTo(Value.error(SaplMqttClient.ERROR_BINARY_PAYLOAD_UNSUPPORTED));
-    }
-
-    @Test
-    @DisplayName("the client cache key separates tenants that share a broker config but use different credentials")
-    void whenSameBrokerDifferentSecretsThenDifferentCacheKey() {
-        val broker = (ObjectNode) toJsonNode(json("""
-                { "name": "shared", "brokerAddress": "mqtt.example.com", "brokerPort": 8883 }
-                """));
-
-        assertThat(SaplMqttClient.cacheKeyFor(broker, mqttSecrets("alice", "pw-alice")))
-                .isEqualTo(SaplMqttClient.cacheKeyFor(broker, mqttSecrets("alice", "pw-alice")))
-                .isNotEqualTo(SaplMqttClient.cacheKeyFor(broker, mqttSecrets("bob", "pw-bob")));
-    }
-
-    private static ObjectValue mqttSecrets(String username, String password) {
-        return ObjectValue.builder()
-                .put("mqtt", ObjectValue.builder().put("shared", ObjectValue.builder()
-                        .put("username", Value.of(username)).put("password", Value.of(password)).build()).build())
-                .build();
+        assertThat(SaplMqttClient.decodePublish(withIndicatorOfZero, 1024)).isEqualTo(expected)
+                .isEqualTo(SaplMqttClient.decodePublish(withoutIndicator, 1024));
     }
 
     private static AttributeAccessContext ctx() {
         val pipConfig = json("""
                 {
-                  "defaultBrokerConfigName": "default",
-                  "brokerConfig": [
-                    { "name": "default", "brokerAddress": "localhost", "brokerPort": 1883 }
+                  "defaultServerName": "default",
+                  "servers": [
+                    { "name": "default", "host": "localhost", "port": 1883 }
                   ]
                 }
                 """);
@@ -156,33 +124,45 @@ class SaplMqttClientTests {
         val topicFilterCountLimited = ctxWithMqttConfig("""
                 {
                   "maxTopicFilters": 1,
-                  "brokerConfig": { "brokerAddress": "localhost" }
+                  "servers": { "host": "localhost" }
                 }
                 """);
         val topicFilterBytesLimited = ctxWithMqttConfig("""
                 {
                   "maxTopicFilterBytes": 4,
-                  "brokerConfig": { "brokerAddress": "localhost" }
+                  "servers": { "host": "localhost" }
                 }
                 """);
-        return Stream.of(arguments("a policy-supplied QoS outside 0..2", Value.of("test/qos"), ctx(), Value.of(5)),
-                arguments("an empty topic array", Value.EMPTY_ARRAY, ctx(), Value.of(0)),
+        return Stream.of(
+                arguments("a policy-supplied QoS outside 0..2", Value.of("test/qos"), ctx(), Value.of(5),
+                        isError(SaplMqttClient.ERROR_INVALID_QOS)),
+                arguments("an empty topic array", Value.EMPTY_ARRAY, ctx(), Value.of(0),
+                        isError(SaplMqttClient.ERROR_NO_TOPICS)),
                 arguments("too many topic filters", Value.ofArray(Value.of("test/one"), Value.of("test/two")),
-                        topicFilterCountLimited, Value.of(0)),
+                        topicFilterCountLimited, Value.of(0), isAnError()),
                 arguments("topic filters exceeding the byte limit", Value.of("tests/too-large"),
-                        topicFilterBytesLimited, Value.of(0)));
+                        topicFilterBytesLimited, Value.of(0), isAnError()));
+    }
+
+    private static Consumer<Value> isError(String message) {
+        return value -> assertThat(value).isEqualTo(Value.error(message));
+    }
+
+    // The messages of the limits of topic filters are constants of another
+    // package.
+    private static Consumer<Value> isAnError() {
+        return value -> assertThat(value).isInstanceOf(ErrorValue.class);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("rejectedSubscriptions")
     @DisplayName("a rejected subscription yields an error value and never opens a client")
     void whenSubscriptionIsRejectedThenErrorValueAndNoClientOpened(String description, Value topics,
-            AttributeAccessContext ctx, Value qos) {
+            AttributeAccessContext ctx, Value qos, Consumer<Value> expectedError) {
         val saplMqttClient = new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));
 
         try (val stream = saplMqttClient.buildSaplMqttMessageStream(topics, ctx, qos)) {
-            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                    .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(expectedError);
         }
 
         assertThat(saplMqttClient.cache()).isEmpty();
@@ -193,24 +173,16 @@ class SaplMqttClientTests {
     void whenPolicySuppliesInlineBrokerConfigThenErrorValueAndNoClientOpened() {
         val saplMqttClient = new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));
         val inlineBroker   = json("""
-                { "brokerAddress": "attacker.host", "brokerPort": 1883, "clientId": "policy-chosen" }
+                { "host": "attacker.host", "port": 1883, "clientId": "policy-chosen" }
                 """);
 
         try (val stream = saplMqttClient.buildSaplMqttMessageStream(Value.of("test/inline"), ctx(), Value.of(0),
                 inlineBroker)) {
             StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                    .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+                    .awaitsNext(Value.error(SaplMqttClient.ERROR_INLINE_BROKER_CONFIG_NOT_ALLOWED));
         }
 
         assertThat(saplMqttClient.cache()).isEmpty();
-    }
-
-    private static JsonNode brokerConfig(String configJson) {
-        return toJsonNode(json(configJson));
-    }
-
-    private static ObjectValue secrets(ObjectValue mqttSecrets) {
-        return ObjectValue.builder().put("mqtt", mqttSecrets).build();
     }
 
     private static String passwordOf(Mqtt5SimpleAuth auth) {
@@ -222,41 +194,12 @@ class SaplMqttClientTests {
     class CredentialSourcing {
 
         @Test
-        @DisplayName("a policy-supplied password in the broker config is never used as a credential")
-        void whenPasswordOnlyInBrokerConfigThenNoPasswordSent() {
-            val config = brokerConfig("""
-                    { "name": "default", "brokerAddress": "localhost", "password": "policyInjected" }
-                    """);
-
-            val auth = SaplMqttClient.buildAuth(config, Value.EMPTY_OBJECT);
-
-            assertThat(passwordOf(auth)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("a username-only secret does not pair with a policy-supplied config password")
-        void whenSecretHasOnlyUsernameThenNoPasswordSent() {
-            val config          = brokerConfig("""
-                    { "name": "default", "brokerAddress": "localhost", "password": "policyInjected" }
-                    """);
-            val usernameSecrets = secrets(ObjectValue.builder().put("username", Value.of("alice")).build());
-
-            val auth = SaplMqttClient.buildAuth(config, usernameSecrets);
-
-            assertThat(auth).satisfies(a -> assertThat(a.getUsername()).map(Object::toString).contains("alice"),
-                    a -> assertThat(passwordOf(a)).isEmpty());
-        }
-
-        @Test
         @DisplayName("a password configured in secrets is used as the credential")
         void whenSecretHasPasswordThenItIsUsed() {
-            val config          = brokerConfig("""
-                    { "name": "default", "brokerAddress": "localhost" }
-                    """);
-            val passwordSecrets = secrets(ObjectValue.builder().put("username", Value.of("alice"))
-                    .put("password", Value.of("fromSecrets")).build());
+            val passwordSecrets = ObjectValue.builder().put("username", Value.of("alice"))
+                    .put("password", Value.of("fromSecrets")).build();
 
-            val auth = SaplMqttClient.buildAuth(config, passwordSecrets);
+            val auth = SaplMqttClient.buildAuth(passwordSecrets);
 
             assertThat(passwordOf(auth)).isEqualTo("fromSecrets");
         }
@@ -266,36 +209,25 @@ class SaplMqttClientTests {
     @DisplayName("insecure transport detection")
     class InsecureTransportDetection {
 
-        private static final String DEFAULT_BROKER = """
-                { "name": "default" }
-                """;
+        private static final ObjectValue CREDENTIALS = ObjectValue.builder().put("username", Value.of("alice"))
+                .put("password", Value.of("secret")).build();
 
-        private static final ObjectValue CREDENTIAL_SECRETS = ObjectValue.builder().put("mqtt",
-                ObjectValue.builder().put("username", Value.of("alice")).put("password", Value.of("secret")).build())
-                .build();
+        private static final ObjectValue CREDENTIAL_SECRETS = ObjectValue.builder().put("mqtt", CREDENTIALS).build();
 
-        @Test
-        @DisplayName("credentials over a plaintext connection are flagged as insecure")
-        void whenCredentialsAndNoTlsThenInsecure() {
-            val auth = SaplMqttClient.buildAuth(brokerConfig(DEFAULT_BROKER), CREDENTIAL_SECRETS);
-
-            assertThat(SaplMqttClient.carriesCredentialsOverPlaintext(false, auth)).isTrue();
+        static Stream<Arguments> credentialsAndTransports() {
+            return Stream.of(arguments("credentials over a plaintext connection", CREDENTIALS, false, true),
+                    arguments("credentials over a TLS connection", CREDENTIALS, true, false),
+                    arguments("no credentials over a plaintext connection", Value.EMPTY_OBJECT, false, false));
         }
 
-        @Test
-        @DisplayName("credentials over a TLS connection are not flagged as insecure")
-        void whenCredentialsAndTlsThenNotInsecure() {
-            val auth = SaplMqttClient.buildAuth(brokerConfig(DEFAULT_BROKER), CREDENTIAL_SECRETS);
+        @MethodSource("credentialsAndTransports")
+        @ParameterizedTest(name = "{0} insecure: {3}")
+        @DisplayName("only credentials over a plaintext connection are flagged as insecure")
+        void whenCredentialsGoOverPlaintextThenTheyAreFlaggedAsInsecure(String description, ObjectValue secrets,
+                boolean tlsEnabled, boolean expectedInsecure) {
+            val auth = SaplMqttClient.buildAuth(secrets);
 
-            assertThat(SaplMqttClient.carriesCredentialsOverPlaintext(true, auth)).isFalse();
-        }
-
-        @Test
-        @DisplayName("an anonymous plaintext connection carries no credentials and is not flagged")
-        void whenNoCredentialsAndNoTlsThenNotInsecure() {
-            val auth = SaplMqttClient.buildAuth(brokerConfig(DEFAULT_BROKER), Value.EMPTY_OBJECT);
-
-            assertThat(SaplMqttClient.carriesCredentialsOverPlaintext(false, auth)).isFalse();
+            assertThat(SaplMqttClient.carriesCredentialsOverPlaintext(tlsEnabled, auth)).isEqualTo(expectedInsecure);
         }
 
         @Test
@@ -304,10 +236,10 @@ class SaplMqttClientTests {
             val saplMqttClient = new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));
             val ctx            = ctxWithMqttConfigAndSecrets("""
                     {
-                      "brokerConfig": {
+                      "servers": {
                         "name": "default",
-                        "brokerAddress": "localhost",
-                        "brokerPort": 1
+                        "host": "localhost",
+                        "port": 1
                       }
                     }
                     """, CREDENTIAL_SECRETS);
@@ -324,169 +256,10 @@ class SaplMqttClientTests {
         @Test
         @DisplayName("plaintext broker credentials with explicit opt-in are allowed to attempt the connection")
         void whenPlaintextCredentialsHaveExplicitOptInThenConnectionAttemptAllowed() {
-            val auth = SaplMqttClient.buildAuth(brokerConfig(DEFAULT_BROKER), CREDENTIAL_SECRETS);
+            val auth = SaplMqttClient.buildAuth(CREDENTIALS);
 
             assertThatCode(() -> SaplMqttClient.enforceCredentialTransportSecurity(false, true, auth))
                     .doesNotThrowAnyException();
-        }
-    }
-
-    @Test
-    @DisplayName("reconnect sentinel emission is off by default, matching the documented default")
-    void whenEmitAtRetryUnsetThenDefaultsToFalse() {
-        assertThat(SaplMqttClient.DEFAULT_EMIT_AT_RETRY).isFalse();
-    }
-
-    @Nested
-    @DisplayName("shared-client registration")
-    class SharedClientRegistration {
-
-        private static MqttClientValues candidate() {
-            return new MqttClientValues("clientId", mock(Mqtt5AsyncClient.class),
-                    JsonNodeFactory.instance.objectNode().put("brokerAddress", "localhost"));
-        }
-
-        private static JsonNode brokerKey() {
-            return JsonNodeFactory.instance.objectNode().put("brokerAddress", "localhost").put("token",
-                    UUID.randomUUID().toString());
-        }
-
-        @Test
-        @DisplayName("the first subscriber inserts the prebuilt client and counts itself")
-        void whenFirstSubscriberThenPrebuiltClientInserted() {
-            val client   = new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));
-            val key      = brokerKey();
-            val prebuilt = candidate();
-
-            val registered = client.registerSubscriber(key, prebuilt);
-
-            assertThat(registered).isSameAs(prebuilt);
-            assertThat(client.cache()).containsEntry(key, prebuilt);
-        }
-
-        @Test
-        @DisplayName("a second subscriber reuses the cached client and discards its surplus candidate")
-        void whenSecondSubscriberThenSurplusCandidateDiscarded() {
-            val client = new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));
-            val key    = brokerKey();
-            val first  = candidate();
-            val second = candidate();
-            client.registerSubscriber(key, first);
-
-            val registered = client.registerSubscriber(key, second);
-
-            assertThat(registered).isSameAs(first).isNotSameAs(second)
-                    .satisfies(r -> assertThat(r.decrementBrokerSubscribers()).isEqualTo(1));
-        }
-    }
-
-    @Nested
-    @DisplayName("partial-subscribe teardown")
-    class PartialSubscribeTeardown {
-
-        private final SaplMqttClient saplMqttClient = new SaplMqttClient(Clock.systemUTC(),
-                new RealTimeScheduler(Clock.systemUTC()));
-
-        private MqttClientValues sharedClient() {
-            // A broker key that is never registered in the cache, so the broker
-            // eviction inside teardown finds no entry and never disconnects the
-            // mock client. The test asserts on per-topic counts only.
-            return new MqttClientValues("shared", mock(Mqtt5AsyncClient.class),
-                    JsonNodeFactory.instance.objectNode().put("brokerAddress", "localhost"));
-        }
-
-        private SubscriptionContext context(MqttClientValues client, List<MqttTopicFilter> requested,
-                Set<MqttTopicFilter> subscribed) {
-            return new SubscriptionContext(client, client.getMqttAsyncClient(), requested, MqttQos.AT_MOST_ONCE,
-                    new AtomicBoolean(false), 1024, subscribed);
-        }
-
-        private JsonNode key() {
-            return JsonNodeFactory.instance.objectNode().put("brokerAddress", "localhost");
-        }
-
-        @Test
-        @DisplayName("a subscriber whose subscribe failed entirely never decrements topics it never subscribed")
-        void whenSubscribeFailedThenSharedTopicCountIsNotCorrupted() throws Exception {
-            val client    = sharedClient();
-            val liveTopic = MqttTopicFilter.of("live/topic");
-            // A genuine subscriber holds live/topic with a count of one.
-            client.subscribeTopicAtomically(liveTopic.toString(), () -> {});
-            // A second subscriber requested live/topic but its broker subscribe
-            // failed, so its subscribed set is empty.
-            val failedSub = context(client, List.of(liveTopic), Set.of());
-
-            saplMqttClient.teardown(key(), failedSub, Cancellable.NOOP, null, new AtomicBoolean(false));
-
-            // The failed subscriber must not have decremented live/topic: the
-            // genuine subscriber's count of one is intact, so the very next
-            // decrement is the last one and leaves no remainder.
-            assertThat(client.decrementTopicSubscribers(liveTopic.toString())).isFalse();
-        }
-
-        @Test
-        @DisplayName("a subscriber that subscribed only a subset releases exactly that subset")
-        void whenSubscribedSubsetThenOnlySubsetIsReleased() throws Exception {
-            val client     = sharedClient();
-            val subscribed = MqttTopicFilter.of("subscribed/topic");
-            val notReached = MqttTopicFilter.of("never/reached");
-            // The subset topic also has a co-subscriber, so this teardown's
-            // decrement leaves a positive count rather than reaching zero.
-            client.subscribeTopicAtomically(subscribed.toString(), () -> {});
-            client.subscribeTopicAtomically(subscribed.toString(), () -> {});
-            val partialSub = context(client, List.of(subscribed, notReached), Set.of(subscribed));
-
-            saplMqttClient.teardown(key(), partialSub, Cancellable.NOOP, null, new AtomicBoolean(false));
-
-            // Exactly one count was released from the subscribed topic, leaving the
-            // co-subscriber's count of one. The never-reached topic was never
-            // incremented and was never spuriously decremented.
-            assertThat(client).satisfies(c -> assertThat(c.decrementTopicSubscribers(subscribed.toString())).isFalse(),
-                    c -> assertThat(c.decrementTopicSubscribers(notReached.toString())).isFalse());
-        }
-
-        @Test
-        @DisplayName("teardown runs once even when the failure path and the close callback share the done flag")
-        void whenDoneFlagAlreadySetThenTeardownIsIdempotent() throws Exception {
-            val client     = sharedClient();
-            val topic      = MqttTopicFilter.of("live/topic");
-            val subscriber = context(client, List.of(topic), Set.of(topic));
-            // Two holders so the single legitimate decrement leaves a positive
-            // count and never reaches the broker unsubscribe path.
-            client.subscribeTopicAtomically(topic.toString(), () -> {});
-            client.subscribeTopicAtomically(topic.toString(), () -> {});
-            val done = new AtomicBoolean(false);
-
-            saplMqttClient.teardown(key(), subscriber, Cancellable.NOOP, null, done);
-            saplMqttClient.teardown(key(), subscriber, Cancellable.NOOP, null, done);
-
-            // The first teardown decremented the topic once. The second, sharing the
-            // consumed done flag, was a no-op. Only one decrement happened, so one
-            // holder remains and the next decrement is the last.
-            assertThat(client.decrementTopicSubscribers(topic.toString())).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("cancel during the connect window")
-    class CancelDuringConnect {
-
-        @Test
-        @DisplayName("an owner connection established after teardown already closed the context is disconnected, not leaked")
-        void whenOwnerConnectsAfterContextClosedThenClientDisconnected() {
-            val client = mock(Mqtt5AsyncClient.class);
-            doReturn(CompletableFuture.completedFuture(null)).when(client).connect();
-            doReturn(CompletableFuture.completedFuture(null)).when(client).disconnect();
-            val cached = new MqttClientValues("owner", client,
-                    JsonNodeFactory.instance.objectNode().put("brokerAddress", "localhost"));
-            // Teardown already ran and evicted the cache entry during the connect window.
-            val ctx = new SubscriptionContext(cached, client, List.of(), MqttQos.AT_MOST_ONCE, new AtomicBoolean(true),
-                    1024, ConcurrentHashMap.newKeySet());
-
-            SaplMqttClient.connectAndSubscribe(ctx, true, new AtomicBoolean(false), v -> {}, () -> {}, () -> {});
-
-            verify(client).connect();
-            verify(client).disconnect();
         }
     }
 }

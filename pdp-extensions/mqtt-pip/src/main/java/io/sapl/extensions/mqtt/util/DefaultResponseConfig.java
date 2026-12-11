@@ -24,6 +24,6 @@ import lombok.Data;
  */
 @Data
 public class DefaultResponseConfig {
-    private final long   defaultResponseTimeout;
+    private final long   defaultResponseTimeoutMillis;
     private final String defaultResponseType;
 }

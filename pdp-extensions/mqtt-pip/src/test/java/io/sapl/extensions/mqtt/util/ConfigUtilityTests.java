@@ -41,41 +41,17 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("ConfigUtility")
 class ConfigUtilityTests {
 
-    private static final String          ENVIRONMENT_DEFAULT_MESSAGE = "defaultMessage";
-    private static final JsonNodeFactory JSON                        = JsonNodeFactory.instance;
+    private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     private static ObjectNode brokerEntry(String name, String address, int port, String clientId) {
-        return JSON.objectNode().put(ConfigUtility.ENVIRONMENT_BROKER_CONFIG_NAME, name)
-                .put(SaplMqttClient.ENVIRONMENT_BROKER_ADDRESS, address)
-                .put(SaplMqttClient.ENVIRONMENT_BROKER_PORT, port).put(SaplMqttClient.ENVIRONMENT_CLIENT_ID, clientId);
+        return JSON.objectNode().put(ConfigUtility.ENVIRONMENT_SERVER_NAME, name)
+                .put(SaplMqttClient.ENVIRONMENT_HOST, address).put(SaplMqttClient.ENVIRONMENT_PORT, port)
+                .put(SaplMqttClient.ENVIRONMENT_CLIENT_ID, clientId);
     }
 
     @Nested
     @DisplayName("getConfigValueOrDefault")
     class ConfigValueLookup {
-
-        @Test
-        @DisplayName("when key present in config then existing JSON value returned")
-        void whenJsonKeyPresentThenReturnsExistingValue() {
-            val defaultConfig = JSON.nullNode();
-            val mqttConfig    = JSON.objectNode().set(ENVIRONMENT_DEFAULT_MESSAGE,
-                    JSON.objectNode().put("key", "value"));
-
-            val config = ConfigUtility.getConfigValueOrDefault(mqttConfig, ENVIRONMENT_DEFAULT_MESSAGE, defaultConfig);
-
-            assertThat(config.get("key").asString()).isEqualTo("value");
-        }
-
-        @Test
-        @DisplayName("when key absent from config then default JSON value returned")
-        void whenJsonKeyAbsentThenReturnsDefault() {
-            val defaultConfig = JSON.objectNode().put("key", "value");
-            val mqttConfig    = JSON.objectNode();
-
-            val config = ConfigUtility.getConfigValueOrDefault(mqttConfig, ENVIRONMENT_DEFAULT_MESSAGE, defaultConfig);
-
-            assertThat(config.get("key").asString()).isEqualTo("value");
-        }
 
         @Test
         @DisplayName("when long key present in config then existing long value returned")
@@ -86,42 +62,49 @@ class ConfigUtilityTests {
 
             assertThat(config).isEqualTo(6L);
         }
+
+        @Test
+        @DisplayName("when long key absent from config then default long value returned")
+        void whenLongKeyAbsentThenReturnsDefault() {
+            val config = ConfigUtility.getConfigValueOrDefault(JSON.objectNode(), "someLongKey", 5L);
+
+            assertThat(config).isEqualTo(5L);
+        }
     }
 
     @Nested
-    @DisplayName("getMqttBrokerConfig - invalid inputs")
+    @DisplayName("getMqttBrokerConfig with invalid inputs")
     class InvalidBrokerConfig {
 
         static Stream<Arguments> invalidBrokerConfigCases() {
             val nullBrokerConfig             = JSON.objectNode()
-                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG, JSON.nullNode());
+                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS, JSON.nullNode());
             val arrayWithoutMatchingName     = JSON.objectNode()
-                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG,
+                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS,
                             JSON.arrayNode()
-                                    .add(JSON.objectNode().put(SaplMqttClient.ENVIRONMENT_BROKER_ADDRESS, "localhost")
-                                            .put(SaplMqttClient.ENVIRONMENT_BROKER_PORT, 1883)
+                                    .add(JSON.objectNode().put(SaplMqttClient.ENVIRONMENT_HOST, "localhost")
+                                            .put(SaplMqttClient.ENVIRONMENT_PORT, 1883)
                                             .put(SaplMqttClient.ENVIRONMENT_CLIENT_ID, "mqttPipDefault")));
             val objectWithMismatchedName     = JSON.objectNode()
-                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG,
+                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS,
                             brokerEntry("production", "localhost", 1883, "mqttPipDefault"));
             val objectWithoutNameButPropsSet = JSON.objectNode()
-                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG,
-                            JSON.objectNode().put(SaplMqttClient.ENVIRONMENT_BROKER_ADDRESS, "localhost")
-                                    .put(SaplMqttClient.ENVIRONMENT_BROKER_PORT, 1883)
+                    .put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS,
+                            JSON.objectNode().put(SaplMqttClient.ENVIRONMENT_HOST, "localhost")
+                                    .put(SaplMqttClient.ENVIRONMENT_PORT, 1883)
                                     .put(SaplMqttClient.ENVIRONMENT_CLIENT_ID, "mqttPipDefault"));
 
             return Stream.of(arguments("null pdp-config and undefined param", null, Value.UNDEFINED),
-                    arguments("null brokerConfig with undefined param", nullBrokerConfig, Value.UNDEFINED),
-                    arguments("null brokerConfig with non-text param", nullBrokerConfig, Value.FALSE),
-                    arguments("null brokerConfig with text reference", nullBrokerConfig, Value.of("reference")),
-                    arguments("array brokerConfig with no matching name", arrayWithoutMatchingName, Value.UNDEFINED),
-                    arguments("object brokerConfig with mismatched name", objectWithMismatchedName,
-                            Value.of("reference")),
-                    arguments("object brokerConfig without name field referenced by text", objectWithoutNameButPropsSet,
+                    arguments("null servers with undefined param", nullBrokerConfig, Value.UNDEFINED),
+                    arguments("null servers with non-text param", nullBrokerConfig, Value.FALSE),
+                    arguments("null servers with text reference", nullBrokerConfig, Value.of("reference")),
+                    arguments("array servers with no matching name", arrayWithoutMatchingName, Value.UNDEFINED),
+                    arguments("object servers with mismatched name", objectWithMismatchedName, Value.of("reference")),
+                    arguments("object servers without name field referenced by text", objectWithoutNameButPropsSet,
                             Value.of("reference")));
         }
 
@@ -131,48 +114,41 @@ class ConfigUtilityTests {
         void whenBrokerConfigInvalidThenThrowsNoSuchElement(String description, ObjectNode pdpConfig,
                 Value attributeFinderParam) {
             assertThatThrownBy(() -> ConfigUtility.getMqttBrokerConfig(pdpConfig, attributeFinderParam))
-                    .isExactlyInstanceOf(NoSuchElementException.class);
+                    .isExactlyInstanceOf(NoSuchElementException.class)
+                    .hasMessage(ConfigUtility.ERROR_NO_VALID_MQTT_PIP_CONFIG);
         }
     }
 
     @Nested
-    @DisplayName("getMqttBrokerConfig - resolution paths")
+    @DisplayName("getMqttBrokerConfig resolution paths")
     class BrokerConfigResolution {
 
-        @Test
-        @DisplayName("when array config is referenced by name in attribute finder then matching entry returned")
-        void whenArrayConfigReferencedByNameThenReturnsMatchingEntry() {
-            val mqttConfig = JSON.objectNode().put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG,
+        static Stream<Arguments> resolvableBrokerConfigCases() {
+            val arrayWithTwoEntries = JSON.objectNode().put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS,
                             JSON.arrayNode().add(brokerEntry("production", "localhost", 1883, "mqttPipDefault"))
                                     .add(brokerEntry("broker2", "localhost", 1883, "broker2")));
+            val objectNamedBroker2  = JSON.objectNode().put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS, brokerEntry("broker2", "localhost", 1883, "broker2"));
+            val objectOfProduction  = JSON.objectNode().put(ConfigUtility.ENVIRONMENT_DEFAULT_SERVER_NAME, "production")
+                    .set(ConfigUtility.ENVIRONMENT_SERVERS, brokerEntry("production", "localhost", 1883, "production"));
 
-            val config = ConfigUtility.getMqttBrokerConfig(mqttConfig, Value.of("broker2"));
-
-            assertThat(config.get(SaplMqttClient.ENVIRONMENT_CLIENT_ID).asString()).isEqualTo("broker2");
+            return Stream.of(
+                    arguments("array servers referenced by name", arrayWithTwoEntries, Value.of("broker2"), "broker2"),
+                    arguments("object servers whose name matches the reference", objectNamedBroker2,
+                            Value.of("broker2"), "broker2"),
+                    arguments("object servers without an attribute finder parameter", objectOfProduction,
+                            Value.UNDEFINED, "production"));
         }
 
-        @Test
-        @DisplayName("when object config name matches the attribute finder reference then config returned")
-        void whenObjectConfigNameMatchesReferenceThenReturnsConfig() {
-            val mqttConfig = JSON.objectNode().put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG, brokerEntry("broker2", "localhost", 1883, "broker2"));
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("resolvableBrokerConfigCases")
+        @DisplayName("the server the attribute finder parameter selects is returned")
+        void whenServerIsSelectedThenItsConfigIsReturned(String description, ObjectNode pdpConfig,
+                Value attributeFinderParam, String expectedClientId) {
+            val config = ConfigUtility.getMqttBrokerConfig(pdpConfig, attributeFinderParam);
 
-            val config = ConfigUtility.getMqttBrokerConfig(mqttConfig, Value.of("broker2"));
-
-            assertThat(config.get(SaplMqttClient.ENVIRONMENT_CLIENT_ID).asString()).isEqualTo("broker2");
-        }
-
-        @Test
-        @DisplayName("when object config present and no attribute finder param then pdp object returned")
-        void whenObjectConfigAndNoAttributeFinderParamThenReturnsPdpConfig() {
-            val mqttConfig = JSON.objectNode().put(ConfigUtility.ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME, "production")
-                    .set(ConfigUtility.ENVIRONMENT_BROKER_CONFIG,
-                            brokerEntry("production", "localhost", 1883, "production"));
-
-            val config = ConfigUtility.getMqttBrokerConfig(mqttConfig, Value.UNDEFINED);
-
-            assertThat(config.get(SaplMqttClient.ENVIRONMENT_CLIENT_ID).asString()).isEqualTo("production");
+            assertThat(config.get(SaplMqttClient.ENVIRONMENT_CLIENT_ID).asString()).isEqualTo(expectedClientId);
         }
     }
 
@@ -185,23 +161,20 @@ class ConfigUtilityTests {
         void whenQosIsNotANumberThenThrows() {
             val notANumber = Value.of("two");
 
-            assertThatThrownBy(() -> ConfigUtility.getQos(notANumber)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> ConfigUtility.getQos(notANumber)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(ConfigUtility.ERROR_INVALID_QOS);
         }
 
-        @Test
-        @DisplayName("a fractional qos is rejected instead of being truncated to a valid level")
-        void whenQosIsFractionalThenThrows() {
-            val fractionalQos = Value.of(BigDecimal.valueOf(1.5));
-
-            assertThatThrownBy(() -> ConfigUtility.getQos(fractionalQos)).isInstanceOf(ArithmeticException.class);
+        static Stream<Arguments> qosNumbersThatAreNoLevel() {
+            return Stream.of(arguments("a fractional qos", Value.of(BigDecimal.valueOf(1.5))), arguments(
+                    "a qos beyond the int range", Value.of(BigDecimal.valueOf(Integer.MAX_VALUE).add(BigDecimal.ONE))));
         }
 
-        @Test
-        @DisplayName("a qos beyond the int range is rejected instead of overflowing into a valid level")
-        void whenQosExceedsIntRangeThenThrows() {
-            val outOfRangeQos = Value.of(BigDecimal.valueOf(Integer.MAX_VALUE).add(BigDecimal.ONE));
-
-            assertThatThrownBy(() -> ConfigUtility.getQos(outOfRangeQos)).isInstanceOf(ArithmeticException.class);
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("qosNumbersThatAreNoLevel")
+        @DisplayName("a qos number that is no whole number of the int range is rejected instead of becoming a valid level")
+        void whenQosIsNoWholeNumberOfTheIntRangeThenThrows(String description, Value qos) {
+            assertThatThrownBy(() -> ConfigUtility.getQos(qos)).isInstanceOf(ArithmeticException.class);
         }
     }
 }

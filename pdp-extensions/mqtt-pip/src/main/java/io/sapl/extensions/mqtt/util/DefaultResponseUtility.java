@@ -38,14 +38,15 @@ public class DefaultResponseUtility {
     /**
      * The reference for the default response setting in configurations.
      */
-    public static final String  ENVIRONMENT_DEFAULT_RESPONSE         = "defaultResponse";
+    public static final String  ENVIRONMENT_DEFAULT_RESPONSE                = "defaultResponse";
     /**
      * The reference for the default response timeout in configurations. The
      * initial value is published after this timeout.
      */
-    public static final String  ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT = "defaultResponseTimeout";
-    private static final String DEFAULT_RESPONSE_TYPE                = "undefined";
-    private static final long   DEFAULT_RESPONSE_TIMEOUT             = 2000;              // In milliseconds.
+    public static final String  ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT_MILLIS = "defaultResponseTimeoutMillis";
+    private static final String DEFAULT_RESPONSE_TYPE                       = "undefined";
+    private static final String RESPONSE_TYPE_ERROR                         = "error";
+    private static final long   DEFAULT_RESPONSE_TIMEOUT_MILLIS             = 2000;
 
     static final String ERROR_NO_MQTT_MESSAGE_RECEIVED_YET = "The sapl mqtt pip has not received any mqtt message yet.";
 
@@ -57,11 +58,11 @@ public class DefaultResponseUtility {
      * @return returns the build {@link DefaultResponseConfig}
      */
     public static DefaultResponseConfig getDefaultResponseConfig(JsonNode pipMqttClientConfig, Value pipConfigParams) {
-        val mqttBrokerConfig       = getMqttBrokerConfig(pipMqttClientConfig, pipConfigParams);
-        val defaultResponseType    = getDefaultResponseType(pipMqttClientConfig, mqttBrokerConfig);
-        val defaultResponseTimeout = getDefaultResponseTimeout(pipMqttClientConfig, mqttBrokerConfig);
+        val mqttBrokerConfig             = getMqttBrokerConfig(pipMqttClientConfig, pipConfigParams);
+        val defaultResponseType          = getDefaultResponseType(pipMqttClientConfig, mqttBrokerConfig);
+        val defaultResponseTimeoutMillis = getDefaultResponseTimeoutMillis(pipMqttClientConfig, mqttBrokerConfig);
 
-        return new DefaultResponseConfig(defaultResponseTimeout, defaultResponseType);
+        return new DefaultResponseConfig(defaultResponseTimeoutMillis, defaultResponseType);
     }
 
     /**
@@ -73,9 +74,10 @@ public class DefaultResponseUtility {
     public static Value getDefaultValue(DefaultResponseConfig defaultResponseConfig) {
         String defaultResponseType = defaultResponseConfig.getDefaultResponseType();
 
-        if (!(DEFAULT_RESPONSE_TYPE.equals(defaultResponseType) || "error".equals(defaultResponseType))) {
-            log.debug("The specified default response type '{}' is illegal. The default configuration will"
-                    + "be used: '{}'", defaultResponseType, DEFAULT_RESPONSE_TYPE);
+        if (!(DEFAULT_RESPONSE_TYPE.equals(defaultResponseType) || RESPONSE_TYPE_ERROR.equals(defaultResponseType))) {
+            log.debug(
+                    "The specified default response type '{}' is illegal. The default configuration will be used: '{}'",
+                    defaultResponseType, DEFAULT_RESPONSE_TYPE);
             defaultResponseType = DEFAULT_RESPONSE_TYPE;
         }
 
@@ -97,15 +99,15 @@ public class DefaultResponseUtility {
         return defaultResponseType;
     }
 
-    private static long getDefaultResponseTimeout(JsonNode pipMqttClientConfig, ObjectNode mqttBrokerConfig) {
-        long defaultResponseTimeout;
-        if (mqttBrokerConfig.has(ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT)) {
-            defaultResponseTimeout = mqttBrokerConfig.get(ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT)
-                    .asLong(DEFAULT_RESPONSE_TIMEOUT);
+    private static long getDefaultResponseTimeoutMillis(JsonNode pipMqttClientConfig, ObjectNode mqttBrokerConfig) {
+        long defaultResponseTimeoutMillis;
+        if (mqttBrokerConfig.has(ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT_MILLIS)) {
+            defaultResponseTimeoutMillis = mqttBrokerConfig.get(ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT_MILLIS)
+                    .asLong(DEFAULT_RESPONSE_TIMEOUT_MILLIS);
         } else {
-            defaultResponseTimeout = getConfigValueOrDefault(pipMqttClientConfig, ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT,
-                    DEFAULT_RESPONSE_TIMEOUT);
+            defaultResponseTimeoutMillis = getConfigValueOrDefault(pipMqttClientConfig,
+                    ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT_MILLIS, DEFAULT_RESPONSE_TIMEOUT_MILLIS);
         }
-        return defaultResponseTimeout;
+        return defaultResponseTimeoutMillis;
     }
 }

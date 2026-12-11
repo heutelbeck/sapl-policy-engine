@@ -1,92 +1,111 @@
-# SAPL-MQTT-PIP
+# SAPL MQTT PIP
 
 ## Overview
 
-The sapl mqtt policy information point allows the user to subscribe to mqtt topics via attribute finders 
-in sapl policies. The returned mqtt messages respectively more exactly the returned message payloads can be used to evaluate the policies.
+The MQTT policy information point (PIP) subscribes to topics of an MQTT broker. A policy
+reads the messages of the topics as an attribute stream and is evaluated again with every
+message. The connection speaks MQTT 5.
 
-### Setup
+The complete reference is the documentation of the PIP itself, which the SAPL documentation
+and the editors show for the library `mqtt`. This file is an introduction.
 
-To import the whole sapl mqtt pip attribute finder library use ```import mqtt.*```.
+## The attribute `messages`
 
-## Attribute finders
+| Policy syntax | Meaning |
+|---|---|
+| `topic.<mqtt.messages>` | Subscribe with the default QoS level at the default MQTT broker. |
+| `topic.<mqtt.messages(qos)>` | Subscribe with the given QoS level (0, 1 or 2) at the default MQTT broker. |
+| `topic.<mqtt.messages(qos, "staging")>` | Subscribe with the given QoS level at the MQTT broker named `"staging"`. |
 
-### Basic scheme
+`topic` is one topic filter as text or an array of topic filters. The wildcards `+` and `#`
+of MQTT are supported.
 
-The basic scheme to use the sapl mqtt attribute finders is ```topics.<messages>```. Here, 'topics' can be a single topic or an array of topics where 'messages' is an attribute finder without parameters. The configuration of this pip especially for connecting to the mqtt broker should take place in the pdp configuration file "pdp.json".
+A policy selects an MQTT broker only by its name or uses the default. A policy cannot hand
+over the settings of a connection. An object as the second parameter is an error value.
 
-### Attribute finder parameters
-
-The attribute finder 'messages' is overloaded. Further possible types are ```topics.<mqtt.messages(qos)>``` and
-```topics.<mqtt.messages(qos, config)>```.
-
-The first parameter 'qos' stands for a mqtt quality of service level in the range of 0 to 2. The second parameter 'config' allows to configure the connection to a mqtt broker in the policy. For example, you can specify: ```{"brokerAddress": "localhost", "brokerPort": 1883, "clientId": mqtt_pip, "timeoutDuration": 5000}```. Alternatively you can set a certain broker configuration for this attribute finder specified in the pdp configuration file just by indicating the name, for example ```"broker1"```. Generally, configurations not specified in the 'config' will be looked up the PDP configuration file. If the necessary configuration is not specified there the pip default configuration will be used.
-
-### Return type
-
-The attribute finder will not return the message as it was transmitted. Normally it will try to return the message payload as text for evaluation purposes in the policy. If the content type of the transmitted mqtt message specifies the MIME type "json" the return type of the attribute finder will be a json object. Binary payloads are rejected with an error value. Publish text, JSON, or encode binary data explicitly before publishing.
-
-### Default response
-
-If the pip subscribes to a topic at a mqtt broker and there is no message transmitted within a specified amount of time after initial subscription start then the sapl mqtt pip will emit a default response. This response and the timeout duration is configurable through the PDP configuration file.
-
-### Connection loss
-
-In case the sapl mqtt pip loses the connection to the mqtt broker, it will automatically try to reconnect according to the reconnect strategy specified in the pdp configuration file. Normally, on connection loss the pip will also return an undefined value, but it is possible to disable this functionality.
-
-## Config via pdp configuration file
-
-In the pdp.json file you can override the default configurations and set different parameters for broker connections.
-A configuration can look like the following example:
-
+```sapl
+policy "enter while the door is unlocked"
+permit
+    action == "enter";
+    "doors/main/state".<mqtt.messages(1)> == "unlocked";
 ```
+
+## Values of the attribute
+
+* A message with the UTF-8 payload format indicator and the content type `application/json`
+  is parsed and returned as a JSON value.
+* Any other message whose payload is valid UTF-8 is returned as text.
+* A binary payload is an error value. Publish text, JSON, or binary data in a text encoding.
+* If no message arrives within `defaultResponseTimeoutMillis` after the subscription, the
+  attribute emits the default response, which is `undefined` or an error value.
+* With `emitAtRetry` set to `true` the attribute emits `undefined` whenever the connection
+  is lost or an attempt to connect fails. The PIP connects again by itself and makes its
+  subscriptions again.
+
+## Configuration
+
+The settings are read from the variable `mqtt` and the credentials from the secret `mqtt`
+of the PDP configuration.
+
+```json
 {
-    "algorithm": {
-        "votingMode": "PRIORITY_DENY",
-        "defaultDecision": "DENY",
-        "errorHandling": "PROPAGATE"
-    },
-    "variables": {
-        "mqtt": {
-            "defaultResponse" : "undefined",
-            "defaultBrokerConfig": "production",
-            "brokerConfig": [
-                {
-                    "name": "production",
-                    "brokerAddress": "localhost",
-                    "brokerPort": 1883,
-                    "clientId": "mqttPipDefault",
-                    "username": "",
-                    "password": ""
-                },
-                {
-                    "name": "test",
-                    "brokerAddress": "localhost",
-                    "brokerPort": 1883,
-                    "clientId": "mqttPipTest",
-                    "username": "",
-                    "password": ""
-                }
-            ]
-        }
+  "variables": {
+    "mqtt": {
+      "defaultServerName": "production",
+      "tls": true,
+      "servers": [
+        { "name": "production", "host": "mqtt.example.com", "port": 8883, "clientId": "sapl-prod" },
+        { "name": "staging", "host": "mqtt-staging.example.com", "port": 8883, "clientId": "sapl-staging" }
+      ]
     }
+  },
+  "secrets": {
+    "mqtt": {
+      "production": { "username": "prod-user", "password": "prod-secret" },
+      "staging": { "username": "staging-user", "password": "staging-secret" }
+    }
+  }
 }
 ```
-    
-In the 'mqtt' object you can optionally set different values for environment attributes specified in the mqtt pip. The following attribute are possible:
 
+Settings of `variables.mqtt`:
 
+| Setting | Meaning | Default |
+|---|---|---|
+| `servers` | One MQTT broker as an object or several named MQTT brokers as an array. | |
+| `defaultServerName` | The `name` of the MQTT broker a policy gets that names none. | `"default"` |
+| `defaultQos` | The QoS level of `topic.<mqtt.messages>`. | 0 |
+| `defaultResponse` | The response when no message arrives in time, `"undefined"` or `"error"`. | `"undefined"` |
+| `defaultResponseTimeoutMillis` | The time in milliseconds before the default response. Zero or less emits none. | 2000 |
+| `emitAtRetry` | Emit `undefined` whenever the connection is lost or an attempt to connect fails. | `false` |
+| `tls` | Encrypt the connection with TLS and verify the certificate of the MQTT broker. | `false` |
+| `allowInsecureTransport` | Permit credentials on a connection without TLS. | `false` |
+| `maxPayloadBytes` | The largest payload of a message in bytes. | 1048576 |
+| `maxTopicFilters` | The largest number of topic filters of one subscription. | 32 |
+| `maxTopicFilterBytes` | The largest total of UTF-8 bytes of the topic filters of one subscription. | 8192 |
 
-- ```brokerConfig"```:  You can specify different properties of different connections to brokers as an array. Therefore, use the attributes ```name```, ```brokerAddress```, ```brokerPort```, ```clientId```, ```username```, ```password```, ```defaultResponse``` and ```timeoutDuration```. Also, you can just set one single broker connection as an object. In case an array is specified you can use the ```name``` attribute to reference a connection setting via an attribute finder parameter.
-- ```defaultBrokerConfigName```: This attribute is used to choose which broker configuration is used per default when no configuration is set via the attribute finder and the ```brokerConfig"``` attribute is an array. Per default, a broker configuration named "default" is tried to be used.
-- ```defaultQos```: You can define the quality of service level used in case no quality of service level is specified as a parameter of an attribute finder. If nothing is stated the default quality of service level will be 0.
-- ```timeoutDuration```: When the timeout duration specified in milliseconds is reached the default response will be sent. If nothing is stated the default timeout duration will be 2000 milliseconds.
-- ```defaultResponse```: The default response can be specified with "undefined" or "error" so that the default response will be an error value or an undefined value. If nothing is specified it will be undefined.
-- ```emitAtRetry```: Specifies a boolean value of whether an undefined value is returned from the attribute finder if the pip loses the connection to the mqtt broker or not. Per default, it is set to true.
-- ```maxTopicFilters```: Maximum number of topic filters accepted per subscription. If nothing is specified the value will be set to 32.
-- ```maxTopicFilterBytes```: Maximum total UTF-8 bytes across all topic filters accepted per subscription. If nothing is specified the value will be set to 8192.
-- ```errorRetryAttempts```: Specifies the maximum number of retry attempts on connection loss of the sapl mqtt pip to the mqtt broker. If nothing is specified the value will be set to 10000000.
-- ```minErrorRetryDelay```: When the sapl mqtt pip loses connection to the mqtt broker it will automatically try to reestablish the connection. With each retry attempt the duration between the retries gets exponentially prolonged. This parameter specifies the minimal interval in milliseconds and is set to 5000 milliseconds per default.
-- ```maxErrorRetryDelay```: When the sapl mqtt pip loses connection to the mqtt broker it will automatically try to reestablish the connection. With each retry attempt the duration between the retries gets exponentially prolonged. This parameter specifies the maximal interval in milliseconds and is set to 10000 milliseconds per default.
+Settings of one MQTT broker in `servers`:
 
-Generally, when there are no parameters set for the different attributes in the pdp configuration file the default values specified in the mqtt pip will be used.
+| Setting | Meaning | Default |
+|---|---|---|
+| `name` | The name a policy and the secrets use for this MQTT broker. | |
+| `host` | The host name or IP address. | `"localhost"` |
+| `port` | The port. | 1883 |
+| `clientId` | The prefix of the client identifier. Every connection adds a random part. | `mqtt_pip` |
+
+An MQTT broker in `servers` can set `tls`, `allowInsecureTransport`, `defaultResponse` and
+`defaultResponseTimeoutMillis` for itself.
+
+## Credentials and trusted certificates
+
+The secret `mqtt` holds one object per name of an MQTT broker with `username`, `password`
+and `trustedCertificates`. The same keys directly under `secrets.mqtt` hold for the default
+MQTT broker only. Credentials and trusted certificates are never read from the variables or
+from a policy.
+
+Credentials are sent only over a connection with TLS. On a connection without TLS they are
+refused unless `allowInsecureTransport` is `true`.
+
+With `tls` the certificate of the MQTT broker is verified. `trustedCertificates` is a text
+of one or more PEM blocks of the type `CERTIFICATE`. If it is set, only these certificates
+are trusted for that MQTT broker. If it is not set, the default trust of the JVM applies.

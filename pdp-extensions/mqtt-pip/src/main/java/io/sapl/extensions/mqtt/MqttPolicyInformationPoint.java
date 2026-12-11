@@ -47,7 +47,7 @@ public class MqttPolicyInformationPoint {
             |---|---|
             | `topic.<mqtt.messages>` | Subscribe with QoS 0, using the default broker. |
             | `topic.<mqtt.messages(qos)>` | Subscribe with the given QoS level, using the default broker. |
-            | `topic.<mqtt.messages(qos, "staging")>` | Subscribe with the given QoS, selecting the broker named `"staging"` from the `brokerConfig` array. |
+            | `topic.<mqtt.messages(qos, "staging")>` | Subscribe with the given QoS, selecting the broker named `"staging"` from the `servers` array. |
 
             A policy selects a broker only by name or uses the default. A policy may not
             supply an inline broker configuration object.
@@ -57,59 +57,79 @@ public class MqttPolicyInformationPoint {
             ## Quality of Service Levels
 
             MQTT QoS levels determine message delivery guarantees:
-            * QoS 0: At most once - fire and forget, no acknowledgment
-            * QoS 1: At least once - acknowledged delivery, possible duplicates
-            * QoS 2: Exactly once - assured delivery, no duplicates
+            * QoS 0: At most once. Fire and forget, no acknowledgment
+            * QoS 1: At least once. Acknowledged delivery, possible duplicates
+            * QoS 2: Exactly once. Assured delivery, no duplicates
 
             ## Broker Configuration
 
             Configure the PIP through the `variables.mqtt` PDP variable in `pdp.json`.
 
             Top-level `variables.mqtt` settings:
-            * `brokerConfig`: A single broker configuration object, or an array of named broker
+            * `servers`: A single broker configuration object, or an array of named broker
               configuration objects for multi-broker setups
             * `allowInsecureTransport`: Allow broker credentials over plaintext MQTT when set to
               `true` (defaults to `false`). Prefer `tls: true` for credentialed broker connections.
-            * `defaultBrokerConfigName`: The `name` of the broker to use when no broker is
+            * `defaultServerName`: The `name` of the broker to use when no broker is
               specified in the policy (defaults to `"default"`)
-            * `defaultResponse`: Response when no messages arrive before timeout --
+            * `defaultQos`: The QoS level of `topic.<mqtt.messages>` (defaults to 0)
+            * `defaultResponse`: Response when no messages arrive before timeout, either
               `"undefined"` or `"error"` (defaults to `"undefined"`)
-            * `defaultResponseTimeout`: Timeout in milliseconds before emitting the default
-              response (defaults to 2000)
-            * `emitAtRetry`: Emit value on reconnection -- `"true"` or `"false"` (defaults to `"false"`)
-            * `maxPayloadSize`: Maximum incoming message payload in bytes (defaults to 1048576). A
-              larger message fails closed to an error value rather than being decoded.
+            * `defaultResponseTimeoutMillis`: Timeout in milliseconds before emitting the default
+              response (defaults to 2000). Zero or less emits no default response.
+            * `emitAtRetry`: Emit `undefined` whenever the connection is lost or an attempt to
+              connect fails, either `true` or `false` (defaults to `false`)
+            * `maxPayloadBytes`: Maximum incoming message payload in bytes (defaults to 1048576). Must
+              be positive. The PIP announces a Maximum Packet Size of this limit plus 262177 bytes
+              for the rest of a message to the MQTT broker. The MQTT broker drops a message that
+              needs a larger packet, so the attribute gets no value and no error for it. A message
+              that fits the packet with a payload above the limit fails closed to an error value
+              rather than being decoded. Connections are shared only between invocations with the
+              same limit.
             * `maxTopicFilters`: Maximum number of topic filters accepted per subscription
               (defaults to 32).
             * `maxTopicFilterBytes`: Maximum total UTF-8 bytes across all topic filters accepted
               per subscription (defaults to 8192).
+            * `tls`: Encrypt the connection to the MQTT broker with TLS when set to `true`
+              (defaults to `false`). The certificate of the MQTT broker is then verified, see
+              Trusted Certificates below.
 
             Each broker configuration object contains:
             * `name`: Broker identifier used for broker selection and secrets matching (see below)
-            * `brokerAddress`: Hostname or IP address of the MQTT broker
-            * `brokerPort`: Port number of the MQTT broker
-            * `clientId`: Unique identifier for the MQTT client connection
+            * `host`: Hostname or IP address of the MQTT broker (defaults to `"localhost"`)
+            * `port`: Port number of the MQTT broker (defaults to 1883)
+            * `clientId`: Prefix of the client identifier of a connection (defaults to `mqtt_pip`).
+              Every connection adds a random part to it, so that several PDPs with the same
+              configuration can connect to one MQTT broker.
             * `allowInsecureTransport`: Broker-level override for plaintext credential transport
+            * `tls`: Broker-level override for the encryption of the connection
+            * `defaultResponse`, `defaultResponseTimeoutMillis`: Broker-level overrides of the default
+              response
+
+            The settings `host`, `port`, `clientId`, `tls`, `allowInsecureTransport`,
+            `defaultResponse` and `defaultResponseTimeoutMillis` are read from the selected broker
+            configuration object first and from `variables.mqtt` second. All other settings are
+            read from `variables.mqtt` only. The connection speaks MQTT 5.
 
             Example `pdp.json` with two named brokers:
             ```json
             {
               "variables": {
                 "mqtt": {
-                  "defaultBrokerConfigName": "production",
+                  "defaultServerName": "production",
                   "maxTopicFilters": 32,
                   "maxTopicFilterBytes": 8192,
-                  "brokerConfig": [
+                  "servers": [
                     {
                       "name": "production",
-                      "brokerAddress": "mqtt.example.com",
-                      "brokerPort": 1883,
+                      "host": "mqtt.example.com",
+                      "port": 1883,
                       "clientId": "sapl-prod"
                     },
                     {
                       "name": "staging",
-                      "brokerAddress": "mqtt-staging.example.com",
-                      "brokerPort": 1883,
+                      "host": "mqtt-staging.example.com",
+                      "port": 1883,
                       "clientId": "sapl-staging"
                     }
                   ]
@@ -121,14 +141,15 @@ public class MqttPolicyInformationPoint {
             ## Broker Selection
 
             When the policy does not specify a broker (e.g. `topic.<mqtt.messages>`):
-            1. The PDP reads `defaultBrokerConfigName` from `variables.mqtt`.
+            1. The PDP reads `defaultServerName` from `variables.mqtt`.
                If not set, the default name is `"default"`.
-            2. The `brokerConfig` array is searched for a broker whose `name` matches.
-            3. If `brokerConfig` is a single object (not an array), it is used directly
+            2. The `servers` array is searched for a broker whose `name` matches.
+            3. If `servers` is a single object (not an array), it is used directly
                without name matching.
 
             When the policy specifies a broker name (e.g. `topic.<mqtt.messages(1, "staging")>`):
-            1. The `brokerConfig` array is searched for a broker whose `name` matches `"staging"`.
+            1. The `servers` array is searched for a broker whose `name` matches `"staging"`.
+               If `servers` is a single object, it is used when its `name` matches.
             2. If no match is found, an error is returned.
 
             A policy may only select a broker by name or use the default. Supplying an inline
@@ -149,9 +170,15 @@ public class MqttPolicyInformationPoint {
             Credential resolution order:
             1. **Per-broker secrets**: If the resolved broker config has a `name` field, look
                for `secrets.mqtt.<name>` (e.g. `secrets.mqtt.production`).
-            2. **Flat secrets**: If no per-broker match, check whether `secrets.mqtt` directly
-               contains `username`/`password` fields.
+            2. **Flat secrets**: If no per-broker match and the broker is the default server,
+               check whether `secrets.mqtt` directly contains `username`, `password` or
+               `trustedCertificates` fields.
             3. **Anonymous**: If no secrets are found at all, connect with empty credentials.
+
+            The default server is the single object of `servers`, or the entry of the `servers`
+            array whose `name` equals `defaultServerName` (`"default"` if not set). Flat secrets
+            are never used for any other broker, also if a policy selects it by name. Such a
+            broker reads only `secrets.mqtt.<name>`. The same holds for `trustedCertificates`.
 
             Multi-broker secrets example:
             ```json
@@ -165,11 +192,47 @@ public class MqttPolicyInformationPoint {
             }
             ```
 
-            Single-broker or flat secrets example (used when no per-broker key matches):
+            Single-broker or flat secrets example (used for the default server when no per-broker
+            key matches):
             ```json
             {
               "secrets": {
                 "mqtt": { "username": "sapl-user", "password": "secure-password" }
+              }
+            }
+            ```
+
+            ## Trusted Certificates
+
+            With `tls` set to `true` the certificate of the MQTT broker is verified. The
+            certificates to trust stand as PEM text under `trustedCertificates` in the secrets of
+            the MQTT broker, in the same object as its credentials. They are read from the
+            `secrets` section only, never from `variables.mqtt` or policy parameters.
+
+            * If `trustedCertificates` is set, only these certificates are trusted for that MQTT
+              broker.
+            * If `trustedCertificates` is not set, the default trust of the JVM applies.
+            * The value must be a text of one or more PEM blocks of the type `CERTIFICATE` with
+              nothing but whitespace around them, of at most 1048576 bytes. Any other value gives
+              an error value and no connection is opened.
+            * Without `tls` the trusted certificates are not used.
+
+            Example with an MQTT broker whose certificate a private authority issued:
+            ```json
+            {
+              "variables": {
+                "mqtt": {
+                  "servers": { "name": "production", "host": "mqtt.example.com", "port": 8883, "tls": true }
+                }
+              },
+              "secrets": {
+                "mqtt": {
+                  "production": {
+                    "username": "prod-user",
+                    "password": "prod-secret",
+                    "trustedCertificates": "-----BEGIN CERTIFICATE-----\\nMIIB...\\n-----END CERTIFICATE-----\\n"
+                  }
+                }
               }
             }
             ```
@@ -180,12 +243,12 @@ public class MqttPolicyInformationPoint {
             {
               "variables": {
                 "mqtt": {
-                  "defaultBrokerConfigName": "production",
+                  "defaultServerName": "production",
                   "maxTopicFilters": 32,
                   "maxTopicFilterBytes": 8192,
-                  "brokerConfig": [
-                    { "name": "production", "brokerAddress": "mqtt.example.com", "brokerPort": 1883, "clientId": "sapl-prod" },
-                    { "name": "staging", "brokerAddress": "mqtt-staging.example.com", "brokerPort": 1883, "clientId": "sapl-staging" }
+                  "servers": [
+                    { "name": "production", "host": "mqtt.example.com", "port": 1883, "clientId": "sapl-prod" },
+                    { "name": "staging", "host": "mqtt-staging.example.com", "port": 1883, "clientId": "sapl-staging" }
                   ]
                 }
               },
@@ -204,18 +267,23 @@ public class MqttPolicyInformationPoint {
             * `"sensors/#".<mqtt.messages(1, "staging")>` connects to `mqtt-staging.example.com`
               as `staging-user`.
 
+            The broker connections of this example are plaintext, so the credentials are rejected
+            unless `tls` or `allowInsecureTransport` is set.
+
             ## Message Format
 
             Received messages are automatically converted based on their MQTT payload format:
-            * Messages with content type `application/json` are parsed as JSON values
+            * Messages with the UTF-8 payload format indicator and the content type
+              `application/json` are parsed as JSON values
             * UTF-8 encoded text messages are returned as text values
-            * Binary payloads are rejected with an error value; publish text, JSON, or an explicit encoded string
+            * Binary payloads are rejected with an error value. Publish text, JSON, or an explicit
+              encoded string
 
             ## Topic Wildcards
 
             The PIP supports MQTT topic wildcards for flexible subscriptions:
-            * `+` - Single-level wildcard (matches one topic level)
-            * `#` - Multi-level wildcard (matches zero or more topic levels, must be last)
+            * `+`: Single-level wildcard (matches one topic level)
+            * `#`: Multi-level wildcard (matches zero or more topic levels, must be last)
 
             Examples:
             * `sensors/+/temperature` matches `sensors/room1/temperature` and `sensors/room2/temperature`
@@ -298,9 +366,9 @@ public class MqttPolicyInformationPoint {
             Subscribes to MQTT topics with a specified Quality of Service level.
 
             QoS levels and their trade-offs:
-            * QoS 0: At most once - fastest but may lose messages
-            * QoS 1: At least once - acknowledged delivery, may receive duplicates
-            * QoS 2: Exactly once - slowest but guaranteed
+            * QoS 0: At most once. Fastest but may lose messages
+            * QoS 1: At least once. Acknowledged delivery, may receive duplicates
+            * QoS 2: Exactly once. Slowest but guaranteed
 
             Accepts a single topic string or an array of topic strings. Topic arrays are
             bounded by `variables.mqtt.maxTopicFilters`. The total UTF-8 bytes across all
@@ -349,8 +417,8 @@ public class MqttPolicyInformationPoint {
             Subscribes to MQTT topics on an operator-configured broker selected by name.
 
             The `brokerName` parameter is the name of a broker from the operator-configured
-            `brokerConfig`. A policy may only select a broker by name or use the default. A
-            policy may not supply an inline broker configuration object; doing so yields an
+            `servers`. A policy may only select a broker by name or use the default. A
+            policy may not supply an inline broker configuration object. Doing so yields an
             error value.
 
             Accepts a single topic string or an array of topic strings. Topic arrays are

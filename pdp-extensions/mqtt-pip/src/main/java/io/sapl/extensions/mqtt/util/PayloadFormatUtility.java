@@ -40,6 +40,8 @@ public class PayloadFormatUtility {
 
     static final String ERROR_MQTT_MESSAGE_JSON_CONVERSION_FAILED = "The mqtt message couldn't be converted to json.";
 
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
+
     private static final JsonMapper MAPPER = JsonMapper.builder().enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
@@ -90,6 +92,7 @@ public class PayloadFormatUtility {
 
     /**
      * Converts the payload into a json object and builds a {@link Value} of it.
+     * The payload is read as UTF-8 only.
      *
      * @param publishMessage the published mqtt message
      * @return returns the build {@link Value} of the json object or an error Value
@@ -98,13 +101,20 @@ public class PayloadFormatUtility {
     public static Value getValueOfJson(Mqtt5Publish publishMessage) {
         try {
             return ValueJsonMarshaller.fromJsonNode(convertBytesToJson(publishMessage.getPayloadAsBytes()));
-        } catch (JacksonException e) {
+        } catch (CharacterCodingException | JacksonException e) {
             return Value.error(ERROR_MQTT_MESSAGE_JSON_CONVERSION_FAILED);
         }
     }
 
-    private static JsonNode convertBytesToJson(byte[] bytes) {
-        return MAPPER.readTree(bytes);
+    // The document is decoded here and not by the parser, which would take
+    // bytes that look like UTF-16 or UTF-32 for these encodings. A byte order
+    // mark of UTF-8 at the start is skipped, as the parser skips it in bytes.
+    private static JsonNode convertBytesToJson(byte[] bytes) throws CharacterCodingException {
+        val document = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes));
+        if (document.hasRemaining() && document.get(document.position()) == BYTE_ORDER_MARK) {
+            document.get();
+        }
+        return MAPPER.readTree(document.toString());
     }
 
 }

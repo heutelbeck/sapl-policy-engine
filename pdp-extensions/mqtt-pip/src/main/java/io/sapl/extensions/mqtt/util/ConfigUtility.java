@@ -20,7 +20,6 @@ package io.sapl.extensions.mqtt.util;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
-import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
@@ -29,6 +28,7 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.NoSuchElementException;
+import java.util.function.BiFunction;
 
 /**
  * This utility class provides functions to look up configurations from json
@@ -42,16 +42,16 @@ public class ConfigUtility {
      * The reference for the default broker configuration name in the
      * configurations.
      */
-    public static final String  ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME = "defaultBrokerConfigName";
+    public static final String  ENVIRONMENT_DEFAULT_SERVER_NAME = "defaultServerName";
     /**
      * The reference for the broker configuration name in the configurations.
      */
-    public static final String  ENVIRONMENT_BROKER_CONFIG_NAME         = "name";
+    public static final String  ENVIRONMENT_SERVER_NAME         = "name";
     /**
      * The reference for the broker configuration settings in configurations.
      */
-    public static final String  ENVIRONMENT_BROKER_CONFIG              = "brokerConfig";
-    private static final String DEFAULT_BROKER_CONFIG_NAME             = "default";
+    public static final String  ENVIRONMENT_SERVERS             = "servers";
+    private static final String DEFAULT_SERVER_NAME             = "default";
 
     static final String ERROR_INVALID_QOS              = "The mqtt quality of service level must be a number.";
     static final String ERROR_NO_VALID_MQTT_PIP_CONFIG = "No valid configuration for mqtt pip client connection provided.";
@@ -59,30 +59,7 @@ public class ConfigUtility {
     /**
      * Tries to look up the value specified under the key in the clientConfig
      * object. If the clientConfig object is no json object or no entry exists under
-     * the key than the default value will be returned.
-     *
-     * @param clientConfig the object to look up the referenced value
-     * @param key the key to look up the value in the json object
-     * @param defaultConfig the value returned if the referenced object does not
-     * exist
-     * @return returns the referenced value if existing or else the defaultConfig
-     * object
-     */
-    public static JsonNode getConfigValueOrDefault(JsonNode clientConfig, String key, JsonNode defaultConfig) {
-        JsonNode config;
-        val      configValue = getConfigValue(clientConfig, key);
-        if (configValue != null) {
-            config = configValue;
-        } else {
-            config = defaultConfig;
-        }
-        return config;
-    }
-
-    /**
-     * Tries to look up the value specified under the key in the clientConfig
-     * object. If the clientConfig object is no json object or no entry exists under
-     * the key than the default value will be returned.
+     * the key then the default value will be returned.
      *
      * @param clientConfig the object to look up the referenced value
      * @param key the key to look up the value in the json object
@@ -92,20 +69,13 @@ public class ConfigUtility {
      * object
      */
     public static String getConfigValueOrDefault(JsonNode clientConfig, String key, String defaultConfig) {
-        String config;
-        val    configValue = getConfigValue(clientConfig, key);
-        if (configValue != null) {
-            config = configValue.asString(defaultConfig);
-        } else {
-            config = defaultConfig;
-        }
-        return config;
+        return valueOrDefault(clientConfig, key, defaultConfig, JsonNode::asString);
     }
 
     /**
      * Tries to look up the value specified under the key in the clientConfig
      * object. If the clientConfig object is no json object or no entry exists under
-     * the key than the default value will be returned.
+     * the key then the default value will be returned.
      *
      * @param clientConfig the object to look up the referenced value
      * @param key the key to look up the value in the json object
@@ -115,20 +85,13 @@ public class ConfigUtility {
      * object
      */
     public static int getConfigValueOrDefault(JsonNode clientConfig, String key, int defaultConfig) {
-        int config;
-        val configValue = getConfigValue(clientConfig, key);
-        if (configValue != null) {
-            config = configValue.asInt(defaultConfig);
-        } else {
-            config = defaultConfig;
-        }
-        return config;
+        return valueOrDefault(clientConfig, key, defaultConfig, JsonNode::asInt);
     }
 
     /**
      * Tries to look up the value specified under the key in the clientConfig
      * object. If the clientConfig object is no json object or no entry exists under
-     * the key than the default value will be returned.
+     * the key then the default value will be returned.
      *
      * @param clientConfig the object to look up the referenced value
      * @param key the key to look up the value in the json object
@@ -138,20 +101,13 @@ public class ConfigUtility {
      * object
      */
     public static long getConfigValueOrDefault(JsonNode clientConfig, String key, long defaultConfig) {
-        long config;
-        val  configValue = getConfigValue(clientConfig, key);
-        if (configValue != null) {
-            config = configValue.asLong(defaultConfig);
-        } else {
-            config = defaultConfig;
-        }
-        return config;
+        return valueOrDefault(clientConfig, key, defaultConfig, JsonNode::asLong);
     }
 
     /**
      * Tries to look up the value specified under the key in the clientConfig
      * object. If the clientConfig object is no json object or no entry exists under
-     * the key than the default value will be returned.
+     * the key then the default value will be returned.
      *
      * @param clientConfig the object to look up the referenced value
      * @param key the key to look up the value in the json object
@@ -161,30 +117,50 @@ public class ConfigUtility {
      * object
      */
     public static boolean getConfigValueOrDefault(JsonNode clientConfig, String key, boolean defaultConfig) {
-        boolean config;
-        val     configValue = getConfigValue(clientConfig, key);
-        if (configValue != null) {
-            config = configValue.asBoolean(defaultConfig);
-        } else {
-            config = defaultConfig;
-        }
-        return config;
+        return valueOrDefault(clientConfig, key, defaultConfig, JsonNode::asBoolean);
     }
 
     /**
      * Looks up the referenced value in the clientConfig object. If no value exists
-     * or the clientConfig object is no json object than null will be returned.
+     * or the clientConfig object is no json object then null will be returned.
      *
      * @param clientConfig the object to look up the referenced value
      * @param key the key referencing the searched value
      * @return the referenced value or null
      */
     public static JsonNode getConfigValue(JsonNode clientConfig, String key) {
-        JsonNode value = null;
-        if (clientConfig != null) {
-            value = clientConfig.get(key);
+        if (clientConfig == null) {
+            return null;
         }
-        return value;
+        return clientConfig.get(key);
+    }
+
+    private static <T> T valueOrDefault(JsonNode clientConfig, String key, T defaultConfig,
+            BiFunction<JsonNode, T, T> reader) {
+        val configValue = getConfigValue(clientConfig, key);
+        if (configValue == null) {
+            return defaultConfig;
+        }
+        return reader.apply(configValue, defaultConfig);
+    }
+
+    /**
+     * Tells whether a server is the default server. That is the single server of
+     * the configuration, or of several servers the one whose name is the default
+     * server name.
+     *
+     * @param pipMqttClientConfig the configuration of the policy information point
+     * @param server the configuration of the server
+     * @return true if the server is the default server
+     */
+    public static boolean isDefaultServer(JsonNode pipMqttClientConfig, JsonNode server) {
+        val servers = getConfigValue(pipMqttClientConfig, ENVIRONMENT_SERVERS);
+        if (servers != null && servers.isObject()) {
+            return true;
+        }
+        val name = server.get(ENVIRONMENT_SERVER_NAME);
+        return name != null && name.asString().equals(
+                getConfigValueOrDefault(pipMqttClientConfig, ENVIRONMENT_DEFAULT_SERVER_NAME, DEFAULT_SERVER_NAME));
     }
 
     /**
@@ -202,7 +178,7 @@ public class ConfigUtility {
     public static ObjectNode getMqttBrokerConfig(JsonNode pipMqttClientConfig, Value pipMqttClientConfigVal) {
         // Inline broker objects are rejected at the attribute boundary. Only
         // name/default reach here.
-        val mqttPipBrokerConfig = getBrokerConfigFromPdpConfig(pipMqttClientConfig, null, pipMqttClientConfigVal);
+        val mqttPipBrokerConfig = getBrokerConfigFromPdpConfig(pipMqttClientConfig, pipMqttClientConfigVal);
 
         if (mqttPipBrokerConfig == null) {
             throw new NoSuchElementException(ERROR_NO_VALID_MQTT_PIP_CONFIG);
@@ -210,87 +186,55 @@ public class ConfigUtility {
         return mqttPipBrokerConfig;
     }
 
-    private static ObjectNode getBrokerConfigFromPdpConfig(JsonNode pipMqttClientConfig, ObjectNode mqttPipBrokerConfig,
-            Value pipMqttClientConfigVal) {
-        val brokerConfig = getConfigValue(pipMqttClientConfig, ENVIRONMENT_BROKER_CONFIG);
-        if (brokerConfig != null) {
-            if (pipMqttClientConfigVal instanceof UndefinedValue) {
-                mqttPipBrokerConfig = getBrokerConfigIfNoConfigInAttributeFinder(mqttPipBrokerConfig,
-                        pipMqttClientConfig, brokerConfig);
-            } else if (pipMqttClientConfigVal instanceof TextValue) {
-                mqttPipBrokerConfig = getBrokerConfigViaReference(mqttPipBrokerConfig, pipMqttClientConfigVal,
-                        brokerConfig);
-            }
+    private static ObjectNode getBrokerConfigFromPdpConfig(JsonNode pipMqttClientConfig, Value pipMqttClientConfigVal) {
+        val brokerConfig = getConfigValue(pipMqttClientConfig, ENVIRONMENT_SERVERS);
+        if (brokerConfig == null) {
+            return null;
         }
-        return mqttPipBrokerConfig;
+        if (pipMqttClientConfigVal instanceof UndefinedValue) {
+            return getBrokerConfigIfNoConfigInAttributeFinder(pipMqttClientConfig, brokerConfig);
+        }
+        if (pipMqttClientConfigVal instanceof TextValue(var configName)) {
+            return getBrokerConfigViaReference(configName, brokerConfig);
+        }
+        return null;
     }
 
-    private static ObjectNode getBrokerConfigIfNoConfigInAttributeFinder(ObjectNode mqttPipBrokerConfig,
-            JsonNode pipMqttClientConfig, JsonNode brokerConfig) {
-        if (brokerConfig.isArray()) {
-            mqttPipBrokerConfig = getDefaultBroker(mqttPipBrokerConfig, pipMqttClientConfig, brokerConfig);
-        } else if (brokerConfig.isObject()) {
-            mqttPipBrokerConfig = (ObjectNode) brokerConfig;
-        }
-        return mqttPipBrokerConfig;
-    }
-
-    private static ObjectNode getBrokerConfigViaReference(ObjectNode mqttPipBrokerConfig, Value pipMqttClientConfigVal,
+    private static ObjectNode getBrokerConfigIfNoConfigInAttributeFinder(JsonNode pipMqttClientConfig,
             JsonNode brokerConfig) {
-        val configName = ((TextValue) pipMqttClientConfigVal).value();
         if (brokerConfig.isArray()) {
-            mqttPipBrokerConfig = getBrokerConfig(mqttPipBrokerConfig, brokerConfig, configName);
-        } else if (brokerConfig.isObject()) {
-            mqttPipBrokerConfig = getBrokerConfigIfAttributeFinderReferenceMatches(mqttPipBrokerConfig, configName,
-                    brokerConfig);
+            val defaultServerName = getConfigValueOrDefault(pipMqttClientConfig, ENVIRONMENT_DEFAULT_SERVER_NAME,
+                    DEFAULT_SERVER_NAME);
+            return getBrokerConfig(brokerConfig, defaultServerName);
         }
-        return mqttPipBrokerConfig;
+        if (brokerConfig instanceof ObjectNode singleBroker) {
+            return singleBroker;
+        }
+        return null;
     }
 
-    private static ObjectNode getBrokerConfigIfAttributeFinderReferenceMatches(ObjectNode mqttPipBrokerConfig,
-            String configName, JsonNode brokerConfig) {
-        val configDescription = brokerConfig.get(ENVIRONMENT_BROKER_CONFIG_NAME);
-        if (configDescription != null) {
-            val configDescriptionValue = configDescription.asString();
-            if (configDescriptionValue.equals(configName)) {
-                mqttPipBrokerConfig = (ObjectNode) brokerConfig;
+    private static ObjectNode getBrokerConfigViaReference(String configName, JsonNode brokerConfig) {
+        if (brokerConfig.isArray()) {
+            return getBrokerConfig(brokerConfig, configName);
+        }
+        if (brokerConfig instanceof ObjectNode singleBroker && isNamed(singleBroker, configName)) {
+            return singleBroker;
+        }
+        return null;
+    }
+
+    private static ObjectNode getBrokerConfig(JsonNode brokerConfigs, String brokerConfigName) {
+        for (val brokerConfig : brokerConfigs) {
+            if (isNamed(brokerConfig, brokerConfigName)) {
+                return (ObjectNode) brokerConfig;
             }
         }
-        return mqttPipBrokerConfig;
+        return null;
     }
 
-    private static ObjectNode getDefaultBroker(ObjectNode mqttPipBrokerConfig, JsonNode pipMqttClientConfig,
-            JsonNode brokerConfig) {
-        val brokerConfigName = getConfigValueOrDefault(pipMqttClientConfig, ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME,
-                DEFAULT_BROKER_CONFIG_NAME);
-        mqttPipBrokerConfig = getBrokerConfig(mqttPipBrokerConfig, brokerConfig, brokerConfigName);
-        return mqttPipBrokerConfig;
-    }
-
-    private static ObjectNode getBrokerConfig(ObjectNode mqttPipClientConfig, JsonNode brokerConfig,
-            String brokerConfigName) {
-        for (val brokerConfigs : brokerConfig) {
-            val configDescription = brokerConfigs.get(ENVIRONMENT_BROKER_CONFIG_NAME);
-            if (configDescription != null) {
-                val configDescriptionValue = configDescription.asString();
-                if (configDescriptionValue.equals(brokerConfigName)) {
-                    mqttPipClientConfig = (ObjectNode) brokerConfigs;
-                    break;
-                }
-            }
-        }
-        return mqttPipClientConfig;
-    }
-
-    /**
-     * Looks up the mqtt client id.
-     *
-     * @param mqttClient the async mqtt client
-     * @return returns the mqtt client id or null
-     */
-    public static String getClientId(Mqtt5AsyncClient mqttClient) {
-        val mqttClientConfigOptional = mqttClient.getConfig().getClientIdentifier();
-        return mqttClientConfigOptional.map(Object::toString).orElse(null);
+    private static boolean isNamed(JsonNode brokerConfig, String name) {
+        val configDescription = brokerConfig.get(ENVIRONMENT_SERVER_NAME);
+        return configDescription != null && configDescription.asString().equals(name);
     }
 
     /**
@@ -300,8 +244,8 @@ public class ConfigUtility {
      * @return returns the mqtt quality of service level
      */
     public static MqttQos getQos(Value qosVal) {
-        if (qosVal instanceof NumberValue number) {
-            return MqttQos.fromCode(number.value().intValueExact());
+        if (qosVal instanceof NumberValue(var number)) {
+            return MqttQos.fromCode(number.intValueExact());
         }
         throw new IllegalArgumentException(ERROR_INVALID_QOS);
     }

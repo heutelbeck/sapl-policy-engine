@@ -25,6 +25,7 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Poll;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.RealTimeScheduler;
@@ -38,11 +39,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -93,15 +97,16 @@ class MqttPolicyInformationPointIT {
     }
 
     private static AttributeAccessContext ctx(String clientId) {
-        val pipConfig = json("""
-                {
-                  "defaultBrokerConfigName": "production",
-                  "emitAtRetry": "false",
-                  "brokerConfig": [
-                    { "name": "production", "brokerAddress": "%s", "brokerPort": %d, "clientId": "%s" }
-                  ]
-                }
-                """.formatted(brokerHost, brokerPort, clientId));
+        return ctxOfTheOnlyServer("production", brokerPort, clientId, Map.of());
+    }
+
+    private static AttributeAccessContext ctxOfTheOnlyServer(String name, int port, String clientId,
+            Map<String, Value> furtherSettings) {
+        val server    = ObjectValue.builder().put("name", Value.of(name)).put("host", Value.of(brokerHost))
+                .put("port", Value.of(port)).put("clientId", Value.of(clientId)).build();
+        val pipConfig = ObjectValue.builder().put("defaultServerName", Value.of(name))
+                .put("emitAtRetry", Value.of("false")).putAll(furtherSettings).put("servers", Value.ofArray(server))
+                .build();
         val variables = ObjectValue.builder().put("mqtt", pipConfig).build();
         return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
     }
@@ -130,22 +135,12 @@ class MqttPolicyInformationPointIT {
     }
 
     private static AttributeAccessContext ctxForPort(int brokerPort) {
-        val pipConfig = json("""
-                {
-                  "defaultBrokerConfigName": "down",
-                  "emitAtRetry": "false",
-                  "brokerConfig": [
-                    { "name": "down", "brokerAddress": "%s", "brokerPort": %d, "clientId": "%s" }
-                  ]
-                }
-                """.formatted(brokerHost, brokerPort, "sapl-down-" + CLIENT_SEQ.incrementAndGet()));
-        val variables = ObjectValue.builder().put("mqtt", pipConfig).build();
-        return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        return ctxOfTheOnlyServer("down", brokerPort, "sapl-down-" + CLIENT_SEQ.incrementAndGet(), Map.of());
     }
 
     @Test
     @DisplayName("an unreachable broker yields an error value and the failed client is evicted from the cache by the failure path, not leaked until close")
-    void whenBrokerUnreachableThenErrorValueAndCacheEvicted() throws Exception {
+    void whenBrokerUnreachableThenErrorValueAndCacheEvicted() throws IOException {
         // Bound and never listening: no other process gets the port, and a connect
         // attempt is refused for as long as the socket is open.
         val reserved = new Socket();
@@ -278,24 +273,49 @@ class MqttPolicyInformationPointIT {
     }
 
     @Nested
+    @DisplayName("Payload limit")
+    class PayloadLimit {
+
+        private static final int PAYLOAD_LIMIT_BYTES = 64;
+
+        private static AttributeAccessContext ctxWithPayloadLimit() {
+            val brokerConfig = ObjectValue.builder().put("name", Value.of("production"))
+                    .put("host", Value.of(brokerHost)).put("port", Value.of(brokerPort))
+                    .put("clientId", Value.of("sapl-pip-limit-" + CLIENT_SEQ.incrementAndGet())).build();
+            val pipConfig    = ObjectValue.builder().put("defaultServerName", Value.of("production"))
+                    .put("maxPayloadBytes", Value.of(PAYLOAD_LIMIT_BYTES)).put("defaultResponse", Value.of("undefined"))
+                    .put("defaultResponseTimeoutMillis", Value.of(1500)).put("servers", Value.ofArray(brokerConfig))
+                    .build();
+            val variables    = ObjectValue.builder().put("mqtt", pipConfig).build();
+            return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        }
+
+        @Test
+        @DisplayName("the MQTT broker drops a message above the announced packet size, so the stream gets no value for it")
+        void whenMessageExceedsTheAnnouncedPacketSizeThenTheMqttBrokerDropsItAndTheStreamGetsNoValue() {
+            val topic    = "test/limit/too-large";
+            val tooLarge = Mqtt5Publish.builder().topic(topic).qos(MqttQos.AT_MOST_ONCE).retain(true)
+                    .payload(new byte[PAYLOAD_LIMIT_BYTES + 300_000]).build();
+
+            // Retained, so that the MQTT broker would send it as soon as the stream is
+            // subscribed.
+            publisher.publish(tooLarge);
+            try (val stream = pip.messages(Value.of(topic), ctxWithPayloadLimit())) {
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(10)).awaitsNext(Value.UNDEFINED);
+                publisher.publish(buildMqttPublishMessage(topic, "within-the-limit", false));
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(10))
+                        .awaitsNext(Value.of("within-the-limit"));
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("Default-response timer")
     class DefaultResponseTimer {
 
         private static AttributeAccessContext ctxWithDefaultResponse(String type, long timeoutMs) {
-            val pipConfig = json("""
-                    {
-                      "defaultBrokerConfigName": "production",
-                      "emitAtRetry": "false",
-                      "defaultResponse": "%s",
-                      "defaultResponseTimeout": %d,
-                      "brokerConfig": [
-                        { "name": "production", "brokerAddress": "%s", "brokerPort": %d, "clientId": "%s" }
-                      ]
-                    }
-                    """.formatted(type, timeoutMs, brokerHost, brokerPort,
-                    "sapl-pip-default-" + CLIENT_SEQ.incrementAndGet()));
-            val variables = ObjectValue.builder().put("mqtt", pipConfig).build();
-            return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+            return ctxOfTheOnlyServer("production", brokerPort, "sapl-pip-default-" + CLIENT_SEQ.incrementAndGet(),
+                    Map.of("defaultResponse", Value.of(type), "defaultResponseTimeoutMillis", Value.of(timeoutMs)));
         }
 
         @Test
@@ -377,17 +397,17 @@ class MqttPolicyInformationPointIT {
         }
 
         @Test
-        @DisplayName("connection failure to unreachable broker emits a non-message Value (default or error)")
+        @DisplayName("connection failure to unreachable broker emits an error value")
         void whenBrokerUnreachableThenNonMessageValue() {
-            // Set a long default-response timeout so we surface the actual connect error
+            // A long default-response timeout surfaces the actual connect error
             // rather than the timer-driven UNDEFINED.
             val pipConfig = json("""
                     {
-                      "defaultBrokerConfigName": "ghost",
+                      "defaultServerName": "ghost",
                       "emitAtRetry": "false",
-                      "defaultResponseTimeout": 30000,
-                      "brokerConfig": [
-                        { "name": "ghost", "brokerAddress": "127.0.0.1", "brokerPort": 1, "clientId": "ghost-client" }
+                      "defaultResponseTimeoutMillis": 30000,
+                      "servers": [
+                        { "name": "ghost", "host": "127.0.0.1", "port": 1, "clientId": "ghost-client" }
                       ]
                     }
                     """);
@@ -397,6 +417,43 @@ class MqttPolicyInformationPointIT {
             try (val stream = pip.messages(Value.of("any/topic"), ctx)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(15))
                         .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("Client identifier")
+    class ClientIdentifier {
+
+        private static AttributeAccessContext ctxWithTheClientIdOfEveryPdp() {
+            val server    = ObjectValue.builder().put("name", Value.of("production")).put("host", Value.of(brokerHost))
+                    .put("port", Value.of(brokerPort)).put("clientId", Value.of("sapl-pdp")).build();
+            val pipConfig = ObjectValue.builder().put("defaultServerName", Value.of("production"))
+                    .put("emitAtRetry", Value.TRUE).put("defaultResponseTimeoutMillis", Value.of(0))
+                    .put("servers", Value.ofArray(server)).build();
+            val variables = ObjectValue.builder().put("mqtt", pipConfig).build();
+            return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        }
+
+        @Test
+        @DisplayName("two PDPs with the same configured clientId both get a message of one MQTT broker and both stay connected")
+        void whenTwoPdpsHaveTheSameConfiguredClientIdThenBothGetAMessageAndBothStayConnected() {
+            val topic = "test/client-id/of-every-pdp";
+            val ctx   = ctxWithTheClientIdOfEveryPdp();
+            // Retained, so that each stream gets it as soon as it is subscribed.
+            publisher.publish(buildMqttPublishMessage(topic, "for-every-pdp", true));
+            try (val otherPdp = new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));
+                    val first = pip.messages(Value.of(topic), ctx);
+                    val second = new MqttPolicyInformationPoint(otherPdp).messages(Value.of(topic), ctx)) {
+                StreamAssertions.assertThat(first).withinTimeout(Duration.ofSeconds(10))
+                        .awaitsNext(Value.of("for-every-pdp"));
+                StreamAssertions.assertThat(second).withinTimeout(Duration.ofSeconds(10))
+                        .awaitsNext(Value.of("for-every-pdp"));
+                // A stream tells a lost connection with a value, and gets the retained
+                // message again once it is subscribed again.
+                Awaitility.await().during(Duration.ofSeconds(5)).atMost(Duration.ofSeconds(10))
+                        .untilAsserted(() -> assertThat(List.of(first.tryNext(), second.tryNext()))
+                                .allMatch(Poll.Empty.class::isInstance));
             }
         }
     }
@@ -429,19 +486,8 @@ class MqttPolicyInformationPointIT {
         }
 
         private static AttributeAccessContext sharedBrokerCtxWithDefaultResponse() {
-            val pipConfig = json("""
-                    {
-                      "defaultBrokerConfigName": "production",
-                      "emitAtRetry": "false",
-                      "defaultResponse": "undefined",
-                      "defaultResponseTimeout": 300,
-                      "brokerConfig": [
-                        { "name": "production", "brokerAddress": "%s", "brokerPort": %d, "clientId": "%s" }
-                      ]
-                    }
-                    """.formatted(brokerHost, brokerPort, "sapl-pip-share-" + CLIENT_SEQ.incrementAndGet()));
-            val variables = ObjectValue.builder().put("mqtt", pipConfig).build();
-            return new AttributeAccessContext(variables, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+            return ctxOfTheOnlyServer("production", brokerPort, "sapl-pip-share-" + CLIENT_SEQ.incrementAndGet(),
+                    Map.of("defaultResponse", Value.of("undefined"), "defaultResponseTimeoutMillis", Value.of(300)));
         }
 
         @Test
@@ -451,7 +497,7 @@ class MqttPolicyInformationPointIT {
             val before = saplMqttClient.cache().size();
             try (val s = pip.messages(Value.of("test/eviction/topic"), ctx)) {
                 StreamAssertions.assertThat(s).withinTimeout(Duration.ofSeconds(3)).drain();
-                assertThat(saplMqttClient.cache()).hasSizeGreaterThanOrEqualTo(before);
+                assertThat(saplMqttClient.cache()).hasSize(before + 1);
             }
             Awaitility.await().atMost(Duration.ofSeconds(5))
                     .untilAsserted(() -> assertThat(saplMqttClient.cache()).hasSize(before));
