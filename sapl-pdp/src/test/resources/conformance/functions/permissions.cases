@@ -1652,3 +1652,9 @@ undefined
 [1]
 ---
 error: Function 'permissions.hasAll' argument 0: expected NumberValue but received UndefinedValue
+
+=== masks combined by and with a mask beyond 64 bits
+permissions.combineAll
+[1,9223372036854775808]
+---
+error: Permission value must be an integer within the 64-bit range.

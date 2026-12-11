@@ -1231,3 +1231,281 @@ patterns.matchTemplate
 "}}"
 ---
 value: true
+
+=== a backreference in findMatches
+patterns.findMatches
+"(a)\\1"
+"aaa test"
+---
+error: Invalid regular expression '(a)\1': backreferences are not supported
+
+=== a lookahead in findMatches
+patterns.findMatches
+"a(?=b)"
+"aab"
+---
+error: Invalid regular expression 'a(?=b)': look-around, including look-ahead and look-behind, is not supported
+
+=== a negative lookahead in findMatches
+patterns.findMatches
+"a(?!b)"
+"aab"
+---
+error: Invalid regular expression 'a(?!b)': look-around, including look-ahead and look-behind, is not supported
+
+=== an atomic group in findMatches
+patterns.findMatches
+"(?>a)"
+"aab"
+---
+error: Invalid regular expression '(?>a)': unrecognized flag
+
+=== a quantifier with nothing to repeat in findMatches
+patterns.findMatches
+"{5,10}{5,10}"
+"aab"
+---
+error: Invalid regular expression '{5,10}{5,10}': repetition operator missing expression
+
+=== a quoted section in findMatches
+patterns.findMatches
+"\\Qa.b\\E"
+"aab"
+---
+error: Invalid regular expression '\Qa.b\E': unrecognized escape sequence
+
+=== a repetition too large to compile in findMatches
+patterns.findMatches
+"(?:a{1000}){1000}"
+"aaa test"
+---
+error: Invalid regular expression '(?:a{1000}){1000}': expression too large
+
+=== a limit of 2 to the power of 32 in findMatchesLimited
+patterns.findMatchesLimited
+"a"
+"a a a a a a a a a a a a a a a a a a a a "
+4294967296
+---
+value: ["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"]
+
+=== a limit of 2 to the power of 32 in findAllSubmatchLimited
+patterns.findAllSubmatchLimited
+"(a)"
+"a a a a a a a a a a a a a a a a a a a a "
+4294967296
+---
+value: [["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"],["a","a"]]
+
+=== a word class that matches a letter beyond ASCII
+patterns.findMatchesLimited
+"\\w+"
+"caf\u00e9"
+1
+---
+value: ["caf\u00e9"]
+
+=== a word class without Unicode that stops at a letter beyond ASCII
+patterns.findMatchesLimited
+"(?-u:\\w)+"
+"caf\u00e9"
+1
+---
+value: ["caf"]
+
+=== a Unicode letter class
+patterns.findMatchesLimited
+"\\p{L}+"
+"caf\u00e9"
+1
+---
+value: ["caf\u00e9"]
+
+=== a match without regard to case beyond ASCII
+patterns.findMatchesLimited
+"(?i)\u00e9"
+"\u00c9"
+1
+---
+value: ["\u00c9"]
+
+=== an empty alternation matching the empty text
+patterns.matchGlob
+"{}"
+""
+[]
+---
+value: true
+
+=== two double wildcards crossing delimiters
+patterns.matchGlob
+"a**b**c"
+"a.x.b.y.c"
+["."]
+---
+value: true
+
+=== the empty pattern against a text
+patterns.matchGlob
+""
+"anything"
+[]
+---
+value: false
+
+=== a single character wildcard against no character
+patterns.matchGlob
+"c?t"
+"ct"
+[]
+---
+value: false
+
+=== a pattern of many wildcards
+patterns.matchGlob
+"*****************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************"
+"test"
+[]
+---
+error: Pattern too long (max 1000 characters).
+
+=== an alternation with a character class in an alternative
+patterns.matchGlob
+"{cat,bat,[fr]at}"
+"rat"
+[]
+---
+value: true
+
+=== an alternation of one alternative
+patterns.matchGlob
+"{test}"
+"test"
+[]
+---
+value: true
+
+=== a pattern with a NUL character
+patterns.matchGlob
+"test\u0000pattern"
+"test\u0000pattern"
+[]
+---
+value: true
+
+=== a pattern with a line feed
+patterns.matchGlob
+"test\npattern"
+"test\npattern"
+[]
+---
+value: true
+
+=== a character class with two ampersands holds the ampersand
+patterns.matchGlobWithoutDelimiters
+"[a&&b]"
+"&"
+---
+value: true
+
+=== a character class with two tildes holds the tilde
+patterns.matchGlobWithoutDelimiters
+"[~~]"
+"~"
+---
+value: true
+
+=== a character class with an escaped hyphen holds the hyphen
+patterns.matchGlobWithoutDelimiters
+"[a\\-c]"
+"-"
+---
+value: true
+
+=== a character class with an escaped hyphen is no range
+patterns.matchGlobWithoutDelimiters
+"[a\\-c]"
+"b"
+---
+value: false
+
+=== a comma inside a character class of an alternative
+patterns.matchGlobWithoutDelimiters
+"{[a,b],x}"
+","
+---
+value: true
+
+=== a closing brace inside a character class of an alternative
+patterns.matchGlobWithoutDelimiters
+"{[}],x}"
+"}"
+---
+value: true
+
+=== a pattern of characters of the Basic Multilingual Plane without delimiters
+patterns.matchGlobWithoutDelimiters
+"\u65e5\u672c*"
+"\u65e5\u672c\u8a9e.txt"
+---
+value: true
+
+=== a pattern with a character outside the Basic Multilingual Plane without delimiters
+patterns.matchGlobWithoutDelimiters
+"\ud83c\udf89*"
+"\ud83c\udf89party.txt"
+---
+value: true
+
+=== an unclosed alternation without delimiters
+patterns.matchGlobWithoutDelimiters
+"a{b"
+"a"
+---
+error: Unclosed alternative group starting at position 1.
+
+=== an unclosed character class without delimiters
+patterns.matchGlobWithoutDelimiters
+"a[b"
+"a"
+---
+error: Unclosed character class starting at position 1.
+
+=== a template with an empty closing delimiter
+patterns.matchTemplate
+"test{{pattern}}"
+"test123"
+"{{"
+""
+---
+error: Delimiters cannot be empty.
+
+=== a doubled dollar sign in a replacement
+patterns.replaceAll
+"a"
+"a"
+"$$1"
+---
+value: "$1"
+
+=== a group reference in braces followed by a digit
+patterns.replaceAll
+"a"
+"(a)"
+"${1}0"
+---
+value: "a0"
+
+=== a text within the limit in characters but beyond it in bytes of UTF-8
+patterns.findMatches
+"a"
+"<50001 times é>"
+---
+error: The text is too long.
+
+=== a value of 100,001 characters without delimiters
+patterns.matchGlobWithoutDelimiters
+"a"
+"<100001 times a>"
+---
+error: The value is too long.

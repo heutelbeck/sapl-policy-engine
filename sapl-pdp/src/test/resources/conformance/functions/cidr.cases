@@ -3591,3 +3591,199 @@ cidr.isPublicRoutable
 "100:0:0:1::1"
 ---
 value: false
+
+=== a prefix length of 2 to the power of 32 plus 24 in anonymizeIp
+cidr.anonymizeIp
+"192.168.1.123"
+4294967320
+---
+error: Prefix 4294967320 out of range for IPv4 (0-32).
+
+=== a prefix length of 2 to the power of 32 plus 24 in canSubdivide
+cidr.canSubdivide
+"192.168.0.0/16"
+4294967320
+---
+error: Prefix 4294967320 out of range for IPv4 (0-32).
+
+=== a prefix length of 2 to the power of 32 plus 24 in sameSubnet
+cidr.sameSubnet
+"192.168.1.1"
+"192.168.1.2"
+4294967320
+---
+error: Prefix 4294967320 out of range for IPv4 (0-32).
+
+=== the address below the benchmark range
+cidr.isBenchmark
+"198.17.255.255"
+---
+value: false
+
+=== the address below the range of carrier-grade NAT
+cidr.isCgnat
+"100.63.255.255"
+---
+value: false
+
+=== the address below the first documentation range
+cidr.isDocumentation
+"192.0.1.255"
+---
+value: false
+
+=== the address above the second documentation range
+cidr.isDocumentation
+"198.51.101.0"
+---
+value: false
+
+=== the address below the IPv6 documentation range
+cidr.isDocumentation
+"2001:db7:ffff:ffff:ffff:ffff:ffff:ffff"
+---
+value: false
+
+=== the address below the link-local range
+cidr.isLinkLocal
+"169.253.255.255"
+---
+value: false
+
+=== the last address of the IPv6 link-local range
+cidr.isLinkLocal
+"febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+---
+value: true
+
+=== the address below the loopback range
+cidr.isLoopback
+"126.255.255.255"
+---
+value: false
+
+=== the address below the multicast range
+cidr.isMulticast
+"223.255.255.255"
+---
+value: false
+
+=== the address above the private range 10.0.0.0/8
+cidr.isPrivateIpv4
+"11.0.0.0"
+---
+value: false
+
+=== the address below the private range 172.16.0.0/12
+cidr.isPrivateIpv4
+"172.15.255.255"
+---
+value: false
+
+=== the address below the private range 192.168.0.0/16
+cidr.isPrivateIpv4
+"192.167.1.1"
+---
+value: false
+
+=== the address above the private range 192.168.0.0/16
+cidr.isPrivateIpv4
+"192.169.1.1"
+---
+value: false
+
+=== the whole IPv4 range is not publicly routable
+cidr.isPublicRoutable
+"0.0.0.0/0"
+---
+value: false
+
+=== the whole IPv6 range is not publicly routable
+cidr.isPublicRoutable
+"::/0"
+---
+value: false
+
+=== the global unicast range as a whole is not publicly routable
+cidr.isPublicRoutable
+"2000::/3"
+---
+value: false
+
+=== a range of two addresses with one that is not publicly routable
+cidr.isPublicRoutable
+"192.0.0.8/31"
+---
+value: false
+
+=== an address of the deprecated 6to4 relay anycast range is not publicly routable
+cidr.isPublicRoutable
+"192.88.99.1"
+---
+value: false
+
+=== an address of the AS112 range is publicly routable
+cidr.isPublicRoutable
+"192.31.196.1"
+---
+value: true
+
+=== an IPv6 address outside the global unicast range is not publicly routable
+cidr.isPublicRoutable
+"4000::1"
+---
+value: false
+
+=== the unspecified IPv6 address is not publicly routable
+cidr.isPublicRoutable
+"::"
+---
+value: false
+
+=== an IPv6 multicast address is not publicly routable
+cidr.isPublicRoutable
+"ff02::1"
+---
+value: false
+
+=== a 6to4 address is not publicly routable
+cidr.isPublicRoutable
+"2002::1"
+---
+value: false
+
+=== an IPv4 mapped IPv6 address is not publicly routable
+cidr.isPublicRoutable
+"::ffff:8.8.8.8"
+---
+value: false
+
+=== isValid of a range with two slashes
+cidr.isValid
+"192.168.1.0//24"
+---
+value: false
+
+=== a range of two public blocks is publicly routable
+cidr.isPublicRoutable
+"8.0.0.0/7"
+---
+value: true
+
+=== a public IPv6 range is publicly routable
+cidr.isPublicRoutable
+"2606:4700::/32"
+---
+value: true
+
+=== a private range written with host bits is not publicly routable
+cidr.isPublicRoutable
+"10.0.0.5/8"
+---
+value: false
+
+=== a public range written with host bits is publicly routable
+cidr.isPublicRoutable
+"8.8.8.8/8"
+---
+value: true

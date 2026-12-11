@@ -731,3 +731,63 @@ encoding.base64UrlEncode
 "???"
 ---
 value: "Pz8_"
+
+=== a text with a NUL character decoded from Base64
+encoding.base64Decode
+"U2h1YgBOaWdndXJhdGg="
+---
+value: "Shub\u0000Niggurath"
+
+=== a text with a NUL character encoded in Base64
+encoding.base64Encode
+"Shub\u0000Niggurath"
+---
+value: "U2h1YgBOaWdndXJhdGg="
+
+=== a text with a NUL character decoded from hexadecimal
+encoding.hexDecode
+"456c646572005468696e6773"
+---
+value: "Elder\u0000Things"
+
+=== a text with a NUL character encoded in hexadecimal
+encoding.hexEncode
+"Elder\u0000Things"
+---
+value: "456c646572005468696e6773"
+
+=== two characters and one padding are no valid Base64
+encoding.isValidBase64
+"Zg="
+---
+value: false
+
+=== two characters and one padding are not strictly valid Base64
+encoding.isValidBase64Strict
+"Zg="
+---
+value: false
+
+=== two characters and one padding are no valid URL-safe Base64
+encoding.isValidBase64Url
+"Zg="
+---
+value: false
+
+=== two characters and one padding are not strictly valid URL-safe Base64
+encoding.isValidBase64UrlStrict
+"Zg="
+---
+value: false
+
+=== a padding in the middle is not strictly valid URL-safe Base64
+encoding.isValidBase64UrlStrict
+"QX=pdGhvdGg="
+---
+value: false
+
+=== a URL-safe Base64 text with padding is valid
+encoding.isValidBase64Url
+"QXphdGhvdGg="
+---
+value: true
