@@ -36,6 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
@@ -184,7 +185,8 @@ class KeysFunctionLibraryTests {
                 corrupted
                 -----END CERTIFICATE-----""", "Not a certificate at all", "The Necronomicon, bound in human flesh", """
                 -----BEGIN CERTIFICATE-----
-                -----END CERTIFICATE-----""");
+                -----END CERTIFICATE-----""",
+                Base64.getEncoder().encodeToString(rsaCertificatePem.getBytes(StandardCharsets.UTF_8)));
     }
 
     @MethodSource("invalidCertificates")

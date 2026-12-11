@@ -70,6 +70,7 @@
 - The `time` functions and the `<time.*>` attributes refuse the time zone names under `SystemV/`, which the IANA time zone database no longer holds.
 - `semver.isPreRelease` is true only with pre-release identifiers. Caret ranges below 1.0 follow node-semver.
 - `x509.extractCommonName` returns the most specific CN.
+- `x509` refuses a certificate whose validity has fractional seconds, and the Base64 of a PEM text where the Base64 of a certificate is expected.
 - EC keys must use P-256, P-384 or P-521.
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
@@ -122,6 +123,7 @@
 - The read timeout of the HTTP PIP bounds the whole answer to a request with its body, the response headers of server-sent events and the WebSocket handshake. Its error values tell the kind of a failure and no longer show header values, whole URLs or texts of internal exceptions. The HTTP client of the default PIPs connects within 10 seconds, as documented.
 - `<time.localTimeIsAfter>`, `<time.localTimeIsBefore>`, `<time.localTimeIsBetween>`, `<time.weekdayIn>`, `<time.dayOfWeekBetween>`, `<time.monthIn>` and `<time.monthBetween>` tell what holds at the time the clock shows, also after the clock was set, in an hour that the clocks of a time zone skip or repeat and on a day that a time zone leaves out or begins twice. `localTimeIsBefore` no longer stays `true` after a checkpoint in a skipped hour. They tell a value once per change and read the names of days and months independently of the locale of the JVM.
 - `<time.nowIsAfter>`, `<time.nowIsBefore>` and `<time.nowIsBetween>` opened exactly at the time they name tell the value of that time, for which the named time counts as reached. Before, they told the value of the time before it until the change set for that time had run.
+- `<x509.isCurrentlyValid>` and `<x509.isExpired>` tell a certificate valid at its notAfter and expired at the first instant after it.
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
 - An error of a function carries the location of the call.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.

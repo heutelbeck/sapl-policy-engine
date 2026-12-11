@@ -139,6 +139,14 @@ public class X509FunctionLibrary {
             - The certificate input is limited to 256 KB (262144 characters), whether PEM-encoded or Base64 DER.
 
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
+
+            ## Validity Before 1970
+
+            The Java engine and the Rust engine of SAPL differ for a certificate whose notBefore
+            or notAfter is before `1970-01-01T00:00:00Z`. The Java engine reads such a certificate.
+            In the Rust engine it is an error for every function and attribute of `x509`, because
+            the ASN.1 library of that engine counts time from 1970. Policies meant for both
+            engines must not rely on such certificates.
             """;
 
     private static final String RETURNS_TEXT = """
@@ -165,14 +173,26 @@ public class X509FunctionLibrary {
             }
             """;
 
-    static final String ERROR_FAILED_TO_CHECK_DNS_NAMES  = "Failed to check DNS names: %s";
-    static final String ERROR_FAILED_TO_CHECK_IP_ADDRS   = "Failed to check IP addresses: %s";
-    static final String ERROR_FAILED_TO_ENCODE_CERT      = "Failed to encode certificate: %s";
-    static final String ERROR_FAILED_TO_EXTRACT_SANS     = "Failed to extract subject alternative names: %s";
-    static final String ERROR_HASH_ALGORITHM_UNSUPPORTED = "Hash algorithm not supported: %s.";
-    static final String ERROR_INVALID_ISO8601_FORMAT     = "Invalid ISO 8601 timestamp format: %s.";
-    static final String ERROR_INVALID_TIMESTAMP          = "Invalid timestamp: %s";
-    static final String ERROR_NO_COMMON_NAME             = "Certificate subject does not contain a Common Name.";
+    static final String ERROR_FAILED_TO_CHECK_DNS_NAME        = "Failed to check DNS name: %s";
+    static final String ERROR_FAILED_TO_CHECK_DNS_NAMES       = "Failed to check DNS names: %s";
+    static final String ERROR_FAILED_TO_CHECK_IP_ADDRESS      = "Failed to check IP address: %s";
+    static final String ERROR_FAILED_TO_CHECK_IP_ADDRESSES    = "Failed to check IP addresses: %s";
+    static final String ERROR_FAILED_TO_CHECK_VALIDITY        = "Failed to check validity: %s";
+    static final String ERROR_FAILED_TO_ENCODE_CERTIFICATE    = "Failed to encode certificate: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_COMMON_NAME   = "Failed to extract common name: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_FINGERPRINT   = "Failed to extract fingerprint: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_ISSUER_DN     = "Failed to extract issuer DN: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_NOT_AFTER     = "Failed to extract notAfter date: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_NOT_BEFORE    = "Failed to extract notBefore date: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_SANS          = "Failed to extract subject alternative names: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_SERIAL_NUMBER = "Failed to extract serial number: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_SUBJECT_DN    = "Failed to extract subject DN: %s";
+    static final String ERROR_FAILED_TO_MATCH_FINGERPRINT     = "Failed to match fingerprint: %s";
+    static final String ERROR_FAILED_TO_PARSE_CERTIFICATE     = "Failed to parse certificate: %s";
+    static final String ERROR_HASH_ALGORITHM_UNSUPPORTED      = "Hash algorithm not supported: %s.";
+    static final String ERROR_INVALID_ISO8601_FORMAT          = "Invalid ISO 8601 timestamp format: %s.";
+    static final String ERROR_INVALID_TIMESTAMP               = "Invalid timestamp: %s";
+    static final String ERROR_NO_COMMON_NAME                  = "Certificate subject does not contain a Common Name.";
 
     private static final String IPV4_OCTET   = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
     private static final Regex  IPV4_LITERAL = LinearRegex
@@ -211,7 +231,7 @@ public class X509FunctionLibrary {
     public static Value parseCertificate(TextValue certificatePem) {
         return withCertificate(certificatePem.value(),
                 certificate -> ValueJsonMarshaller.fromJsonNode(buildCertificateObject(certificate)),
-                "Failed to parse certificate");
+                ERROR_FAILED_TO_PARSE_CERTIFICATE);
     }
 
     @Function(docs = """
@@ -231,7 +251,7 @@ public class X509FunctionLibrary {
     public static Value extractSubjectDn(TextValue certificatePem) {
         return withCertificate(certificatePem.value(),
                 certificate -> Value.of(certificate.getSubjectX500Principal().getName()),
-                "Failed to extract subject DN");
+                ERROR_FAILED_TO_EXTRACT_SUBJECT_DN);
     }
 
     @Function(docs = """
@@ -250,7 +270,8 @@ public class X509FunctionLibrary {
             """, schema = RETURNS_TEXT)
     public static Value extractIssuerDn(TextValue certificatePem) {
         return withCertificate(certificatePem.value(),
-                certificate -> Value.of(certificate.getIssuerX500Principal().getName()), "Failed to extract issuer DN");
+                certificate -> Value.of(certificate.getIssuerX500Principal().getName()),
+                ERROR_FAILED_TO_EXTRACT_ISSUER_DN);
     }
 
     @Function(docs = """
@@ -277,7 +298,7 @@ public class X509FunctionLibrary {
                 return Value.error(ERROR_NO_COMMON_NAME);
             }
             return Value.of(commonName);
-        }, "Failed to extract common name");
+        }, ERROR_FAILED_TO_EXTRACT_COMMON_NAME);
     }
 
     @Function(docs = """
@@ -296,7 +317,8 @@ public class X509FunctionLibrary {
             """, schema = RETURNS_TEXT)
     public static Value extractSerialNumber(TextValue certificatePem) {
         return withCertificate(certificatePem.value(),
-                certificate -> Value.of(certificate.getSerialNumber().toString()), "Failed to extract serial number");
+                certificate -> Value.of(certificate.getSerialNumber().toString()),
+                ERROR_FAILED_TO_EXTRACT_SERIAL_NUMBER);
     }
 
     @Function(docs = """
@@ -316,7 +338,7 @@ public class X509FunctionLibrary {
     public static Value extractNotBefore(TextValue certificatePem) {
         return withCertificate(certificatePem.value(),
                 certificate -> Value.of(certificate.getNotBefore().toInstant().toString()),
-                "Failed to extract notBefore date");
+                ERROR_FAILED_TO_EXTRACT_NOT_BEFORE);
     }
 
     @Function(docs = """
@@ -338,7 +360,7 @@ public class X509FunctionLibrary {
     public static Value extractNotAfter(TextValue certificatePem) {
         return withCertificate(certificatePem.value(),
                 certificate -> Value.of(certificate.getNotAfter().toInstant().toString()),
-                "Failed to extract notAfter date");
+                ERROR_FAILED_TO_EXTRACT_NOT_AFTER);
     }
 
     @Function(docs = """
@@ -358,7 +380,7 @@ public class X509FunctionLibrary {
             """, schema = RETURNS_TEXT)
     public static Value extractFingerprint(TextValue certificatePem, TextValue algorithm) {
         return withCertificate(certificatePem.value(),
-                certificate -> computeFingerprint(certificate, algorithm.value()), "Failed to extract fingerprint");
+                certificate -> computeFingerprint(certificate, algorithm.value()), ERROR_FAILED_TO_EXTRACT_FINGERPRINT);
     }
 
     @Function(docs = """
@@ -388,7 +410,7 @@ public class X509FunctionLibrary {
             }
             val matches = ((TextValue) fingerprintResult).value().equalsIgnoreCase(expectedFingerprint.value());
             return Value.of(matches);
-        }, "Failed to match fingerprint");
+        }, ERROR_FAILED_TO_MATCH_FINGERPRINT);
     }
 
     @Function(docs = """
@@ -423,7 +445,7 @@ public class X509FunctionLibrary {
             } catch (CertificateParsingException exception) {
                 return Value.error(ERROR_FAILED_TO_EXTRACT_SANS.formatted(exception.getMessage()));
             }
-        }, "Failed to extract subject alternative names");
+        }, ERROR_FAILED_TO_EXTRACT_SANS);
     }
 
     @Function(docs = """
@@ -457,7 +479,7 @@ public class X509FunctionLibrary {
             }
 
             return Value.of(false);
-        }, "Failed to check DNS name");
+        }, ERROR_FAILED_TO_CHECK_DNS_NAME);
     }
 
     @Function(docs = """
@@ -481,9 +503,9 @@ public class X509FunctionLibrary {
                 val subjectAltNames = CertificateUtils.extractSubjectAlternativeNames(certificate);
                 return Value.of(containsIpAddress(subjectAltNames, targetIp));
             } catch (CertificateParsingException exception) {
-                return Value.error(ERROR_FAILED_TO_CHECK_IP_ADDRS.formatted(exception.getMessage()));
+                return Value.error(ERROR_FAILED_TO_CHECK_IP_ADDRESSES.formatted(exception.getMessage()));
             }
-        }, "Failed to check IP address");
+        }, ERROR_FAILED_TO_CHECK_IP_ADDRESS);
     }
 
     /**
@@ -577,7 +599,7 @@ public class X509FunctionLibrary {
             } catch (CryptoException exception) {
                 return Value.error(ERROR_INVALID_TIMESTAMP.formatted(exception.getMessage()));
             }
-        }, "Failed to check validity");
+        }, ERROR_FAILED_TO_CHECK_VALIDITY);
     }
 
     /**
@@ -590,21 +612,18 @@ public class X509FunctionLibrary {
      * the certificate string in PEM or DER format
      * @param operation
      * the operation to perform on the certificate
-     * @param errorPrefix
-     * the prefix for error messages
+     * @param errorTemplate
+     * the template of the error message, which takes the cause
      *
      * @return the result of the operation or an error
      */
     private static Value withCertificate(String certificateString,
-            java.util.function.Function<X509Certificate, Value> operation, String errorPrefix) {
+            java.util.function.Function<X509Certificate, Value> operation, String errorTemplate) {
         try {
             val certificate = CertificateUtils.parseCertificate(certificateString);
             return operation.apply(certificate);
         } catch (CertificateException | RuntimeException exception) {
-            val message      = exception.getMessage();
-            val errorMessage = message != null && message.endsWith(".") ? errorPrefix + ": " + message
-                    : errorPrefix + ": " + message + ".";
-            return Value.error(errorMessage);
+            return Value.error(errorTemplate.formatted(exception.getMessage()));
         }
     }
 
@@ -628,7 +647,7 @@ public class X509FunctionLibrary {
         } catch (NoSuchAlgorithmException exception) {
             return Value.error(ERROR_HASH_ALGORITHM_UNSUPPORTED.formatted(algorithm));
         } catch (CertificateEncodingException exception) {
-            return Value.error(ERROR_FAILED_TO_ENCODE_CERT.formatted(exception.getMessage()));
+            return Value.error(ERROR_FAILED_TO_ENCODE_CERTIFICATE.formatted(exception.getMessage()));
         }
     }
 

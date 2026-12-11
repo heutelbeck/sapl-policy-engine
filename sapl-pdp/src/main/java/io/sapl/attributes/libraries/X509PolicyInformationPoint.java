@@ -63,18 +63,20 @@ public class X509PolicyInformationPoint {
             A certificate progresses through up to three states:
 
             * **Not yet valid** (before notBefore): `isCurrentlyValid` emits `false`, `isExpired` emits `true`
-            * **Valid** (between notBefore and notAfter): `isCurrentlyValid` emits `true`, `isExpired` emits `false`
+            * **Valid** (from notBefore through notAfter, inclusive): `isCurrentlyValid` emits `true`, `isExpired` emits `false`
             * **Expired** (after notAfter): `isCurrentlyValid` emits `false`, `isExpired` emits `true`
 
             State transitions happen automatically at the exact boundary instants with zero
-            polling overhead. Each transition triggers policy re-evaluation.
+            polling overhead. Each transition triggers policy re-evaluation. The certificate is
+            valid at the instant notAfter and expired at the first instant after it (RFC 5280,
+            4.1.2.5).
 
             ## Reactive Behavior
 
             Example timeline for a certificate with notBefore=now+10s and notAfter=now+60s:
             * t=0s:  Emits false (not yet valid)
             * t=10s: Emits true (certificate became valid, policy re-evaluated)
-            * t=60s: Emits false (certificate expired, policy re-evaluated)
+            * first instant after t=60s: Emits false (certificate expired, policy re-evaluated)
 
             ## Usage Examples
 
@@ -91,6 +93,14 @@ public class X509PolicyInformationPoint {
             deny
                 subject.clientCertificate.<x509.isExpired>;
             ```
+
+            ## Validity Before 1970
+
+            The Java engine and the Rust engine of SAPL differ for a certificate whose notBefore
+            or notAfter is before `1970-01-01T00:00:00Z`. The Java engine reads such a certificate.
+            In the Rust engine it is an error for every function and attribute of `x509`, because
+            the ASN.1 library of that engine counts time from 1970. Policies meant for both
+            engines must not rely on such certificates.
             """;
 
     static final String ERROR_FAILED_TO_PARSE_CERTIFICATE = "Failed to parse certificate: %s";
@@ -113,9 +123,10 @@ public class X509PolicyInformationPoint {
      * Reactively monitors whether an X.509 certificate is currently within its
      * validity period.
      * <p>
-     * Emits {@code true} when the current time is between the certificate's
-     * notBefore and notAfter dates, and {@code false} otherwise. Automatically
-     * transitions at the exact boundary instants.
+     * Emits {@code true} when the current time is from the certificate's
+     * notBefore through its notAfter, inclusive, and {@code false} otherwise.
+     * Automatically transitions to {@code true} at notBefore and to {@code false}
+     * at the first instant after notAfter.
      *
      * @param certPem the PEM-encoded X.509 certificate
      * @return a reactive stream of boolean values reflecting current validity
@@ -140,9 +151,13 @@ public class X509PolicyInformationPoint {
             val certificate = CertificateUtils.parseCertificate(certPem.value());
             val notBefore   = certificate.getNotBefore().toInstant();
             val notAfter    = certificate.getNotAfter().toInstant();
+            // RFC 5280, 4.1.2.5: the validity period runs from notBefore through
+            // notAfter, inclusive. The certificate is expired from the first instant
+            // after notAfter that the clock can tell.
+            val expiredFrom = notAfter.plusNanos(1);
             val now         = clock.instant();
 
-            if (!notAfter.isAfter(notBefore)) {
+            if (notAfter.isBefore(notBefore)) {
                 return Streams.just(Value.FALSE);
             }
 
@@ -159,14 +174,14 @@ public class X509PolicyInformationPoint {
                             Streams.scheduledAt(Value.TRUE, notBefore, scheduler));
                 }
                 return Streams.concat(Streams.just(Value.FALSE), Streams.scheduledAt(Value.TRUE, notBefore, scheduler),
-                        Streams.scheduledAt(Value.FALSE, notAfter, scheduler));
+                        Streams.scheduledAt(Value.FALSE, expiredFrom, scheduler));
             }
 
             if (isBeyondSchedulingHorizon(notAfter, now)) {
                 return Streams.just(Value.TRUE);
             }
 
-            return Streams.concat(Streams.just(Value.TRUE), Streams.scheduledAt(Value.FALSE, notAfter, scheduler));
+            return Streams.concat(Streams.just(Value.TRUE), Streams.scheduledAt(Value.FALSE, expiredFrom, scheduler));
 
         } catch (CertificateException | CryptoException exception) {
             return Streams.error(ERROR_FAILED_TO_PARSE_CERTIFICATE.formatted(exception.getMessage()));

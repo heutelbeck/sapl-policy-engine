@@ -48,6 +48,7 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.ERROR_INVALID_B
 @UtilityClass
 public class PemUtils {
 
+    static final String ERROR_CERTIFICATE_NOT_DER = "Certificate is not DER encoded.";
     static final String ERROR_INPUT_TOO_LARGE     = "Cryptographic input exceeds the maximum length of %s characters.";
     static final String ERROR_NO_PEM_CONTENT      = "No PEM content found.";
     static final String ERROR_PEM_DECODING_FAILED = "PEM decoding failed: %s";
@@ -56,6 +57,10 @@ public class PemUtils {
     // Keys, certificates, and JWK sets are kilobyte-scale. This generous cap
     // excludes pathological input.
     static final int MAX_INPUT_CHARS = 256 * 1024;
+
+    // A certificate is a SEQUENCE, so its DER starts with this tag. A certificate
+    // factory reads bytes that start otherwise as text that holds a PEM block.
+    private static final byte DER_SEQUENCE_TAG = 0x30;
 
     /**
      * Decodes PEM-encoded content from a string to raw DER bytes.
@@ -127,7 +132,9 @@ public class PemUtils {
 
     /**
      * Decodes certificate content to raw DER bytes. Handles both PEM format
-     * (with headers) and raw Base64 DER format.
+     * (with headers) and raw Base64 DER format. The decoded bytes must start
+     * with the DER tag of a SEQUENCE, as every certificate does, so Base64 of a
+     * PEM text is refused.
      *
      * @param certificateString
      * the certificate string in PEM or Base64 DER format
@@ -135,13 +142,19 @@ public class PemUtils {
      * @return the decoded certificate bytes
      *
      * @throws CryptoException
-     * if decoding fails
+     * if decoding fails or the decoded bytes do not start as DER
      */
     public static byte[] decodeCertificatePem(String certificateString) {
+        final byte[] certificateBytes;
         if (certificateString.contains("BEGIN CERTIFICATE")) {
-            return decodePem(certificateString);
+            certificateBytes = decodePem(certificateString);
+        } else {
+            certificateBytes = decodeBase64(certificateString, "certificate");
         }
-        return decodeBase64(certificateString, "certificate");
+        if (certificateBytes.length == 0 || certificateBytes[0] != DER_SEQUENCE_TAG) {
+            throw new CryptoException(ERROR_CERTIFICATE_NOT_DER);
+        }
+        return certificateBytes;
     }
 
     /**

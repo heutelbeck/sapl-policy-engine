@@ -19,9 +19,17 @@ package io.sapl.functions.libraries.crypto;
 
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.bouncycastle.asn1.ASN1GeneralizedTime;
+import org.bouncycastle.asn1.x509.Time;
+import org.bouncycastle.cert.X509CertificateHolder;
 
 import java.io.ByteArrayInputStream;
-import java.security.cert.*;
+import java.io.IOException;
+import java.security.cert.CertificateEncodingException;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
+import java.security.cert.CertificateParsingException;
+import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
@@ -36,8 +44,12 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.CERTIFICATE_TYP
 @UtilityClass
 public class CertificateUtils {
 
+    static final String ERROR_VALIDITY_FRACTIONAL_SECONDS = "Certificate validity contains fractional seconds.";
+
     /**
-     * Parses an X.509 certificate from PEM or DER format.
+     * Parses an X.509 certificate from PEM or DER format. A certificate whose
+     * validity is written as GeneralizedTime with fractional seconds is
+     * refused, because RFC 5280, 4.1.2.5.2 forbids them.
      *
      * @param certificateString
      * the certificate string in PEM or DER format
@@ -45,7 +57,8 @@ public class CertificateUtils {
      * @return the parsed X509Certificate
      *
      * @throws CryptoException
-     * if PEM decoding fails
+     * if PEM decoding fails, the decoded bytes are not DER, or the validity
+     * contains fractional seconds
      * @throws CertificateException
      * if certificate parsing fails
      */
@@ -53,7 +66,36 @@ public class CertificateUtils {
         val certificateFactory = getCertificateFactory();
         val certificateBytes   = PemUtils.decodeCertificatePem(certificateString);
         val inputStream        = new ByteArrayInputStream(certificateBytes);
-        return (X509Certificate) certificateFactory.generateCertificate(inputStream);
+        val certificate        = (X509Certificate) certificateFactory.generateCertificate(inputStream);
+        if (hasFractionalSecondsInValidity(certificate)) {
+            throw new CryptoException(ERROR_VALIDITY_FRACTIONAL_SECONDS);
+        }
+        return certificate;
+    }
+
+    /**
+     * Tells from the encoding of a certificate whether one of the two times of
+     * its validity has fractional seconds. The times the certificate factory
+     * returns do not show it: they hold milliseconds, so a fraction of zero or
+     * below a millisecond is lost.
+     */
+    private static boolean hasFractionalSecondsInValidity(X509Certificate certificate) throws CertificateException {
+        try {
+            val encoded = new X509CertificateHolder(certificate.getEncoded()).toASN1Structure();
+            return hasFractionalSeconds(encoded.getStartDate()) || hasFractionalSeconds(encoded.getEndDate());
+        } catch (IOException exception) {
+            throw new CertificateParsingException(exception.getMessage(), exception);
+        }
+    }
+
+    private static boolean hasFractionalSeconds(Time time) {
+        // The fraction of a GeneralizedTime follows a full stop or a comma (X.680).
+        // Neither character occurs elsewhere in it. A UTCTime has no fraction.
+        if (time.toASN1Primitive() instanceof ASN1GeneralizedTime generalizedTime) {
+            val text = generalizedTime.getTimeString();
+            return text.indexOf('.') >= 0 || text.indexOf(',') >= 0;
+        }
+        return false;
     }
 
     /**
