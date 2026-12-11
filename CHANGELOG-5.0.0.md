@@ -43,6 +43,7 @@
 - The HTTP PIP refuses the header `Transfer-Encoding`, `urlParameters` that are no object of texts, numbers and booleans, and an object or array as the `body` of a WebSocket request. A binary WebSocket message is an error value instead of being dropped. A request names `SAPL/<version>` as its `User-Agent` unless `headers` sets one.
 - The Traccar PIP takes as entity only the identifier of a device or geofence, a whole number greater than zero in decimal digits. Before, an entity such as an empty text or `0` returned the data of other devices and geofences.
 - The Traccar PIP sends a token in the header `Authorization: Bearer`, no longer in the URL. Credentials directly under `secrets.traccar` count only for the default server, and a `baseUrl` with a query or a fragment is refused.
+- The HTTP PIP reads the entry that `secretsKey` names only from the secrets of the PDP. An entry of the subscription secrets is named with the new `subscriptionSecretsKey`. A header that both entries set is an error.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.

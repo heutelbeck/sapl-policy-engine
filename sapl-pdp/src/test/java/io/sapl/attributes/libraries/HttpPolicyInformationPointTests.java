@@ -224,7 +224,7 @@ class HttpPolicyInformationPointTests {
         void whenSubscriptionSecretsHaveNamedHeadersThenHeadersInRequest() {
             val subSecrets = namedHttpSecrets(SECRET_KEY, "X-Sub-Key", "sub-value");
             val ctx        = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, subSecrets);
-            val request    = requestWithSecretsKey("https://example.com", SECRET_KEY);
+            val request    = requestWithSubscriptionSecretsKey("https://example.com", SECRET_KEY);
 
             val merged = HttpPolicyInformationPoint.mergeHeaders(ctx, request);
 
@@ -251,26 +251,14 @@ class HttpPolicyInformationPointTests {
         void whenSubscriptionAndPolicyOverlapThenPolicyWins() {
             val subSecrets = namedHttpSecrets(SECRET_KEY, "X-Trace", "sub");
             val ctx        = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, subSecrets);
-            val request    = requestWithKeyAndHeader("https://example.com", SECRET_KEY, "X-Trace", "policy");
+            val request    = ObjectValue.builder()
+                    .putAll(requestWithSubscriptionSecretsKey("https://example.com", SECRET_KEY))
+                    .put("headers", ObjectValue.builder().put("X-Trace", Value.of("policy")).build()).build();
 
             val merged = HttpPolicyInformationPoint.mergeHeaders(ctx, request);
 
             val headers = (ObjectValue) merged.get("headers");
             assertThat(((TextValue) headers.get("X-Trace")).value()).isEqualTo("policy");
-        }
-
-        @Test
-        @DisplayName("pdpSecrets override both policy and subscription on three-way conflict")
-        void whenAllThreeSourcesOverlapThenPdpWins() {
-            val pdpSecrets = namedHttpSecrets(SECRET_KEY, "X-Trace", "pdp");
-            val subSecrets = namedHttpSecrets(SECRET_KEY, "X-Trace", "sub");
-            val ctx        = new AttributeAccessContext(Value.EMPTY_OBJECT, pdpSecrets, subSecrets);
-            val request    = requestWithKeyAndHeader("https://example.com", SECRET_KEY, "X-Trace", "policy");
-
-            val merged = HttpPolicyInformationPoint.mergeHeaders(ctx, request);
-
-            val headers = (ObjectValue) merged.get("headers");
-            assertThat(((TextValue) headers.get("X-Trace")).value()).isEqualTo("pdp");
         }
 
         @Test
@@ -630,7 +618,7 @@ class HttpPolicyInformationPointTests {
                     arguments("secret with no allowedBaseUrls declared", noDestCtx,
                             requestWithSecretsKey("https://api.corp", "svc")),
                     arguments("subscription secret to a disallowed host", subCtx,
-                            requestWithSecretsKey("https://attacker.example.com", "svc")));
+                            requestWithSubscriptionSecretsKey("https://attacker.example.com", "svc")));
         }
 
         @Test
@@ -692,6 +680,108 @@ class HttpPolicyInformationPointTests {
             StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
                     .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class));
             verify(mockClient, never()).httpRequest(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Secrets of the PDP and of the subscription")
+    class SecretsOfThePdpAndOfTheSubscription {
+
+        private static final String API       = "https://api.corp";
+        private static final String OF_PDP    = "operator-api";
+        private static final String OF_CALLER = "caller-api";
+
+        @MethodSource("sentHeaders")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a key reads only the secrets it names, and the request carries neither key")
+        void whenAKeyNamesAnEntryThenOnlyTheSecretsOfThatKeyAreRead(String name, ObjectValue pdpSecrets,
+                ObjectValue subscriptionSecrets, ObjectValue request, ObjectValue expectedHeaders) {
+            stubHttpRequest(mockClient);
+            val ctx = new AttributeAccessContext(Value.EMPTY_OBJECT, pdpSecrets, subscriptionSecrets);
+            val pip = new HttpPolicyInformationPoint(mockClient);
+
+            pip.get(ctx, request);
+
+            val captor = ArgumentCaptor.forClass(ObjectValue.class);
+            verify(mockClient, times(1)).httpRequest(eq("GET"), captor.capture());
+            val expected = ObjectValue.builder().put("baseUrl", Value.of(API));
+            if (!expectedHeaders.isEmpty()) {
+                expected.put("headers", expectedHeaders);
+            }
+            assertThat(captor.getValue()).isEqualTo(expected.build());
+        }
+
+        static java.util.stream.Stream<Arguments> sentHeaders() {
+            val none          = Value.EMPTY_OBJECT;
+            val ofPdp         = namedHttpSecretsWithDest(OF_PDP, API, "X-Operator", "operator");
+            val ofCaller      = namedHttpSecretsWithDest(OF_CALLER, API, "X-Caller", "caller");
+            val sameNameAtPdp = namedHttpSecretsWithDest("shared", API, "X-Trace", "operator");
+            val sameNameAtSub = namedHttpSecretsWithDest("shared", API, "X-Trace", "caller");
+            return java.util.stream.Stream.of(
+                    arguments("secretsKey names an entry of the PDP", ofPdp, none, requestWithSecretsKey(API, OF_PDP),
+                            headers("X-Operator", "operator")),
+                    arguments("subscriptionSecretsKey names an entry of the subscription", none, ofCaller,
+                            requestWithSubscriptionSecretsKey(API, OF_CALLER), headers("X-Caller", "caller")),
+                    arguments("both keys name entries with different headers", ofPdp, ofCaller,
+                            requestWithBothSecretsKeys(API, OF_PDP, OF_CALLER),
+                            ObjectValue.builder().put("X-Caller", Value.of("caller"))
+                                    .put("X-Operator", Value.of("operator")).build()),
+                    arguments("secretsKey names an entry that only the subscription has", none, ofCaller,
+                            requestWithSecretsKey(API, OF_CALLER), none),
+                    arguments("subscriptionSecretsKey names an entry that only the PDP has", ofPdp, none,
+                            requestWithSubscriptionSecretsKey(API, OF_PDP), none),
+                    arguments("both have an entry of the name and only secretsKey names it", sameNameAtPdp,
+                            sameNameAtSub, requestWithSecretsKey(API, "shared"), headers("X-Trace", "operator")),
+                    arguments("both have an entry of the name and only subscriptionSecretsKey names it", sameNameAtPdp,
+                            sameNameAtSub, requestWithSubscriptionSecretsKey(API, "shared"),
+                            headers("X-Trace", "caller")),
+                    arguments("neither key is given", ofPdp, ofCaller, baseRequest(API), none),
+                    arguments(
+                            "subscriptionSecretsKey is no text", none, ofCaller, ObjectValue.builder()
+                                    .put("baseUrl", Value.of(API)).put("subscriptionSecretsKey", Value.of(123)).build(),
+                            none));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusedRequests")
+        @DisplayName("a request that the secrets do not allow is an error and never reaches the client")
+        void whenTheSecretsDoNotAllowTheRequestThenErrorAndNoCall(String name, ObjectValue pdpSecrets,
+                ObjectValue subscriptionSecrets, ObjectValue request, Value expectedError) {
+            val ctx    = new AttributeAccessContext(Value.EMPTY_OBJECT, pdpSecrets, subscriptionSecrets);
+            val pip    = new HttpPolicyInformationPoint(mockClient);
+            val stream = pip.get(ctx, request);
+            StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
+                    .awaitsNext(v -> assertThat(v).isEqualTo(expectedError));
+            verify(mockClient, never()).httpRequest(any(), any());
+        }
+
+        static java.util.stream.Stream<Arguments> refusedRequests() {
+            val bothKeys  = requestWithBothSecretsKeys(API, OF_PDP, OF_CALLER);
+            val elsewhere = "https://elsewhere.corp";
+            return java.util.stream.Stream.of(
+                    arguments("both entries set the same header",
+                            namedHttpSecretsWithDest(OF_PDP, API, "X-Trace", "operator"),
+                            namedHttpSecretsWithDest(OF_CALLER, API, "X-Trace", "caller"), bothKeys,
+                            Value.error(HttpPolicyInformationPoint.ERROR_SECRET_HEADER_COLLISION, OF_PDP, OF_CALLER,
+                                    "X-Trace")),
+                    arguments("both entries set the same header in another case",
+                            namedHttpSecretsWithDest(OF_PDP, API, "X-Trace", "operator"),
+                            namedHttpSecretsWithDest(OF_CALLER, API, "x-trace", "caller"), bothKeys,
+                            Value.error(HttpPolicyInformationPoint.ERROR_SECRET_HEADER_COLLISION, OF_PDP, OF_CALLER,
+                                    "X-Trace")),
+                    arguments("the entry of the subscription does not permit the destination",
+                            namedHttpSecretsWithDest(OF_PDP, API, "X-Operator", "operator"),
+                            namedHttpSecretsWithDest(OF_CALLER, elsewhere, "X-Caller", "caller"), bothKeys,
+                            Value.error(HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED, OF_CALLER,
+                                    API)),
+                    arguments("the entry of the PDP does not permit the destination",
+                            namedHttpSecretsWithDest(OF_PDP, elsewhere, "X-Operator", "operator"),
+                            namedHttpSecretsWithDest(OF_CALLER, API, "X-Caller", "caller"), bothKeys, Value.error(
+                                    HttpPolicyInformationPoint.ERROR_SECRET_DESTINATION_NOT_PERMITTED, OF_PDP, API)));
+        }
+
+        private static ObjectValue headers(String name, String value) {
+            return ObjectValue.builder().put(name, Value.of(value)).build();
         }
     }
 
@@ -989,6 +1079,17 @@ class HttpPolicyInformationPointTests {
 
     private static ObjectValue requestWithSecretsKey(String url, String secretsKey) {
         return ObjectValue.builder().put("baseUrl", Value.of(url)).put("secretsKey", Value.of(secretsKey)).build();
+    }
+
+    private static ObjectValue requestWithSubscriptionSecretsKey(String url, String subscriptionSecretsKey) {
+        return ObjectValue.builder().put("baseUrl", Value.of(url))
+                .put("subscriptionSecretsKey", Value.of(subscriptionSecretsKey)).build();
+    }
+
+    private static ObjectValue requestWithBothSecretsKeys(String url, String secretsKey,
+            String subscriptionSecretsKey) {
+        return ObjectValue.builder().put("baseUrl", Value.of(url)).put("secretsKey", Value.of(secretsKey))
+                .put("subscriptionSecretsKey", Value.of(subscriptionSecretsKey)).build();
     }
 
     private static ObjectValue requestWithPathAndSecretsKey(String url, Value path) {

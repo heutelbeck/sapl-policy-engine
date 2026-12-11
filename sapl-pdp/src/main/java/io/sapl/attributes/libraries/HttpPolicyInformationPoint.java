@@ -47,7 +47,7 @@ import java.util.function.Function;
 @PolicyInformationPoint(name = "http", description = HttpPolicyInformationPoint.DESCRIPTION, pipDocumentation = HttpPolicyInformationPoint.DOCUMENTATION)
 public class HttpPolicyInformationPoint {
 
-    public static final String DESCRIPTION   = "This Policy Information Point to get and monitor HTTP based information.";
+    public static final String DESCRIPTION   = "This Policy Information Point gets and monitors HTTP based information.";
     public static final String DOCUMENTATION = """
             This Policy Information Point provides means to source attribute data by consuming
             HTTP-based APIs and WebSockets.
@@ -80,10 +80,11 @@ public class HttpPolicyInformationPoint {
             | `accept` | text | `"application/json"` | Accepted response media type. |
             | `contentType` | text | `"application/json"` | Media type of the request body. |
             | `maxResponseBytes` | number | `1048576` | Maximum response body, SSE event, or WebSocket message size in bytes. An oversized payload fails closed to an error value. |
-            | `secretsKey` | text | (none) | Selects a named credential set from secrets (see below). |
+            | `secretsKey` | text | (none) | Selects a named credential set from the secrets of the PDP (see below). |
+            | `subscriptionSecretsKey` | text | (none) | Selects a named credential set from the secrets of the subscription (see below). |
 
-            The `secretsKey` field is request metadata and is stripped before the HTTP request is
-            sent.
+            The `secretsKey` and `subscriptionSecretsKey` fields are request metadata and are
+            stripped before the HTTP request is sent.
 
             A request names the engine as its user agent with the header `User-Agent: SAPL/<version>`,
             unless `headers` sets a `User-Agent` itself.
@@ -100,9 +101,11 @@ public class HttpPolicyInformationPoint {
             embedded directly in policies.
 
             Every credential is a **named** entry that declares both its headers and the
-            destinations it may be sent to. A policy selects an entry with `secretsKey`. It can
-            never supply the credential itself, and the entry can never be sent to a URL outside
-            its `allowedBaseUrls`. There is no unnamed default credential.
+            destinations it may be sent to. A policy selects an entry of the `secrets` section in
+            `pdp.json` with `secretsKey`, and an entry of the subscription secrets with
+            `subscriptionSecretsKey`. It can never supply the credential itself, and the entry can
+            never be sent to a URL outside its `allowedBaseUrls`. There is no unnamed default
+            credential, and secrets that the policy does not name are not used.
 
             ### Named Credentials
 
@@ -114,9 +117,10 @@ public class HttpPolicyInformationPoint {
             | `allowedBaseUrls` | The destinations the entry may be sent to. Required. An entry that declares none permits nothing. |
 
             For a request with `"secretsKey": "weather-api"`, the PDP resolves
-            `secrets.http.weather-api` from each secrets source, checks the request URL, which is
-            the `baseUrl` followed by the `path`, against that entry's `allowedBaseUrls`, and
-            attaches its `headers` only if the destination is permitted.
+            `secrets.http.weather-api` from the `secrets` section in `pdp.json`, checks the request
+            URL, which is the `baseUrl` followed by the `path`, against that entry's
+            `allowedBaseUrls`, and attaches its `headers` only if the destination is permitted.
+            `secretsKey` never reads the subscription secrets.
 
             An `allowedBaseUrls` prefix matches by scheme, host, and port, then by path prefix at
             a segment boundary. It is a structural match, not a string prefix, so
@@ -129,14 +133,15 @@ public class HttpPolicyInformationPoint {
             ### Header Precedence
 
             Header precedence (highest to lowest):
-            1. **pdpSecrets** -- operator-configured secrets always win
-            2. **Policy headers** -- non-credential headers specified in the `requestSettings` object
-            3. **subscriptionSecrets** -- headers from the authorization subscription
+            1. **pdpSecrets**: headers of the entry that `secretsKey` names
+            2. **Policy headers**: non-credential headers specified in the `requestSettings` object
+            3. **subscriptionSecrets**: headers of the entry that `subscriptionSecretsKey` names
 
-            When headers from multiple sources use the same header name, the higher-priority
-            source overwrites the lower-priority value. Each secrets source authorizes the
-            destination through its own entry, so a credential can only reach a host that source
-            bound it to.
+            When a secret and the policy use the same header name, the higher-priority source
+            overwrites the lower-priority value. A header that both named entries set is a
+            misconfiguration. The request is refused with an error and nothing is sent. Each entry
+            authorizes the destination through its own `allowedBaseUrls`, so a credential can only
+            reach a host its source bound it to.
 
             ### Multi-Service Secrets Example
 
@@ -169,8 +174,20 @@ public class HttpPolicyInformationPoint {
             ### Subscription Secrets
 
             Subscription secrets follow the same named structure and can be supplied per
-            authorization subscription. They have the lowest priority and are overridden by both
-            policy headers and pdpSecrets headers.
+            authorization subscription. A policy selects one of their entries with
+            `subscriptionSecretsKey`, which never reads the `secrets` section in `pdp.json`. A
+            request can name an entry of each source:
+
+            ```json
+            {
+              "baseUrl": "https://api.weather.example/v1",
+              "secretsKey": "weather-api",
+              "subscriptionSecretsKey": "caller-token"
+            }
+            ```
+
+            Headers of the subscription secrets have the lowest priority and are overridden by
+            policy headers.
 
             ## Security
 
@@ -180,8 +197,9 @@ public class HttpPolicyInformationPoint {
 
             * A `requestSettings.headers` object that carries a credential header
               (`Authorization` or `Proxy-Authorization`) is rejected. Supply credentials through
-              the `secrets` channels instead and select them with `secretsKey`. The `secretsKey`
-              field itself is non-sensitive metadata and is safe to use in policies.
+              the `secrets` channels instead and select them with `secretsKey` or
+              `subscriptionSecretsKey`. Both fields are non-sensitive metadata and are safe to use
+              in policies.
             * A named secret is attached only when the request URL, which is the `baseUrl` followed
               by the `path`, matches that secret's `allowedBaseUrls`. This is the URL the request is
               sent to. A secret with no matching entry, including one that declares none, is never
@@ -208,20 +226,22 @@ public class HttpPolicyInformationPoint {
     private static final String SECRETS_HEADERS           = "headers";
     private static final String SECRETS_HTTP              = "http";
     private static final String SECRETS_KEY               = "secretsKey";
+    private static final String SUBSCRIPTION_SECRETS_KEY  = "subscriptionSecretsKey";
 
     // Header names that carry authentication material. A policy must never supply
     // these itself. Credentials come only from the operator or subscription
     // secrets channels. Compared case-insensitively.
     private static final Set<String> CREDENTIAL_HEADER_NAMES = Set.of("authorization", "proxy-authorization");
 
-    static final String ERROR_POLICY_CREDENTIAL_HEADER         = "Policy-supplied requestSettings must not carry the credential header '%s'. Configure credentials in the secrets section and select them with 'secretsKey'.";
+    static final String ERROR_POLICY_CREDENTIAL_HEADER         = "Policy-supplied requestSettings must not carry the credential header '%s'. Configure credentials in the secrets section and select them with 'secretsKey' or 'subscriptionSecretsKey'.";
     static final String ERROR_SECRET_DESTINATION_NOT_PERMITTED = "The secret '%s' does not permit the destination '%s'. Add a matching prefix to that secret's allowedBaseUrls, or correct the request URL.";
+    static final String ERROR_SECRET_HEADER_COLLISION          = "The secret '%s' of the PDP and the secret '%s' of the subscription both set the header '%s'. A header must come from one secret only.";
 
     /**
-     * The credential selection requested by {@code requestSettings.secretsKey}.
-     * Distinguishes an absent key (flat default fallback) from a
-     * present-but-not-text
-     * key (specified-but-unresolvable, fail closed) from a named key.
+     * The credential selection requested by {@code requestSettings.secretsKey} or
+     * by {@code requestSettings.subscriptionSecretsKey}. Distinguishes an absent
+     * key from a present-but-not-text key (specified-but-unresolvable, fail
+     * closed) from a named key.
      */
     private sealed interface SecretsKeySelection {
         record Absent() implements SecretsKeySelection {}
@@ -676,13 +696,14 @@ public class HttpPolicyInformationPoint {
     }
 
     /**
-     * Enforces the two credential invariants before the request is sent, then
+     * Enforces the three credential invariants before the request is sent, then
      * dispatches through {@code sender}. First, a policy must not supply a
      * credential header itself. Second, every secret that contributes headers
      * must permit the request destination through its own {@code allowedBaseUrls}
      * contract. The destination is the URL of {@code baseUrl} and {@code path},
-     * which is the URL the client sends the request to. Either violation returns
-     * an error value and no request is made.
+     * which is the URL the client sends the request to. Third, the secret of the
+     * PDP and the secret of the subscription must not set the same header. Any
+     * violation returns an error value and no request is made.
      */
     private static Stream<Value> guardAndSend(AttributeAccessContext ctx, ObjectValue requestSettings,
             Function<ObjectValue, Stream<Value>> sender) {
@@ -693,6 +714,10 @@ public class HttpPolicyInformationPoint {
         val destinationViolation = secretDestinationViolation(ctx, requestSettings);
         if (destinationViolation != null) {
             return Streams.just(destinationViolation);
+        }
+        val headerCollision = secretHeaderCollision(ctx, requestSettings);
+        if (headerCollision != null) {
+            return Streams.just(headerCollision);
         }
         return sender.apply(mergeHeaders(ctx, requestSettings));
     }
@@ -708,22 +733,54 @@ public class HttpPolicyInformationPoint {
 
     /**
      * Fails closed when a selected secret contributes headers but does not permit
-     * the request destination. Each secrets source authorizes the destination
-     * independently through its own entry, so a credential can only reach a host
-     * the operator (or the subscription) bound it to. A secret with no matching
-     * {@code allowedBaseUrls} entry, including one that declares none, permits
-     * nothing.
+     * the request destination. The secret of the PDP and the secret of the
+     * subscription each authorize the destination through their own entry, so a
+     * credential can only reach a host the operator (or the subscription) bound
+     * it to. A secret with no matching {@code allowedBaseUrls} entry, including
+     * one that declares none, permits nothing.
      */
     private static @Nullable Value secretDestinationViolation(AttributeAccessContext ctx, ObjectValue requestSettings) {
-        val secretsKey = extractSecretsKey(requestSettings);
-        if (!(secretsKey instanceof SecretsKeySelection.Named(var name))) {
+        val destination = BlockingWebClient.requestUrl(requestSettings).orElse(null);
+        val ofPdp       = secretDestinationViolation(ctx.pdpSecrets().expose(),
+                extractSecretsKey(requestSettings, SECRETS_KEY), destination);
+        if (ofPdp != null) {
+            return ofPdp;
+        }
+        return secretDestinationViolation(ctx.subscriptionSecrets().expose(),
+                extractSecretsKey(requestSettings, SUBSCRIPTION_SECRETS_KEY), destination);
+    }
+
+    private static @Nullable Value secretDestinationViolation(ObjectValue secrets, SecretsKeySelection secretsKey,
+            @Nullable String destination) {
+        if (secretsKey instanceof SecretsKeySelection.Named(var name)
+                && !resolveHttpHeaders(secrets, secretsKey).isEmpty()
+                && !destinationPermitted(secrets, name, destination)) {
+            return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(destination));
+        }
+        return null;
+    }
+
+    /**
+     * Fails closed when the secret of the PDP and the secret of the subscription
+     * both set a header of the same name. Header names are case-insensitive. Two
+     * values for one header are a misconfiguration, and neither source is
+     * silently preferred.
+     */
+    private static @Nullable Value secretHeaderCollision(AttributeAccessContext ctx, ObjectValue requestSettings) {
+        val pdpKey              = extractSecretsKey(requestSettings, SECRETS_KEY);
+        val subscriptionKey     = extractSecretsKey(requestSettings, SUBSCRIPTION_SECRETS_KEY);
+        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets().expose(), pdpKey);
+        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets().expose(), subscriptionKey);
+        if (!(pdpKey instanceof SecretsKeySelection.Named(var pdpName))
+                || !(subscriptionKey instanceof SecretsKeySelection.Named(var subscriptionName))) {
             return null;
         }
-        val destination = BlockingWebClient.requestUrl(requestSettings).orElse(null);
-        for (val secrets : List.of(ctx.pdpSecrets().expose(), ctx.subscriptionSecrets().expose())) {
-            if (!resolveHttpHeaders(secrets, secretsKey).isEmpty()
-                    && !destinationPermitted(secrets, name, destination)) {
-                return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(destination));
+        // The same names as the merge of the headers takes for one header.
+        for (val header : pdpHeaders.keySet()) {
+            for (val other : subscriptionHeaders.keySet()) {
+                if (header.toLowerCase(Locale.ROOT).equals(other.toLowerCase(Locale.ROOT))) {
+                    return Value.error(ERROR_SECRET_HEADER_COLLISION, pdpName, subscriptionName, header);
+                }
             }
         }
         return null;
@@ -842,13 +899,14 @@ public class HttpPolicyInformationPoint {
     }
 
     static ObjectValue mergeHeaders(AttributeAccessContext ctx, ObjectValue requestSettings) {
-        val secretsKey          = extractSecretsKey(requestSettings);
-        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets().expose(), secretsKey);
+        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets().expose(),
+                extractSecretsKey(requestSettings, SUBSCRIPTION_SECRETS_KEY));
         val policyHeaders       = extractPolicyHeaders(requestSettings);
-        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets().expose(), secretsKey);
+        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets().expose(),
+                extractSecretsKey(requestSettings, SECRETS_KEY));
 
         if (subscriptionHeaders.isEmpty() && policyHeaders.isEmpty() && pdpHeaders.isEmpty()) {
-            return stripSecretsKey(requestSettings);
+            return stripSecretsKeys(requestSettings);
         }
 
         // HTTP header names are case-insensitive, so a higher-priority source must
@@ -864,14 +922,8 @@ public class HttpPolicyInformationPoint {
             headers.put(entry.getKey(), entry.getValue());
         }
 
-        val builder = ObjectValue.builder();
-        for (val entry : requestSettings.entrySet()) {
-            if (!SECRETS_KEY.equals(entry.getKey())) {
-                builder.put(entry.getKey(), entry.getValue());
-            }
-        }
-        builder.put(BlockingWebClient.HEADERS, headers.build());
-        return builder.build();
+        return ObjectValue.builder().putAll(stripSecretsKeys(requestSettings))
+                .put(BlockingWebClient.HEADERS, headers.build()).build();
     }
 
     private static void applyHeaders(LinkedHashMap<String, Map.Entry<String, Value>> merged, ObjectValue headers) {
@@ -885,37 +937,38 @@ public class HttpPolicyInformationPoint {
         // credential is exactly the "applies to any URL" shape this PIP must not
         // have. A request without a valid secretsKey contributes no secret headers.
         if (secrets == null || secrets.isEmpty() || !(secretsKey instanceof SecretsKeySelection.Named(var name))
-                || !(secrets.get(SECRETS_HTTP) instanceof ObjectValue httpObj)
-                || !(httpObj.get(name) instanceof ObjectValue namedObj)) {
+                || !(secrets.get(SECRETS_HTTP) instanceof ObjectValue httpSecrets)
+                || !(httpSecrets.get(name) instanceof ObjectValue namedSecrets)) {
             return Value.EMPTY_OBJECT;
         }
-        val h = namedObj.get(SECRETS_HEADERS);
-        return h instanceof ObjectValue hObj && !hObj.isEmpty() ? hObj : Value.EMPTY_OBJECT;
+        val secretHeaders = namedSecrets.get(SECRETS_HEADERS);
+        return secretHeaders instanceof ObjectValue headers && !headers.isEmpty() ? headers : Value.EMPTY_OBJECT;
     }
 
-    private static SecretsKeySelection extractSecretsKey(ObjectValue requestSettings) {
-        if (!requestSettings.containsKey(SECRETS_KEY)) {
+    private static SecretsKeySelection extractSecretsKey(ObjectValue requestSettings, String key) {
+        if (!requestSettings.containsKey(key)) {
             return new SecretsKeySelection.Absent();
         }
-        val v = requestSettings.get(SECRETS_KEY);
-        return v instanceof TextValue(var s) ? new SecretsKeySelection.Named(s) : new SecretsKeySelection.Malformed();
+        val secretsKey = requestSettings.get(key);
+        return secretsKey instanceof TextValue(var secretsKeyName) ? new SecretsKeySelection.Named(secretsKeyName)
+                : new SecretsKeySelection.Malformed();
     }
 
     private static ObjectValue extractPolicyHeaders(ObjectValue requestSettings) {
         if (!requestSettings.containsKey(BlockingWebClient.HEADERS)) {
             return Value.EMPTY_OBJECT;
         }
-        val h = requestSettings.get(BlockingWebClient.HEADERS);
-        return h instanceof ObjectValue obj && !obj.isEmpty() ? obj : Value.EMPTY_OBJECT;
+        val policyHeaders = requestSettings.get(BlockingWebClient.HEADERS);
+        return policyHeaders instanceof ObjectValue headers && !headers.isEmpty() ? headers : Value.EMPTY_OBJECT;
     }
 
-    private static ObjectValue stripSecretsKey(ObjectValue requestSettings) {
-        if (!requestSettings.containsKey(SECRETS_KEY)) {
+    private static ObjectValue stripSecretsKeys(ObjectValue requestSettings) {
+        if (!requestSettings.containsKey(SECRETS_KEY) && !requestSettings.containsKey(SUBSCRIPTION_SECRETS_KEY)) {
             return requestSettings;
         }
         val builder = ObjectValue.builder();
         for (val entry : requestSettings.entrySet()) {
-            if (!SECRETS_KEY.equals(entry.getKey())) {
+            if (!SECRETS_KEY.equals(entry.getKey()) && !SUBSCRIPTION_SECRETS_KEY.equals(entry.getKey())) {
                 builder.put(entry.getKey(), entry.getValue());
             }
         }
