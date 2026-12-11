@@ -30,13 +30,11 @@ import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_PLACEHOLDER_UNRESOLVED;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_SETTING_NOT_READ;
-import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_TYPE_MISSING;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_TYPE_OF_VOLATILE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_TYPE_VOLATILE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_UNKNOWN_FIELD;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_UNKNOWN_SETTING;
-import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_UNKNOWN_SSL_BUNDLE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.ERROR_UNKNOWN_TYPE;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.MOST_VOLATILE_VALUE_BYTES;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryFactory.WARN_INSECURE_TRANSPORT;
@@ -67,11 +65,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.boot.ssl.DefaultSslBundleRegistry;
-import org.springframework.boot.ssl.SslBundle;
-import org.springframework.boot.ssl.SslBundleKey;
-import org.springframework.boot.ssl.SslOptions;
-import org.springframework.boot.ssl.SslStoreBundle;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
@@ -94,13 +87,10 @@ class AttributeRepositoryFactoryTests {
     private static final String SETTINGS    = "io.sapl.pdp.embedded.attributeRepositories";
     private static final String SPLIT       = "io.sapl.pdp.embedded.attribute.repositories";
     private static final String VARIABLE    = "IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_";
-    private static final String BUNDLE      = "attribute-db";
-    private static final String UNSUPPORTED = "unsupported";
     private static final String PASSWORD    = "s3cret-of-the-database";
     private static final String PLACEHOLDER = "database.host";
 
-    private static final SslBundle TRUSTED      = SslBundle.systemDefault();
-    private static final long      WAIT_SECONDS = 20;
+    private static final long WAIT_SECONDS = 20;
 
     private static final String PDP_ID = "alpha";
 
@@ -187,15 +177,11 @@ class AttributeRepositoryFactoryTests {
         }
 
         @Test
-        @DisplayName("an instance that connects with TLS, trusting the JVM without an SSL bundle and the bundle it names")
-        void whenTlsThenTrustFromJvmOrNamedBundle() {
+        @DisplayName("an instance that connects with TLS and without a warning")
+        void whenInsecureTransportNotAllowedThenTls() {
             build(Map.of("instances.test.host", "db.invalid"));
-            val withoutBundle = TestAttributeRepositoryProvider.LAST_TRANSPORT.get();
-            build(Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", BUNDLE));
-            val withBundle = TestAttributeRepositoryProvider.LAST_TRANSPORT.get();
 
-            assertThat(withoutBundle.isPlainText()).isFalse();
-            assertThat(withBundle.sslBundle()).isSameAs(TRUSTED);
+            assertThat(TestAttributeRepositoryProvider.LAST_TRANSPORT.get()).isEqualTo(TransportSecurity.TLS);
             assertThat(getTestLogger(AttributeRepositoryFactory.class).getLoggingEvents()).isEmpty();
         }
 
@@ -219,7 +205,7 @@ class AttributeRepositoryFactoryTests {
                                     PREFIX + ".instances.test.allow-insecure-transport", "true",
                                     PREFIX + ".instances.volatile.max-value-bytes", "64",
                                     PREFIX + ".instances.volatile.pdp-ids.allow[0]", PDP_ID)));
-            val registry = AttributeRepositoryFactory.registry(environment, PREFIX, bundles(), 1);
+            val registry = AttributeRepositoryFactory.registry(environment, PREFIX, 1);
             built.add(registry);
 
             assertThat(registry.defaultRepositoryName()).isEqualTo("test");
@@ -244,7 +230,7 @@ class AttributeRepositoryFactoryTests {
         @DisplayName("the instances below a prefix without a dash, which has only one spelling")
         void whenPrefixWithoutDashThenBuilt() {
             val environment = environment(Map.of(), Map.of("SAPL_REPOSITORIES_INSTANCES_VOLATILE_MAXVALUEBYTES", "64"));
-            val registry    = AttributeRepositoryFactory.registry(environment, "sapl.repositories", bundles(), 1);
+            val registry    = AttributeRepositoryFactory.registry(environment, "sapl.repositories", 1);
             built.add(registry);
 
             assertThat(resultOfValueOver(registry, 64)).isEqualTo(new ValueTooLarge(64));
@@ -308,8 +294,9 @@ class AttributeRepositoryFactoryTests {
                             ERROR_UNKNOWN_FIELD.formatted("test", "hots")),
                     arguments("a field of a database at volatile", Map.of("instances.volatile.host", "db.invalid"),
                             ERROR_UNKNOWN_FIELD.formatted(VOLATILE, "host")),
-                    arguments("an SSL bundle at volatile", Map.of("instances.volatile.sslBundle", BUNDLE),
-                            ERROR_UNKNOWN_FIELD.formatted(VOLATILE, "sslBundle")),
+                    arguments("insecure transport at volatile",
+                            Map.of("instances.volatile.allowInsecureTransport", "true"),
+                            ERROR_UNKNOWN_FIELD.formatted(VOLATILE, "allowInsecureTransport")),
                     arguments("an unknown setting beside the instances", Map.of("capacity", "10"),
                             ERROR_UNKNOWN_SETTING.formatted("capacity")),
                     arguments("an unknown setting of two words beside the instances", Map.of("maxCapacity", "10"),
@@ -348,17 +335,7 @@ class AttributeRepositoryFactoryTests {
                     arguments("a default that is disabled",
                             Map.of("default", VOLATILE, "instances.volatile.enabled", "false"),
                             ERROR_DEFAULT_NOT_ENABLED.formatted(VOLATILE)),
-                    arguments("an unknown SSL bundle",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", "unknown"),
-                            ERROR_UNKNOWN_SSL_BUNDLE.formatted("test", "unknown")),
-                    arguments("an SSL bundle with insecure transport",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", BUNDLE,
-                                    "instances.test.allowInsecureTransport", "true"),
-                            ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT.formatted("test")),
-                    arguments("an SSL bundle whose options name a protocol the JVM does not support",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle", UNSUPPORTED),
-                            ERROR_INVALID_INSTANCE.formatted("test", OptionsSslContext.ERROR_UNSUPPORTED_OPTIONS)),
-                    arguments("a missing field of the database", Map.of("instances.test.sslBundle", BUNDLE),
+                    arguments("a missing field of the database", Map.of("instances.test.enabled", "true"),
                             ERROR_INVALID_INSTANCE.formatted("test",
                                     ProviderFields.ERROR_MISSING_FIELD.formatted("host"))),
                     arguments("a blank required field of the database", Map.of("instances.test.host", " "),
@@ -368,9 +345,9 @@ class AttributeRepositoryFactoryTests {
                             Map.of("instances.test.host", "${missing.host}"),
                             ERROR_PLACEHOLDER_UNRESOLVED.formatted("host", "test")),
                     arguments("a field of two words with a placeholder that cannot be resolved",
-                            Map.of("instances.test.host", "db.invalid", "instances.test.sslBundle",
-                                    "${missing.bundle}"),
-                            ERROR_PLACEHOLDER_UNRESOLVED.formatted("sslBundle", "test")),
+                            Map.of("instances.test.host", "db.invalid", "instances.test.allowInsecureTransport",
+                                    "${missing.transport}"),
+                            ERROR_PLACEHOLDER_UNRESOLVED.formatted("allowInsecureTransport", "test")),
                     arguments("a credential with a placeholder that cannot be resolved",
                             Map.of("instances.test.host", "db.invalid", "instances.test.password",
                                     PASSWORD + "${missing.password}"),
@@ -398,10 +375,9 @@ class AttributeRepositoryFactoryTests {
                 Map<String, Object> environmentVariables, String setting) {
             val environment = environment(Map.of(), environmentVariables);
             environment.getPropertySources().addLast(new MapPropertySource("split", properties));
-            val bundles = bundles();
 
             assertThatExceptionOfType(InvalidSettingsException.class)
-                    .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, bundles, 1))
+                    .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, 1))
                     .withMessage(ERROR_SETTING_NOT_READ.formatted(setting, SETTINGS, VARIABLE))
                     .withMessageNotContaining(PASSWORD);
         }
@@ -418,9 +394,8 @@ class AttributeRepositoryFactoryTests {
         @DisplayName("on a capacity of less than one")
         void whenCapacityNotPositiveThenRefused() {
             val environment = environment(Map.of(), Map.of());
-            val bundles     = bundles();
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, bundles, 0))
+                    .isThrownBy(() -> AttributeRepositoryFactory.registry(environment, PREFIX, 0))
                     .withMessage(AttributeRepositoryFactory.ERROR_CAPACITY_NOT_POSITIVE.formatted(0));
         }
     }
@@ -448,8 +423,7 @@ class AttributeRepositoryFactoryTests {
     }
 
     private AttributeRepositoryRegistry build(Map<String, Object> settings, Map<String, Object> environmentVariables) {
-        val registry = AttributeRepositoryFactory.registry(environment(settings, environmentVariables), PREFIX,
-                bundles(), 1);
+        val registry = AttributeRepositoryFactory.registry(environment(settings, environmentVariables), PREFIX, 1);
         built.add(registry);
         return registry;
     }
@@ -468,13 +442,5 @@ class AttributeRepositoryFactoryTests {
                 new SystemEnvironmentPropertySource(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, environmentVariables));
         environment.getPropertySources().addFirst(new MapPropertySource("test", properties));
         return environment;
-    }
-
-    private static DefaultSslBundleRegistry bundles() {
-        val bundles = new DefaultSslBundleRegistry();
-        bundles.registerBundle(BUNDLE, TRUSTED);
-        bundles.registerBundle(UNSUPPORTED,
-                SslBundle.of(SslStoreBundle.NONE, SslBundleKey.NONE, SslOptions.of(null, Set.of("TLSv9"))));
-        return bundles;
     }
 }

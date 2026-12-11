@@ -29,18 +29,18 @@ import org.postgresql.ssl.WrappedFactory;
 import lombok.val;
 
 /**
- * The bridge from an SSL bundle to the PostgreSQL JDBC driver, which takes the
+ * The bridge from an SSL context to the PostgreSQL JDBC driver, which takes the
  * factory of its TLS sockets only as the name of a class. The provider
- * registers the socket factory of a bundle under a key and passes the key as
+ * registers the socket factory of a context under a key and passes the key as
  * the argument of the factory in the connection properties. The driver
  * creates this class with the properties of each connection, and it wraps the
  * registered factory of the key. The driver verifies the host name itself.
  *
  * @since 5.0.0
  */
-public final class SslBundleSocketFactory extends WrappedFactory {
+public final class RegisteredSocketFactory extends WrappedFactory {
 
-    static final String ERROR_UNKNOWN_KEY = "No SSL bundle is registered for the PostgreSQL connection.";
+    static final String ERROR_UNKNOWN_KEY = "No socket factory is registered for the PostgreSQL connection.";
 
     /** The connection property that carries the key of the registered factory. */
     static final String ARGUMENT = "sslfactoryarg";
@@ -55,7 +55,7 @@ public final class SslBundleSocketFactory extends WrappedFactory {
      * @throws IllegalStateException if the properties name no registered
      * factory
      */
-    public SslBundleSocketFactory(Properties connectionProperties) {
+    public RegisteredSocketFactory(Properties connectionProperties) {
         val key        = connectionProperties.getProperty(ARGUMENT);
         val registered = key == null ? null : FACTORIES.get(key);
         if (registered == null) {

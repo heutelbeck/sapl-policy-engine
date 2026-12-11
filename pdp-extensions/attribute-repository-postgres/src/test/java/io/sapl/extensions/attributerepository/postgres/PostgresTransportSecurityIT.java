@@ -45,8 +45,8 @@ import io.sapl.extensions.attributerepository.TransportSecurityContractTests;
 import lombok.val;
 
 /**
- * Connects to PostgreSQL in clear text and with TLS through the bridge from
- * the SSL bundle to the driver.
+ * Connects to PostgreSQL in clear text and with TLS through the socket
+ * factory that the provider registers for the driver.
  */
 @DisplayName("PostgreSQL with and without TLS")
 class PostgresTransportSecurityIT extends TransportSecurityContractTests {

@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.boot.diagnostics.FailureAnalyzer;
-import org.springframework.boot.ssl.DefaultSslBundleRegistry;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.support.SpringFactoriesLoader;
@@ -75,8 +74,7 @@ class InvalidSettingsFailureAnalyzerTests {
     private static InvalidSettingsException invalidSettingsOf(Map<String, Object> settings) {
         val environment = new StandardEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("test", settings));
-        val bundles = new DefaultSslBundleRegistry();
         return catchThrowableOfType(InvalidSettingsException.class,
-                () -> AttributeRepositoryFactory.registry(environment, PREFIX, bundles, 1).close());
+                () -> AttributeRepositoryFactory.registry(environment, PREFIX, 1).close());
     }
 }

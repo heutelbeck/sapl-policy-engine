@@ -215,7 +215,6 @@ io.sapl.pdp.embedded.attributeRepositories:
       database: sapl
       username: sapl
       password: ${KUNDEA_DB_PASSWORD}
-      sslBundle: attribute-db
       pdpIds:
         allow: [kundea, kundea-test]
     kundeb:
@@ -232,10 +231,6 @@ io.sapl.pdp.embedded.attributeRepositories:
       host: localhost
       port: 6379
       allowInsecureTransport: true
-
-spring.ssl.bundle.pem.attribute-db:
-  truststore:
-    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
 | Property | Default | Description |
@@ -247,14 +242,13 @@ spring.ssl.bundle.pem.attribute-db:
 | `maxValueBytes` | `1048576` | The largest value, a whole number from `1` to what the database holds: 268435456 for Redis and for `volatile`, 134217728 for PostgreSQL and 16773120 for MongoDB. |
 | `pdpIds.allow` | | Only these PDP ids may use the instance. |
 | `pdpIds.deny` | | These PDP ids may not use the instance. `allow` and `deny` exclude each other. Without both every PDP id may use it. |
-| `sslBundle` | | The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. |
 | `allowInsecureTransport` | `false` | Connects to the database in clear text instead of TLS. |
 
-The other properties of an instance name its database, as the READMEs of `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis` list them. Secrets such as passwords come from environment variables or other property sources through placeholders. The node does not start with an unknown property, a value of the wrong type, a required property that is blank, a placeholder that cannot be resolved, a duration without a unit, an invalid name, an unknown type or one whose module is missing, `allow` and `deny` together, an entry of `allow` or `deny` that cannot be a PDP id, a `maxValueBytes` out of range, a `default` that names no enabled instance or an unknown `sslBundle`. The message names the instance and the property, never a value. A database that cannot be reached does not stop the start. The attributes of its instance are unavailable until it can be reached again, and it reconnects by itself.
+The other properties of an instance name its database, as the READMEs of `attribute-repository-postgres`, `attribute-repository-mongo` and `attribute-repository-redis` list them. Secrets such as passwords come from environment variables or other property sources through placeholders. The node does not start with an unknown property, a value of the wrong type, a required property that is blank, a placeholder that cannot be resolved, a duration without a unit, an invalid name, an unknown type or one whose module is missing, `allow` and `deny` together, an entry of `allow` or `deny` that cannot be a PDP id, a `maxValueBytes` out of range or a `default` that names no enabled instance. The message names the instance and the property, never a value. A database that cannot be reached does not stop the start. The attributes of its instance are unavailable until it can be reached again, and it reconnects by itself.
 
-An instance on a database connects with TLS and verifies the certificate of the database and its host name. Without an `sslBundle` the trust store of the JVM verifies the certificate, which the options `-Djavax.net.ssl.trustStore` and `-Djavax.net.ssl.trustStorePassword` replace by another one. The native image of the node carries the CA certificates of the JDK that built it as this trust store and takes the same two options at its start, in front of `server`. Only `allowInsecureTransport: true` lets it connect in clear text, and the node warns at start, naming the instance, that credentials and attribute values cross the network unprotected. `allowInsecureTransport` and `sslBundle` exclude each other.
+An instance on a database connects with TLS and verifies the certificate of the database and its host name. The trust store of the JVM verifies the certificate, which the options `-Djavax.net.ssl.trustStore` and `-Djavax.net.ssl.trustStorePassword` replace by another one. A database whose certificate a private certificate authority issued needs a trust store that holds this authority. The trust store holds for every instance, and no property of an instance changes it. The native image of the node carries the CA certificates of the JDK that built it as this trust store and takes the same two options at its start, in front of `server`. Only `allowInsecureTransport: true` lets it connect in clear text, and the node warns at start, naming the instance, that credentials and attribute values cross the network unprotected.
 
-With an `sslBundle` the connection enables only the cipher suites and protocols that the options of the bundle name, `spring.ssl.bundle.<type>.<name>.options.ciphers` and `options.enabled-protocols`. Without options the defaults of the JVM apply. The node does not start with options the JVM does not support. A database that shares no protocol or cipher suite with the options gets no connection, and the attributes of the instance are unavailable. The node reads the bundle once at start and does not follow a reload of the bundle, so a changed certificate or option takes effect with the next start. The driver of PostgreSQL reports a failed TLS handshake only as a failed connection with the SQL state `08006`, so the log of the node does not say whether the certificate, the host name or the protocol was refused. The log of the database does.
+A changed trust store takes effect with the next start of the node. The driver of PostgreSQL reports a failed TLS handshake only as a failed connection with the SQL state `08006`, so the log of the node does not say whether the certificate, the host name or the protocol was refused. The log of the database does. 
 
 An environment variable for these properties starts with `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_`, without an underscore between `ATTRIBUTE` and `REPOSITORIES`, and names a property of an instance without its hyphens:
 
@@ -263,11 +257,10 @@ An environment variable for these properties starts with `IO_SAPL_PDP_EMBEDDED_A
 | `default` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_DEFAULT` |
 | `instances.kundea.type` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_TYPE` |
 | `instances.kundea.maxValueBytes` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_MAXVALUEBYTES` |
-| `instances.kundea.sslBundle` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_SSLBUNDLE` |
 | `instances.kundea.allowInsecureTransport` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_ALLOWINSECURETRANSPORT` |
 | `instances.kundea.pdpIds.allow` | `IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_INSTANCES_KUNDEA_PDPIDS_ALLOW`, a list separated by commas |
 
-The node does not start with a setting below `io.sapl.pdp.embedded.attribute.repositories`, which is what `IO_SAPL_PDP_EMBEDDED_ATTRIBUTE_REPOSITORIES_` stands for, and names the right spelling. A variable that splits the name of a property of an instance, such as `..._KUNDEA_SSL_BUNDLE`, stops the start as an unknown property.
+The node does not start with a setting below `io.sapl.pdp.embedded.attribute.repositories`, which is what `IO_SAPL_PDP_EMBEDDED_ATTRIBUTE_REPOSITORIES_` stands for, and names the right spelling. A variable that splits the name of a property of an instance, such as `..._KUNDEA_MAX_VALUE_BYTES`, stops the start as an unknown property.
 
 The field `attributeRepository` of the `pdp.json` of a PDP id names its instance, `default` applies without it. A configuration that names an unknown or disabled instance, or one that does not allow its PDP id, is rejected with a message that names the PDP id and the instance, and the PDP id keeps its last configuration. A new configuration only changes the instance the policies of the PDP id read. Nothing is built or closed, and the values in the instance before stay there. They are back when the PDP id uses that instance again. PDP ids that use the same instance never see the values of each other.
 

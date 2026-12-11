@@ -16,7 +16,7 @@
 #   .github/scripts/native-node-smoke-test.sh java -cp "<classpath>" io.sapl.node.SaplNodeApplication
 #
 # The attribute repository case starts PostgreSQL in a container and needs
-# docker, openssl and curl. Without docker it fails, unless SMOKE_SKIP_DATABASE=1
+# docker, openssl, keytool and curl. Without docker it fails, unless SMOKE_SKIP_DATABASE=1
 # says that the machine has none.
 #
 set -u
@@ -249,9 +249,10 @@ reflectionPattern='MissingReflectionRegistrationError|Cannot reflectively|Unsupp
 stop_server
 expect_no_reflection_errors "server lifecycle free of native reflection errors" "$WORK/server.log"
 
-# Attribute repository instance on PostgreSQL with TLS through an SSL bundle.
-# The settings of an instance are bound to records, and the PostgreSQL driver
-# creates the socket factory of the SSL bundle by its class name. Both use
+# Attribute repository instance on PostgreSQL with TLS, whose certificate the
+# trust store of the node holds. The settings of an instance are bound to
+# records, and the PostgreSQL driver creates the socket factory of its TLS
+# connections by its class name. Both use
 # reflection, which a native image only has where it is registered, and a
 # missing registration only shows when a node with such an instance starts and
 # connects. The PDP id uses the instance through its pdp.json, a value is
@@ -259,12 +260,22 @@ expect_no_reflection_errors "server lifecycle free of native reflection errors" 
 # whether the sessions of the attribute repository use TLS.
 attribute_repository_case() {
     local certs="$WORK/certs" config="$WORK/config" pdp="$WORK/attribute-pdp"
-    local password port written read sessions
+    local password trust_password port written read sessions
+    local -a trust
     mkdir -p "$certs" "$config" "$pdp"
     password="$(openssl rand -hex 16)"
+    trust_password="$(openssl rand -hex 16)"
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" \
         -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
         -keyout "$certs/key.pem" -out "$certs/certificate.pem" >/dev/null 2>&1
+
+    if ! keytool -importcert -noprompt -alias attribute-db -file "$certs/certificate.pem" \
+        -keystore "$certs/trust.p12" -storetype PKCS12 -storepass "$trust_password" >/dev/null 2>&1; then
+        fail "trust store with the certificate of the database is created" "keytool could not create it"
+        return
+    fi
+    trust=("-Djavax.net.ssl.trustStore=$certs/trust.p12" "-Djavax.net.ssl.trustStoreType=PKCS12"
+        "-Djavax.net.ssl.trustStorePassword=$trust_password")
 
     # PostgreSQL reads its key only if the user of the database owns it and
     # nobody else may read it, so the container copies it before the start.
@@ -284,9 +295,6 @@ attribute_repository_case() {
     port="$(docker port "$DATABASE" 5432/tcp | head -1 | sed 's/.*://')"
 
     cat >"$config/application.yml" <<YAML
-spring.ssl.bundle.pem.attribute-db:
-  truststore:
-    certificate: file:$certs/certificate.pem
 io.sapl.pdp.embedded.attributeRepositories:
   instances:
     smoke:
@@ -296,7 +304,6 @@ io.sapl.pdp.embedded.attributeRepositories:
       database: postgres
       username: postgres
       password: \${SMOKE_DATABASE_PASSWORD}
-      sslBundle: attribute-db
       receiptRetention: P7D
       pdpIds:
         allow: [default]
@@ -310,7 +317,10 @@ YAML
 JSON
 
     printf '\nStarting server with an attribute repository instance on PostgreSQL\n'
-    SMOKE_DATABASE_PASSWORD="$password" "${SAPL[@]}" server --no-auth --server.port="$PORT" \
+    # A JVM and a native image both take the options of the trust store behind
+    # their first word, in front of the command.
+    SMOKE_DATABASE_PASSWORD="$password" "${SAPL[0]}" "${trust[@]}" "${SAPL[@]:1}" server --no-auth \
+        --server.port="$PORT" \
         --spring.config.additional-location="file:$config/" \
         --io.sapl.pdp.embedded.pdpConfigType=DIRECTORY \
         --io.sapl.pdp.embedded.configPath="$pdp" \

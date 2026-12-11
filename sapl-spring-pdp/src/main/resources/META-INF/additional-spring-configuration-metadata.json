@@ -99,11 +99,6 @@
       "defaultValue": "7d"
     },
     {
-      "name": "io.sapl.pdp.embedded.attribute-repositories.instances.postgres.ssl-bundle",
-      "type": "java.lang.String",
-      "description": "The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. Excludes allow-insecure-transport."
-    },
-    {
       "name": "io.sapl.pdp.embedded.attribute-repositories.instances.postgres.allow-insecure-transport",
       "type": "java.lang.Boolean",
       "description": "Connects to the database in clear text instead of TLS. A warning is logged at start.",
@@ -180,11 +175,6 @@
       "defaultValue": "7d"
     },
     {
-      "name": "io.sapl.pdp.embedded.attribute-repositories.instances.mongo.ssl-bundle",
-      "type": "java.lang.String",
-      "description": "The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. Excludes allow-insecure-transport."
-    },
-    {
       "name": "io.sapl.pdp.embedded.attribute-repositories.instances.mongo.allow-insecure-transport",
       "type": "java.lang.Boolean",
       "description": "Connects to the database in clear text instead of TLS. A warning is logged at start.",
@@ -256,11 +246,6 @@
       "type": "java.time.Duration",
       "description": "How long the database recognizes a repeated transaction, a duration in ISO-8601 such as P7D, at most ten years.",
       "defaultValue": "7d"
-    },
-    {
-      "name": "io.sapl.pdp.embedded.attribute-repositories.instances.redis.ssl-bundle",
-      "type": "java.lang.String",
-      "description": "The Spring SSL bundle whose trust verifies the certificate of the database and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. Excludes allow-insecure-transport."
     },
     {
       "name": "io.sapl.pdp.embedded.attribute-repositories.instances.redis.allow-insecure-transport",

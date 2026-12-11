@@ -25,6 +25,7 @@ import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.RealTimeScheduler;
 import io.sapl.api.test.stream.StreamAssertions;
+import io.sapl.api.test.tls.JvmTrustStore;
 import lombok.val;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,17 +36,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyStore;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.sapl.extensions.mqtt.MqttTestUtility.buildMqttPublishMessage;
@@ -113,47 +109,21 @@ class MqttPolicyInformationPointTlsIT {
     @DisplayName("with a trust store of the JVM that holds the authority of the MQTT broker")
     class TrustStoreOfTheJvm {
 
-        private static final String TRUST_STORE          = "javax.net.ssl.trustStore";
-        private static final String TRUST_STORE_PASSWORD = "javax.net.ssl.trustStorePassword";
-        private static final String TRUST_STORE_TYPE     = "javax.net.ssl.trustStoreType";
-        private static final String PASSWORD             = "changeit";
-
         @TempDir
         static Path directory;
 
-        private static final Map<String, String> PROPERTIES_BEFORE = new HashMap<>();
+        private static JvmTrustStore trustStore;
 
-        // The JVM reads its trust store from system properties, so the test stands in
-        // for the operator who starts the JVM with them.
         @BeforeAll
-        static void trustTheAuthority() throws GeneralSecurityException, IOException {
-            val certificate = CertificateFactory.getInstance("X.509")
+        static void trustTheAuthority() throws CertificateException {
+            val authority = CertificateFactory.getInstance("X.509")
                     .generateCertificate(new ByteArrayInputStream(AUTHORITY.getBytes(StandardCharsets.US_ASCII)));
-            val trustStore  = KeyStore.getInstance("PKCS12");
-            trustStore.load(null, null);
-            trustStore.setCertificateEntry("authority", certificate);
-            val file = directory.resolve("trust-store.p12");
-            try (val out = Files.newOutputStream(file)) {
-                trustStore.store(out, PASSWORD.toCharArray());
-            }
-            setProperty(TRUST_STORE, file.toString());
-            setProperty(TRUST_STORE_PASSWORD, PASSWORD);
-            setProperty(TRUST_STORE_TYPE, "PKCS12");
-        }
-
-        private static void setProperty(String name, String value) {
-            PROPERTIES_BEFORE.put(name, System.setProperty(name, value));
+            trustStore = JvmTrustStore.holding(authority, directory);
         }
 
         @AfterAll
         static void restoreTheTrustStore() {
-            PROPERTIES_BEFORE.forEach((name, value) -> {
-                if (value == null) {
-                    System.clearProperty(name);
-                } else {
-                    System.setProperty(name, value);
-                }
-            });
+            trustStore.close();
         }
 
         @Test

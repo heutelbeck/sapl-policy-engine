@@ -17,62 +17,58 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.security.GeneralSecurityException;
+
 import javax.net.ssl.SSLContext;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.ssl.SslBundle;
+
+import lombok.val;
 
 /**
- * How a database instance connects to its database. With an SSL bundle the
- * connection uses TLS, trusts the certificates of the bundle, verifies the
- * host name and enables only the cipher suites and protocols the options of
- * the bundle name. Without one the connection is in clear text, which an
- * instance allows only with {@code allowInsecureTransport}.
+ * How a database instance connects to its database. With TLS the connection
+ * trusts the certificates of the trust store of the JVM and verifies the host
+ * name. A connection in clear text is one an instance allows only with
+ * {@code allowInsecureTransport}.
  *
- * @param sslBundle the trust and the keys of the TLS connection, or
- * {@code null} for a connection in clear text
  * @since 5.0.0
  */
-public record TransportSecurity(@Nullable SslBundle sslBundle) {
+public enum TransportSecurity {
 
-    /**
-     * @return a connection in clear text
-     */
-    public static TransportSecurity plainText() {
-        return new TransportSecurity(null);
-    }
+    /** A TLS connection that trusts the trust store of the JVM. */
+    TLS,
 
-    /**
-     * @param sslBundle the trust and the keys of the connection
-     * @return a TLS connection with the bundle
-     */
-    public static TransportSecurity tls(SslBundle sslBundle) {
-        return new TransportSecurity(sslBundle);
-    }
+    /** A connection in clear text. */
+    PLAIN_TEXT;
+
+    static final String ERROR_NO_TLS_CONTEXT = "This JVM cannot create a TLS context.";
+
+    private static final String PROTOCOL = "TLS";
 
     /**
      * @return whether the connection is in clear text
      */
     public boolean isPlainText() {
-        return sslBundle == null;
+        return this == PLAIN_TEXT;
     }
 
     /**
-     * @return an SSL context of the bundle whose sockets and engines enable
-     * only the cipher suites and protocols the options of the bundle name, or
-     * {@code null} for a connection in clear text
-     * @throws InvalidSettingsException if the options name a cipher suite or a
-     * protocol the JVM does not support
+     * @return an SSL context that trusts the certificates the trust store of
+     * the JVM holds now, or {@code null} for a connection in clear text
+     * @throws InvalidSettingsException if the JVM cannot create a TLS context
      */
     public @Nullable SSLContext sslContext() {
-        return sslBundle == null ? null : OptionsSslContext.of(sslBundle);
-    }
-
-    /**
-     * @throws InvalidSettingsException if the options of the bundle name a
-     * cipher suite or a protocol the JVM does not support
-     */
-    void requireSupportedOptions() {
-        sslContext();
+        if (isPlainText()) {
+            return null;
+        }
+        try {
+            val context = SSLContext.getInstance(PROTOCOL);
+            // Without trust managers the context reads the trust store of the JVM. One it cannot read
+            // gives a context that trusts no certificate.
+            context.init(null, null, null);
+            return context;
+        } catch (GeneralSecurityException e) {
+            throw new InvalidSettingsException(ERROR_NO_TLS_CONTEXT, e);
+        }
     }
 }

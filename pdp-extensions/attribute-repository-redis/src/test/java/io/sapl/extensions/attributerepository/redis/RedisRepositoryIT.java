@@ -290,7 +290,7 @@ class RedisRepositoryIT extends AttributeRepositoryContractTests {
     void whenDatabaseConfiguredThenValuesKeptThere() {
         val fields = new Binder(new MapConfigurationPropertySource(Map.of("host", REDIS.getHost(), "port",
                 REDIS.getFirstMappedPort(), "database", 3, "keyPrefix", prefix)));
-        val store  = new RedisAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText());
+        val store  = new RedisAttributeRepositoryProvider().createStore(fields, TransportSecurity.PLAIN_TEXT);
         try (val repository = new PersistentAttributeRepository(store)) {
             val result = new CompletableFuture<PublishResult>();
             repository.publish(Transaction.of(PDP_ID, new Put(A, Value.of(1))), result::complete);

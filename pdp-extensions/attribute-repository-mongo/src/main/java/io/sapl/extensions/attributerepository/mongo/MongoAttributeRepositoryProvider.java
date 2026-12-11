@@ -54,7 +54,7 @@ import static io.sapl.extensions.attributerepository.ProviderFields.retention;
  * defaults to {@code sapl_attributes}, and {@code receiptRetention}, which
  * says as an ISO-8601 duration how long the database recognizes a repeated
  * transaction and defaults to {@code P7D}. A connection with TLS verifies the
- * certificate of the server with the trust of its SSL bundle and the host
+ * certificate of the server with the trust store of the JVM and the host
  * name.
  *
  * @since 4.2.0

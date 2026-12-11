@@ -22,7 +22,6 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.ssl.SslBundle;
 
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
@@ -62,7 +61,7 @@ import static io.sapl.extensions.attributerepository.ProviderFields.retention;
  * {@code cluster} set to {@code true}, {@code host} and {@code port} name one
  * node of a Redis Cluster, from which the repository learns the others. A
  * cluster has only the database {@code 0}. A connection with TLS verifies the
- * certificate of the server with the trust of its SSL bundle and the host
+ * certificate of the server with the trust store of the JVM and the host
  * name.
  *
  * @since 5.0.0
@@ -143,17 +142,17 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         if (cluster && database != 0) {
             throw new InvalidSettingsException(ERROR_DATABASE_IN_CLUSTER);
         }
-        val sslBundle = transport.sslBundle();
-        val uri       = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
-                .withTimeout(COMMAND_TIMEOUT).withSsl(sslBundle != null);
-        if (sslBundle != null) {
+        val tls = !transport.isPlainText();
+        val uri = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
+                .withTimeout(COMMAND_TIMEOUT).withSsl(tls);
+        if (tls) {
             uri.withVerifyPeer(SslVerifyMode.FULL);
         }
         val password = fields.password();
         if (password != null && !password.isBlank()) {
             uri.withPassword(password.toCharArray());
         }
-        val options = clientOptions(sslBundle);
+        val options = clientOptions();
         return new RedisRepositoryStore(
                 cluster ? clusterConnections(uri.build(), options) : connections(uri.build(), options), prefix,
                 RedisRepositoryStore.DEFAULT_RETENTION, receiptRetention);
@@ -181,38 +180,16 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     }
 
     /**
-     * Options under which a connection in clear text never reconnects by
-     * itself and every command ends after a bounded time.
+     * Options under which a connection never reconnects by itself, every
+     * command ends after a bounded time, and TLS trusts the trust store of the
+     * JVM.
      *
      * @return the options
      */
     static ClientOptions clientOptions() {
-        return clientOptions(null);
-    }
-
-    /**
-     * Options under which a connection never reconnects by itself, every
-     * command ends after a bounded time, and TLS trusts the SSL bundle and
-     * enables only the cipher suites and protocols its options name.
-     */
-    private static ClientOptions clientOptions(@Nullable SslBundle sslBundle) {
-        val options = ClientOptions.builder().autoReconnect(false)
+        return ClientOptions.builder().autoReconnect(false)
                 .socketOptions(SocketOptions.builder().connectTimeout(CONNECT_TIMEOUT).keepAlive(true).build())
-                .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT));
-        if (sslBundle != null) {
-            val managers  = sslBundle.getManagers();
-            val ssl       = SslOptions.builder().jdkSslProvider().trustManager(managers.getTrustManagerFactory())
-                    .keyManager(managers.getKeyManagerFactory());
-            val ciphers   = sslBundle.getOptions().getCiphers();
-            val protocols = sslBundle.getOptions().getEnabledProtocols();
-            if (ciphers != null) {
-                ssl.cipherSuites(ciphers);
-            }
-            if (protocols != null) {
-                ssl.protocols(protocols);
-            }
-            options.sslOptions(ssl.build());
-        }
-        return options.build();
+                .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT))
+                .sslOptions(SslOptions.builder().jdkSslProvider().build()).build();
     }
 }

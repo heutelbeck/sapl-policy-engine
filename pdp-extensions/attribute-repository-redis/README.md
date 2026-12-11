@@ -70,8 +70,7 @@ Before the repository of an application answers a subscription, it reports every
     | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
     | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
     | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `268435456`, the most the operations of one transaction take in Redis |
-    | `sslBundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
-    | `allowInsecureTransport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `sslBundle` |
+    | `allowInsecureTransport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. |
     | `enabled`, `pdpIds` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
@@ -89,7 +88,7 @@ io.sapl.pdp.embedded.attributeRepositories:
       port: 6379
 ```
 
-A full and recommended configuration with a certificate authority in a PEM file:
+A full configuration:
 
 ```yaml
 io.sapl.pdp.embedded.attributeRepositories:
@@ -100,11 +99,6 @@ io.sapl.pdp.embedded.attributeRepositories:
       port: 6379
       database: 1
       password: ${SAPL_REDIS_PASSWORD}
-      sslBundle: attribute-db
-
-spring.ssl.bundle.pem.attribute-db:
-  truststore:
-    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
 Secrets such as the password come from an environment variable or another property source through a placeholder and never belong in a file under version control.

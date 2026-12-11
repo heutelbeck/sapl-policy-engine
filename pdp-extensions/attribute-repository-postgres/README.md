@@ -80,15 +80,14 @@ Before the repository of an application answers a subscription, it reports every
     | `tableName` | no | `sapl_attributes` | Prefix of the tables and functions. It must match the regex pattern `[a-z_][a-z0-9_]*` and have at most 40 characters |
     | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
     | `maxValueBytes` | no | `1048576` | The most bytes of one value, counted in UTF-8 as the database stores its text. A write of a larger value is rejected as too large, the Attribute API answers `413`. A whole number from `1` to `134217728`, the most the operations of one transaction take in PostgreSQL |
-    | `sslBundle` | no | | The Spring SSL bundle whose trust verifies the certificate of the server and whose options name the cipher suites and protocols of the connection. Without it the trust store of the JVM verifies it. The host name is always verified. A reload of the bundle is not followed |
-    | `allowInsecureTransport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. Excludes `sslBundle` |
+    | `allowInsecureTransport` | no | `false` | Connects in clear text instead of TLS. The node warns at start. |
     | `enabled`, `pdpIds` | no | | As for every instance, see the SAPL Node configuration |
 
 ### Examples
 
 #### Instance
 
-A configuration with TLS whose certificate authority is in a PEM file, as a property file of the node:
+A configuration, which connects with TLS and trusts the certificate through the trust store of the JVM, as a property file of the node:
 
 ```yaml
 io.sapl.pdp.embedded.attributeRepositories:
@@ -100,11 +99,6 @@ io.sapl.pdp.embedded.attributeRepositories:
       database: sapl_attributes
       username: sapl
       password: ${SAPL_DB_PASSWORD}
-      sslBundle: attribute-db
-
-spring.ssl.bundle.pem.attribute-db:
-  truststore:
-    certificate: file:/etc/sapl/attribute-db-ca.pem
 ```
 
 Two instances on two databases for two groups of PDP ids, a local one in clear text for development:

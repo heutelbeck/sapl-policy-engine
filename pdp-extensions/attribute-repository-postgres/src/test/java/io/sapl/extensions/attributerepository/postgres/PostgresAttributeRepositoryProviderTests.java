@@ -31,7 +31,6 @@ import org.postgresql.ds.PGSimpleDataSource;
 import org.postgresql.jdbc.SslMode;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.boot.ssl.SslBundle;
 
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProviderContractTests;
@@ -91,19 +90,18 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
     @DisplayName("The socket factory of a data source with TLS serves its connections until its store is closed")
     void whenStoreClosedThenSocketFactoryOfItsDataSourceReleased() {
         val dataSource = new PGSimpleDataSource();
-        val released   = PostgresAttributeRepositoryProvider.secure(dataSource,
-                SslBundle.systemDefault().createSslContext());
+        val released   = PostgresAttributeRepositoryProvider.secure(dataSource, TransportSecurity.TLS.sslContext());
         val properties = new Properties();
-        properties.setProperty(SslBundleSocketFactory.ARGUMENT, requireNonNull(dataSource.getSslFactoryArg()));
+        properties.setProperty(RegisteredSocketFactory.ARGUMENT, requireNonNull(dataSource.getSslFactoryArg()));
         val store = new PostgresRepositoryStore(dataSource, PostgresStatements.forPrefix("sapl_attributes"), 1, 1,
                 released);
 
         assertThat(dataSource.getSslMode()).isEqualTo(SslMode.VERIFY_FULL.value);
-        assertThatCode(() -> new SslBundleSocketFactory(properties)).doesNotThrowAnyException();
+        assertThatCode(() -> new RegisteredSocketFactory(properties)).doesNotThrowAnyException();
         store.close();
 
-        assertThatIllegalStateException().isThrownBy(() -> new SslBundleSocketFactory(properties))
-                .withMessage(SslBundleSocketFactory.ERROR_UNKNOWN_KEY);
+        assertThatIllegalStateException().isThrownBy(() -> new RegisteredSocketFactory(properties))
+                .withMessage(RegisteredSocketFactory.ERROR_UNKNOWN_KEY);
     }
 
     @MethodSource
@@ -112,11 +110,11 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
     void whenFieldsRefusedThenNoSocketFactoryRegistered(String description, Map<String, Object> fields) {
         val settings = new Binder(new MapConfigurationPropertySource(fields));
         val provider = provider();
-        val tls      = TransportSecurity.tls(SslBundle.systemDefault());
-        try (val socketFactories = mockStatic(SslBundleSocketFactory.class, CALLS_REAL_METHODS)) {
+        val tls      = TransportSecurity.TLS;
+        try (val socketFactories = mockStatic(RegisteredSocketFactory.class, CALLS_REAL_METHODS)) {
             assertThatExceptionOfType(InvalidSettingsException.class)
                     .isThrownBy(() -> provider.createStore(settings, tls));
-            socketFactories.verify(() -> SslBundleSocketFactory.register(any()), never());
+            socketFactories.verify(() -> RegisteredSocketFactory.register(any()), never());
         }
     }
 
@@ -137,11 +135,11 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
     void whenStoreCreatedWithTlsThenOneSocketFactoryRegisteredUntilClosed() {
         val settings = new Binder(new MapConfigurationPropertySource(requiredFields()));
         val provider = provider();
-        val tls      = TransportSecurity.tls(SslBundle.systemDefault());
-        try (val socketFactories = mockStatic(SslBundleSocketFactory.class, CALLS_REAL_METHODS)) {
+        val tls      = TransportSecurity.TLS;
+        try (val socketFactories = mockStatic(RegisteredSocketFactory.class, CALLS_REAL_METHODS)) {
             provider.createStore(settings, tls).close();
-            socketFactories.verify(() -> SslBundleSocketFactory.register(any()));
-            socketFactories.verify(() -> SslBundleSocketFactory.release(any()));
+            socketFactories.verify(() -> RegisteredSocketFactory.register(any()));
+            socketFactories.verify(() -> RegisteredSocketFactory.release(any()));
         }
     }
 
@@ -165,7 +163,7 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
         PostgresAttributeRepositoryProvider.secure(dataSource, null).run();
 
         assertThat(dataSource).returns(SslMode.DISABLE.value, PGSimpleDataSource::getSslMode)
-                .doesNotReturn(SslBundleSocketFactory.class.getName(), PGSimpleDataSource::getSslfactory)
+                .doesNotReturn(RegisteredSocketFactory.class.getName(), PGSimpleDataSource::getSslfactory)
                 .returns(null, PGSimpleDataSource::getSslFactoryArg);
     }
 }

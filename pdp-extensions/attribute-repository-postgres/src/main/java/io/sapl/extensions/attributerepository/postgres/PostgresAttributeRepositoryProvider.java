@@ -45,7 +45,7 @@ import static io.sapl.extensions.attributerepository.ProviderFields.retention;
  * {@link java.util.ServiceLoader}.
  * <p>
  * A connection with TLS verifies the certificate of the server with the trust
- * of its SSL bundle and the host name, as {@code sslmode=verify-full} does.
+ * store of the JVM and the host name, as {@code sslmode=verify-full} does.
  *
  * @since 4.2.0
  */
@@ -146,10 +146,10 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
             dataSource.setSslMode(SSL_MODE_DISABLE);
             return () -> {};
         }
-        val key = SslBundleSocketFactory.register(sslContext.getSocketFactory());
+        val key = RegisteredSocketFactory.register(sslContext.getSocketFactory());
         dataSource.setSslMode(SSL_MODE_VERIFY_FULL);
-        dataSource.setSslfactory(SslBundleSocketFactory.class.getName());
+        dataSource.setSslfactory(RegisteredSocketFactory.class.getName());
         dataSource.setSslFactoryArg(key);
-        return () -> SslBundleSocketFactory.release(key);
+        return () -> RegisteredSocketFactory.release(key);
     }
 }

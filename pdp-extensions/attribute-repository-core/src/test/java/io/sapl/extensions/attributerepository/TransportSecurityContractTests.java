@@ -21,17 +21,12 @@ import static io.sapl.attributes.repository.AttributeFilter.ALL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyStore;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,27 +35,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.boot.ssl.SslBundle;
-import org.springframework.boot.ssl.SslBundleKey;
-import org.springframework.boot.ssl.SslOptions;
-import org.springframework.boot.ssl.SslStoreBundle;
 
+import io.sapl.api.test.tls.JvmTrustStore;
 import io.sapl.api.test.tls.TestTlsMaterial;
 import lombok.val;
 
 /**
  * The guarantees of every provider of a database for the attribute repository
  * on the way it connects: it connects with TLS and verifies the certificate of
- * the server with the trust of the SSL bundle and the host name, and it
- * connects in clear text only when the instance allows insecure transport. It
- * enables only the protocols and cipher suites the options of the SSL bundle
- * name. A subclass starts a database in clear text and one that requires TLS
- * with the certificate of the test and speaks only TLS 1.3.
+ * the server with the trust store of the JVM and the host name, and it
+ * connects in clear text only when the instance allows insecure transport. A
+ * subclass starts a database in clear text and one that requires TLS with the
+ * certificate of the test and speaks only TLS 1.3. The trust store of the JVM
+ * holds the certificate of the test while the tests of a subclass run.
  */
 @TestInstance(Lifecycle.PER_CLASS)
 public abstract class TransportSecurityContractTests {
@@ -78,10 +67,11 @@ public abstract class TransportSecurityContractTests {
      */
     public record Endpoint(String host, int port) {}
 
-    private Endpoint       plainServer;
-    private Endpoint       tlsServer;
-    private SslStoreBundle trustingStores;
-    private SslBundle      trustingBundle;
+    private Endpoint        plainServer;
+    private Endpoint        tlsServer;
+    private TestTlsMaterial material;
+    private Path            directory;
+    private JvmTrustStore   trustStore;
 
     /**
      * @return the provider under test
@@ -119,62 +109,53 @@ public abstract class TransportSecurityContractTests {
     protected abstract void assertConnectionRefused(Throwable failure);
 
     @BeforeAll
-    void startServers(@TempDir Path directory) throws GeneralSecurityException, IOException {
-        val material   = TestTlsMaterial.generate(directory);
-        val trustStore = KeyStore.getInstance("PKCS12");
-        trustStore.load(null, null);
-        trustStore.setCertificateEntry(TestTlsMaterial.ALIAS, material.certificate());
-        trustingStores = SslStoreBundle.of(null, null, trustStore);
-        trustingBundle = SslBundle.of(trustingStores);
-        plainServer    = startPlainServer();
-        tlsServer      = startTlsServer(material, directory);
+    void startServers(@TempDir Path temporaryDirectory) {
+        directory   = temporaryDirectory;
+        material    = TestTlsMaterial.generate(directory);
+        plainServer = startPlainServer();
+        tlsServer   = startTlsServer(material, directory);
+        trustStore  = JvmTrustStore.holding(material.certificate(), directory);
     }
 
     @AfterAll
     void stop() {
-        stopServers();
+        try {
+            if (trustStore != null) {
+                trustStore.close();
+            }
+        } finally {
+            stopServers();
+        }
     }
 
     @Test
-    @DisplayName("TLS whose SSL bundle trusts the certificate of the database connects")
-    void whenBundleTrustsCertificateThenConnected() {
-        assertConnected(tlsServer, TransportSecurity.tls(trustingBundle));
+    @DisplayName("TLS connects when the trust store of the JVM holds the certificate of the database")
+    void whenTrustStoreOfTheJvmHoldsCertificateThenConnected() {
+        assertConnected(tlsServer, TransportSecurity.TLS);
     }
 
     @Test
-    @DisplayName("TLS whose trust does not hold the certificate of the database is refused")
-    void whenTrustLacksCertificateThenRefused() {
-        assertRefused(tlsServer, TransportSecurity.tls(SslBundle.systemDefault()));
+    @DisplayName("TLS is refused when the trust store of the JVM does not hold the certificate of the database")
+    void whenTrustStoreOfTheJvmLacksCertificateThenRefused() {
+        trustStore.close();
+        try {
+            assertRefused(tlsServer, TransportSecurity.TLS);
+        } finally {
+            trustStore = JvmTrustStore.holding(material.certificate(), directory);
+        }
     }
 
     @Test
-    @DisplayName("TLS to a host name the certificate does not name is refused, though the bundle trusts the certificate")
+    @DisplayName("TLS to a host name the certificate does not name is refused, though the trust store of the JVM holds the certificate")
     void whenHostNotInCertificateThenRefused() {
-        assertRefused(new Endpoint(HOST_NOT_IN_CERTIFICATE, tlsServer.port()), TransportSecurity.tls(trustingBundle));
+        assertRefused(new Endpoint(HOST_NOT_IN_CERTIFICATE, tlsServer.port()), TransportSecurity.TLS);
     }
 
     @Test
     @DisplayName("A database without TLS is refused unless the instance allows insecure transport")
     void whenDatabaseWithoutTlsThenRefusedUnlessInsecureTransportAllowed() {
-        assertRefused(plainServer, TransportSecurity.tls(trustingBundle));
-        assertRefused(plainServer, TransportSecurity.tls(SslBundle.systemDefault()));
-        assertConnected(plainServer, TransportSecurity.plainText());
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("optionsTheDatabaseSharesAndLacks")
-    @DisplayName("TLS whose SSL bundle allows only what the database does not offer is refused, though the bundle trusts the certificate")
-    void whenOptionsOfBundleExcludeTheDatabaseThenRefused(String description, SslOptions shared, SslOptions lacking) {
-        assertConnected(tlsServer, TransportSecurity.tls(SslBundle.of(trustingStores, SslBundleKey.NONE, shared)));
-        assertRefused(tlsServer, TransportSecurity.tls(SslBundle.of(trustingStores, SslBundleKey.NONE, lacking)));
-    }
-
-    static Stream<Arguments> optionsTheDatabaseSharesAndLacks() {
-        return Stream.of(
-                arguments("an older protocol", SslOptions.of(null, Set.of("TLSv1.3")),
-                        SslOptions.of(null, Set.of("TLSv1.2"))),
-                arguments("a cipher suite of an older protocol", SslOptions.of(Set.of("TLS_AES_128_GCM_SHA256"), null),
-                        SslOptions.of(Set.of("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"), null)));
+        assertRefused(plainServer, TransportSecurity.TLS);
+        assertConnected(plainServer, TransportSecurity.PLAIN_TEXT);
     }
 
     private void assertConnected(Endpoint endpoint, TransportSecurity transport) {
@@ -195,11 +176,11 @@ public abstract class TransportSecurityContractTests {
     }
 
     /**
-     * @return a store on the database with TLS whose SSL bundle trusts the
-     * certificate of the database
+     * @return a store on the database with TLS, whose certificate the trust
+     * store of the JVM holds
      */
     protected RepositoryStore storeWithTrustedTls() {
-        return store(tlsServer, TransportSecurity.tls(trustingBundle));
+        return store(tlsServer, TransportSecurity.TLS);
     }
 
     private RepositoryStore store(Endpoint endpoint, TransportSecurity transport) {

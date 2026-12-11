@@ -39,9 +39,9 @@ class PostgresRuntimeHintsTests extends RuntimeHintsContractTests {
     }
 
     @Test
-    @DisplayName("A native image lets the driver create the socket factory of the SSL bundle, which it finds by its name")
+    @DisplayName("A native image lets the driver create the socket factory of its TLS connections, which it finds by its name")
     void whenHintsRegisteredThenDriverCanCreateTheSocketFactory() throws NoSuchMethodException {
-        val constructor = SslBundleSocketFactory.class.getConstructor(Properties.class);
+        val constructor = RegisteredSocketFactory.class.getConstructor(Properties.class);
 
         assertThat(RuntimeHintsPredicates.reflection().onConstructorInvocation(constructor)).accepts(registeredHints());
     }

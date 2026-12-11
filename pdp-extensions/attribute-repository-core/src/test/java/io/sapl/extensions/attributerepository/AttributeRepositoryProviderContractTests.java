@@ -33,7 +33,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.boot.ssl.SslBundle;
 
 import lombok.val;
 
@@ -104,7 +103,7 @@ public abstract class AttributeRepositoryProviderContractTests {
         fields.remove(missing);
         val settings = settings(fields);
         val provider = provider();
-        val tls      = tls();
+        val tls      = TransportSecurity.TLS;
         assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings, tls))
                 .withMessage(ProviderFields.ERROR_MISSING_FIELD.formatted(missing));
     }
@@ -117,7 +116,7 @@ public abstract class AttributeRepositoryProviderContractTests {
         fields.put(field, blank);
         val settings = settings(fields);
         val provider = provider();
-        val tls      = tls();
+        val tls      = TransportSecurity.TLS;
         assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings, tls))
                 .withMessage(ProviderFields.ERROR_BLANK_FIELD.formatted(field));
     }
@@ -128,7 +127,7 @@ public abstract class AttributeRepositoryProviderContractTests {
     void whenReceiptRetentionWithoutUnitThenRefusedAndNamed(String description, Object retention) {
         val settings = settings(withRequired(Map.of(RECEIPT_RETENTION, retention)));
         val provider = provider();
-        val tls      = tls();
+        val tls      = TransportSecurity.TLS;
         assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings, tls))
                 .withMessage(ProviderFields.ERROR_NOT_A_DURATION.formatted(RECEIPT_RETENTION));
     }
@@ -139,7 +138,7 @@ public abstract class AttributeRepositoryProviderContractTests {
     void whenFieldInvalidThenRefused(String description, Map<String, Object> invalid) {
         val settings = settings(withRequired(invalid));
         val provider = provider();
-        val tls      = tls();
+        val tls      = TransportSecurity.TLS;
         assertThat(catchThrowable(() -> provider.createStore(settings, tls)))
                 .isInstanceOfAny(InvalidSettingsException.class, BindException.class);
     }
@@ -150,7 +149,7 @@ public abstract class AttributeRepositoryProviderContractTests {
     void whenFieldsValidThenStoreCreated(String description, Map<String, Object> optional) {
         val settings = settings(withRequired(optional));
         val provider = provider();
-        for (val transport : List.of(tls(), TransportSecurity.plainText())) {
+        for (val transport : TransportSecurity.values()) {
             assertThatCode(() -> provider.createStore(settings, transport).close()).doesNotThrowAnyException();
         }
     }
@@ -162,7 +161,7 @@ public abstract class AttributeRepositoryProviderContractTests {
         requiredFields().forEach((name, value) -> fields.put(name, String.valueOf(value)));
         val settings = settings(fields);
         val provider = provider();
-        val tls      = tls();
+        val tls      = TransportSecurity.TLS;
         assertThatCode(() -> provider.createStore(settings, tls).close()).doesNotThrowAnyException();
     }
 
@@ -206,9 +205,5 @@ public abstract class AttributeRepositoryProviderContractTests {
 
     private static Binder settings(Map<String, Object> fields) {
         return new Binder(new MapConfigurationPropertySource(fields));
-    }
-
-    private static TransportSecurity tls() {
-        return TransportSecurity.tls(SslBundle.systemDefault());
     }
 }

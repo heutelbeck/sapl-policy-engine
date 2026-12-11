@@ -33,8 +33,8 @@ import io.sapl.extensions.attributerepository.postgres.PostgresAttributeReposito
 /**
  * Lets a native image bind the settings of an attribute repository instance
  * of the type {@code postgres}, and lets the PostgreSQL JDBC driver create
- * the socket factory of the SSL bundle, which it finds by the name of its
- * class.
+ * the socket factory of its TLS connections, which it finds by the name of
+ * its class.
  *
  * @since 5.0.0
  */
@@ -43,7 +43,7 @@ final class PostgresRuntimeHints implements RuntimeHintsRegistrar {
     @Override
     public void registerHints(@NonNull RuntimeHints hints, @Nullable ClassLoader classLoader) {
         BindableRuntimeHintsRegistrar.forTypes(PostgresFields.class).registerHints(hints, classLoader);
-        hints.reflection().registerType(SslBundleSocketFactory.class,
+        hints.reflection().registerType(RegisteredSocketFactory.class,
                 type -> type.withConstructor(List.of(TypeReference.of(Properties.class)), ExecutableMode.INVOKE));
     }
 }

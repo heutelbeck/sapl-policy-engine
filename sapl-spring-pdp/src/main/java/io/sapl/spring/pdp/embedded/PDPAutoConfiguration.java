@@ -41,8 +41,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.ssl.DefaultSslBundleRegistry;
-import org.springframework.boot.ssl.SslBundles;
 import org.springframework.core.env.Environment;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -339,11 +337,8 @@ public class PDPAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    AttributeRepositoryRegistry attributeRepositoryRegistry(Environment environment,
-            ObjectProvider<SslBundles> sslBundlesProvider, EmbeddedPDPProperties properties) {
-        // Without the SSL bundles of Spring Boot there is none an instance could name.
-        val sslBundles = sslBundlesProvider.getIfAvailable(DefaultSslBundleRegistry::new);
-        return AttributeRepositoryFactory.registry(environment, ATTRIBUTE_REPOSITORIES_PREFIX, sslBundles,
+    AttributeRepositoryRegistry attributeRepositoryRegistry(Environment environment, EmbeddedPDPProperties properties) {
+        return AttributeRepositoryFactory.registry(environment, ATTRIBUTE_REPOSITORIES_PREFIX,
                 properties.getAttributeRepository().getCapacity());
     }
 

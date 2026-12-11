@@ -46,7 +46,7 @@ class MongoOutageIT {
             mongo.start();
             val fields = new Binder(new MapConfigurationPropertySource(
                     Map.of("host", mongo.getHost(), "port", mongo.getFirstMappedPort(), "database", "sapl")));
-            val store  = new MongoAttributeRepositoryProvider().createStore(fields, TransportSecurity.plainText());
+            val store  = new MongoAttributeRepositoryProvider().createStore(fields, TransportSecurity.PLAIN_TEXT);
             try {
                 assertThat(store.transactionsAfter(PDP_ID, 0, Long.MAX_VALUE).complete()).isTrue();
                 mongo.stop();

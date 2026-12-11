@@ -45,9 +45,6 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
 import org.springframework.boot.convert.ApplicationConversionService;
-import org.springframework.boot.ssl.NoSuchSslBundleException;
-import org.springframework.boot.ssl.SslBundle;
-import org.springframework.boot.ssl.SslBundles;
 import org.springframework.core.env.Environment;
 import org.springframework.util.PlaceholderResolutionException;
 
@@ -83,27 +80,25 @@ import static io.sapl.attributes.repository.AttributeRepositoryRegistry.VOLATILE
 @UtilityClass
 public class AttributeRepositoryFactory {
 
-    static final String ERROR_ALLOW_AND_DENY                     = "The attribute repository instance %s has both pdpIds.allow and pdpIds.deny, but may have only one of them.";
-    static final String ERROR_BUILD_FAILED                       = "The attribute repository instance %s cannot be built. It failed with %s.";
-    static final String ERROR_CAPACITY_NOT_POSITIVE              = "The capacity of the attribute repository instances must be at least one, but it is %d.";
-    static final String ERROR_DEFAULT_NOT_ENABLED                = "The field default of the attribute repositories names %s, which is no enabled attribute repository instance.";
-    static final String ERROR_DEFAULT_PLACEHOLDER_UNRESOLVED     = "The field default of the attribute repositories holds a placeholder that cannot be resolved.";
-    static final String ERROR_INVALID_INSTANCE                   = "The attribute repository instance %s is invalid: %s";
-    static final String ERROR_INVALID_NAME                       = "The name %s of an attribute repository instance must start with a lower case letter and hold only lower case letters and digits.";
-    static final String ERROR_INVALID_PDP_ID                     = "The field pdpIds of the attribute repository instance %s holds an entry that is no PDP id. A PDP id has 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
-    static final String ERROR_INVALID_VALUE                      = "The field %s of the attribute repository instance %s has a value of the wrong type.";
-    static final String ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE       = "The field maxValueBytes of the attribute repository instance %s must be from 1 to %d.";
-    static final String ERROR_PLACEHOLDER_UNRESOLVED             = "The field %s of the attribute repository instance %s holds a placeholder that cannot be resolved.";
-    static final String ERROR_SETTING_NOT_READ                   = "The setting %s is not read. The settings of the attribute repositories are below %s, and an environment variable for them starts with %s.";
-    static final String ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT = "The attribute repository instance %s has an sslBundle and allows insecure transport, but a connection without TLS uses no SSL bundle.";
-    static final String ERROR_TYPE_MISSING                       = "The attribute repository instance %s has no field type, and its name is no type. Available types: %s.";
-    static final String ERROR_TYPE_OF_VOLATILE                   = "The built-in attribute repository instance volatile has no field type.";
-    static final String ERROR_TYPE_VOLATILE                      = "The field type of the attribute repository instance %s must not be volatile, since the built-in instance volatile is the only one of this type.";
-    static final String ERROR_UNKNOWN_FIELD                      = "The attribute repository instance %s has the unknown field %s.";
-    static final String ERROR_UNKNOWN_SETTING                    = "The attribute repositories have the unknown setting %s.";
-    static final String ERROR_UNKNOWN_SSL_BUNDLE                 = "The field sslBundle of the attribute repository instance %s names the SSL bundle %s, which does not exist.";
-    static final String ERROR_UNKNOWN_TYPE                       = "The field type of the attribute repository instance %s names the type %s, which is not available. Available types: %s.";
-    static final String WARN_INSECURE_TRANSPORT                  = "The attribute repository instance {} connects to its database without TLS, since it allows insecure transport. Its credentials and attribute values cross the network in clear text.";
+    static final String ERROR_ALLOW_AND_DENY                 = "The attribute repository instance %s has both pdpIds.allow and pdpIds.deny, but may have only one of them.";
+    static final String ERROR_BUILD_FAILED                   = "The attribute repository instance %s cannot be built. It failed with %s.";
+    static final String ERROR_CAPACITY_NOT_POSITIVE          = "The capacity of the attribute repository instances must be at least one, but it is %d.";
+    static final String ERROR_DEFAULT_NOT_ENABLED            = "The field default of the attribute repositories names %s, which is no enabled attribute repository instance.";
+    static final String ERROR_DEFAULT_PLACEHOLDER_UNRESOLVED = "The field default of the attribute repositories holds a placeholder that cannot be resolved.";
+    static final String ERROR_INVALID_INSTANCE               = "The attribute repository instance %s is invalid: %s";
+    static final String ERROR_INVALID_NAME                   = "The name %s of an attribute repository instance must start with a lower case letter and hold only lower case letters and digits.";
+    static final String ERROR_INVALID_PDP_ID                 = "The field pdpIds of the attribute repository instance %s holds an entry that is no PDP id. A PDP id has 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
+    static final String ERROR_INVALID_VALUE                  = "The field %s of the attribute repository instance %s has a value of the wrong type.";
+    static final String ERROR_MAX_VALUE_BYTES_OUT_OF_RANGE   = "The field maxValueBytes of the attribute repository instance %s must be from 1 to %d.";
+    static final String ERROR_PLACEHOLDER_UNRESOLVED         = "The field %s of the attribute repository instance %s holds a placeholder that cannot be resolved.";
+    static final String ERROR_SETTING_NOT_READ               = "The setting %s is not read. The settings of the attribute repositories are below %s, and an environment variable for them starts with %s.";
+    static final String ERROR_TYPE_MISSING                   = "The attribute repository instance %s has no field type, and its name is no type. Available types: %s.";
+    static final String ERROR_TYPE_OF_VOLATILE               = "The built-in attribute repository instance volatile has no field type.";
+    static final String ERROR_TYPE_VOLATILE                  = "The field type of the attribute repository instance %s must not be volatile, since the built-in instance volatile is the only one of this type.";
+    static final String ERROR_UNKNOWN_FIELD                  = "The attribute repository instance %s has the unknown field %s.";
+    static final String ERROR_UNKNOWN_SETTING                = "The attribute repositories have the unknown setting %s.";
+    static final String ERROR_UNKNOWN_TYPE                   = "The field type of the attribute repository instance %s names the type %s, which is not available. Available types: %s.";
+    static final String WARN_INSECURE_TRANSPORT              = "The attribute repository instance {} connects to its database without TLS, since it allows insecure transport. Its credentials and attribute values cross the network in clear text.";
 
     /**
      * The most bytes of the text of a value in memory, 256 MiB. No database
@@ -123,7 +118,6 @@ public class AttributeRepositoryFactory {
      *
      * @param environment the settings
      * @param prefix the prefix of the settings of the attribute repositories
-     * @param sslBundles the SSL bundles an instance may name
      * @param capacity how many waiting transactions each instance accepts
      * @return the registry of the enabled instances, which owns and closes
      * their attribute repositories
@@ -131,12 +125,11 @@ public class AttributeRepositoryFactory {
      * names the instance and the field
      * @throws IllegalArgumentException if the capacity is less than one
      */
-    public static AttributeRepositoryRegistry registry(Environment environment, String prefix, SslBundles sslBundles,
-            int capacity) {
+    public static AttributeRepositoryRegistry registry(Environment environment, String prefix, int capacity) {
         if (capacity < 1) {
             throw new IllegalArgumentException(ERROR_CAPACITY_NOT_POSITIVE.formatted(capacity));
         }
-        val settings = new Settings(environment, ConfigurationPropertyName.of(prefix), sslBundles);
+        val settings = new Settings(environment, ConfigurationPropertyName.of(prefix));
         settings.requireNoSettingBelowSplitPrefix();
         val defaultName = settings.defaultName();
         val definitions = new ArrayList<Definition>();
@@ -278,7 +271,7 @@ public class AttributeRepositoryFactory {
             @Nullable PdpIds pdpIds) {}
 
     /** The fields of the connection of a database instance. */
-    record TransportFields(@Nullable String sslBundle, @Nullable Boolean allowInsecureTransport) {}
+    record TransportFields(@Nullable Boolean allowInsecureTransport) {}
 
     /** The settings of the attribute repositories below their prefix. */
     private static final class Settings {
@@ -286,15 +279,13 @@ public class AttributeRepositoryFactory {
         private final Iterable<ConfigurationPropertySource> sources;
         private final PlaceholdersResolver                  placeholders;
         private final ConfigurationPropertyName             prefix;
-        private final SslBundles                            sslBundles;
 
-        private Settings(Environment environment, ConfigurationPropertyName prefix, SslBundles sslBundles) {
+        private Settings(Environment environment, ConfigurationPropertyName prefix) {
             this.sources = ConfigurationPropertySources.get(environment);
             // A placeholder that cannot be resolved fails the binding instead of staying in the value.
             this.placeholders = value -> value instanceof String text ? environment.resolveRequiredPlaceholders(text)
                     : value;
             this.prefix       = prefix;
-            this.sslBundles   = sslBundles;
         }
 
         /**
@@ -407,11 +398,11 @@ public class AttributeRepositoryFactory {
                 requireKnownFields(name, fieldsRead);
                 return new Definition(name, enabled,
                         maxValueBytesOf(name, fields.maxValueBytes(), MOST_VOLATILE_VALUE_BYTES), pdpIds,
-                        TransportSecurity.plainText(), null);
+                        TransportSecurity.PLAIN_TEXT, null);
             }
             val provider      = providerOf(name, fields.type());
             val maxValueBytes = maxValueBytesOf(name, fields.maxValueBytes(), provider.mostValueBytes());
-            val transport     = transportOf(name, ProviderFields.bind(settings, TransportFields.class));
+            val transport     = transportOf(ProviderFields.bind(settings, TransportFields.class));
             val store         = storeOf(name, provider, settings, transport);
             try {
                 requireKnownFields(name, fieldsRead);
@@ -422,22 +413,11 @@ public class AttributeRepositoryFactory {
             return new Definition(name, enabled, maxValueBytes, pdpIds, transport, store);
         }
 
-        private TransportSecurity transportOf(String name, TransportFields fields) {
-            val sslBundle = fields.sslBundle();
+        private static TransportSecurity transportOf(TransportFields fields) {
             if (Boolean.TRUE.equals(fields.allowInsecureTransport())) {
-                if (sslBundle != null) {
-                    throw new InvalidSettingsException(ERROR_SSL_BUNDLE_WITH_INSECURE_TRANSPORT.formatted(name));
-                }
-                return TransportSecurity.plainText();
+                return TransportSecurity.PLAIN_TEXT;
             }
-            if (sslBundle == null) {
-                return TransportSecurity.tls(SslBundle.systemDefault());
-            }
-            try {
-                return TransportSecurity.tls(sslBundles.getBundle(sslBundle));
-            } catch (NoSuchSslBundleException e) {
-                throw new InvalidSettingsException(ERROR_UNKNOWN_SSL_BUNDLE.formatted(name, sslBundle), e);
-            }
+            return TransportSecurity.TLS;
         }
 
         /**
@@ -448,7 +428,6 @@ public class AttributeRepositoryFactory {
         private static RepositoryStore storeOf(String name, AttributeRepositoryProvider provider, Binder settings,
                 TransportSecurity transport) {
             try {
-                transport.requireSupportedOptions();
                 return provider.createStore(settings, transport);
             } catch (InvalidSettingsException e) {
                 throw new InvalidSettingsException(ERROR_INVALID_INSTANCE.formatted(name, e.getMessage()), e);

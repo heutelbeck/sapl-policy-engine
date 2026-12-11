@@ -22,41 +22,42 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import java.util.Properties;
 
+import javax.net.ssl.SSLSocketFactory;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.ssl.SslBundle;
 
 import lombok.val;
 
-@DisplayName("SslBundleSocketFactory")
-class SslBundleSocketFactoryTests {
+@DisplayName("RegisteredSocketFactory")
+class RegisteredSocketFactoryTests {
 
     @Test
     @DisplayName("A connection whose properties carry the key of a registered socket factory gets its sockets, until the key is released")
     void whenKeyRegisteredThenSocketsOfTheFactoryUntilReleased() {
-        val socketFactory = SslBundle.systemDefault().createSslContext().getSocketFactory();
-        val key           = SslBundleSocketFactory.register(socketFactory);
+        val socketFactory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        val key           = RegisteredSocketFactory.register(socketFactory);
         val properties    = new Properties();
-        properties.setProperty(SslBundleSocketFactory.ARGUMENT, key);
+        properties.setProperty(RegisteredSocketFactory.ARGUMENT, key);
 
-        assertThat(new SslBundleSocketFactory(properties).getDefaultCipherSuites())
+        assertThat(new RegisteredSocketFactory(properties).getDefaultCipherSuites())
                 .isEqualTo(socketFactory.getDefaultCipherSuites());
-        SslBundleSocketFactory.release(key);
+        RegisteredSocketFactory.release(key);
 
-        assertThatIllegalStateException().isThrownBy(() -> new SslBundleSocketFactory(properties))
-                .withMessage(SslBundleSocketFactory.ERROR_UNKNOWN_KEY);
+        assertThatIllegalStateException().isThrownBy(() -> new RegisteredSocketFactory(properties))
+                .withMessage(RegisteredSocketFactory.ERROR_UNKNOWN_KEY);
     }
 
     @Test
-    @DisplayName("A connection without a registered key is refused instead of connecting without the trust of a bundle")
+    @DisplayName("A connection without a registered key is refused instead of connecting with another socket factory")
     void whenKeyMissingOrUnknownThenRefused() {
         val withoutKey = new Properties();
         val unknownKey = new Properties();
-        unknownKey.setProperty(SslBundleSocketFactory.ARGUMENT, "unknown");
+        unknownKey.setProperty(RegisteredSocketFactory.ARGUMENT, "unknown");
 
-        assertThatIllegalStateException().isThrownBy(() -> new SslBundleSocketFactory(withoutKey))
-                .withMessage(SslBundleSocketFactory.ERROR_UNKNOWN_KEY);
-        assertThatIllegalStateException().isThrownBy(() -> new SslBundleSocketFactory(unknownKey))
-                .withMessage(SslBundleSocketFactory.ERROR_UNKNOWN_KEY);
+        assertThatIllegalStateException().isThrownBy(() -> new RegisteredSocketFactory(withoutKey))
+                .withMessage(RegisteredSocketFactory.ERROR_UNKNOWN_KEY);
+        assertThatIllegalStateException().isThrownBy(() -> new RegisteredSocketFactory(unknownKey))
+                .withMessage(RegisteredSocketFactory.ERROR_UNKNOWN_KEY);
     }
 }

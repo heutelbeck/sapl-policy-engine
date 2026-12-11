@@ -233,13 +233,12 @@ io.sapl:
     # values in memory and always exists. The field attributeRepository of
     # pdp.json names the instance of a PDP id, default applies without it.
     # An instance on a database connects with TLS and verifies the certificate
-    # and the host name, with the trust of its sslBundle or else of the JVM,
-    # and enables only the cipher suites and protocols the options of the
-    # bundle name. allowInsecureTransport: true connects in clear text, and
-    # the node warns at start. Invalid settings stop the start. An environment
+    # and the host name with the trust store of the JVM.
+    # allowInsecureTransport: true connects in clear text, and the node
+    # warns at start. Invalid settings stop the start. An environment
     # variable for these settings starts with
     # IO_SAPL_PDP_EMBEDDED_ATTRIBUTEREPOSITORIES_ and names a setting of an instance
-    # without its hyphens, such as ..._INSTANCES_KUNDEA_SSLBUNDLE.
+    # without its hyphens, such as ..._INSTANCES_KUNDEA_MAXVALUEBYTES.
     #
     # attributeRepositories:
     #   default: volatile
@@ -253,7 +252,6 @@ io.sapl:
     #       database: sapl
     #       username: sapl
     #       password: ${KUNDEA_DB_PASSWORD}
-    #       sslBundle: attribute-db
     #       pdpIds:
     #         allow: [kundea]
 
