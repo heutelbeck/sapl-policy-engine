@@ -217,6 +217,7 @@ public class X509FunctionLibrary {
             certificate fields including subject, issuer, validity dates, serial number, and
             public key information. Use this when multiple certificate properties are needed
             in a single policy.
+            The Rust engine refuses a certificate whose notBefore or notAfter is before 1970. See the library documentation.
 
             Example: Validate multiple certificate properties for mTLS
             ```sapl
@@ -326,6 +327,7 @@ public class X509FunctionLibrary {
 
             Returns the date in ISO 8601 format. Use this to implement time-based access
             restrictions or maintenance windows.
+            The Rust engine refuses a certificate whose notBefore or notAfter is before 1970. See the library documentation.
 
             Example: Enforce staged certificate rollout
             ```sapl
@@ -346,6 +348,7 @@ public class X509FunctionLibrary {
 
             Returns the date in ISO 8601 format. Use this to implement proactive certificate
             renewal warnings or temporary access grants.
+            The Rust engine refuses a certificate whose notBefore or notAfter is before 1970. See the library documentation.
 
             Example: Warn about expiring certificates
             ```sapl
@@ -585,6 +588,7 @@ public class X509FunctionLibrary {
             (between notBefore and notAfter). Use this for time-based access or historical
             audit validation. The timestamp has seconds, an offset, and a year of four digits without a sign.
             A date alone is not accepted.
+            The Rust engine refuses a certificate whose notBefore or notAfter is before 1970. See the library documentation.
 
             Example: Check validity during maintenance window
             ```sapl

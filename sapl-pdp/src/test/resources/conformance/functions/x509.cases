@@ -13,6 +13,10 @@ on the left of at least two labels. The left label must be nonempty and names wi
 do not match. hasIpAddress compares addresses as the Java runtime parses them, never resolving names. isValidAt takes an instant as Java's Instant.parse reads it. Error
 messages are information only and are not compared.
 
+No case holds a certificate whose notBefore or notAfter is before 1970-01-01T00:00:00Z. The Java
+engine reads such a certificate, the Rust engine refuses it, as the documentation of the library
+states for both engines.
+
 The certificates are made by scripts/generate-crypto-fixtures.sh, see keys.cases.
 
 === an RSA certificate with names of hosts parsed
