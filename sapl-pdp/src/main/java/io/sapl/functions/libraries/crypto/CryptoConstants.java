@@ -47,6 +47,7 @@ public class CryptoConstants {
     public static final String CURVE_SECP384R1  = "secp384r1";
     public static final String CURVE_SECP521R1  = "secp521r1";
     public static final String CURVE_ED25519    = "Ed25519";
+    public static final String CURVE_ED448      = "Ed448";
     public static final String CURVE_P256_JWK   = "P-256";
     public static final String CURVE_P384_JWK   = "P-384";
     public static final String CURVE_P521_JWK   = "P-521";

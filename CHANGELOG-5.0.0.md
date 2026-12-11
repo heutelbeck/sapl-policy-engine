@@ -91,6 +91,7 @@
 - `x509.extractCommonName` returns the most specific CN.
 - `x509` refuses a certificate whose validity has fractional seconds, and the Base64 of a PEM text where the Base64 of a certificate is expected.
 - EC keys must use P-256, P-384 or P-521.
+- `keys.jwkFromPublicKey` and `keys.publicKeyFromJwk` convert Ed448 keys as well.
 - `signature.isValidEd25519` refuses a public key that is no canonical point of prime order, and a signature that cannot be one is `false` instead of an error. The RSA functions of `signature` verify only with a key of 2048 to 16384 bits.
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - The transitive closures of `graph` list the nodes in the order of the keys of the graph, followed by the nodes that are only named as neighbours in the order of their first mention. `graph.reachable_paths` is `graph.reachablePaths`. The old name still works.

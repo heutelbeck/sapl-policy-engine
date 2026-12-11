@@ -381,7 +381,7 @@ class KeysFunctionLibraryTests {
                 // OKP missing x
                 arguments(JSON.objectNode().put("kty", "OKP").put("crv", "Ed25519"), "missing x"),
                 // OKP unsupported curve
-                arguments(JSON.objectNode().put("kty", "OKP").put("crv", "Ed448").put("x", "test"),
+                arguments(JSON.objectNode().put("kty", "OKP").put("crv", "X25519").put("x", "test"),
                         "unsupported OKP curve"),
                 // Invalid base64 encoding
                 arguments(JSON.objectNode().put("kty", "RSA").put("n", "not!!!base64").put("e", "AQAB"),

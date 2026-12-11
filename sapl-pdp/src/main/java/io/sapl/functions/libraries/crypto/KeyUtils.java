@@ -50,8 +50,7 @@ public class KeyUtils {
     static final String ERROR_UNSUPPORTED_EC_CURVE       = "Only P-256, P-384, and P-521 EC curves are supported.";
     static final String ERROR_UNSUPPORTED_KEY_TYPE       = "Unsupported key type or invalid key format. Tried algorithms: %s.";
 
-    private static final String CURVE_ED448         = "Ed448";
-    private static final int    ED448_KEY_SIZE_BITS = 448;
+    private static final int ED448_KEY_SIZE_BITS = 448;
 
     /**
      * Structured parameters of the supported NIST curves, keyed by their
