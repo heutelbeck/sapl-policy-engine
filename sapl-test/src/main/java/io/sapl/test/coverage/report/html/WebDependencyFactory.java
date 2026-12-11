@@ -18,17 +18,10 @@
 package io.sapl.test.coverage.report.html;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.file.FileSystem;
-import java.nio.file.FileSystemNotFoundException;
-import java.nio.file.FileSystems;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
@@ -36,8 +29,12 @@ import lombok.val;
 
 /**
  * Factory for web dependencies required by the HTML coverage report.
- * Discovers CodeMirror WebJar version at runtime from the classpath, so the
- * version number only needs to be specified in pom.xml.
+ * Reads the version of the CodeMirror WebJar at runtime from the Maven
+ * metadata the WebJar carries, so the version number only needs to be specified
+ * in pom.xml. The metadata is a resource with a fixed name, which a class
+ * loader serves the same way from a jar, from a jar nested in an executable jar
+ * and from a native image. A native image has to include this resource next to
+ * the files of the WebJar.
  */
 @UtilityClass
 class WebDependencyFactory {
@@ -52,13 +49,13 @@ class WebDependencyFactory {
     private static final String TARGET_JS       = TARGET_BASE + "lib/js";
     private static final String TARGET_JS_ADDON = TARGET_JS + "/addon/mode/";
 
-    private static final String WEBJAR_BASE       = "META-INF/resources/webjars/";
-    private static final String WEBJAR_CODEMIRROR = "codemirror";
+    private static final String WEBJAR_BASE           = "META-INF/resources/webjars/";
+    private static final String WEBJAR_CODEMIRROR     = "codemirror";
+    private static final String WEBJAR_POM_PROPERTIES = "META-INF/maven/org.webjars.npm/%s/pom.properties";
+    private static final String WEBJAR_VERSION_KEY    = "version";
 
-    static final String ERROR_FAILED_DISCOVER_VERSION        = "Failed to discover version for WebJar: %s";
-    static final String ERROR_NO_VERSION_DIRECTORY_FOUND     = "No version directory found.";
-    static final String ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR = "No version directory found in WebJar.";
-    static final String ERROR_WEBJAR_NOT_FOUND               = "WebJar not found on classpath: %s";
+    static final String ERROR_FAILED_DISCOVER_VERSION = "Failed to read the version of the WebJar '%s' from its resource '%s'.";
+    static final String ERROR_WEBJAR_NOT_FOUND        = "The WebJar '%s' was not found on the class path. Its resource '%s' is missing.";
 
     private static final Map<String, String> WEBJAR_VERSIONS = new HashMap<>();
 
@@ -97,58 +94,20 @@ class WebDependencyFactory {
     }
 
     private static String discoverWebjarVersion(String artifactName) {
-        val basePath = WEBJAR_BASE + artifactName + "/";
-        val resource = WebDependencyFactory.class.getClassLoader().getResource(basePath);
-
-        if (resource == null) {
-            throw new IllegalStateException(ERROR_WEBJAR_NOT_FOUND.formatted(artifactName));
-        }
-
-        try {
-            val protocol = resource.getProtocol();
-            if ("jar".equals(protocol)) {
-                return discoverVersionFromJar(resource.toURI().toString(), basePath);
-            } else if ("resource".equals(protocol)) {
-                return discoverVersionFromNativeImage(basePath);
-            } else {
-                return discoverVersionFromFileSystem(Path.of(resource.toURI()));
+        val pomProperties = WEBJAR_POM_PROPERTIES.formatted(artifactName);
+        try (val stream = WebDependencyFactory.class.getClassLoader().getResourceAsStream(pomProperties)) {
+            if (stream == null) {
+                throw new IllegalStateException(ERROR_WEBJAR_NOT_FOUND.formatted(artifactName, pomProperties));
             }
-        } catch (URISyntaxException | IOException e) {
-            throw new IllegalStateException(ERROR_FAILED_DISCOVER_VERSION.formatted(artifactName), e);
-        }
-    }
-
-    private static String discoverVersionFromJar(String jarUri, String basePath) throws IOException {
-        val parts   = jarUri.split("!");
-        val jarPath = parts[0];
-        try (FileSystem fileSystem = FileSystems.newFileSystem(URI.create(jarPath), Collections.emptyMap())) {
-            val path = fileSystem.getPath(basePath);
-            try (val entries = Files.list(path)) {
-                return entries.filter(Files::isDirectory).map(p -> p.getFileName().toString()).findFirst()
-                        .orElseThrow(() -> new IllegalStateException(ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR));
+            val properties = new Properties();
+            properties.load(stream);
+            val version = properties.getProperty(WEBJAR_VERSION_KEY);
+            if (version == null) {
+                throw new IllegalStateException(ERROR_FAILED_DISCOVER_VERSION.formatted(artifactName, pomProperties));
             }
-        }
-    }
-
-    private static String discoverVersionFromNativeImage(String basePath) throws IOException {
-        val        uri = URI.create("resource:/");
-        FileSystem fileSystem;
-        try {
-            fileSystem = FileSystems.getFileSystem(uri);
-        } catch (FileSystemNotFoundException e) {
-            fileSystem = FileSystems.newFileSystem(uri, Collections.emptyMap());
-        }
-        val path = fileSystem.getPath(basePath);
-        try (val entries = Files.list(path)) {
-            return entries.filter(Files::isDirectory).map(p -> p.getFileName().toString()).findFirst()
-                    .orElseThrow(() -> new IllegalStateException(ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR));
-        }
-    }
-
-    private static String discoverVersionFromFileSystem(Path basePath) throws IOException {
-        try (val entries = Files.list(basePath)) {
-            return entries.filter(Files::isDirectory).map(p -> p.getFileName().toString()).findFirst()
-                    .orElseThrow(() -> new IllegalStateException(ERROR_NO_VERSION_DIRECTORY_FOUND));
+            return version;
+        } catch (IOException e) {
+            throw new IllegalStateException(ERROR_FAILED_DISCOVER_VERSION.formatted(artifactName, pomProperties), e);
         }
     }
 

@@ -174,3 +174,4 @@
 - The warnings of the JWT key server no longer contain its URL, which can carry credentials, and the JWT PIP writes each kind of warning or error at most once a minute.
 - Very large values of `exp`, `nbf`, the clock skew and the maximum lifetime of a token no longer overflow in `<jwt.token>`.
 - The documentation of the JWT PIP no longer lists HS256, HS384 and HS512 as verified. A token signed with them was never trusted.
+- `sapl test --output` writes the HTML coverage report also when the node is started with `java -jar`. Before, the command ended with an error after the tests.
