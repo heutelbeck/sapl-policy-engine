@@ -18,6 +18,7 @@
 package io.sapl.compiler.util;
 
 import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
 import org.apache.commons.io.input.ReaderInputStream;
@@ -42,9 +43,10 @@ public class InputStreamUtil {
      * @throws IOException if reading fails
      */
     public static InputStream detectAndConvertEncodingOfStream(InputStream policyInputStream) throws IOException {
-        @SuppressWarnings("deprecation") // new versions break MQTT ITs
-        BOMInputStream bomIn = new BOMInputStream(policyInputStream, ByteOrderMark.UTF_16LE, ByteOrderMark.UTF_16BE,
-                ByteOrderMark.UTF_32LE, ByteOrderMark.UTF_32BE, ByteOrderMark.UTF_8);
+        val bomIn = BOMInputStream
+                .builder().setInputStream(policyInputStream).setByteOrderMarks(ByteOrderMark.UTF_16LE,
+                        ByteOrderMark.UTF_16BE, ByteOrderMark.UTF_32LE, ByteOrderMark.UTF_32BE, ByteOrderMark.UTF_8)
+                .get();
 
         if (!bomIn.hasBOM()) {
             return getUtf8InputStream(new InputStreamReader(bomIn, StandardCharsets.UTF_8));
@@ -73,8 +75,7 @@ public class InputStreamUtil {
         return getUtf8InputStream(new InputStreamReader(bomIn, StandardCharsets.UTF_8));
     }
 
-    @SuppressWarnings("deprecation") // New versions break MQTT ITs
-    private static ReaderInputStream getUtf8InputStream(Reader origin) {
-        return new ReaderInputStream(origin, StandardCharsets.UTF_8);
+    private static ReaderInputStream getUtf8InputStream(Reader origin) throws IOException {
+        return ReaderInputStream.builder().setReader(origin).setCharset(StandardCharsets.UTF_8).get();
     }
 }
