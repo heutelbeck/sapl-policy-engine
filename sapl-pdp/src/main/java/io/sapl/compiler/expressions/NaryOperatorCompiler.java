@@ -112,24 +112,28 @@ public class NaryOperatorCompiler {
      * Returns ErrorValue if any value is an error or type mismatch occurs.
      */
     private Value foldValues(List<Value> values, BinaryOperation op, SourceLocation location) {
-        if (values.isEmpty()) {
-            return null;
-        }
-        Value result = values.getFirst();
-        if (result instanceof ErrorValue) {
-            return result;
-        }
-        for (int i = 1; i < values.size(); i++) {
-            val value = values.get(i);
-            if (value instanceof ErrorValue) {
-                return value;
-            }
-            result = op.apply(result, value, location);
+        Value result = null;
+        for (val value : values) {
+            result = folded(result, value, op, location);
             if (result instanceof ErrorValue) {
                 return result;
             }
         }
         return result;
+    }
+
+    /**
+     * Folds an operand into what the operands before it gave. An operand that
+     * failed stays that error.
+     *
+     * @return the operand itself if it is the first or an error, the operation
+     * applied to both otherwise
+     */
+    private static Value folded(@Nullable Value result, Value operand, BinaryOperation op, SourceLocation location) {
+        if (result == null || operand instanceof ErrorValue) {
+            return operand;
+        }
+        return op.apply(result, operand, location);
     }
 
     /**
@@ -144,11 +148,7 @@ public class NaryOperatorCompiler {
             SourceLocation location, EvaluationContext ctx) {
         Value result = initial;
         for (val pure : pures) {
-            val pv = pure.evaluate(ctx);
-            if (pv instanceof ErrorValue) {
-                return pv;
-            }
-            result = result == null ? pv : op.apply(result, pv, location);
+            result = folded(result, pure.evaluate(ctx), op, location);
             if (result instanceof ErrorValue) {
                 return result;
             }
@@ -267,7 +267,7 @@ public class NaryOperatorCompiler {
                 case Unbound ignored          -> seenUnbound = true;
                 case ErrorValue error         -> firstError = firstError == null ? error : firstError;
                 case Value value when folding -> {
-                    result = combined(result, value);
+                    result = folded(result, value, op, location);
                     if (result instanceof ErrorValue) {
                         firstError = result;
                     }
@@ -278,10 +278,6 @@ public class NaryOperatorCompiler {
                 }
             }
             return new FoldState(result, firstError, seenUnbound);
-        }
-
-        private Value combined(Value result, Value value) {
-            return result == null ? value : op.apply(result, value, location);
         }
 
         private record FoldState(Value result, Value firstError, boolean seenUnbound) {}
