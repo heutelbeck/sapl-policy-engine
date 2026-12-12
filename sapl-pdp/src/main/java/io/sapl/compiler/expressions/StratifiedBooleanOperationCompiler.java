@@ -181,18 +181,23 @@ public class StratifiedBooleanOperationCompiler {
         if (dominator.equals(a) || dominator.equals(b)) {
             return dominator;
         }
-        val errorA = kleeneError(a, location);
+        val errorA = errorOf(a, location);
         if (errorA != null) {
             return errorA;
         }
-        val errorB = kleeneError(b, location);
+        val errorB = errorOf(b, location);
         if (errorB != null) {
             return errorB;
         }
         return isAnd ? Value.TRUE : Value.FALSE;
     }
 
-    private static @Nullable Value kleeneError(Value v, SourceLocation location) {
+    /**
+     * Classifies a resolved operand of AND or OR: an {@link ErrorValue} is
+     * returned as it is, a non-Boolean as a type-mismatch error, and
+     * {@code null} is returned for a Boolean.
+     */
+    static @Nullable Value errorOf(Value v, SourceLocation location) {
         if (v instanceof ErrorValue) {
             return v;
         }

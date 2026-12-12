@@ -55,12 +55,8 @@ class SemanticOperands {
 
     static boolean areEqualConnectives(List<PureOperator> operands, Value dominator, @Nullable PureOperator other) {
         val otherOperands = connectiveOperandsOf(other, dominator);
-        return otherOperands != null && areEqualConnectives(operands, otherOperands, dominator);
-    }
-
-    static boolean areEqualConnectives(List<PureOperator> mine, List<? extends CompiledExpression> yours,
-            Value dominator) {
-        return areEqualInAnyOrder(connectiveOperands(mine, dominator), connectiveOperands(yours, dominator));
+        return otherOperands != null && areEqualInAnyOrder(connectiveOperands(operands, dominator),
+                connectiveOperands(otherOperands, dominator));
     }
 
     static long exclusiveOrHash(PureOperator exclusiveOr) {
@@ -81,14 +77,10 @@ class SemanticOperands {
     private static @Nullable List<? extends CompiledExpression> connectiveOperandsOf(
             @Nullable CompiledExpression expression, Value dominator) {
         return switch (expression) {
-        case LazyAndPurePure and when Value.FALSE.equals(dominator)                                              ->
-            List.of(and.p1(), and.p2());
-        case LazyOrPurePure or when Value.TRUE.equals(dominator)                                                 ->
-            List.of(or.p1(), or.p2());
-        case NaryBooleanPure nary when nary.pendingError() == null && nary.shortCircuitValue().equals(dominator) ->
-            nary.operands();
-        case null, default                                                                                       ->
-            null;
+        case LazyAndPurePure and when Value.FALSE.equals(dominator)               -> List.of(and.p1(), and.p2());
+        case LazyOrPurePure or when Value.TRUE.equals(dominator)                  -> List.of(or.p1(), or.p2());
+        case NaryBooleanPure nary when nary.shortCircuitValue().equals(dominator) -> nary.operands();
+        case null, default                                                        -> null;
         };
     }
 

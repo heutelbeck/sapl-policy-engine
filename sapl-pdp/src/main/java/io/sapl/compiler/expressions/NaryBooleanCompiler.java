@@ -20,28 +20,23 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.*;
 import io.sapl.ast.Conjunction;
 import io.sapl.ast.Disjunction;
-import io.sapl.compiler.index.SemanticHashing;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.compiler.operators.BooleanOperators.typeMismatch;
+import static io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler.errorOf;
 
 /**
  * Compiles N-ary Boolean operators: Conjunction ({@code &&}, {@code &}) and
  * Disjunction ({@code ||}, {@code |}).
  * <p>
- * Both operators use the same compilation strategy, parameterized by:
- * <ul>
- * <li>shortCircuitValue: FALSE for AND, TRUE for OR</li>
- * <li>identityValue: TRUE for AND, FALSE for OR</li>
- * </ul>
+ * Both operators use the same compilation strategy, parameterized by the
+ * shortCircuitValue: FALSE for AND, TRUE for OR. The identity is the other
+ * Boolean.
  * <p>
  * Compilation strategy:
  * <ol>
@@ -52,8 +47,8 @@ import static io.sapl.compiler.operators.BooleanOperators.typeMismatch;
  * <li>If any Streams: return one of two stream variants. The lazy variant
  * walks operands in order, short-circuiting on the first short-circuit value
  * and skipping remaining stream subtrees. The eager variant walks every
- * stream operand against the snapshot to accumulate all attribute dependencies, then
- * scans the resolved values for the first non-identity result.</li>
+ * stream operand against the snapshot to accumulate all attribute
+ * dependencies.</li>
  * </ol>
  * <p>
  * The order of the operands of AND and OR decides only which error is reported
@@ -68,7 +63,7 @@ public class NaryBooleanCompiler {
      */
     public static CompiledExpression compileConjunction(Conjunction c, CompilationContext ctx) {
         val compiled = c.operands().stream().map(o -> ExpressionCompiler.compile(o, ctx)).toList();
-        return compile(compiled, c.location(), Value.FALSE, Value.TRUE, c.isEager());
+        return compile(compiled, c.location(), Value.FALSE, c.isEager());
     }
 
     /**
@@ -77,7 +72,7 @@ public class NaryBooleanCompiler {
      */
     public static CompiledExpression compileDisjunction(Disjunction d, CompilationContext ctx) {
         val compiled = d.operands().stream().map(o -> ExpressionCompiler.compile(o, ctx)).toList();
-        return compile(compiled, d.location(), Value.TRUE, Value.FALSE, d.isEager());
+        return compile(compiled, d.location(), Value.TRUE, d.isEager());
     }
 
     /**
@@ -86,56 +81,55 @@ public class NaryBooleanCompiler {
      * policy body conditions.
      */
     public static CompiledExpression compile(List<CompiledExpression> operands, SourceLocation location,
-            Value shortCircuitValue, Value identityValue) {
-        return compile(operands, location, shortCircuitValue, identityValue, false);
+            Value shortCircuitValue) {
+        return compile(operands, location, shortCircuitValue, false);
     }
 
     private static CompiledExpression compile(List<CompiledExpression> operands, SourceLocation location,
-            Value shortCircuitValue, Value identityValue, boolean isEager) {
+            Value shortCircuitValue, boolean isEager) {
 
         // Fold values at compile time, split remainder into pure and stream buckets.
         // Kleene strong 3-valued logic: only the dominator (shortCircuitValue) folds
-        // the whole node. A constant error or non-Boolean does not fold. It is kept
-        // as a pending error so a later pure or stream dominator can still win.
-        val   pures        = new ArrayList<PureOperator>();
-        val   streams      = new ArrayList<StreamOperator>();
-        Value pendingError = null;
+        // the whole node. A constant error or non-Boolean does not fold. The first
+        // of them is kept so a later pure or stream dominator can still win.
+        val   pures         = new ArrayList<PureOperator>();
+        val   streams       = new ArrayList<StreamOperator>();
+        Value constantError = null;
         for (val op : operands) {
             switch (op) {
-            case BooleanValue b when shortCircuitValue.equals(b) -> {
+            case Value v when shortCircuitValue.equals(v) -> {
                 return shortCircuitValue;
             }
-            case ErrorValue e                                    -> {
-                if (pendingError == null) {
-                    pendingError = e;
+            case Value v                                  -> {
+                if (constantError == null) {
+                    constantError = errorOf(v, location);
                 }
             }
-            case BooleanValue ignored                            -> { /* Identity, so fold away. */ }
-            case Value v                                         -> {
-                if (pendingError == null) {
-                    pendingError = typeMismatch(v, location);
-                }
-            }
-            case PureOperator pure                               -> pures.add(pure);
-            case StreamOperator stream                           -> streams.add(stream);
+            case PureOperator pure                        -> pures.add(pure);
+            case StreamOperator stream                    -> streams.add(stream);
             }
         }
 
         if (pures.isEmpty() && streams.isEmpty()) {
-            return pendingError != null ? pendingError : identityValue;
+            return constantError != null ? constantError : identityOf(shortCircuitValue);
+        }
+
+        // The constant error is the first pure operand, so it is reported before
+        // any error found at evaluation.
+        if (constantError != null) {
+            pures.addFirst(new ConstantErrorPredicate(constantError, location));
         }
 
         if (streams.isEmpty()) {
             val dependsOnSubscription = pures.stream().anyMatch(PureOperator::isDependingOnSubscription);
             val isRelative            = pures.stream().anyMatch(PureOperator::isRelativeExpression);
-            return new NaryBooleanPure(pures, shortCircuitValue, identityValue, location, dependsOnSubscription,
-                    isRelative, pendingError);
+            return new NaryBooleanPure(pures, shortCircuitValue, location, dependsOnSubscription, isRelative);
         }
 
         if (isEager) {
-            return new NaryBooleanStreamEager(pures, streams, shortCircuitValue, identityValue, location, pendingError);
+            return new NaryBooleanStreamEager(pures, streams, shortCircuitValue, location);
         }
-        return new NaryBooleanStreamLazy(pures, streams, shortCircuitValue, identityValue, location, pendingError);
+        return new NaryBooleanStreamLazy(pures, streams, shortCircuitValue, location);
     }
 
     /**
@@ -145,26 +139,13 @@ public class NaryBooleanCompiler {
     record NaryBooleanPure(
             List<PureOperator> operands,
             Value shortCircuitValue,
-            Value identityValue,
             SourceLocation location,
             boolean isDependingOnSubscription,
-            boolean isRelativeExpression,
-            @Nullable Value pendingError) implements PureOperator {
+            boolean isRelativeExpression) implements PureOperator {
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            Value firstError = pendingError;
-            for (val op : operands) {
-                val v = op.evaluate(ctx);
-                if (shortCircuitValue.equals(v)) {
-                    return shortCircuitValue;
-                }
-                val error = errorOf(v, location);
-                if (error != null && firstError == null) {
-                    firstError = error;
-                }
-            }
-            return firstError != null ? firstError : identityValue;
+            return evaluatePures(operands, shortCircuitValue, location, ctx);
         }
 
         // Eager and lazy AND/OR produce the same hash because on the pure
@@ -172,30 +153,17 @@ public class NaryBooleanCompiler {
         // the streaming stratum.
         @Override
         public long semanticHash() {
-            val base = SemanticOperands.connectiveHash(operands, shortCircuitValue);
-            if (pendingError == null) {
-                return base;
-            }
-            return SemanticHashing.commutative(base, SemanticHashing.valueHash(pendingError));
+            return SemanticOperands.connectiveHash(operands, shortCircuitValue);
         }
 
         @Override
         public boolean semanticEquals(@Nullable PureOperator other) {
-            if (pendingError == null) {
-                return SemanticOperands.areEqualConnectives(operands, shortCircuitValue, other);
-            }
-            return other instanceof NaryBooleanPure nary && shortCircuitValue.equals(nary.shortCircuitValue)
-                    && pendingError.equals(nary.pendingError)
-                    && SemanticOperands.areEqualConnectives(operands, nary.operands, shortCircuitValue);
+            return SemanticOperands.areEqualConnectives(operands, shortCircuitValue, other);
         }
 
         @Override
         public BooleanExpression booleanExpression() {
-            val children = new ArrayList<BooleanExpression>(
-                    operands.stream().map(PureOperator::booleanExpression).toList());
-            if (pendingError != null) {
-                children.add(new ConstantErrorPredicate(pendingError, location).booleanExpression());
-            }
+            val children = operands.stream().map(PureOperator::booleanExpression).toList();
             if (Value.FALSE.equals(shortCircuitValue)) {
                 return new BooleanExpression.And(children);
             }
@@ -207,26 +175,23 @@ public class NaryBooleanCompiler {
      * N-ary Boolean with Stream operands, lazy ({@code &&}, {@code ||})
      * variant. {@code evaluate(ctx)} applies stratified short-circuit: pures
      * first (free), then streams in order via {@link StreamOperator#evalChild}.
-     * Subsequent streams are skipped (and their attribute dependencies are not added)
-     * once a short-circuit value is seen.
+     * Subsequent streams are skipped (and their attribute dependencies are not
+     * added) once a short-circuit value is seen.
      */
     record NaryBooleanStreamLazy(
             List<PureOperator> pures,
             List<StreamOperator> streams,
             Value shortCircuitValue,
-            Value identityValue,
-            SourceLocation location,
-            @Nullable Value pendingError) implements StreamOperator {
+            SourceLocation location) implements StreamOperator {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = new AttributeDependencies();
-            val pureResult            = evaluatePures(pures, shortCircuitValue, location, ctx, attributeDependencies,
-                    pendingError);
-            if (pureResult.shortCircuit() != null) {
-                return pureResult.shortCircuit();
+            val pureResult            = evaluatePures(pures, shortCircuitValue, location, ctx);
+            if (shortCircuitValue.equals(pureResult)) {
+                return new StreamEvaluation(shortCircuitValue, attributeDependencies);
             }
-            Value firstError = pureResult.firstError();
+            Value firstError = pureResult instanceof ErrorValue ? pureResult : null;
             for (val s : streams) {
                 switch (evalChild(s, ctx, attributeDependencies)) {
                 case Unbound unbound -> {
@@ -236,14 +201,14 @@ public class NaryBooleanCompiler {
                     if (shortCircuitValue.equals(value)) {
                         return new StreamEvaluation(shortCircuitValue, attributeDependencies);
                     }
-                    val error = errorOf(value, location);
-                    if (error != null && firstError == null) {
-                        firstError = error;
+                    if (firstError == null) {
+                        firstError = errorOf(value, location);
                     }
                 }
                 }
             }
-            return new StreamEvaluation(firstError != null ? firstError : identityValue, attributeDependencies);
+            return new StreamEvaluation(firstError != null ? firstError : identityOf(shortCircuitValue),
+                    attributeDependencies);
         }
     }
 
@@ -251,92 +216,73 @@ public class NaryBooleanCompiler {
      * N-ary Boolean with Stream operands, eager ({@code &}, {@code |})
      * variant. {@code evaluate(ctx)} applies stratified short-circuit only on
      * the pure stratum (pures first, free). On the stream stratum every child
-     * is walked via {@link StreamOperator#evalChild} so all attribute dependencies are
-     * accumulated, then the resolved values are scanned in operand order and
-     * the first non-identity wins.
+     * is walked via {@link StreamOperator#evalChild} so all attribute
+     * dependencies are accumulated. A short-circuit value wins while other
+     * children are unbound. An error is the result only once all are bound.
      */
     record NaryBooleanStreamEager(
             List<PureOperator> pures,
             List<StreamOperator> streams,
             Value shortCircuitValue,
-            Value identityValue,
-            SourceLocation location,
-            @Nullable Value pendingError) implements StreamOperator {
+            SourceLocation location) implements StreamOperator {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = new AttributeDependencies();
-            val pureResult            = evaluatePures(pures, shortCircuitValue, location, ctx, attributeDependencies,
-                    pendingError);
-            if (pureResult.shortCircuit() != null) {
-                return pureResult.shortCircuit();
+            val pureResult            = evaluatePures(pures, shortCircuitValue, location, ctx);
+            if (shortCircuitValue.equals(pureResult)) {
+                return new StreamEvaluation(shortCircuitValue, attributeDependencies);
             }
-            Value   firstError  = pureResult.firstError();
-            val     resolved    = new StreamResult[streams.size()];
-            boolean seenUnbound = false;
-            for (int i = 0; i < streams.size(); i++) {
-                resolved[i]  = evalChild(streams.get(i), ctx, attributeDependencies);
-                seenUnbound |= resolved[i] instanceof Unbound;
-            }
-            for (val result : resolved) {
-                if (result instanceof Value value) {
+            Value   firstError       = pureResult instanceof ErrorValue ? pureResult : null;
+            boolean seenShortCircuit = false;
+            boolean seenUnbound      = false;
+            for (val s : streams) {
+                switch (evalChild(s, ctx, attributeDependencies)) {
+                case Unbound unbound -> seenUnbound = true;
+                case Value value     -> {
                     if (shortCircuitValue.equals(value)) {
-                        return new StreamEvaluation(shortCircuitValue, attributeDependencies);
-                    }
-                    val error = errorOf(value, location);
-                    if (error != null && firstError == null) {
-                        firstError = error;
+                        seenShortCircuit = true;
+                    } else if (firstError == null) {
+                        firstError = errorOf(value, location);
                     }
                 }
+                }
+            }
+            if (seenShortCircuit) {
+                return new StreamEvaluation(shortCircuitValue, attributeDependencies);
             }
             if (seenUnbound) {
                 return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
-            return new StreamEvaluation(firstError != null ? firstError : identityValue, attributeDependencies);
+            return new StreamEvaluation(firstError != null ? firstError : identityOf(shortCircuitValue),
+                    attributeDependencies);
         }
     }
 
     /**
-     * Walks the pure stratum in order under Kleene semantics. Returns a
-     * short-circuit terminal only when the dominating {@code shortCircuitValue}
-     * is seen. Otherwise it returns no terminal and the first error encountered
-     * (or the pending error carried from folding), so the caller proceeds to
-     * the stream stratum. A pure error must not skip the streams, because a
-     * stream may still yield the dominator.
+     * Walks the pure stratum in order under Kleene semantics. Returns the
+     * dominating {@code shortCircuitValue} as soon as an operand yields it.
+     * Otherwise it returns the first error encountered, or the identity when
+     * there is none. A pure error does not end the walk, because a later
+     * operand may still yield the dominator.
      */
-    private static PureStratumResult evaluatePures(List<PureOperator> pures, Value shortCircuitValue,
-            SourceLocation location, EvaluationContext ctx, AttributeDependencies attributeDependencies,
-            @Nullable Value pendingError) {
-        Value firstError = pendingError;
+    private static Value evaluatePures(List<PureOperator> pures, Value shortCircuitValue, SourceLocation location,
+            EvaluationContext ctx) {
+        Value firstError = null;
         for (val p : pures) {
             val v = p.evaluate(ctx);
             if (shortCircuitValue.equals(v)) {
-                return new PureStratumResult(new StreamEvaluation(shortCircuitValue, attributeDependencies), null);
+                return shortCircuitValue;
             }
-            val error = errorOf(v, location);
-            if (error != null && firstError == null) {
-                firstError = error;
+            if (firstError == null) {
+                firstError = errorOf(v, location);
             }
         }
-        return new PureStratumResult(null, firstError);
+        return firstError != null ? firstError : identityOf(shortCircuitValue);
     }
 
-    private record PureStratumResult(@Nullable StreamEvaluation shortCircuit, @Nullable Value firstError) {}
-
-    /**
-     * Classifies a single resolved value: returns the error it represents (an
-     * {@link ErrorValue} as-is, a non-Boolean as a type-mismatch error), or
-     * {@code null} when it is a Boolean that is not the dominator. The
-     * dominator is handled by the caller before this is reached.
-     */
-    private static @Nullable Value errorOf(Value v, SourceLocation location) {
-        if (v instanceof ErrorValue) {
-            return v;
-        }
-        if (!(v instanceof BooleanValue)) {
-            return typeMismatch(v, location);
-        }
-        return null;
+    private static Value identityOf(Value shortCircuitValue) {
+        return Value.FALSE.equals(shortCircuitValue) ? Value.TRUE : Value.FALSE;
     }
 
 }

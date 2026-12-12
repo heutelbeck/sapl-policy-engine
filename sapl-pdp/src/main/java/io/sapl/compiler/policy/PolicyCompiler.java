@@ -413,14 +413,14 @@ public class PolicyCompiler {
             PolicyBody body) {
         val pureConditions = conditions.stream().map(IndexedCompiledCondition::expression)
                 .filter(expression -> expression instanceof Value || expression instanceof PureOperator).toList();
-        return NaryBooleanCompiler.compile(pureConditions, body.location(), Value.FALSE, Value.TRUE);
+        return NaryBooleanCompiler.compile(pureConditions, body.location(), Value.FALSE);
     }
 
     public static CompiledExpression compileStreamingSectionOfBodyExpression(List<IndexedCompiledCondition> conditions,
             PolicyBody policyBody) {
         val streamConditions = conditions.stream().map(IndexedCompiledCondition::expression)
                 .filter(StreamOperator.class::isInstance).toList();
-        return NaryBooleanCompiler.compile(streamConditions, policyBody.location(), Value.FALSE, Value.TRUE);
+        return NaryBooleanCompiler.compile(streamConditions, policyBody.location(), Value.FALSE);
     }
 
 }

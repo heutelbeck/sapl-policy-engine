@@ -112,6 +112,8 @@ class IndexPredicateTests {
                 (subject || action) || resource ; subject || (resource || action)
                 (subject && action) & resource ; subject && action && resource
                 (subject && action) && (resource && environment) ; environment && subject && action && resource
+                (subject && 5) && action ; subject && 5 && action
+                subject || (5 || action) ; action || subject || 5
                 ((subject && action) && resource) == environment ; (resource && action && subject) == environment
                 (subject ^ action) ^ resource ; subject ^ action ^ resource
                 (subject ^ action) ^ resource ; subject ^ (resource ^ action)

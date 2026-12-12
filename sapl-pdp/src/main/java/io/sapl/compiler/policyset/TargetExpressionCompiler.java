@@ -43,7 +43,7 @@ public class TargetExpressionCompiler {
         // condition) while leaving the Boolean structure transparent to the index.
         val compiledTarget = targetExpression == null ? Value.TRUE
                 : NaryBooleanCompiler.compile(List.of(ExpressionCompiler.compile(targetExpression, ctx)),
-                        targetExpression.location(), Value.FALSE, Value.TRUE);
+                        targetExpression.location(), Value.FALSE);
         if (compiledTarget instanceof ErrorValue error) {
             throw new SaplCompilerException(ERROR_TARGET_STATIC.formatted(error), targetExpression.location());
         }
