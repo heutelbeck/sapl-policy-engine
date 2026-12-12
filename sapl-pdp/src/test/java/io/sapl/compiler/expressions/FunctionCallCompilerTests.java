@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -355,6 +356,40 @@ class FunctionCallCompilerTests {
         assertThat(evaluateExpression("        test.fn(x)", testContext(broker, Map.of("x", Value.TRUE))))
                 .isInstanceOfSatisfying(ErrorValue.class,
                         error -> assertThat(error.location()).isEqualTo(located.location()));
+    }
+
+    @Nested
+    @DisplayName("Calls for the policy index")
+    class CallsForThePolicyIndex {
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the same call written at two places is one operand for the policy index")
+        @ValueSource(strings = { "simple.length(subject)", "simple.addValue(subject.n, 1)",
+                "simple.length(simple.append(subject, \"a\"))", "simple.length(subject) == 3" })
+        void whenTwoCallsComputeTheSameThenTheyAreSemanticallyEqual(String source) {
+            val first  = (PureOperator) compileExpression(source);
+            val second = (PureOperator) compileExpression("  " + source);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isTrue(),
+                    f -> assertThat(second.semanticEquals(f)).isTrue(),
+                    f -> assertThat(f.semanticHash()).isEqualTo(second.semanticHash()));
+        }
+
+        @ParameterizedTest(name = "{0} and {1}")
+        @DisplayName("calls that do not compute the same are distinct operands")
+        @CsvSource(delimiter = '|', textBlock = """
+                simple.length(subject)        | simple.doubleValue(subject)
+                simple.length(subject)        | simple.length(action)
+                simple.addValue(subject, 1)   | simple.addValue(subject, 2)
+                simple.addValue(subject, 1)   | simple.addValue(1, subject)
+                simple.append(subject)        | simple.append(subject, subject)
+                simple.length(subject)        | [subject]
+                """)
+        void whenTwoCallsDoNotComputeTheSameThenTheyAreNotSemanticallyEqual(String firstSource, String secondSource) {
+            val first  = (PureOperator) compileExpression(firstSource);
+            val second = (PureOperator) compileExpression(secondSource);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
+                    f -> assertThat(second.semanticEquals(f)).isFalse());
+        }
     }
 
     @Nested

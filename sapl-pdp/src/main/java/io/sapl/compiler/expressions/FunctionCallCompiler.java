@@ -21,7 +21,6 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.model.*;
@@ -173,7 +172,7 @@ public class FunctionCallCompiler {
 
         @Override
         public long semanticHash() {
-            long hash = SemanticHashing.ordered(KIND, functionName.full().hashCode());
+            long hash = SemanticHashing.ordered(KIND, SemanticHashing.textHash(functionName.full()));
             for (val arg : arguments) {
                 val argHash = switch (arg) {
                 case Value v                -> SemanticHashing.valueHash(v);
@@ -182,7 +181,7 @@ public class FunctionCallCompiler {
                 };
                 hash = SemanticHashing.ordered(hash, argHash);
             }
-            return SemanticHashing.ordered(hash, Objects.hashCode(location));
+            return hash;
         }
     }
 

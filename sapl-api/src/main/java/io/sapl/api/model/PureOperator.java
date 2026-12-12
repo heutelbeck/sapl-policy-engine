@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.shared.FullyQualifiedName;
 import lombok.val;
 
 /**
@@ -157,7 +158,7 @@ public non-sealed interface PureOperator extends CompiledExpression {
 
     private static boolean isSemanticLeaf(Object value) {
         return value instanceof CharSequence || value instanceof Number || value instanceof Boolean
-                || value instanceof Character || value instanceof Enum<?>;
+                || value instanceof Character || value instanceof Enum<?> || value instanceof FullyQualifiedName;
     }
 
     /**
