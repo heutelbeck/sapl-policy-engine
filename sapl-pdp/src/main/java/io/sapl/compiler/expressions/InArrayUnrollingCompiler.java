@@ -17,129 +17,107 @@
  */
 package io.sapl.compiler.expressions;
 
-import io.sapl.api.model.*;
+import io.sapl.api.model.CompiledExpression;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.SourceLocation;
+import io.sapl.api.model.StreamOperator;
+import io.sapl.api.model.UndefinedValue;
+import io.sapl.api.model.Value;
 import io.sapl.ast.ArrayExpression;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.ast.BinaryOperatorType;
 import io.sapl.ast.Expression;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static io.sapl.ast.BinaryOperatorType.EQ;
+import static io.sapl.ast.BinaryOperatorType.IN;
+import static io.sapl.ast.BinaryOperatorType.LAZY_OR;
+import static io.sapl.compiler.expressions.BinaryOperationCompiler.BINARY_OPERATIONS;
+import static io.sapl.compiler.expressions.BinaryOperationCompiler.dispatchToShape;
 
 /**
- * Unrolls {@code EXPR in [a, b, c, ...]} into
- * {@code EXPR == a || EXPR == b || EXPR == c || ...} when the right-hand side
- * is an {@link ArrayExpression} with known length at compile time.
+ * Unrolls {@code needle in [a, b]} into {@code needle == a || needle == b}.
  * <p>
- * This enables the policy index to match individual equality comparisons and
- * the stratified Boolean compiler to reorder and short-circuit optimally.
- * <ul>
- * <li>Empty array: constant {@code false}</li>
- * <li>Single element: {@code EXPR == element}</li>
- * <li>Two elements: binary {@code ||}</li>
- * <li>Three or more: n-ary {@code ||} via chained
- * {@link StratifiedBooleanOperationCompiler}</li>
- * </ul>
- * Unrolling fires only when every array element is a compile-time constant.
- * A runtime (pure/stream) element that errors would be masked by the unrolled
- * {@code ||} short-circuit, diverging from standard IN error propagation, so
- * such haystacks fall through to the standard IN compilation path.
+ * The policy index matches the comparisons one by one, and a disjunction
+ * evaluates its cheapest operands first. A haystack is unrolled if it is
+ * written as an array whose elements are all known when compiling and none of
+ * them is an error. An element that is undefined is left out, as an array
+ * leaves it out.
+ * <p>
+ * Any other haystack is looked up as a whole. An element that is an error
+ * makes the lookup an error whatever the needle is, and the comparisons would
+ * hide it behind the first that holds.
  */
 @UtilityClass
 class InArrayUnrollingCompiler {
 
     /**
-     * Attempts to unroll an {@code IN} operation. Returns {@code null} if the
-     * right-hand side is not an {@link ArrayExpression} (caller should fall
-     * through to standard IN compilation).
+     * Compiles an {@code in} operation, unrolled where its haystack allows it.
      *
-     * @param inOperator the IN operation
-     * @param ctx compilation context
-     * @return the unrolled expression, or {@code null} if not applicable
+     * @param inOperator the {@code in} operation
+     * @param ctx the compilation context
+     * @return the compiled operation
      */
-    static CompiledExpression tryCompile(BinaryOperator inOperator, CompilationContext ctx) {
-        if (!(inOperator.right() instanceof ArrayExpression arrayExpr)) {
-            return null;
-        }
-
-        val haystack = arrayExpr.elements();
+    static CompiledExpression compile(BinaryOperator inOperator, CompilationContext ctx) {
         val location = inOperator.location();
-
-        // Unroll only constant haystacks. A runtime element's error would be masked by
-        // the || short-circuit.
-        for (val element : haystack) {
-            if (!(ExpressionCompiler.compile(element, ctx) instanceof Value)) {
-                return null;
+        val needle   = ExpressionCompiler.compile(inOperator.left(), ctx);
+        if (needle instanceof ErrorValue) {
+            return needle;
+        }
+        // A needle that reads an attribute is not unrolled. The policy index matches
+        // no operand that reads an attribute, so the comparisons would gain nothing
+        // and each of them would evaluate the needle again.
+        val constants = needle instanceof StreamOperator ? null : constantsOf(inOperator.right(), ctx);
+        if (constants == null) {
+            val haystack = ExpressionCompiler.compile(inOperator.right(), ctx);
+            if (haystack instanceof ErrorValue) {
+                return haystack;
             }
+            return apply(IN, needle, haystack, location);
         }
-
-        // Compile the needle first so that an erroring needle propagates its
-        // error, matching the standard (non-unrolled) IN path. Folding the
-        // empty-array case to a constant false before evaluating the needle
-        // would silently turn that error into a definite negative match.
-        val compiledNeedle = ExpressionCompiler.compile(inOperator.left(), ctx);
-        if (compiledNeedle instanceof ErrorValue) {
-            return compiledNeedle;
+        if (constants.isEmpty()) {
+            // No comparison is left to evaluate the needle, which may be an error at
+            // evaluation.
+            return apply(IN, needle, Value.EMPTY_ARRAY, location);
         }
-
-        // [] -> false for a defined, non-erroring needle. A runtime needle
-        // (Pure/Stream) must still be evaluated for its potential error, so
-        // emit an IN node against the empty array, which short-circuits on an
-        // error operand and otherwise yields false. This matches the standard
-        // (non-unrolled) IN path.
-        if (haystack.isEmpty()) {
-            if (compiledNeedle instanceof Value) {
-                return Value.FALSE;
-            }
-            val inOp = BinaryOperationCompiler.BINARY_OPERATIONS.get(BinaryOperatorType.IN);
-            if (compiledNeedle instanceof StreamOperator s) {
-                return new BinaryOperationCompiler.BinaryStream(inOp, s, Value.EMPTY_ARRAY, location);
-            }
-            val p = (PureOperator) compiledNeedle;
-            return new BinaryOperationCompiler.BinaryPureValue(BinaryOperatorType.IN, inOp, p, Value.EMPTY_ARRAY,
-                    location, p.isDependingOnSubscription(), p.isRelativeExpression());
+        var anyHolds = apply(EQ, needle, constants.getFirst(), location);
+        for (val constant : constants.subList(1, constants.size())) {
+            anyHolds = StratifiedBooleanOperationCompiler.compile(anyHolds, apply(EQ, needle, constant, location),
+                    LAZY_OR, location);
         }
-
-        // If needle is a compile-time constant undefined, fold to false
-        // immediately. Undefined is never contained in any collection.
-        if (compiledNeedle instanceof UndefinedValue) {
-            return Value.FALSE;
-        }
-
-        // Build the equality chain: needle == a || needle == b || ...
-        CompiledExpression orChain = compileEquality(inOperator, haystack.getFirst(), ctx);
-        for (int i = 1; i < haystack.size(); i++) {
-            val nextEq = compileEquality(inOperator, haystack.get(i), ctx);
-            orChain = StratifiedBooleanOperationCompiler.compile(orChain, nextEq, BinaryOperatorType.LAZY_OR, location);
-        }
-
-        // If needle is a constant Value (and we already checked it's not
-        // undefined above), no runtime guard needed. The or-chain is
-        // enough.
-        if (compiledNeedle instanceof Value) {
-            return orChain;
-        }
-
-        // For runtime needle (PureOperator/StreamOperator), guard against
-        // undefined: compiledNeedle != undefined && (or-chain).
-        // The stratified && short-circuits: if needle is undefined at runtime,
-        // the or-chain is never evaluated, matching isContainedIn semantics.
-        val                neOp = BinaryOperationCompiler.BINARY_OPERATIONS.get(BinaryOperatorType.NE);
-        CompiledExpression undefinedGuard;
-        if (compiledNeedle instanceof StreamOperator s) {
-            undefinedGuard = new BinaryOperationCompiler.BinaryStream(neOp, s, Value.UNDEFINED, location);
-        } else {
-            val p = (PureOperator) compiledNeedle;
-            undefinedGuard = new BinaryOperationCompiler.BinaryPureValue(BinaryOperatorType.NE, neOp, p,
-                    Value.UNDEFINED, location, p.isDependingOnSubscription(), p.isRelativeExpression());
-        }
-        return StratifiedBooleanOperationCompiler.compile(undefinedGuard, orChain, BinaryOperatorType.LAZY_AND,
-                location);
+        return anyHolds;
     }
 
-    private static CompiledExpression compileEquality(BinaryOperator inOperator, Expression arrayElement,
-            CompilationContext ctx) {
-        return BinaryOperationCompiler.compile(
-                new BinaryOperator(BinaryOperatorType.EQ, inOperator.left(), arrayElement, inOperator.location()), ctx);
+    private static CompiledExpression apply(BinaryOperatorType operator, CompiledExpression left,
+            CompiledExpression right, SourceLocation location) {
+        return dispatchToShape(operator, BINARY_OPERATIONS.get(operator), left, right, location);
+    }
+
+    /**
+     * @return the defined elements of a haystack written as an array, or
+     * {@code null} if it is not written as an array or one of its elements is an
+     * error or not known when compiling
+     */
+    private static @Nullable List<Value> constantsOf(Expression haystack, CompilationContext ctx) {
+        if (!(haystack instanceof ArrayExpression(var elements, var ignoredLocation))) {
+            return null;
+        }
+        val constants = new ArrayList<Value>(elements.size());
+        for (val element : elements) {
+            val compiled = ExpressionCompiler.compile(element, ctx);
+            if (!(compiled instanceof Value constant) || constant instanceof ErrorValue) {
+                return null;
+            }
+            if (!(constant instanceof UndefinedValue)) {
+                constants.add(constant);
+            }
+        }
+        return constants;
     }
 
 }

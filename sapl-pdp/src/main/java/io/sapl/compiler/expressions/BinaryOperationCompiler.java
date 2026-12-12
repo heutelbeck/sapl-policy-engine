@@ -92,10 +92,7 @@ public class BinaryOperationCompiler {
             return SubtemplateCompiler.compile(binaryOperation, ctx);
         }
         if (ctx.unrollInOperator() && operatorType == IN) {
-            val unrolled = InArrayUnrollingCompiler.tryCompile(binaryOperation, ctx);
-            if (unrolled != null) {
-                return unrolled;
-            }
+            return InArrayUnrollingCompiler.compile(binaryOperation, ctx);
         }
         if ((operatorType == ANY_IN || operatorType == ALL_IN) && binaryOperation.left() instanceof ArrayExpression arr
                 && arr.elements().size() == 1) {
@@ -108,7 +105,7 @@ public class BinaryOperationCompiler {
         return null;
     }
 
-    private static CompiledExpression dispatchToShape(BinaryOperatorType operatorType, BinaryOperation op,
+    static CompiledExpression dispatchToShape(BinaryOperatorType operatorType, BinaryOperation op,
             CompiledExpression left, CompiledExpression right, SourceLocation loc) {
         if (left instanceof Value lv && right instanceof Value rv) {
             return op.apply(lv, rv, loc);
