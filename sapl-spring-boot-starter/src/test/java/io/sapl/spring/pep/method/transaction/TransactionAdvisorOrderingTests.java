@@ -22,10 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.SpringBootConfiguration;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -34,12 +33,15 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.interceptor.BeanFactoryTransactionAttributeSourceAdvisor;
 
+import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.spring.config.EnableSaplMethodSecurity;
 import io.sapl.spring.pep.method.blocking.SaplAuthorizationInterceptorsOrder;
+import io.sapl.spring.testsupport.SaplPepTestApp;
 
 /**
  * Verifies the {@code SaplTransactionManagementConfiguration} ordering
@@ -48,14 +50,21 @@ import io.sapl.spring.pep.method.blocking.SaplAuthorizationInterceptorsOrder;
  * user-supplied custom order (SAPL leaves the
  * explicit choice alone).
  */
+@DisplayName("Order of the transaction advisor in an application")
 class TransactionAdvisorOrderingTests {
 
+    private static final int USER_CHOSEN_ORDER = 42;
+
+    @Nested
     @SpringBootTest(classes = OrderingTestApp.class)
     @DisplayName("Default: SAPL adjusts the transaction advisor order so it nests outside the PEPs")
-    static class Default {
+    class Default {
 
         @Autowired
         BeanFactoryTransactionAttributeSourceAdvisor advisor;
+
+        @MockitoBean
+        StreamingPolicyDecisionPoint pdp;
 
         @Test
         @DisplayName("Order equals SaplAuthorizationInterceptorsOrder.TRANSACTION_ORDER")
@@ -64,13 +73,17 @@ class TransactionAdvisorOrderingTests {
         }
     }
 
+    @Nested
     @SpringBootTest(classes = OrderingTestApp.class)
     @TestPropertySource(properties = "io.sapl.method-security.adjust-transaction-order=false")
     @DisplayName("Escape hatch: with adjust-transaction-order=false, SAPL leaves the advisor at LOWEST_PRECEDENCE")
-    static class EscapeHatch {
+    class EscapeHatch {
 
         @Autowired
         BeanFactoryTransactionAttributeSourceAdvisor advisor;
+
+        @MockitoBean
+        StreamingPolicyDecisionPoint pdp;
 
         @Test
         @DisplayName("Order remains Ordered.LOWEST_PRECEDENCE (no adjustment)")
@@ -79,14 +92,16 @@ class TransactionAdvisorOrderingTests {
         }
     }
 
+    @Nested
     @SpringBootTest(classes = CustomOrderTestApp.class)
     @DisplayName("Custom order: when the user has set a non-default order via @EnableTransactionManagement(order = ...)")
-    static class CustomOrder {
-
-        static final int USER_CHOSEN_ORDER = 42;
+    class CustomOrder {
 
         @Autowired
         BeanFactoryTransactionAttributeSourceAdvisor advisor;
+
+        @MockitoBean
+        StreamingPolicyDecisionPoint pdp;
 
         @Test
         @DisplayName("SAPL leaves the user's chosen order alone")
@@ -95,8 +110,7 @@ class TransactionAdvisorOrderingTests {
         }
     }
 
-    @SpringBootConfiguration
-    @EnableAutoConfiguration
+    @SaplPepTestApp
     @EnableSaplMethodSecurity
     @EnableTransactionManagement
     static class OrderingTestApp {
@@ -113,10 +127,9 @@ class TransactionAdvisorOrderingTests {
         }
     }
 
-    @SpringBootConfiguration
-    @EnableAutoConfiguration
+    @SaplPepTestApp
     @EnableSaplMethodSecurity
-    @EnableTransactionManagement(order = CustomOrder.USER_CHOSEN_ORDER)
+    @EnableTransactionManagement(order = USER_CHOSEN_ORDER)
     static class CustomOrderTestApp {
 
         @Bean
