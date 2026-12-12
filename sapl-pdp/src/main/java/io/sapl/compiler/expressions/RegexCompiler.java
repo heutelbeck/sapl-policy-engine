@@ -22,6 +22,7 @@ import com.heutelbeck.rustregex4j.Regex;
 import com.heutelbeck.rustregex4j.RegexError;
 import com.heutelbeck.rustregex4j.RegexLimits;
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.LinearRegex;
@@ -83,7 +84,7 @@ public class RegexCompiler {
 
         // Runtime path: pattern is not a literal. Reject non-Pure/non-Stream.
         if (!(right instanceof PureOperator) && !(right instanceof StreamOperator)) {
-            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, right);
+            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, ValueKindNames.inMessage((Value) right));
         }
         if (left instanceof StreamOperator || right instanceof StreamOperator) {
             return new RegexStream(left, right, ctx.regexLimits(), loc);
@@ -104,7 +105,7 @@ public class RegexCompiler {
 
     static Value matchRegex(Value input, Value pattern, RegexLimits limits, SourceLocation loc) {
         if (!(pattern instanceof TextValue(String patternText))) {
-            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, pattern);
+            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, ValueKindNames.inMessage(pattern));
         }
         if (!(input instanceof TextValue)) {
             return Value.FALSE; // Non-text doesn't match

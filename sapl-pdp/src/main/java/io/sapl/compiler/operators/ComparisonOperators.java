@@ -99,8 +99,8 @@ public class ComparisonOperators {
             object.containsValue(needle) ? Value.TRUE : Value.FALSE;
         case TextValue textHaystack when needle instanceof TextValue(String value) ->
             textHaystack.value().contains(value) ? Value.TRUE : Value.FALSE;
-        default                                                                    ->
-            Value.errorAt(location, ERROR_IN_TYPE_MISMATCH, needle, haystack);
+        default                                                                    -> Value.errorAt(location,
+                ERROR_IN_TYPE_MISMATCH, ValueKindNames.inMessage(needle), ValueKindNames.inMessage(haystack));
         };
     }
 

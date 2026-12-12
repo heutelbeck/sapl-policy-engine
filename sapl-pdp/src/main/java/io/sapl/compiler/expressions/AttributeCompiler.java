@@ -23,6 +23,7 @@ import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.AttributeStep;
 import io.sapl.ast.EnvironmentAttribute;
 import io.sapl.ast.Expression;
@@ -164,7 +165,9 @@ public class AttributeCompiler {
             throw new SaplCompilerException(ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION, location);
         }
         if (!(policyLocalSettings instanceof ObjectValue localOverrides)) {
-            throw new SaplCompilerException(ERROR_OPTIONS_MUST_BE_OBJECT.formatted(policyLocalSettings), location);
+            throw new SaplCompilerException(
+                    ERROR_OPTIONS_MUST_BE_OBJECT.formatted(ValueKindNames.inMessage((Value) policyLocalSettings)),
+                    location);
         }
         return validatedOptions(mergeSettings(settings, localOverrides), location);
     }
@@ -234,13 +237,15 @@ public class AttributeCompiler {
             }
             return n;
         }
-        throw new SaplCompilerException(ERROR_OPTION_MUST_BE_NUMBER.formatted(key, value), location);
+        throw new SaplCompilerException(ERROR_OPTION_MUST_BE_NUMBER.formatted(key, ValueKindNames.inMessage(value)),
+                location);
     }
 
     private static boolean requireBoolean(ObjectValue settings, String key, @Nullable SourceLocation location) {
         val value = settings.get(key);
         if (!(value instanceof BooleanValue(var bool))) {
-            throw new SaplCompilerException(ERROR_OPTION_MUST_BE_BOOLEAN.formatted(key, value), location);
+            throw new SaplCompilerException(
+                    ERROR_OPTION_MUST_BE_BOOLEAN.formatted(key, ValueKindNames.inMessage(value)), location);
         }
         return bool;
     }

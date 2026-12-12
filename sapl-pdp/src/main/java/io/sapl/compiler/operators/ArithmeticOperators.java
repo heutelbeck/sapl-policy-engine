@@ -18,6 +18,7 @@
 package io.sapl.compiler.operators;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -111,7 +112,7 @@ public class ArithmeticOperators {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(a instanceof NumberValue ? b : a));
     }
 
     // The operator location is an argument, so that no operation captures it.
@@ -135,7 +136,7 @@ public class ArithmeticOperators {
     public static Value unaryPlus(Value v, SourceLocation location) {
         if (v instanceof NumberValue)
             return v;
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
     }
 
     /**
@@ -143,7 +144,7 @@ public class ArithmeticOperators {
      */
     public static Value unaryMinus(Value v, SourceLocation location) {
         if (!(v instanceof NumberValue number))
-            return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
+            return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
         return number.negated();
     }
 

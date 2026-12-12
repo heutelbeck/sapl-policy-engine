@@ -56,6 +56,18 @@ public class ValueKindNames {
     }
 
     /**
+     * @param value a value
+     * @return what a message shows of the value: the name of its kind for an
+     * array or an object, which can be large, and the value itself otherwise
+     */
+    public static @NonNull Object inMessage(@NonNull Value value) {
+        if (value instanceof ArrayValue || value instanceof ObjectValue) {
+            return of(value);
+        }
+        return value;
+    }
+
+    /**
      * @param type a type of values, as a parameter declares it
      * @return the name of the kind of values of this type, or "a value" for
      * a type that takes every value

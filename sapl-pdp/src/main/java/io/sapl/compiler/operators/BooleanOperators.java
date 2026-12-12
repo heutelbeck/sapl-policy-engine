@@ -21,6 +21,7 @@ import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler;
 import lombok.experimental.UtilityClass;
 
@@ -45,7 +46,7 @@ public class BooleanOperators {
     public static Value not(Value v, SourceLocation location) {
         if (v instanceof BooleanValue(boolean val))
             return val ? Value.FALSE : Value.TRUE;
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
     }
 
     /**
@@ -59,7 +60,7 @@ public class BooleanOperators {
         if (v instanceof BooleanValue) {
             return v;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
     }
 
     /**
@@ -72,7 +73,8 @@ public class BooleanOperators {
         if (a instanceof BooleanValue(var va) && b instanceof BooleanValue(var vb)) {
             return va ^ vb ? Value.TRUE : Value.FALSE;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof BooleanValue ? b : a);
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH,
+                ValueKindNames.inMessage(a instanceof BooleanValue ? b : a));
     }
 
 }
