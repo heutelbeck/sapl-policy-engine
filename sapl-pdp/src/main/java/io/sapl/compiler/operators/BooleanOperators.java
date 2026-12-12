@@ -46,7 +46,7 @@ public class BooleanOperators {
     public static Value not(Value v, SourceLocation location) {
         if (v instanceof BooleanValue(boolean val))
             return val ? Value.FALSE : Value.TRUE;
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
+        return typeMismatch(v, location);
     }
 
     /**
@@ -60,7 +60,7 @@ public class BooleanOperators {
         if (v instanceof BooleanValue) {
             return v;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
+        return typeMismatch(v, location);
     }
 
     /**
@@ -73,8 +73,18 @@ public class BooleanOperators {
         if (a instanceof BooleanValue(var va) && b instanceof BooleanValue(var vb)) {
             return va ^ vb ? Value.TRUE : Value.FALSE;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH,
-                ValueKindNames.inMessage(a instanceof BooleanValue ? b : a));
+        return typeMismatch(a instanceof BooleanValue ? b : a, location);
+    }
+
+    /**
+     * The error for an operand of a logical operation that is no Boolean.
+     *
+     * @param v the operand
+     * @param location the location of the operation
+     * @return the error naming the operand
+     */
+    public static Value typeMismatch(Value v, SourceLocation location) {
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(v));
     }
 
 }

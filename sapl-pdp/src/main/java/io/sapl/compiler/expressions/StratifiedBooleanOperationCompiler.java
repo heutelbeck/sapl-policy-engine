@@ -18,7 +18,6 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
-import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.ast.BinaryOperatorType;
 import io.sapl.compiler.index.SemanticHashing;
@@ -26,23 +25,31 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.operators.BooleanOperators.typeMismatch;
 
 /**
  * Compiler for Boolean operators AND ({@code &&}, {@code &}) and OR
  * ({@code ||}, {@code |}).
  * <p>
- * On the value and pure strata, lazy and eager variants behave identically.
- * On the streaming stratum they differ:
+ * Kleene strong three-valued logic: only the dominator (FALSE for AND, TRUE
+ * for OR) decides, wherever it stands. An error or a non-Boolean operand does
+ * not decide, because the other operand may still be the dominator.
+ * <p>
+ * Operands of different strata are looked at in the order of their strata, not
+ * in the order they are written: a constant value, then a pure operator, then
+ * a stream operator. A dominating value or pure operand decides before any
+ * attribute is read, for the lazy and for the eager variants alike.
+ * <p>
+ * Lazy and eager variants differ only where both operands are stream
+ * operators:
  * <ul>
  * <li>Lazy ({@code &&}, {@code ||}): short-circuits on the snapshot value of
  * the left operand and skips the right subtree entirely, opening no
  * subscriptions to skipped operands.</li>
- * <li>Eager ({@code &}, {@code |}): walks every operand against the snapshot
+ * <li>Eager ({@code &}, {@code |}): walks both operands against the snapshot
  * to accumulate all attribute dependencies, even past a short-circuit value.</li>
  * </ul>
  */
@@ -50,7 +57,6 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 public class StratifiedBooleanOperationCompiler {
 
     public static final String ERROR_NOT_A_BOOLEAN_OPERATOR = "Not a Boolean operator: %s.";
-    public static final String ERROR_TYPE_MISMATCH          = "Expected BOOLEAN but got: %s.";
 
     public static CompiledExpression compile(BinaryOperator expr, CompilationContext ctx) {
         val op       = expr.op();
@@ -63,17 +69,8 @@ public class StratifiedBooleanOperationCompiler {
 
     public static CompiledExpression compile(CompiledExpression left, CompiledExpression right, BinaryOperatorType op,
             SourceLocation location) {
-        val isAnd     = op == BinaryOperatorType.LAZY_AND || op == BinaryOperatorType.EAGER_AND;
-        val dominator = isAnd ? Value.FALSE : Value.TRUE;
-
-        // Kleene strong 3-valued logic: only the dominator (FALSE for AND, TRUE for OR)
-        // short-circuits. A constant left dominator folds the whole expression and
-        // skips the right entirely, so no subscriptions are opened for it. A constant
-        // left error or non-Boolean does not short-circuit, because the right may still
-        // yield the dominator.
-        if (dominator.equals(left)) {
-            return dominator;
-        }
+        val isAnd   = isConjunction(op, location);
+        val isEager = op == BinaryOperatorType.EAGER_AND || op == BinaryOperatorType.EAGER_OR;
 
         return switch (left) {
         case Value lv          -> switch (right) {
@@ -89,8 +86,17 @@ public class StratifiedBooleanOperationCompiler {
         case StreamOperator ls -> switch (right) {
                            case Value rv              -> compileValueStream(rv, ls, isAnd, location);
                            case PureOperator rp       -> compilePureStream(rp, ls, isAnd, location);
-                           case StreamOperator rs     -> compileStreamStream(ls, rs, op, location);
+                           case StreamOperator rs     -> compileStreamStream(ls, rs, isAnd, isEager, location);
                            };
+        };
+    }
+
+    private static boolean isConjunction(BinaryOperatorType op, SourceLocation location) {
+        return switch (op) {
+        case LAZY_AND, EAGER_AND -> true;
+        case LAZY_OR, EAGER_OR   -> false;
+        default                  ->
+            throw new SaplCompilerException(ERROR_NOT_A_BOOLEAN_OPERATOR.formatted(op), location);
         };
     }
 
@@ -140,15 +146,12 @@ public class StratifiedBooleanOperationCompiler {
         return isAnd ? new LazyAndPureStream(p, s, location) : new LazyOrPureStream(p, s, location);
     }
 
-    private CompiledExpression compileStreamStream(StreamOperator s1, StreamOperator s2, BinaryOperatorType op,
+    private CompiledExpression compileStreamStream(StreamOperator s1, StreamOperator s2, boolean isAnd, boolean isEager,
             SourceLocation location) {
-        return switch (op) {
-        case EAGER_AND -> new EagerAndStreamStream(s1, s2, location);
-        case EAGER_OR  -> new EagerOrStreamStream(s1, s2, location);
-        case LAZY_AND  -> new LazyAndStreamStream(s1, s2, location);
-        case LAZY_OR   -> new LazyOrStreamStream(s1, s2, location);
-        default        -> throw new SaplCompilerException(ERROR_NOT_A_BOOLEAN_OPERATOR.formatted(op));
-        };
+        if (isEager) {
+            return isAnd ? new EagerAndStreamStream(s1, s2, location) : new EagerOrStreamStream(s1, s2, location);
+        }
+        return isAnd ? new LazyAndStreamStream(s1, s2, location) : new LazyOrStreamStream(s1, s2, location);
     }
 
     /**
@@ -164,7 +167,7 @@ public class StratifiedBooleanOperationCompiler {
         if (v instanceof ErrorValue) {
             return v;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
+        return typeMismatch(v, location);
     }
 
     /**
@@ -194,7 +197,7 @@ public class StratifiedBooleanOperationCompiler {
             return v;
         }
         if (!(v instanceof BooleanValue)) {
-            return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
+            return typeMismatch(v, location);
         }
         return null;
     }
@@ -203,7 +206,7 @@ public class StratifiedBooleanOperationCompiler {
         if (v instanceof ErrorValue) {
             return v;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
+        return typeMismatch(v, location);
     }
 
     record LazyValuePure(
@@ -308,9 +311,8 @@ public class StratifiedBooleanOperationCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(s, ctx, attributeDependencies)) {
-            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
-            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
-            case Value value      -> new StreamEvaluation(asBoolean(value, location), attributeDependencies);
+            case Unbound unbound -> new StreamEvaluation(unbound, attributeDependencies);
+            case Value value     -> new StreamEvaluation(asBoolean(value, location), attributeDependencies);
             };
         }
     }

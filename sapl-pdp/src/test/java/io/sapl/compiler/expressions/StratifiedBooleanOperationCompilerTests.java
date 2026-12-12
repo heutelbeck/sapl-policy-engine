@@ -20,16 +20,19 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.Unbound;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.ast.BinaryOperatorType;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("StratifiedBooleanOperationCompiler")
 class StratifiedBooleanOperationCompilerTests {
@@ -229,6 +232,16 @@ class StratifiedBooleanOperationCompilerTests {
                     .with("test.right", Value.FALSE).value();
             assertThat(value).isEqualTo(Value.TRUE);
         }
+    }
+
+    @DisplayName("an operator that is no conjunction and no disjunction is refused")
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = BinaryOperatorType.class, mode = EnumSource.Mode.EXCLUDE, names = { "LAZY_AND", "EAGER_AND",
+            "LAZY_OR", "EAGER_OR" })
+    void whenOperatorIsNoConjunctionAndNoDisjunctionThenCompilerRefuses(BinaryOperatorType operator) {
+        assertThatThrownBy(() -> StratifiedBooleanOperationCompiler.compile(Value.TRUE, Value.TRUE, operator, null))
+                .isInstanceOf(SaplCompilerException.class)
+                .hasMessage(StratifiedBooleanOperationCompiler.ERROR_NOT_A_BOOLEAN_OPERATOR.formatted(operator));
     }
 
 }

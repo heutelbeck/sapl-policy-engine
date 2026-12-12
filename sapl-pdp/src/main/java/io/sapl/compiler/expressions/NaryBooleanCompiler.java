@@ -18,7 +18,6 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
-import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.Conjunction;
 import io.sapl.ast.Disjunction;
 import io.sapl.compiler.index.SemanticHashing;
@@ -32,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.operators.BooleanOperators.typeMismatch;
 
 /**
  * Compiles N-ary Boolean operators: Conjunction ({@code &&}, {@code &}) and
@@ -113,7 +113,7 @@ public class NaryBooleanCompiler {
             case BooleanValue ignored                            -> { /* Identity, so fold away. */ }
             case Value v                                         -> {
                 if (pendingError == null) {
-                    pendingError = typeError(v, location);
+                    pendingError = typeMismatch(v, location);
                 }
             }
             case PureOperator pure                               -> pures.add(pure);
@@ -348,13 +348,9 @@ public class NaryBooleanCompiler {
             return v;
         }
         if (!(v instanceof BooleanValue)) {
-            return typeError(v, location);
+            return typeMismatch(v, location);
         }
         return null;
-    }
-
-    private static Value typeError(Value v, SourceLocation location) {
-        return Value.errorAt(location, StratifiedBooleanOperationCompiler.ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
     }
 
 }
