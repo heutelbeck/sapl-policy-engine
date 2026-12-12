@@ -20,9 +20,6 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.*;
 import lombok.val;
 
-import java.util.HashMap;
-import java.util.List;
-
 import static io.sapl.api.model.StreamOperator.evalChild;
 
 /**
