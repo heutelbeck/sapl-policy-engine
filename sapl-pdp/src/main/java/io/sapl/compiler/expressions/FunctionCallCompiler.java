@@ -50,8 +50,7 @@ import lombok.val;
 @UtilityClass
 public class FunctionCallCompiler {
 
-    static final String ERROR_INVALID_FUNCTION_NAME                  = "Invalid function name '%s'.";
-    static final String ERROR_PURE_FUNCTION_RECEIVED_STREAM_OPERATOR = "PureFunction cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_INVALID_FUNCTION_NAME = "Invalid function name '%s'.";
 
     public static CompiledExpression compile(FunctionCall call, CompilationContext ctx) {
         return compile(call.name().full(), call.arguments(), call.location(), ctx);
@@ -123,9 +122,7 @@ public class FunctionCallCompiler {
 
     /**
      * Function with at least one argument. Every argument is a {@link Value}
-     * or {@link PureOperator}. The {@link StreamOperator} branch in argument
-     * dispatch is unreachable by construction and folds to an
-     * {@link ErrorValue} defensively.
+     * or {@link PureOperator}.
      */
     record PureFunction(FullyQualifiedName functionName, List<CompiledExpression> arguments, SourceLocation location)
             implements PureOperator {
@@ -135,11 +132,7 @@ public class FunctionCallCompiler {
         public Value evaluate(EvaluationContext ctx) {
             val argValues = new ArrayList<Value>(arguments.size());
             for (val arg : arguments) {
-                val value = switch (arg) {
-                case Value v                -> v;
-                case PureOperator p         -> p.evaluate(ctx);
-                case StreamOperator ignored -> Value.error(ERROR_PURE_FUNCTION_RECEIVED_STREAM_OPERATOR);
-                };
+                val value = arg instanceof Value v ? v : ((PureOperator) arg).evaluate(ctx);
                 if (value instanceof ErrorValue
                         && !ctx.functionBroker().acceptsErrors(functionName.full(), arguments.size())) {
                     return value;
@@ -174,11 +167,8 @@ public class FunctionCallCompiler {
         public long semanticHash() {
             long hash = SemanticHashing.ordered(KIND, SemanticHashing.textHash(functionName.full()));
             for (val arg : arguments) {
-                val argHash = switch (arg) {
-                case Value v                -> SemanticHashing.valueHash(v);
-                case PureOperator p         -> p.semanticHash();
-                case StreamOperator ignored -> (long) arg.hashCode();
-                };
+                val argHash = arg instanceof Value v ? SemanticHashing.valueHash(v)
+                        : ((PureOperator) arg).semanticHash();
                 hash = SemanticHashing.ordered(hash, argHash);
             }
             return hash;
