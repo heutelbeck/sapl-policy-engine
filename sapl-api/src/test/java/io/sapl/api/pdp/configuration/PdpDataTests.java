@@ -72,8 +72,8 @@ class PdpDataTests {
     @ValueSource(strings = { "", "subject" })
     void whenConfigurationInJsonHasRefusedVariableNameThenReadingFails(String name) {
         val json = """
-                {"pdpId": "pdp", "configurationId": "config", "combiningAlgorithm": %s, "variables": {"%s": 1}}
-                """.formatted(MAPPER.writeValueAsString(CombiningAlgorithm.DEFAULT), name);
+                {"pdpId": "pdp", "configurationId": "config", "combiningAlgorithm": %s, "variables": {"%s": 1}}"""
+                .formatted(MAPPER.writeValueAsString(CombiningAlgorithm.DEFAULT), name);
 
         assertThatThrownBy(() -> MAPPER.readValue(json, PDPConfiguration.class)).isInstanceOf(JacksonException.class);
     }

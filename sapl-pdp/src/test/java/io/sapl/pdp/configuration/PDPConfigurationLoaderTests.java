@@ -95,8 +95,7 @@ class PDPConfigurationLoaderTests {
     @ValueSource(strings = { "", "subject", "@" })
     void whenVariableNameIsEmptyOrReservedThenThrows(String name) throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
-                {"variables": {"%s": 1}}
-                """.formatted(name));
+                {"variables": {"%s": 1}}""".formatted(name));
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
                 .isInstanceOf(PDPConfigurationException.class);
