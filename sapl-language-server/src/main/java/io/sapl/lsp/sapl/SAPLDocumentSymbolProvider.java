@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapl;
 
+import static io.sapl.compiler.util.StringsUtil.unquoteString;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,7 +69,7 @@ class SAPLDocumentSymbolProvider {
         if (ctx == null || ctx.saplName == null) {
             return null;
         }
-        val name     = stripQuotes(ctx.saplName.getText());
+        val name     = unquoteString(ctx.saplName.getText());
         val symbol   = new DocumentSymbol(name, SymbolKind.Module, rangeOf(ctx), rangeOfToken(ctx.saplName));
         val children = new ArrayList<DocumentSymbol>();
         for (val varDef : ctx.valueDefinition()) {
@@ -84,7 +86,7 @@ class SAPLDocumentSymbolProvider {
         if (ctx == null || ctx.saplName == null) {
             return null;
         }
-        val name     = stripQuotes(ctx.saplName.getText());
+        val name     = unquoteString(ctx.saplName.getText());
         val symbol   = new DocumentSymbol(name, SymbolKind.Function, rangeOf(ctx), rangeOfToken(ctx.saplName));
         val children = new ArrayList<DocumentSymbol>();
         if (ctx.policyBody() != null) {
@@ -123,30 +125,14 @@ class SAPLDocumentSymbolProvider {
         return new Range(start, endPositionOf(stop));
     }
 
+    // No token of a SAPL document spans lines.
     private static Position endPositionOf(Token token) {
-        val text        = token.getText();
-        val startLine   = token.getLine() - 1;
-        val startColumn = token.getCharPositionInLine();
-        val lastNewline = text.lastIndexOf('\n');
-        if (lastNewline < 0) {
-            return new Position(startLine, startColumn + text.length());
-        }
-        val newlineCount  = (int) text.chars().filter(c -> c == '\n').count();
-        val trailingChars = text.length() - lastNewline - 1;
-        return new Position(startLine + newlineCount, trailingChars);
+        return new Position(token.getLine() - 1, token.getCharPositionInLine() + token.getText().length());
     }
 
     private static Range rangeOfToken(Token token) {
         val start = new Position(token.getLine() - 1, token.getCharPositionInLine());
-        val end   = new Position(token.getLine() - 1, token.getCharPositionInLine() + token.getText().length());
-        return new Range(start, end);
-    }
-
-    private static String stripQuotes(String text) {
-        if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
-            return text.substring(1, text.length() - 1);
-        }
-        return text;
+        return new Range(start, endPositionOf(token));
     }
 
 }

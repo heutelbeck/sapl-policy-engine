@@ -30,6 +30,7 @@ syn keyword saplConstant true false null undefined
 
 " Strings (including escaped keys and object keys)
 syn region saplString start='"' end='"' skip='\\"' contains=saplEscape
+syn region saplString start="'" end="'" skip="\\'" contains=saplEscape
 syn match saplEscape '\\.' contained
 
 " Numbers (JSON-style: integers, decimals, scientific notation)

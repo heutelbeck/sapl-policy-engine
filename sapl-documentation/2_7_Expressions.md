@@ -53,7 +53,9 @@ A name in backticks (e.g. `` `permit` `` or `` `first name` ``) is a name of any
 
 ### Strings
 
-Whenever strings are expected, the SAPL document must contain any sequence of characters enclosed by double quotes `"`. Any quote character occurring in the string must be escaped by a preceding `\`, e.g., `"the name is \"John Doe\""`.
+Whenever strings are expected, the SAPL document must contain any sequence of characters enclosed by double quotes `"` or by single quotes `'`. A quote character of the enclosing kind occurring in the string must be escaped by a preceding `\`, e.g., `"the name is \"John Doe\""` or `'it\'s'`. The other kind needs no escape, e.g., `'the name is "John Doe"'`.
+
+A string ends on the line on which it starts. A line break inside a string is written as the escape `\n`. The escape `\uXXXX` denotes a character by its code. A character outside the basic multilingual plane is written as itself or as a surrogate pair of two such escapes, e.g., `"\uD83D\uDE00"`. One half of a surrogate pair on its own is not a character, and a string that holds one is rejected. An escape that denotes a bidirectional control character (U+202A to U+202E and U+2066 to U+2069) is rejected as well. The same holds for a name in backticks.
 
 ### Comments
 
@@ -83,7 +85,7 @@ SAPL is based on the **JavaScript Object Notation** or **JSON**, an [ECMA Standa
 
 - Primitive Types 
   - **Number**: A signed decimal number, e.g., `-1.9`. There is no distinction between integer and floating-point numbers. In case an integer is expected (e.g., for a numeric index), the decimal number is rounded to an integer number.
-  - **String**: A sequence of zero or more characters, written in double quotes, e.g., `"a string"`.
+  - **String**: A sequence of zero or more characters, written in double or single quotes, e.g., `"a string"` or `'a string'`.
   - **Boolean**: Either `true` or `false`.
   - **null**: Marks an empty value, `null`.
 - Structured Types 

@@ -73,6 +73,31 @@ class SAPLDocumentSymbolProviderTests {
     }
 
     @Nested
+    @DisplayName("names as texts")
+    class NamesAsTexts {
+
+        @Test
+        @DisplayName("a name in single quotes and a name with an escape are shown as the text they denote")
+        void whenNameIsInSingleQuotesOrHasEscapeThenOutlineShowsTheText() {
+            var document = new SAPLParsedDocument("test.sapl", """
+                    set 'the keeper\\'s set'
+                    first or abstain
+
+                    policy "say \\"hi\\"" permit
+                    """);
+
+            var symbols = provider.provideDocumentSymbols(document);
+
+            assertThat(symbols).hasSize(1).first().satisfies(set -> {
+                assertThat(set.getName()).isEqualTo("the keeper's set");
+                assertThat(set.getChildren()).hasSize(1).first()
+                        .satisfies(policy -> assertThat(policy.getName()).isEqualTo("say \"hi\""));
+            });
+        }
+
+    }
+
+    @Nested
     @DisplayName("policy set")
     class PolicySet {
 
@@ -146,16 +171,20 @@ class SAPLDocumentSymbolProviderTests {
         }
 
         @Test
-        @DisplayName("full range end follows a policy whose last token spans multiple lines")
-        void whenPolicyEndsWithMultiLineStringThenFullRangeEndsAtTokenEnd() {
-            var document = new SAPLParsedDocument("test.sapl", "policy \"p\" permit transform \"line1\nline2\"");
+        @DisplayName("full range ends after the last token of a policy that spans several lines")
+        void whenPolicySpansLinesThenFullRangeEndsAfterLastToken() {
+            var document = new SAPLParsedDocument("test.sapl", """
+                    policy "p"
+                    permit
+                    transform "text"
+                    """);
 
             var symbols = provider.provideDocumentSymbols(document);
 
             assertThat(symbols).hasSize(1).first().satisfies(symbol -> {
                 var fullRange = symbol.getRange();
-                assertThat(fullRange.getEnd().getLine()).isEqualTo(1);
-                assertThat(fullRange.getEnd().getCharacter()).isEqualTo(6);
+                assertThat(fullRange.getEnd().getLine()).isEqualTo(2);
+                assertThat(fullRange.getEnd().getCharacter()).isEqualTo(16);
             });
         }
 

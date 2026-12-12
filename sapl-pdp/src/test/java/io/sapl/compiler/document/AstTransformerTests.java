@@ -166,7 +166,44 @@ class AstTransformerTests {
             return Stream.of(arguments("a text after a dot", "policy \"p\" permit subject.\"a b\" == 1;"),
                     arguments("a name in backticks inside brackets", "policy \"p\" permit subject[`a`] == 1;"),
                     arguments("a name in backticks that is not closed", "policy \"p\" permit subject.`a == 1;"),
-                    arguments("an unknown escape", "policy \"p\" permit subject.`a\\x` == 1;"));
+                    arguments("an unknown escape", "policy \"p\" permit subject.`a\\x` == 1;"),
+                    arguments("a line break in a text", "policy \"p\" permit \"a\nb\" == 1;"),
+                    arguments("a carriage return in a text", "policy \"p\" permit \"a\rb\" == 1;"),
+                    arguments("a line break in a text in single quotes", "policy \"p\" permit 'a\nb' == 1;"),
+                    arguments("a line break in a name in backticks", "policy \"p\" permit subject.`a\nb` == 1;"),
+                    arguments("half a surrogate pair as escape", "policy \"p\" permit \"\\uD83D\" == 1;"),
+                    arguments("a bidirectional control as escape", "policy \"p\" permit \"a\\u202Ab\" == 1;"),
+                    arguments("an escaped backtick in a text", "policy \"p\" permit \"a\\`b\" == 1;"),
+                    arguments("a text opened by one quote and closed by the other", "policy \"p\" permit \"a' == 1;"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("textsInSingleQuotes")
+        @DisplayName("a text in single quotes is the same text as in double quotes")
+        void whenTextIsWrittenInSingleQuotesThenItIsTheSameText(String description, String expression,
+                Map<String, Value> variables, Value expected) {
+            assertThat(DocumentCompiler.parseDocument("policy \"p\" permit " + expression + " == 1;").isInvalid())
+                    .isFalse();
+            assertEvaluatesTo(expression, variables, expected);
+        }
+
+        static Stream<Arguments> textsInSingleQuotes() {
+            val one = Value.of(1);
+            return Stream.of(arguments("a plain text", "'plain'", Map.of(), Value.of("plain")),
+                    arguments("no character", "''", Map.of(), Value.of("")),
+                    arguments("an escaped single quote", "'it\\'s'", Map.of(), Value.of("it's")),
+                    arguments("an escaped single quote in double quotes", "\"it\\'s\"", Map.of(), Value.of("it's")),
+                    arguments("a single quote in double quotes", "\"it's\"", Map.of(), Value.of("it's")),
+                    arguments("a double quote in single quotes", "'say \"hi\"'", Map.of(), Value.of("say \"hi\"")),
+                    arguments("an escaped double quote in single quotes", "'say \\\"hi\\\"'", Map.of(),
+                            Value.of("say \"hi\"")),
+                    arguments("escapes", "'a\\tb\\\\c\\/d\\u0041'", Map.of(), Value.of("a\tb\\c/dA")),
+                    arguments("a key in brackets", "data['a b']", Map.of("data", obj("a b", one)), one),
+                    arguments("a recursive key in brackets", "data..['a b']", Map.of("data", obj("a b", one)),
+                            array(one)),
+                    arguments("key and value of an object", "{'k': 'v'}", Map.of(), obj("k", Value.of("v"))),
+                    arguments("an escaped single quote in a name in backticks", "data.`it\\'s`",
+                            Map.of("data", obj("it's", one)), one));
         }
     }
 

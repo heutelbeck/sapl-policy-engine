@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapltest;
 
+import static io.sapl.compiler.util.StringsUtil.unquoteString;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,7 +59,7 @@ class SAPLTestDocumentSymbolProvider {
         if (ctx == null || ctx.name == null) {
             return null;
         }
-        val name     = stripQuotes(ctx.name.getText());
+        val name     = unquoteString(ctx.name.getText());
         val symbol   = new DocumentSymbol(name, SymbolKind.Module, rangeOf(ctx), rangeOfToken(ctx.name));
         val children = new ArrayList<DocumentSymbol>();
         for (val scenario : ctx.scenario()) {
@@ -74,7 +76,7 @@ class SAPLTestDocumentSymbolProvider {
         if (ctx == null || ctx.name == null) {
             return null;
         }
-        val name = stripQuotes(ctx.name.getText());
+        val name = unquoteString(ctx.name.getText());
         return new DocumentSymbol(name, SymbolKind.Function, rangeOf(ctx), rangeOfToken(ctx.name));
     }
 
@@ -102,13 +104,6 @@ class SAPLTestDocumentSymbolProvider {
         val endLine      = token.getLine() - 1 + newlineCount;
         val endCharacter = text.length() - lastNewline - 1;
         return new Position(endLine, endCharacter);
-    }
-
-    private static String stripQuotes(String text) {
-        if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
-            return text.substring(1, text.length() - 1);
-        }
-        return text;
     }
 
 }

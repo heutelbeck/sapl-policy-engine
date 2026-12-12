@@ -18,6 +18,8 @@
 package io.sapl.grammar.antlr;
 
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -211,6 +213,55 @@ class SAPLValidatorTests {
 
         assertThat(errors).isNotEmpty().first().extracting(ValidationError::toString).asString()
                 .matches("line \\d+:\\d+ .*");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("escapesThatDenoteNoText")
+    @DisplayName("an escape that denotes half a surrogate pair or a bidirectional control is refused where it stands")
+    void whenEscapeDenotesNoTextThenValidationError(String description, String expression, String message,
+            String escape, int column) {
+        val errors = validatePolicy("policy \"p\" permit " + expression + ";");
+
+        assertThat(errors).containsExactly(new ValidationError(message.formatted(escape), 1, column, escape));
+    }
+
+    static Stream<Arguments> escapesThatDenoteNoText() {
+        return Stream.of(arguments("the first half alone", "\"\\uD83D\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D", 19),
+                arguments("the second half alone", "\"\\uDE00\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uDE00", 19),
+                arguments("the first half before a character", "\"\\uD83Dx\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D",
+                        19),
+                arguments("the first half twice", "\"\\uD83D\\uD83D\\uDE00\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D",
+                        19),
+                arguments("the halves in the wrong order", "\"\\uDE00\\uD83D\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uDE00",
+                        19),
+                arguments("half a pair in single quotes", "'a\\uD83D'", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D", 20),
+                arguments("half a pair in a name in backticks", "subject.`\\uD83D`", ERROR_LONE_SURROGATE_ESCAPE,
+                        "\\uD83D", 27),
+                arguments("a bidirectional embedding", "\"a\\u202Ab\"", ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202A",
+                        20),
+                arguments("a bidirectional isolate in lower case", "\"\\u2069\"", ERROR_ESCAPED_BIDIRECTIONAL_CONTROL,
+                        "\\u2069", 19),
+                arguments("a bidirectional control after an escaped backslash", "\"a\\\\\\u202Eb\"",
+                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202E", 22),
+                arguments("a bidirectional control in a name in backticks", "subject.`a\\u202Ab`",
+                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202A", 28),
+                arguments("a bidirectional control in the key of an object", "{ \"k\\u2069\": 1 }",
+                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u2069", 22));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("escapesThatDenoteText")
+    @DisplayName("a surrogate pair and an escaped backslash before the letter u are accepted")
+    void whenEscapeDenotesTextThenNoValidationError(String description, String expression) {
+        assertThat(validatePolicy("policy \"p\" permit " + expression + ";")).isEmpty();
+    }
+
+    static Stream<Arguments> escapesThatDenoteText() {
+        return Stream.of(arguments("a surrogate pair", "\"\\uD83D\\uDE00\""),
+                arguments("two surrogate pairs", "\"\\uD83D\\uDE00\\uD83D\\uDE00\""),
+                arguments("an escaped backslash before u202A", "\"a\\\\u202Ab\""),
+                arguments("an escaped backslash before uD83D", "subject.`\\\\uD83D`"),
+                arguments("other escapes", "\"\\u0041\\n\\t\\\\\""));
     }
 
     private List<ValidationError> validatePolicy(String input) {

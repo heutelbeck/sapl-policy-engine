@@ -45,6 +45,12 @@ class SAPLTestParserTests {
                         when subject "investigator" attempts action "enter" on resource "library"
                         expect permit;
                 }
+                """), arguments("texts in single quotes", """
+                requirement 'Arkham Access Control' {
+                    scenario 'the keeper\\'s permit'
+                        when subject 'investigator' attempts action "enter" on resource { 'name': 'library' }
+                        expect permit;
+                }
                 """), arguments("multiple requirements", """
                 requirement "R'lyeh Access" {
                     scenario "dreamer denied"

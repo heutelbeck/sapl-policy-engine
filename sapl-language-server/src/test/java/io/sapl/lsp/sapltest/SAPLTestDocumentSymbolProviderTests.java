@@ -62,6 +62,32 @@ class SAPLTestDocumentSymbolProviderTests {
     }
 
     @Nested
+    @DisplayName("names as texts")
+    class NamesAsTexts {
+
+        @Test
+        @DisplayName("a name in single quotes and a name with an escape are shown as the text they denote")
+        void whenNameIsInSingleQuotesOrHasEscapeThenOutlineShowsTheText() {
+            var document = new SAPLTestParsedDocument("test.sapltest", """
+                    requirement 'the keeper\\'s rules' {
+                        scenario "say \\"hi\\""
+                            when "user" attempts "read" on "data"
+                            expect permit;
+                    }
+                    """);
+
+            var symbols = provider.provideDocumentSymbols(document);
+
+            assertThat(symbols).hasSize(1).first().satisfies(requirement -> {
+                assertThat(requirement.getName()).isEqualTo("the keeper's rules");
+                assertThat(requirement.getChildren()).hasSize(1).first()
+                        .satisfies(scenario -> assertThat(scenario.getName()).isEqualTo("say \"hi\""));
+            });
+        }
+
+    }
+
+    @Nested
     @DisplayName("multiple requirements")
     class MultipleRequirements {
 

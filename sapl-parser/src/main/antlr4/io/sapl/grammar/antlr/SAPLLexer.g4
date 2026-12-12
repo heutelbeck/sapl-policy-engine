@@ -103,8 +103,10 @@ NUMBER
     | ('0' | [1-9] DIGIT*) '.' DIGIT+ ([eE] [+\-]? DIGIT+)?
     ;
 
+// A text ends on the line it starts on. A line break in a text is written as an escape.
 STRING
-    : '"' (ESC | ~["\\])* '"'
+    : '"' (ESC | ~["\\\r\n])* '"'
+    | '\'' (ESC | ~['\\\r\n])* '\''
     ;
 
 // Identifiers
@@ -112,9 +114,9 @@ ID
     : [a-zA-Z_$] [a-zA-Z_$0-9]*
     ;
 
-// A name in backticks: any characters, also none, even when they spell a keyword.
+// A name in backticks: any characters of one line, also none, even when they spell a keyword.
 BACKTICK_ID
-    : '`' (BACKTICK_ESC | ~[`\\])* '`'
+    : '`' (BACKTICK_ESC | ~[`\\\r\n])* '`'
     ;
 
 // Whitespace and Comments (hidden)
@@ -136,11 +138,11 @@ fragment DIGIT
     ;
 
 fragment ESC
-    : '\\' (["\\/bfnrt] | UNICODE)
+    : '\\' (["'\\/bfnrt] | UNICODE)
     ;
 
 fragment BACKTICK_ESC
-    : '\\' ([`"\\/bfnrt] | UNICODE)
+    : '\\' ([`"'\\/bfnrt] | UNICODE)
     ;
 
 fragment UNICODE

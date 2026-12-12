@@ -26,8 +26,11 @@ import java.util.stream.Stream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.RuleContext;
 import org.antlr.v4.runtime.misc.Interval;
+import org.antlr.v4.runtime.tree.IterativeParseTreeWalker;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
+import org.antlr.v4.runtime.tree.TerminalNode;
 
+import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
@@ -50,7 +53,9 @@ import lombok.val;
 public class SAPLValidator {
 
     public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute access is forbidden in schema expressions.";
+    public static final String ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = "The escape sequence '%s' denotes a bidirectional control character, which is not allowed in a text or a name.";
     public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
+    public static final String ERROR_LONE_SURROGATE_ESCAPE           = "The escape sequence '%s' denotes one half of a surrogate pair, which is no character without the other half.";
 
     /**
      * Validates a SAPL document parse tree.
@@ -79,7 +84,23 @@ public class SAPLValidator {
         case null, default                    -> { /* empty document */ }
         }
 
+        validateEscapes(sapl, errors::add);
+
         return errors;
+    }
+
+    // The lexer accepts every well-formed escape. What an escape denotes is checked
+    // here, without recursion, since a document may be deeply nested.
+    private void validateEscapes(SaplContext sapl, Consumer<ValidationError> errorConsumer) {
+        new IterativeParseTreeWalker().walk(new SAPLParserBaseListener() {
+            @Override
+            public void visitTerminal(TerminalNode node) {
+                val token = node.getSymbol();
+                if (token.getType() == SAPLLexer.STRING || token.getType() == SAPLLexer.BACKTICK_ID) {
+                    StringEscapes.problemOf(token).ifPresent(errorConsumer);
+                }
+            }
+        }, sapl);
     }
 
     // The grammar accepts any number of library segments so that a longer import

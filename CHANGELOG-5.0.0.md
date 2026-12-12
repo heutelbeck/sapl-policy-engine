@@ -28,6 +28,7 @@
 - `<jwt.token>.scopeArray` holds the scopes of a token as an array.
 - The operator can limit the destinations of the HTTP PIP with `allowedBaseUrls` in the variable `http` of the PDP configuration. If the list is set, a request or WebSocket to a URL outside its prefixes is an error and nothing is sent. Without the list every destination can be requested, as before.
 - `geo.gmlToGeoJSON` reads GML 2 and 3, `geo.isEmpty` tells an empty geometry, and `geo.wktToGeoJSON` and `geo.gmlToGeoJSON` take `swapAxes`.
+- A string can stand in single quotes as well, such as `'a string'`, in policies and in the test language. `\'` writes a single quote inside a string.
 
 ## Breaking changes
 
@@ -61,6 +62,8 @@
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
 - A name in backticks holds any characters, also blanks, with the escape sequences of a string and `` \` `` for a backtick, for example `` subject.`first name` ``. After a dot stands a name: `subject."first name"` is no longer accepted, write `` subject.`first name` `` or `subject["first name"]`. Inside brackets stands a string: `` subject[`key`] `` is no longer accepted, write `subject["key"]`.
+- A string, and a name in backticks, ends on the line on which it starts. Write a line break inside it as `\n`.
+- A string or a name in backticks with an escape for one half of a surrogate pair, such as `"\uD83D"`, or for a bidirectional control character, such as `"\u202E"`, is refused.
 - A PDP configuration with a variable of the empty name or of the name `subject`, `action`, `resource`, `environment`, `@` or `#` is refused. No policy could read such a variable.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 
