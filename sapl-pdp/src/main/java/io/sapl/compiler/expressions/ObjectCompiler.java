@@ -26,7 +26,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 
@@ -40,8 +39,6 @@ import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
  */
 @UtilityClass
 public class ObjectCompiler {
-
-    static final String ERROR_PURE_OBJECT_RECEIVED_STREAM_OPERATOR = "PureObject cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compile(ObjectExpression expr, CompilationContext ctx) {
         val entries = expr.entries();
@@ -92,9 +89,6 @@ public class ObjectCompiler {
 
     /**
      * Object with all pure entries (values and pure operators, no streams).
-     * Constructed only when the compile-time scan reports zero stream entries.
-     * The {@link StreamOperator} branch in element dispatch is therefore
-     * unreachable and folds to an {@link ErrorValue} defensively.
      */
     record PureObject(String[] keys, List<CompiledExpression> entries, SourceLocation location)
             implements PureOperator {
@@ -104,11 +98,8 @@ public class ObjectCompiler {
         public Value evaluate(EvaluationContext ctx) {
             val builder = ObjectValue.builder();
             for (int i = 0; i < entries.size(); i++) {
-                val value = switch (entries.get(i)) {
-                case Value v                -> v;
-                case PureOperator p         -> p.evaluate(ctx);
-                case StreamOperator ignored -> Value.error(ERROR_PURE_OBJECT_RECEIVED_STREAM_OPERATOR);
-                };
+                val entry = entries.get(i);
+                val value = entry instanceof Value v ? v : ((PureOperator) entry).evaluate(ctx);
                 if (value instanceof ErrorValue) {
                     return value;
                 }
@@ -144,11 +135,8 @@ public class ObjectCompiler {
             long hash = KIND;
             for (int i = 0; i < entries.size(); i++) {
                 val entry     = entries.get(i);
-                val entryHash = switch (entry) {
-                              case Value v                -> SemanticHashing.valueHash(v);
-                              case PureOperator p         -> p.semanticHash();
-                              case StreamOperator ignored -> (long) entry.hashCode();
-                              };
+                val entryHash = entry instanceof Value v ? SemanticHashing.valueHash(v)
+                        : ((PureOperator) entry).semanticHash();
                 hash = SemanticHashing.ordered(hash, SemanticHashing.textHash(keys[i]), entryHash);
             }
             return hash;

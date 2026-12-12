@@ -35,8 +35,6 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class ArrayCompiler {
 
-    static final String ERROR_PURE_ARRAY_RECEIVED_STREAM_OPERATOR = "PureArray cannot contain StreamOperator. Indicates an implementation bug.";
-
     public static CompiledExpression compile(ArrayExpression expr, CompilationContext ctx) {
         return compileExpressionsToArray(expr.elements(), expr.location(), ctx);
     }
@@ -87,85 +85,8 @@ public class ArrayCompiler {
         return builder.build();
     }
 
-    static int[] toIntArray(List<Integer> list) {
-        int[] arr = new int[list.size()];
-        for (int i = 0; i < list.size(); i++) {
-            arr[i] = list.get(i);
-        }
-        return arr;
-    }
-
-    /**
-     * Categorizes compiled expressions into Value, PureOperator, and StreamOperator
-     * strata.
-     * Used by ArrayCompiler, ObjectCompiler, and AttributeCompiler.
-     */
-    record CategorizedExpressions(
-            int[] valueIndices,
-            Value[] values,
-            int[] pureIndices,
-            PureOperator[] pureOperators,
-            int[] streamIndices,
-            StreamOperator[] streams,
-            int totalCount) {
-
-        static CategorizedExpressions categorize(List<CompiledExpression> compiled) {
-            val streamIndices = new ArrayList<Integer>();
-            val streams       = new ArrayList<StreamOperator>();
-            val pureIndices   = new ArrayList<Integer>();
-            val pureOperators = new ArrayList<PureOperator>();
-            val valueIndices  = new ArrayList<Integer>();
-            val values        = new ArrayList<Value>();
-
-            for (int i = 0; i < compiled.size(); i++) {
-                switch (compiled.get(i)) {
-                case Value v          -> {
-                    valueIndices.add(i);
-                    values.add(v);
-                }
-                case PureOperator p   -> {
-                    pureIndices.add(i);
-                    pureOperators.add(p);
-                }
-                case StreamOperator s -> {
-                    streamIndices.add(i);
-                    streams.add(s);
-                }
-                }
-            }
-
-            return new CategorizedExpressions(toIntArray(valueIndices), values.toArray(Value[]::new),
-                    toIntArray(pureIndices), pureOperators.toArray(PureOperator[]::new), toIntArray(streamIndices),
-                    streams.toArray(StreamOperator[]::new), compiled.size());
-        }
-
-        int streamCount() {
-            return streams.length;
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(Arrays.hashCode(valueIndices), Arrays.hashCode(values), Arrays.hashCode(pureIndices),
-                    Arrays.hashCode(pureOperators), Arrays.hashCode(streamIndices), Arrays.hashCode(streams),
-                    totalCount);
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            return this == o
-                    || (o instanceof CategorizedExpressions(var oValIdx, var oVals, var oPureIdx, var oPureOps, var oStreamIdx, var oStreams, var oTotal)
-                            && Arrays.equals(valueIndices, oValIdx) && Arrays.equals(values, oVals)
-                            && Arrays.equals(pureIndices, oPureIdx) && Arrays.equals(pureOperators, oPureOps)
-                            && Arrays.equals(streamIndices, oStreamIdx) && Arrays.equals(streams, oStreams)
-                            && totalCount == oTotal);
-        }
-    }
-
     /**
      * Array with all pure elements (values and pure operators, no streams).
-     * Constructed only when the categorizer reports zero stream elements.
-     * The {@link StreamOperator} branch in element dispatch is therefore
-     * unreachable and folds to an {@link ErrorValue} defensively.
      */
     record PureArray(List<CompiledExpression> elements, SourceLocation location) implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(PureArray.class);
@@ -174,11 +95,7 @@ public class ArrayCompiler {
         public Value evaluate(EvaluationContext ctx) {
             val builder = ArrayValue.builder();
             for (val element : elements) {
-                val value = switch (element) {
-                case Value v                -> v;
-                case PureOperator p         -> p.evaluate(ctx);
-                case StreamOperator ignored -> Value.error(ERROR_PURE_ARRAY_RECEIVED_STREAM_OPERATOR);
-                };
+                val value = element instanceof Value v ? v : ((PureOperator) element).evaluate(ctx);
                 if (value instanceof ErrorValue) {
                     return value;
                 }
@@ -213,11 +130,8 @@ public class ArrayCompiler {
         public long semanticHash() {
             long hash = KIND;
             for (val element : elements) {
-                val elementHash = switch (element) {
-                case Value v                -> SemanticHashing.valueHash(v);
-                case PureOperator p         -> p.semanticHash();
-                case StreamOperator ignored -> (long) element.hashCode();
-                };
+                val elementHash = element instanceof Value v ? SemanticHashing.valueHash(v)
+                        : ((PureOperator) element).semanticHash();
                 hash = SemanticHashing.ordered(hash, elementHash);
             }
             return hash;
