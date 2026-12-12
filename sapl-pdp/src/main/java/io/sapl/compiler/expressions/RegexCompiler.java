@@ -86,10 +86,10 @@ public class RegexCompiler {
         if (!(right instanceof PureOperator) && !(right instanceof StreamOperator)) {
             return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, ValueKindNames.inMessage((Value) right));
         }
-        if (left instanceof StreamOperator || right instanceof StreamOperator) {
-            return new RegexStream(left, right, ctx.regexLimits(), loc);
+        if (right instanceof PureOperator pattern && !(left instanceof StreamOperator)) {
+            return new RegexPure(left, pattern, ctx.regexLimits(), loc);
         }
-        return new RegexPure(left, right, ctx.regexLimits(), loc);
+        return new RegexStream(left, right, ctx.regexLimits(), loc);
     }
 
     static Value matchRegex(Value input, Regex pattern, SourceLocation loc) {
@@ -167,54 +167,42 @@ public class RegexCompiler {
     }
 
     /**
-     * Runtime-compiled regex. Both {@code input} and {@code pattern} are
-     * {@link Value} or {@link PureOperator}. The {@link StreamOperator}
-     * branch is unreachable by construction and folds to an
-     * {@link ErrorValue} defensively.
+     * Runtime-compiled regex. The {@code input} is a {@link Value} or a
+     * {@link PureOperator}. A pattern that is a {@link Value} is either
+     * pre-compiled or an error, so the {@code pattern} is always evaluated.
      */
-    record RegexPure(CompiledExpression input, CompiledExpression pattern, RegexLimits limits, SourceLocation location)
+    record RegexPure(CompiledExpression input, PureOperator pattern, RegexLimits limits, SourceLocation location)
             implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(RegexPure.class);
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            val i = switch (input) {
-            case Value v                -> v;
-            case PureOperator p         -> p.evaluate(ctx);
-            case StreamOperator ignored -> Value.errorAt(location, ERROR_REGEX_MUST_BE_STRING, input);
-            };
-            if (i instanceof ErrorValue) {
-                return i;
+            val text = input instanceof Value value ? value : ((PureOperator) input).evaluate(ctx);
+            if (text instanceof ErrorValue) {
+                return text;
             }
-            val p = switch (pattern) {
-            case Value v                -> v;
-            case PureOperator po        -> po.evaluate(ctx);
-            case StreamOperator ignored -> Value.errorAt(location, ERROR_REGEX_MUST_BE_STRING, pattern);
-            };
-            if (p instanceof ErrorValue) {
-                return p;
+            val regex = pattern.evaluate(ctx);
+            if (regex instanceof ErrorValue) {
+                return regex;
             }
-            return matchRegex(i, p, limits, location);
+            return matchRegex(text, regex, limits, location);
         }
 
         @Override
         public boolean isDependingOnSubscription() {
             return (input instanceof PureOperator ip && ip.isDependingOnSubscription())
-                    || (pattern instanceof PureOperator pp && pp.isDependingOnSubscription());
+                    || pattern.isDependingOnSubscription();
         }
 
         @Override
         public boolean isRelativeExpression() {
-            return (input instanceof PureOperator ip && ip.isRelativeExpression())
-                    || (pattern instanceof PureOperator pp && pp.isRelativeExpression());
+            return (input instanceof PureOperator ip && ip.isRelativeExpression()) || pattern.isRelativeExpression();
         }
 
         @Override
         public long semanticHash() {
             val ih = input instanceof Value v ? SemanticHashing.valueHash(v) : ((PureOperator) input).semanticHash();
-            val ph = pattern instanceof Value v ? SemanticHashing.valueHash(v)
-                    : ((PureOperator) pattern).semanticHash();
-            return SemanticHashing.ordered(KIND, ih, ph);
+            return SemanticHashing.ordered(KIND, ih, pattern.semanticHash());
         }
     }
 
