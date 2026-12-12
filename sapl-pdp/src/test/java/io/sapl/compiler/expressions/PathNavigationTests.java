@@ -455,6 +455,32 @@ class PathNavigationTests {
                 [1, 2, 3] |- { @[::0] : filter.replace("***") }
                 """,
                 json("[1, 2, 3]")),
+            arguments("slicePath_negativeStepEndBeforeFirst_marksDownToFirst",
+                """
+                [1, 2, 3, 4, 5] |- { @[:-6:-1] : filter.replace("***") }
+                """,
+                json("""
+                ["***", "***", "***", "***", "***"]
+                """)),
+            arguments("slicePath_negativeStepStartBeyondLast_marksFromLast",
+                """
+                [1, 2, 3, 4, 5] |- { @[5::-2] : filter.replace("***") }
+                """,
+                json("""
+                ["***", 2, "***", 4, "***"]
+                """)),
+            arguments("slicePath_negativeStepStartBeforeFirst_returnsUnchanged",
+                """
+                [1, 2, 3, 4, 5] |- { @[-6::-1] : filter.replace("***") }
+                """,
+                json("[1, 2, 3, 4, 5]")),
+            arguments("slicePath_largestStep_marksOnlyStart",
+                """
+                [1, 2, 3, 4, 5] |- { @[3::2147483647] : filter.replace("***") }
+                """,
+                json("""
+                [1, 2, 3, "***", 5]
+                """)),
             arguments("slicePath_outOfBoundsStart_returnsUnchanged",
                 """
                 [1, 2, 3] |- { @[10:20] : filter.replace("***") }

@@ -67,6 +67,7 @@
 - A string or a name in backticks with an escape for one half of a surrogate pair, such as `"\uD83D"`, or for a bidirectional control character, such as `"\u202E"`, is refused.
 - A policy or policy set that defines a variable named `subject`, `action`, `resource`, `environment`, `@` or `#` is refused, also when the name is written in backticks.
 - A PDP configuration with a variable of the empty name or of the name `subject`, `action`, `resource`, `environment`, `@` or `#` is refused. No policy could read such a variable.
+- A slice with a step of `0`, such as `[::0]`, selects no elements and is an empty array, as in JSONPath. Before, it was an error.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 
 ### Numbers and JSON
@@ -165,6 +166,7 @@
 - `<x509.isCurrentlyValid>` and `<x509.isExpired>` tell a certificate valid at its notAfter and expired at the first instant after it.
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
 - The schemas of `<traccar.server>`, `<traccar.device>`, `<traccar.devices>` and `<traccar.traccarPosition>` allow `null` for the members that Traccar answers as `null`. One trailing slash of the `baseUrl` of a Traccar server is ignored.
+- A slice with a negative step and a start or end outside the array selects as in Python: `[10::-2]` of ten elements begins at the last element, and `[:-11:-1]` reaches the first. A step near the largest index no longer wraps around. The slices in filters follow the same rules.
 - An error of a function carries the location of the call.
 - The error for a call that matches no function, or several equally well, names the function and the number of arguments. It no longer shows the values of the arguments.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.

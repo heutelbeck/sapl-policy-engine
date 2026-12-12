@@ -28,6 +28,8 @@ import lombok.val;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.IntFunction;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 
@@ -63,7 +65,6 @@ public class StepCompiler {
     static final String      ERROR_MAX_RECURSION_DEPTH_KEY         = "Maximum nesting depth exceeded during recursive key step.";
     static final String      ERROR_MAX_RECURSION_DEPTH_WILDCARD    = "Maximum nesting depth exceeded during recursive wildcard step.";
     static final String      ERROR_SLICE_ON_NON_ARRAY              = "Cannot apply slice to %s.";
-    static final String      ERROR_SLICE_STEP_ZERO                 = "Slice step cannot be zero.";
     static final String      ERROR_WILDCARD_ON_INVALID             = "Cannot apply wildcard step to %s.";
 
     public CompiledExpression compile(Step step, CompilationContext ctx) {
@@ -443,11 +444,6 @@ public class StepCompiler {
         val s    = step.step();
         val loc  = step.location();
 
-        // Validate step at compile time
-        if (s != null && s == 0) {
-            return Value.errorAt(loc, ERROR_SLICE_STEP_ZERO);
-        }
-
         return switch (base) {
         case ErrorValue e      -> e;
         case Value v           -> applySliceStep(v, from, to, s, loc);
@@ -464,36 +460,46 @@ public class StepCompiler {
             return Value.errorAt(loc, ERROR_SLICE_ON_NON_ARRAY, ValueKindNames.of(base));
         }
 
-        int size    = arr.size();
-        int stepVal = step != null ? step : 1;
-        int fromVal = normalizeSliceIndex(from, size, stepVal > 0 ? 0 : size - 1);
-        int toVal   = normalizeSliceIndex(to, size, stepVal > 0 ? size : -size - 1);
-
         val builder = ArrayValue.builder();
-        if (stepVal > 0) {
-            for (int i = fromVal; i < toVal && i < size; i += stepVal) {
-                if (i >= 0) {
-                    builder.add(arr.get(i));
-                }
-            }
-        } else {
-            for (int i = fromVal; i > toVal && i >= 0; i += stepVal) {
-                if (i < size) {
-                    builder.add(arr.get(i));
-                }
-            }
-        }
+        slicePositions(arr.size(), from, to, step).forEach(position -> builder.add(arr.get(position)));
         return builder.build();
     }
 
-    private static int normalizeSliceIndex(Integer index, int size, int defaultVal) {
-        if (index == null) {
-            return defaultVal;
+    /**
+     * The positions a slice selects in an array, in the order it selects them. A
+     * negative bound counts from the end. A bound outside the array stands for
+     * the end of the array it lies beyond. A step of zero selects nothing. The
+     * positions are computed as long values, so that a step near the largest
+     * index does not wrap around.
+     *
+     * @param size the size of the array
+     * @param from the first position, or null if it is not written
+     * @param to the position the slice ends before, or null if it is not written
+     * @param step the distance between two positions, or null if it is not
+     * written, which is a step of one
+     * @return the selected positions
+     */
+    static IntStream slicePositions(int size, Integer from, Integer to, Integer step) {
+        val stride = step == null ? 1L : step;
+        if (stride == 0) {
+            return IntStream.empty();
         }
-        if (index < 0) {
-            return Math.max(0, size + index);
+        val forward = stride > 0;
+        val lowest  = forward ? 0L : -1L;
+        val highest = forward ? size : size - 1L;
+        val first   = slicePosition(from, size, forward ? lowest : highest, lowest, highest);
+        val end     = slicePosition(to, size, forward ? highest : lowest, lowest, highest);
+        return LongStream
+                .iterate(first, position -> forward ? position < end : position > end, position -> position + stride)
+                .mapToInt(position -> (int) position);
+    }
+
+    private static long slicePosition(Integer bound, int size, long unwritten, long lowest, long highest) {
+        if (bound == null) {
+            return unwritten;
         }
-        return Math.min(index, size);
+        val position = bound >= 0 ? bound : (long) size + bound;
+        return Math.clamp(position, lowest, highest);
     }
 
     record SliceStepPure(PureOperator base, Integer from, Integer to, Integer step, SourceLocation location)

@@ -31,6 +31,8 @@ import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.expressions.StepCompiler.slicePositions;
+import static java.util.stream.Collectors.toSet;
 
 @UtilityClass
 public class ExtendedFilterCompiler {
@@ -278,7 +280,7 @@ public class ExtendedFilterCompiler {
         if (!(current instanceof ArrayValue arr)) {
             return current;
         }
-        val indexSet = computeSliceIndexSet(arr.size(), slice.from(), slice.to(), slice.step());
+        val indexSet = slicePositions(arr.size(), slice.from(), slice.to(), slice.step()).boxed().collect(toSet());
         if (indexSet.isEmpty()) {
             return current;
         }
@@ -689,31 +691,6 @@ public class ExtendedFilterCompiler {
             }
         }
         return indexSet;
-    }
-
-    private static Set<Integer> computeSliceIndexSet(int size, Integer from, Integer to, Integer step) {
-        int stepVal = step != null ? step : 1;
-        if (stepVal == 0 || size == 0) {
-            return Set.of();
-        }
-        boolean forward  = stepVal > 0;
-        int     fromVal  = normalizeSliceBound(from, size, forward ? 0 : size - 1);
-        int     toVal    = normalizeSliceBound(to, size, forward ? size : -1);
-        val     indexSet = new HashSet<Integer>();
-        for (int i = fromVal; forward ? i < toVal : i > toVal; i += stepVal) {
-            indexSet.add(i);
-        }
-        return indexSet;
-    }
-
-    private static int normalizeSliceBound(Integer bound, int size, int defaultVal) {
-        if (bound == null) {
-            return defaultVal;
-        }
-        if (bound < 0) {
-            return Math.max(0, size + bound);
-        }
-        return Math.min(bound, size);
     }
 
     record PathAnalysis(

@@ -448,16 +448,38 @@ class StepCompilerTests {
         }
         // @formatter:on
 
-        @Test
-        @DisplayName("step zero returns errors")
-        void stepZeroReturnsError() {
-            val result = compileExpression("[1, 2, 3][::0]");
-            assertThat(result).isInstanceOf(ErrorValue.class);
+        @ParameterizedTest(name = "{0} is {1}")
+        @DisplayName("a bound outside the array stands for the end it lies beyond and a large step does not wrap around")
+        @CsvSource(delimiter = '|', textBlock = """
+                [:-11:-1]                   | [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+                [:-20:-3]                   | [9, 6, 3, 0]
+                [10::-2]                    | [9, 7, 5, 3, 1]
+                [20::-3]                    | [9, 6, 3, 0]
+                [20:-20:-3]                 | [9, 6, 3, 0]
+                [-20::-1]                   | []
+                [-11::-2]                   | []
+                [5::2147483647]             | [5]
+                [-5::2147483647]            | [5]
+                [1::2147483646]             | [1]
+                [::-2147483648]             | [9]
+                [8::-2147483647]            | [8]
+                [-2147483648:2147483647]    | [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+                [2147483647:-2147483648:-1] | [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+                """)
+        void whenABoundIsOutsideTheArrayThenItStandsForTheEndItLiesBeyond(String slice, String expected) {
+            assertCompilesTo("[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]" + slice, (Value) compileExpression(expected));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a step of zero selects no elements")
+        @ValueSource(strings = { "[1, 2, 3][::0]", "[1, 2, 3][1:2:0]", "[1, 2, 3][-1::0]", "[][::0]" })
+        void whenTheStepIsZeroThenTheSliceIsEmpty(String expr) {
+            assertCompilesTo(expr, Value.EMPTY_ARRAY);
         }
 
         @ParameterizedTest(name = "{0}")
         @DisplayName("slice on non-array returns errors")
-        @ValueSource(strings = { "{\"a\": 1}[1:3]", "42[1:3]", "\"hello\"[1:3]", "true[1:3]", "null[1:3]" })
+        @ValueSource(strings = { "{\"a\": 1}[1:3]", "42[1:3]", "\"hello\"[1:3]", "true[1:3]", "null[1:3]", "42[::0]" })
         void nonArrayReturnsError(String expr) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -478,6 +500,13 @@ class StepCompilerTests {
             void variableSliceEvaluatesCorrectly() {
                 val resourceData = array(Value.of(10), Value.of(20), Value.of(30), Value.of(40));
                 assertPureEvaluatesToWithResource("resource[1:3]", resourceData, array(Value.of(20), Value.of(30)));
+            }
+
+            @Test
+            @DisplayName("variable slice with a step of zero is empty")
+            void variableSliceWithStepZeroIsEmpty() {
+                val resourceData = array(Value.of(10), Value.of(20), Value.of(30), Value.of(40));
+                assertPureEvaluatesToWithResource("resource[::0]", resourceData, Value.EMPTY_ARRAY);
             }
         }
     }
