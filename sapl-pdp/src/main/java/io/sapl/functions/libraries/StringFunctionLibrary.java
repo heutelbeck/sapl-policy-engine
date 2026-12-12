@@ -40,7 +40,7 @@ public class StringFunctionLibrary {
     static final String ERROR_COUNT_CANNOT_BE_NEGATIVE        = "Count cannot be negative.";
     static final String ERROR_COUNT_EXCEEDS_MAXIMUM           = "Count exceeds maximum allowed value of %d.";
     static final String ERROR_END_INDEX_OUT_OF_BOUNDS         = "End index out of bounds: %d.";
-    static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE       = "NumberValue out of range.";
+    static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE       = "The number is out of range.";
     static final String ERROR_OUTPUT_EXCEEDS_MAXIMUM          = "Output exceeds the maximum length of %d characters.";
     static final String ERROR_PADDING_MUST_BE_ONE_CHARACTER   = "Padding must be exactly one character.";
     static final String ERROR_START_INDEX_OUT_OF_BOUNDS       = "Start index out of bounds: %d.";

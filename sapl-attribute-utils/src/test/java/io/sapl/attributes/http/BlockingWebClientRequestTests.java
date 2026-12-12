@@ -20,6 +20,7 @@ package io.sapl.attributes.http;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.test.stream.StreamAssertions;
 import lombok.val;
@@ -175,10 +176,12 @@ class BlockingWebClientRequestTests {
                             Value.error(ERROR_HEADER_VALUE_INVALID, "Content-Type")),
                     arguments("accept that is an object", "GET", """
                             {"baseUrl":"BASE","accept":{"a":1}}""",
-                            Value.error(ERROR_FIELD_MUST_BE_TEXT, BlockingWebClient.ACCEPT_MEDIATYPE, "ObjectValue")),
+                            Value.error(ERROR_FIELD_MUST_BE_TEXT, BlockingWebClient.ACCEPT_MEDIATYPE,
+                                    ValueKindNames.of(Value.EMPTY_OBJECT))),
                     arguments("contentType that is an array", "POST", """
                             {"baseUrl":"BASE","body":"x","contentType":[1]}""",
-                            Value.error(ERROR_FIELD_MUST_BE_TEXT, BlockingWebClient.CONTENT_MEDIATYPE, "ArrayValue")),
+                            Value.error(ERROR_FIELD_MUST_BE_TEXT, BlockingWebClient.CONTENT_MEDIATYPE,
+                                    ValueKindNames.of(Value.EMPTY_ARRAY))),
                     arguments("URL without a host", "GET", """
                             {"baseUrl":"http:///x?token=TOPSECRET"}""",
                             Value.error(ERROR_MALFORMED_URI, "http:///<redacted>")),

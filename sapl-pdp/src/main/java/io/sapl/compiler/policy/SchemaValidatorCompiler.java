@@ -19,6 +19,7 @@ package io.sapl.compiler.policy;
 
 import com.networknt.schema.*;
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.SchemaCondition;
 import io.sapl.ast.SchemaStatement;
 import io.sapl.ast.SubscriptionElement;
@@ -107,10 +108,11 @@ public class SchemaValidatorCompiler {
         case ErrorValue error           ->
             throw new SaplCompilerException(ERROR_SCHEMA_EVALUATION_FAILED.formatted(error.message()), location);
         case PureOperator ignored       -> throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_CONSTANT, location);
+        case StreamOperator ignored     -> throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_CONSTANT, location);
         case ObjectValue constantSchema -> createPrecompiledValidator(schema.element(), constantSchema, location,
                 registry, ctx.regexLimits().maxTextBytes());
-        default                         -> throw new SaplCompilerException(
-                ERROR_SCHEMA_MUST_BE_OBJECT.formatted(compiledSchema.getClass().getSimpleName()), location);
+        case Value other                ->
+            throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_OBJECT.formatted(ValueKindNames.of(other)), location);
         };
     }
 

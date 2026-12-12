@@ -24,6 +24,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.api.test.stream.StreamAssertions;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -457,7 +458,7 @@ class BlockingWebClientTests {
         try (val stream = client.httpRequest("POST", request)) {
             StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class,
                     err -> assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE
-                            .formatted(BlockingWebClient.MAX_RESPONSE_BYTES, "NullValue"))));
+                            .formatted(BlockingWebClient.MAX_RESPONSE_BYTES, ValueKindNames.of(Value.NULL)))));
         }
     }
 

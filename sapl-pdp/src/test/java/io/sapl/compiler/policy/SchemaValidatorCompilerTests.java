@@ -18,6 +18,7 @@
 package io.sapl.compiler.policy;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.*;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.CompilerOptions;
@@ -157,7 +158,7 @@ class SchemaValidatorCompilerTests {
             val ctx     = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
                     .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_OBJECT
-                            .formatted(UndefinedValue.class.getSimpleName()));
+                            .formatted(ValueKindNames.of(Value.UNDEFINED)));
         }
 
         @MethodSource("nonObjectSchemas")
@@ -167,8 +168,8 @@ class SchemaValidatorCompilerTests {
             val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
             val ctx     = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_OBJECT
-                            .formatted(schema.getClass().getSimpleName()));
+                    .hasMessage(
+                            SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_OBJECT.formatted(ValueKindNames.of(schema)));
         }
 
         static Stream<Arguments> nonObjectSchemas() {

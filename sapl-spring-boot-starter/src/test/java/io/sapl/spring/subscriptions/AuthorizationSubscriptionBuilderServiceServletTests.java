@@ -23,6 +23,7 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.spring.config.ObjectMapperAutoConfiguration;
 import io.sapl.spring.method.metadata.PreEnforce;
 import io.sapl.spring.method.metadata.SaplAttribute;
@@ -520,7 +521,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             assertThatThrownBy(() -> defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication,
                     invocation, attribute)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(AuthorizationSubscriptionBuilderService.ERROR_SECRETS_MUST_BE_OBJECT
-                            .formatted(TextValue.class.getSimpleName()));
+                            .formatted(ValueKindNames.of(Value.EMPTY_TEXT)));
         }
 
         @Test

@@ -18,6 +18,7 @@
 package io.sapl.compiler.operators;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -60,7 +61,7 @@ public class ComparisonOperators {
      */
     public static Value anyIn(Value needles, Value haystack, SourceLocation location) {
         if (!(needles instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, needles);
+            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, ValueKindNames.of(needles));
         }
         for (int i = 0; i < arr.size(); i++) {
             val result = isContainedIn(arr.get(i), haystack, location);
@@ -80,7 +81,7 @@ public class ComparisonOperators {
      */
     public static Value allIn(Value needles, Value haystack, SourceLocation location) {
         if (!(needles instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, needles);
+            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, ValueKindNames.of(needles));
         }
         for (int i = 0; i < arr.size(); i++) {
             val result = isContainedIn(arr.get(i), haystack, location);

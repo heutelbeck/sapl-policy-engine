@@ -317,7 +317,7 @@ value: "8000000000000000"
 numeral.toHex
 9223372036854775808
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === the number 1.5 written by toHex
 numeral.toHex
@@ -407,7 +407,7 @@ value: "0o10"
 numeral.toOctalPrefixed
 9223372036854775808
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === a text written as hex
 numeral.toHex
@@ -483,7 +483,7 @@ numeral.toHexPadded
 9223372036854775808
 4
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === the number 255 written by toHexPadded to width 300
 numeral.toHexPadded
@@ -567,7 +567,7 @@ numeral.toBinaryPadded
 9223372036854775808
 4
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === the number 255 written by toBinaryPadded to width 300
 numeral.toBinaryPadded
@@ -651,7 +651,7 @@ numeral.toOctalPadded
 9223372036854775808
 4
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === the number 255 written by toOctalPadded to width 300
 numeral.toOctalPadded

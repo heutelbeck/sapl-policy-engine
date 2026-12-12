@@ -21,6 +21,7 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.spring.method.metadata.SaplAttribute;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -424,8 +425,7 @@ public class AuthorizationSubscriptionBuilderService {
             if (value instanceof ObjectValue ov) {
                 return ov;
             }
-            throw new IllegalArgumentException(
-                    ERROR_SECRETS_MUST_BE_OBJECT.formatted(value.getClass().getSimpleName()));
+            throw new IllegalArgumentException(ERROR_SECRETS_MUST_BE_OBJECT.formatted(ValueKindNames.of(value)));
         }
         if (secretsInjector != null) {
             return secretsInjector.injectSecrets(authentication);

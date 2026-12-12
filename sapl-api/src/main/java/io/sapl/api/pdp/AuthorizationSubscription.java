@@ -27,6 +27,7 @@ import io.sapl.api.model.Secrets;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.shared.ValueKindNames;
 import lombok.NonNull;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
@@ -155,7 +156,7 @@ public record AuthorizationSubscription(
         }
         // Fail fast: a malformed (non-object) secrets config is rejected, not silently
         // emptied. The secrets must be a JSON object.
-        throw new IllegalArgumentException(ERROR_SECRETS_NOT_OBJECT.formatted(value.getClass().getSimpleName()));
+        throw new IllegalArgumentException(ERROR_SECRETS_NOT_OBJECT.formatted(ValueKindNames.of(value)));
     }
 
     private static Value toValue(Object object, ObjectMapper mapper) {

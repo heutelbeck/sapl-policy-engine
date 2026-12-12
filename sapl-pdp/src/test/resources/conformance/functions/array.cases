@@ -308,25 +308,25 @@ error: All array elements must be text. Found non-text element: 1
 array.sort
 [true, false]
 ---
-error: Array elements must be numeric or text. First element is: BooleanValue.
+error: The elements of the array must be numbers or texts, but the first element is a Boolean.
 
 === objects sorted
 array.sort
 [{"a": 1}]
 ---
-error: Array elements must be numeric or text. First element is: ObjectValue.
+error: The elements of the array must be numbers or texts, but the first element is an object.
 
 === arrays sorted
 array.sort
 [[1], [0]]
 ---
-error: Array elements must be numeric or text. First element is: ArrayValue.
+error: The elements of the array must be numbers or texts, but the first element is an array.
 
 === nulls sorted
 array.sort
 [null]
 ---
-error: Array elements must be numeric or text. First element is: NullValue.
+error: The elements of the array must be numbers or texts, but the first element is null.
 
 === a nested array flattened
 array.flatten
@@ -464,13 +464,13 @@ error: All array elements must be text. Found non-text element: 1
 array.max
 [true]
 ---
-error: Array elements must be numeric or text. First element is: BooleanValue.
+error: The elements of the array must be numbers or texts, but the first element is a Boolean.
 
 === the maximum of nulls
 array.max
 [null, 1]
 ---
-error: Array elements must be numeric or text. First element is: NullValue.
+error: The elements of the array must be numbers or texts, but the first element is null.
 
 === the maximum of texts outside the Basic Multilingual Plane by their UTF-16 code units
 array.max
@@ -506,7 +506,7 @@ error: Cannot find min of an empty array.
 array.min
 [{"a": 1}]
 ---
-error: Array elements must be numeric or text. First element is: ObjectValue.
+error: The elements of the array must be numbers or texts, but the first element is an object.
 
 === the minimum of texts outside the Basic Multilingual Plane by their UTF-16 code units
 array.min

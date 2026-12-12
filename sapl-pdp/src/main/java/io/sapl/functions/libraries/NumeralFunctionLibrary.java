@@ -137,7 +137,7 @@ public class NumeralFunctionLibrary {
 
     static final String ERROR_CANNOT_PARSE_EMPTY_STRING = "Cannot parse empty %s string.";
     static final String ERROR_INVALID_STRING            = "Invalid %s string: %s.";
-    static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE = "NumberValue out of range.";
+    static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE = "The number is out of range.";
     static final String ERROR_WIDTH_EXCEEDS_MAXIMUM     = "Width must not exceed %d.";
     static final String ERROR_WIDTH_MUST_BE_POSITIVE    = "Width must be positive.";
 

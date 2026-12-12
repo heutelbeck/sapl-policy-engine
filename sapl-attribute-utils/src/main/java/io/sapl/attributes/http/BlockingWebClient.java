@@ -25,6 +25,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.api.stream.EngineThreads;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
@@ -723,8 +724,7 @@ public class BlockingWebClient {
             return MEDIATYPE_APPLICATION_JSON;
         }
         if (value instanceof ObjectValue || value instanceof ArrayValue) {
-            throw new RefusedRequestException(
-                    ERROR_FIELD_MUST_BE_TEXT.formatted(fieldName, value.getClass().getSimpleName()));
+            throw new RefusedRequestException(ERROR_FIELD_MUST_BE_TEXT.formatted(fieldName, ValueKindNames.of(value)));
         }
         return ValueJsonMarshaller.toJsonNode(value).asString();
     }
@@ -760,7 +760,7 @@ public class BlockingWebClient {
             return Math.min(requested, MAX_ALLOWED_RESPONSE_BYTES);
         }
         throw new RefusedRequestException(
-                ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE.formatted(fieldName, value.getClass().getSimpleName()));
+                ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE.formatted(fieldName, ValueKindNames.of(value)));
     }
 
     /**

@@ -71,9 +71,9 @@ public class ValueJsonMarshaller {
     public static final StreamWriteConstraints STREAM_WRITE_CONSTRAINTS = StreamWriteConstraints.builder()
             .maxNestingDepth(MAX_DEPTH + MAX_ENVELOPE_DEPTH).build();
 
-    static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s";
+    static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall an error to JSON: %s";
     static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";
-    static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall UndefinedValue to JSON.";
+    static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall undefined to JSON.";
     static final String ERROR_FAILED_TO_PARSE_JSON            = "Failed to parse JSON: %s";
     static final String ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED  = "Maximum nesting depth exceeded.";
     static final String ERROR_NON_FINITE_NUMBER               = "Number is not finite (NaN or Infinity).";

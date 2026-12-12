@@ -33,6 +33,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.ValueKindNames;
 import org.springframework.security.access.AccessDeniedException;
 import io.sapl.spring.pep.constraints.ConstraintHandler.Mapper;
 import io.sapl.spring.pep.constraints.ConstraintHandlerProvider;
@@ -135,7 +136,7 @@ public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {
     static final String ERROR_UNSUPPORTED_OPERATOR       = "Unsupported operator in typed criterion: %s";
     static final String ERROR_UNSUPPORTED_PROJECTION     = "Statement type %s does not support column projection: %s";
     static final String ERROR_UNSUPPORTED_STATEMENT      = "Statement type %s does not support WHERE injection: %s";
-    static final String ERROR_VALUE_KIND_FOR_OPERATOR    = "Value kind %s incompatible with operator %s";
+    static final String ERROR_VALUE_KIND_FOR_OPERATOR    = "A value that is %s is incompatible with operator %s";
     static final String ERROR_VALUE_REQUIRED             = "Value required for operator %s";
 
     private static final Pattern COLUMN_IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+(?:\\.[A-Za-z_]\\w*+)*+");
@@ -371,15 +372,14 @@ public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {
         case NumberValue(BigDecimal n) -> n.toPlainString();
         case BooleanValue(boolean b)   -> b ? "TRUE" : "FALSE";
         case NullValue ignored         -> "NULL";
-        default                        -> throw new AccessDeniedException(
-                ERROR_VALUE_KIND_FOR_OPERATOR.formatted(value.getClass().getSimpleName(), op));
+        default                        ->
+            throw new AccessDeniedException(ERROR_VALUE_KIND_FOR_OPERATOR.formatted(ValueKindNames.of(value), op));
         };
     }
 
     private static String renderArray(Value value, String op) {
         if (!(value instanceof ArrayValue array)) {
-            throw new AccessDeniedException(
-                    ERROR_VALUE_KIND_FOR_OPERATOR.formatted(value.getClass().getSimpleName(), op));
+            throw new AccessDeniedException(ERROR_VALUE_KIND_FOR_OPERATOR.formatted(ValueKindNames.of(value), op));
         }
         val parts = new ArrayList<String>(array.size());
         for (val element : array) {
@@ -393,8 +393,7 @@ public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {
 
     private static String renderText(Value value, String op) {
         if (!(value instanceof TextValue(String text))) {
-            throw new AccessDeniedException(
-                    ERROR_VALUE_KIND_FOR_OPERATOR.formatted(value.getClass().getSimpleName(), op));
+            throw new AccessDeniedException(ERROR_VALUE_KIND_FOR_OPERATOR.formatted(ValueKindNames.of(value), op));
         }
         return quote(text);
     }

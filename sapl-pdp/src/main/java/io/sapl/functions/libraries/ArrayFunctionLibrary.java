@@ -24,6 +24,7 @@ import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.ValueKindNames;
 import lombok.val;
 
 import java.math.BigDecimal;
@@ -139,7 +140,7 @@ public class ArrayFunctionLibrary {
 
     static final String ERROR_CANNOT_FIND_IN_EMPTY_ARRAY       = "Cannot find %s of an empty array.";
     static final String ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM    = "Cross product size %d exceeds the maximum of %d pairs.";
-    static final String ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT = "Array elements must be numeric or text. First element is: %s.";
+    static final String ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT = "The elements of the array must be numbers or texts, but the first element is %s.";
     static final String ERROR_EMPTY_ARRAY_AVERAGE              = "Cannot calculate average of an empty array.";
     static final String ERROR_EMPTY_ARRAY_HEAD                 = "Cannot get head of an empty array.";
     static final String ERROR_EMPTY_ARRAY_LAST                 = "Cannot get last of an empty array.";
@@ -437,7 +438,7 @@ public class ArrayFunctionLibrary {
         } else if (firstElement instanceof TextValue) {
             return sortTextArray(array);
         } else {
-            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, firstElement.getClass().getSimpleName());
+            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, ValueKindNames.of(firstElement));
         }
     }
 
@@ -736,7 +737,7 @@ public class ArrayFunctionLibrary {
         } else if (firstElement instanceof TextValue) {
             return findTextualExtremum(array, findMaximum);
         } else {
-            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, firstElement.getClass().getSimpleName());
+            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, ValueKindNames.of(firstElement));
         }
     }
 

@@ -33,9 +33,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Secrets;
-import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
+import io.sapl.api.shared.ValueKindNames;
 import lombok.val;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -265,7 +265,7 @@ class AuthorizationSubscriptionSecretsTests {
                     () -> AuthorizationSubscription.of("user", "read", "data", null, "not-an-object", MAPPER))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(AuthorizationSubscription.ERROR_SECRETS_NOT_OBJECT
-                            .formatted(TextValue.class.getSimpleName()));
+                            .formatted(ValueKindNames.of(Value.EMPTY_TEXT)));
         }
     }
 }

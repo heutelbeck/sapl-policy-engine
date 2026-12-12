@@ -39,7 +39,7 @@ public class ValueKindNames {
 
     static final String ANY       = "a value";
     static final String ARRAY     = "an array";
-    static final String BOOLEAN   = "a boolean";
+    static final String BOOLEAN   = "a Boolean";
     static final String ERROR     = "an error";
     static final String NULL      = "null";
     static final String NUMBER    = "a number";

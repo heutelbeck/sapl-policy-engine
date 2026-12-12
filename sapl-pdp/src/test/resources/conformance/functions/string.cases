@@ -309,7 +309,7 @@ string.substring
 "hello"
 1.5
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === a text from a position written with a fraction of zero
 string.substring
@@ -323,7 +323,7 @@ string.substring
 "hello"
 3000000000
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === a text from its start
 string.substring
@@ -385,7 +385,7 @@ string.substringRange
 0
 3000000000
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === a part of a text that ends at two to the power of 32
 string.substringRange
@@ -661,7 +661,7 @@ string.leftPad
 2.5
 "0"
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === a text padded on the left with the empty text
 string.leftPad
@@ -759,7 +759,7 @@ string.repeat
 "a"
 3000000000
 ---
-error: NumberValue out of range.
+error: The number is out of range.
 
 === a text repeated the maximum count
 string.repeat

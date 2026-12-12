@@ -18,6 +18,7 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.ast.BinaryOperatorType;
 import io.sapl.compiler.index.SemanticHashing;
@@ -163,7 +164,7 @@ public class StratifiedBooleanOperationCompiler {
         if (v instanceof ErrorValue) {
             return v;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v.getClass().getSimpleName());
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
     }
 
     /**
@@ -193,7 +194,7 @@ public class StratifiedBooleanOperationCompiler {
             return v;
         }
         if (!(v instanceof BooleanValue)) {
-            return Value.errorAt(location, ERROR_TYPE_MISMATCH, v.getClass().getSimpleName());
+            return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
         }
         return null;
     }
@@ -202,7 +203,7 @@ public class StratifiedBooleanOperationCompiler {
         if (v instanceof ErrorValue) {
             return v;
         }
-        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v.getClass().getSimpleName());
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
     }
 
     record LazyValuePure(

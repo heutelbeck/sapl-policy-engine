@@ -1607,7 +1607,7 @@ value: "\"{a}\"\n"
 yaml.valToYaml
 undefined
 ---
-error: Failed to convert value to YAML: Cannot marshall UndefinedValue to JSON.
+error: Failed to convert value to YAML: Cannot marshall undefined to JSON.
 
 === an object with undefined written
 yaml.valToYaml

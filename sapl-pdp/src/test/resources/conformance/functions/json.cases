@@ -347,7 +347,7 @@ value: "\"a/b\""
 json.valToJson
 undefined
 ---
-error: Failed to serialize to JSON: Cannot marshall UndefinedValue to JSON..
+error: Failed to serialize to JSON: Cannot marshall undefined to JSON..
 
 === a written text of 10,000,000 characters
 json.valToJson
