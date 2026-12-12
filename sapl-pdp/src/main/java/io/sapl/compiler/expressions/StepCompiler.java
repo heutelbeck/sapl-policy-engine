@@ -441,8 +441,10 @@ public class StepCompiler {
         val base = ExpressionCompiler.compile(step.base(), ctx);
         val from = step.from();
         val to   = step.to();
-        val s    = step.step();
-        val loc  = step.location();
+        // A step that is not written is a step of one. One form makes slices that
+        // select the same one operand of the policy index.
+        val s   = Objects.requireNonNullElse(step.step(), 1);
+        val loc = step.location();
 
         return switch (base) {
         case ErrorValue e      -> e;

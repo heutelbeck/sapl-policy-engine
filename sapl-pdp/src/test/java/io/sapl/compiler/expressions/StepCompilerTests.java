@@ -763,11 +763,11 @@ class StepCompilerTests {
     }
 
     @Nested
-    @DisplayName("Unions for the policy index")
-    class UnionsForThePolicyIndex {
+    @DisplayName("Unions and slices for the policy index")
+    class UnionsAndSlicesForThePolicyIndex {
 
         @ParameterizedTest(name = "{0} and {1}")
-        @DisplayName("unions that select the same are one operand for the policy index")
+        @DisplayName("unions and slices that select the same are one operand for the policy index")
         @CsvSource(delimiter = '|', textBlock = """
                 subject[2, 3]       | subject[ 2 , 3 ]
                 subject[3, 2, 2]    | subject[2, 3]
@@ -776,8 +776,13 @@ class StepCompilerTests {
                 subject["a", "b"]   | subject[ "a" , "b" ]
                 subject["a", "a", "b"] | subject["a", "b"]
                 subject["a", "b", "a"] | subject["a", "b"]
+                subject[1:3]        | subject[ 1 : 3 ]
+                subject[1:]         | subject[1::]
+                subject[1:]         | subject[1::1]
+                subject[:3]         | subject[:3:1]
+                subject[::-1]       | subject[ : : -1 ]
                 """)
-        void whenTwoUnionsSelectTheSameThenTheyAreSemanticallyEqual(String firstSource, String secondSource) {
+        void whenTwoStepsSelectTheSameThenTheyAreSemanticallyEqual(String firstSource, String secondSource) {
             val first  = (PureOperator) compileExpression(firstSource);
             val second = (PureOperator) compileExpression(secondSource);
             assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isTrue(),
@@ -786,7 +791,7 @@ class StepCompilerTests {
         }
 
         @ParameterizedTest(name = "{0} and {1}")
-        @DisplayName("unions that do not select the same are distinct operands")
+        @DisplayName("unions and slices that do not select the same are distinct operands")
         @CsvSource(delimiter = '|', textBlock = """
                 subject[0, 1]       | subject[0, 2]
                 subject[0, 1]       | subject[0, -1]
@@ -795,8 +800,15 @@ class StepCompilerTests {
                 subject["a", "b"]   | subject["b", "a"]
                 subject["a", "b"]   | subject["a", "c"]
                 subject["a", "b"]   | action["a", "b"]
+                subject[1:3]        | subject[1:4]
+                subject[1:3]        | subject[2:3]
+                subject[1:3]        | subject[1:3:2]
+                subject[1:3]        | action[1:3]
+                subject[1:]         | subject[:1]
+                subject[1:]         | subject[1::2]
+                subject[::-1]       | subject[::1]
                 """)
-        void whenTwoUnionsDoNotSelectTheSameThenTheyAreNotSemanticallyEqual(String firstSource, String secondSource) {
+        void whenTwoStepsDoNotSelectTheSameThenTheyAreNotSemanticallyEqual(String firstSource, String secondSource) {
             val first  = (PureOperator) compileExpression(firstSource);
             val second = (PureOperator) compileExpression(secondSource);
             assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
