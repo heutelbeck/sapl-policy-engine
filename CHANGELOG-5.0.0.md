@@ -29,6 +29,7 @@
 - The operator can limit the destinations of the HTTP PIP with `allowedBaseUrls` in the variable `http` of the PDP configuration. If the list is set, a request or WebSocket to a URL outside its prefixes is an error and nothing is sent. Without the list every destination can be requested, as before.
 - `geo.gmlToGeoJSON` reads GML 2 and 3, `geo.isEmpty` tells an empty geometry, and `geo.wktToGeoJSON` and `geo.gmlToGeoJSON` take `swapAxes`.
 - A string can stand in single quotes as well, such as `'a string'`, in policies and in the test language. `\'` writes a single quote inside a string.
+- The template of a subtemplate can start with a prefix operator, such as `flags :: !@` or `values :: -@`. Before, it had to stand in parentheses.
 
 ## Breaking changes
 

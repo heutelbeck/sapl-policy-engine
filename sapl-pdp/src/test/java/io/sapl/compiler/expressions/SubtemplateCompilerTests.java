@@ -81,6 +81,35 @@ class SubtemplateCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when template starts with a prefix operator then the operator is part of the template")
+    void whenTemplateStartsWithPrefixOperatorThenOperatorIsPartOfTemplate(String description, String expression,
+            Value expected) {
+        assertCompilesTo(expression, expected);
+    }
+
+    // @formatter:off
+    private static Stream<Arguments> whenTemplateStartsWithPrefixOperatorThenOperatorIsPartOfTemplate() {
+        return Stream.of(
+            arguments("negation", "[true, false] :: !@", Value.ofArray(Value.FALSE, Value.TRUE)),
+            arguments("minus", "[1, 2] :: -@", Value.ofArray(Value.of(-1), Value.of(-2))),
+            arguments("plus", "[1, 2] :: +@", Value.ofArray(Value.of(1), Value.of(2))),
+            arguments("negative number", "[1, 2] :: -1", Value.ofArray(Value.of(-1), Value.of(-1))),
+            arguments("double negation", "[true, false] :: !!@", Value.ofArray(Value.TRUE, Value.FALSE)),
+            arguments("minus before a key step", "[{\"x\": 1}, {\"x\": 2}] :: -@.x", Value.ofArray(Value.of(-1), Value.of(-2))),
+            arguments("minus applies to the templates that follow", "[1, 2] :: -@ :: (@ + 1)", Value.ofArray(Value.of(-2), Value.of(-3))),
+            arguments("minus in the last template", "[[1, 2], [3]] :: @ :: -@", Value.ofArray(Value.ofArray(Value.of(-1), Value.of(-2)), Value.ofArray(Value.of(-3)))),
+            arguments("negation of an element of the result", "!([true, false] :: !@)[0]", Value.TRUE));
+    }
+    // @formatter:on
+
+    @Test
+    @DisplayName("when template starts with a prefix operator then a following sum applies to the subtemplate")
+    void whenTemplateStartsWithPrefixOperatorThenFollowingSumAppliesToSubtemplate() {
+        assertCompilesToError("[1, 2] :: -@ + 1");
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when template result is undefined then the element is left out")
     void whenTemplateResultIsUndefinedThenElementIsLeftOut(String description, String expression, Value expected) {
         assertCompilesTo(expression, expected);

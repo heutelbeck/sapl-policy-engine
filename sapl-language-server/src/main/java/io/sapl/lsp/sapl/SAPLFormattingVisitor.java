@@ -335,9 +335,9 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
         if (ctx.filterComponent() != null) {
             sb.append(" |- ");
             sb.append(visit(ctx.filterComponent()));
-        } else if (ctx.basicExpression() != null) {
+        } else if (ctx.unaryExpression() != null) {
             sb.append(" :: ");
-            sb.append(visit(ctx.basicExpression()));
+            sb.append(visit(ctx.unaryExpression()));
         }
         return sb.toString();
     }

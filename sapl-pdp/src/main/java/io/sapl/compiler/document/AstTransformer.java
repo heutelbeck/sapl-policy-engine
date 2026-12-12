@@ -588,8 +588,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         if (ctx.filterComponent() != null) {
             return buildFilterExpression(base, ctx.filterComponent(), ctx);
         }
-        if (ctx.basicExpression() != null) {
-            val template = (Expression) visit(ctx.basicExpression());
+        if (ctx.unaryExpression() != null) {
+            val template = expr(ctx.unaryExpression());
             return new BinaryOperator(BinaryOperatorType.SUBTEMPLATE, base, template, fromContext(ctx));
         }
         return base;

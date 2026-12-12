@@ -693,6 +693,22 @@ class SAPLParserTests {
                         policy "each filter" permit transform resource |- each blacken
                         """), arguments("subtemplate", """
                         policy "subtemplate" permit transform resource :: { "filtered": @ }
+                        """), arguments("subtemplate that starts with a prefix operator", """
+                        policy "prefixed subtemplate" permit
+                            a :: !b;
+                            a :: -b;
+                            a :: +b;
+                            a :: !!b;
+                            a :: - 1;
+                            a :: !b.c[0];
+                            a :: !b :: c;
+                            a :: b :: -c;
+                            a :: -b :: !c;
+                            a :: -b |- lib.f;
+                            -a :: -b;
+                            a :: -b + c;
+                            a :: !lib.f(b);
+                            a :: !(b && c);
                         """),
 
                 // JSON Values

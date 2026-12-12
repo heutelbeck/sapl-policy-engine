@@ -179,6 +179,22 @@ class SAPLFormattingProviderTests {
         }
 
         @Test
+        @DisplayName("keeps a prefix operator at the start of a subtemplate")
+        void whenSubtemplateStartsWithPrefixOperator_thenKeepsOperator() {
+            var document = new SAPLParsedDocument("test.sapl", """
+                    policy "test"
+                    permit
+                    transform
+                        resource.flags::!@
+                    """);
+
+            var edits = provider.provideFormatting(document);
+
+            assertThat(edits).hasSize(1).first()
+                    .satisfies(edit -> assertThat(edit.getNewText()).contains("resource.flags :: !@"));
+        }
+
+        @Test
         @DisplayName("formats function calls with spaces after commas")
         void whenFunctionCallWithArgs_thenFormatsWithCommaSpaces() {
             var document = new SAPLParsedDocument("test.sapl", """

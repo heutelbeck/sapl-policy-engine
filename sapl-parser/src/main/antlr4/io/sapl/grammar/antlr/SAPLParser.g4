@@ -165,8 +165,9 @@ unaryExpression
     | basicExpression          # basicExpr
     ;
 
+// A template can start with prefix operators, which then apply to all that follows them.
 basicExpression
-    : basic (FILTER filterComponent | SUBTEMPLATE basicExpression)?
+    : basic (FILTER filterComponent | SUBTEMPLATE unaryExpression)?
     ;
 
 basic

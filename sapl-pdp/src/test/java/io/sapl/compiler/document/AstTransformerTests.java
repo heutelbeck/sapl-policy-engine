@@ -25,12 +25,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
 import java.util.stream.Stream;
 
 import io.sapl.api.model.Value;
+import io.sapl.ast.BinaryOperator;
+import io.sapl.ast.BinaryOperatorType;
 import io.sapl.ast.PolicySet;
+import io.sapl.ast.UnaryOperator;
+import io.sapl.ast.UnaryOperatorType;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.util.SaplTesting;
@@ -227,6 +232,32 @@ class AstTransformerTests {
                     arguments("key and value of an object", "{'k': 'v'}", Map.of(), obj("k", Value.of("v"))),
                     arguments("an escaped single quote in a name in backticks", "data.`it\\'s`",
                             Map.of("data", obj("it's", one)), one));
+        }
+    }
+
+    @Nested
+    @DisplayName("subtemplates")
+    class SubtemplateTests {
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a template that starts with a prefix operator is valid")
+        @ValueSource(strings = { "a :: !b", "a :: -b", "a :: +b", "a :: !!b", "a :: - 1", "a :: !b.c[0]",
+                "a :: !b :: c", "a :: b :: -c", "a :: -b |- filter.remove", "-a :: -b", "a :: -b + c" })
+        void whenTemplateStartsWithPrefixOperatorThenDocumentIsValid(String condition) {
+            val document = "policy \"p\" permit %s;".formatted(condition);
+            assertThat(DocumentCompiler.parseDocument(document).isInvalid()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a prefix operator at the start of a template applies to the templates that follow it")
+        void whenTemplateStartsWithPrefixOperatorThenOperatorAppliesToWhatFollows() {
+            val expression = SaplTesting.parseExpression("a :: !b :: c");
+            assertThat(expression).isInstanceOfSatisfying(BinaryOperator.class, outer -> assertThat(outer)
+                    .returns(BinaryOperatorType.SUBTEMPLATE, BinaryOperator::op).extracting(BinaryOperator::right)
+                    .isInstanceOfSatisfying(UnaryOperator.class, negation -> assertThat(negation)
+                            .returns(UnaryOperatorType.NOT, UnaryOperator::op).extracting(UnaryOperator::operand)
+                            .isInstanceOfSatisfying(BinaryOperator.class,
+                                    inner -> assertThat(inner.op()).isEqualTo(BinaryOperatorType.SUBTEMPLATE))));
         }
     }
 

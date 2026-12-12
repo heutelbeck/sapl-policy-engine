@@ -823,7 +823,7 @@ evaluates to `[0, 1, 2]` (the indices).
 evaluates to `[10, 21, 32]` (each value plus its index).
 
 {: .warning }
-**Operator precedence:** The `::` operator binds tighter than arithmetic and comparison operators. This means `[1, 2, 3] :: @ * 2` parses as `([1, 2, 3] :: @) * 2`, not `[1, 2, 3] :: (@ * 2)`. Always use parentheses around complex template expressions: `[1, 2, 3] :: (@ * 2)`, `array :: (@ > 5)`, etc.
+**Operator precedence:** The `::` operator binds tighter than arithmetic and comparison operators. This means `[1, 2, 3] :: @ * 2` parses as `([1, 2, 3] :: @) * 2`, not `[1, 2, 3] :: (@ * 2)`. Always use parentheses around complex template expressions: `[1, 2, 3] :: (@ * 2)`, `array :: (@ > 5)`, etc. A template can start with a prefix operator without parentheses: `flags :: !@` negates each element and `[1, 2, 3] :: -@` evaluates to `[-1, -2, -3]`.
 
 **Example: Object transformation**
 
