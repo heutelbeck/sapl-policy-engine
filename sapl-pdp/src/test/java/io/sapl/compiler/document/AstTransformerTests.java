@@ -139,6 +139,11 @@ class AstTransformerTests {
         @DisplayName("a name in backticks holds any characters, with the escapes of a text")
         void whenNameIsWrittenInBackticksThenItIsTheNameAsWritten(String description, String expression,
                 Map<String, Value> variables, Value expected) {
+            assertIsValidAndEvaluatesTo(expression, variables, expected);
+        }
+
+        private static void assertIsValidAndEvaluatesTo(String expression, Map<String, Value> variables,
+                Value expected) {
             assertThat(DocumentCompiler.parseDocument("policy \"p\" permit " + expression + " == 1;").isInvalid())
                     .isFalse();
             assertEvaluatesTo(expression, variables, expected);
@@ -210,9 +215,7 @@ class AstTransformerTests {
         @DisplayName("a text in single quotes is the same text as in double quotes")
         void whenTextIsWrittenInSingleQuotesThenItIsTheSameText(String description, String expression,
                 Map<String, Value> variables, Value expected) {
-            assertThat(DocumentCompiler.parseDocument("policy \"p\" permit " + expression + " == 1;").isInvalid())
-                    .isFalse();
-            assertEvaluatesTo(expression, variables, expected);
+            assertIsValidAndEvaluatesTo(expression, variables, expected);
         }
 
         static Stream<Arguments> textsInSingleQuotes() {

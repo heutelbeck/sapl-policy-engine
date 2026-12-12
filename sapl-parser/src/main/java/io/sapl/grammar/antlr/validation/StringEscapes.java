@@ -36,10 +36,10 @@ import lombok.val;
 @UtilityClass
 class StringEscapes {
 
-    private static final char EMBEDDING_RANGE_START = '‪';
-    private static final char EMBEDDING_RANGE_END   = '‮';
-    private static final char ISOLATE_RANGE_START   = '⁦';
-    private static final char ISOLATE_RANGE_END     = '⁩';
+    private static final char EMBEDDING_RANGE_START = '\u202A';
+    private static final char EMBEDDING_RANGE_END   = '\u202E';
+    private static final char ISOLATE_RANGE_START   = '\u2066';
+    private static final char ISOLATE_RANGE_END     = '\u2069';
 
     private static final int CHARACTER_LENGTH      = 1;
     private static final int ESCAPE_LENGTH         = 2;
