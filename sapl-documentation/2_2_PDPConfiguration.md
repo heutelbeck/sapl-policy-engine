@@ -27,6 +27,8 @@ Common uses include:
 
 Variables are not to be confused with the `environment` field of the authorization subscription. The `environment` carries request-scoped context sent by the PEP, while variables are operator-configured constants shared across all evaluations.
 
+A policy reads a variable by its name. A name that is no plain identifier, or that is a keyword, is written in backticks, for example `` `first name` ``. A PDP configuration with a variable of the empty name or of the name `subject`, `action`, `resource`, `environment`, `@` or `#` is refused, because no policy could read such a variable.
+
 ### Secrets
 
 Secrets are optional PDP-level credentials available to PIPs during evaluation. They complement subscription-level secrets (see [Authorization Subscriptions](../2_1_AuthorizationSubscriptions/#secrets)) and are the right choice for infrastructure credentials shared across all evaluations, such as database connection strings or API keys for external services.
