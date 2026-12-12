@@ -112,9 +112,9 @@ ID
     : [a-zA-Z_$] [a-zA-Z_$0-9]*
     ;
 
-// Backtick-escaped identifier: a literal name even when it spells a keyword.
+// A name in backticks: any characters, also none, even when they spell a keyword.
 BACKTICK_ID
-    : '`' [a-zA-Z_$] [a-zA-Z_$0-9]* '`'
+    : '`' (BACKTICK_ESC | ~[`\\])* '`'
     ;
 
 // Whitespace and Comments (hidden)
@@ -137,6 +137,10 @@ fragment DIGIT
 
 fragment ESC
     : '\\' (["\\/bfnrt] | UNICODE)
+    ;
+
+fragment BACKTICK_ESC
+    : '\\' ([`"\\/bfnrt] | UNICODE)
     ;
 
 fragment UNICODE

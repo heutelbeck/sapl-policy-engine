@@ -60,6 +60,7 @@
 - `<jwt.token>` tells a token `UNTRUSTED` instead of an error when the URL of the key server cannot be requested, and never asks the key server for the key ids `.` and `..`.
 - `compilerOptions` are checked when a configuration loads. An unknown option or an invalid value rejects the configuration.
 - A function library or PIP whose name is a keyword, such as `all` or `in`, is refused.
+- A name in backticks holds any characters, also blanks, with the escape sequences of a string and `` \` `` for a backtick, for example `` subject.`first name` ``. After a dot stands a name: `subject."first name"` is no longer accepted, write `` subject.`first name` `` or `subject["first name"]`. Inside brackets stands a string: `` subject[`key`] `` is no longer accepted, write `subject["key"]`.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 
 ### Numbers and JSON

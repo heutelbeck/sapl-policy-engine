@@ -26,14 +26,19 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.Map;
 import java.util.stream.Stream;
 
+import io.sapl.api.model.Value;
 import io.sapl.ast.PolicySet;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.util.SaplTesting;
 
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
+import static io.sapl.util.SaplTesting.array;
+import static io.sapl.util.SaplTesting.assertEvaluatesTo;
+import static io.sapl.util.SaplTesting.obj;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,7 +112,7 @@ class AstTransformerTests {
     }
 
     @Nested
-    @DisplayName("backtick-escaped identifiers and tight XOR")
+    @DisplayName("names in backticks and tight XOR")
     class EscapingTests {
 
         @Test
@@ -117,18 +122,51 @@ class AstTransformerTests {
         }
 
         @Test
-        @DisplayName("a keyword can be a variable name via backtick escape, and the reference resolves to it")
-        void whenKeywordEscapedAsVariableThenDocumentIsValid() {
-            assertThat(
-                    DocumentCompiler.parseDocument("policy \"p\" permit var `permit` = 5; `permit` == 5;").isInvalid())
-                    .isFalse();
+        @DisplayName("a variable is defined and read under a name in backticks")
+        void whenVariableIsNamedInBackticksThenDocumentIsValid() {
+            assertThat(DocumentCompiler
+                    .parseDocument("policy \"p\" permit var `permit` = 5; var `my var` = 6; `permit` < `my var`;")
+                    .isInvalid()).isFalse();
         }
 
-        @Test
-        @DisplayName("a keyword-named object key is accessed via backtick escape")
-        void whenKeywordKeyEscapedThenDocumentIsValid() {
-            assertThat(DocumentCompiler.parseDocument("policy \"p\" permit {\"in\": 5}.`in` == 5;").isInvalid())
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("namesInBackticks")
+        @DisplayName("a name in backticks holds any characters, with the escapes of a text")
+        void whenNameIsWrittenInBackticksThenItIsTheNameAsWritten(String description, String expression,
+                Map<String, Value> variables, Value expected) {
+            assertThat(DocumentCompiler.parseDocument("policy \"p\" permit " + expression + " == 1;").isInvalid())
                     .isFalse();
+            assertEvaluatesTo(expression, variables, expected);
+        }
+
+        static Stream<Arguments> namesInBackticks() {
+            val one = Value.of(1);
+            return Stream.of(arguments("a blank", "data.`a b`", Map.of("data", obj("a b", one)), one),
+                    arguments("a keyword", "data.`in`", Map.of("data", obj("in", one)), one),
+                    arguments("an escaped backtick", "data.`a\\`b`", Map.of("data", obj("a`b", one)), one),
+                    arguments("an escaped line break", "data.`a\\nb`", Map.of("data", obj("a\nb", one)), one),
+                    arguments("an escaped backslash", "data.`a\\\\b`", Map.of("data", obj("a\\b", one)), one),
+                    arguments("a Unicode escape", "data.`\\u0041`", Map.of("data", obj("A", one)), one),
+                    arguments("a double quote", "data.`\"`", Map.of("data", obj("\"", one)), one),
+                    arguments("no character", "data.``", Map.of("data", obj("", one)), one),
+                    arguments("a recursive step", "data..`a b`", Map.of("data", obj("a b", one)), array(one)),
+                    arguments("the key of an object", "{`a b`: 1}", Map.of(), obj("a b", one)),
+                    arguments("a variable", "`my var`.x", Map.of("my var", obj("x", one)), one),
+                    arguments("a variable named like a keyword", "`policy`", Map.of("policy", one), one));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("misplacedNames")
+        @DisplayName("after a dot stands a name and inside brackets stands a value")
+        void whenNameOrTextIsMisplacedThenDocumentIsInvalid(String description, String definition) {
+            assertThat(DocumentCompiler.parseDocument(definition).isInvalid()).isTrue();
+        }
+
+        static Stream<Arguments> misplacedNames() {
+            return Stream.of(arguments("a text after a dot", "policy \"p\" permit subject.\"a b\" == 1;"),
+                    arguments("a name in backticks inside brackets", "policy \"p\" permit subject[`a`] == 1;"),
+                    arguments("a name in backticks that is not closed", "policy \"p\" permit subject.`a == 1;"),
+                    arguments("an unknown escape", "policy \"p\" permit subject.`a\\x` == 1;"));
         }
     }
 

@@ -38,7 +38,6 @@ import io.sapl.grammar.antlr.SAPLParser.BasicExpressionContext;
 import io.sapl.grammar.antlr.SAPLParser.BracketStepContext;
 import io.sapl.grammar.antlr.SAPLParser.EnvAttributeBasicContext;
 import io.sapl.grammar.antlr.SAPLParser.EnvHeadAttributeBasicContext;
-import io.sapl.grammar.antlr.SAPLParser.EscapedKeyDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.ExpressionContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionBasicContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionIdentifierContext;
@@ -281,12 +280,7 @@ class ExpressionSchemaResolver {
 
         if (head instanceof KeyDotStepContext keyDotStep) {
             // Navigate into property of object schema: subject.propertyName
-            val propertyName = keyDotStep.keyStep().saplId().getText();
-            newSchemas = navigateToProperty(baseSchemas, propertyName);
-        } else if (head instanceof EscapedKeyDotStepContext escapedKeyStep) {
-            // Navigate into property with escaped key: subject.'property name'
-            val escapedText  = escapedKeyStep.escapedKeyStep().STRING().getText();
-            val propertyName = unquoteString(escapedText);
+            val propertyName = unquoteString(keyDotStep.keyStep().saplId().getText());
             newSchemas = navigateToProperty(baseSchemas, propertyName);
         } else if (head instanceof BracketStepContext) {
             // Navigate into array items: subject[0] or subject[]

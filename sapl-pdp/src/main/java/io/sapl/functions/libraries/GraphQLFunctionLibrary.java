@@ -65,7 +65,7 @@ public class GraphQLFunctionLibrary {
             ## Basic Usage
 
             ```sapl
-            var gql = graphql.validateQuery(resource.query, resource."schema");
+            var gql = graphql.validateQuery(resource.query, resource["schema"]);
 
             // Access properties directly
             gql.valid;                  // boolean: query validity
@@ -106,7 +106,7 @@ public class GraphQLFunctionLibrary {
             ```sapl
             policy "validate-graphql-query"
             permit action == "execute";
-              var gql = graphql.validateQuery(resource.query, resource."schema");
+              var gql = graphql.validateQuery(resource.query, resource["schema"]);
               gql.valid && gql.depth <= 5 && !("ssn" in gql.fields);
             ```
 
@@ -136,7 +136,7 @@ public class GraphQLFunctionLibrary {
 
             **Example:**
             ```sapl
-            var gql = graphql.validateQuery(resource.query, resource."schema");
+            var gql = graphql.validateQuery(resource.query, resource["schema"]);
             var weights = {"posts": 5, "comments": 3, "user": 1};
             graphql.complexity(gql, weights) <= 200;
             ```
@@ -156,7 +156,7 @@ public class GraphQLFunctionLibrary {
             ```sapl
             policy "restrict-pii-fields"
             deny action == "execute";
-              var gql = graphql.validateQuery(resource.query, resource."schema");
+              var gql = graphql.validateQuery(resource.query, resource["schema"]);
               var piiFields = ["ssn", "creditCard", "taxId"];
               piiFields any in gql.fields;
             ```
@@ -166,7 +166,7 @@ public class GraphQLFunctionLibrary {
             ```sapl
             policy "enforce-limits"
             permit action == "execute";
-              var gql = graphql.validateQuery(resource.query, resource."schema");
+              var gql = graphql.validateQuery(resource.query, resource["schema"]);
               gql.valid && gql.depth <= 5 && gql.complexity <= 100;
             ```
 
@@ -175,7 +175,7 @@ public class GraphQLFunctionLibrary {
             ```sapl
             policy "mutations-require-admin"
             permit action == "execute";
-              var gql = graphql.validateQuery(resource.query, resource."schema");
+              var gql = graphql.validateQuery(resource.query, resource["schema"]);
               gql.operation != "mutation" || subject.role == "admin";
             ```
 
@@ -184,7 +184,7 @@ public class GraphQLFunctionLibrary {
             ```sapl
             policy "prevent-batching"
             deny action == "execute";
-              var gql = graphql.validateQuery(resource.query, resource."schema");
+              var gql = graphql.validateQuery(resource.query, resource["schema"]);
               gql.security.aliasCount > 10 || gql.security.batchingScore > 50;
             ```
 
@@ -193,7 +193,7 @@ public class GraphQLFunctionLibrary {
             ```sapl
             policy "comprehensive-security"
             permit action == "execute";
-              var gql = graphql.validateQuery(resource.query, resource."schema");
+              var gql = graphql.validateQuery(resource.query, resource["schema"]);
               gql.valid &&
               gql.depth <= 5 &&
               gql.fieldCount <= 50 &&
@@ -382,7 +382,7 @@ public class GraphQLFunctionLibrary {
 
             **Example:**
             ```sapl
-            var gql = graphql.validateQuery(resource.query, resource."schema");
+            var gql = graphql.validateQuery(resource.query, resource["schema"]);
             gql.valid && gql.depth <= 5 && !("ssn" in gql.fields);
             ```
             """, schema = RETURNS_PARSED_QUERY)
@@ -495,7 +495,7 @@ public class GraphQLFunctionLibrary {
 
             **Example:**
             ```sapl
-            var gql = graphql.validateQuery(resource.query, resource."schema");
+            var gql = graphql.validateQuery(resource.query, resource["schema"]);
             var weights = {"posts": 5, "comments": 3};
             graphql.complexity(gql, weights) <= 200;
             ```
@@ -550,7 +550,7 @@ public class GraphQLFunctionLibrary {
 
             **Example:**
             ```sapl
-            var schemaResult = graphql.parseSchema(resource."schema");
+            var schemaResult = graphql.parseSchema(resource["schema"]);
             schemaResult.valid;
             ```
             """, schema = """

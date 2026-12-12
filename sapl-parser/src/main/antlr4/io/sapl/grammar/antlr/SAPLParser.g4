@@ -224,7 +224,6 @@ step
     : DOT attributeFinderStep          # attributeFinderDotStep
     | DOT headAttributeFinderStep      # headAttributeFinderDotStep
     | DOT keyStep                      # keyDotStep
-    | DOT escapedKeyStep               # escapedKeyDotStep
     | DOT wildcardStep                 # wildcardDotStep
     | LBRACKET subscript RBRACKET      # bracketStep
     | DOTDOT recursiveKeyStep          # recursiveKeyDotDotStep
@@ -233,7 +232,7 @@ step
     ;
 
 subscript
-    : escapedKeyStep     # escapedKeySubscript
+    : STRING             # stringKeySubscript
     | wildcardStep       # wildcardSubscript
     | indexStep          # indexSubscript
     | arraySlicingStep   # slicingSubscript
@@ -245,11 +244,6 @@ subscript
 
 keyStep
     : saplId
-    ;
-
-escapedKeyStep
-    : STRING
-    | BACKTICK_ID
     ;
 
 wildcardStep

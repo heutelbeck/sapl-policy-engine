@@ -322,7 +322,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public VarDef visitValueDefinition(ValueDefinitionContext ctx) {
-        val name    = stripBackticks(ctx.name.getText());
+        val name    = unquoteString(ctx.name.getText());
         val value   = expr(ctx.eval);
         val schemas = ctx.schemaVarExpression.stream().map(this::expr).toList();
         return new VarDef(name, value, schemas, fromContext(ctx));
@@ -788,7 +788,6 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         val loc = fromContext(ctx);
         return switch (ctx) {
         case KeyDotStepContext c                  -> new KeyPath(idText(c.keyStep().saplId()), loc);
-        case EscapedKeyDotStepContext c           -> new KeyPath(escapedKeyName(c.escapedKeyStep()), loc);
         case WildcardDotStepContext c             -> new WildcardPath(loc);
         case RecursiveKeyDotDotStepContext c      -> buildRecursiveKeyPath(c.recursiveKeyStep(), loc);
         case RecursiveWildcardDotDotStepContext c -> new RecursiveWildcardPath(loc);
@@ -807,7 +806,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     private PathElement buildSubscriptPath(SubscriptContext ctx) {
         val loc = fromContext(ctx);
         return switch (ctx) {
-        case EscapedKeySubscriptContext c     -> new KeyPath(escapedKeyName(c.escapedKeyStep()), loc);
+        case StringKeySubscriptContext c      -> new KeyPath(unquoteString(c.STRING().getText()), loc);
         case WildcardSubscriptContext c       -> new WildcardPath(loc);
         case IndexSubscriptContext c          -> new IndexPath(parseSignedNumber(c.indexStep().signedNumber()), loc);
         case SlicingSubscriptContext c        -> {
@@ -840,21 +839,10 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return (Expression) visit(ctx);
     }
 
+    // A name in backticks is its characters without the backticks, with the
+    // escapes resolved.
     private String idText(SaplIdContext ctx) {
-        return stripBackticks(ctx.getText());
-    }
-
-    // A backtick-escaped name (`permit`) carries its literal identifier without the
-    // backticks.
-    private static String stripBackticks(String text) {
-        return text.length() >= 2 && text.charAt(0) == '`' && text.charAt(text.length() - 1) == '`'
-                ? text.substring(1, text.length() - 1)
-                : text;
-    }
-
-    private static String escapedKeyName(EscapedKeyStepContext ctx) {
-        return ctx.STRING() != null ? unquoteString(ctx.STRING().getText())
-                : stripBackticks(ctx.BACKTICK_ID().getText());
+        return unquoteString(ctx.getText());
     }
 
     private String pairKeyText(PairKeyContext ctx) {
@@ -985,7 +973,6 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         val loc = fromContext(ctx);
         return switch (ctx) {
         case KeyDotStepContext c                 -> new KeyStep(base, idText(c.keyStep().saplId()), loc);
-        case EscapedKeyDotStepContext c          -> new KeyStep(base, escapedKeyName(c.escapedKeyStep()), loc);
         case WildcardDotStepContext c            -> new WildcardStep(base, loc);
         case AttributeFinderDotStepContext c     -> {
             val stepCtx = c.attributeFinderStep();
@@ -1019,7 +1006,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     private Step buildSubscriptStep(Expression base, SubscriptContext ctx) {
         val loc = fromContext(ctx);
         return switch (ctx) {
-        case EscapedKeySubscriptContext c     -> new KeyStep(base, escapedKeyName(c.escapedKeyStep()), loc);
+        case StringKeySubscriptContext c      -> new KeyStep(base, unquoteString(c.STRING().getText()), loc);
         case WildcardSubscriptContext c       -> new WildcardStep(base, loc);
         case IndexSubscriptContext c          ->
             new IndexStep(base, parseSignedNumber(c.indexStep().signedNumber()), loc);

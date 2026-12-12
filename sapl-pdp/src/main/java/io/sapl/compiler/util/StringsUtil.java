@@ -29,13 +29,15 @@ import java.util.Map;
 public class StringsUtil {
 
     private static final Map<Character, Character> ESCAPE_CHARS = Map.of('n', '\n', 'r', '\r', 't', '\t', 'b', '\b',
-            'f', '\f', '\\', '\\', '"', '"', '\'', '\'', '/', '/');
+            'f', '\f', '\\', '\\', '"', '"', '\'', '\'', '/', '/', '`', '`');
 
     /**
-     * Removes surrounding quotes and processes escape sequences.
+     * Removes the surrounding quotes of a text, or the backticks of a name, and
+     * processes escape sequences.
      *
-     * @param quoted the raw string token from ANTLR (e.g., {@code "hello\nworld"})
-     * @return the unquoted and unescaped string
+     * @param quoted the raw token from ANTLR (e.g., {@code "hello\nworld"})
+     * @return the unquoted and unescaped string, or the token itself if it is not
+     * quoted
      */
     public static String unquoteString(String quoted) {
         if (quoted == null || quoted.length() < 2) {
@@ -43,7 +45,7 @@ public class StringsUtil {
         }
         var first = quoted.charAt(0);
         var last  = quoted.charAt(quoted.length() - 1);
-        if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
+        if ((first == '"' && last == '"') || (first == '\'' && last == '\'') || (first == '`' && last == '`')) {
             return unescapeString(quoted.substring(1, quoted.length() - 1));
         }
         return quoted;
