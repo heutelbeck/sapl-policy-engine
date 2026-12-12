@@ -74,7 +74,7 @@ class FilterExpressionTests {
                     Value.of("XXXXXXXX")),
                 // Simple value transforms
                 arguments("Filter on number works", "42 |- simple.doubleValue", Value.of(84)),
-                arguments("Filter on boolean works", "true |- simple.negate", Value.FALSE));
+                arguments("Filter on Boolean works", "true |- simple.negate", Value.FALSE));
         }
         // @formatter:on
 
@@ -367,12 +367,12 @@ class FilterExpressionTests {
         }
 
         @Test
-        @DisplayName("Negate filter short-circuits on non-boolean in array")
+        @DisplayName("Negate filter short-circuits on non-Boolean in array")
         void whenNegateFilterEncountersNonBooleanThenShortCircuits() {
-            // negate requires boolean, number causes errors
+            // negate requires Boolean, number causes errors
             val result = evaluate("[true, false, 42, true] |- each simple.negate");
             assertThat(result).isInstanceOf(ErrorValue.class)
-                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("boolean"));
+                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("Boolean"));
         }
 
         @Test
@@ -386,18 +386,18 @@ class FilterExpressionTests {
     }
 
     @Nested
-    @DisplayName("Condition filter on a non-boolean condition")
+    @DisplayName("Condition filter on a non-Boolean condition")
     class NonBooleanConditionFilter {
 
         @Test
-        @DisplayName("an array filter condition that is non-boolean fails closed instead of keeping the element")
+        @DisplayName("an array filter condition that is non-Boolean fails closed instead of keeping the element")
         void whenArrayConditionNonBooleanThenError() {
             val result = evaluate("[1, 2, 3] |- { @[?(@)] : simple.doubleValue }");
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
-        @DisplayName("an object filter condition that is non-boolean fails closed instead of keeping the entry")
+        @DisplayName("an object filter condition that is non-Boolean fails closed instead of keeping the entry")
         void whenObjectConditionNonBooleanThenError() {
             val result = evaluate("{\"a\": 1, \"b\": 2} |- { @[?(@)] : simple.doubleValue }");
             assertThat(result).isInstanceOf(ErrorValue.class);

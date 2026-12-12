@@ -90,7 +90,7 @@ class SmtddEvaluator {
                 case BooleanValue(var b) when b -> node = trueChild;
                 case BooleanValue ignored       -> node = falseChild;
                 default                         -> {
-                    // Non-boolean (type error now that the body type-check is gone):
+                    // Non-Boolean (type error now that the body type-check is gone):
                     // route to the error branch and reconcile through Kleene naive.
                     accumulatedErrors.or(binaryOrder.erroredFormulas(level));
                     node = errorChild;

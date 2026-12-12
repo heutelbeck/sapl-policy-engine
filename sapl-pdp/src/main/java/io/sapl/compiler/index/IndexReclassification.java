@@ -32,7 +32,7 @@ import java.util.List;
 /**
  * Reconciles index error-suspects with Kleene naive evaluation.
  * <p>
- * A short-circuiting boolean is order-independent, but an error is not detected
+ * A short-circuiting Boolean is order-independent, but an error is not detected
  * order-independently by the count-and-eliminate or diagram walk: whichever
  * predicate is evaluated first decides whether a clause errors or is dominated
  * by a sibling. Rather than reorder those well-tested cores, each backend

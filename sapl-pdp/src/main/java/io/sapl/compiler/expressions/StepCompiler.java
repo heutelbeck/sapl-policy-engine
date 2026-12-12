@@ -48,7 +48,7 @@ public class StepCompiler {
 
     private static final int MAX_RECURSION_DEPTH                   = 500;
     static final String      ERROR_ATTR_UNION_ON_INVALID           = "Cannot apply attribute union to %s.";
-    static final String      ERROR_CONDITION_NON_BOOLEAN           = "Condition must evaluate to boolean, got %s.";
+    static final String      ERROR_CONDITION_NON_BOOLEAN           = "Condition must evaluate to Boolean, got %s.";
     static final String      ERROR_CONDITION_ON_INVALID            = "Cannot apply condition step to %s.";
     static final String      ERROR_CONDITION_STREAMING_UNSUPPORTED = "Condition step with streaming condition not yet supported.";
     static final String      ERROR_EXPR_STEP_INVALID_TYPE          = "Expression step requires number or string, got %s.";

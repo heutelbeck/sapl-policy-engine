@@ -40,7 +40,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * Serialization rules:
  * <ul>
  * <li>NullValue serializes to JSON null</li>
- * <li>BooleanValue serializes to JSON boolean</li>
+ * <li>BooleanValue serializes to JSON Boolean</li>
  * <li>NumberValue serializes to JSON number</li>
  * <li>TextValue serializes to JSON string</li>
  * <li>ArrayValue serializes to JSON array</li>

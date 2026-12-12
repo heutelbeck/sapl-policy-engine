@@ -59,7 +59,7 @@ public class XmlFunctionLibrary {
             Reading returns the content of the root element as an object. The name of the root element
             is not part of it. Attributes and child elements are entries under their names, and text
             beside them is an entry under the empty name. All text is read as text, so a number or a
-            boolean of the document is a text value.
+            Boolean of the document is a text value.
 
             Writing requires an object and writes it under the fixed element `root`. The keys must be
             XML element names without a colon. An array is written as repeated elements of its key, and

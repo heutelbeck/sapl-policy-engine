@@ -50,7 +50,7 @@ import java.util.function.Predicate;
  */
 public class CanonicalPolicyIndex implements PolicyIndex {
 
-    static final String ERROR_NON_BOOLEAN_APPLICABILITY = "Document applicability is a non-boolean constant value: %s. This violates the compilation contract.";
+    static final String ERROR_NON_BOOLEAN_APPLICABILITY = "Document applicability is a non-Boolean constant value: %s. This violates the compilation contract.";
 
     private final CanonicalIndexData             indexData;
     private final List<CompiledDocument>         alwaysApplicable;
@@ -66,7 +66,7 @@ public class CanonicalPolicyIndex implements PolicyIndex {
 
     /**
      * Creates an index from compiled documents. Partitions documents by
-     * applicability type, extracts boolean expressions from pure operators,
+     * applicability type, extracts Boolean expressions from pure operators,
      * normalizes to DNF, and builds the index data structures.
      *
      * @param documents the compiled documents to index

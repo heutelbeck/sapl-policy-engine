@@ -24,6 +24,6 @@ public enum UnaryOperatorType {
     NOT,
     NEGATE,
     PLUS,
-    /** An even number of negations. The operand must be a boolean and is returned as it is. */
+    /** An even number of negations. The operand must be a Boolean and is returned as it is. */
     CHECK_BOOLEAN
 }

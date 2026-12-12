@@ -71,7 +71,7 @@ A single authorization subscription is a JSON object with three required fields 
 }
 ```
 
-- **subject** (required): Who is making the request. Any JSON value (string, number, object, array, boolean, or null).
+- **subject** (required): Who is making the request. Any JSON value (string, number, object, array, Boolean, or null).
 - **action** (required): What operation is being attempted. Any JSON value.
 - **resource** (required): What is being accessed. Any JSON value.
 - **environment** (optional): Additional context such as time, location, or IP address. Any JSON value.
@@ -329,9 +329,9 @@ All multi-subscription decisions may include optional `resource`, `obligations`,
 
 ### OpenID Authorization API 1.0
 
-In addition to the native endpoints above, the node exposes `POST /access/v1/evaluation` as a binding for the [OpenID Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-01.html). It is a strict subset of the native API: a single one-shot evaluation per request, boolean decision, no streaming or batching.
+In addition to the native endpoints above, the node exposes `POST /access/v1/evaluation` as a binding for the [OpenID Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-01.html). It is a strict subset of the native API: a single one-shot evaluation per request, Boolean decision, no streaming or batching.
 
-The boolean is `true` only for a `PERMIT` that carries no obligations and no transformed resource. `DENY`, `INDETERMINATE`, `NOT_APPLICABLE`, `SUSPEND` and any `PERMIT` carrying obligations or a transformed resource all map to `false`, so a vanilla OpenID PEP that ignores the response `context` cannot accidentally grant access that depended on PEP-side enforcement. Whenever the boolean is `false` the response also carries a `reason_admin` (technical: `INDETERMINATE`, `PERMIT`-needs-enforcement) or `reason_user` (subject-facing: `DENY`, `NOT_APPLICABLE`, `SUSPEND`) field per the OpenID spec.
+The Boolean is `true` only for a `PERMIT` that carries no obligations and no transformed resource. `DENY`, `INDETERMINATE`, `NOT_APPLICABLE`, `SUSPEND` and any `PERMIT` carrying obligations or a transformed resource all map to `false`, so a vanilla OpenID PEP that ignores the response `context` cannot accidentally grant access that depended on PEP-side enforcement. Whenever the Boolean is `false` the response also carries a `reason_admin` (technical: `INDETERMINATE`, `PERMIT`-needs-enforcement) or `reason_user` (subject-facing: `DENY`, `NOT_APPLICABLE`, `SUSPEND`) field per the OpenID spec.
 
 SAPL-aware clients read the response `context.sapl.*` for the full picture: the SAPL verb under `context.sapl.decision`, and any `context.sapl.{obligations,advice,resource}` slots that were populated.
 

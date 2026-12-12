@@ -28,7 +28,7 @@ import lombok.val;
 
 /**
  * Central value type for policy evaluation. Represents defined values (null,
- * boolean, number, text, array, object), error states, or undefined states.
+ * Boolean, number, text, array, object), error states, or undefined states.
  * <p>
  * Creating values:
  *
@@ -91,12 +91,12 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
     String ERROR_CANNOT_CREATE_VALUE_FROM_NAN             = "Cannot create a number value from NaN.";
 
     /**
-     * Singleton for boolean true.
+     * Singleton for Boolean true.
      */
     BooleanValue TRUE = new BooleanValue(true);
 
     /**
-     * Singleton for boolean false.
+     * Singleton for Boolean false.
      */
     BooleanValue FALSE = new BooleanValue(false);
 
@@ -141,10 +141,10 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
     TextValue EMPTY_TEXT = new TextValue("");
 
     /**
-     * Creates a boolean value.
+     * Creates a Boolean value.
      *
      * @param value
-     * the boolean
+     * the Boolean
      *
      * @return TRUE or FALSE singleton
      */

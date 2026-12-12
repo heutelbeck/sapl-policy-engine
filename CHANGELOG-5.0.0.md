@@ -36,13 +36,13 @@
 - Regular expressions follow the syntax of the Rust `regex` crate and match in linear time, in `=~`, `patterns`, JSON Schema, the content filter and the test language. Look-around, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are gone. `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode.
 - A text searched by a regular expression is limited to 64 KiB, a pattern to 1024 bytes. A text that cannot be searched is an error, never a non-match.
 - The engine needs the native library of rustregex4j, for now for Linux x86_64 with glibc or musl.
-- `!!x` is an error if `x` is no boolean.
+- `!!x` is an error if `x` is no Boolean.
 - The obligation `relational:queryRewriting` is no longer handled. It was a second name of `sql:queryRewriting`. Write `sql:queryRewriting` in the policy.
 - Brackets nest at most 32 deep, expressions at most 256 deep.
 - An attribute without a first value within `initialTimeOut` is an error, no longer `undefined`.
 - A PIP connection stays open for `gracePeriodMs` (default 2000) after its last reader.
 - The HTTP PIP sends credentials only from named `secrets.http.<key>` entries and only to their `allowedBaseUrls`. Policies can no longer set credential headers.
-- The HTTP PIP refuses the header `Transfer-Encoding`, `urlParameters` that are no object of texts, numbers and booleans, and an object or array as the `body` of a WebSocket request. A binary WebSocket message is an error value instead of being dropped. A request names `SAPL/<version>` as its `User-Agent` unless `headers` sets one.
+- The HTTP PIP refuses the header `Transfer-Encoding`, `urlParameters` that are no object of texts, numbers and Booleans, and an object or array as the `body` of a WebSocket request. A binary WebSocket message is an error value instead of being dropped. A request names `SAPL/<version>` as its `User-Agent` unless `headers` sets one.
 - The Traccar PIP takes as entity only the identifier of a device or geofence, a whole number greater than zero in decimal digits. Before, an entity such as an empty text or `0` returned the data of other devices and geofences.
 - The Traccar PIP sends a token in the header `Authorization: Bearer`, no longer in the URL. Credentials directly under `secrets.traccar` count only for the default server, and a `baseUrl` with a query or a fragment is refused.
 - The HTTP PIP reads the entry that `secretsKey` names only from the secrets of the PDP. An entry of the subscription secrets is named with the new `subscriptionSecretsKey`. A header that both entries set is an error.

@@ -1284,7 +1284,7 @@ public class CidrFunctionLibrary {
      * @param ranges
      * CIDR ranges to check against
      *
-     * @return Value with boolean result or error
+     * @return Value with Boolean result or error
      */
     private static Value checkInRanges(String ipAddressString, List<String> ranges) {
         val address = parseAddress(ipAddressString);
@@ -1316,7 +1316,7 @@ public class CidrFunctionLibrary {
      * @param ipv6Ranges
      * IPv6 ranges
      *
-     * @return Value with boolean result or error
+     * @return Value with Boolean result or error
      */
     private static Value checkInRangesByFamily(String ipAddressString, List<String> ipv4Ranges,
             List<String> ipv6Ranges) {

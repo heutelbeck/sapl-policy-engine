@@ -33,7 +33,7 @@ import lombok.val;
  * contains literal dots keep working unchanged. Otherwise the name is read as
  * a path into nested claim objects, for example
  * {@code resource_access.sapl.tenant}. Only scalar leaf values (string,
- * number, boolean) resolve, structured values resolve to null.
+ * number, Boolean) resolve, structured values resolve to null.
  */
 @UtilityClass
 public class JwtClaimPaths {

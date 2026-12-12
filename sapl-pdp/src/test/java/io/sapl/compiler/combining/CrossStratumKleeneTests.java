@@ -90,7 +90,7 @@ class CrossStratumKleeneTests {
     }
 
     static Stream<Arguments> cells() {
-        // pure subject.pure: true -> TRUE, false -> FALSE, 42 -> non-boolean -> ERROR
+        // pure subject.pure: true -> TRUE, false -> FALSE, 42 -> non-Boolean -> ERROR
         // (runtime).
         // stream <test.attr>: published TRUE / FALSE / error value.
         // Kleene AND: FALSE dominates (including over ERROR). Else ERROR if any error.

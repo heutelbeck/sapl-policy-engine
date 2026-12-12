@@ -323,7 +323,7 @@ class PolicyBodyCompilationTests {
 
         static List<ErrorTestCase> errorCases() {
             // Note: VarDef redefinition is a compile-time exception, tested separately
-            return List.of(ErrorTestCase.pureError("non-boolean condition", "42;", 1),
+            return List.of(ErrorTestCase.pureError("non-Boolean condition", "42;", 1),
                     ErrorTestCase.pureErrorWithVars("pure evaluates to error", "brokenVar;",
                             Map.of("brokenVar", Value.error("intentional")), 1),
                     ErrorTestCase.streamError("stream emits error", "<test.attr>;", "test.attr", "stream failure", 1));

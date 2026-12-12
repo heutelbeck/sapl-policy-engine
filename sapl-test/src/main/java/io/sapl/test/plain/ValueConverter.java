@@ -127,7 +127,7 @@ class ValueConverter {
     }
 
     /**
-     * Converts a boolean literal to a SAPL Value.
+     * Converts a Boolean literal to a SAPL Value.
      */
     static Value convertBoolean(BooleanLiteralContext ctx) {
         return ctx instanceof TrueLiteralContext ? Value.TRUE : Value.FALSE;

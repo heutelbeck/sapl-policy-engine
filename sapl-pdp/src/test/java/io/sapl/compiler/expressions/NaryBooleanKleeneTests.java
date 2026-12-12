@@ -43,8 +43,8 @@ import lombok.val;
 @DisplayName("NaryBoolean Kleene semantics")
 class NaryBooleanKleeneTests {
 
-    private static final String TYPE_ERROR = "5";          // non-boolean -> error in a boolean position
-    private static final Value  STRING     = Value.of("x"); // non-boolean stream/var value -> error
+    private static final String TYPE_ERROR = "5";          // non-Boolean -> error in a Boolean position
+    private static final Value  STRING     = Value.of("x"); // non-Boolean stream/var value -> error
 
     @Nested
     @DisplayName("constant folding")
@@ -76,7 +76,7 @@ class NaryBooleanKleeneTests {
         @Test
         @DisplayName("a pure FALSE dominates a pure error in AND, error first")
         void whenPureErrorThenFalseThenFalse() {
-            // subject is a string, so an error in boolean position, while action ==
+            // subject is a string, so an error in Boolean position, while action ==
             // "no-match" is a runtime pure FALSE.
             assertThat(evaluate("subject && (action == \"no-match\")").value()).isEqualTo(Value.FALSE);
         }

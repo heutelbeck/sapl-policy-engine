@@ -91,7 +91,7 @@ class SemanticAnalysisDiagnosticTests {
 
         val result = SemanticVariableOrder.analyze(allPredicatesPerFormula);
 
-        // Extract the boolean expressions for the BDD construction.
+        // Extract the Boolean expressions for the BDD construction.
         val booleanExpressions = new ArrayList<BooleanExpression>();
         for (val document : documents) {
             if (document.isApplicable() instanceof PureOperator pureOp) {

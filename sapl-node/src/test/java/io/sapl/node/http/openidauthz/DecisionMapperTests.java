@@ -75,7 +75,7 @@ class DecisionMapperTests {
     }
 
     @Nested
-    @DisplayName("verb -> boolean mapping")
+    @DisplayName("verb -> Boolean mapping")
     class VerbMapping {
 
         @Test
@@ -186,7 +186,7 @@ class DecisionMapperTests {
     }
 
     @Nested
-    @DisplayName("reason field present whenever the boolean is false")
+    @DisplayName("reason field present whenever the Boolean is false")
     class ReasonFields {
 
         @Test

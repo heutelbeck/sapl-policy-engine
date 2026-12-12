@@ -311,7 +311,7 @@ class CanonicalPolicyIndexTests {
         }
 
         @Test
-        @DisplayName("non-boolean predicate result is reconciled and does not match")
+        @DisplayName("non-Boolean predicate result is reconciled and does not match")
         void whenNonBooleanResultThenNotMatched() {
             val p1       = configurablePredicate(1L);
             val formula  = new DisjunctiveFormula(new ConjunctiveClause(List.of(new Literal(p1, false))));

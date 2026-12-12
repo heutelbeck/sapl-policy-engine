@@ -161,7 +161,7 @@ class MatcherConverter {
     private static ArgumentMatcher convertBooleanMatcher(BooleanMatcherContext ctx) {
         val boolLit = ctx.booleanLiteral();
         if (boolLit == null) {
-            // Just "boolean" matches any boolean.
+            // Just "boolean" matches any Boolean.
             return anyBoolean();
         }
         val expected = boolLit instanceof TrueLiteralContext;

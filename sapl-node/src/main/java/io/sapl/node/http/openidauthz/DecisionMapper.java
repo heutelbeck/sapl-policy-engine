@@ -33,11 +33,11 @@ import java.util.Map;
  * binary-decision contract.
  * <p>
  * SAPL has five decision verbs and three constraint slots. The OpenID
- * boolean is necessarily lossy. The mapping is:
+ * Boolean is necessarily lossy. The mapping is:
  * <ul>
  * <li><b>true</b>: only for a PERMIT carrying no obligations and no
  * transformed resource. A vanilla OpenID PEP that reads only the
- * boolean and ignores the optional context can safely grant access.
+ * Boolean and ignores the optional context can safely grant access.
  * Advice may still be present (it is recommendatory, not enforceable).</li>
  * <li><b>false</b>: every other case, including DENY, INDETERMINATE,
  * NOT_APPLICABLE, SUSPEND, and any PERMIT that carries obligations or
@@ -49,7 +49,7 @@ import java.util.Map;
  * The verb, obligations, advice and transformed resource are always
  * surfaced under {@code context.sapl.*} so SAPL-aware clients can
  * recover the full decision. A human-readable reason is always
- * present alongside whenever the boolean is {@code false}:
+ * present alongside whenever the Boolean is {@code false}:
  * {@code reason_admin} for INDETERMINATE and PERMIT-needs-enforcement,
  * {@code reason_user} for SUSPEND, and a denial reason for DENY /
  * NOT_APPLICABLE.
@@ -90,12 +90,12 @@ class DecisionMapper {
         val ctx     = new LinkedHashMap<String, Object>();
         val saplExt = buildSaplExtensions(sapl, mapper);
 
-        // Always surface the SAPL verb under sapl.decision. The OpenID boolean
+        // Always surface the SAPL verb under sapl.decision. The OpenID Boolean
         // is lossy (PERMIT with obligations or a transformed resource also maps
         // to false). SAPL-aware clients reconstruct the original decision here.
         saplExt.put(SAPL_DECISION_KEY, sapl.decision().name());
 
-        // A reason is present whenever the boolean is false, so a vanilla OpenID
+        // A reason is present whenever the Boolean is false, so a vanilla OpenID
         // PEP that ignores the SAPL extensions still has something to log or
         // surface. Switch expression makes adding a new Decision verb a compile
         // error.

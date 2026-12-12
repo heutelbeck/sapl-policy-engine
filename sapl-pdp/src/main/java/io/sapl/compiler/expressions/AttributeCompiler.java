@@ -66,7 +66,7 @@ public class AttributeCompiler {
     static final String ERROR_OPTIONS_MUST_BE_OBJECT                  = "Attribute options must be an object, but was: %s.";
     static final String ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION = "Attribute options must not depend on any element of the authorization subscription.";
     static final String ERROR_OPTION_BELOW_MINIMUM                    = "Attribute option '%s' must be at least %d ms, but was: %s.";
-    static final String ERROR_OPTION_MUST_BE_BOOLEAN                  = "Attribute option '%s' must be a boolean, but was: %s.";
+    static final String ERROR_OPTION_MUST_BE_BOOLEAN                  = "Attribute option '%s' must be a Boolean, but was: %s.";
     static final String ERROR_OPTION_MUST_BE_NON_NEGATIVE             = "Attribute option '%s' must be non-negative, but was: %s.";
     static final String ERROR_OPTION_MUST_BE_NUMBER                   = "Attribute option '%s' must be a number, but was: %s.";
     static final String ERROR_OPTION_MUST_BE_POSITIVE                 = "Attribute option '%s' must be positive, but was: %s.";

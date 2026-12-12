@@ -37,7 +37,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class BooleanOperators {
 
-    static final String ERROR_TYPE_MISMATCH = "Logical operation requires boolean value, but found: %s.";
+    static final String ERROR_TYPE_MISMATCH = "Logical operation requires Boolean value, but found: %s.";
 
     /**
      * Logical negation.
@@ -53,7 +53,7 @@ public class BooleanOperators {
      *
      * @param v the operand
      * @param location the location of the negations
-     * @return the operand if it is a boolean, else an error
+     * @return the operand if it is a Boolean, else an error
      */
     public static Value checkBoolean(Value v, SourceLocation location) {
         if (v instanceof BooleanValue) {
@@ -65,7 +65,7 @@ public class BooleanOperators {
     /**
      * Logical XOR (exclusive or).
      * <p>
-     * XOR is the only non-short-circuit boolean operator since both operands
+     * XOR is the only non-short-circuit Boolean operator since both operands
      * must always be evaluated to determine the result.
      */
     public static Value xor(Value a, Value b, SourceLocation location) {

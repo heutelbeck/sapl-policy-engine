@@ -20,12 +20,12 @@ package io.sapl.api.model;
 import java.util.List;
 
 /**
- * A boolean expression tree over index predicates. This is the intermediate
+ * A Boolean expression tree over index predicates. This is the intermediate
  * representation extracted from compiled {@code PureOperator} trees before
  * normalization to DNF.
  * <p>
- * The tree preserves the boolean structure (AND/OR/NOT) while treating
- * non-boolean sub-expressions as opaque atomic predicates.
+ * The tree preserves the Boolean structure (AND/OR/NOT) while treating
+ * non-Boolean sub-expressions as opaque atomic predicates.
  */
 public sealed interface BooleanExpression {
 
@@ -67,14 +67,14 @@ public sealed interface BooleanExpression {
     record Not(BooleanExpression operand) implements BooleanExpression {}
 
     /**
-     * An atomic predicate: a leaf in the boolean tree.
+     * An atomic predicate: a leaf in the Boolean tree.
      *
      * @param predicate the index predicate
      */
     record Atom(IndexPredicate predicate) implements BooleanExpression {}
 
     /**
-     * A boolean constant.
+     * A Boolean constant.
      *
      * @param value true or false
      */

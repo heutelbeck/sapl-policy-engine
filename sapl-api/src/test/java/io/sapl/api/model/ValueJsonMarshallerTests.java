@@ -67,8 +67,8 @@ class ValueJsonMarshallerTests {
     }
 
     @ValueSource(booleans = { true, false })
-    @DisplayName("Round-trip boolean preserves value")
-    @ParameterizedTest(name = "round-trip boolean: {0}")
+    @DisplayName("Round-trip Boolean preserves value")
+    @ParameterizedTest(name = "round-trip Boolean: {0}")
     void whenRoundTripBooleanThenPreservesValue(boolean value) {
         val original = Value.of(value);
         val node     = ValueJsonMarshaller.toJsonNode(original);

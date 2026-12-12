@@ -194,7 +194,7 @@ public class LinearRegex {
 
     /**
      * Reports whether a compiled pattern matches a text, where an interface
-     * demands a boolean. A text the engine cannot search, because it exceeds the
+     * demands a Boolean. A text the engine cannot search, because it exceeds the
      * text limit or holds an unpaired surrogate, is neither a match nor a
      * non-match, so it fails with an exception instead.
      *

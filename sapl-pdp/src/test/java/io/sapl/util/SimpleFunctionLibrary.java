@@ -65,7 +65,7 @@ public class SimpleFunctionLibrary {
     @Function(docs = "Negates a boolean")
     public static Value negate(Value input) {
         if (!(input instanceof BooleanValue(boolean value))) {
-            return Value.error("negate requires boolean input");
+            return Value.error("negate requires Boolean input");
         }
         return Value.of(!value);
     }

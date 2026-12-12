@@ -70,7 +70,7 @@ public class YamlFunctionLibrary {
             ## Reading
 
             A text must hold exactly one document. It is read by the YAML 1.2 Core schema:
-            `null`, `~` and the empty scalar are null, `true` and `false` are booleans, and
+            `null`, `~` and the empty scalar are null, `true` and `false` are Booleans, and
             decimal, `0o` octal and `0x` hexadecimal integers and decimals are exact numbers.
             Every other plain scalar, such as `yes`, `on` or `2001-12-14`, and every quoted scalar
             is text. Infinity and NaN are errors. The tags `!!str`, `!!null`, `!!bool`, `!!int`,
@@ -82,8 +82,8 @@ public class YamlFunctionLibrary {
 
             A value is written as block YAML with two spaces of indentation and a line feed after
             every line. Every text is written in double quotes, so no text can be read as a number,
-            a boolean or null. A key is written plain when it is an identifier of letters, digits
-            and underscores and no word YAML reads as a boolean or null, and in double quotes
+            a Boolean or null. A key is written plain when it is an identifier of letters, digits
+            and underscores and no word YAML reads as a Boolean or null, and in double quotes
             otherwise. An empty array is `[]` and an empty object is `{}`. A number is written as
             SAPL writes it as JSON.
 

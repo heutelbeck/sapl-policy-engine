@@ -208,7 +208,7 @@ public class CoverageExtractor {
     private static void extractConditionHit(ConditionHit hit, PolicyCoverageData coverage) {
         val result = hit.result();
 
-        // Only record boolean results. Skip errors.
+        // Only record Boolean results. Skip errors.
         if (!(result instanceof BooleanValue(boolean boolValue))) {
             return;
         }

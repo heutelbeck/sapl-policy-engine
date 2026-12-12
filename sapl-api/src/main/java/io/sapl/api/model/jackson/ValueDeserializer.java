@@ -36,7 +36,7 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  * Deserialization mapping:
  * <ul>
  * <li>JSON null maps to Value.NULL</li>
- * <li>JSON boolean maps to BooleanValue</li>
+ * <li>JSON Boolean maps to BooleanValue</li>
  * <li>JSON number maps to NumberValue</li>
  * <li>JSON string maps to TextValue</li>
  * <li>JSON array maps to ArrayValue</li>

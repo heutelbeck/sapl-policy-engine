@@ -16,7 +16,7 @@ The basic schema to use the sapl mqtt functions is ```isMatchingAtLeastOneTopic(
 
 ### Function descriptions
 
-The sapl mqtt functions library specifies the functions ```isMatchingAllTopics(wildcardTopic, topics)``` and ```isMatchingAtLeastOneTopic(wildcardTopic, topics)```. The first mentioned function checks whether all given mqtt topics are matching the specified wildcard topic. The latter function checks whether at least one of the given mqtt topics is matching the specified wildcard topic. Are these conditions true then both functions will return a Val containing a positive boolean.
+The sapl mqtt functions library specifies the functions ```isMatchingAllTopics(wildcardTopic, topics)``` and ```isMatchingAtLeastOneTopic(wildcardTopic, topics)```. The first mentioned function checks whether all given mqtt topics are matching the specified wildcard topic. The latter function checks whether at least one of the given mqtt topics is matching the specified wildcard topic. Are these conditions true then both functions will return a Val containing a positive Boolean.
 
 For both functions the first specified parameter needs to be the mqtt topic containing the wildcards. Doing this, it is possible to specify just a single (+) or multi (#) level wildcard or to use both of them. If this topic does not contain any wildcard at all then the functions will check whether the topics are exactly the same or not. For the second parameter the functions are taking a textual mqtt topic or an array of mqtt topics for matching.
 

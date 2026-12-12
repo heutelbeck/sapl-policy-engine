@@ -275,7 +275,7 @@ class CompilerOptionsTests {
 
         @MethodSource("rejectedValues")
         @ParameterizedTest(name = "{0} = {1}")
-        @DisplayName("anything but a boolean is rejected")
+        @DisplayName("anything but a Boolean is rejected")
         void whenValueIsNotBooleanThenConfigurationIsRejected(String key, String jsonValue) {
             val configured = options(key, jsonValue);
 

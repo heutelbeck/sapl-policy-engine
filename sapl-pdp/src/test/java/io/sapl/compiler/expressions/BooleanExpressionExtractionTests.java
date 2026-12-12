@@ -41,7 +41,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class BooleanExpressionExtractionTests {
 
     @Nested
-    @DisplayName("non-boolean operators return Atom")
+    @DisplayName("non-Boolean operators return Atom")
     class NonBooleanOperators {
 
         @ParameterizedTest(name = "{0}")
@@ -58,7 +58,7 @@ class BooleanExpressionExtractionTests {
     }
 
     @Nested
-    @DisplayName("binary boolean operators")
+    @DisplayName("binary Boolean operators")
     class BinaryBooleanOperators {
 
         @ParameterizedTest(name = "{0}")
@@ -84,7 +84,7 @@ class BooleanExpressionExtractionTests {
     }
 
     @Nested
-    @DisplayName("nested boolean structure")
+    @DisplayName("nested Boolean structure")
     class NestedStructure {
 
         @Test
@@ -121,7 +121,7 @@ class BooleanExpressionExtractionTests {
         }
 
         @Test
-        @DisplayName("deeply nested boolean tree")
+        @DisplayName("deeply nested Boolean tree")
         void whenDeeplyNestedThenFullStructurePreserved() {
             val expr = extractBooleanExpression(
                     "((subject.a == 1) && (subject.b == 2)) || !((resource.c == 3) || (action == \"read\"))");

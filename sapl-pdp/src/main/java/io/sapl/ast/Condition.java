@@ -21,7 +21,7 @@ import io.sapl.api.model.SourceLocation;
 import lombok.NonNull;
 
 /**
- * Condition statement: a boolean expression that must evaluate to true.
+ * Condition statement: a Boolean expression that must evaluate to true.
  *
  * @param expression the condition expression
  * @param location source location

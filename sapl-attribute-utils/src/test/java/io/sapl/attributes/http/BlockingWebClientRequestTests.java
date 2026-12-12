@@ -300,7 +300,7 @@ class BlockingWebClientRequestTests {
     class SentSettings {
 
         @Test
-        @DisplayName("texts, numbers and booleans of urlParameters are sent as the query of the request")
+        @DisplayName("texts, numbers and Booleans of urlParameters are sent as the query of the request")
         void whenUrlParametersAreScalarsThenTheyAreTheQuery() throws InterruptedException {
             server.enqueue(new MockResponse().setBody("{}"));
             val request = settings("http", """
@@ -334,7 +334,7 @@ class BlockingWebClientRequestTests {
 
         @ParameterizedTest(name = "body {0}")
         @ValueSource(strings = { "\"hello\"", "5", "true" })
-        @DisplayName("a text, a number or a boolean as the body of a WebSocket is its first message")
+        @DisplayName("a text, a number or a Boolean as the body of a WebSocket is its first message")
         void whenWebSocketBodyIsScalarThenItIsTheFirstMessage(String body) throws InterruptedException {
             val received = new LinkedBlockingQueue<String>();
             server.enqueue(new MockResponse().withWebSocketUpgrade(new ClosingWebSocketListener() {

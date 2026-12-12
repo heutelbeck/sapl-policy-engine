@@ -65,9 +65,9 @@ See [Authorization Decisions](sapl-documentation/2_3_AuthorizationDecisions.md),
 
 ## Kleene logic for errors and undefined
 
-Boolean operators (`&`, `&&`, `|`, `||`) and policy body conditions now follow Kleene strong three-valued logic. A value that is not `true` or `false`, an error, `undefined`, or any other non-boolean, acts as a third value, unknown. Errors and `undefined` are treated alike.
+Boolean operators (`&`, `&&`, `|`, `||`) and policy body conditions now follow Kleene strong three-valued logic. A value that is not `true` or `false`, an error, `undefined`, or any other non-Boolean, acts as a third value, unknown. Errors and `undefined` are treated alike.
 
-AND is `false` if any operand is `false`, otherwise unknown if any operand is unknown, otherwise `true`. OR is `true` if any operand is `true`, otherwise unknown if any operand is unknown, otherwise `false`. An error or `undefined` operand no longer short-circuits the expression. A dominating value (`false` for AND, `true` for OR) wins regardless of operand position or cost stratum, so the result no longer depends on evaluation order, and a reachable dominating operand rescues an error. The error becomes the result only when no operand carries the dominating value, in which case the operator yields the original error (or a type-mismatch error for `undefined` or another non-boolean).
+AND is `false` if any operand is `false`, otherwise unknown if any operand is unknown, otherwise `true`. OR is `true` if any operand is `true`, otherwise unknown if any operand is unknown, otherwise `false`. An error or `undefined` operand no longer short-circuits the expression. A dominating value (`false` for AND, `true` for OR) wins regardless of operand position or cost stratum, so the result no longer depends on evaluation order, and a reachable dominating operand rescues an error. The error becomes the result only when no operand carries the dominating value, in which case the operator yields the original error (or a type-mismatch error for `undefined` or another non-Boolean).
 
 See [Evaluation Semantics](sapl-documentation/2_11_EvaluationSemantics.md) and [Expressions](sapl-documentation/2_7_Expressions.md).
 
@@ -91,7 +91,7 @@ Only an explicit `SUSPEND` from the PDP silences (rather than terminates) the su
 
 Per-item obligation failure also terminates the subscription unconditionally with an `AccessDeniedException`. This is the strict fail-closed default. It matches strict `@PreEnforce` semantics on a per-item timeline.
 
-The four 4.0 streaming annotations collapse into a single `@StreamEnforce` with two orthogonal boolean flags: `signalTransitions` and `pauseRapDuringSuspend`. The `survivesDeny` parameter and the `StreamMode` enum are gone. Whether a deny terminates the subscription or merely suspends it moved into the policy: use `deny` for terminate, `suspend` for survive.
+The four 4.0 streaming annotations collapse into a single `@StreamEnforce` with two orthogonal Boolean flags: `signalTransitions` and `pauseRapDuringSuspend`. The `survivesDeny` parameter and the `StreamMode` enum are gone. Whether a deny terminates the subscription or merely suspends it moved into the policy: use `deny` for terminate, `suspend` for survive.
 
 ### Migration from 4.0
 

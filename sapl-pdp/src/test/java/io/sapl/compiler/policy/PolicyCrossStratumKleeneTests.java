@@ -74,7 +74,7 @@ class PolicyCrossStratumKleeneTests {
     @DisplayName("a constant-folding pure error still combines with the streaming section under Kleene")
     void whenConstantPureErrorThenStreamingSectionStillDominates(Value streamValue, String streamName,
             Decision expected) throws InterruptedException {
-        // "42" is a non-boolean constant, so the pure section constant-folds to an
+        // "42" is a non-Boolean constant, so the pure section constant-folds to an
         // error.
         val voter = compilePolicyFull("policy \"p\" permit 42; <test.attr>;").applicabilityAndVote();
         val ctx   = evaluationContext(parseSubscription("""
@@ -95,7 +95,7 @@ class PolicyCrossStratumKleeneTests {
     }
 
     static Stream<Arguments> cells() {
-        // pure subject.pure: true -> TRUE, false -> FALSE, 42 -> non-boolean -> ERROR
+        // pure subject.pure: true -> TRUE, false -> FALSE, 42 -> non-Boolean -> ERROR
         // (runtime). stream <test.attr>: TRUE / FALSE / error value.
         // Kleene AND: FALSE dominates (including over ERROR). Else ERROR if any error.
         // Else TRUE. Body TRUE -> PERMIT, FALSE -> NOT_APPLICABLE, ERROR ->

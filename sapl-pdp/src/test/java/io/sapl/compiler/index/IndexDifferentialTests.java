@@ -61,7 +61,7 @@ import lombok.val;
  * {@code subject.rN in [..]},
  * and {@code subject.rN != "vK"} over the same operands with different values,
  * decomposed {@code ||} over those, a division predicate that can error, and a
- * bare field that can be undefined or non-boolean. Subscriptions drive each
+ * bare field that can be undefined or non-Boolean. Subscriptions drive each
  * operand to a matching value, a non-matching value, an error, undefined, or a
  * type mismatch. Naive is the oracle.
  */
@@ -76,7 +76,7 @@ class IndexDifferentialTests {
     private static final int[]   STRING_OPERANDS    = { 1, 2, 3, 4 };  // subject.rN, equality-grouped
     private static final int[]   NUMBER_OPERANDS    = { 1, 2, 3 };     // subject.nN, division (can error)
     private static final int[]   BOOL_OPERANDS      = { 1, 2, 3 };     // subject.bN, bare (can be
-                                                                       // undefined/non-boolean)
+                                                                       // undefined/non-Boolean)
     private static final String  VALUES             = "vw";            // equality constants v0..v2 are "v","w","x"
 
     private static final List<CompiledDocument> CORPUS = buildCorpus();
@@ -194,12 +194,12 @@ class IndexDifferentialTests {
         }
 
         @Test
-        @DisplayName("a non-boolean bare field condition makes the policy an error match")
+        @DisplayName("a non-Boolean bare field condition makes the policy an error match")
         void whenBareFieldNonBooleanThenErrorMatch() {
             val documents = policies("policy \"p\" permit subject.b1");
             val ctx       = subscriptionContext(wrap("{\"b1\": \"not a boolean\"}"));
             assertThat(erroredKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
-            assertAgreesWithNaiveKleene("non-boolean bare field", documents, ctx);
+            assertAgreesWithNaiveKleene("non-Boolean bare field", documents, ctx);
         }
 
         @Test

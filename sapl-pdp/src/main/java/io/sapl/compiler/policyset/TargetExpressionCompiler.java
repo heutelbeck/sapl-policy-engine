@@ -38,9 +38,9 @@ public class TargetExpressionCompiler {
 
     public CompiledExpression compileTargetExpression(Expression targetExpression, CompiledExpression schemaValidator,
             CompilationContext ctx) {
-        // A target is a single boolean condition. Wrapping it in a one-operand n-ary
-        // AND coerces a non-boolean result to a type error (identical to a body
-        // condition) while leaving the boolean structure transparent to the index.
+        // A target is a single Boolean condition. Wrapping it in a one-operand n-ary
+        // AND coerces a non-Boolean result to a type error (identical to a body
+        // condition) while leaving the Boolean structure transparent to the index.
         val compiledTarget = targetExpression == null ? Value.TRUE
                 : NaryBooleanCompiler.compile(List.of(ExpressionCompiler.compile(targetExpression, ctx)),
                         targetExpression.location(), Value.FALSE, Value.TRUE);

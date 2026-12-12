@@ -59,7 +59,7 @@ standard.length
 ---
 error: Argument must be a text, array, or object.
 
-=== the length of a boolean
+=== the length of a Boolean
 standard.length
 true
 ---

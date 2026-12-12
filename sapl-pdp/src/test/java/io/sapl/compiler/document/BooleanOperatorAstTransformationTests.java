@@ -366,7 +366,7 @@ class BooleanOperatorAstTransformationTests {
     class SingleOperandPassthrough {
 
         @Test
-        @DisplayName("Single operand is not wrapped in boolean node")
+        @DisplayName("Single operand is not wrapped in Boolean node")
         void whenSingleOperandThenNoWrapping() {
             val ast = parseExpression("true");
             assertThat(ast).isNotInstanceOf(BinaryOperator.class).isNotInstanceOf(Conjunction.class)
@@ -486,14 +486,14 @@ class BooleanOperatorAstTransformationTests {
 
         @ValueSource(strings = { "!!a", "!!!!a", "!!f.g(a)", "!!(a + b)" })
         @ParameterizedTest(name = "{0} checks that its operand is a boolean")
-        @DisplayName("An even number of negations becomes one boolean check")
+        @DisplayName("An even number of negations becomes one Boolean check")
         void whenEvenNumberOfNegationsThenBooleanCheck(String source) {
             assertThat(parseExpression(source)).isInstanceOfSatisfying(UnaryOperator.class,
                     u -> assertThat(u.op()).isEqualTo(UnaryOperatorType.CHECK_BOOLEAN));
         }
 
         @ParameterizedTest(name = "!!({0}) needs no check")
-        @DisplayName("A pair of negations around a boolean expression is dropped")
+        @DisplayName("A pair of negations around a Boolean expression is dropped")
         @ValueSource(strings = { "a < b", "a == b", "a && b", "a || b", "a ^ b", "a in b", "a =~ b", "true" })
         void whenOperandHasBooleanResultThenPairOfNegationsIsDropped(String operand) {
             assertThat(parseExpression("!!(" + operand + ")")).usingRecursiveComparison()

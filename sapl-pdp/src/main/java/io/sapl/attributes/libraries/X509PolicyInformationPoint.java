@@ -37,7 +37,7 @@ import java.time.Instant;
 /**
  * Policy Information Point for reactive X.509 certificate validity monitoring.
  * <p>
- * Provides entity attributes that emit boolean values reflecting the current
+ * Provides entity attributes that emit Boolean values reflecting the current
  * validity state of an X.509 certificate, automatically transitioning when the
  * certificate reaches its notBefore or notAfter boundaries.
  *
@@ -54,7 +54,7 @@ public class X509PolicyInformationPoint {
             # X.509 Certificate Validity Monitoring
 
             This Policy Information Point reactively monitors the validity state of X.509
-            certificates. Attributes emit boolean values that automatically update when
+            certificates. Attributes emit Boolean values that automatically update when
             a certificate transitions between validity states at its notBefore and notAfter
             boundaries.
 
@@ -129,7 +129,7 @@ public class X509PolicyInformationPoint {
      * at the first instant after notAfter.
      *
      * @param certPem the PEM-encoded X.509 certificate
-     * @return a reactive stream of boolean values reflecting current validity
+     * @return a reactive stream of Boolean values reflecting current validity
      */
     @Attribute(docs = """
             ```(TEXT certPem).<isCurrentlyValid>``` reactively monitors whether an X.509 certificate
@@ -197,7 +197,7 @@ public class X509PolicyInformationPoint {
      * and {@code false} when it is valid.
      *
      * @param certPem the PEM-encoded X.509 certificate
-     * @return a reactive stream of boolean values reflecting expiration state
+     * @return a reactive stream of Boolean values reflecting expiration state
      */
     @Attribute(docs = """
             ```(TEXT certPem).<isExpired>``` reactively monitors whether an X.509 certificate

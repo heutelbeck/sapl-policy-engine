@@ -36,7 +36,7 @@ public class ExtendedFilterCompiler {
 
     private static final int MAX_RECURSION_DEPTH = 500;
 
-    static final String ERROR_CONDITION_NON_BOOLEAN                                     = "Condition must evaluate to boolean, got %s.";
+    static final String ERROR_CONDITION_NON_BOOLEAN                                     = "Condition must evaluate to Boolean, got %s.";
     static final String ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED                          = "Maximum recursion depth exceeded.";
     static final String ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS = "Stream operators not allowed in filter function arguments.";
     static final String ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_PATH               = "Stream operators not allowed in filter path.";

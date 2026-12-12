@@ -81,7 +81,7 @@ class StratifiedBooleanOperationCompilerTests {
     class TypeErrors {
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("when non boolean then error")
+        @DisplayName("when non Boolean then error")
         @ValueSource(strings = { "1 && true", "true && 1", "\"text\" || false", "false || \"text\"" })
         void whenNonBooleanThenError(String expr) {
             val result = evaluateExpression(expr);

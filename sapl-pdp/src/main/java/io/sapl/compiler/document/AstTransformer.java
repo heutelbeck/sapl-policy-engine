@@ -544,7 +544,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     }
 
-    // These expressions produce a boolean or their own error, so a pair of
+    // These expressions produce a Boolean or their own error, so a pair of
     // negations around them needs no check.
     private static boolean hasBooleanResult(Expression expression) {
         return switch (expression) {

@@ -164,7 +164,7 @@ public class Matchers {
     }
 
     /**
-     * Matches any boolean value.
+     * Matches any Boolean value.
      *
      * @return the argument matcher
      */
@@ -513,9 +513,9 @@ public class Matchers {
     }
 
     /**
-     * Matches boolean values equal to the specified value.
+     * Matches Boolean values equal to the specified value.
      *
-     * @param expected the expected boolean
+     * @param expected the expected Boolean
      * @return the argument matcher
      */
     public static ArgumentMatcher booleanEqualTo(boolean expected) {

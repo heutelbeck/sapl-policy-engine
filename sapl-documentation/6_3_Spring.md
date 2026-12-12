@@ -330,7 +330,7 @@ Per-item obligation failure also terminates the subscription, with an `AccessDen
 
 #### Two Flags
 
-`@StreamEnforce` carries two boolean flags, both defaulting to `false`. Each addresses one orthogonal concern.
+`@StreamEnforce` carries two Boolean flags, both defaulting to `false`. Each addresses one orthogonal concern.
 
 ```java
 @StreamEnforce(

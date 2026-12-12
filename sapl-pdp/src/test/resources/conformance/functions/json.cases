@@ -25,7 +25,7 @@ json.jsonToVal
 ---
 value: [{"name":"Carter","sanity":85},{"name":"Pickman","sanity":42}]
 
-=== booleans and null read
+=== Booleans and null read
 json.jsonToVal
 "[true, false, null]"
 ---
@@ -313,7 +313,7 @@ json.valToJson
 ---
 value: "12345678901234567890"
 
-=== a boolean written
+=== a Boolean written
 json.valToJson
 true
 ---

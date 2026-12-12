@@ -160,7 +160,7 @@ class ComparisonOperatorsTests {
     private static Stream<Arguments> whenIsContainedInWithInvalidTypesThenReturnsError() {
         return Stream.of(arguments("non-string needle in string haystack", Value.of(5), Value.of("hello")),
                 arguments("number in number (incompatible)", Value.of(1), Value.of(5)),
-                arguments("value in boolean haystack", Value.of(1), Value.TRUE),
+                arguments("value in Boolean haystack", Value.of(1), Value.TRUE),
                 arguments("value in null haystack", Value.of(1), Value.NULL),
                 arguments("value in undefined haystack", Value.of(1), Value.UNDEFINED));
     }

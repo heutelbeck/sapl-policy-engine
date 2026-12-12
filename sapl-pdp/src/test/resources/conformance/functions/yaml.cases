@@ -1,7 +1,7 @@
 The library 'yaml': YAML text to values and values to YAML text.
 
 yamlToVal reads one document of at most 1048576 UTF-16 code units using YAML 1.2 Core types.
-Plain booleans include True and FALSE. Null, NULL, ~ and empty nodes are null. Integers may use
+Plain Booleans include True and FALSE. Null, NULL, ~ and empty nodes are null. Integers may use
 signs and leading zeros in decimal, or unsigned 0o octal and 0x hexadecimal. Finite decimals are
 exact SAPL numbers. Infinity and NaN fail the document. Quoted scalars stay text unless tagged.
 The supported tags are !!str, !!int, !!float, !!bool, !!null, !!map and !!seq. Invalid scalar
@@ -16,7 +16,7 @@ valToYaml writes blocks indented by two spaces, without a document marker or lin
 A nonempty nested collection follows a key or dash on its own line. Scalars and empty []/{}
 collections stand on the key or dash line. Text uses JSON quoting and escapes, including Unicode
 escapes for characters forbidden in literal YAML source. Keys are unquoted only for ASCII
-identifiers that are not YAML 1.1 or 1.2 boolean or null words. Every document ends with a line
+identifiers that are not YAML 1.1 or 1.2 Boolean or null words. Every document ends with a line
 feed. Numbers use the current SAPL wire spelling. Undefined and error values cannot be written.
 
 === a mapping read
@@ -391,7 +391,7 @@ yaml.yamlToVal
 ---
 value: null
 
-=== a tag of a boolean on a text read
+=== a tag of a Boolean on a text read
 yaml.yamlToVal
 "!!bool 'yes'"
 ---
@@ -787,7 +787,7 @@ yaml.yamlToVal
 ---
 error: Failed to parse YAML:
 
-=== a tag of a boolean on TRUE read
+=== a tag of a Boolean on TRUE read
 yaml.yamlToVal
 "!!bool TRUE"
 ---
@@ -1693,7 +1693,7 @@ yaml.yamlToVal
 ---
 value: {"a":null,"b":null,"c":null,"d":null,"e":null}
 
-=== booleans in three spellings read
+=== Booleans in three spellings read
 yaml.yamlToVal
 "a: true\nb: True\nc: TRUE\nd: false\ne: False\nf: FALSE"
 ---

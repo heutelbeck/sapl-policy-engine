@@ -242,7 +242,7 @@ xml.valToXml
 ---
 value: "<root><a/></root>"
 
-=== a boolean written
+=== a Boolean written
 xml.valToXml
 {"a": true}
 ---
@@ -470,7 +470,7 @@ xml.valToXml
 ---
 value: "<root><a><b/></a></root>"
 
-=== a boolean written
+=== a Boolean written
 xml.valToXml
 true
 ---

@@ -57,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>
  * A value JSON can express is written as {@code v} followed by its JSON. Any
  * other value is written as {@code t} followed by its tagged JSON: arrays,
- * objects, numbers, booleans and null as in JSON, every text as a JSON string
+ * objects, numbers, Booleans and null as in JSON, every text as a JSON string
  * that starts with {@code '} and UNDEFINED as the string {@code u}. An error
  * is no attribute value and never reaches the database. Strings escape control characters and a surrogate without its
  * partner. The

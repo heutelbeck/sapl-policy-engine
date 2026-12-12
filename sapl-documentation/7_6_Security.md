@@ -38,7 +38,7 @@ In both contexts, authorization requests without matching policies are denied.
 
 ### Authentication
 
-SAPL Node supports four authentication modes. Each mode is controlled by a boolean property under `io.sapl.node`. Multiple modes can be active at the same time. When all four modes are disabled, every request is rejected.
+SAPL Node supports four authentication modes. Each mode is controlled by a Boolean property under `io.sapl.node`. Multiple modes can be active at the same time. When all four modes are disabled, every request is rejected.
 
 By default all four modes are disabled (fail-closed) and the node does not start until at least one is enabled. For local exploration, `allowNoAuth: true` is the quickest path. Production deployments typically rely on one or more credential-based modes.
 

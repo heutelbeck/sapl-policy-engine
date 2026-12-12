@@ -43,7 +43,7 @@ import tools.jackson.databind.ObjectMapper;
  * Reference: https://openid.net/specs/authorization-api-1_0-01.html
  * <p>
  * The OpenID API is a strict subset of the SAPL PDP API at /api/pdp: a
- * single one-shot evaluation, boolean decision, no streaming, no batching.
+ * single one-shot evaluation, Boolean decision, no streaming, no batching.
  * The full SAPL decision (verb, obligations, advice, transformed resource) is
  * surfaced through the response context for SAPL-aware clients.
  * <p>
@@ -54,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/access/v1")
-@Tag(name = "OpenID Authorization API", description = "OpenID Authorization API 1.0 binding for the SAPL PDP. Returns a single boolean decision per request.")
+@Tag(name = "OpenID Authorization API", description = "OpenID Authorization API 1.0 binding for the SAPL PDP. Returns a single Boolean decision per request.")
 public class OpenIdAuthorizationApiController {
 
     static final String ERROR_EVALUATION_FAILED = "Error during OpenID access evaluation: {}";
@@ -76,19 +76,19 @@ public class OpenIdAuthorizationApiController {
      */
     @PostMapping(value = "/evaluation", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Evaluate an access request", description = """
-            Returns a boolean access decision per OpenID Authorization API 1.0.
+            Returns a Boolean access decision per OpenID Authorization API 1.0.
 
             The response body always uses HTTP 200, including for INDETERMINATE evaluations \
             (per spec). Non-2xx is reserved for request-level errors (malformed JSON, missing \
             fields, authentication failure).
 
-            The boolean is `true` only for a PERMIT that carries no obligations and no \
+            The Boolean is `true` only for a PERMIT that carries no obligations and no \
             transformed resource. DENY, INDETERMINATE, NOT_APPLICABLE, SUSPEND, and any \
             PERMIT that carries obligations or a transformed resource map to `false`. \
             Access is therefore granted only when the SAPL decision would permit it \
             unconditionally.
 
-            Whenever the boolean is `false` the response also carries a `reason_admin` \
+            Whenever the Boolean is `false` the response also carries a `reason_admin` \
             field (technical, for INDETERMINATE and PERMIT-needs-enforcement) or a \
             `reason_user` field (subject-facing, for DENY, NOT_APPLICABLE, and SUSPEND). \
             SAPL-aware clients read `context.sapl.{decision,obligations,advice,resource}` \

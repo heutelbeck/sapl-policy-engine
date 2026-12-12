@@ -228,7 +228,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("when boolean with comparisons then evaluates correctly")
+        @DisplayName("when Boolean with comparisons then evaluates correctly")
         void whenBooleanWithComparisonsThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -671,7 +671,7 @@ class ExpressionCompilerTests {
                     // Key on array of non-objects returns empty array
                     arguments("key on number array", "[1, 2, 3].name", Value.EMPTY_ARRAY),
                     arguments("key on string array", "[\"a\", \"b\", \"c\"].key", Value.EMPTY_ARRAY),
-                    arguments("key on boolean array", "[true, false].field", Value.EMPTY_ARRAY),
+                    arguments("key on Boolean array", "[true, false].field", Value.EMPTY_ARRAY),
                     // Mixed array. Only objects with key contribute.
                     arguments("mixed array key projection", "[{a: 1}, 5, {a: 3}].a",
                             Value.ofArray(Value.of(1), Value.of(3))),
@@ -715,7 +715,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("when condition non boolean then returns error")
+        @DisplayName("when condition non Boolean then returns error")
         void whenConditionNonBooleanThenReturnsError(String description, String expression) {
             val result = evaluateExpression(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);

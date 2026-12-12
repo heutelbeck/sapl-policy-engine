@@ -22,7 +22,7 @@ import io.sapl.api.model.IndexPredicate;
 /**
  * A literal in the canonical policy index: a predicate or its negation.
  * <p>
- * Represents {@code p} (positive) or {@code !p} (negated) in a boolean
+ * Represents {@code p} (positive) or {@code !p} (negated) in a Boolean
  * formula.
  *
  * @param predicate the underlying predicate

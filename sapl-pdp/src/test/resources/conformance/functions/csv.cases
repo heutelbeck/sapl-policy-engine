@@ -9,7 +9,7 @@ The input limit is 1048576 UTF-16 units.
 Writing takes columns from the first object's keys and ends records with CRLF. Keys and text
 cells starting with '=', '+', '-', '@', tab or CR receive an apostrophe. A field with a comma, a
 double quote or a line break is quoted, and quotes are doubled. Cells must be text, numbers,
-booleans or null. Distinct keys in a row must stay distinct after formula escaping, a collision
+Booleans or null. Distinct keys in a row must stay distinct after formula escaping, a collision
 rejects the whole export. Null is empty and numbers use SAPL wire format. The output limit is
 10000000 UTF-16 units.
 
@@ -178,7 +178,7 @@ csv.valToCsv
 ---
 value: ""
 
-=== numbers and booleans written
+=== numbers and Booleans written
 csv.valToCsv
 [{"n": 1, "d": 2.50, "b": true, "z": null}]
 ---
@@ -242,19 +242,19 @@ value: "a,b\r\n1,2\r\n4,3\r\n"
 csv.valToCsv
 [{"a": {"b": 1}}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === a nested array written
 csv.valToCsv
 [{"a": [1, 2]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === an array of texts written
 csv.valToCsv
 [{"a": ["x", "y"]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === a first element that is no object written
 csv.valToCsv
@@ -392,37 +392,37 @@ error: Failed to generate CSV: Unrecognized column 'c': known columns: ["a","b"]
 csv.valToCsv
 [{"a": [{"b": 1}]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === an array with a comma in a field written
 csv.valToCsv
 [{"a": ["x,y", "z"]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === an array with a semicolon in a field written
 csv.valToCsv
 [{"a": ["x;y"]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === an empty array in a field written
 csv.valToCsv
 [{"a": []}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === an array of arrays in a field written
 csv.valToCsv
 [{"a": [[1]]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === an array with null written
 csv.valToCsv
 [{"a": [null, 1]}]
 ---
-error: Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.
+error: Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.
 
 === a field with a dash written
 csv.valToCsv

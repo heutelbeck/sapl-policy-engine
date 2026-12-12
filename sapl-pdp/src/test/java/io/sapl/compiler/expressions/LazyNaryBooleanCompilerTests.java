@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * Tests for N-ary lazy boolean operator compilation: Conjunction (&&) and
+ * Tests for N-ary lazy Boolean operator compilation: Conjunction (&&) and
  * Disjunction (||).
  * <p>
  * Verifies:
@@ -540,9 +540,9 @@ class LazyNaryBooleanCompilerTests {
         @Test
         @DisplayName("conjunction type mismatch mid stream propagates error per round")
         void conjunctionTypeMismatchMidStreamPropagatesErrorPerRound() {
-            // true && <test.attr>: when <test.attr> is bound to a non-boolean
+            // true && <test.attr>: when <test.attr> is bound to a non-Boolean
             // value, the type-check inside the lazy AND fails for that round
-            // and recovers when a boolean value is rebound.
+            // and recovers when a Boolean value is rebound.
             val driver = evaluate("true && <test.attr>");
             driver.step();
 

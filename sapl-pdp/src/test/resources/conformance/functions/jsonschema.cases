@@ -19,7 +19,7 @@ the validation an error. Error messages are information only and are not compare
 README describes. An invalid schema yields an error. Against a valid schema, an undefined value is
 not valid and has no validation errors.
 
-=== a boolean of type boolean
+=== a Boolean of type boolean
 jsonschema.isCompliant
 true
 {"type": "boolean"}
@@ -397,7 +397,7 @@ jsonschema.isCompliant
 ---
 value: false
 
-=== draft 4 with a boolean exclusive minimum
+=== draft 4 with a Boolean exclusive minimum
 jsonschema.isCompliant
 3
 {"$schema": "http://json-schema.org/draft-04/schema#", "minimum": 3, "exclusiveMinimum": true}

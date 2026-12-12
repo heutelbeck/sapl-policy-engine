@@ -33,7 +33,7 @@ import java.util.Map;
 import static io.sapl.api.model.StreamOperator.evalChild;
 
 /**
- * Compiler for boolean operators AND ({@code &&}, {@code &}) and OR
+ * Compiler for Boolean operators AND ({@code &&}, {@code &}) and OR
  * ({@code ||}, {@code |}).
  * <p>
  * On the value and pure strata, lazy and eager variants behave identically.
@@ -49,7 +49,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class StratifiedBooleanOperationCompiler {
 
-    public static final String ERROR_NOT_A_BOOLEAN_OPERATOR = "Not a boolean operator: %s.";
+    public static final String ERROR_NOT_A_BOOLEAN_OPERATOR = "Not a Boolean operator: %s.";
     public static final String ERROR_TYPE_MISMATCH          = "Expected BOOLEAN but got: %s.";
 
     public static CompiledExpression compile(BinaryOperator expr, CompilationContext ctx) {
@@ -69,7 +69,7 @@ public class StratifiedBooleanOperationCompiler {
         // Kleene strong 3-valued logic: only the dominator (FALSE for AND, TRUE for OR)
         // short-circuits. A constant left dominator folds the whole expression and
         // skips the right entirely, so no subscriptions are opened for it. A constant
-        // left error or non-boolean does not short-circuit, because the right may still
+        // left error or non-Boolean does not short-circuit, because the right may still
         // yield the dominator.
         if (dominator.equals(left)) {
             return dominator;
@@ -104,10 +104,10 @@ public class StratifiedBooleanOperationCompiler {
             if (dominator.equals(v)) {
                 return dominator;
             }
-            // v is the identity boolean: the result is the right operand as a boolean.
+            // v is the identity Boolean: the result is the right operand as a Boolean.
             return new LazyValuePure(p, location, p.isDependingOnSubscription(), p.isRelativeExpression());
         }
-        // v is a constant error or non-boolean: it cannot fold, so combine it with the
+        // v is a constant error or non-Boolean: it cannot fold, so combine it with the
         // pure operand at runtime. A dominating pure value still wins.
         val constant = new ConstantErrorPredicate(asError(v, location), location);
         return isAnd
@@ -152,8 +152,8 @@ public class StratifiedBooleanOperationCompiler {
     }
 
     /**
-     * Coerces a value used in a boolean position to boolean-or-error: a boolean
-     * or an existing error passes through, any other (non-boolean) value becomes
+     * Coerces a value used in a Boolean position to Boolean-or-error: a Boolean
+     * or an existing error passes through, any other (non-Boolean) value becomes
      * a type-mismatch error. Shared by the operators, the policy index, and the
      * coverage evaluator so they all agree on the same rule and message.
      */
@@ -170,7 +170,7 @@ public class StratifiedBooleanOperationCompiler {
     /**
      * Kleene strong combination of two resolved values. The dominator (FALSE
      * for AND, TRUE for OR) wins regardless of position. Otherwise the first
-     * error (an {@link ErrorValue}, or a non-boolean as a type mismatch) is
+     * error (an {@link ErrorValue}, or a non-Boolean as a type mismatch) is
      * returned, and only when neither operand errors is the identity returned.
      */
     private static Value combine(Value a, Value b, boolean isAnd, SourceLocation location) {

@@ -99,7 +99,7 @@ public class SemanticVariableOrder {
      * predicate. That is sound only when the predicate sits in a pure conjunctive
      * position. A predicate listed in {@code nonGroupablePredicates} also occurs
      * under a disjunction or negation somewhere and is therefore kept as a binary
-     * predicate, where the boolean structure is represented faithfully.
+     * predicate, where the Boolean structure is represented faithfully.
      *
      * @param formulaPredicates for each formula index, the predicates it references
      * @param nonGroupablePredicates predicates that must not be grouped

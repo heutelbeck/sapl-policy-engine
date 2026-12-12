@@ -225,12 +225,12 @@ public class ReflectionFunctionLibrary {
     }
 
     /**
-     * Checks if the value is a boolean.
+     * Checks if the value is a Boolean.
      *
      * @param value
      * the value to check
      *
-     * @return Value.TRUE if the value is a boolean, Value.FALSE otherwise
+     * @return Value.TRUE if the value is a Boolean, Value.FALSE otherwise
      */
     @Function(docs = """
             ```reflect.isBoolean(ANY value)```: Returns ```true``` if the value is a boolean (```true``` or ```false```),

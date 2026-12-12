@@ -31,7 +31,7 @@ import lombok.val;
  * is an {@link ArrayExpression} with known length at compile time.
  * <p>
  * This enables the policy index to match individual equality comparisons and
- * the stratified boolean compiler to reorder and short-circuit optimally.
+ * the stratified Boolean compiler to reorder and short-circuit optimally.
  * <ul>
  * <li>Empty array: constant {@code false}</li>
  * <li>Single element: {@code EXPR == element}</li>

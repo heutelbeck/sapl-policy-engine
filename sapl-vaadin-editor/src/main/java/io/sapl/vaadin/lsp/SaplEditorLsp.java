@@ -447,12 +447,12 @@ public class SaplEditorLsp extends Component implements HasSize {
     }
 
     /**
-     * Sets a merge view option with a boolean value.
+     * Sets a merge view option with a Boolean value.
      * Supported options: "gutter", "highlightChanges", "collapseUnchanged",
      * "syncScroll"
      *
      * @param option the option name
-     * @param value the boolean value
+     * @param value the Boolean value
      */
     public void setMergeOption(String option, boolean value) {
         getElement().callJsFunction("setMergeOption", option, value);

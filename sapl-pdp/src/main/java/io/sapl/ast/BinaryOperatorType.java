@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Binary operator ordered by precedence (lowest to highest).
  * <p>
- * Lazy ({@code &&}, {@code ||}) and eager ({@code &}, {@code |}) boolean
+ * Lazy ({@code &&}, {@code ||}) and eager ({@code &}, {@code |}) Boolean
  * operators behave identically on the value and pure strata. On the streaming
  * stratum, lazy operators short-circuit on the snapshot value of the left
  * operand and skip the right subtree. Eager operators walk every operand to

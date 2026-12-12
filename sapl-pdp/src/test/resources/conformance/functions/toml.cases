@@ -419,7 +419,7 @@ toml.valToToml
 ---
 value: "a = [[1, 2], [3]]\n"
 
-=== booleans in an array written
+=== Booleans in an array written
 toml.valToToml
 {"a": [true, null]}
 ---

@@ -340,7 +340,7 @@ class AttributeOptionsCompilerTests {
                             AttributeCompiler.ERROR_OPTION_MUST_BE_NUMBER),
                     arguments("non-numeric retries", OPTION_RETRIES, Value.TRUE,
                             AttributeCompiler.ERROR_OPTION_MUST_BE_NUMBER),
-                    arguments("non-boolean fresh", OPTION_FRESH, Value.of("yes"),
+                    arguments("non-Boolean fresh", OPTION_FRESH, Value.of("yes"),
                             AttributeCompiler.ERROR_OPTION_MUST_BE_BOOLEAN));
         }
     }

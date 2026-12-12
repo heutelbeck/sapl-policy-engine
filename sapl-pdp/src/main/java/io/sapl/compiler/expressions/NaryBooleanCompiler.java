@@ -33,7 +33,7 @@ import java.util.Map;
 import static io.sapl.api.model.StreamOperator.evalChild;
 
 /**
- * Compiles N-ary boolean operators: Conjunction ({@code &&}, {@code &}) and
+ * Compiles N-ary Boolean operators: Conjunction ({@code &&}, {@code &}) and
  * Disjunction ({@code ||}, {@code |}).
  * <p>
  * Both operators use the same compilation strategy, parameterized by:
@@ -80,7 +80,7 @@ public class NaryBooleanCompiler {
     }
 
     /**
-     * Compiles an n-ary boolean with lazy semantics. Used by
+     * Compiles an n-ary Boolean with lazy semantics. Used by
      * {@link io.sapl.compiler.policy.PolicyCompiler} for implicit AND of
      * policy body conditions.
      */
@@ -94,7 +94,7 @@ public class NaryBooleanCompiler {
 
         // Fold values at compile time, split remainder into pure and stream buckets.
         // Kleene strong 3-valued logic: only the dominator (shortCircuitValue) folds
-        // the whole node. A constant error or non-boolean does not fold. It is kept
+        // the whole node. A constant error or non-Boolean does not fold. It is kept
         // as a pending error so a later pure or stream dominator can still win.
         val   pures        = new ArrayList<PureOperator>();
         val   streams      = new ArrayList<StreamOperator>();
@@ -152,7 +152,7 @@ public class NaryBooleanCompiler {
     }
 
     /**
-     * N-ary boolean with only Pure operands. Simple loop at runtime,
+     * N-ary Boolean with only Pure operands. Simple loop at runtime,
      * short-circuits on shortCircuitValue.
      */
     record NaryBooleanPure(
@@ -217,7 +217,7 @@ public class NaryBooleanCompiler {
     }
 
     /**
-     * N-ary boolean with Stream operands, lazy ({@code &&}, {@code ||})
+     * N-ary Boolean with Stream operands, lazy ({@code &&}, {@code ||})
      * variant. {@code evaluate(ctx)} applies stratified short-circuit: pures
      * first (free), then streams in order via {@link StreamOperator#evalChild}.
      * Subsequent streams are skipped (and their attribute dependencies are not added)
@@ -261,7 +261,7 @@ public class NaryBooleanCompiler {
     }
 
     /**
-     * N-ary boolean with Stream operands, eager ({@code &}, {@code |})
+     * N-ary Boolean with Stream operands, eager ({@code &}, {@code |})
      * variant. {@code evaluate(ctx)} applies stratified short-circuit only on
      * the pure stratum (pures first, free). On the stream stratum every child
      * is walked via {@link StreamOperator#evalChild} so all attribute dependencies are
@@ -338,8 +338,8 @@ public class NaryBooleanCompiler {
 
     /**
      * Classifies a single resolved value: returns the error it represents (an
-     * {@link ErrorValue} as-is, a non-boolean as a type-mismatch error), or
-     * {@code null} when it is a boolean that is not the dominator. The
+     * {@link ErrorValue} as-is, a non-Boolean as a type-mismatch error), or
+     * {@code null} when it is a Boolean that is not the dominator. The
      * dominator is handled by the caller before this is reached.
      */
     private static @Nullable Value errorOf(Value v, SourceLocation location) {

@@ -53,11 +53,11 @@ public class SmtddBuilder {
     static final String ERROR_EQUALITY_BRANCH_IN_BINARY_MERGE = "EqualityBranch encountered in binary merge context.";
 
     /**
-     * Builds the SMTDD from analyzed predicates and boolean expressions.
+     * Builds the SMTDD from analyzed predicates and Boolean expressions.
      *
      * @param analysis the semantic analysis result with equality groups and
      * remaining predicates
-     * @param expressions the boolean expressions per formula
+     * @param expressions the Boolean expressions per formula
      * @param maxIndexNodes maximum allowed nodes (0 = unlimited)
      * @return the root SMTDD node
      * @throws IndexSizeLimitExceededException if the node count exceeds the limit

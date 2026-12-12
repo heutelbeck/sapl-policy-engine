@@ -40,7 +40,7 @@ import lombok.val;
  * Seals and unseals a {@link Value} (SOPS style): objects and arrays are
  * traversed so their structure, keys and indices stay in cleartext, and every
  * scalar leaf is replaced by a self-describing {@code ENC[...]} token wrapping
- * the leaf's JSON, so a sealed number, boolean or null round-trips back to its
+ * the leaf's JSON, so a sealed number, Boolean or null round-trips back to its
  * original type, not to a string. A scalar passed directly is sealed on its own.
  * <p>
  * {@code seal}/{@code unseal} are overloaded: passing an {@link ObjectValue}

@@ -79,7 +79,7 @@ class ArithmeticOperatorsTests {
             arguments("add decimals", ADD, Value.of(1.5), Value.of(2.5), Value.of(4.0)),
             arguments("concatenate strings", ADD, Value.of("hello"), Value.of("world"), Value.of("helloworld")),
             arguments("string + number coerces", ADD, Value.of("val:"), Value.of(5), Value.of("val:5")),
-            arguments("string + boolean coerces", ADD, Value.of("flag:"), Value.TRUE, Value.of("flag:true")),
+            arguments("string + Boolean coerces", ADD, Value.of("flag:"), Value.TRUE, Value.of("flag:true")),
             arguments("subtract", SUB, Value.of(5), Value.of(3), Value.of(2)),
             arguments("multiply", MUL, Value.of(3), Value.of(4), Value.of(12)),
             arguments("multiply by zero", MUL, Value.of(5), Value.of(0), Value.of(0)),

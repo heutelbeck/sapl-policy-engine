@@ -44,7 +44,7 @@ class NegationChainTests {
     @CsvSource({ "!true, false", "!!true, true", "!!!true, false", "!!!!false, false", "!(1 < 2), false",
             "!!(1 < 2), true", "!!!(1 < 2), false", "!!(1 == 1), true", "!!(true && false), false",
             "!!(true || false), true", "!!(1 in [1]), true" })
-    @DisplayName("Negations of a boolean cancel in pairs")
+    @DisplayName("Negations of a Boolean cancel in pairs")
     void whenOperandIsBooleanThenNegationsCancelInPairs(String expression, boolean expected) {
         assertThat(evaluateExpression(expression)).isEqualTo(Value.of(expected));
     }

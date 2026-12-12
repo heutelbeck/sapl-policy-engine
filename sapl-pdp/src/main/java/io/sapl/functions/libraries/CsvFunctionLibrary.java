@@ -167,7 +167,7 @@ public class CsvFunctionLibrary {
 
     static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
     static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
-    static final String ERROR_CELL_MUST_BE_SCALAR        = "Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.";
+    static final String ERROR_CELL_MUST_BE_SCALAR        = "Failed to generate CSV: CSV fields must be texts, numbers, Booleans or null.";
     static final String ERROR_DUPLICATE_HEADER_WRITTEN   = "Failed to generate CSV: Duplicate CSV header.";
     static final String ERROR_FAILED_TO_GENERATE_CSV     = "Failed to generate CSV: %s";
     static final String ERROR_FAILED_TO_PARSE_CSV        = "Failed to parse CSV: %s";
@@ -342,7 +342,7 @@ public class CsvFunctionLibrary {
      *
      * @param array the rows to write
      * @return the escaped rows, or {@link Value#UNDEFINED} if a cell is not text,
-     * a number, a boolean or null
+     * a number, a Boolean or null
      */
     private static Value sanitizeAgainstFormulaInjection(ArrayValue array) {
         val builder = ArrayValue.builder();

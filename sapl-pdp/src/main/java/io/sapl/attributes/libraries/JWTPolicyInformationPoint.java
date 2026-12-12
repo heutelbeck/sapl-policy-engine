@@ -276,7 +276,7 @@ public class JWTPolicyInformationPoint {
     /**
      * Reads a JWT from subscription secrets using the configured
      * default secrets key and emits an {@link ObjectValue} carrying the
-     * decoded header, payload, a boolean {@code valid} flag, and the
+     * decoded header, payload, a Boolean {@code valid} flag, and the
      * current {@link ValidityState}. The stream re-emits as the token
      * transitions through IMMATURE, VALID, and EXPIRED.
      *

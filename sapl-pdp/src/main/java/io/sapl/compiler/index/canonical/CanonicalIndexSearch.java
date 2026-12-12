@@ -98,7 +98,7 @@ class CanonicalIndexSearch {
 
             val evaluationResult = predicates.get(i).operator().evaluate(ctx);
 
-            // A non-boolean predicate result (error, or any non-boolean now that the
+            // A non-Boolean predicate result (error, or any non-Boolean now that the
             // body type-check is gone) is treated as a type error: route the formula to
             // the suspect path and reconcile it through Kleene naive.
             if (!(evaluationResult instanceof BooleanValue(var b))) {
@@ -175,7 +175,7 @@ class CanonicalIndexSearch {
 
             val evaluationResult = predicates.get(i).operator().evaluate(ctx);
 
-            // A non-boolean predicate result (error, or any non-boolean now that the
+            // A non-Boolean predicate result (error, or any non-Boolean now that the
             // body type-check is gone) is treated as a type error: route the formula to
             // the suspect path and reconcile it through Kleene naive.
             if (!(evaluationResult instanceof BooleanValue(var b))) {

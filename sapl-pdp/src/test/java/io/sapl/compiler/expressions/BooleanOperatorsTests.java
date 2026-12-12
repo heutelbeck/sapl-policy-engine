@@ -36,7 +36,7 @@ class BooleanOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("when not with boolean then returns expected")
+    @DisplayName("when not with Boolean then returns expected")
     void whenNotWithBooleanThenReturnsExpected(String description, Value input, Value expected) {
         val actual = BooleanOperators.not(input, null);
         assertThat(actual).isEqualTo(expected);
@@ -49,7 +49,7 @@ class BooleanOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("when not with non boolean then returns error")
+    @DisplayName("when not with non Boolean then returns error")
     void whenNotWithNonBooleanThenReturnsError(String description, Value input) {
         val actual = BooleanOperators.not(input, null);
         assertThat(actual).isInstanceOf(ErrorValue.class);
@@ -68,7 +68,7 @@ class BooleanOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("when xor with booleans then returns expected")
+    @DisplayName("when xor with Booleans then returns expected")
     void whenXorWithBooleansThenReturnsExpected(String description, Value a, Value b, Value expected) {
         val actual = BooleanOperators.xor(a, b, null);
         assertThat(actual).isEqualTo(expected);
@@ -83,7 +83,7 @@ class BooleanOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("when xor with non boolean then returns error")
+    @DisplayName("when xor with non Boolean then returns error")
     void whenXorWithNonBooleanThenReturnsError(String description, Value a, Value b) {
         val actual = BooleanOperators.xor(a, b, null);
         assertThat(actual).isInstanceOf(ErrorValue.class);

@@ -170,7 +170,7 @@ refused: malformed
 ---
 refused: malformed
 
-=== a boolean written as 2
+=== a Boolean written as 2
 0a 02 10 02
 ---
 subject: true

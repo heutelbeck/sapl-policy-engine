@@ -30,7 +30,7 @@ import java.util.function.Predicate;
  * and component renderers that conditionally display badges based on data
  * properties.
  * <p>
- * Badges are used to visually highlight status or boolean properties in data
+ * Badges are used to visually highlight status or Boolean properties in data
  * grids, using Vaadin's theme variants
  * (error, primary, success).
  */
@@ -70,7 +70,7 @@ public class Badger {
      * predicate against grid items and
      * displays different badges based on whether the condition is met.
      * <p>
-     * Commonly used in Vaadin grids to show boolean properties as styled badges
+     * Commonly used in Vaadin grids to show Boolean properties as styled badges
      * instead of true/false text.
      *
      * @param <T>

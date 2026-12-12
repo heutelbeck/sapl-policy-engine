@@ -134,9 +134,9 @@ public class BlockingWebClient {
     static final String ERROR_SCHEME_NOT_HTTP                       = "The URI of an HTTP request must have the scheme http or https.";
     static final String ERROR_SCHEME_NOT_WEB_SOCKET                 = "The URI of a WebSocket must have the scheme ws or wss.";
     static final String ERROR_TLS_FAILED                            = "Failed to establish a TLS connection to the server.";
-    static final String ERROR_URL_PARAMETERS_INVALID                = "The urlParameters must be an object of texts, numbers and booleans.";
+    static final String ERROR_URL_PARAMETERS_INVALID                = "The urlParameters must be an object of texts, numbers and Booleans.";
     static final String ERROR_WEB_SOCKET_BINARY_MESSAGE             = "A binary message of a WebSocket cannot be read as a value.";
-    static final String ERROR_WEB_SOCKET_BODY_INVALID               = "The body of a WebSocket request must be a text, a number or a boolean.";
+    static final String ERROR_WEB_SOCKET_BODY_INVALID               = "The body of a WebSocket request must be a text, a number or a Boolean.";
     static final String ERROR_WEB_SOCKET_FAILED                     = "The WebSocket connection failed.";
     static final String ERROR_WEB_SOCKET_FRAGMENT                   = "The URI of a WebSocket must not contain a fragment.";
     static final String ERROR_WEB_SOCKET_HANDSHAKE_FAILED           = "The WebSocket handshake failed.";
@@ -269,7 +269,7 @@ public class BlockingWebClient {
      * normal-closure to the server.
      * <p>
      * The call returns once the handshake is done, which the read timeout
-     * bounds. A text, a number or a boolean as the {@code body} is sent as
+     * bounds. A text, a number or a Boolean as the {@code body} is sent as
      * the first message.
      *
      * @param requestSettings the request settings

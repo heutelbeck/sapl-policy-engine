@@ -46,9 +46,9 @@ import lombok.val;
 public class DnfNormalizer {
 
     /**
-     * Normalizes a boolean expression to DNF.
+     * Normalizes a Boolean expression to DNF.
      *
-     * @param expression the boolean expression tree
+     * @param expression the Boolean expression tree
      * @return the equivalent formula in disjunctive normal form, reduced
      */
     public static DisjunctiveFormula normalize(BooleanExpression expression) {
@@ -56,10 +56,10 @@ public class DnfNormalizer {
     }
 
     /**
-     * Normalizes a boolean expression to DNF, bounding the intermediate clause
+     * Normalizes a Boolean expression to DNF, bounding the intermediate clause
      * count so a pathological AND-of-ORs cannot explode the heap at compile time.
      *
-     * @param expression the boolean expression tree
+     * @param expression the Boolean expression tree
      * @param maxClauses the maximum number of conjunctive clauses permitted in any
      * intermediate formula
      * @return the equivalent formula in disjunctive normal form, reduced

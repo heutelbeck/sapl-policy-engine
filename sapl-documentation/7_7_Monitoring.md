@@ -151,7 +151,7 @@ io.sapl.pdp.embedded:
   metricsEnabled: true
 ```
 
-SAPL Node enables metrics by default. When embedding the PDP as a library, `metricsEnabled` defaults to `false`. When disabled, no metrics are recorded and there is zero runtime overhead. The property is a final boolean that the JIT compiler evaluates at startup. Dead metric recording branches are eliminated entirely.
+SAPL Node enables metrics by default. When embedding the PDP as a library, `metricsEnabled` defaults to `false`. When disabled, no metrics are recorded and there is zero runtime overhead. The property is a final Boolean that the JIT compiler evaluates at startup. Dead metric recording branches are eliminated entirely.
 
 Configure Prometheus to scrape the metrics endpoint:
 

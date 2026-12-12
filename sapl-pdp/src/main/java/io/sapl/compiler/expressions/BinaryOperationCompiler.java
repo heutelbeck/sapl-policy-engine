@@ -57,7 +57,7 @@ public class BinaryOperationCompiler {
             // Key membership (has operator)
             Map.entry(HAS_ONE, HasOperators::hasOne), Map.entry(HAS_ANY, HasOperators::hasAny),
             Map.entry(HAS_ALL, HasOperators::hasAll),
-            // XOR (the only non-short-circuit boolean operator)
+            // XOR (the only non-short-circuit Boolean operator)
             Map.entry(XOR, BooleanOperators::xor));
 
     public CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {

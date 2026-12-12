@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>
  * Run the runnable. If anyone asked again while it was
  * running, run it once more, otherwise exit. No queue, just one
- * boolean for "re-run needed". N triggers arriving during one
+ * Boolean for "re-run needed". N triggers arriving during one
  * in-flight run collapse into one follow-up run.
  * <p>
  * Why: many producer threads can trigger the same subscriber without

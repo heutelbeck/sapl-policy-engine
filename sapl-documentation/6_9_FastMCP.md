@@ -143,7 +143,7 @@ The key must be an X25519 key with a key id (`kid`). A key that cannot be read, 
 
 The names and the nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the node can open, and the node restores its type. The client takes everything in `secrets` as clear text and seals it. It does not look into the values, so a value that was sealed before is sealed again. A subscription without secrets, or with empty ones, is sent as it is.
 
-Without a key the client does not send a subscription that holds secrets, also if only one subscription of a multi-subscription holds them. The decision is `INDETERMINATE`, so the PEP denies, and the client logs `subscription_secrets_not_sealable` without the secrets. The same happens for secrets that cannot be sealed, such as a value that is no text, number, boolean or `None`. Such a subscription is never sent, not on a reconnect either.
+Without a key the client does not send a subscription that holds secrets, also if only one subscription of a multi-subscription holds them. The decision is `INDETERMINATE`, so the PEP denies, and the client logs `subscription_secrets_not_sealable` without the secrets. The same happens for secrets that cannot be sealed, such as a value that is no text, number, Boolean or `None`. Such a subscription is never sent, not on a reconnect either.
 
 `allow_unsealed_subscription_secrets` lets the secrets leave as given, for a node with `io.sapl.node.allowUnsealedSubscriptionSecrets`. The client logs the warning `unsealed_subscription_secrets_allowed` once when it is configured. With TLS every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read the secrets. Without TLS everyone on the network path can. A key wins over this setting.
 
@@ -349,7 +349,7 @@ The tool executes first. Then the middleware builds the authorization subscripti
 
 #### Auth Path Lifecycle
 
-The `auth=sapl()` path uses gate-level enforcement only. It builds the subscription, queries the PDP, runs `DECISION` handlers with obligations strict and advice best-effort, and returns a boolean. Resource replacement in the auth path is not supported and causes denial. There is no argument modification, result transformation, or error mapping.
+The `auth=sapl()` path uses gate-level enforcement only. It builds the subscription, queries the PDP, runs `DECISION` handlers with obligations strict and advice best-effort, and returns a Boolean. Resource replacement in the auth path is not supported and causes denial. There is no argument modification, result transformation, or error mapping.
 
 ### Constraint Handlers
 

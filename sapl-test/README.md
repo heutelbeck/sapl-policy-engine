@@ -677,8 +677,8 @@ Examples:
   > text [StringOrStringMatcher](#StringOrStringMatcher)?
 * a number node (optionally with a specific number)
   > number [Number]?
-* a boolean node (optionally specify if true or false is expected)
-  > boolean [Boolean]?
+* a Boolean node (optionally specify if true or false is expected)
+  > Boolean [Boolean]?
 * an array node (optionally with a matcher)
   > array (where [JsonArrayMatcher](#JsonArrayMatcher))?
 * an object node (optionally with a matcher)

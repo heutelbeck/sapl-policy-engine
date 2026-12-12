@@ -300,7 +300,7 @@ SaplModule.forRoot({
 
 The key is a JWK with a key id, as `sapl bundle keygen-secrets -o pdp` writes it to `pdp.pub.jwk`. The node holds the private key `pdp.jwk` in `io.sapl.pdp.embedded.secrets.privateKeyPaths`. The library reads no files, so the application reads the key file.
 
-- Names and nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the PDP can open. The PDP restores a number, a boolean or `null` to its type.
+- Names and nesting of the secrets stay readable. Every value becomes an `ENC[...]` token that only the PDP can open. The PDP restores a number, a Boolean or `null` to its type.
 - The client takes every value as clear text. A text that already looks like `ENC[...]` is sealed like any other text. Hand the client clear secrets.
 - A key that is no X25519 JWK or names no key id fails the start of the application.
 - Secrets that cannot be sealed fail the call, and nothing is sent. `decideOnce` and `multiDecideAllOnce` reject, the streaming methods throw.
@@ -621,7 +621,7 @@ The streaming pipeline is a four-state machine over the decision verbs. It start
 
 ### Two Flags
 
-`@StreamEnforce` carries two boolean flags, both defaulting to `false`. Each addresses one orthogonal concern.
+`@StreamEnforce` carries two Boolean flags, both defaulting to `false`. Each addresses one orthogonal concern.
 
 ```typescript
 @StreamEnforce({
