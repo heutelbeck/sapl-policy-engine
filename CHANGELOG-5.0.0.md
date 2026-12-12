@@ -166,6 +166,7 @@
 - Corrected functions: `array.sort`, `array.range`, `math.clamp`, `string.join`, `bitwise`, `permissions`, `cidr.merge`, `keys.jwkFromPublicKey`, `signature`, `x509.hasDnsName`, `xml.xmlToVal`, `time.durationFromISO`, `geo.geodesicDistance` and `jsonschema` with external schemas.
 - The schemas of `<traccar.server>`, `<traccar.device>`, `<traccar.devices>` and `<traccar.traccarPosition>` allow `null` for the members that Traccar answers as `null`. One trailing slash of the `baseUrl` of a Traccar server is ignored.
 - An error of a function carries the location of the call.
+- The error for a call that matches no function, or several equally well, names the function and the number of arguments. It no longer shows the values of the arguments.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
 - A value nested so deeply that it overflows the stack while a decision is reported, compared or answered once no longer silences or ends a subscription. The subscriber gets INDETERMINATE and later decisions, decide-once over HTTP and RSocket answers INDETERMINATE, and the failure is logged instead of printed to stderr.
 - A JSON schema validation that exhausts the stack is an error that says so.

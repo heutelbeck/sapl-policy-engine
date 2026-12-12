@@ -65,12 +65,12 @@ import lombok.val;
  */
 public class DefaultFunctionBroker implements FunctionBroker {
 
-    static final String ERROR_AMBIGUOUS_FUNCTION_MATCH       = "Ambiguous function match for %s. Multiple registered functions match this invocation equally well.";
+    static final String ERROR_AMBIGUOUS_FUNCTION_MATCH       = "Ambiguous function match for '%s' with an argument count of %d. Multiple registered functions match this invocation equally well.";
     static final String ERROR_FUNCTION_COLLISION             = "Function collision error for '%s'. A function with the same signature already exists.";
     static final String ERROR_INVOCATION_NULL                = "Function invocation must not be null.";
     static final String ERROR_LIBRARY_INSTANCE_NULL          = "Library instance must not be null.";
     static final String ERROR_NO_FUNCTION_LIBRARY_ANNOTATION = "Provided class has no @FunctionLibrary annotation.";
-    static final String ERROR_NO_MATCHING_FUNCTION_FOUND     = "No matching function found for %s.";
+    static final String ERROR_NO_MATCHING_FUNCTION_FOUND     = "No matching function found for '%s' with an argument count of %d.";
 
     private static final int DEFAULT_CACHE_SIZE = 10_000;
 
@@ -232,12 +232,14 @@ public class DefaultFunctionBroker implements FunctionBroker {
     private Value invokeFunction(FunctionInvocation invocation) {
         val resolution = resolve(invocation.functionName().full(), invocation.argumentCount());
         if (resolution.ambiguous()) {
-            return Value.error(ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation);
+            return Value.error(ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation.functionName().full(),
+                    invocation.argumentCount());
         }
         if (resolution.bestMatch() != null) {
             return resolution.bestMatch().function().apply(invocation);
         }
-        return Value.error(ERROR_NO_MATCHING_FUNCTION_FOUND, invocation);
+        return Value.error(ERROR_NO_MATCHING_FUNCTION_FOUND, invocation.functionName().full(),
+                invocation.argumentCount());
     }
 
     private Resolution resolve(String functionName, int argumentCount) {

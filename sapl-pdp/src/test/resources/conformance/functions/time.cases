@@ -1787,7 +1787,7 @@ value: -254
 time.ageInMonths
 "2000-01-15"
 ---
-error: No matching function found for FunctionInvocation[functionName=time.ageInMonths, arguments=["2000-01-15"]].
+error: No matching function found for 'time.ageInMonths' with an argument count of 1.
 
 === the last supported instant uses regional future rules
 time.toZone

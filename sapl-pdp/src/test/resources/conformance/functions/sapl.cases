@@ -7,4 +7,4 @@ number of arguments are here.
 sapl.info
 1
 ---
-error: No matching function found for FunctionInvocation[functionName=sapl.info, arguments=[1]].
+error: No matching function found for 'sapl.info' with an argument count of 1.

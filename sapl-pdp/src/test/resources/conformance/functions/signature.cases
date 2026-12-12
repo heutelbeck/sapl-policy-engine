@@ -1290,7 +1290,7 @@ signature.isValidEd25519
 "hello"
 "e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
 ---
-error: No matching function found for FunctionInvocation[functionName=signature.isValidEd25519, arguments=["hello", "e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"]].
+error: No matching function found for 'signature.isValidEd25519' with an argument count of 2.
 
 === Ed25519 rejects the identity public key
 signature.isValidEd25519

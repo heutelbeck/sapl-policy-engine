@@ -80,14 +80,14 @@ error: Argument must be a text, array, or object.
 === the length without an argument
 standard.length
 ---
-error: No matching function found for FunctionInvocation[functionName=standard.length, arguments=[]].
+error: No matching function found for 'standard.length' with an argument count of 0.
 
 === the length of two arguments
 standard.length
 "a"
 "b"
 ---
-error: No matching function found for FunctionInvocation[functionName=standard.length, arguments=["a", "b"]].
+error: No matching function found for 'standard.length' with an argument count of 2.
 
 === a text as text
 standard.toString
@@ -240,4 +240,4 @@ value: null
 standard.onErrorMap
 999
 ---
-error: No matching function found for FunctionInvocation[functionName=standard.onErrorMap, arguments=[999]].
+error: No matching function found for 'standard.onErrorMap' with an argument count of 1.

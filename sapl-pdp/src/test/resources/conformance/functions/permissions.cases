@@ -1572,7 +1572,7 @@ value: -1
 permissions.posixRead
 1
 ---
-error: No matching function found for FunctionInvocation[functionName=permissions.posixRead, arguments=[1]].
+error: No matching function found for 'permissions.posixRead' with an argument count of 1.
 
 === the bit 0
 permissions.bit

@@ -195,7 +195,8 @@ class DefaultFunctionBrokerTests {
         val invocation = new FunctionInvocation("nonexistent.function", List.of());
         val result     = broker.evaluateFunction(invocation);
 
-        assertThat(result).isEqualTo(Value.error(DefaultFunctionBroker.ERROR_NO_MATCHING_FUNCTION_FOUND, invocation));
+        assertThat(result).isEqualTo(
+                Value.error(DefaultFunctionBroker.ERROR_NO_MATCHING_FUNCTION_FOUND, "nonexistent.function", 0));
     }
 
     @Test
@@ -388,7 +389,8 @@ class DefaultFunctionBrokerTests {
         val invocation = new FunctionInvocation("ambiguous.fn", List.of(Value.of("argument")));
         val result     = broker.evaluateFunction(invocation);
 
-        assertThat(result).isEqualTo(Value.error(DefaultFunctionBroker.ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation));
+        assertThat(result)
+                .isEqualTo(Value.error(DefaultFunctionBroker.ERROR_AMBIGUOUS_FUNCTION_MATCH, "ambiguous.fn", 1));
     }
 
     private static FunctionSpecification overload(String fullName, int arity) {

@@ -1231,11 +1231,11 @@ value: "undefined"
 === typeOf without an argument
 reflect.typeOf
 ---
-error: No matching function found for FunctionInvocation[functionName=reflect.typeOf, arguments=[]].
+error: No matching function found for 'reflect.typeOf' with an argument count of 0.
 
 === isArray with two arguments
 reflect.isArray
 1
 2
 ---
-error: No matching function found for FunctionInvocation[functionName=reflect.isArray, arguments=[1, 2]].
+error: No matching function found for 'reflect.isArray' with an argument count of 2.

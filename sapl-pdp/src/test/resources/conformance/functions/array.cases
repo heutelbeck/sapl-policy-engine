@@ -76,7 +76,7 @@ error: The argument 1 of the function 'array.difference' must be an array, but w
 array.difference
 [1]
 ---
-error: No matching function found for FunctionInvocation[functionName=array.difference, arguments=[[1]]].
+error: No matching function found for 'array.difference' with an argument count of 1.
 
 === the union of arrays
 array.union

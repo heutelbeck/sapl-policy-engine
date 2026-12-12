@@ -322,9 +322,9 @@ digest.sha256
 "a"
 "b"
 ---
-error: No matching function found for FunctionInvocation[functionName=digest.sha256, arguments=["a", "b"]].
+error: No matching function found for 'digest.sha256' with an argument count of 2.
 
 === SHA-256 called without arguments
 digest.sha256
 ---
-error: No matching function found for FunctionInvocation[functionName=digest.sha256, arguments=[]].
+error: No matching function found for 'digest.sha256' with an argument count of 0.
