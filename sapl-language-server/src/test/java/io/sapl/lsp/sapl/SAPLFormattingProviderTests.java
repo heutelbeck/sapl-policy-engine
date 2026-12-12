@@ -18,14 +18,19 @@
 package io.sapl.lsp.sapl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @DisplayName("SAPL formatting provider")
 class SAPLFormattingProviderTests {
@@ -163,53 +168,37 @@ class SAPLFormattingProviderTests {
     @DisplayName("expression formatting")
     class ExpressionFormatting {
 
-        @Test
-        @DisplayName("formats binary operators with spaces")
-        void whenBinaryOperators_thenFormatsWithSpaces() {
-            var document = new SAPLParsedDocument("test.sapl", """
-                    policy "test"
-                    permit
-                        action=="read";
-                    """);
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("formats an expression")
+        void whenExpressionIsFormatted_thenTheTextHoldsTheFormattedExpression(String description, String source,
+                String formattedExpression) {
+            var document = new SAPLParsedDocument("test.sapl", source);
 
             var edits = provider.provideFormatting(document);
 
             assertThat(edits).hasSize(1).first()
-                    .satisfies(edit -> assertThat(edit.getNewText()).contains("action == \"read\""));
+                    .satisfies(edit -> assertThat(edit.getNewText()).contains(formattedExpression));
         }
 
-        @Test
-        @DisplayName("keeps a prefix operator at the start of a subtemplate")
-        void whenSubtemplateStartsWithPrefixOperator_thenKeepsOperator() {
-            var document = new SAPLParsedDocument("test.sapl", """
+        static Stream<Arguments> whenExpressionIsFormatted_thenTheTextHoldsTheFormattedExpression() {
+            return Stream.of(arguments("formats binary operators with spaces", """
+                    policy "test"
+                    permit
+                        action=="read";
+                    """, "action == \"read\""), arguments("keeps a prefix operator at the start of a subtemplate", """
                     policy "test"
                     permit
                     transform
                         resource.flags::!@
-                    """);
-
-            var edits = provider.provideFormatting(document);
-
-            assertThat(edits).hasSize(1).first()
-                    .satisfies(edit -> assertThat(edit.getNewText()).contains("resource.flags :: !@"));
-        }
-
-        @Test
-        @DisplayName("formats function calls with spaces after commas")
-        void whenFunctionCallWithArgs_thenFormatsWithCommaSpaces() {
-            var document = new SAPLParsedDocument("test.sapl", """
+                    """, "resource.flags :: !@"), arguments("formats function calls with spaces after commas", """
                     import filter.blacken
 
                     policy "test"
                     permit
                     transform
                         resource |- { @.field : blacken(2,0,"\\u2588") }
-                    """);
-
-            var edits = provider.provideFormatting(document);
-
-            assertThat(edits).hasSize(1).first()
-                    .satisfies(edit -> assertThat(edit.getNewText()).contains("blacken(2, 0, \"\\u2588\")"));
+                    """, "blacken(2, 0, \"\\u2588\")"));
         }
 
     }
