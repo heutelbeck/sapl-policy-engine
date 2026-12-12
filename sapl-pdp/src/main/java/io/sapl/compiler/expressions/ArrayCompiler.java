@@ -75,9 +75,6 @@ public class ArrayCompiler {
         val builder = ArrayValue.builder();
         for (val e : compiled) {
             val v = (Value) e;
-            if (v instanceof ErrorValue) {
-                return v;
-            }
             if (!(v instanceof UndefinedValue)) {
                 builder.add(v);
             }
