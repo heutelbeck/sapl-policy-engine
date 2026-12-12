@@ -25,8 +25,8 @@ import lombok.val;
 /**
  * Comparison operations for SAPL expression evaluation.
  * <p>
- * Supports equality testing, containment checking in collections, and regular
- * expression matching.
+ * Supports equality testing and containment checking in arrays, objects and
+ * texts.
  */
 @UtilityClass
 public class ComparisonOperators {
@@ -50,6 +50,38 @@ public class ComparisonOperators {
     }
 
     /**
+     * {@code needles any in haystack}: true if at least one element of needles
+     * is contained in haystack.
+     */
+    public static Value anyIn(Value needles, Value haystack, SourceLocation location) {
+        return eachIn(needles, haystack, location, true);
+    }
+
+    /**
+     * {@code needles all in haystack}: true if all elements of needles are
+     * contained in haystack.
+     */
+    public static Value allIn(Value needles, Value haystack, SourceLocation location) {
+        return eachIn(needles, haystack, location, false);
+    }
+
+    // Looks the needles up one after the other, until a lookup returns the
+    // deciding result or fails. If no lookup decides, the result is the opposite.
+    private static Value eachIn(Value needles, Value haystack, SourceLocation location, boolean deciding) {
+        if (!(needles instanceof ArrayValue arr)) {
+            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, ValueKindNames.of(needles));
+        }
+        for (int i = 0; i < arr.size(); i++) {
+            val result = isContainedIn(arr.get(i), haystack, location);
+            if (result instanceof ErrorValue
+                    || result instanceof BooleanValue(var contained) && contained == deciding) {
+                return result;
+            }
+        }
+        return deciding ? Value.FALSE : Value.TRUE;
+    }
+
+    /**
      * Tests whether a value is contained in a collection or string.
      * <p>
      * Supports:
@@ -59,42 +91,6 @@ public class ComparisonOperators {
      * <li>Substring matching in strings</li>
      * </ul>
      */
-    public static Value anyIn(Value needles, Value haystack, SourceLocation location) {
-        if (!(needles instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, ValueKindNames.of(needles));
-        }
-        for (int i = 0; i < arr.size(); i++) {
-            val result = isContainedIn(arr.get(i), haystack, location);
-            if (result instanceof ErrorValue) {
-                return result;
-            }
-            if (Value.TRUE.equals(result)) {
-                return Value.TRUE;
-            }
-        }
-        return Value.FALSE;
-    }
-
-    /**
-     * {@code needles all in haystack}: true if all elements of needles are
-     * contained in haystack.
-     */
-    public static Value allIn(Value needles, Value haystack, SourceLocation location) {
-        if (!(needles instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_ANY_ALL_IN_LHS_MUST_BE_ARRAY, ValueKindNames.of(needles));
-        }
-        for (int i = 0; i < arr.size(); i++) {
-            val result = isContainedIn(arr.get(i), haystack, location);
-            if (result instanceof ErrorValue) {
-                return result;
-            }
-            if (Value.FALSE.equals(result)) {
-                return Value.FALSE;
-            }
-        }
-        return Value.TRUE;
-    }
-
     public static Value isContainedIn(Value needle, Value haystack, SourceLocation location) {
         return switch (haystack) {
         case ArrayValue array                                                      ->

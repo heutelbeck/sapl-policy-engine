@@ -22,6 +22,8 @@ import io.sapl.api.shared.ValueKindNames;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
+import java.util.function.BiPredicate;
+
 /**
  * Key membership operations for the {@code has} operator.
  * <p>
@@ -56,31 +58,21 @@ public class HasOperators {
      * {@code obj has any ["a", "b"]} checks if at least one key exists.
      */
     public static Value hasAny(Value base, Value keys, SourceLocation location) {
-        if (keys instanceof UndefinedValue || base instanceof UndefinedValue) {
-            return Value.FALSE;
-        }
-        if (!(keys instanceof ArrayValue arr)) {
-            return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_ARRAY, ValueKindNames.of(keys));
-        }
-        val elementError = validateStringElements(arr, location);
-        if (elementError != null) {
-            return elementError;
-        }
-        if (!(base instanceof ObjectValue obj)) {
-            return Value.FALSE;
-        }
-        for (int i = 0; i < arr.size(); i++) {
-            if (arr.get(i) instanceof TextValue(var k) && obj.containsKey(k)) {
-                return Value.TRUE;
-            }
-        }
-        return Value.FALSE;
+        return onObjectAndKeys(base, keys, location, HasOperators::hasAnyKey);
     }
 
     /**
      * {@code obj has all ["a", "b"]} checks if all keys exist.
      */
     public static Value hasAll(Value base, Value keys, SourceLocation location) {
+        return onObjectAndKeys(base, keys, location, HasOperators::hasAllKeys);
+    }
+
+    // Asks an object for keys. Without an object and keys to ask it for, the
+    // result is decided: an error for keys that are no array of strings, whatever
+    // the base is, and otherwise false.
+    private static Value onObjectAndKeys(Value base, Value keys, SourceLocation location,
+            BiPredicate<ObjectValue, ArrayValue> question) {
         if (keys instanceof UndefinedValue || base instanceof UndefinedValue) {
             return Value.FALSE;
         }
@@ -94,12 +86,29 @@ public class HasOperators {
         if (!(base instanceof ObjectValue obj)) {
             return Value.FALSE;
         }
-        for (int i = 0; i < arr.size(); i++) {
-            if (arr.get(i) instanceof TextValue(var k) && !obj.containsKey(k)) {
-                return Value.FALSE;
+        return question.test(obj, arr) ? Value.TRUE : Value.FALSE;
+    }
+
+    private static boolean hasAnyKey(ObjectValue object, ArrayValue keys) {
+        for (val key : keys) {
+            if (hasKey(object, key)) {
+                return true;
             }
         }
-        return Value.TRUE;
+        return false;
+    }
+
+    private static boolean hasAllKeys(ObjectValue object, ArrayValue keys) {
+        for (val key : keys) {
+            if (!hasKey(object, key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasKey(ObjectValue object, Value key) {
+        return key instanceof TextValue(var text) && object.containsKey(text);
     }
 
     /**
