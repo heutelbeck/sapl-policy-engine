@@ -556,7 +556,10 @@ By using the bracket notation, a set of multiple array indices (numbers) can be 
 
 #### Attribute Union `["attribute1", "attribute2", …​]`
 
-By using the bracket notation, a set of multiple attribute keys (strings) can be denoted separated by commas. This returns an array containing the values of the denoted attributes. Since a **set** of attribute keys is specified, the keys' order is ignored, and duplicate elements are removed. As attributes have no order, the sorting of the resulting array is not specified. Attributes that do not exist are ignored.
+By using the bracket notation, a set of multiple attribute keys (strings) can be denoted separated by commas. This returns an array containing the values of the denoted attributes, in the order in which the keys are written. Since a **set** of attribute keys is specified, a key that is written more than once selects its value once, at its first position. Attributes that do not exist are ignored.
+
+
+> `["b", "a"]` returns the value of `b` before the value of `a`. Both `["a", "a", "b"]` and `["a", "b"]` return the same result.
 
 #### Attribute Selection on Array
 
