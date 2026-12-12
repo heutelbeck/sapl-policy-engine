@@ -95,7 +95,7 @@ class OperandsInErrorsTests {
                         StratifiedBooleanOperationCompiler.asBoolean(Value.of(5), null),
                         BooleanOperators.ERROR_TYPE_MISMATCH.formatted(Value.of(5))),
                 arguments("true && array && true",
-                        NaryBooleanCompiler.compile(List.of(Value.TRUE, ARRAY, Value.TRUE), null, Value.FALSE),
+                        NaryBooleanCompiler.compileLazyConjunction(List.of(Value.TRUE, ARRAY, Value.TRUE), null),
                         BooleanOperators.ERROR_TYPE_MISMATCH.formatted(anArray)),
                 arguments("array in 5", ComparisonOperators.isContainedIn(ARRAY, Value.of(5), null),
                         ComparisonOperators.ERROR_IN_TYPE_MISMATCH.formatted(anArray, Value.of(5))),

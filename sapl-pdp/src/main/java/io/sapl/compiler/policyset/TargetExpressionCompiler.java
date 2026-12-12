@@ -42,8 +42,8 @@ public class TargetExpressionCompiler {
         // AND coerces a non-Boolean result to a type error (identical to a body
         // condition) while leaving the Boolean structure transparent to the index.
         val compiledTarget = targetExpression == null ? Value.TRUE
-                : NaryBooleanCompiler.compile(List.of(ExpressionCompiler.compile(targetExpression, ctx)),
-                        targetExpression.location(), Value.FALSE);
+                : NaryBooleanCompiler.compileLazyConjunction(List.of(ExpressionCompiler.compile(targetExpression, ctx)),
+                        targetExpression.location());
         if (compiledTarget instanceof ErrorValue error) {
             throw new SaplCompilerException(ERROR_TARGET_STATIC.formatted(error), targetExpression.location());
         }

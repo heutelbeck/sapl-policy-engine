@@ -28,6 +28,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.expressions.Connective.CONJUNCTION;
+import static io.sapl.compiler.expressions.Connective.DISJUNCTION;
 import static io.sapl.compiler.operators.BooleanOperators.typeMismatch;
 
 /**
@@ -69,43 +71,44 @@ public class StratifiedBooleanOperationCompiler {
 
     public static CompiledExpression compile(CompiledExpression left, CompiledExpression right, BinaryOperatorType op,
             SourceLocation location) {
-        val isAnd   = isConjunction(op, location);
-        val isEager = op == BinaryOperatorType.EAGER_AND || op == BinaryOperatorType.EAGER_OR;
+        val connective = connectiveOf(op, location);
+        val isEager    = op == BinaryOperatorType.EAGER_AND || op == BinaryOperatorType.EAGER_OR;
 
         return switch (left) {
         case Value lv          -> switch (right) {
-                           case Value rv              -> compileValueValue(lv, rv, isAnd, location);
-                           case PureOperator rp       -> compileValuePure(lv, rp, isAnd, location);
-                           case StreamOperator rs     -> compileValueStream(lv, rs, isAnd, location);
+                           case Value rv              -> compileValueValue(lv, rv, connective, location);
+                           case PureOperator rp       -> compileValuePure(lv, rp, connective, location);
+                           case StreamOperator rs     -> compileValueStream(lv, rs, connective, location);
                            };
         case PureOperator lp   -> switch (right) {
-                           case Value rv              -> compileValuePure(rv, lp, isAnd, location);
-                           case PureOperator rp       -> compilePurePure(lp, rp, isAnd, location);
-                           case StreamOperator rs     -> compilePureStream(lp, rs, isAnd, location);
+                           case Value rv              -> compileValuePure(rv, lp, connective, location);
+                           case PureOperator rp       -> compilePurePure(lp, rp, connective, location);
+                           case StreamOperator rs     -> compilePureStream(lp, rs, connective, location);
                            };
         case StreamOperator ls -> switch (right) {
-                           case Value rv              -> compileValueStream(rv, ls, isAnd, location);
-                           case PureOperator rp       -> compilePureStream(rp, ls, isAnd, location);
-                           case StreamOperator rs     -> compileStreamStream(ls, rs, isAnd, isEager, location);
+                           case Value rv              -> compileValueStream(rv, ls, connective, location);
+                           case PureOperator rp       -> compilePureStream(rp, ls, connective, location);
+                           case StreamOperator rs     -> compileStreamStream(ls, rs, connective, isEager, location);
                            };
         };
     }
 
-    private static boolean isConjunction(BinaryOperatorType op, SourceLocation location) {
+    private static Connective connectiveOf(BinaryOperatorType op, SourceLocation location) {
         return switch (op) {
-        case LAZY_AND, EAGER_AND -> true;
-        case LAZY_OR, EAGER_OR   -> false;
+        case LAZY_AND, EAGER_AND -> CONJUNCTION;
+        case LAZY_OR, EAGER_OR   -> DISJUNCTION;
         default                  ->
             throw new SaplCompilerException(ERROR_NOT_A_BOOLEAN_OPERATOR.formatted(op), location);
         };
     }
 
-    private CompiledExpression compileValueValue(Value v1, Value v2, boolean isAnd, SourceLocation location) {
-        return combine(v1, v2, isAnd, location);
+    private CompiledExpression compileValueValue(Value v1, Value v2, Connective connective, SourceLocation location) {
+        return combine(v1, v2, connective, location);
     }
 
-    private CompiledExpression compileValuePure(Value v, PureOperator p, boolean isAnd, SourceLocation location) {
-        val dominator = isAnd ? Value.FALSE : Value.TRUE;
+    private CompiledExpression compileValuePure(Value v, PureOperator p, Connective connective,
+            SourceLocation location) {
+        val dominator = connective.dominator();
         if (v instanceof BooleanValue) {
             if (dominator.equals(v)) {
                 return dominator;
@@ -116,13 +119,14 @@ public class StratifiedBooleanOperationCompiler {
         // v is a constant error or non-Boolean: it cannot fold, so combine it with the
         // pure operand at runtime. A dominating pure value still wins.
         val constant = new ConstantErrorPredicate(asError(v, location), location);
-        return isAnd
+        return connective == CONJUNCTION
                 ? new LazyAndPurePure(constant, p, location, p.isDependingOnSubscription(), p.isRelativeExpression())
                 : new LazyOrPurePure(constant, p, location, p.isDependingOnSubscription(), p.isRelativeExpression());
     }
 
-    private CompiledExpression compileValueStream(Value v, StreamOperator s, boolean isAnd, SourceLocation location) {
-        val dominator = isAnd ? Value.FALSE : Value.TRUE;
+    private CompiledExpression compileValueStream(Value v, StreamOperator s, Connective connective,
+            SourceLocation location) {
+        val dominator = connective.dominator();
         if (v instanceof BooleanValue) {
             if (dominator.equals(v)) {
                 return dominator;
@@ -130,28 +134,31 @@ public class StratifiedBooleanOperationCompiler {
             return new LazyValueStream(s, location);
         }
         val constant = new ConstantErrorPredicate(asError(v, location), location);
-        return isAnd ? new LazyAndPureStream(constant, s, location) : new LazyOrPureStream(constant, s, location);
+        return connective == CONJUNCTION ? new LazyAndPureStream(constant, s, location)
+                : new LazyOrPureStream(constant, s, location);
     }
 
-    private CompiledExpression compilePurePure(PureOperator p1, PureOperator p2, boolean isAnd,
+    private CompiledExpression compilePurePure(PureOperator p1, PureOperator p2, Connective connective,
             SourceLocation location) {
         val depending  = p1.isDependingOnSubscription() || p2.isDependingOnSubscription();
         val isRelative = p1.isRelativeExpression() || p2.isRelativeExpression();
-        return isAnd ? new LazyAndPurePure(p1, p2, location, depending, isRelative)
+        return connective == CONJUNCTION ? new LazyAndPurePure(p1, p2, location, depending, isRelative)
                 : new LazyOrPurePure(p1, p2, location, depending, isRelative);
     }
 
-    private CompiledExpression compilePureStream(PureOperator p, StreamOperator s, boolean isAnd,
+    private CompiledExpression compilePureStream(PureOperator p, StreamOperator s, Connective connective,
             SourceLocation location) {
-        return isAnd ? new LazyAndPureStream(p, s, location) : new LazyOrPureStream(p, s, location);
+        return connective == CONJUNCTION ? new LazyAndPureStream(p, s, location) : new LazyOrPureStream(p, s, location);
     }
 
-    private CompiledExpression compileStreamStream(StreamOperator s1, StreamOperator s2, boolean isAnd, boolean isEager,
-            SourceLocation location) {
+    private CompiledExpression compileStreamStream(StreamOperator s1, StreamOperator s2, Connective connective,
+            boolean isEager, SourceLocation location) {
         if (isEager) {
-            return isAnd ? new EagerAndStreamStream(s1, s2, location) : new EagerOrStreamStream(s1, s2, location);
+            return connective == CONJUNCTION ? new EagerAndStreamStream(s1, s2, location)
+                    : new EagerOrStreamStream(s1, s2, location);
         }
-        return isAnd ? new LazyAndStreamStream(s1, s2, location) : new LazyOrStreamStream(s1, s2, location);
+        return connective == CONJUNCTION ? new LazyAndStreamStream(s1, s2, location)
+                : new LazyOrStreamStream(s1, s2, location);
     }
 
     /**
@@ -176,8 +183,8 @@ public class StratifiedBooleanOperationCompiler {
      * error (an {@link ErrorValue}, or a non-Boolean as a type mismatch) is
      * returned, and only when neither operand errors is the identity returned.
      */
-    private static Value combine(Value a, Value b, boolean isAnd, SourceLocation location) {
-        val dominator = isAnd ? Value.FALSE : Value.TRUE;
+    private static Value combine(Value a, Value b, Connective connective, SourceLocation location) {
+        val dominator = connective.dominator();
         if (dominator.equals(a) || dominator.equals(b)) {
             return dominator;
         }
@@ -189,7 +196,7 @@ public class StratifiedBooleanOperationCompiler {
         if (errorB != null) {
             return errorB;
         }
-        return isAnd ? Value.TRUE : Value.FALSE;
+        return connective.identity();
     }
 
     /**
@@ -246,17 +253,17 @@ public class StratifiedBooleanOperationCompiler {
             if (Value.FALSE.equals(v1)) {
                 return Value.FALSE;
             }
-            return combine(v1, p2.evaluate(ctx), true, location);
+            return combine(v1, p2.evaluate(ctx), CONJUNCTION, location);
         }
 
         @Override
         public long semanticHash() {
-            return SemanticOperands.connectiveHash(List.of(p1, p2), Value.FALSE);
+            return SemanticOperands.connectiveHash(List.of(p1, p2), CONJUNCTION);
         }
 
         @Override
         public boolean semanticEquals(@Nullable PureOperator other) {
-            return SemanticOperands.areEqualConnectives(List.of(p1, p2), Value.FALSE, other);
+            return SemanticOperands.areEqualConnectives(List.of(p1, p2), CONJUNCTION, other);
         }
 
         @Override
@@ -278,17 +285,17 @@ public class StratifiedBooleanOperationCompiler {
             if (Value.TRUE.equals(v1)) {
                 return Value.TRUE;
             }
-            return combine(v1, p2.evaluate(ctx), false, location);
+            return combine(v1, p2.evaluate(ctx), DISJUNCTION, location);
         }
 
         @Override
         public long semanticHash() {
-            return SemanticOperands.connectiveHash(List.of(p1, p2), Value.TRUE);
+            return SemanticOperands.connectiveHash(List.of(p1, p2), DISJUNCTION);
         }
 
         @Override
         public boolean semanticEquals(@Nullable PureOperator other) {
-            return SemanticOperands.areEqualConnectives(List.of(p1, p2), Value.TRUE, other);
+            return SemanticOperands.areEqualConnectives(List.of(p1, p2), DISJUNCTION, other);
         }
 
         @Override
@@ -302,12 +309,12 @@ public class StratifiedBooleanOperationCompiler {
      * The first operand did not decide the value alone, so the result is
      * unbound as long as the second is.
      */
-    private static StreamEvaluation combined(Value left, StreamResult right, boolean isAnd, SourceLocation location,
-            AttributeDependencies attributeDependencies) {
+    private static StreamEvaluation combined(Value left, StreamResult right, Connective connective,
+            SourceLocation location, AttributeDependencies attributeDependencies) {
         return switch (right) {
         case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
         case Value rightValue ->
-            new StreamEvaluation(combine(left, rightValue, isAnd, location), attributeDependencies);
+            new StreamEvaluation(combine(left, rightValue, connective, location), attributeDependencies);
         };
     }
 
@@ -330,7 +337,7 @@ public class StratifiedBooleanOperationCompiler {
             if (Value.FALSE.equals(pv)) {
                 return new StreamEvaluation(Value.FALSE, attributeDependencies);
             }
-            return combined(pv, evalChild(s, ctx, attributeDependencies), true, location, attributeDependencies);
+            return combined(pv, evalChild(s, ctx, attributeDependencies), CONJUNCTION, location, attributeDependencies);
         }
     }
 
@@ -342,7 +349,7 @@ public class StratifiedBooleanOperationCompiler {
             if (Value.TRUE.equals(pv)) {
                 return new StreamEvaluation(Value.TRUE, attributeDependencies);
             }
-            return combined(pv, evalChild(s, ctx, attributeDependencies), false, location, attributeDependencies);
+            return combined(pv, evalChild(s, ctx, attributeDependencies), DISJUNCTION, location, attributeDependencies);
         }
     }
 
@@ -355,7 +362,7 @@ public class StratifiedBooleanOperationCompiler {
             case Unbound unbound                          -> new StreamEvaluation(unbound, attributeDependencies);
             case Value left when Value.FALSE.equals(left) -> new StreamEvaluation(Value.FALSE, attributeDependencies);
             case Value left                               ->
-                combined(left, evalChild(s2, ctx, attributeDependencies), true, location, attributeDependencies);
+                combined(left, evalChild(s2, ctx, attributeDependencies), CONJUNCTION, location, attributeDependencies);
             };
         }
     }
@@ -368,7 +375,7 @@ public class StratifiedBooleanOperationCompiler {
             case Unbound unbound                         -> new StreamEvaluation(unbound, attributeDependencies);
             case Value left when Value.TRUE.equals(left) -> new StreamEvaluation(Value.TRUE, attributeDependencies);
             case Value left                              ->
-                combined(left, evalChild(s2, ctx, attributeDependencies), false, location, attributeDependencies);
+                combined(left, evalChild(s2, ctx, attributeDependencies), DISJUNCTION, location, attributeDependencies);
             };
         }
     }
@@ -384,7 +391,8 @@ public class StratifiedBooleanOperationCompiler {
                 return new StreamEvaluation(Value.FALSE, attributeDependencies);
             }
             if (left instanceof Value leftValue && right instanceof Value rightValue) {
-                return new StreamEvaluation(combine(leftValue, rightValue, true, location), attributeDependencies);
+                return new StreamEvaluation(combine(leftValue, rightValue, CONJUNCTION, location),
+                        attributeDependencies);
             }
             return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
         }
@@ -401,7 +409,8 @@ public class StratifiedBooleanOperationCompiler {
                 return new StreamEvaluation(Value.TRUE, attributeDependencies);
             }
             if (left instanceof Value leftValue && right instanceof Value rightValue) {
-                return new StreamEvaluation(combine(leftValue, rightValue, false, location), attributeDependencies);
+                return new StreamEvaluation(combine(leftValue, rightValue, DISJUNCTION, location),
+                        attributeDependencies);
             }
             return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
         }

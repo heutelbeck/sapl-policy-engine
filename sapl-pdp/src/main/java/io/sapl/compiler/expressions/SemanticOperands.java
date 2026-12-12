@@ -39,6 +39,8 @@ import java.util.function.Function;
 
 import static io.sapl.api.model.ValueIdentity.areIdentical;
 import static io.sapl.ast.BinaryOperatorType.XOR;
+import static io.sapl.compiler.expressions.Connective.CONJUNCTION;
+import static io.sapl.compiler.expressions.Connective.DISJUNCTION;
 
 /**
  * Hash and equality of AND, OR and XOR, for which neither the order nor the
@@ -49,14 +51,15 @@ import static io.sapl.ast.BinaryOperatorType.XOR;
 @UtilityClass
 class SemanticOperands {
 
-    static long connectiveHash(List<PureOperator> operands, Value dominator) {
-        return hash(SemanticHashing.valueHash(dominator), connectiveOperands(operands, dominator));
+    static long connectiveHash(List<PureOperator> operands, Connective connective) {
+        return hash(SemanticHashing.valueHash(connective.dominator()), connectiveOperands(operands, connective));
     }
 
-    static boolean areEqualConnectives(List<PureOperator> operands, Value dominator, @Nullable PureOperator other) {
-        val otherOperands = connectiveOperandsOf(other, dominator);
-        return otherOperands != null && areEqualInAnyOrder(connectiveOperands(operands, dominator),
-                connectiveOperands(otherOperands, dominator));
+    static boolean areEqualConnectives(List<PureOperator> operands, Connective connective,
+            @Nullable PureOperator other) {
+        val otherOperands = connectiveOperandsOf(other, connective);
+        return otherOperands != null && areEqualInAnyOrder(connectiveOperands(operands, connective),
+                connectiveOperands(otherOperands, connective));
     }
 
     static long exclusiveOrHash(PureOperator exclusiveOr) {
@@ -70,17 +73,17 @@ class SemanticOperands {
     }
 
     private static List<CompiledExpression> connectiveOperands(List<? extends CompiledExpression> operands,
-            Value dominator) {
-        return flattened(operands, operand -> connectiveOperandsOf(operand, dominator));
+            Connective connective) {
+        return flattened(operands, operand -> connectiveOperandsOf(operand, connective));
     }
 
     private static @Nullable List<? extends CompiledExpression> connectiveOperandsOf(
-            @Nullable CompiledExpression expression, Value dominator) {
+            @Nullable CompiledExpression expression, Connective connective) {
         return switch (expression) {
-        case LazyAndPurePure and when Value.FALSE.equals(dominator)               -> List.of(and.p1(), and.p2());
-        case LazyOrPurePure or when Value.TRUE.equals(dominator)                  -> List.of(or.p1(), or.p2());
-        case NaryBooleanPure nary when nary.shortCircuitValue().equals(dominator) -> nary.operands();
-        case null, default                                                        -> null;
+        case LazyAndPurePure and when connective == CONJUNCTION        -> List.of(and.p1(), and.p2());
+        case LazyOrPurePure or when connective == DISJUNCTION          -> List.of(or.p1(), or.p2());
+        case NaryBooleanPure nary when nary.connective() == connective -> nary.operands();
+        case null, default                                             -> null;
         };
     }
 
