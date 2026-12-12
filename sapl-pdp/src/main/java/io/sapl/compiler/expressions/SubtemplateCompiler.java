@@ -20,7 +20,6 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.*;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.compiler.index.SemanticHashing;
-import io.sapl.compiler.util.DummyEvaluationContextFactory;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -55,7 +54,6 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class SubtemplateCompiler {
 
-    static final String ERROR_HANDLED_ABOVE      = "Handled above.";
     static final String ERROR_STREAMING_TEMPLATE = "Subtemplate cannot contain streaming expressions.";
 
     public static CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {
@@ -63,64 +61,36 @@ public class SubtemplateCompiler {
         val template = ExpressionCompiler.compile(binaryOperation.right(), ctx);
         val loc      = binaryOperation.location();
 
-        // Propagate errors
         if (parent instanceof ErrorValue) {
             return parent;
         }
-        if (template instanceof ErrorValue) {
-            return template;
-        }
-
-        // Streaming templates are not supported
-        if (template instanceof StreamOperator) {
-            return Value.errorAt(loc, ERROR_STREAMING_TEMPLATE);
-        }
-
-        return switch (parent) {
-        case Value pv when pv instanceof UndefinedValue -> pv;
-        case Value pv                                   -> compileValueParent(pv, template, loc, ctx);
-        case PureOperator pp                            -> compilePureParent(pp, template, loc);
-        case StreamOperator ps                          -> compileStreamParent(ps, template, loc);
-        };
-    }
-
-    private CompiledExpression compileValueParent(Value parent, CompiledExpression template, SourceLocation loc,
-            CompilationContext ctx) {
         return switch (template) {
-        case Value tv               -> applyConstantTemplate(parent, tv);
-        case PureOperator tp        -> {
-            if (!tp.isDependingOnSubscription()) {
-                // Constant fold: template only uses @ and #, can evaluate at compile time
-                yield applyTemplateToValueAtCompileTime(parent, tp, ctx);
-            }
-            // Template depends on subscription, must defer to runtime
-            yield new SubtemplateValuePure(parent, tp, loc);
-        }
-        case StreamOperator ignored -> throw new IllegalStateException(ERROR_HANDLED_ABOVE);
+        case ErrorValue error          -> error;
+        case StreamOperator ignored    -> Value.errorAt(loc, ERROR_STREAMING_TEMPLATE);
+        case Value constantTemplate    -> compileConstantTemplate(parent, constantTemplate, loc);
+        case PureOperator pureTemplate -> compilePureTemplate(parent, pureTemplate, loc);
         };
     }
 
-    private CompiledExpression compilePureParent(PureOperator parent, CompiledExpression template, SourceLocation loc) {
-        return switch (template) {
-        case Value tv               -> new SubtemplatePureValue(parent, tv, loc);
-        case PureOperator tp        -> new SubtemplatePurePure(parent, tp, loc);
-        case StreamOperator ignored -> throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-        };
-    }
-
-    private CompiledExpression compileStreamParent(StreamOperator parent, CompiledExpression template,
+    private static CompiledExpression compileConstantTemplate(CompiledExpression parent, Value template,
             SourceLocation loc) {
-        return switch (template) {
-        case Value tv               -> new SubtemplateStreamValue(parent, tv, loc);
-        case PureOperator tp        -> new SubtemplateStreamPure(parent, tp, loc);
-        case StreamOperator ignored -> throw new IllegalStateException(ERROR_HANDLED_ABOVE);
+        return switch (parent) {
+        case Value pv          -> applyConstantTemplate(pv, template);
+        case PureOperator pp   -> new SubtemplatePureValue(pp, template, loc);
+        case StreamOperator ps -> new SubtemplateStreamValue(ps, template, loc);
         };
     }
 
-    private static CompiledExpression applyTemplateToValueAtCompileTime(Value parent, PureOperator template,
-            CompilationContext compilationCtx) {
-        val baseCtx = DummyEvaluationContextFactory.dummyContext(compilationCtx);
-        return applyPureTemplate(parent, template, baseCtx);
+    // A template that needs no subscription makes an operator on a value parent that
+    // the expression compiler folds into its value.
+    private static CompiledExpression compilePureTemplate(CompiledExpression parent, PureOperator template,
+            SourceLocation loc) {
+        return switch (parent) {
+        case UndefinedValue undefined -> undefined;
+        case Value pv                 -> new SubtemplateValuePure(pv, template, loc);
+        case PureOperator pp          -> new SubtemplatePurePure(pp, template, loc);
+        case StreamOperator ps        -> new SubtemplateStreamPure(ps, template, loc);
+        };
     }
 
     /**

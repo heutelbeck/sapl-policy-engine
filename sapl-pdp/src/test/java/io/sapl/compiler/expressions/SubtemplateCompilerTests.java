@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.stream.Stream;
 
@@ -106,10 +107,19 @@ class SubtemplateCompilerTests {
         assertPureEvaluatesToWithSubject("subject :: (@.x)", subject, Value.ofArray(Value.of(1)));
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when undefined parent then propagates undefined")
-    void whenUndefinedParentThenPropagatesUndefined() {
-        assertCompilesTo("undefined :: 1", Value.UNDEFINED);
+    @ValueSource(strings = { "undefined :: 1", "undefined :: @", "undefined :: subject", "undefined :: (@ + subject)" })
+    void whenUndefinedParentThenPropagatesUndefined(String source) {
+        assertCompilesTo(source, Value.UNDEFINED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when template needs no subscription then the subtemplate is a value when compiled")
+    @ValueSource(strings = { "[1, 2, 3] :: (@ * 2)", "{\"a\": 1} :: [#, @]", "5 :: (@ + #)",
+            "[[1, 2], [3]] :: (@ :: (@ * 2))" })
+    void whenTemplateNeedsNoSubscriptionThenSubtemplateIsValueWhenCompiled(String source) {
+        assertCompilesTo(source, Value.class);
     }
 
     @ParameterizedTest(name = "{0}")
