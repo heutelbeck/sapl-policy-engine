@@ -149,7 +149,7 @@ class SemanticOperands {
         return true;
     }
 
-    private static boolean areEqual(CompiledExpression mine, CompiledExpression yours) {
+    static boolean areEqual(CompiledExpression mine, CompiledExpression yours) {
         if (mine instanceof PureOperator pure) {
             return yours instanceof PureOperator other && pure.semanticEquals(other);
         }

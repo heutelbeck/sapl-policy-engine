@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -970,6 +972,44 @@ class ExpressionCompilerTests {
                         obj("outer", obj("inner", Value.of(99)))),
                 arguments("object with array containing var", "{arr: [subject, 2]}", Value.of(1),
                         obj("arr", Value.ofArray(Value.of(1), Value.of(2)))));
+    }
+
+    @Nested
+    @DisplayName("Arrays and Objects for the Policy Index")
+    class ArraysAndObjectsForThePolicyIndex {
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the same array or object written at two places is one operand for the policy index")
+        @ValueSource(strings = { "[subject, 1]", "[subject.a, action]", "[[subject]]", "{\"a\": subject}",
+                "{\"a\": subject, \"b\": 1}", "{\"a\": [subject]}", "[{\"a\": subject}]" })
+        void whenTwoArraysOrObjectsComputeTheSameThenTheyAreSemanticallyEqual(String source) {
+            val first  = (PureOperator) compileExpression(source);
+            val second = (PureOperator) compileExpression("  " + source);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isTrue(),
+                    f -> assertThat(second.semanticEquals(f)).isTrue(),
+                    f -> assertThat(f.semanticHash()).isEqualTo(second.semanticHash()));
+        }
+
+        @ParameterizedTest(name = "{0} and {1}")
+        @DisplayName("arrays and objects that do not compute the same are distinct operands")
+        @CsvSource(delimiter = '|', textBlock = """
+                [subject, 1]           | [subject, 2]
+                [subject, 1]           | [1, subject]
+                [subject]              | [action]
+                [subject]              | [subject, subject]
+                [subject]              | {"a": subject}
+                {"a": subject}         | {"b": subject}
+                {"a": subject}         | {"a": action}
+                {"a": subject}         | {"a": subject, "b": 1}
+                {"a": subject, "b": 1} | {"b": 1, "a": subject}
+                """)
+        void whenTwoArraysOrObjectsDoNotComputeTheSameThenTheyAreNotSemanticallyEqual(String firstSource,
+                String secondSource) {
+            val first  = (PureOperator) compileExpression(firstSource);
+            val second = (PureOperator) compileExpression(secondSource);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
+                    f -> assertThat(second.semanticEquals(f)).isFalse());
+        }
     }
 
 }

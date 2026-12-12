@@ -22,6 +22,7 @@ import io.sapl.ast.ObjectExpression;
 import io.sapl.compiler.index.SemanticHashing;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
 
 /**
  * Compiles object literal expressions using the PRECOMPILED pattern.
@@ -149,7 +151,21 @@ public class ObjectCompiler {
                               };
                 hash = SemanticHashing.ordered(hash, SemanticHashing.textHash(keys[i]), entryHash);
             }
-            return SemanticHashing.ordered(hash, Objects.hashCode(location));
+            return hash;
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (!(other instanceof PureObject(var otherKeys, var otherEntries, var ignoredLocation))
+                    || !Arrays.equals(keys, otherKeys)) {
+                return false;
+            }
+            for (int i = 0; i < entries.size(); i++) {
+                if (!areEqual(entries.get(i), otherEntries.get(i))) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         @Override
