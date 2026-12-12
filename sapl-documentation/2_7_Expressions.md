@@ -767,9 +767,11 @@ The `Expression` represents the replacement template. Within this expression, th
 
 **Subtemplate behavior:**
 
-- **Arrays:** The template is mapped over each array element. For each item, `Expression` is evaluated with `@` referencing that item and `#` referencing its index (0, 1, 2, ...). The result is an array of the same length with transformed elements. Empty arrays remain empty.
+- **Arrays:** The template is mapped over each array element. For each item, `Expression` is evaluated with `@` referencing that item and `#` referencing its index (0, 1, 2, ...). The result is an array of the transformed elements. Empty arrays remain empty.
 
 - **Objects:** The template is mapped over each object value. For each entry, `Expression` is evaluated with `@` referencing the value and `#` referencing the key (as a string). The result is an **array** containing the transformed values. Empty objects return an empty array.
+
+- **Undefined results:** A result of the template that is `undefined` is left out of the array, as an array leaves out an element that is `undefined`. `[{"x": 1}, {"y": 2}] :: @.x` evaluates to `[1]`.
 
 - **Scalar values:** The template is applied directly to the value, with `@` referencing that value and `#` set to `0`. The result is the evaluation of the template expression.
 

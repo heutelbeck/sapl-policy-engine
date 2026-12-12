@@ -153,6 +153,7 @@
 - A slow decision holds up only itself, and a failed evaluation recovers with the next attribute values.
 - A PIP that cannot be attached or throws an `Error` gives an error value. A cyclic attribute dependency is an error, also with `fresh`.
 - A head attribute `|<...>` keeps its first value for the whole subscription.
+- A subtemplate leaves out a result that is `undefined`, as an array does. Before, the array held the undefined value and a decision with it could not be written as JSON.
 - `decideOnce` follows a change of the configuration while it waits for an attribute.
 - Numbers stay exact in PIP responses, `pdp.json`, the OpenID Authorization API, GraphQL and the playground.
 - Functions, messages, the node and the CLI no longer depend on the locale of the JVM.

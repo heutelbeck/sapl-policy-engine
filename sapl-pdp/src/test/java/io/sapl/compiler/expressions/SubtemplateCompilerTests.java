@@ -78,6 +78,34 @@ class SubtemplateCompilerTests {
     }
     // @formatter:on
 
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when template result is undefined then the element is left out")
+    void whenTemplateResultIsUndefinedThenElementIsLeftOut(String description, String expression, Value expected) {
+        assertCompilesTo(expression, expected);
+    }
+
+    // @formatter:off
+    private static Stream<Arguments> whenTemplateResultIsUndefinedThenElementIsLeftOut() {
+        return Stream.of(
+            arguments("undefined template on array", "[1, 2] :: undefined", Value.EMPTY_ARRAY),
+            arguments("undefined template on object", "{\"a\": 1} :: undefined", Value.EMPTY_ARRAY),
+            arguments("key missing in every element", "[1, 2] :: (@.x)", Value.EMPTY_ARRAY),
+            arguments("key missing in one element", "[{\"x\": 1}, {\"y\": 2}, {\"x\": 3}] :: (@.x)", Value.ofArray(Value.of(1), Value.of(3))),
+            arguments("key missing in one value of an object", "{\"a\": {\"x\": 1}, \"b\": {\"y\": 2}} :: (@.x)", Value.ofArray(Value.of(1))),
+            arguments("equal to the array without the element", "([{\"x\": 1}, {\"y\": 2}] :: (@.x)) == [1]", Value.TRUE),
+            arguments("undefined template on scalar", "5 :: undefined", Value.UNDEFINED),
+            arguments("key missing in scalar", "5 :: (@.x)", Value.UNDEFINED));
+    }
+    // @formatter:on
+
+    @Test
+    @DisplayName("when template result is undefined at evaluation then the element is left out")
+    void whenTemplateResultIsUndefinedAtEvaluationThenElementIsLeftOut() {
+        val subject = Value.ofArray(obj("x", Value.of(1)), obj("y", Value.of(2)));
+        assertPureEvaluatesToWithSubject("subject :: (@.x)", subject, Value.ofArray(Value.of(1)));
+    }
+
     @Test
     @DisplayName("when undefined parent then propagates undefined")
     void whenUndefinedParentThenPropagatesUndefined() {

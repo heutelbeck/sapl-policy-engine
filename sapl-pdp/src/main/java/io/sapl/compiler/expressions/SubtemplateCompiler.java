@@ -125,7 +125,8 @@ public class SubtemplateCompiler {
 
     /**
      * Applies a constant template value to parent. No context needed since template
-     * is already evaluated.
+     * is already evaluated. An undefined template leaves an array or object parent
+     * with no elements, as an array leaves out an undefined element.
      */
     static Value applyConstantTemplate(Value parent, Value template) {
         if (parent instanceof UndefinedValue) {
@@ -135,32 +136,30 @@ public class SubtemplateCompiler {
             return parent;
         }
         if (parent instanceof ArrayValue arr) {
-            if (arr.isEmpty()) {
-                return arr;
-            }
-            val builder = ArrayValue.builder();
-            for (int i = 0; i < arr.size(); i++) {
-                builder.add(template);
-            }
-            return builder.build();
+            return repeated(template, arr.size());
         }
         if (parent instanceof ObjectValue obj) {
-            if (obj.isEmpty()) {
-                return Value.EMPTY_ARRAY;
-            }
-            val builder = ArrayValue.builder();
-            for (int i = 0; i < obj.size(); i++) {
-                builder.add(template);
-            }
-            return builder.build();
+            return repeated(template, obj.size());
         }
         // Scalar: apply template once
         return template;
     }
 
+    private static Value repeated(Value template, int count) {
+        if (template instanceof UndefinedValue) {
+            return Value.EMPTY_ARRAY;
+        }
+        val builder = ArrayValue.builder();
+        for (int i = 0; i < count; i++) {
+            builder.add(template);
+        }
+        return builder.build();
+    }
+
     /**
      * Applies a pure template operator to parent, evaluating it for each element
-     * with @ and # bound appropriately.
+     * with @ and # bound appropriately. A result that is undefined is left out, as
+     * an array leaves out an undefined element.
      */
     static Value applyPureTemplate(Value parent, PureOperator template, EvaluationContext ctx) {
         if (parent instanceof UndefinedValue) {
@@ -181,7 +180,9 @@ public class SubtemplateCompiler {
                 if (result instanceof ErrorValue) {
                     return result;
                 }
-                builder.add(result);
+                if (!(result instanceof UndefinedValue)) {
+                    builder.add(result);
+                }
             }
             return builder.build();
         }
@@ -196,7 +197,9 @@ public class SubtemplateCompiler {
                 if (result instanceof ErrorValue) {
                     return result;
                 }
-                builder.add(result);
+                if (!(result instanceof UndefinedValue)) {
+                    builder.add(result);
+                }
             }
             return builder.build();
         }
