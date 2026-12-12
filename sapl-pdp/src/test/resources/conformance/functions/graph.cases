@@ -133,7 +133,7 @@ graph.reachable
 []
 "a"
 ---
-error: Function 'graph.reachable' argument 0: expected ObjectValue but received ArrayValue
+error: The argument 0 of the function 'graph.reachable' must be an object, but was an array.
 
 === a node reachable in a chain
 graph.isReachable
@@ -507,4 +507,4 @@ graph.transitiveClosure
 {"a": ["b"], "b": ["c"], "c": []}
 1
 ---
-error: Function 'graph.transitiveClosure' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'graph.transitiveClosure' must be a text, but was a number.

@@ -40,7 +40,7 @@ error: Duration calculation overflowed for amount: 1E+20.
 time.durationOfSeconds
 "5"
 ---
-error: Function 'time.durationOfSeconds' argument 0: expected NumberValue but received TextValue
+error: The argument 0 of the function 'time.durationOfSeconds' must be a number, but was a text.
 
 === two minutes in milliseconds
 time.durationOfMinutes
@@ -197,7 +197,7 @@ time.before
 5
 "2021-01-02T00:00:00Z"
 ---
-error: Function 'time.before' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'time.before' must be a text, but was a number.
 
 === a later instant after an earlier one
 time.after
@@ -646,7 +646,7 @@ time.plusSeconds
 "2021-01-01T00:00:00Z"
 "1"
 ---
-error: Function 'time.plusSeconds' argument 1: expected NumberValue but received TextValue
+error: The argument 1 of the function 'time.plusSeconds' must be a number, but was a text.
 
 === the epoch second of an instant
 time.epochSecond

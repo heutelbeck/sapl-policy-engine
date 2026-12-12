@@ -134,7 +134,7 @@ error: Invalid semantic version: 'a.b.c'.
 semver.parse
 1
 ---
-error: Function 'semver.parse' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'semver.parse' must be a text, but was a number.
 
 === a valid version
 semver.isValid

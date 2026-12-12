@@ -24,13 +24,13 @@ value: ["a","c"]
 object.keys
 ["a"]
 ---
-error: Function 'object.keys' argument 0: expected ObjectValue but received ArrayValue
+error: The argument 0 of the function 'object.keys' must be an object, but was an array.
 
 === the keys of nothing
 object.keys
 undefined
 ---
-error: Function 'object.keys' argument 0: expected ObjectValue but received UndefinedValue
+error: The argument 0 of the function 'object.keys' must be an object, but was undefined.
 
 === the keys of no argument
 object.keys
@@ -59,7 +59,7 @@ value: [{"b":1},[1,null]]
 object.values
 "a"
 ---
-error: Function 'object.values' argument 0: expected ObjectValue but received TextValue
+error: The argument 0 of the function 'object.values' must be an object, but was a text.
 
 === the values of two objects
 object.values

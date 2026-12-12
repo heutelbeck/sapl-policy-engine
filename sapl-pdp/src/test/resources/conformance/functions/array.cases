@@ -35,7 +35,7 @@ array.concatenate
 [1]
 "a"
 ---
-error: Function 'array.concatenate' varargs argument 1: expected ArrayValue but received TextValue
+error: The variable argument 1 of the function 'array.concatenate' must be an array, but was a text.
 
 === the difference of two arrays
 array.difference
@@ -70,7 +70,7 @@ array.difference
 [1]
 "a"
 ---
-error: Function 'array.difference' argument 1: expected ArrayValue but received TextValue
+error: The argument 1 of the function 'array.difference' must be an array, but was a text.
 
 === the difference with only one argument
 array.difference
@@ -103,7 +103,7 @@ array.union
 [1]
 2
 ---
-error: Function 'array.union' varargs argument 1: expected ArrayValue but received NumberValue
+error: The variable argument 1 of the function 'array.union' must be an array, but was a number.
 
 === an array as a set
 array.toSet
@@ -127,7 +127,7 @@ value: ["a",1,null,true,[1],{"x":1}]
 array.toSet
 {"a": 1}
 ---
-error: Function 'array.toSet' argument 0: expected ArrayValue but received ObjectValue
+error: The argument 0 of the function 'array.toSet' must be an array, but was an object.
 
 === the intersection of three arrays
 array.intersect
@@ -186,7 +186,7 @@ array.intersect
 [1]
 true
 ---
-error: Function 'array.intersect' varargs argument 1: expected ArrayValue but received BooleanValue
+error: The variable argument 1 of the function 'array.intersect' must be an array, but was a Boolean.
 
 === elements contained in order
 array.containsAllInOrder
@@ -242,7 +242,7 @@ array.containsAllInOrder
 "abc"
 ["a"]
 ---
-error: Function 'array.containsAllInOrder' argument 0: expected ArrayValue but received TextValue
+error: The argument 0 of the function 'array.containsAllInOrder' must be an array, but was a text.
 
 === numbers sorted
 array.sort
@@ -404,7 +404,7 @@ error: Cannot get head of an empty array.
 array.head
 "admin"
 ---
-error: Function 'array.head' argument 0: expected ArrayValue but received TextValue
+error: The argument 0 of the function 'array.head' must be an array, but was a text.
 
 === the last element of an array
 array.last
@@ -752,7 +752,7 @@ array.range
 "1"
 3
 ---
-error: Function 'array.range' argument 0: expected NumberValue but received TextValue
+error: The argument 0 of the function 'array.range' must be a number, but was a text.
 
 === a range stepped upwards
 array.rangeStepped
@@ -904,7 +904,7 @@ array.zip
 {}
 [1]
 ---
-error: Function 'array.zip' argument 0: expected ArrayValue but received ObjectValue
+error: The argument 0 of the function 'array.zip' must be an array, but was an object.
 
 === a range to a whole number written with a positive exponent
 array.range

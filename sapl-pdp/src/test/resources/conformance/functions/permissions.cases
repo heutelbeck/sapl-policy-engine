@@ -751,7 +751,7 @@ permissions.hasAll
 "7"
 [1]
 ---
-error: Function 'permissions.hasAll' argument 0: expected NumberValue but received TextValue
+error: The argument 0 of the function 'permissions.hasAll' must be a number, but was a text.
 
 === hasExact of equal values
 permissions.hasExact
@@ -1644,14 +1644,14 @@ error: Bit position must be between 0 and 63.
 permissions.bit
 "1"
 ---
-error: Function 'permissions.bit' argument 0: expected NumberValue but received TextValue
+error: The argument 0 of the function 'permissions.bit' must be a number, but was a text.
 
 === hasAll with undefined
 permissions.hasAll
 undefined
 [1]
 ---
-error: Function 'permissions.hasAll' argument 0: expected NumberValue but received UndefinedValue
+error: The argument 0 of the function 'permissions.hasAll' must be a number, but was undefined.
 
 === masks combined by and with a mask beyond 64 bits
 permissions.combineAll

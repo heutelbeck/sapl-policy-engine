@@ -159,7 +159,7 @@ value: {"t":"00:32:00.5"}
 toml.tomlToVal
 1
 ---
-error: Function 'toml.tomlToVal' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'toml.tomlToVal' must be a text, but was a number.
 
 === an array of objects written
 toml.valToToml

@@ -344,14 +344,14 @@ cidr.contains
 1
 "1.2.3.4"
 ---
-error: Function 'cidr.contains' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'cidr.contains' must be a text, but was a number.
 
 === undefined as the address of contains
 cidr.contains
 "1.2.3.0/24"
 undefined
 ---
-error: Function 'cidr.contains' argument 1: expected TextValue but received UndefinedValue
+error: The argument 1 of the function 'cidr.contains' must be a text, but was undefined.
 
 === a valid IPv4 address checked
 cidr.isValid
@@ -561,7 +561,7 @@ value: false
 cidr.isValid
 1
 ---
-error: Function 'cidr.isValid' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'cidr.isValid' must be a text, but was a number.
 
 === a block of four expanded
 cidr.expand
@@ -1365,7 +1365,7 @@ error: Invalid IP address: x.
 cidr.isLoopback
 1
 ---
-error: Function 'cidr.isLoopback' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'cidr.isLoopback' must be a text, but was a number.
 
 === an IPv4 address anonymized to 24 bits
 cidr.anonymizeIp
@@ -1561,7 +1561,7 @@ cidr.anonymizeIp
 "1.2.3.4"
 "24"
 ---
-error: Function 'cidr.anonymizeIp' argument 1: expected NumberValue but received TextValue
+error: The argument 1 of the function 'cidr.anonymizeIp' must be a number, but was a text.
 
 === an IPv4 prefix hashed
 cidr.hashIpPrefix

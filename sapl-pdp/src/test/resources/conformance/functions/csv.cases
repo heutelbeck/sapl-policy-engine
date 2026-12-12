@@ -158,7 +158,7 @@ error: Failed to parse CSV:
 csv.csvToVal
 1
 ---
-error: Function 'csv.csvToVal' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'csv.csvToVal' must be a text, but was a number.
 
 === a text of 1048577 characters read as CSV
 csv.csvToVal
@@ -302,7 +302,7 @@ value: "\"a,b\"\r\n1\r\n"
 csv.valToCsv
 "x"
 ---
-error: Function 'csv.valToCsv' argument 0: expected ArrayValue but received TextValue
+error: The argument 0 of the function 'csv.valToCsv' must be an array, but was a text.
 
 === a final empty line read
 csv.csvToVal

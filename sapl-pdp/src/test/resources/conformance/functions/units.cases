@@ -288,7 +288,7 @@ error: Input too long (max 110 characters): '11111111111111111111111111111111111
 units.parse
 1
 ---
-error: Function 'units.parse' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'units.parse' must be a text, but was a number.
 
 === the bytes '1KB' parsed
 units.parseBytes

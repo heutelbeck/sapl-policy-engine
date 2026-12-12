@@ -498,13 +498,13 @@ error: Input exceeds the maximum length of 1048576 characters.
 sanitize.assertNoSqlInjection
 1
 ---
-error: Function 'sanitize.assertNoSqlInjection' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'sanitize.assertNoSqlInjection' must be a text, but was a number.
 
 === undefined checked strictly
 sanitize.assertNoSqlInjectionStrict
 undefined
 ---
-error: Function 'sanitize.assertNoSqlInjectionStrict' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'sanitize.assertNoSqlInjectionStrict' must be a text, but was undefined.
 
 === a quote before a hash comment checked
 sanitize.assertNoSqlInjection

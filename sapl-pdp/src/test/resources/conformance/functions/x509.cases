@@ -1320,7 +1320,7 @@ error: Failed to parse certificate:
 x509.parseCertificate
 1
 ---
-error: Function 'x509.parseCertificate' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.parseCertificate' must be a text, but was a number.
 
 === a text that is no certificate given to extractSubjectDn
 x509.extractSubjectDn
@@ -1338,7 +1338,7 @@ error: Failed to extract subject DN:
 x509.extractSubjectDn
 1
 ---
-error: Function 'x509.extractSubjectDn' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractSubjectDn' must be a text, but was a number.
 
 === a text that is no certificate given to extractIssuerDn
 x509.extractIssuerDn
@@ -1356,7 +1356,7 @@ error: Failed to extract issuer DN:
 x509.extractIssuerDn
 1
 ---
-error: Function 'x509.extractIssuerDn' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractIssuerDn' must be a text, but was a number.
 
 === a text that is no certificate given to extractCommonName
 x509.extractCommonName
@@ -1374,7 +1374,7 @@ error: Failed to extract common name:
 x509.extractCommonName
 1
 ---
-error: Function 'x509.extractCommonName' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractCommonName' must be a text, but was a number.
 
 === a text that is no certificate given to extractSerialNumber
 x509.extractSerialNumber
@@ -1392,7 +1392,7 @@ error: Failed to extract serial number:
 x509.extractSerialNumber
 1
 ---
-error: Function 'x509.extractSerialNumber' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractSerialNumber' must be a text, but was a number.
 
 === a text that is no certificate given to extractNotBefore
 x509.extractNotBefore
@@ -1410,7 +1410,7 @@ error: Failed to extract notBefore date:
 x509.extractNotBefore
 1
 ---
-error: Function 'x509.extractNotBefore' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractNotBefore' must be a text, but was a number.
 
 === a text that is no certificate given to extractNotAfter
 x509.extractNotAfter
@@ -1428,7 +1428,7 @@ error: Failed to extract notAfter date:
 x509.extractNotAfter
 1
 ---
-error: Function 'x509.extractNotAfter' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractNotAfter' must be a text, but was a number.
 
 === a text that is no certificate given to extractFingerprint
 x509.extractFingerprint
@@ -1449,7 +1449,7 @@ x509.extractFingerprint
 1
 "SHA-256"
 ---
-error: Function 'x509.extractFingerprint' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractFingerprint' must be a text, but was a number.
 
 === a text that is no certificate given to extractSubjectAltNames
 x509.extractSubjectAltNames
@@ -1467,7 +1467,7 @@ error: Failed to extract subject alternative names:
 x509.extractSubjectAltNames
 1
 ---
-error: Function 'x509.extractSubjectAltNames' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.extractSubjectAltNames' must be a text, but was a number.
 
 === a text that is no certificate given to hasDnsName
 x509.hasDnsName
@@ -1488,7 +1488,7 @@ x509.hasDnsName
 1
 "a"
 ---
-error: Function 'x509.hasDnsName' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.hasDnsName' must be a text, but was a number.
 
 === a text that is no certificate given to hasIpAddress
 x509.hasIpAddress
@@ -1509,7 +1509,7 @@ x509.hasIpAddress
 1
 "1.2.3.4"
 ---
-error: Function 'x509.hasIpAddress' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.hasIpAddress' must be a text, but was a number.
 
 === a text that is no certificate given to isValidAt
 x509.isValidAt
@@ -1530,7 +1530,7 @@ x509.isValidAt
 1
 "2025-01-01T00:00:00Z"
 ---
-error: Function 'x509.isValidAt' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'x509.isValidAt' must be a text, but was a number.
 
 === a certificate cut short parsed
 x509.parseCertificate

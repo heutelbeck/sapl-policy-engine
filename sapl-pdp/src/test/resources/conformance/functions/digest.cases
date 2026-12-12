@@ -27,13 +27,13 @@ value: "41cdb6f90a10b81f7bb0b8654e469a8866b8d24988d1bb2706dadc3641a8db3b"
 digest.sha256
 1
 ---
-error: Function 'digest.sha256' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha256' must be a text, but was a number.
 
 === undefined hashed with SHA-256
 digest.sha256
 undefined
 ---
-error: Function 'digest.sha256' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha256' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA-256
 digest.sha256
@@ -63,13 +63,13 @@ value: "9aefd2d2b1c71e2ac199b70a60e895d3d9955503ecaa52a5e3918153e1fca9afe8b282cb
 digest.sha384
 1
 ---
-error: Function 'digest.sha384' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha384' must be a text, but was a number.
 
 === undefined hashed with SHA-384
 digest.sha384
 undefined
 ---
-error: Function 'digest.sha384' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha384' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA-384
 digest.sha384
@@ -99,13 +99,13 @@ value: "dff0757e7de3fb0d26a78fe7e3f7b5c1febd446dadba5f0e61761c52289b7d7d90406503
 digest.sha512
 1
 ---
-error: Function 'digest.sha512' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha512' must be a text, but was a number.
 
 === undefined hashed with SHA-512
 digest.sha512
 undefined
 ---
-error: Function 'digest.sha512' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha512' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA-512
 digest.sha512
@@ -135,13 +135,13 @@ value: "09383d149b16777365927475c0465a1fa400476461d40e9e1286a3199a3c2389"
 digest.sha3_256
 1
 ---
-error: Function 'digest.sha3_256' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha3_256' must be a text, but was a number.
 
 === undefined hashed with SHA3-256
 digest.sha3_256
 undefined
 ---
-error: Function 'digest.sha3_256' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha3_256' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA3-256
 digest.sha3_256
@@ -171,13 +171,13 @@ value: "e696f02855859fc485faae8b528c0fd7702547e47cc09aea2250dd7218c5d3b49fd091b9
 digest.sha3_384
 1
 ---
-error: Function 'digest.sha3_384' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha3_384' must be a text, but was a number.
 
 === undefined hashed with SHA3-384
 digest.sha3_384
 undefined
 ---
-error: Function 'digest.sha3_384' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha3_384' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA3-384
 digest.sha3_384
@@ -207,13 +207,13 @@ value: "bffb5e1c6c0c2af6044c3741accce9883525d2fbb00bd910881c394eef5c0c76623ced79
 digest.sha3_512
 1
 ---
-error: Function 'digest.sha3_512' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha3_512' must be a text, but was a number.
 
 === undefined hashed with SHA3-512
 digest.sha3_512
 undefined
 ---
-error: Function 'digest.sha3_512' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha3_512' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA3-512
 digest.sha3_512
@@ -243,13 +243,13 @@ value: "042b028b3438fc753fac64c8da373715"
 digest.md5
 1
 ---
-error: Function 'digest.md5' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.md5' must be a text, but was a number.
 
 === undefined hashed with MD5
 digest.md5
 undefined
 ---
-error: Function 'digest.md5' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.md5' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with MD5
 digest.md5
@@ -279,13 +279,13 @@ value: "f30a6c71ed4a92d6dc61e7af0c9b17e0592e494c"
 digest.sha1
 1
 ---
-error: Function 'digest.sha1' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'digest.sha1' must be a text, but was a number.
 
 === undefined hashed with SHA-1
 digest.sha1
 undefined
 ---
-error: Function 'digest.sha1' argument 0: expected TextValue but received UndefinedValue
+error: The argument 0 of the function 'digest.sha1' must be a text, but was undefined.
 
 === an input of 10,000,001 characters hashed with SHA-1
 digest.sha1

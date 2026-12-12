@@ -374,7 +374,7 @@ bitwise.bitwiseAnd
 "1"
 1
 ---
-error: Function 'bitwise.bitwiseAnd' argument 0: expected NumberValue but received TextValue
+error: The argument 0 of the function 'bitwise.bitwiseAnd' must be a number, but was a text.
 
 === bitwiseAnd of 0, 999
 bitwise.bitwiseAnd

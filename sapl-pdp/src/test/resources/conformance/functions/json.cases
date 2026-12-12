@@ -245,7 +245,7 @@ error: Input exceeds the maximum length of 1048576 characters.
 json.jsonToVal
 1
 ---
-error: Function 'json.jsonToVal' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'json.jsonToVal' must be a text, but was a number.
 
 === an object written
 json.valToJson

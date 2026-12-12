@@ -26,7 +26,7 @@ value: "<U+03BF><U+03B4><U+03BF><U+03C2>"
 string.toLowerCase
 1
 ---
-error: Function 'string.toLowerCase' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'string.toLowerCase' must be a text, but was a number.
 
 === a text in upper case
 string.toUpperCase
@@ -504,7 +504,7 @@ string.concat
 "a"
 1
 ---
-error: Function 'string.concat' varargs argument 1: expected TextValue but received NumberValue
+error: The variable argument 1 of the function 'string.concat' must be a text, but was a number.
 
 === texts concatenated beyond the maximum length
 string.concat

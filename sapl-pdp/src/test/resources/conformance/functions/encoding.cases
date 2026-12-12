@@ -46,7 +46,7 @@ value: "w7vDvw=="
 encoding.base64Encode
 1
 ---
-error: Function 'encoding.base64Encode' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'encoding.base64Encode' must be a text, but was a number.
 
 === a text decoded from Base64
 encoding.base64Decode
@@ -634,7 +634,7 @@ value: false
 encoding.hexDecode
 1
 ---
-error: Function 'encoding.hexDecode' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'encoding.hexDecode' must be a text, but was a number.
 
 === nonzero padded bits rejected by encoding.base64Decode
 encoding.base64Decode

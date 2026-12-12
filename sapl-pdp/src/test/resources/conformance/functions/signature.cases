@@ -139,7 +139,7 @@ signature.isValidRsaSha256
 "0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
 "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidRsaSha256' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidRsaSha256' must be a text, but was a number.
 
 === a number as the signature of RSA with SHA-256
 signature.isValidRsaSha256
@@ -147,7 +147,7 @@ signature.isValidRsaSha256
 1
 "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidRsaSha256' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidRsaSha256' must be a text, but was a number.
 
 === undefined as the key of RSA with SHA-256
 signature.isValidRsaSha256
@@ -155,7 +155,7 @@ signature.isValidRsaSha256
 "0f43d9a0eefea7b1a742a8e5a4e9ce62f545613c852da5a55b7d8a1e9cd192f29075210aba85a8f8bf47a51596da80f841cff12315f2d2c701ab840adf9faff16ae02f029b62a21f8cd0f139d2261ac51c33a65d8a9b99d66d5c80bb03e13c30aeec0fce77e601816543c6ab99a7ec599a3758f48ff558c55d85c7df23627fcf9120459cfe58882d6c10df7af44b1fc6a206b14e3314538fb914ab9adb7e81fd5a15b97eefd3dc5dcb6eaf653f0c3fbed172666d53a54c65c2c039aa30f2aee8ee612f1b0b2279dc7164d01b6645705aac1baaac66d072e59ce7c5398480d5aec3a159fa6fe7a649e354bd1c1a7fd286d6ad8d42ee0660571ef085ea58abce8c"
 undefined
 ---
-error: Function 'signature.isValidRsaSha256' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidRsaSha256' must be a text, but was undefined.
 
 === a signature of RSA with SHA-384 in hexadecimal verified
 signature.isValidRsaSha384
@@ -283,7 +283,7 @@ signature.isValidRsaSha384
 "89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
 "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidRsaSha384' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidRsaSha384' must be a text, but was a number.
 
 === a number as the signature of RSA with SHA-384
 signature.isValidRsaSha384
@@ -291,7 +291,7 @@ signature.isValidRsaSha384
 1
 "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidRsaSha384' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidRsaSha384' must be a text, but was a number.
 
 === undefined as the key of RSA with SHA-384
 signature.isValidRsaSha384
@@ -299,7 +299,7 @@ signature.isValidRsaSha384
 "89f52e282508edc4b7a0d9d1a2b1a419a07867afb61a8e8ef6f79ea9b863bf8987c991b8ef5e2e397285cbe9f8ea3326859cfffc8b86343aade70b01fd1fbcf33e19d457bac42339cf09852a89bc64b0759474b02ae9a059f8a892af03fd2c408f5ced7ba49f19f9cf73569677d8c33d99e42273980795699ac7413488588affddda7de0f9fc27cc0bf3c595066a09bc324e8e857eef3deb3f61b94d3b86f3e1156f06940b0d4dfe168d52ad22464cdbd65fce58af205f1ac1af798cf341e8b9cb29989f1e4b4cde916511ac5cd907399f5858f95479c22a07dfc619c5c56067c29e4ad93b25e2d826877940e8ae644d10281a6afb60edd92ff8b47a1d89d7c9"
 undefined
 ---
-error: Function 'signature.isValidRsaSha384' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidRsaSha384' must be a text, but was undefined.
 
 === a signature of RSA with SHA-512 in hexadecimal verified
 signature.isValidRsaSha512
@@ -427,7 +427,7 @@ signature.isValidRsaSha512
 "61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
 "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidRsaSha512' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidRsaSha512' must be a text, but was a number.
 
 === a number as the signature of RSA with SHA-512
 signature.isValidRsaSha512
@@ -435,7 +435,7 @@ signature.isValidRsaSha512
 1
 "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntOEZwlTvjtVJBCumeQs\neZVDJ47RWp8NnRZCei0SSC0mMht6w+yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHI\nRy22OTW5n/v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2N\nxh/J5k5pcgWtTe8kmPCD/0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJt\njvqZgUnSV3+4+Tp+MtHQe2Lh73h2ZTNRjPsMo/VnwR57Y8kyXBnClskZguBGOr1l\nOzY0FdI/FHkQx6gxV7POTOsdGZw6JT9+ugph9Pa7Ol+8nDz7lg/6BhcT9db0m1Vb\nhwIDAQAB\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidRsaSha512' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidRsaSha512' must be a text, but was a number.
 
 === undefined as the key of RSA with SHA-512
 signature.isValidRsaSha512
@@ -443,7 +443,7 @@ signature.isValidRsaSha512
 "61e9034de467fc6e0c6ce201c6bd38aba64ac2bc5e70abbb1e792011c62be4ab8cf8756c1895a51cb70ccddd1c56b102aedccc8c6cb546303df0b0be7f0fa56e6134f46113b6c001560417433a9c173327a5800a49516e99e38531a4383e8c67e419dbec1c07bf20edac8969fa8584d3536ba7a64483012d11e81b3f6d7544263fe04aaf554a6aca11cea7db4d7c9c4727366ec9dc417e98bc44a33a4e58ad6bea3e7f4b6083eed563ab19e65be36126fad38aaa2598942a14531ce9eaf343a4fb5ac90aa3f740aec98bcd9ab283270ecc0599e3356a8522f578926e1cabc90025a6189c79fbc3782d4a1ccfce86c8ab7d19ab914c25cefffe9015b9c462f85c"
 undefined
 ---
-error: Function 'signature.isValidRsaSha512' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidRsaSha512' must be a text, but was undefined.
 
 === a signature of ECDSA on P-256 in hexadecimal verified
 signature.isValidEcdsaP256
@@ -571,7 +571,7 @@ signature.isValidEcdsaP256
 "304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
 "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEcdsaP256' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidEcdsaP256' must be a text, but was a number.
 
 === a number as the signature of ECDSA on P-256
 signature.isValidEcdsaP256
@@ -579,7 +579,7 @@ signature.isValidEcdsaP256
 1
 "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHoZkTxm/J0ZFC5wYJoMAW3qbbf32\nqHohdm8yFiIvuIxT3hPrTbzfS9VE5Vwc9B0MuaMfa7CUcNaKApeIVEp5rA==\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEcdsaP256' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidEcdsaP256' must be a text, but was a number.
 
 === undefined as the key of ECDSA on P-256
 signature.isValidEcdsaP256
@@ -587,7 +587,7 @@ signature.isValidEcdsaP256
 "304502201c8c38a16ccc2e96e35c220f556d9bf124806b204413436482a83daffe2031770221009963d32b707c4bc6c83505db3f6dfd9250ba05909c97be592fc46bf1a9cbcc26"
 undefined
 ---
-error: Function 'signature.isValidEcdsaP256' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidEcdsaP256' must be a text, but was undefined.
 
 === a signature of ECDSA on P-384 in hexadecimal verified
 signature.isValidEcdsaP384
@@ -715,7 +715,7 @@ signature.isValidEcdsaP384
 "3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
 "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEcdsaP384' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidEcdsaP384' must be a text, but was a number.
 
 === a number as the signature of ECDSA on P-384
 signature.isValidEcdsaP384
@@ -723,7 +723,7 @@ signature.isValidEcdsaP384
 1
 "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEXPddtD5NV5Gwzn60eZ8cCJwg5a1LbI5W\nXAPvjDAX1Y3XH/r7MMnJn4a+cMMYi6P64itPpQ0NuB+CtabSJkDW8EfbnsqChYSp\nHyOtDt3UC923I4x+EiYKb8C2v3MW9fMK\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEcdsaP384' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidEcdsaP384' must be a text, but was a number.
 
 === undefined as the key of ECDSA on P-384
 signature.isValidEcdsaP384
@@ -731,7 +731,7 @@ signature.isValidEcdsaP384
 "3065023100fb364bafcd82a9cdc279a13f4e73833a57ffde1e6fa6a903e750c470ab68a6f06e8e37a3679c87b74346b983a7c750a0023016b4f29bbd35731bbc317244daa388bc989dfa4768f684846ce9ded1d9edd6b00d435a6db926ace944808858a90950c0"
 undefined
 ---
-error: Function 'signature.isValidEcdsaP384' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidEcdsaP384' must be a text, but was undefined.
 
 === a signature of ECDSA on P-521 in hexadecimal verified
 signature.isValidEcdsaP521
@@ -859,7 +859,7 @@ signature.isValidEcdsaP521
 "308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
 "-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEcdsaP521' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidEcdsaP521' must be a text, but was a number.
 
 === a number as the signature of ECDSA on P-521
 signature.isValidEcdsaP521
@@ -867,7 +867,7 @@ signature.isValidEcdsaP521
 1
 "-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQADJUlxzSZPM8i+7/9IGxRtJ32z5fC\nDrIfYnMQg1735qYkt+zBiQ0SiSLPp56WV2niP/1JS42MsBz7p4RP085V/SgBDDIo\nIx8GGllBIR0j2O7DhVchrANwKTuLBOIExkJQp4zRldz2XRueDpNEWWjA7QinSL1i\nXlnr4I2oh+8TiCOHhsY=\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEcdsaP521' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidEcdsaP521' must be a text, but was a number.
 
 === undefined as the key of ECDSA on P-521
 signature.isValidEcdsaP521
@@ -875,7 +875,7 @@ signature.isValidEcdsaP521
 "308188024201020ded400c6c5fdd00307af21e0437d8f07c32210ef77ac144daa5adb8ce1573262c1edc64724a95801669a80a1db3d0db6bcabfab5ad779a9835b6ff4be0d9e8a024201eda5c1b676bbeba9170dddb3f7ce4bc00e68e99f2b1ddcc7909cd0dd03654ee86ff4ced1d146f1c7f74738d2226b98d84a1fa4bec9d3acf61ac26e9d03766ed866"
 undefined
 ---
-error: Function 'signature.isValidEcdsaP521' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidEcdsaP521' must be a text, but was undefined.
 
 === a signature of Ed25519 in hexadecimal verified
 signature.isValidEd25519
@@ -1003,7 +1003,7 @@ signature.isValidEd25519
 "e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
 "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEd25519' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'signature.isValidEd25519' must be a text, but was a number.
 
 === a number as the signature of Ed25519
 signature.isValidEd25519
@@ -1011,7 +1011,7 @@ signature.isValidEd25519
 1
 "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAUlanPqrsekLnXd9n6sNXtBiJ39EiSrNwfmKeNbXxxIs=\n-----END PUBLIC KEY-----\n"
 ---
-error: Function 'signature.isValidEd25519' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'signature.isValidEd25519' must be a text, but was a number.
 
 === undefined as the key of Ed25519
 signature.isValidEd25519
@@ -1019,7 +1019,7 @@ signature.isValidEd25519
 "e6a2c9ebb7c26d8d109b24b5d178d5453163308f20dca759bd4a749b44b250f518b265cb59ed46d0f0776d23a0c3561eaa0a8286fa371cc38d57854e79ca7e05"
 undefined
 ---
-error: Function 'signature.isValidEd25519' argument 2: expected TextValue but received UndefinedValue
+error: The argument 2 of the function 'signature.isValidEd25519' must be a text, but was undefined.
 
 === a signature of RSA with SHA-256 verified with an RSA key of 3072 bits
 signature.isValidRsaSha256

@@ -186,7 +186,7 @@ value: {"":" x "}
 xml.xmlToVal
 1
 ---
-error: Function 'xml.xmlToVal' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'xml.xmlToVal' must be a text, but was a number.
 
 === an object written
 xml.valToXml

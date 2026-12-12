@@ -658,7 +658,7 @@ error: Failed to convert key to JWK: Unsupported key type or invalid key format.
 keys.publicKeyFromPem
 1
 ---
-error: Function 'keys.publicKeyFromPem' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'keys.publicKeyFromPem' must be a text, but was a number.
 
 === an empty text as the key of publicKeyFromPem
 keys.publicKeyFromPem
@@ -676,7 +676,7 @@ error: Failed to parse public key: Cryptographic input exceeds the maximum lengt
 keys.algorithmFromKey
 1
 ---
-error: Function 'keys.algorithmFromKey' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'keys.algorithmFromKey' must be a text, but was a number.
 
 === an empty text as the key of algorithmFromKey
 keys.algorithmFromKey
@@ -694,7 +694,7 @@ error: Failed to extract key algorithm: Cryptographic input exceeds the maximum 
 keys.sizeFromKey
 1
 ---
-error: Function 'keys.sizeFromKey' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'keys.sizeFromKey' must be a text, but was a number.
 
 === an empty text as the key of sizeFromKey
 keys.sizeFromKey
@@ -712,7 +712,7 @@ error: Failed to extract key size: Cryptographic input exceeds the maximum lengt
 keys.curveFromKey
 1
 ---
-error: Function 'keys.curveFromKey' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'keys.curveFromKey' must be a text, but was a number.
 
 === an empty text as the key of curveFromKey
 keys.curveFromKey
@@ -730,7 +730,7 @@ error: Failed to extract EC curve: Cryptographic input exceeds the maximum lengt
 keys.jwkFromPublicKey
 1
 ---
-error: Function 'keys.jwkFromPublicKey' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'keys.jwkFromPublicKey' must be a text, but was a number.
 
 === an empty text as the key of jwkFromPublicKey
 keys.jwkFromPublicKey
@@ -1090,7 +1090,7 @@ error: Failed to extract public key from certificate: Cryptographic input exceed
 keys.publicKeyFromCertificate
 1
 ---
-error: Function 'keys.publicKeyFromCertificate' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'keys.publicKeyFromCertificate' must be a text, but was a number.
 
 === a JWK of an RSA key as PEM
 keys.publicKeyFromJwk
@@ -1348,13 +1348,13 @@ error: Failed to convert JWK to public key: JWK missing required 'kty' field.
 keys.publicKeyFromJwk
 "{\"kty\": \"RSA\", \"n\": \"ntOEZwlTvjtVJBCumeQseZVDJ47RWp8NnRZCei0SSC0mMht6w-yPVSjOIyBbMJ24nYO9IegqUu7iqSiKSvHIRy22OTW5n_v6EjaFlIlVtBuEEROb5oXtPWn8dKA7x6qjnkXptMtYX4Mm7Kdtll2Nxh_J5k5pcgWtTe8kmPCD_0fc7BZOFnMfdT5sWwTLwl5eP1wlHIvxrUEMnuW2SpJtjvqZgUnSV3-4-Tp-MtHQe2Lh73h2ZTNRjPsMo_VnwR57Y8kyXBnClskZguBGOr1lOzY0FdI_FHkQx6gxV7POTOsdGZw6JT9-ugph9Pa7Ol-8nDz7lg_6BhcT9db0m1Vbhw\", \"e\": \"AQAB\"}"
 ---
-error: Function 'keys.publicKeyFromJwk' argument 0: expected ObjectValue but received TextValue
+error: The argument 0 of the function 'keys.publicKeyFromJwk' must be an object, but was a text.
 
 === a JWK given as undefined
 keys.publicKeyFromJwk
 undefined
 ---
-error: Function 'keys.publicKeyFromJwk' argument 0: expected ObjectValue but received UndefinedValue
+error: The argument 0 of the function 'keys.publicKeyFromJwk' must be an object, but was undefined.
 
 === publicKeyFromPem with two arguments
 keys.publicKeyFromPem

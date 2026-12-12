@@ -48,14 +48,14 @@ mac.hmacSha256
 1
 "secret"
 ---
-error: Function 'mac.hmacSha256' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'mac.hmacSha256' must be a text, but was a number.
 
 === a number as the key of HMAC-SHA256
 mac.hmacSha256
 "hello"
 1
 ---
-error: Function 'mac.hmacSha256' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'mac.hmacSha256' must be a text, but was a number.
 
 === a message of 10,000,001 characters authenticated with HMAC-SHA256
 mac.hmacSha256
@@ -111,14 +111,14 @@ mac.hmacSha384
 1
 "secret"
 ---
-error: Function 'mac.hmacSha384' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'mac.hmacSha384' must be a text, but was a number.
 
 === a number as the key of HMAC-SHA384
 mac.hmacSha384
 "hello"
 1
 ---
-error: Function 'mac.hmacSha384' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'mac.hmacSha384' must be a text, but was a number.
 
 === a message of 10,000,001 characters authenticated with HMAC-SHA384
 mac.hmacSha384
@@ -174,14 +174,14 @@ mac.hmacSha512
 1
 "secret"
 ---
-error: Function 'mac.hmacSha512' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'mac.hmacSha512' must be a text, but was a number.
 
 === a number as the key of HMAC-SHA512
 mac.hmacSha512
 "hello"
 1
 ---
-error: Function 'mac.hmacSha512' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'mac.hmacSha512' must be a text, but was a number.
 
 === a message of 10,000,001 characters authenticated with HMAC-SHA512
 mac.hmacSha512
@@ -355,14 +355,14 @@ mac.timingSafeEquals
 1
 "ab"
 ---
-error: Function 'mac.timingSafeEquals' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'mac.timingSafeEquals' must be a text, but was a number.
 
 === undefined compared as a second MAC
 mac.timingSafeEquals
 "ab"
 undefined
 ---
-error: Function 'mac.timingSafeEquals' argument 1: expected TextValue but received UndefinedValue
+error: The argument 1 of the function 'mac.timingSafeEquals' must be a text, but was undefined.
 
 === a wrong MAC verified with HmacSHA256
 mac.isValidHmac
@@ -839,7 +839,7 @@ mac.isValidHmac
 "secret"
 1
 ---
-error: Function 'mac.isValidHmac' argument 3: expected TextValue but received NumberValue
+error: The argument 3 of the function 'mac.isValidHmac' must be a text, but was a number.
 
 === a number as the expected MAC of a verification
 mac.isValidHmac
@@ -848,7 +848,7 @@ mac.isValidHmac
 "secret"
 "HmacSHA256"
 ---
-error: Function 'mac.isValidHmac' argument 1: expected TextValue but received NumberValue
+error: The argument 1 of the function 'mac.isValidHmac' must be a text, but was a number.
 
 === a correct MAC verified with HmacSHA384
 mac.isValidHmac

@@ -953,7 +953,7 @@ value: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 yaml.yamlToVal
 1
 ---
-error: Function 'yaml.yamlToVal' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'yaml.yamlToVal' must be a text, but was a number.
 
 === an object written
 yaml.valToYaml

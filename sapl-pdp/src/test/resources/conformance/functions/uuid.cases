@@ -184,4 +184,4 @@ error: Invalid UUID: UUID string too large.
 uuid.parse
 1
 ---
-error: Function 'uuid.parse' argument 0: expected TextValue but received NumberValue
+error: The argument 0 of the function 'uuid.parse' must be a text, but was a number.
