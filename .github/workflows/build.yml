@@ -433,8 +433,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: ${{ runner.os }}-maven-
+          key: ${{ runner.os }}-maven-bench-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-maven-bench-
 
       - name: Install wrk2 (HTTP load generator)
         shell: bash
