@@ -52,9 +52,9 @@ import static io.sapl.api.model.ValueIdentity.areIdentical;
 @UtilityClass
 public class RegexCompiler {
 
-    static final String ERROR_REGEX_INVALID        = "Invalid regular expression '%s': %s";
-    static final String ERROR_REGEX_MATCH_FAILED   = "Matching the regular expression '%s' failed: %s";
-    static final String ERROR_REGEX_MUST_BE_STRING = "Regular expression must be a string, but got: %s.";
+    static final String ERROR_REGEX_INVALID      = "Invalid regular expression '%s': %s";
+    static final String ERROR_REGEX_MATCH_FAILED = "Matching the regular expression '%s' failed: %s";
+    static final String ERROR_REGEX_MUST_BE_TEXT = "Regular expression must be a text, but got: %s.";
 
     public static CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {
         val left  = ExpressionCompiler.compile(binaryOperation.left(), ctx);
@@ -86,7 +86,7 @@ public class RegexCompiler {
 
         // Runtime path: pattern is not a literal. Reject non-Pure/non-Stream.
         if (!(right instanceof PureOperator) && !(right instanceof StreamOperator)) {
-            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, ValueKindNames.inMessage((Value) right));
+            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_TEXT, ValueKindNames.inMessage((Value) right));
         }
         if (right instanceof PureOperator pattern && !(left instanceof StreamOperator)) {
             return new RegexPure(left, pattern, ctx.regexLimits(), loc);
@@ -107,7 +107,7 @@ public class RegexCompiler {
 
     static Value matchRegex(Value input, Value pattern, RegexLimits limits, SourceLocation loc) {
         if (!(pattern instanceof TextValue(String patternText))) {
-            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, ValueKindNames.inMessage(pattern));
+            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_TEXT, ValueKindNames.inMessage(pattern));
         }
         if (!(input instanceof TextValue)) {
             return Value.FALSE; // Non-text doesn't match
