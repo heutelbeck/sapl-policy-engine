@@ -20,7 +20,6 @@ package io.sapl.compiler.index;
 import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.util.SaplTesting;
 import lombok.val;

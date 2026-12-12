@@ -25,8 +25,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import lombok.val;
-
 /**
  * A clock for the broker that sees the timestamps of the values sources
  * deliver. The broker takes such a timestamp after it has read a value from a

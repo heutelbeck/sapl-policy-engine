@@ -50,7 +50,6 @@ import io.sapl.spring.pep.http.HttpEnforcementContext;
 import io.sapl.spring.pep.http.MutableHttpRequest;
 import io.sapl.spring.pep.http.MutableHttpResponse;
 import jakarta.servlet.Filter;
-import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServlet;

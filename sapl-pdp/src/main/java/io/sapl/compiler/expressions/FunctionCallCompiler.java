@@ -20,7 +20,6 @@ package io.sapl.compiler.expressions;
 import static io.sapl.api.model.StreamOperator.evalChild;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 

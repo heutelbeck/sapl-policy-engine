@@ -17,7 +17,6 @@
  */
 package io.sapl.spring.pdp.embedded;
 
-import io.sapl.pdp.configuration.PdpState;
 import io.sapl.pdp.configuration.PdpStatus;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import lombok.RequiredArgsConstructor;

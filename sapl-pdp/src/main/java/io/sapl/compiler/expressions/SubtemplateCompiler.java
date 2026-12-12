@@ -23,9 +23,6 @@ import io.sapl.compiler.index.SemanticHashing;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
-import java.util.HashMap;
-import java.util.List;
-
 import static io.sapl.api.model.StreamOperator.evalChild;
 
 /**

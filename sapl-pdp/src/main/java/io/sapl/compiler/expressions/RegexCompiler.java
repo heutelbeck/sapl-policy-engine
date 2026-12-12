@@ -30,8 +30,6 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-
 import static io.sapl.api.model.StreamOperator.evalChild;
 import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
 

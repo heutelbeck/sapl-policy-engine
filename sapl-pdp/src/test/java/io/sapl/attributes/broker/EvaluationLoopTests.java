@@ -34,7 +34,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CapturedHeadValues;

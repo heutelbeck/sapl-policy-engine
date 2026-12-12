@@ -25,7 +25,6 @@ import io.sapl.spring.config.ObjectMapperAutoConfiguration;
 import io.sapl.spring.method.metadata.PreEnforce;
 import io.sapl.spring.method.metadata.SaplAttribute;
 import lombok.val;
-import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

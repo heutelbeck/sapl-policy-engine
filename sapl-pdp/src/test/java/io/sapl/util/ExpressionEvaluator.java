@@ -17,7 +17,6 @@
  */
 package io.sapl.util;
 
-import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.StreamOperator;

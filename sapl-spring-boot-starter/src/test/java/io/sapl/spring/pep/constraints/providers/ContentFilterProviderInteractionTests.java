@@ -35,7 +35,6 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.api.model.Value;
 import io.sapl.spring.pep.constraints.EnforcementPlanner;
-import io.sapl.spring.pep.constraints.Signal;
 import io.sapl.spring.pep.constraints.Signal.OutputSignal;
 import lombok.val;
 

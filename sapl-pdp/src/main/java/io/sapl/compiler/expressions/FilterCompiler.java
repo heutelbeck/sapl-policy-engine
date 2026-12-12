@@ -28,9 +28,6 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;

@@ -22,7 +22,6 @@ import static io.sapl.lsp.core.FormattingConstants.LINE_WIDTH;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -68,7 +67,6 @@ import io.sapl.test.grammar.antlr.SAPLTestParser.SingleDocumentContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SingleExpectationContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.StreamExpectationContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.ThenBlockContext;
-import io.sapl.test.grammar.antlr.SAPLTestParser.ThenExpectContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.VariablesGivenItemContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.VerifyBlockContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.WhenStepContext;

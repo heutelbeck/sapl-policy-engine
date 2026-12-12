@@ -18,7 +18,6 @@
 package io.sapl.compiler.index.canonical;
 
 import io.sapl.api.model.BooleanValue;
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.index.IndexReclassification;
