@@ -29,9 +29,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Signed number parsing in array subscripts")
 class SignedNumberParsingTests {
 
-    @ValueSource(strings = { "[1,2,3][99999999999999999999]", "[1,2,3][-99999999999999999999]" })
+    @ValueSource(strings = { "[1,2,3][99999999999999999999]", "[1,2,3][-99999999999999999999]", "[1,2,3][2147483648]",
+            "[1,2,3][-2147483649]", "[1,2,3][0, 2147483648]", "[1,2,3][2147483648:]", "[1,2,3][:-2147483649]",
+            "[1,2,3][::2147483648]", "[1,2,3][::-2147483649]", "[1,2,3] |- { @[::2147483648] : filter.remove }" })
     @ParameterizedTest(name = "{0}")
-    @DisplayName("an array index that overflows int range is reported as a compile error, not an uncaught failure")
+    @DisplayName("an index, a union index or a slice bound or step that overflows int range is reported as a compile error, not an uncaught failure")
     void whenArrayIndexOverflowsIntRangeThenCompilerExceptionIsRaised(String expression) {
         final ThrowingCallable compile = () -> compileExpression(expression);
 
