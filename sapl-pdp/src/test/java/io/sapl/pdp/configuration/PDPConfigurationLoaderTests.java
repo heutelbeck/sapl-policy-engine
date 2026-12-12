@@ -90,6 +90,18 @@ class PDPConfigurationLoaderTests {
         assertThat(config.requiredExtensions()).containsExactly("upstreams");
     }
 
+    @ParameterizedTest(name = "the name \"{0}\"")
+    @DisplayName("a variable in pdp.json with the empty name or a reserved name rejects the configuration")
+    @ValueSource(strings = { "", "subject", "@" })
+    void whenVariableNameIsEmptyOrReservedThenThrows(String name) throws IOException {
+        Files.writeString(tempDir.resolve("pdp.json"), """
+                {"variables": {"%s": 1}}
+                """.formatted(name));
+
+        assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
+                .isInstanceOf(PDPConfigurationException.class);
+    }
+
     @MethodSource
     @ParameterizedTest(name = "{0}: {1}")
     @DisplayName("an extension file or extension secrets file without a JSON value rejects the configuration")

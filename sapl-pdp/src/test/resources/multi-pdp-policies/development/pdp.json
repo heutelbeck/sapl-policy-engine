@@ -5,6 +5,6 @@
     "errorHandling": "ABSTAIN"
   },
   "variables": {
-    "environment": "development"
+    "stage": "development"
   }
 }

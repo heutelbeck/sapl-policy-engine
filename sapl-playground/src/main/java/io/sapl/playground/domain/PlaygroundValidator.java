@@ -33,6 +33,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
+
 /**
  * Service for validating JSON documents in the SAPL playground. Provides
  * validation for variables documents and
@@ -154,7 +156,7 @@ public class PlaygroundValidator implements Serializable {
      * Checks if a variable name is valid according to identifier rules. Valid names
      * must not be null or empty and must not exceed 100 characters. They must
      * start with a letter or underscore and contain only word characters
-     * (letters, digits, underscores).
+     * (letters, digits, underscores). A reserved identifier is no valid name.
      *
      * @param name
      * the variable name to validate
@@ -168,7 +170,7 @@ public class PlaygroundValidator implements Serializable {
         if (name.length() > MAX_VARIABLE_NAME_LENGTH) {
             return false;
         }
-        return VALID_VARIABLE_NAME.matcher(name).matches();
+        return VALID_VARIABLE_NAME.matcher(name).matches() && !RESERVED_IDENTIFIERS.contains(name);
     }
 
     /*

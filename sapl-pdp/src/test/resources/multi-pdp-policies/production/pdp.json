@@ -5,6 +5,6 @@
     "errorHandling": "PROPAGATE"
   },
   "variables": {
-    "environment": "production"
+    "stage": "production"
   }
 }

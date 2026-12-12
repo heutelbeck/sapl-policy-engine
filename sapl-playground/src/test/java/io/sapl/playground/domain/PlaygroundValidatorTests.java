@@ -104,6 +104,7 @@ class PlaygroundValidatorTests {
 
         static Stream<Arguments> whenVariablesAreJsonThenJudgedByShapeAndNames() {
             return Stream.of(arguments("{}", true), arguments("{\"a\":1E-1000}", true), arguments("{\"3rd\":1}", false),
+                    arguments("{\"subject\":1}", false), arguments("{\"environment\":1}", false),
                     arguments("[1]", false), arguments("{\"a\":", false), arguments("", false));
         }
 

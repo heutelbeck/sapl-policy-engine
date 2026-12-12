@@ -24,7 +24,7 @@
 
   // Variables available to all policies as top-level SAPL identifiers.
   // "variables": {
-  //   "environment": "production",
+  //   "stage": "production",
   //   "maxRetries": 3,
   //
   //   // Default options for attribute finder lookups (<pip.attr[OPTIONS]>).
