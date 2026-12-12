@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -263,6 +264,17 @@ class NaryOperatorCompilerTests {
         @DisplayName("when value error middle then stops at error")
         void whenValueErrorMiddleThenStopsAtError() {
             assertThat(compileExpression("1 + undefined + 2")).isInstanceOf(ErrorValue.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when a known operand failed then its error is the result wherever it stands")
+        @ValueSource(strings = { "broken ^ true ^ true", "true ^ broken ^ true", "true ^ true ^ broken",
+                "5 ^ broken ^ true", "subject ^ true ^ broken", "broken * 2 * 2", "2 * broken * 2", "2 * 2 * broken",
+                "2 * subject * broken" })
+        void whenKnownOperandFailedThenItsErrorIsTheResult(String source) {
+            val broken   = Value.error("The directory is not reachable.");
+            val compiled = compileExpression(source, testContext(Map.of("broken", broken)).compilationContext());
+            assertThat(compiled).isEqualTo(broken);
         }
     }
 

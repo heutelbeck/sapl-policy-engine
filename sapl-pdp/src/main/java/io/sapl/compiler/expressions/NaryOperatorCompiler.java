@@ -120,7 +120,11 @@ public class NaryOperatorCompiler {
             return result;
         }
         for (int i = 1; i < values.size(); i++) {
-            result = op.apply(result, values.get(i), location);
+            val value = values.get(i);
+            if (value instanceof ErrorValue) {
+                return value;
+            }
+            result = op.apply(result, value, location);
             if (result instanceof ErrorValue) {
                 return result;
             }
