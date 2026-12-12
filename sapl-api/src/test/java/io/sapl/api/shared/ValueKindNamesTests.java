@@ -37,7 +37,7 @@ class ValueKindNamesTests {
     @ParameterizedTest(name = "{0}")
     @DisplayName("A value that cannot be large is shown as it is")
     void whenValueCannotBeLargeThenMessageShowsTheValue(String description, Value value) {
-        assertThat(ValueKindNames.inMessage(value)).isSameAs(value);
+        assertThat(ValueKindNames.inMessage(value)).isEqualTo(value.toString());
     }
 
     static Stream<Arguments> whenValueCannotBeLargeThenMessageShowsTheValue() {

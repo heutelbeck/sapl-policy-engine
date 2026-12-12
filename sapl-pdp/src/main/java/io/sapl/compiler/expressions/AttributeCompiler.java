@@ -225,7 +225,7 @@ public class AttributeCompiler {
     }
 
     private static BigDecimal requireNumber(ObjectValue settings, String key, @Nullable SourceLocation location) {
-        val value = settings.get(key);
+        val value = settings.getOrDefault(key, Value.UNDEFINED);
         if (value instanceof NumberValue(BigDecimal n)) {
             // Every numeric option is consumed as a long. Reject fractional or
             // out-of-long-range values instead of silently truncating them.
@@ -241,7 +241,7 @@ public class AttributeCompiler {
     }
 
     private static boolean requireBoolean(ObjectValue settings, String key, @Nullable SourceLocation location) {
-        val value = settings.get(key);
+        val value = settings.getOrDefault(key, Value.UNDEFINED);
         if (!(value instanceof BooleanValue(var bool))) {
             throw new SaplCompilerException(
                     ERROR_OPTION_MUST_BE_BOOLEAN.formatted(key, ValueKindNames.inMessage(value)), location);

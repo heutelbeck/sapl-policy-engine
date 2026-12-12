@@ -58,13 +58,13 @@ public class ValueKindNames {
     /**
      * @param value a value
      * @return what a message shows of the value: the name of its kind for an
-     * array or an object, which can be large, and the value itself otherwise
+     * array or an object, which can be large, and the value as text otherwise
      */
-    public static @NonNull Object inMessage(@NonNull Value value) {
+    public static @NonNull String inMessage(@NonNull Value value) {
         if (value instanceof ArrayValue || value instanceof ObjectValue) {
             return of(value);
         }
-        return value;
+        return value.toString();
     }
 
     /**
