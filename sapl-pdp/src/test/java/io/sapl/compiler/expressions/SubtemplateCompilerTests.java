@@ -136,6 +136,66 @@ class SubtemplateCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when parent is an attribute then template is applied to its value")
+    void whenParentIsAttributeThenTemplateIsAppliedToItsValue(String description, String expression,
+            Value attributeValue, Value expected) {
+        val result = evaluate(expression).with("test.attr", attributeValue).value();
+        assertThat(result).isEqualTo(expected);
+    }
+
+    // @formatter:off
+    private static Stream<Arguments> whenParentIsAttributeThenTemplateIsAppliedToItsValue() {
+        val numbers = Value.ofArray(Value.of(1), Value.of(2));
+        val scores  = obj("x", Value.of(1), "y", Value.of(2));
+        return Stream.of(
+            arguments("constant template on array", "<test.attr> :: 5", numbers, Value.ofArray(Value.of(5), Value.of(5))),
+            arguments("constant template on object", "<test.attr> :: 5", scores, Value.ofArray(Value.of(5), Value.of(5))),
+            arguments("constant template on scalar", "<test.attr> :: 5", Value.of(7), Value.of(5)),
+            arguments("constant template on empty array", "<test.attr> :: 5", Value.EMPTY_ARRAY, Value.EMPTY_ARRAY),
+            arguments("undefined template on array", "<test.attr> :: undefined", numbers, Value.EMPTY_ARRAY),
+            arguments("each element doubled", "<test.attr> :: (@ * 2)", numbers, Value.ofArray(Value.of(2), Value.of(4))),
+            arguments("scalar doubled", "<test.attr> :: (@ * 2)", Value.of(7), Value.of(14)),
+            arguments("indices of array", "<test.attr> :: #", numbers, Value.ofArray(Value.of(0), Value.of(1))),
+            arguments("keys of object", "<test.attr> :: #", scores, Value.ofArray(Value.of("x"), Value.of("y"))),
+            arguments("key missing in one element", "<test.attr> :: (@.x)", Value.ofArray(scores, Value.of(3)), Value.ofArray(Value.of(1))),
+            arguments("template reading the subscription", "<test.attr> :: [@, subject]", Value.of(7), Value.ofArray(Value.of(7), DEFAULT_SUBSCRIPTION.subject())),
+            arguments("subtemplate of a subtemplate", "(<test.attr> :: (@ * 2)) :: (@ + 1)", numbers, Value.ofArray(Value.of(3), Value.of(5))));
+    }
+    // @formatter:on
+
+    @Test
+    @DisplayName("when parent is an attribute without a value then subtemplate is unbound")
+    void whenParentIsAttributeWithoutValueThenSubtemplateIsUnbound() {
+        assertThat(evaluate("<test.attr> :: (@ * 2)").value()).isInstanceOf(Unbound.class);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when parent is an attribute then errors are the result")
+    void whenParentIsAttributeThenErrorsAreTheResult(String description, String expression, Value attributeValue) {
+        val result = evaluate(expression).with("test.attr", attributeValue).value();
+        assertThat(result).isInstanceOf(ErrorValue.class);
+    }
+
+    private static Stream<Arguments> whenParentIsAttributeThenErrorsAreTheResult() {
+        return Stream.of(arguments("error of the attribute", "<test.attr> :: 5", Value.error("attribute errors")),
+                arguments("error of the attribute with pure template", "<test.attr> :: @",
+                        Value.error("attribute errors")),
+                arguments("template failing for an element", "<test.attr> :: (@ * 2)",
+                        Value.ofArray(Value.of(1), Value.of("a"))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when template reads an attribute then subtemplate is an error")
+    @ValueSource(strings = { "[1, 2] :: <test.attr>", "subject :: <test.attr>", "undefined :: <test.attr>",
+            "<test.attr> :: <test.other>", "[1, 2] :: (@ + <test.attr>)", "[1] :: [2] :: <test.attr>" })
+    void whenTemplateReadsAttributeThenSubtemplateIsError(String source) {
+        assertThat(compileExpression(source)).isInstanceOfSatisfying(ErrorValue.class,
+                error -> assertThat(error.message()).isEqualTo(SubtemplateCompiler.ERROR_STREAMING_TEMPLATE));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when apply pure template then returns expected")
     void whenApplyPureTemplateThenReturnsExpected(String description, Value parent, TestPureOperator template,
             Value expected) {
