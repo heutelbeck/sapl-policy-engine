@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -729,6 +730,48 @@ class StepCompilerTests {
                 val resourceData = array(Value.of(1), Value.of(2));
                 assertPureEvaluatesToWithResource("resource..*", resourceData, array(Value.of(1), Value.of(2)));
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Unions for the policy index")
+    class UnionsForThePolicyIndex {
+
+        @ParameterizedTest(name = "{0} and {1}")
+        @DisplayName("unions that select the same are one operand for the policy index")
+        @CsvSource(delimiter = '|', textBlock = """
+                subject[2, 3]       | subject[ 2 , 3 ]
+                subject[3, 2, 2]    | subject[2, 3]
+                subject[0, 1]       | subject[1, 0]
+                subject[-1, 0, -1]  | subject[0, -1]
+                subject["a", "b"]   | subject[ "a" , "b" ]
+                subject["a", "a", "b"] | subject["a", "b"]
+                subject["a", "b", "a"] | subject["a", "b"]
+                """)
+        void whenTwoUnionsSelectTheSameThenTheyAreSemanticallyEqual(String firstSource, String secondSource) {
+            val first  = (PureOperator) compileExpression(firstSource);
+            val second = (PureOperator) compileExpression(secondSource);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isTrue(),
+                    f -> assertThat(second.semanticEquals(f)).isTrue(),
+                    f -> assertThat(f.semanticHash()).isEqualTo(second.semanticHash()));
+        }
+
+        @ParameterizedTest(name = "{0} and {1}")
+        @DisplayName("unions that do not select the same are distinct operands")
+        @CsvSource(delimiter = '|', textBlock = """
+                subject[0, 1]       | subject[0, 2]
+                subject[0, 1]       | subject[0, -1]
+                subject[0, 1]       | subject[0, 1, 2]
+                subject[0, 1]       | action[0, 1]
+                subject["a", "b"]   | subject["b", "a"]
+                subject["a", "b"]   | subject["a", "c"]
+                subject["a", "b"]   | action["a", "b"]
+                """)
+        void whenTwoUnionsDoNotSelectTheSameThenTheyAreNotSemanticallyEqual(String firstSource, String secondSource) {
+            val first  = (PureOperator) compileExpression(firstSource);
+            val second = (PureOperator) compileExpression(secondSource);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
+                    f -> assertThat(second.semanticEquals(f)).isFalse());
         }
     }
 

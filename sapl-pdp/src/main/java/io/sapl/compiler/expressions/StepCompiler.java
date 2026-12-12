@@ -282,8 +282,10 @@ public class StepCompiler {
     }
 
     public CompiledExpression compileIndexUnionStep(IndexUnionStep step, CompilationContext ctx) {
-        val base    = ExpressionCompiler.compile(step.base(), ctx);
-        val indices = step.indices();
+        val base = ExpressionCompiler.compile(step.base(), ctx);
+        // A union selects by a set. One form of the set makes unions that select the
+        // same one operand of the policy index.
+        val indices = step.indices().stream().distinct().sorted().toList();
         val loc     = step.location();
 
         return switch (base) {
@@ -365,8 +367,9 @@ public class StepCompiler {
     }
 
     public CompiledExpression compileAttributeUnionStep(AttributeUnionStep step, CompilationContext ctx) {
-        val base       = ExpressionCompiler.compile(step.base(), ctx);
-        val attributes = step.attributes();
+        val base = ExpressionCompiler.compile(step.base(), ctx);
+        // A key written more than once selects once, at its first position.
+        val attributes = step.attributes().stream().distinct().toList();
         val loc        = step.location();
 
         return switch (base) {
@@ -382,9 +385,8 @@ public class StepCompiler {
         case ErrorValue e    -> e;
         case ObjectValue obj -> {
             val builder = ArrayValue.builder();
-            val seen    = new HashSet<String>();
             for (val attr : attributes) {
-                if (seen.add(attr) && obj.containsKey(attr)) {
+                if (obj.containsKey(attr)) {
                     builder.add(obj.get(attr));
                 }
             }
