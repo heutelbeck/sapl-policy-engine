@@ -30,11 +30,10 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.model.ValueIdentity.areIdentical;
+import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
 
 /**
  * Compiler for REGEX binary operations with pre-compilation optimization.
@@ -217,16 +216,8 @@ public class RegexCompiler {
         @Override
         public boolean semanticEquals(@Nullable PureOperator other) {
             return other instanceof RegexPure(var otherInput, var otherPattern, var otherLimits, var ignoredLocation)
-                    && areSemanticallyEqualInputs(input, otherInput) && pattern.semanticEquals(otherPattern)
+                    && areEqual(input, otherInput) && pattern.semanticEquals(otherPattern)
                     && limits.equals(otherLimits);
-        }
-
-        private static boolean areSemanticallyEqualInputs(CompiledExpression mine, CompiledExpression yours) {
-            if (mine instanceof PureOperator minePure) {
-                return yours instanceof PureOperator yoursPure && minePure.semanticEquals(yoursPure);
-            }
-            return mine instanceof Value mineValue && yours instanceof Value yoursValue
-                    && areIdentical(mineValue, yoursValue);
         }
     }
 
