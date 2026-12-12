@@ -58,8 +58,12 @@ import io.sapl.compiler.document.VoteResult;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import lombok.val;
+import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -106,13 +110,11 @@ public class SaplTesting {
     }
 
     public static Expression parseExpression(String expressionSource) {
-        val parser = createParser(expressionSource);
-        return TRANSFORMER.expression(parser.expression());
+        return TRANSFORMER.expression(parseWhole(expressionSource, SAPLParser::expression));
     }
 
     public static Statement parseStatement(String statementSource) {
-        val parser = createParser(statementSource);
-        return TRANSFORMER.statement(parser.statement());
+        return TRANSFORMER.statement(parseWhole(statementSource, SAPLParser::statement));
     }
 
     public static Document parseDocument(String documentSource) {
@@ -145,14 +147,38 @@ public class SaplTesting {
         throw new IllegalArgumentException("Expected a single policy, not a policy set");
     }
 
-    private static SAPLParser createParser(String source) {
-        val charStream  = CharStreams.fromString(source);
-        val lexer       = new SAPLLexer(charStream);
-        val tokenStream = new CommonTokenStream(lexer);
-        val parser      = new SAPLParser(tokenStream);
+    /**
+     * Parses the whole source with one rule of the grammar. A source with a syntax
+     * error, or with input left after what the rule reads, is refused, so that no
+     * test runs on a tree the parser recovered from a mistake.
+     */
+    private static <T> T parseWhole(String source, Function<SAPLParser, T> rule) {
+        val errors = new SyntaxErrorCollector();
+        val lexer  = new SAPLLexer(CharStreams.fromString(source));
+        val parser = new SAPLParser(new CommonTokenStream(lexer));
         lexer.removeErrorListeners();
+        lexer.addErrorListener(errors);
         parser.removeErrorListeners();
-        return parser;
+        parser.addErrorListener(errors);
+        val tree = rule.apply(parser);
+        if (parser.getCurrentToken().getType() != Token.EOF) {
+            errors.messages.add("Input is left after the end: '%s'.".formatted(parser.getCurrentToken().getText()));
+        }
+        if (!errors.messages.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Syntax error(s) in '%s': %s".formatted(source, String.join("; ", errors.messages)));
+        }
+        return tree;
+    }
+
+    private static class SyntaxErrorCollector extends BaseErrorListener {
+        private final List<String> messages = new ArrayList<>();
+
+        @Override
+        public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine,
+                String message, RecognitionException exception) {
+            messages.add("%d:%d %s".formatted(line, charPositionInLine, message));
+        }
     }
 
     private static class StandaloneTransformer extends AstTransformer {
