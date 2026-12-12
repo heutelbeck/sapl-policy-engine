@@ -34,9 +34,9 @@ import java.util.function.BiPredicate;
 @UtilityClass
 public class HasOperators {
 
-    static final String ERROR_HAS_KEYS_MUST_BE_ARRAY        = "Operator has any/all: keys must be an array, but got: %s.";
-    static final String ERROR_HAS_KEYS_MUST_BE_STRING_ARRAY = "Operator has any/all: array elements must be strings, but got: %s at index %d.";
-    static final String ERROR_HAS_KEY_MUST_BE_STRING        = "Operator has: key must be a string, but got: %s.";
+    static final String ERROR_HAS_KEYS_MUST_BE_ARRAY      = "Operator has any/all: keys must be an array, but got: %s.";
+    static final String ERROR_HAS_KEYS_MUST_BE_TEXT_ARRAY = "Operator has any/all: array elements must be texts, but got: %s at index %d.";
+    static final String ERROR_HAS_KEY_MUST_BE_TEXT        = "Operator has: key must be a text, but got: %s.";
 
     /**
      * {@code obj has "key"} checks if a single key exists in the object.
@@ -46,7 +46,7 @@ public class HasOperators {
             return Value.FALSE;
         }
         if (!(key instanceof TextValue(var k))) {
-            return Value.errorAt(location, ERROR_HAS_KEY_MUST_BE_STRING, ValueKindNames.of(key));
+            return Value.errorAt(location, ERROR_HAS_KEY_MUST_BE_TEXT, ValueKindNames.of(key));
         }
         if (!(base instanceof ObjectValue obj)) {
             return Value.FALSE;
@@ -122,7 +122,7 @@ public class HasOperators {
     private static Value validateStringElements(ArrayValue arr, SourceLocation location) {
         for (int i = 0; i < arr.size(); i++) {
             if (!(arr.get(i) instanceof TextValue)) {
-                return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_STRING_ARRAY, ValueKindNames.of(arr.get(i)), i);
+                return Value.errorAt(location, ERROR_HAS_KEYS_MUST_BE_TEXT_ARRAY, ValueKindNames.of(arr.get(i)), i);
             }
         }
         return null;
