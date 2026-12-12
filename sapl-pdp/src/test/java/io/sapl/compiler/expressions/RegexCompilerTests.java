@@ -36,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
 import java.util.concurrent.FutureTask;
@@ -283,6 +284,48 @@ class RegexCompilerTests {
         assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
                 .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
                 .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("the same match written at two places is one predicate for the policy index")
+    @ValueSource(strings = { "subject =~ \"a.c\"", "subject.name =~ \"a.c\"", "subject =~ action", "\"abc\" =~ action",
+            "subject.name =~ action.pattern" })
+    void whenTwoMatchesComputeTheSameThenTheyAreSemanticallyEqual(String source) {
+        val first  = (PureOperator) compileExpression(source);
+        val second = (PureOperator) compileExpression("  " + source);
+        assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isTrue(),
+                f -> assertThat(second.semanticEquals(f)).isTrue(),
+                f -> assertThat(f.semanticHash()).isEqualTo(second.semanticHash()));
+    }
+
+    @ParameterizedTest(name = "{0} and {1}")
+    @DisplayName("matches that do not compute the same are distinct predicates")
+    @CsvSource(delimiter = '|', textBlock = """
+            subject =~ "a.c"  | action =~ "a.c"
+            subject =~ "a.c"  | subject =~ "a.d"
+            subject =~ "a.c"  | subject =~ "^a.c$"
+            subject =~ "a.c"  | subject == "a.c"
+            subject =~ "a.c"  | subject =~ action
+            subject =~ action | action =~ subject
+            subject =~ action | subject =~ resource
+            "abc" =~ action   | "abd" =~ action
+            "abc" =~ action   | subject =~ action
+            """)
+    void whenTwoMatchesDoNotComputeTheSameThenTheyAreNotSemanticallyEqual(String firstSource, String secondSource) {
+        val first  = (PureOperator) compileExpression(firstSource);
+        val second = (PureOperator) compileExpression(secondSource);
+        assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
+                f -> assertThat(second.semanticEquals(f)).isFalse());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("the same match under other limits is a distinct predicate")
+    @ValueSource(strings = { "subject =~ \"a.c\"", "subject =~ action" })
+    void whenLimitsDifferThenMatchesAreNotSemanticallyEqual(String source) {
+        val first  = (PureOperator) compileExpression(source);
+        val second = (PureOperator) compileExpression(source, contextWithOptions("{\"regexMaxTextBytes\": 4}"));
+        assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
+                f -> assertThat(second.semanticEquals(f)).isFalse());
     }
 
 }

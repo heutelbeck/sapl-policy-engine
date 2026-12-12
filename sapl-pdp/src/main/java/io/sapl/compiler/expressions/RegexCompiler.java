@@ -28,11 +28,13 @@ import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.LinearRegex;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.api.model.ValueIdentity.areIdentical;
 
 /**
  * Compiler for REGEX binary operations with pre-compilation optimization.
@@ -148,6 +150,13 @@ public class RegexCompiler {
         public long semanticHash() {
             return SemanticHashing.ordered(KIND, input.semanticHash(), SemanticHashing.textHash(patternSource));
         }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof RegexPrecompiledPure(var otherInput, var otherSource, var otherPattern, var ignoredLocation)
+                    && input.semanticEquals(otherInput) && patternSource.equals(otherSource)
+                    && pattern.limits().equals(otherPattern.limits());
+        }
     }
 
     /**
@@ -203,6 +212,21 @@ public class RegexCompiler {
         public long semanticHash() {
             val ih = input instanceof Value v ? SemanticHashing.valueHash(v) : ((PureOperator) input).semanticHash();
             return SemanticHashing.ordered(KIND, ih, pattern.semanticHash());
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof RegexPure(var otherInput, var otherPattern, var otherLimits, var ignoredLocation)
+                    && areSemanticallyEqualInputs(input, otherInput) && pattern.semanticEquals(otherPattern)
+                    && limits.equals(otherLimits);
+        }
+
+        private static boolean areSemanticallyEqualInputs(CompiledExpression mine, CompiledExpression yours) {
+            if (mine instanceof PureOperator minePure) {
+                return yours instanceof PureOperator yoursPure && minePure.semanticEquals(yoursPure);
+            }
+            return mine instanceof Value mineValue && yours instanceof Value yoursValue
+                    && areIdentical(mineValue, yoursValue);
         }
     }
 
