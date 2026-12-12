@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
@@ -61,6 +62,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
     static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
     static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
+    static final String ERROR_RESERVED_VARIABLE_NAME       = "The name '%s' is reserved and cannot be the name of a variable.";
     static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context %s. The visitor method is not implemented.";
     static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
     static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
@@ -322,7 +324,10 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public VarDef visitValueDefinition(ValueDefinitionContext ctx) {
-        val name    = unquoteString(ctx.name.getText());
+        val name = unquoteString(ctx.name.getText());
+        if (RESERVED_IDENTIFIERS.contains(name)) {
+            throw new SaplCompilerException(ERROR_RESERVED_VARIABLE_NAME.formatted(name), fromContext(ctx));
+        }
         val value   = expr(ctx.eval);
         val schemas = ctx.schemaVarExpression.stream().map(this::expr).toList();
         return new VarDef(name, value, schemas, fromContext(ctx));

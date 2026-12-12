@@ -64,6 +64,7 @@
 - A name in backticks holds any characters, also blanks, with the escape sequences of a string and `` \` `` for a backtick, for example `` subject.`first name` ``. After a dot stands a name: `subject."first name"` is no longer accepted, write `` subject.`first name` `` or `subject["first name"]`. Inside brackets stands a string: `` subject[`key`] `` is no longer accepted, write `subject["key"]`.
 - A string, and a name in backticks, ends on the line on which it starts. Write a line break inside it as `\n`.
 - A string or a name in backticks with an escape for one half of a surrogate pair, such as `"\uD83D"`, or for a bidirectional control character, such as `"\u202E"`, is refused.
+- A policy or policy set that defines a variable named `subject`, `action`, `resource`, `environment`, `@` or `#` is refused, also when the name is written in backticks.
 - A PDP configuration with a variable of the empty name or of the name `subject`, `action`, `resource`, `environment`, `@` or `#` is refused. No policy could read such a variable.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 

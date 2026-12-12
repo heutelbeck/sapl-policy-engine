@@ -178,6 +178,29 @@ class AstTransformerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @MethodSource("definitionsOfReservedNames")
+        @DisplayName("a variable cannot be defined under a reserved name, however the name is written")
+        void whenVariableHasReservedNameThenDocumentIsRefusedAtTheDefinition(String description, String definition,
+                String name) {
+            assertThat(DocumentCompiler.parseDocument(definition).validationErrors())
+                    .extracting(ValidationError::message)
+                    .containsExactly(AstTransformer.ERROR_RESERVED_VARIABLE_NAME.formatted(name));
+        }
+
+        static Stream<Arguments> definitionsOfReservedNames() {
+            return Stream.of(arguments("subject", "policy \"p\" permit var `subject` = 1; true;", "subject"),
+                    arguments("action", "policy \"p\" permit var `action` = 1; true;", "action"),
+                    arguments("resource", "policy \"p\" permit var `resource` = 1; true;", "resource"),
+                    arguments("environment", "policy \"p\" permit var `environment` = 1; true;", "environment"),
+                    arguments("the relative value", "policy \"p\" permit var `@` = 1; true;", "@"),
+                    arguments("the relative location", "policy \"p\" permit var `#` = 1; true;", "#"),
+                    arguments("a name written with an escape", "policy \"p\" permit var `\\u0073ubject` = 1; true;",
+                            "subject"),
+                    arguments("a variable of a policy set",
+                            "set \"s\" first or abstain var `subject` = 1; policy \"p\" permit", "subject"));
+        }
+
+        @ParameterizedTest(name = "{0}")
         @MethodSource("textsInSingleQuotes")
         @DisplayName("a text in single quotes is the same text as in double quotes")
         void whenTextIsWrittenInSingleQuotesThenItIsTheSameText(String description, String expression,

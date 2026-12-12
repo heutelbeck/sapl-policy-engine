@@ -45,7 +45,7 @@ For example, `object.subject` uses `subject` as a key step, and `{priority: 5}` 
 
 #### Variable Names
 
-Variable names (after the `var` keyword) accept plain identifiers, the subscription attribute keywords (`subject`, `action`, `resource`, `environment`), and the combining algorithm keywords listed above, all without escaping. Hard keywords (such as `permit`, `deny`, `var`, `in`, `true`) must use the backtick escape to be used as variable names (e.g., `` var `permit` = ... ``).
+Variable names (after the `var` keyword) accept plain identifiers and the combining algorithm keywords listed above, all without escaping. Hard keywords (such as `permit`, `deny`, `var`, `in`, `true`) must use the backtick escape to be used as variable names (e.g., `` var `permit` = ... ``). The names `subject`, `action`, `resource`, `environment`, `@` and `#` are bound by the authorization subscription and the evaluation. A variable cannot be defined under one of them, also not with the backtick escape.
 
 #### Backtick Escape
 
