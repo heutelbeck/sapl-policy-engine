@@ -148,9 +148,8 @@ public class AttributeCompiler {
         val pdpSettings = ctx.data.variables().get(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS);
         if (pdpSettings != null) {
             if (!(pdpSettings instanceof ObjectValue pdpSettingsObjectValue)) {
-                throw new SaplCompilerException(
-                        ERROR_PDP_DEFAULTS_MUST_BE_OBJECT.formatted(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, pdpSettings),
-                        location);
+                throw new SaplCompilerException(ERROR_PDP_DEFAULTS_MUST_BE_OBJECT.formatted(
+                        OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, ValueKindNames.inMessage(pdpSettings)), location);
             }
             settings = mergeSettings(settings, pdpSettingsObjectValue);
         }

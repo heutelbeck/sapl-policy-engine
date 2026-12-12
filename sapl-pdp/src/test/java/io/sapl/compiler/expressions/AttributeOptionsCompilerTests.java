@@ -21,6 +21,7 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.Expression;
 import io.sapl.ast.Literal;
 import lombok.val;
@@ -76,19 +77,25 @@ class AttributeOptionsCompilerTests {
                     DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), 10L, false));
         }
 
-        @Test
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("with invalid PDP settings throws exception")
-        void withInvalidPdpSettingsThrowsException() {
-            val invalidPdpOptions = Value.of("not an object");
-            val variables         = ObjectValue.builder().put(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, invalidPdpOptions)
-                    .build();
-            val ctx               = compilationContext(variables);
-            val expr              = new Literal(Value.NULL, TEST_LOCATION);
+        void withInvalidPdpSettingsThrowsException(String description, Value invalidPdpOptions, Object found) {
+            val variables = ObjectValue.builder().put(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, invalidPdpOptions).build();
+            val ctx       = compilationContext(variables);
+            val expr      = new Literal(Value.NULL, TEST_LOCATION);
 
             assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
                     .isInstanceOf(SaplCompilerException.class)
                     .hasMessage(AttributeCompiler.ERROR_PDP_DEFAULTS_MUST_BE_OBJECT
-                            .formatted(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, invalidPdpOptions));
+                            .formatted(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, found));
+        }
+
+        static Stream<Arguments> withInvalidPdpSettingsThrowsException() {
+            val text  = Value.of("not an object");
+            val array = Value.ofArray(Value.of(1), Value.of(2));
+            return Stream.of(arguments("a text is repeated", text, text),
+                    arguments("an array is named by its kind", array, ValueKindNames.of(array)));
         }
     }
 
