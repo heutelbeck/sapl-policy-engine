@@ -17,6 +17,7 @@
  */
 package io.sapl.secrets;
 
+import io.sapl.api.shared.ValueKindNames;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Set;
@@ -57,8 +58,8 @@ public class ValueSealer {
     private static final String MARKER_SUFFIX = "]";
 
     static final String ERROR_MISSING_RECIPIENT_KEY_ID = "A sealed secret leaf is malformed or declares no recipient key id.";
-    static final String ERROR_UNSEALABLE_VALUE         = "Refusing to seal a %s value in a secrets object.";
-    static final String ERROR_UNSEALED_NOT_SCALAR      = "Refusing to unseal a %s value from a secrets leaf.";
+    static final String ERROR_UNSEALABLE_VALUE         = "Refusing to seal %s in a secrets object.";
+    static final String ERROR_UNSEALED_NOT_SCALAR      = "Refusing to unseal %s from a secrets leaf.";
 
     /**
      * Seals a {@code secrets} object to the recipient, returning an object.
@@ -258,7 +259,7 @@ public class ValueSealer {
             return Value.of(
                     MARKER_PREFIX + SecretSealing.seal(key, ValueJsonMarshaller.toJsonString(leaf)) + MARKER_SUFFIX);
         }
-        throw new SecretSealingException(ERROR_UNSEALABLE_VALUE.formatted(leaf.getClass().getSimpleName()));
+        throw new SecretSealingException(ERROR_UNSEALABLE_VALUE.formatted(ValueKindNames.of(leaf)));
     }
 
     private static Value unsealLeaf(OctetKeyPair key, Value leaf) {
@@ -303,7 +304,7 @@ public class ValueSealer {
         if (isScalar(restored)) {
             return restored;
         }
-        throw new SecretSealingException(ERROR_UNSEALED_NOT_SCALAR.formatted(restored.getClass().getSimpleName()));
+        throw new SecretSealingException(ERROR_UNSEALED_NOT_SCALAR.formatted(ValueKindNames.of(restored)));
     }
 
     private static boolean isScalar(Value value) {

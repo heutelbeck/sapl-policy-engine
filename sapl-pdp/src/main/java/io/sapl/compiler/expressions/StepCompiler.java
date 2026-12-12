@@ -18,6 +18,7 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.*;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
@@ -180,7 +181,7 @@ public class StepCompiler {
             }
             yield arr.get(normalizedIndex);
         }
-        default             -> Value.errorAt(loc, ERROR_INDEX_ON_NON_ARRAY, base.getClass().getSimpleName());
+        default             -> Value.errorAt(loc, ERROR_INDEX_ON_NON_ARRAY, ValueKindNames.of(base));
         };
     }
 
@@ -239,7 +240,7 @@ public class StepCompiler {
         case ErrorValue e    -> e;
         case ArrayValue arr  -> arr;
         case ObjectValue obj -> Value.ofArray(obj.values().toArray(Value[]::new));
-        default              -> Value.errorAt(loc, ERROR_WILDCARD_ON_INVALID, base.getClass().getSimpleName());
+        default              -> Value.errorAt(loc, ERROR_WILDCARD_ON_INVALID, ValueKindNames.of(base));
         };
     }
 
@@ -319,7 +320,7 @@ public class StepCompiler {
             }
             yield builder.build();
         }
-        default             -> Value.errorAt(loc, ERROR_INDEX_UNION_ON_INVALID, base.getClass().getSimpleName());
+        default             -> Value.errorAt(loc, ERROR_INDEX_UNION_ON_INVALID, ValueKindNames.of(base));
         };
     }
 
@@ -389,7 +390,7 @@ public class StepCompiler {
             }
             yield builder.build();
         }
-        default              -> Value.errorAt(loc, ERROR_ATTR_UNION_ON_INVALID, base.getClass().getSimpleName());
+        default              -> Value.errorAt(loc, ERROR_ATTR_UNION_ON_INVALID, ValueKindNames.of(base));
         };
     }
 
@@ -458,7 +459,7 @@ public class StepCompiler {
             return e;
         }
         if (!(base instanceof ArrayValue arr)) {
-            return Value.errorAt(loc, ERROR_SLICE_ON_NON_ARRAY, base.getClass().getSimpleName());
+            return Value.errorAt(loc, ERROR_SLICE_ON_NON_ARRAY, ValueKindNames.of(base));
         }
 
         int size    = arr.size();
@@ -592,8 +593,7 @@ public class StepCompiler {
             yield applyIndexStep(base, index, loc);
         }
         case TextValue(String text)      -> applyKeyStep(base, text);
-        default                          ->
-            Value.errorAt(loc, ERROR_EXPR_STEP_INVALID_TYPE, expr.getClass().getSimpleName());
+        default                          -> Value.errorAt(loc, ERROR_EXPR_STEP_INVALID_TYPE, ValueKindNames.of(expr));
         };
     }
 
@@ -752,7 +752,7 @@ public class StepCompiler {
             yield filterElements(entries.size(), i -> entries.get(i).getValue(), i -> Value.of(entries.get(i).getKey()),
                     constantCond, condOp, ctx, loc);
         }
-        default              -> Value.errorAt(loc, ERROR_CONDITION_ON_INVALID, base.getClass().getSimpleName());
+        default              -> Value.errorAt(loc, ERROR_CONDITION_ON_INVALID, ValueKindNames.of(base));
         };
     }
 
@@ -769,7 +769,7 @@ public class StepCompiler {
             } else if (result instanceof ErrorValue) {
                 return result;
             } else {
-                return Value.errorAt(loc, ERROR_CONDITION_NON_BOOLEAN, result.getClass().getSimpleName());
+                return Value.errorAt(loc, ERROR_CONDITION_NON_BOOLEAN, ValueKindNames.of(result));
             }
         }
         return builder.build();

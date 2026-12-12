@@ -18,6 +18,7 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.Conjunction;
 import io.sapl.ast.Disjunction;
 import io.sapl.compiler.index.SemanticHashing;
@@ -353,8 +354,7 @@ public class NaryBooleanCompiler {
     }
 
     private static Value typeError(Value v, SourceLocation location) {
-        return Value.errorAt(location, StratifiedBooleanOperationCompiler.ERROR_TYPE_MISMATCH,
-                v.getClass().getSimpleName());
+        return Value.errorAt(location, StratifiedBooleanOperationCompiler.ERROR_TYPE_MISMATCH, ValueKindNames.of(v));
     }
 
 }

@@ -17,6 +17,7 @@
  */
 package io.sapl.pip.geo.traccar;
 
+import io.sapl.api.shared.ValueKindNames;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import io.sapl.api.attributes.Attribute;
@@ -1165,7 +1166,7 @@ public class TraccarPolicyInformationPoint {
             return Value.error(ERROR_TRACCAR_CONFIG_UNDEFINED);
         }
         if (!(config instanceof ObjectValue traccarConfig)) {
-            return Value.error(ERROR_TRACCAR_CONFIG_NOT_OBJECT.formatted(config.getClass().getSimpleName()));
+            return Value.error(ERROR_TRACCAR_CONFIG_NOT_OBJECT.formatted(ValueKindNames.of(config)));
         }
         val targetName = requestedName == null ? null : requestedName.value();
         if (traccarConfig.get(CONFIG_SERVERS) instanceof ArrayValue servers) {

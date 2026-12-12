@@ -18,6 +18,7 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.*;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
@@ -572,7 +573,7 @@ public class ExtendedFilterCompiler {
                 }
             } else {
                 return Value.errorAt(pathAnalysis.filterLocation(), ERROR_CONDITION_NON_BOOLEAN,
-                        condResult.getClass().getSimpleName());
+                        ValueKindNames.of(condResult));
             }
         }
         return builder.build();
@@ -601,7 +602,7 @@ public class ExtendedFilterCompiler {
                 }
             } else {
                 return Value.errorAt(pathAnalysis.filterLocation(), ERROR_CONDITION_NON_BOOLEAN,
-                        condResult.getClass().getSimpleName());
+                        ValueKindNames.of(condResult));
             }
         }
         return builder.build();
