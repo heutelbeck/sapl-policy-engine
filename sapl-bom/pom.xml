@@ -70,8 +70,8 @@
 		<main.basedir>${project.basedir}/../</main.basedir>
 		<license.skip>true</license.skip>
 		<formatter.skip>true</formatter.skip>
-		<jackson-dataformat-toml.version>3.2.4</jackson-dataformat-toml.version>
-		<jackson-dataformat-csv.version>3.2.4</jackson-dataformat-csv.version>
+		<jackson-dataformat-toml.version>3.3.0</jackson-dataformat-toml.version>
+		<jackson-dataformat-csv.version>3.3.0</jackson-dataformat-csv.version>
 	</properties>
 
 	<dependencyManagement>
