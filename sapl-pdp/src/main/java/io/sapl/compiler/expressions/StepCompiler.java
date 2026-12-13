@@ -493,7 +493,7 @@ public class StepCompiler {
         val end     = slicePosition(to, size, forward ? highest : lowest, lowest, highest);
         return LongStream
                 .iterate(first, position -> forward ? position < end : position > end, position -> position + stride)
-                .mapToInt(position -> (int) position);
+                .mapToInt(Math::toIntExact);
     }
 
     private static long slicePosition(Integer bound, int size, long unwritten, long lowest, long highest) {
