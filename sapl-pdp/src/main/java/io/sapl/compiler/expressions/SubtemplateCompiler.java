@@ -170,8 +170,8 @@ public class SubtemplateCompiler {
             }
             return builder.build();
         }
-        // Scalar: apply template once with @ = parent, # = 0
-        val elemCtx = ctx.withRelativeValue(parent, Value.of(0));
+        // Scalar: apply template once with @ = parent, # undefined
+        val elemCtx = ctx.withRelativeValue(parent);
         return template.evaluate(elemCtx);
     }
 

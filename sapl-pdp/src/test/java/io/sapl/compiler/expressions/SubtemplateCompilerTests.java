@@ -51,7 +51,7 @@ class SubtemplateCompilerTests {
             arguments("empty array with @", "[] :: @", Value.EMPTY_ARRAY),
             arguments("empty array with #", "[] :: #", Value.EMPTY_ARRAY),
             arguments("scalar with @", "5 :: @", Value.of(5)),
-            arguments("scalar with #", "5 :: #", Value.of(0)),
+            arguments("scalar with #", "5 :: #", Value.UNDEFINED),
             arguments("scalar string with @", "\"hello\" :: @", Value.of("hello")),
             arguments("constant template on array", "[1, 2, 3] :: 99", Value.ofArray(Value.of(99), Value.of(99), Value.of(99))),
             arguments("constant template on object", "{\"a\": 1, \"b\": 2} :: 99", Value.ofArray(Value.of(99), Value.of(99))),
@@ -70,7 +70,6 @@ class SubtemplateCompilerTests {
             arguments("value plus index", "[10, 20, 30] :: (@ + #)", Value.ofArray(Value.of(10), Value.of(21), Value.of(32))),
             arguments("index times ten", "[5, 5, 5] :: (# * 10)", Value.ofArray(Value.of(0), Value.of(10), Value.of(20))),
             arguments("scalar multiply", "5 :: (@ * 3)", Value.of(15)),
-            arguments("scalar with index", "100 :: (@ + #)", Value.of(100)),
             arguments("extract field from array of objects", "[{\"x\": 1}, {\"x\": 2}, {\"x\": 3}] :: @.x", Value.ofArray(Value.of(1), Value.of(2), Value.of(3))),
             arguments("nested field access", "[{\"a\": {\"b\": 1}}, {\"a\": {\"b\": 2}}] :: @.a.b", Value.ofArray(Value.of(1), Value.of(2))),
             arguments("nested array transform", "[[1, 2], [3, 4]] :: (@ :: (@ * 2))", Value.ofArray(Value.ofArray(Value.of(2), Value.of(4)), Value.ofArray(Value.of(6), Value.of(8)))),
@@ -136,6 +135,12 @@ class SubtemplateCompilerTests {
         assertPureEvaluatesToWithSubject("subject :: (@.x)", subject, Value.ofArray(Value.of(1)));
     }
 
+    @Test
+    @DisplayName("when parent is a scalar at evaluation then it has no relative location")
+    void whenParentIsScalarAtEvaluationThenItHasNoRelativeLocation() {
+        assertPureEvaluatesToWithSubject("subject :: #", Value.of(7), Value.UNDEFINED);
+    }
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("when undefined parent then propagates undefined")
     @ValueSource(strings = { "undefined :: 1", "undefined :: @", "undefined :: subject", "undefined :: (@ + subject)" })
@@ -145,7 +150,7 @@ class SubtemplateCompilerTests {
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("when template needs no subscription then the subtemplate is a value when compiled")
-    @ValueSource(strings = { "[1, 2, 3] :: (@ * 2)", "{\"a\": 1} :: [#, @]", "5 :: (@ + #)",
+    @ValueSource(strings = { "[1, 2, 3] :: (@ * 2)", "{\"a\": 1} :: [#, @]", "5 :: (@ * 2)",
             "[[1, 2], [3]] :: (@ :: (@ * 2))" })
     void whenTemplateNeedsNoSubscriptionThenSubtemplateIsValueWhenCompiled(String source) {
         assertCompilesTo(source, Value.class);
@@ -186,6 +191,7 @@ class SubtemplateCompilerTests {
             arguments("scalar doubled", "<test.attr> :: (@ * 2)", Value.of(7), Value.of(14)),
             arguments("indices of array", "<test.attr> :: #", numbers, Value.ofArray(Value.of(0), Value.of(1))),
             arguments("keys of object", "<test.attr> :: #", scores, Value.ofArray(Value.of("x"), Value.of("y"))),
+            arguments("no location of a scalar", "<test.attr> :: #", Value.of(7), Value.UNDEFINED),
             arguments("key missing in one element", "<test.attr> :: (@.x)", Value.ofArray(scores, Value.of(3)), Value.ofArray(Value.of(1))),
             arguments("template reading the subscription", "<test.attr> :: [@, subject]", Value.of(7), Value.ofArray(Value.of(7), DEFAULT_SUBSCRIPTION.subject())),
             arguments("subtemplate of a subtemplate", "(<test.attr> :: (@ * 2)) :: (@ + 1)", numbers, Value.ofArray(Value.of(3), Value.of(5))));
@@ -250,7 +256,8 @@ class SubtemplateCompilerTests {
                 arguments("array with location template returns indices", array, LOCATION_TEMPLATE,
                         Value.ofArray(Value.of(0), Value.of(1), Value.of(2))),
                 arguments("array with value template returns values", array, VALUE_TEMPLATE, array),
-                arguments("scalar with location template returns zero", scalar, LOCATION_TEMPLATE, Value.of(0)),
+                arguments("scalar with location template returns undefined", scalar, LOCATION_TEMPLATE,
+                        Value.UNDEFINED),
                 arguments("undefined parent returns undefined", Value.UNDEFINED, VALUE_TEMPLATE, Value.UNDEFINED),
                 arguments("errors parent returns errors", error, VALUE_TEMPLATE, error),
                 arguments("template returns errors propagates", Value.ofArray(Value.of(1), Value.of(2)), ERROR_TEMPLATE,

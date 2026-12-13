@@ -177,7 +177,10 @@ The contexts in which `@` and `#` can be used are:
 
 - Expressions within a condition step (`@` evaluates to the array item or attribute value, `#` evaluates to the index or key)
 - Subtemplate (`@` evaluates to the current element, `#` evaluates to its index or key)
-- Arguments of a filter function if `each` is used (`@` evaluates to the array item to which the filter function is going to be applied)
+- Arguments of a filter function if `each` is used (`@` evaluates to the array item or attribute value to which the filter function is going to be applied, `#` evaluates to its index or key)
+- Arguments of the filter function of a filter statement whose target expression has selection steps (`@` evaluates to the selected part to which the filter function is going to be applied, `#` evaluates to its index or key)
+
+Where no array and no object is iterated, `#` is `undefined`. This is the case for a subtemplate or `each` applied to a value that is neither an array nor an object.
 
 ## Operators
 
@@ -736,6 +739,8 @@ each TargetRelativeExpression : Function
 
 `TargetRelativeExpression` contains a basic relative expression starting with `@`. The character `@` references the result of the evaluation of `Expression`, so attributes of the value to filter can be accessed easily. Bear in mind that attribute finder steps are not allowed at this place. The value of the attribute selected by the target expression is replaced by the result of the filter function.
 
+In the arguments of `Function`, `@` references the part selected by the target expression, and `#` its index or key. `[10, 20] |- { @[*] : filter.replace(#) }` evaluates to `[0, 1]`, and `{"a": 1} |- { @.a : filter.replace(#) }` to `{"a": "a"}`. With `each`, they reference each item and its index or key.
+
 The filter statements are applied successively from top to bottom.
 
 > Some filter functions can be applied to both arrays and other types (e.g., `remove`). Yet, there are selection steps resulting in a "helper array" that cannot be modified. If, for instance, `.*` is applied to the object `{"key1" : "value1", "key2" : "value2"}`, the result would be `["value1", "value2"]`. It is not possible to apply a filter function directly to this array because changing the array itself would not have any effect. The array has been constructed merely to hold multiple values for further processing. In this case, the policy would **have to** use the keyword `each` and apply the function to each item. The attempt to alter a helper array will result in an error.
@@ -782,7 +787,7 @@ The `Expression` represents the replacement template. Within this expression, th
 
 - **Undefined results:** A result of the template that is `undefined` is left out of the array, as an array leaves out an element that is `undefined`. `[{"x": 1}, {"y": 2}] :: @.x` evaluates to `[1]`.
 
-- **Scalar values:** The template is applied directly to the value, with `@` referencing that value and `#` set to `0`. The result is the evaluation of the template expression.
+- **Scalar values:** The template is applied directly to the value, with `@` referencing that value. `#` is `undefined`, as no array and no object is iterated. The result is the evaluation of the template expression.
 
 - **Error and undefined values:** Error and undefined values are propagated without applying the template.
 
@@ -898,4 +903,4 @@ would evaluate to:
 }
 ```
 
-Note: In this case, the entire `user` object is treated as a scalar (not iterated), so `@` references the whole object and `#` equals `0`.
+Note: In this case, the entire `user` object is treated as a scalar (not iterated), so `@` references the whole object and `#` is `undefined`.

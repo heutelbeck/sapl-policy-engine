@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.BiFunction;
-import java.util.function.UnaryOperator;
+import java.util.function.BinaryOperator;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
@@ -91,14 +91,15 @@ public class ExtendedFilterCompiler {
     private static Value evaluateValueValue(Value base, Value filter, List<PathElement> path, PathAnalysis pathAnalysis,
             CompilationContext ctx) {
         val evalCtx = DummyEvaluationContextFactory.dummyContext(ctx).withRelativeValue(base);
-        return navigateAndApply(base, current -> filter, path, pathAnalysis, evalCtx);
+        return navigateAndApply(base, Value.UNDEFINED, (part, location) -> filter, path, pathAnalysis, evalCtx);
     }
 
     private static CompiledExpression evaluateValuePureFold(Value base, PureOperator filter, List<PathElement> path,
             PathAnalysis pathAnalysis, CompilationContext ctx) {
         val evalCtx = DummyEvaluationContextFactory.dummyContext(ctx).withRelativeValue(base);
-        return navigateAndApply(base, current -> filter.evaluate(evalCtx.withRelativeValue(current)), path,
-                pathAnalysis, evalCtx);
+        return navigateAndApply(base, Value.UNDEFINED,
+                (part, location) -> filter.evaluate(evalCtx.withRelativeValue(part, location)), path, pathAnalysis,
+                evalCtx);
     }
 
     interface ExtendedFilterPureOperator extends PureOperator {
@@ -135,7 +136,8 @@ public class ExtendedFilterCompiler {
                 return baseValue;
             }
             val initialCtx = ctx.withRelativeValue(baseValue);
-            return navigateAndApply(baseValue, terminalFor(filter, initialCtx), path, pathAnalysis, initialCtx);
+            return navigateAndApply(baseValue, Value.UNDEFINED, terminalFor(filter, initialCtx), path, pathAnalysis,
+                    initialCtx);
         }
 
         @Override
@@ -246,29 +248,29 @@ public class ExtendedFilterCompiler {
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> {
                 val initialCtx = ctx.withRelativeValue(value);
-                val result     = navigateAndApply(value, terminalFor(filter, initialCtx), path, pathAnalysis,
-                        initialCtx);
+                val result     = navigateAndApply(value, Value.UNDEFINED, terminalFor(filter, initialCtx), path,
+                        pathAnalysis, initialCtx);
                 yield new StreamEvaluation(result, attributeDependencies);
             }
             };
         }
     }
 
-    private static UnaryOperator<Value> terminalFor(CompiledExpression filter, EvaluationContext initialCtx) {
+    private static BinaryOperator<Value> terminalFor(CompiledExpression filter, EvaluationContext initialCtx) {
         return switch (filter) {
-        case Value vf               -> current -> vf;
-        case PureOperator pf        -> current -> pf.evaluate(initialCtx.withRelativeValue(current));
-        case StreamOperator ignored -> current -> STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
+        case Value vf               -> (part, location) -> vf;
+        case PureOperator pf        -> (part, location) -> pf.evaluate(initialCtx.withRelativeValue(part, location));
+        case StreamOperator ignored -> (part, location) -> STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
         };
     }
 
-    private static Value navigateAndApply(Value current, UnaryOperator<Value> terminal, List<PathElement> path,
-            PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
+    private static Value navigateAndApply(Value current, Value location, BinaryOperator<Value> terminal,
+            List<PathElement> path, PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (current instanceof ErrorValue) {
             return current;
         }
         if (path.isEmpty()) {
-            return terminal.apply(current);
+            return terminal.apply(current, location);
         }
         val head = path.getFirst();
         val tail = path.subList(1, path.size());
@@ -292,7 +294,7 @@ public class ExtendedFilterCompiler {
         };
     }
 
-    private static Value navigateKey(Value current, String key, UnaryOperator<Value> terminal, List<PathElement> tail,
+    private static Value navigateKey(Value current, String key, BinaryOperator<Value> terminal, List<PathElement> tail,
             PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (!(current instanceof ObjectValue obj)) {
             return current;
@@ -301,11 +303,11 @@ public class ExtendedFilterCompiler {
         if (child == null) {
             return current;
         }
-        val result = navigateAndApply(child, terminal, tail, pathAnalysis, evalCtx);
+        val result = navigateAndApply(child, Value.of(key), terminal, tail, pathAnalysis, evalCtx);
         return replaceObjectKey(obj, key, result);
     }
 
-    private static Value navigateIndex(Value current, int index, UnaryOperator<Value> terminal, List<PathElement> tail,
+    private static Value navigateIndex(Value current, int index, BinaryOperator<Value> terminal, List<PathElement> tail,
             PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (!(current instanceof ArrayValue arr)) {
             return current;
@@ -314,43 +316,44 @@ public class ExtendedFilterCompiler {
         if (actualIndex < 0 || actualIndex >= arr.size()) {
             return current;
         }
-        val result = navigateAndApply(arr.get(actualIndex), terminal, tail, pathAnalysis, evalCtx);
+        val result = navigateAndApply(arr.get(actualIndex), Value.of(actualIndex), terminal, tail, pathAnalysis,
+                evalCtx);
         return replaceArrayIndex(arr, actualIndex, result);
     }
 
-    private static Value navigateWildcard(Value current, UnaryOperator<Value> terminal, List<PathElement> tail,
+    private static Value navigateWildcard(Value current, BinaryOperator<Value> terminal, List<PathElement> tail,
             PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (current instanceof ArrayValue arr) {
-            return transformAllArrayElements(arr, evalCtx,
-                    (element, ctx) -> navigateAndApply(element, terminal, tail, pathAnalysis, ctx));
+            return transformAllArrayElements(arr, evalCtx, (element, ctx) -> navigateAndApply(element,
+                    ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
         }
         if (current instanceof ObjectValue obj) {
             return transformAllObjectEntries(obj, evalCtx,
-                    (value, ctx) -> navigateAndApply(value, terminal, tail, pathAnalysis, ctx));
+                    (value, ctx) -> navigateAndApply(value, ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
         }
         return current;
     }
 
-    private static Value navigateAttributeUnion(Value current, List<String> keys, UnaryOperator<Value> terminal,
+    private static Value navigateAttributeUnion(Value current, List<String> keys, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (!(current instanceof ObjectValue obj)) {
             return current;
         }
         return transformSelectedObjectEntries(obj, new HashSet<>(keys), evalCtx,
-                (value, ctx) -> navigateAndApply(value, terminal, tail, pathAnalysis, ctx));
+                (value, ctx) -> navigateAndApply(value, ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
     }
 
-    private static Value navigateIndexUnion(Value current, List<Integer> indices, UnaryOperator<Value> terminal,
+    private static Value navigateIndexUnion(Value current, List<Integer> indices, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (!(current instanceof ArrayValue arr)) {
             return current;
         }
         val indexSet = normalizeIndexSet(indices, arr.size());
         return transformSelectedArrayElements(arr, indexSet, evalCtx,
-                (element, ctx) -> navigateAndApply(element, terminal, tail, pathAnalysis, ctx));
+                (element, ctx) -> navigateAndApply(element, ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
     }
 
-    private static Value navigateSlice(Value current, SlicePath slice, UnaryOperator<Value> terminal,
+    private static Value navigateSlice(Value current, SlicePath slice, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (!(current instanceof ArrayValue arr)) {
             return current;
@@ -360,10 +363,10 @@ public class ExtendedFilterCompiler {
             return current;
         }
         return transformSelectedArrayElements(arr, indexSet, evalCtx,
-                (element, ctx) -> navigateAndApply(element, terminal, tail, pathAnalysis, ctx));
+                (element, ctx) -> navigateAndApply(element, ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
     }
 
-    private static Value navigateExpression(Value current, ExpressionPath ep, UnaryOperator<Value> terminal,
+    private static Value navigateExpression(Value current, ExpressionPath ep, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         val indexValue = evaluateCompiledPathElement(ep, pathAnalysis, evalCtx);
         if (indexValue instanceof ErrorValue || indexValue instanceof UndefinedValue) {
@@ -386,20 +389,20 @@ public class ExtendedFilterCompiler {
         return current;
     }
 
-    private static Value navigateCondition(Value current, ConditionPath cp, UnaryOperator<Value> terminal,
+    private static Value navigateCondition(Value current, ConditionPath cp, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (current instanceof ArrayValue arr) {
-            return filterArrayByCondition(arr, cp, pathAnalysis, evalCtx,
-                    (element, ctx) -> navigateAndApply(element, terminal, tail, pathAnalysis, ctx));
+            return filterArrayByCondition(arr, cp, pathAnalysis, evalCtx, (element, ctx) -> navigateAndApply(element,
+                    ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
         }
         if (current instanceof ObjectValue obj) {
             return filterObjectByCondition(obj, cp, pathAnalysis, evalCtx,
-                    (value, ctx) -> navigateAndApply(value, terminal, tail, pathAnalysis, ctx));
+                    (value, ctx) -> navigateAndApply(value, ctx.relativeLocation(), terminal, tail, pathAnalysis, ctx));
         }
         return current;
     }
 
-    private static Value navigateRecursiveKey(Value current, String key, UnaryOperator<Value> terminal,
+    private static Value navigateRecursiveKey(Value current, String key, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         if (depth > MAX_RECURSION_DEPTH) {
             return Value.errorAt(pathAnalysis.filterLocation(), ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED);
@@ -413,13 +416,13 @@ public class ExtendedFilterCompiler {
         return current;
     }
 
-    private static Value recursiveKeyInObject(ObjectValue obj, String key, UnaryOperator<Value> terminal,
+    private static Value recursiveKeyInObject(ObjectValue obj, String key, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         val builder = ObjectValue.builder();
         for (val entry : obj.entrySet()) {
             Value result;
             if (entry.getKey().equals(key)) {
-                result = navigateAndApply(entry.getValue(), terminal, tail, pathAnalysis, evalCtx);
+                result = navigateAndApply(entry.getValue(), Value.of(key), terminal, tail, pathAnalysis, evalCtx);
             } else {
                 result = navigateRecursiveKey(entry.getValue(), key, terminal, tail, pathAnalysis, evalCtx, depth + 1);
             }
@@ -433,7 +436,7 @@ public class ExtendedFilterCompiler {
         return builder.build();
     }
 
-    private static Value recursiveKeyInArray(ArrayValue arr, String key, UnaryOperator<Value> terminal,
+    private static Value recursiveKeyInArray(ArrayValue arr, String key, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         val builder = ArrayValue.builder();
         for (val element : arr) {
@@ -448,7 +451,7 @@ public class ExtendedFilterCompiler {
         return builder.build();
     }
 
-    private static Value navigateRecursiveIndex(Value current, int index, UnaryOperator<Value> terminal,
+    private static Value navigateRecursiveIndex(Value current, int index, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         if (depth > MAX_RECURSION_DEPTH) {
             return Value.errorAt(pathAnalysis.filterLocation(), ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED);
@@ -462,14 +465,14 @@ public class ExtendedFilterCompiler {
         return current;
     }
 
-    private static Value recursiveIndexInArray(ArrayValue arr, int index, UnaryOperator<Value> terminal,
+    private static Value recursiveIndexInArray(ArrayValue arr, int index, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         int actualIndex = normalizeArrayIndex(index, arr.size());
         val builder     = ArrayValue.builder();
         for (int i = 0; i < arr.size(); i++) {
             Value result;
             if (i == actualIndex) {
-                result = navigateAndApply(arr.get(i), terminal, tail, pathAnalysis, evalCtx);
+                result = navigateAndApply(arr.get(i), Value.of(i), terminal, tail, pathAnalysis, evalCtx);
             } else {
                 result = navigateRecursiveIndex(arr.get(i), index, terminal, tail, pathAnalysis, evalCtx, depth + 1);
             }
@@ -483,7 +486,7 @@ public class ExtendedFilterCompiler {
         return builder.build();
     }
 
-    private static Value recursiveIndexInObject(ObjectValue obj, int index, UnaryOperator<Value> terminal,
+    private static Value recursiveIndexInObject(ObjectValue obj, int index, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         val builder = ObjectValue.builder();
         for (val entry : obj.entrySet()) {
@@ -499,8 +502,8 @@ public class ExtendedFilterCompiler {
         return builder.build();
     }
 
-    private static Value navigateRecursiveWildcard(Value current, UnaryOperator<Value> terminal, List<PathElement> tail,
-            PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
+    private static Value navigateRecursiveWildcard(Value current, BinaryOperator<Value> terminal,
+            List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         if (depth > MAX_RECURSION_DEPTH) {
             return Value.errorAt(pathAnalysis.filterLocation(), ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED);
         }
@@ -513,15 +516,15 @@ public class ExtendedFilterCompiler {
         return current;
     }
 
-    private static Value recursiveWildcardInArray(ArrayValue arr, UnaryOperator<Value> terminal, List<PathElement> tail,
-            PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
+    private static Value recursiveWildcardInArray(ArrayValue arr, BinaryOperator<Value> terminal,
+            List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         val builder = ArrayValue.builder();
-        for (val element : arr) {
-            val recursed = navigateRecursiveWildcard(element, terminal, tail, pathAnalysis, evalCtx, depth + 1);
+        for (int i = 0; i < arr.size(); i++) {
+            val recursed = navigateRecursiveWildcard(arr.get(i), terminal, tail, pathAnalysis, evalCtx, depth + 1);
             if (recursed instanceof ErrorValue) {
                 return recursed;
             }
-            val result = navigateAndApply(recursed, terminal, tail, pathAnalysis, evalCtx);
+            val result = navigateAndApply(recursed, Value.of(i), terminal, tail, pathAnalysis, evalCtx);
             if (result instanceof ErrorValue) {
                 return result;
             }
@@ -532,7 +535,7 @@ public class ExtendedFilterCompiler {
         return builder.build();
     }
 
-    private static Value recursiveWildcardInObject(ObjectValue obj, UnaryOperator<Value> terminal,
+    private static Value recursiveWildcardInObject(ObjectValue obj, BinaryOperator<Value> terminal,
             List<PathElement> tail, PathAnalysis pathAnalysis, EvaluationContext evalCtx, int depth) {
         val builder = ObjectValue.builder();
         for (val entry : obj.entrySet()) {
@@ -541,7 +544,7 @@ public class ExtendedFilterCompiler {
             if (recursed instanceof ErrorValue) {
                 return recursed;
             }
-            val result = navigateAndApply(recursed, terminal, tail, pathAnalysis, evalCtx);
+            val result = navigateAndApply(recursed, Value.of(entry.getKey()), terminal, tail, pathAnalysis, evalCtx);
             if (result instanceof ErrorValue) {
                 return result;
             }

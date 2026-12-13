@@ -459,7 +459,7 @@ class FilterExpressionTests {
         // @formatter:off
         static Stream<Arguments> whenSubtemplateAppliedThenProducesExpectedResult() {
             return Stream.of(
-                // Scalar parent: @ = scalar, # = 0, returns single transformed value
+                // Scalar parent: @ = scalar, # = undefined, returns single transformed value
                 arguments("Subtemplate on simple value wraps in object",
                     """
                     42 :: { "value": @ }
@@ -562,6 +562,51 @@ class FilterExpressionTests {
                     """));
         }
         // @formatter:on
+    }
+
+    @Nested
+    @DisplayName("The relative location in the arguments of a filter statement")
+    class RelativeLocationInArgumentsOfFilterStatement {
+
+        private static final String CASES = """
+                [10, 20, 30] <=> @[*] : filter.replace(#) <=> [0, 1, 2]
+                {"a": 1, "b": 2} <=> @.* : filter.replace(#) <=> {"a": "a", "b": "b"}
+                {"a": 1, "b": 2} <=> @.b : filter.replace(#) <=> {"a": 1, "b": "b"}
+                [10, 20, 30] <=> @[1] : filter.replace(#) <=> [10, 1, 30]
+                [10, 20, 30] <=> @[-1] : filter.replace(#) <=> [10, 20, 2]
+                [10, 20, 30] <=> @[0, 2] : filter.replace(#) <=> [0, 20, 2]
+                {"a": 1, "b": 2, "c": 3} <=> @["a", "c"] : filter.replace(#) <=> {"a": "a", "b": 2, "c": "c"}
+                [10, 20, 30, 40] <=> @[1:3] : filter.replace(#) <=> [10, 1, 2, 40]
+                [10, 20, 30] <=> @[?(@ > 10)] : filter.replace(#) <=> [10, 1, 2]
+                {"a": 1, "b": 2} <=> @[?(@ > 1)] : filter.replace(#) <=> {"a": 1, "b": "b"}
+                [10, 20, 30] <=> @[(1)] : filter.replace(#) <=> [10, 1, 30]
+                {"a": 1} <=> @[("a")] : filter.replace(#) <=> {"a": "a"}
+                {"x": {"key": 1}, "key": 2} <=> @..key : filter.replace(#) <=> {"x": {"key": "key"}, "key": "key"}
+                [[10, 20], [30]] <=> @..[0] : filter.replace(#) <=> [0, [0]]
+                {"a": [10, 20]} <=> @..* : filter.replace(#) <=> {"a": "a"}
+                {"l": [{"v": 1}, {"v": 2}]} <=> @.l[*].v : filter.replace(#) <=> {"l": [{"v": "v"}, {"v": "v"}]}
+                [10, 20] <=> @[*] : filter.replace(@ + #) <=> [10, 21]
+                {"a": [10, 20]} <=> each @.a : filter.replace(#) <=> {"a": [0, 1]}
+                {"a": 5} <=> each @.a : filter.replace(#) <=> {}
+                """;
+
+        @ParameterizedTest(name = "{0} |- '{' {1} '}'")
+        @CsvSource(delimiterString = "<=>", textBlock = CASES)
+        @DisplayName("when the filtered value is known then the relative location is the index or key of the part")
+        void whenFilteredValueIsKnownThenRelativeLocationIsIndexOrKeyOfPart(String value, String statement,
+                String expected) {
+            assertThat(compileExpression("%s |- { %s }".formatted(value, statement)))
+                    .isEqualTo(compileExpression(expected));
+        }
+
+        @ParameterizedTest(name = "subject |- '{' {1} '}' with subject {0}")
+        @CsvSource(delimiterString = "<=>", textBlock = CASES)
+        @DisplayName("when the filtered value is the subject then the relative location is the index or key of the part")
+        void whenFilteredValueIsSubjectThenRelativeLocationIsIndexOrKeyOfPart(String value, String statement,
+                String expected) {
+            SaplTesting.assertPureEvaluatesToWithSubject("subject |- { %s }".formatted(statement),
+                    (Value) compileExpression(value), (Value) compileExpression(expected));
+        }
     }
 
     @Nested
