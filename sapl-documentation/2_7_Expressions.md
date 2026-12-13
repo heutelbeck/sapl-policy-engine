@@ -461,12 +461,12 @@ SAPL supports querying for specific parts of a JSON structure. Except for an **e
 
 #### Expression Step `[(Expression)]`
 
-An expression step returns the value of an attribute with a key or an array item with an index specified by an expression. `Expression` must evaluate to a string or a number. If `Expression` evaluates to a string, the selection can only be applied to an object. If `Expression` evaluates to a number, the selection can only be applied to an array. When an expression evaluates to a non-integer number (e.g., `3.7`), the value is truncated toward zero to produce an integer index (e.g., `3`).
+An expression step returns the value of an attribute with a key or an array item with an index specified by an expression. `Expression` must evaluate to a string or a number. If `Expression` evaluates to a string, the step selects like a key step with this key: applied to an object it returns the value of the attribute, and applied to an array it returns the values of the attribute in the items that are objects (see [Attribute Selection on Array](#attribute-selection-on-array)). If `Expression` evaluates to a number, the step selects like an index step with this index and can only be applied to an array. The number must be an integer. A number with a fraction (e.g., `1.5`) is an error.
 
 `Expression` must not depend on an attribute finder (`<...>`). A document with such an expression step is refused when it is loaded.
 
 
-> The expression step can be used to refer to custom variables (`object.array[(anIndex+2)]`) or apply custom functions (`object.array[(max_value(object.array))]`.
+> The expression step can be used to refer to custom variables (`object.array[(anIndex+2)]`) or apply functions (`object.array[(standard.length(object.array) - 1)]` returns the last item).
 
 
 #### Wildcard Step `.*` or `[*]`
@@ -486,7 +486,7 @@ A wildcard step can be applied to an object or an array. When applied to an obje
 
 #### Recursive Descent Step `..key`, `..["key"]`, `..[1]`, `..*` or `..[*]`
 
-Looks for the specified key or array index in the current object or array and, recursively, in its children (i.e., the values of its attributes or its items). The recursive descent step can be applied to both an object and an array. It returns an array containing all attribute values or array items found. If the specified key is an asterisk (`..` **or** `[]`, wildcard), all attribute values and array items in the whole structure are returned.
+Looks for the specified key or array index in the current object or array and, recursively, in its children (i.e., the values of its attributes or its items). The recursive descent step can be applied to both an object and an array. It returns an array containing all attribute values or array items found. If the specified key is an asterisk (`..*` **or** `..[*]`, wildcard), all attribute values and array items in the whole structure are returned.
 
 As attributes of an object are not sorted, the order of items in the result array may vary.
 
@@ -507,7 +507,7 @@ As attributes of an object are not sorted, the order of items in the result arra
 >
 > The selection step `object..key` returns the following array: `["value1", "value2"]` (any attribute value with key `key`, the items may be in a different order).
 >
-> The wildcard selection step `object..` **or** `object..[]` returns `["value1", {"key":"value2"}, "value2"]` (recursively each attribute value and array item in the whole structure `object`, the sorting may be different).
+> The wildcard selection step `object..*` **or** `object..[*]` returns `["value1", {"key":"value2"}, "value2"]` (recursively each attribute value and array item in the whole structure `object`, the sorting may be different).
 
 
 #### Condition `[?(Condition)]`
@@ -515,6 +515,8 @@ As attributes of an object are not sorted, the order of items in the result arra
 Condition steps return an array containing all attribute values or array items for which `Condition` evaluates to `true`. It can be applied to both an object (then it checks each attribute value) and an array (then it checks each item). `Condition` must be an expression in which [relative expressions](#relative-expressions) `@` and `#` can be used. `@` evaluates to the current attribute value or array item, and `#` to its key or index. Both can be followed by further selection steps.
 
 As attributes have no order, the sorting of the result array of a condition step applied to an object is not specified.
+
+`Condition` must evaluate to `true` or `false` for every attribute value or array item. Any other result is an error. An empty object or array has nothing to check and yields an empty array. Applied to a value that is neither an object nor an array, a condition step is an error.
 
 `Condition` must not depend on an attribute finder (`<...>`). A document with such a condition step is refused when it is loaded.
 
@@ -627,7 +629,7 @@ Filters can only be applied to basic expressions (remember that an expression in
 
 SAPL provides three **built-in filter functions**:
 
-remove
+filter.remove
 
 Removes a whole attribute (key and value pair) of an object or an item of an array without leaving a replacement.
 
@@ -635,16 +637,16 @@ filter.replace(replacement)
 
 Replaces an attribute or an element by the result of evaluating the expression `replacement`.
 
-filter.blacken(disclose\\\_left=0,disclose\\\_right=0,replacement="X")
+filter.blacken(discloseLeft=0, discloseRight=0, replacement="X")
 
-Replaces each char of an attribute or item (which must be a string) by `replacement`, leaving `show\_left` chars from the beginning and `show\_right` chars from the end unchanged. By default, no chars are visible, and each char is replaced by `X`.
+Replaces each char of an attribute or item (which must be a string) by `replacement`, leaving `discloseLeft` chars from the beginning and `discloseRight` chars from the end unchanged. By default, no chars are visible, and each char is replaced by `X`.
 
 
 > `filter.blacken` could be used to reveal only the first digit of the credit card number and replace the other digits by `X`.
 
 
 
-> `filter.replace` and `filter.blacken` are part of the library `filter`. Importing this library through `import filter` makes the functions available under their simple names.
+> `filter.remove`, `filter.replace` and `filter.blacken` are part of the library `filter`. Importing a function, for example through `import filter.blacken`, makes it available under its simple name.
 
 
 Example:
@@ -676,7 +678,7 @@ BasicExpression |- Function
 
 `BasicExpression` is evaluated to a value, the function is applied to this value, and the result is returned. If no other arguments are passed to the function, the empty parentheses `()` after the function name can be omitted.
 
-In case `BasicExpression` evaluates to an array, the whole array is passed to the filter function. The **keyword** `each` before `Function` can be used to apply the function to each array item instead:
+In case `BasicExpression` evaluates to an array or an object, the whole array or object is passed to the filter function. The **keyword** `each` before `Function` can be used to apply the function to each array item or to each attribute value instead:
 
 ```
 Expression |- each Function
@@ -696,7 +698,7 @@ Let us assume our resource contains an array of credit card numbers:
 }
 ```
 
-The function ```blacken(1)``` without any additional parameters takes a string and replaces everything by ```X``` except the first character. We can receive the blackened numbers through the basic expression ```resource.numbers |- each blacken(1)```:
+The function ```filter.blacken(1)``` without any additional parameters takes a string and replaces everything by ```X``` except the first character. We can receive the blackened numbers through the basic expression ```resource.numbers |- each filter.blacken(1)```:
 
 ```sapl
 [
@@ -705,7 +707,9 @@ The function ```blacken(1)``` without any additional parameters takes a string a
     "3XXXXXXXXXXXXXXX"
 ]
 ```
-Without the keyword each, the function blacken would be applied to the array itself, resulting in an error, as stated above, blacken can only be applied to a String.
+Without the keyword `each`, the function `filter.blacken` would be applied to the array itself, resulting in an error, as stated above, `filter.blacken` can only be applied to a string.
+
+In the arguments of `Function`, `@` and `#` reference each item or attribute value and its index or key if `each` is used: `[5, 6] |- each filter.replace(#)` evaluates to `[0, 1]`. Without `each`, a simple filter binds neither. They keep what they reference around the filter expression, and are undefined if nothing binds them there.
 
 ### Extended Filtering
 
@@ -735,16 +739,19 @@ The syntax of a filter statement is:
 each TargetRelativeExpression : Function
 ```
 
-`each` is an optional keyword. If used, the `TargetRelativeExpression` must evaluate to an array. In this case, `Function` is applied to each item of that array.
+`each` is an optional keyword. If used, `Function` is applied to each item of the selected array or to each attribute value of the selected object, instead of to the array or object as a whole. A selected value that is neither an array nor an object is filtered as it is.
 
 `TargetRelativeExpression` contains a basic relative expression starting with `@`. The character `@` references the result of the evaluation of `Expression`, so attributes of the value to filter can be accessed easily. Bear in mind that attribute finder steps are not allowed at this place. The value of the attribute selected by the target expression is replaced by the result of the filter function.
 
-In the arguments of `Function`, `@` references the part selected by the target expression, and `#` its index or key. `[10, 20] |- { @[*] : filter.replace(#) }` evaluates to `[0, 1]`, and `{"a": 1} |- { @.a : filter.replace(#) }` to `{"a": "a"}`. With `each`, they reference each item and its index or key.
+In the arguments of `Function`, `@` references the part selected by the target expression, and `#` its index or key. `[10, 20] |- { @[*] : filter.replace(#) }` evaluates to `[0, 1]`, and `{"a": 1} |- { @.a : filter.replace(#) }` to `{"a": "a"}`. With `each`, they reference each item and its index or key. A filter statement whose target expression is `@` alone and that has no `each` binds neither, like a simple filter.
+
+In an expression step of the target expression, `@` references the value to filter as a whole: `{"i": 1, "l": [1, 2, 3]} |- { @.l[(@.i)] : filter.remove }` evaluates to `{"i": 1, "l": [1, 3]}`. After a step that selects several parts (a wildcard, a union, a slice or a condition), `@` references the part at hand and `#` its index or key: `[[1, 2], [3, 4]] |- { @[*][(#)] : filter.remove }` evaluates to `[[2], [3]]`.
+
+A target expression that selects several parts applies `Function` to each of them where it stands: `{"key1": 1, "key2": 2} |- { @.* : filter.replace(0) }` evaluates to `{"key1": 0, "key2": 0}`. The keyword `each` is not needed for this.
+
+A recursive descent step with a key or an index in a target expression does not look inside a part it has selected: `{"a": {"a": 1}} |- { @..a : filter.replace("x") }` evaluates to `{"a": "x"}`, while the selection `{"a": {"a": 1}}..a` returns `[{"a": 1}, 1]`. A recursive wildcard in a target expression applies `Function` from the inside out, to the parts of an array or object first and then to the array or object itself: `{"a": {"b": 1}} |- { @..* : filter.replace("x") }` evaluates to `{"a": "x"}`.
 
 The filter statements are applied successively from top to bottom.
-
-> Some filter functions can be applied to both arrays and other types (e.g., `remove`). Yet, there are selection steps resulting in a "helper array" that cannot be modified. If, for instance, `.*` is applied to the object `{"key1" : "value1", "key2" : "value2"}`, the result would be `["value1", "value2"]`. It is not possible to apply a filter function directly to this array because changing the array itself would not have any effect. The array has been constructed merely to hold multiple values for further processing. In this case, the policy would **have to** use the keyword `each` and apply the function to each item. The attempt to alter a helper array will result in an error.
-
 
 ### Custom Filter Functions
 
