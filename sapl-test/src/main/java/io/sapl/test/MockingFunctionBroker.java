@@ -119,7 +119,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
             return findMostSpecificMatch(invocation).map(FunctionMock::getReturnValue)
                     .orElseGet(() -> delegated.map(function -> function.apply(arguments))
                             .orElseGet(() -> Value.error(ERROR_NO_MOCK_MATCHED_NO_FUNCTION, functionName.full())));
-        }, delegated.map(ResolvedFunction::acceptsErrors).orElse(false)));
+        }, delegated.filter(ResolvedFunction::acceptsErrors).isPresent()));
     }
 
     private void recordInvocation(FunctionInvocation invocation) {
