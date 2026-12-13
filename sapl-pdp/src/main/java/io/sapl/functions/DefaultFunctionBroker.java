@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -35,7 +36,9 @@ import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.functions.FunctionSpecification;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.api.shared.Match;
 
 import lombok.Getter;
@@ -65,20 +68,17 @@ import lombok.val;
  */
 public class DefaultFunctionBroker implements FunctionBroker {
 
-    static final String ERROR_AMBIGUOUS_FUNCTION_MATCH       = "Ambiguous function match for '%s' with an argument count of %d. Multiple registered functions match this invocation equally well.";
-    static final String ERROR_FUNCTION_COLLISION             = "Function collision error for '%s'. A function with the same signature already exists.";
-    static final String ERROR_INVOCATION_NULL                = "Function invocation must not be null.";
+    static final String ERROR_FUNCTION_COLLISION             = "Function collision error for '%s'. A call could not tell it apart from a loaded function of the same name.";
     static final String ERROR_LIBRARY_INSTANCE_NULL          = "Library instance must not be null.";
     static final String ERROR_NO_FUNCTION_LIBRARY_ANNOTATION = "Provided class has no @FunctionLibrary annotation.";
-    static final String ERROR_NO_MATCHING_FUNCTION_FOUND     = "No matching function found for '%s' with an argument count of %d.";
 
     private static final int DEFAULT_CACHE_SIZE = 10_000;
 
     // Immutable snapshot, replaced as a whole under loadLock so that evaluations
     // observe either none or all functions of a library.
-    private volatile Map<String, List<FunctionSpecification>> functionIndex = Map.of();
-    private final ReentrantLock                               loadLock      = new ReentrantLock();
-    private final Cache<FunctionInvocation, Value>            functionCache;
+    private volatile Map<String, List<LoadedFunction>> functionIndex = Map.of();
+    private final ReentrantLock                        loadLock      = new ReentrantLock();
+    private final Cache<FunctionInvocation, Value>     functionCache;
 
     public DefaultFunctionBroker() {
         this(DEFAULT_CACHE_SIZE);
@@ -161,111 +161,65 @@ public class DefaultFunctionBroker implements FunctionBroker {
     // Caller holds loadLock. Validates all specifications against the current
     // index and each other before publishing the extended index.
     private void register(List<FunctionSpecification> specifications) {
-        val updated = new HashMap<String, List<FunctionSpecification>>(functionIndex);
+        val updated = new HashMap<String, List<LoadedFunction>>(functionIndex);
         for (val specification : specifications) {
             updated.compute(specification.functionName(), (functionName, functions) -> {
-                val existing = functions != null ? functions : List.<FunctionSpecification>of();
+                val existing = functions != null ? functions : List.<LoadedFunction>of();
                 validateNoCollision(existing, specification);
-                val extended = new ArrayList<FunctionSpecification>(existing);
-                extended.add(specification);
+                val extended = new ArrayList<LoadedFunction>(existing);
+                extended.add(new LoadedFunction(specification, resolvedFunction(specification)));
                 return List.copyOf(extended);
             });
         }
         functionIndex = Map.copyOf(updated);
     }
 
-    private void validateNoCollision(List<FunctionSpecification> existingFunctions, FunctionSpecification newFunction) {
-        for (val spec : existingFunctions) {
-            if (spec.collidesWith(newFunction)) {
+    private void validateNoCollision(List<LoadedFunction> existingFunctions, FunctionSpecification newFunction) {
+        for (val existing : existingFunctions) {
+            if (existing.specification().collidesWith(newFunction)) {
                 throw new IllegalArgumentException(ERROR_FUNCTION_COLLISION.formatted(newFunction.functionName()));
             }
         }
     }
 
     /**
-     * Evaluates a function invocation by finding the best matching function
-     * specification and applying it.
-     * <p>
-     * The matching algorithm compares the invocation against all registered
-     * functions with the same name, selecting the
-     * best match based on parameter type compatibility.
-     * <p>
-     * Performance: This method is lock-free and optimized for high-throughput
-     * concurrent access. It is called on the
-     * hot path during policy evaluation.
-     *
-     * @param invocation
-     * the function invocation containing name and parameters
-     *
-     * @return the result of the function evaluation, or an error Value if no match
-     * found
-     *
-     * @throws IllegalArgumentException
-     * if invocation is null
-     */
-    @Override
-    public Value evaluateFunction(FunctionInvocation invocation) {
-        if (invocation == null) {
-            throw new IllegalArgumentException(ERROR_INVOCATION_NULL);
-        }
-        if (functionCache == null) {
-            return invokeFunction(invocation);
-        }
-        return functionCache.get(invocation, this::invokeFunction);
-    }
-
-    /**
-     * Tells whether the function that a call resolves to receives errors as
-     * arguments. Lock-free, like evaluation.
+     * Resolves a call to the loaded function that takes its arguments. A
+     * function with exactly as many parameters as the call has arguments comes
+     * before one that takes them as variable arguments. Lock-free.
      *
      * @param functionName the fully qualified name of the called function
      * @param argumentCount the number of arguments of the call
-     * @return true if the call resolves to exactly one function and that
-     * function accepts errors
+     * @return the function, or empty if no loaded function has the name and
+     * takes this number of arguments
      */
     @Override
-    public boolean acceptsErrors(String functionName, int argumentCount) {
-        val resolution = resolve(functionName, argumentCount);
-        return !resolution.ambiguous() && resolution.bestMatch() != null && resolution.bestMatch().acceptsErrors();
-    }
-
-    private Value invokeFunction(FunctionInvocation invocation) {
-        val resolution = resolve(invocation.functionName().full(), invocation.argumentCount());
-        if (resolution.ambiguous()) {
-            return Value.error(ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation.functionName().full(),
-                    invocation.argumentCount());
-        }
-        if (resolution.bestMatch() != null) {
-            return resolution.bestMatch().function().apply(invocation);
-        }
-        return Value.error(ERROR_NO_MATCHING_FUNCTION_FOUND, invocation.functionName().full(),
-                invocation.argumentCount());
-    }
-
-    private Resolution resolve(String functionName, int argumentCount) {
-        val specs = functionIndex.get(functionName);
-        if (specs == null) {
-            return Resolution.NONE;
-        }
-        FunctionSpecification bestMatch = null;
-        var                   match     = Match.NO_MATCH;
-        var                   ambiguous = false;
-
-        for (val spec : specs) {
-            val newMatch = spec.matches(functionName, argumentCount);
-            if (newMatch.isBetterThan(match)) {
-                match     = newMatch;
-                bestMatch = spec;
-                ambiguous = false;
-            } else if (match != Match.NO_MATCH && newMatch == match) {
-                ambiguous = true;
+    public Optional<ResolvedFunction> resolve(FullyQualifiedName functionName, int argumentCount) {
+        ResolvedFunction bestFunction = null;
+        var              bestMatch    = Match.NO_MATCH;
+        for (val loaded : functionIndex.getOrDefault(functionName.full(), List.of())) {
+            val match = loaded.specification().matches(functionName.full(), argumentCount);
+            if (match.isBetterThan(bestMatch)) {
+                bestMatch    = match;
+                bestFunction = loaded.function();
             }
         }
-        return new Resolution(bestMatch, ambiguous);
+        return Optional.ofNullable(bestFunction);
     }
 
-    private record Resolution(FunctionSpecification bestMatch, boolean ambiguous) {
-        private static final Resolution NONE = new Resolution(null, false);
+    private ResolvedFunction resolvedFunction(FunctionSpecification specification) {
+        val functionName = new FullyQualifiedName(specification.functionName());
+        return new ResolvedFunction(
+                arguments -> evaluate(specification, new FunctionInvocation(functionName, arguments)),
+                specification.acceptsErrors());
     }
+
+    private Value evaluate(FunctionSpecification specification, FunctionInvocation invocation) {
+        if (functionCache == null) {
+            return specification.function().apply(invocation);
+        }
+        return functionCache.get(invocation, specification.function());
+    }
+
+    private record LoadedFunction(FunctionSpecification specification, ResolvedFunction function) {}
 
 }

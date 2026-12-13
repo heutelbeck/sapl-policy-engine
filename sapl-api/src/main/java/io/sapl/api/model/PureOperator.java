@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.shared.FullyQualifiedName;
 import lombok.val;
 
@@ -130,9 +131,10 @@ public non-sealed interface PureOperator extends CompiledExpression {
         if (mine == null || yours == null) {
             return false;
         }
-        // Source locations are not semantic, and compiled lambdas are derived from
-        // the semantic fields, so neither distinguishes two operators.
-        if (mine instanceof SourceLocation || mine.getClass().isSynthetic()) {
+        // Source locations are not semantic. Compiled lambdas and the function a
+        // call resolves to are derived from the semantic fields. None of them
+        // distinguishes two operators.
+        if (mine instanceof SourceLocation || mine instanceof ResolvedFunction || mine.getClass().isSynthetic()) {
             return true;
         }
         return switch (mine) {

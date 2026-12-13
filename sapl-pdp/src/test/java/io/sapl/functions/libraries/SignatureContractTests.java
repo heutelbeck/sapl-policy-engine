@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.util.SaplTesting.callFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -71,7 +72,7 @@ class SignatureContractTests {
         val urlSafe = signature.replace('+', '-').replace('/', '_');
         for (String spelling : List.of(signature, signature.replace("=", ""), urlSafe, urlSafe.replace("=", ""))) {
             val arguments = List.<Value>of(Value.of(message), Value.of(spelling), Value.of(publicKey));
-            assertThat(broker.evaluateFunction(new FunctionInvocation(function, arguments))).isEqualTo(Value.TRUE);
+            assertThat(callFunction(broker, new FunctionInvocation(function, arguments))).isEqualTo(Value.TRUE);
         }
     }
 

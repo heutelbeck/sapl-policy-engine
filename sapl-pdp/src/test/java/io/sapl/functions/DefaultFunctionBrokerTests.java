@@ -17,6 +17,7 @@
  */
 package io.sapl.functions;
 
+import static io.sapl.util.SaplTesting.callFunction;
 import static io.sapl.util.SaplTesting.evaluateExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,9 +49,11 @@ import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.functions.FunctionSpecification;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 
 import lombok.val;
 
@@ -69,12 +74,6 @@ class DefaultFunctionBrokerTests {
     }
 
     @Test
-    void whenEvaluateFunctionWithNullThenThrowsException() {
-        assertThatThrownBy(() -> broker.evaluateFunction(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(DefaultFunctionBroker.ERROR_INVOCATION_NULL);
-    }
-
-    @Test
     void whenLoadLibraryWithoutAnnotationThenThrowsException() {
         class NotAnnotated {
             public Value someMethod() {
@@ -92,7 +91,7 @@ class DefaultFunctionBrokerTests {
         broker.load(new LibraryWithoutName());
 
         val invocation = new FunctionInvocation("LibraryWithoutName.invoke", List.of());
-        val result     = broker.evaluateFunction(invocation);
+        val result     = callFunction(broker, invocation);
 
         assertThat(result).isNotInstanceOf(ErrorValue.class);
     }
@@ -102,19 +101,19 @@ class DefaultFunctionBrokerTests {
         broker.load(new MixedMethodLibrary());
 
         val staticInvocation = new FunctionInvocation("nyarlathotep.summonMessenger", List.of());
-        val staticResult     = broker.evaluateFunction(staticInvocation);
+        val staticResult     = callFunction(broker, staticInvocation);
 
         assertThat(staticResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo("Nyarlathotep approaches");
 
         val instanceInvocation = new FunctionInvocation("nyarlathotep.revealForm", List.of());
-        val instanceResult     = broker.evaluateFunction(instanceInvocation);
+        val instanceResult     = callFunction(broker, instanceInvocation);
 
         assertThat(instanceResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo("Haunter of the Dark");
 
         val transformInvocation = new FunctionInvocation("nyarlathotep.transmute", List.of(Value.of("Faceless God")));
-        val transformResult     = broker.evaluateFunction(transformInvocation);
+        val transformResult     = callFunction(broker, transformInvocation);
 
         assertThat(transformResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo("Transformed to Faceless God");
@@ -129,8 +128,8 @@ class DefaultFunctionBrokerTests {
         val azathothInvocation = new FunctionInvocation("azathoth.chaos", List.of());
 
         assertThat(broker).satisfies(
-                actual -> assertThat(actual.evaluateFunction(cthulhuInvocation)).isNotInstanceOf(ErrorValue.class),
-                actual -> assertThat(actual.evaluateFunction(azathothInvocation)).isNotInstanceOf(ErrorValue.class));
+                actual -> assertThat(callFunction(actual, cthulhuInvocation)).isNotInstanceOf(ErrorValue.class),
+                actual -> assertThat(callFunction(actual, azathothInvocation)).isNotInstanceOf(ErrorValue.class));
     }
 
     @Test
@@ -162,11 +161,9 @@ class DefaultFunctionBrokerTests {
                 .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class)
                 .hasMessageContaining(offendingName);
         assertThat(broker).satisfies(actual -> assertThat(actual.getRegisteredLibraries()).isEqualTo(registeredBefore),
-                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("partial.f1", List.of())))
-                        .isInstanceOf(ErrorValue.class),
-                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("partial.f2", List.of())))
-                        .isInstanceOf(ErrorValue.class),
-                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("azathoth.chaos", List.of())))
+                actual -> assertThat(actual.resolve(new FullyQualifiedName("partial.f1"), 0)).isEmpty(),
+                actual -> assertThat(actual.resolve(new FullyQualifiedName("partial.f2"), 0)).isEmpty(),
+                actual -> assertThat(callFunction(actual, new FunctionInvocation("azathoth.chaos", List.of())))
                         .isEqualTo(Value.of("The daemon sultan stirs")));
     }
 
@@ -178,9 +175,9 @@ class DefaultFunctionBrokerTests {
         val oneArgInvocation  = new FunctionInvocation("yog.gate", List.of(Value.of("silver")));
         val twoArgsInvocation = new FunctionInvocation("yog.gate", List.of(Value.of("silver"), Value.of("key")));
 
-        val noArgsResult  = broker.evaluateFunction(noArgsInvocation);
-        val oneArgResult  = broker.evaluateFunction(oneArgInvocation);
-        val twoArgsResult = broker.evaluateFunction(twoArgsInvocation);
+        val noArgsResult  = callFunction(broker, noArgsInvocation);
+        val oneArgResult  = callFunction(broker, oneArgInvocation);
+        val twoArgsResult = callFunction(broker, twoArgsInvocation);
 
         assertThat(noArgsResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo("no gate");
@@ -191,23 +188,14 @@ class DefaultFunctionBrokerTests {
     }
 
     @Test
-    void whenEvaluateNonExistentFunctionThenReturnsError() {
-        val invocation = new FunctionInvocation("nonexistent.function", List.of());
-        val result     = broker.evaluateFunction(invocation);
-
-        assertThat(result).isEqualTo(
-                Value.error(DefaultFunctionBroker.ERROR_NO_MATCHING_FUNCTION_FOUND, "nonexistent.function", 0));
-    }
-
-    @Test
     void whenBestMatchingFunctionThenSelected() {
         broker.load(new ShubNiggurathLibrary());
 
         val stringInvocation = new FunctionInvocation("shub.transmute", List.of(Value.of("goat")));
         val numberInvocation = new FunctionInvocation("shub.transmute", List.of(Value.of(1000)));
 
-        val stringResult = broker.evaluateFunction(stringInvocation);
-        val numberResult = broker.evaluateFunction(numberInvocation);
+        val stringResult = callFunction(broker, stringInvocation);
+        val numberResult = callFunction(broker, numberInvocation);
 
         assertThat(stringResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo("string transform");
@@ -220,8 +208,8 @@ class DefaultFunctionBrokerTests {
         broker.load(new CthulhuLibrary());
 
         val invocation = new FunctionInvocation("cthulhu.summonEntity", List.of());
-        val result1    = broker.evaluateFunction(invocation);
-        val result2    = broker.evaluateFunction(invocation);
+        val result1    = callFunction(broker, invocation);
+        val result2    = callFunction(broker, invocation);
 
         assertThat(result1).isNotInstanceOf(ErrorValue.class).isInstanceOf(TextValue.class)
                 .extracting(v -> ((TextValue) v).value()).isEqualTo("Rlyeh rises");
@@ -243,7 +231,7 @@ class DefaultFunctionBrokerTests {
                 executor.submit(() -> {
                     try {
                         val invocation = new FunctionInvocation("cthulhu.summonEntity", List.of());
-                        val result     = broker.evaluateFunction(invocation);
+                        val result     = callFunction(broker, invocation);
 
                         if (!(result instanceof ErrorValue)) {
                             successCount.incrementAndGet();
@@ -313,7 +301,7 @@ class DefaultFunctionBrokerTests {
                             broker.load(new AzathothLibrary());
                         } else {
                             val invocation = new FunctionInvocation("cthulhu.summonEntity", List.of());
-                            val result     = broker.evaluateFunction(invocation);
+                            val result     = callFunction(broker, invocation);
                             if (result instanceof ErrorValue error) {
                                 errors.add(new AssertionError("Evaluation failed: " + error.message()));
                             }
@@ -362,7 +350,7 @@ class DefaultFunctionBrokerTests {
                     while (!done.get()) {
                         try {
                             // Distinct args miss the cache, so invokeFunction iterates the live list.
-                            broker.evaluateFunction(
+                            callFunction(broker,
                                     new FunctionInvocation(name, List.of(Value.of(Long.toString(System.nanoTime())))));
                         } catch (Throwable t) {
                             errors.add(t);
@@ -375,22 +363,48 @@ class DefaultFunctionBrokerTests {
         assertThat(errors).isEmpty();
     }
 
-    @Test
-    @DisplayName("ambiguous best match between a fixed-arity and a varargs spec returns an error instead of silently picking one")
-    void whenTwoSpecsTieAtHighestMatchThenReturnsError() {
-        val fixed   = new FunctionSpecification("ambiguous", "fn", List.of(TextValue.class), null,
-                invocation -> Value.of("fixed"));
-        val varargs = new FunctionSpecification("ambiguous", "fn", List.of(TextValue.class), TextValue.class,
-                invocation -> Value.of("varargs"));
+    private static FunctionSpecification named(String result, int parameters, boolean variableArguments) {
+        return new FunctionSpecification("overloaded", "fn", Collections.nCopies(parameters, Value.class),
+                variableArguments ? Value.class : null, invocation -> Value.of(result));
+    }
 
-        broker.loadFunction(fixed);
-        broker.loadFunction(varargs);
+    static Stream<Arguments> functionsThatACallCouldNotTellApart() {
+        return Stream.of(
+                arguments("same parameters, one with variable arguments", named("a", 1, false), named("b", 1, true)),
+                arguments("same parameters, the one with variable arguments first", named("a", 1, true),
+                        named("b", 1, false)),
+                arguments("both with variable arguments", named("a", 0, true), named("b", 2, true)));
+    }
 
-        val invocation = new FunctionInvocation("ambiguous.fn", List.of(Value.of("argument")));
-        val result     = broker.evaluateFunction(invocation);
+    @MethodSource("functionsThatACallCouldNotTellApart")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A function that a call could not tell apart from a loaded function of its name is refused")
+    void whenACallCouldNotTellTwoFunctionsApartThenTheSecondIsRefused(String description, FunctionSpecification loaded,
+            FunctionSpecification refused) {
+        broker.loadFunction(loaded);
+        final ThrowingCallable load = () -> broker.loadFunction(refused);
 
-        assertThat(result)
-                .isEqualTo(Value.error(DefaultFunctionBroker.ERROR_AMBIGUOUS_FUNCTION_MATCH, "ambiguous.fn", 1));
+        assertThatThrownBy(load).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(DefaultFunctionBroker.ERROR_FUNCTION_COLLISION.formatted("overloaded.fn"));
+    }
+
+    static Stream<Arguments> callsOfOverloadedFunctions() {
+        return Stream.of(arguments(0, Optional.empty()), arguments(1, Optional.of(Value.of("variable"))),
+                arguments(2, Optional.of(Value.of("fixed"))), arguments(3, Optional.of(Value.of("variable"))));
+    }
+
+    @MethodSource("callsOfOverloadedFunctions")
+    @ParameterizedTest(name = "{0} arguments")
+    @DisplayName("A call resolves to the function with exactly its number of parameters before one with variable arguments")
+    void whenFunctionsOfOneNameAreToldApartThenACallResolvesToOne(int argumentCount, Optional<Value> expected) {
+        broker.loadFunction(named("fixed", 2, false));
+        broker.loadFunction(named("variable", 1, true));
+        val arguments = Collections.<Value>nCopies(argumentCount, Value.NULL);
+
+        val result = broker.resolve(new FullyQualifiedName("overloaded.fn"), argumentCount)
+                .map(function -> function.apply(arguments));
+
+        assertThat(result).isEqualTo(expected);
     }
 
     private static FunctionSpecification overload(String fullName, int arity) {
@@ -411,7 +425,7 @@ class DefaultFunctionBrokerTests {
         broker.load(new YogSothothLibrary());
 
         val invocation = new FunctionInvocation(functionName, params);
-        val result     = broker.evaluateFunction(invocation);
+        val result     = callFunction(broker, invocation);
 
         assertThat(result).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo(expectedResult);
@@ -425,21 +439,18 @@ class DefaultFunctionBrokerTests {
                 arguments("yog.gate", List.of(Value.of("silver"), Value.of("key")), "two gate"));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("provideInvalidInvocations")
-    void whenEvaluatingInvalidInvocationsThenReturnsError(String functionName, List<Value> params) {
+    @ParameterizedTest(name = "{0} with {1} arguments")
+    @MethodSource("callsOfNoLoadedFunction")
+    @DisplayName("A call of a name that is not loaded or with a number of arguments that no function takes resolves to none")
+    void whenNoLoadedFunctionTakesTheCallThenItResolvesToNone(String functionName, int argumentCount) {
         broker.load(new CthulhuLibrary());
 
-        val invocation = new FunctionInvocation(functionName, params);
-        val result     = broker.evaluateFunction(invocation);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(broker.resolve(new FullyQualifiedName(functionName), argumentCount)).isEmpty();
     }
 
-    static Stream<Arguments> provideInvalidInvocations() {
-        return Stream.of(arguments("nonexistent.function", List.of()),
-                arguments("cthulhu.summonEntity", List.of(Value.of("unexpected"))),
-                arguments("cthulhu.awakeDreamer", List.of()), arguments("wrong.library", List.of()));
+    static Stream<Arguments> callsOfNoLoadedFunction() {
+        return Stream.of(arguments("nonexistent.function", 0), arguments("cthulhu.summonEntity", 1),
+                arguments("cthulhu.awakeDreamer", 0), arguments("wrong.library", 0));
     }
 
     static Stream<Arguments> librariesWithKeywordNames() {
@@ -455,8 +466,7 @@ class DefaultFunctionBrokerTests {
     void whenLibraryOrFunctionIsNamedLikeAKeywordThenNothingOfItIsRegistered(String description, Object library) {
         assertThatThrownBy(() -> broker.load(library)).isInstanceOf(IllegalArgumentException.class);
         assertThat(broker).satisfies(actual -> assertThat(actual.getRegisteredLibraries()).isEmpty(),
-                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("keywords.fine", List.of())))
-                        .isInstanceOf(ErrorValue.class));
+                actual -> assertThat(actual.resolve(new FullyQualifiedName("keywords.fine"), 0)).isEmpty());
     }
 
     @FunctionLibrary(name = "all")
@@ -522,31 +532,39 @@ class DefaultFunctionBrokerTests {
                 arguments("overload that does not accept errors", "inspecting.inspect", 2, false),
                 arguments("variable arguments of a function that accepts errors", "inspecting.inspect", 5, true),
                 arguments("fixed arguments only of a function with variable arguments", "inspecting.count", 0, true),
-                arguments("function that does not accept errors", "inspecting.plain", 1, false),
-                arguments("number of arguments that no function takes", "inspecting.plain", 2, false),
-                arguments("unknown function", "inspecting.unknown", 1, false),
-                arguments("unknown library", "unknown.inspect", 1, false));
+                arguments("function that does not accept errors", "inspecting.plain", 1, false));
     }
 
     @MethodSource("callsAndWhetherTheyAcceptErrors")
     @ParameterizedTest(name = "{0}: {1} with {2} arguments")
-    @DisplayName("A call accepts errors if the function that would be invoked declares it")
-    void whenCallIsResolvedThenTheResolvedFunctionDecidesOnAcceptingErrors(String description, String functionName,
+    @DisplayName("The function a call resolves to tells whether it accepts errors")
+    void whenCallIsResolvedThenTheResolvedFunctionTellsWhetherItAcceptsErrors(String description, String functionName,
             int argumentCount, boolean expected) {
         broker.load(new ErrorAcceptingLibrary());
 
-        assertThat(broker.acceptsErrors(functionName, argumentCount)).isEqualTo(expected);
+        assertThat(broker.resolve(new FullyQualifiedName(functionName), argumentCount))
+                .map(ResolvedFunction::acceptsErrors).contains(expected);
     }
 
-    @Test
-    @DisplayName("An ambiguous call does not accept errors")
-    void whenCallIsAmbiguousThenItDoesNotAcceptErrors() {
-        broker.loadFunction(new FunctionSpecification("ambiguous", "fn", List.of(), TextValue.class,
-                invocation -> Value.UNDEFINED, true));
-        broker.loadFunction(new FunctionSpecification("ambiguous", "fn", List.of(TextValue.class), TextValue.class,
-                invocation -> Value.UNDEFINED, true));
+    static Stream<Arguments> argumentsWithErrors() {
+        val first  = Value.error("The first argument failed.");
+        val second = Value.error("The second argument failed.");
+        return Stream.of(arguments("an error after a value", List.of(Value.of(1), second), second),
+                arguments("two errors", List.of(first, second), first),
+                arguments("no error", List.of(Value.of(1), Value.of(2)), Value.FALSE));
+    }
 
-        assertThat(broker.acceptsErrors("ambiguous.fn", 2)).isFalse();
+    @MethodSource("argumentsWithErrors")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A function that does not accept errors is not applied to an error, and the first error is the result")
+    void whenFunctionDoesNotAcceptErrorsThenTheFirstErrorArgumentIsTheResult(String description, List<Value> arguments,
+            Value expected) {
+        broker.load(new ErrorAcceptingLibrary());
+
+        val result = broker.resolve(new FullyQualifiedName("inspecting.inspect"), 2)
+                .map(function -> function.apply(arguments));
+
+        assertThat(result).contains(expected);
     }
 
     @Test
@@ -555,7 +573,7 @@ class DefaultFunctionBrokerTests {
         broker.load(new ErrorAcceptingLibrary());
         val error = Value.error("The argument failed.");
 
-        assertThat(broker.evaluateFunction(new FunctionInvocation("inspecting.inspect", List.of(error))))
+        assertThat(callFunction(broker, new FunctionInvocation("inspecting.inspect", List.of(error))))
                 .isEqualTo(Value.TRUE);
     }
 

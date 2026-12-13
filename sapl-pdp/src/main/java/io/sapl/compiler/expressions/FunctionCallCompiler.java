@@ -22,7 +22,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.*;
 import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.ast.Expression;
@@ -37,10 +37,12 @@ import lombok.val;
  * <p>
  * Functions are synchronous operations that take arguments and return a value.
  * Unlike attribute finders, functions do not produce streams. They are pure
- * computations. An error in an argument is the result of the call, unless the
- * called function declares that it accepts errors. The broker is only asked
- * for that once an argument is an error. The compiler classifies arguments at
- * compile time and emits one of three records:
+ * computations. A call is resolved to its function when it is compiled. A call
+ * that resolves to no loaded function refuses the document. An argument that
+ * is an error known when compiling is the result of the call, unless the
+ * function accepts errors. At evaluation the resolved function applies that
+ * rule itself. The compiler classifies arguments at compile time and emits one
+ * of three records:
  * <ul>
  * <li>{@link NoArgsFunction}: zero arguments</li>
  * <li>{@link PureFunction}: all arguments are Value/PureOperator</li>
@@ -51,6 +53,7 @@ import lombok.val;
 public class FunctionCallCompiler {
 
     static final String ERROR_INVALID_FUNCTION_NAME = "Invalid function name '%s'.";
+    static final String ERROR_NO_FUNCTION_FOR_CALL  = "No loaded function '%s' takes an argument count of %d.";
 
     public static CompiledExpression compile(FunctionCall call, CompilationContext ctx) {
         return compile(call.name().full(), call.arguments(), call.location(), ctx);
@@ -65,16 +68,18 @@ public class FunctionCallCompiler {
         } catch (IllegalArgumentException e) {
             throw new SaplCompilerException(ERROR_INVALID_FUNCTION_NAME.formatted(functionName), e, location);
         }
+        val function = ctx.getFunctionBroker().resolve(name, arguments.size()).orElseThrow(
+                () -> new SaplCompilerException(ERROR_NO_FUNCTION_FOR_CALL.formatted(functionName, arguments.size()),
+                        location));
         if (arguments.isEmpty()) {
-            return new NoArgsFunction(name, location);
+            return new NoArgsFunction(name, function, location);
         }
 
         val     compiled  = new ArrayList<CompiledExpression>(arguments.size());
         boolean hasStream = false;
         for (val argExpr : arguments) {
             val result = ExpressionCompiler.compile(argExpr, ctx);
-            if (result instanceof ErrorValue err
-                    && !ctx.getFunctionBroker().acceptsErrors(functionName, arguments.size())) {
+            if (result instanceof ErrorValue err && !function.acceptsErrors()) {
                 return err;
             }
             if (result instanceof StreamOperator) {
@@ -84,9 +89,9 @@ public class FunctionCallCompiler {
         }
 
         if (hasStream) {
-            return new StreamFunction(name, compiled, location);
+            return new StreamFunction(name, function, compiled, location);
         }
-        return new PureFunction(name, compiled, location);
+        return new PureFunction(name, function, compiled, location);
     }
 
     // Functions do not know where they are called, so their errors have no location.
@@ -100,13 +105,13 @@ public class FunctionCallCompiler {
     /**
      * Function with no arguments, the simplest case.
      */
-    record NoArgsFunction(FullyQualifiedName functionName, SourceLocation location) implements PureOperator {
+    record NoArgsFunction(FullyQualifiedName functionName, ResolvedFunction function, SourceLocation location)
+            implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(NoArgsFunction.class);
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            return locatedAt(location,
-                    ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, List.of())));
+            return locatedAt(location, function.apply(List.of()));
         }
 
         @Override
@@ -124,23 +129,20 @@ public class FunctionCallCompiler {
      * Function with at least one argument. Every argument is a {@link Value}
      * or {@link PureOperator}.
      */
-    record PureFunction(FullyQualifiedName functionName, List<CompiledExpression> arguments, SourceLocation location)
-            implements PureOperator {
+    record PureFunction(
+            FullyQualifiedName functionName,
+            ResolvedFunction function,
+            List<CompiledExpression> arguments,
+            SourceLocation location) implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(PureFunction.class);
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
             val argValues = new ArrayList<Value>(arguments.size());
             for (val arg : arguments) {
-                val value = arg instanceof Value v ? v : ((PureOperator) arg).evaluate(ctx);
-                if (value instanceof ErrorValue
-                        && !ctx.functionBroker().acceptsErrors(functionName.full(), arguments.size())) {
-                    return value;
-                }
-                argValues.add(value);
+                argValues.add(arg instanceof Value v ? v : ((PureOperator) arg).evaluate(ctx));
             }
-            return locatedAt(location,
-                    ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, argValues)));
+            return locatedAt(location, function.apply(argValues));
         }
 
         @Override
@@ -178,54 +180,29 @@ public class FunctionCallCompiler {
     /**
      * Function with at least one stream argument. {@link #evaluate} walks
      * all arguments via {@link StreamOperator#evalChild}, accumulating
-     * subscriptions, and invokes the function broker once all arguments
-     * resolve.
+     * subscriptions, and applies the function once every argument has a value.
+     * Applying the function is synchronous and adds no subscriptions.
      */
-    record StreamFunction(FullyQualifiedName functionName, List<CompiledExpression> arguments, SourceLocation location)
-            implements StreamOperator {
+    record StreamFunction(
+            FullyQualifiedName functionName,
+            ResolvedFunction function,
+            List<CompiledExpression> arguments,
+            SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val lookup = functionLookup(functionName, arguments, ctx);
-            return switch (lookup.result()) {
-            case Unbound ignored -> lookup;
-            case Value value     -> new StreamEvaluation(locatedAt(location, value), lookup.attributeDependencies());
-            };
-        }
-
-        /**
-         * Walks all arguments via {@link StreamOperator#evalChild} accumulating
-         * subscriptions from any stream children, holds the first
-         * {@link ErrorValue} and returns it after the full walk unless the
-         * function accepts errors, and is unbound at the end if a child was
-         * unbound. Function invocation itself is synchronous and adds no
-         * subscriptions. Precedence at the end: error &gt; unbound &gt;
-         * function result.
-         */
-        private static StreamEvaluation functionLookup(FullyQualifiedName functionName,
-                List<? extends CompiledExpression> arguments, EvaluationContext ctx) {
             val     attributeDependencies = new AttributeDependencies();
             boolean seenUnbound           = false;
-            Value   firstError            = null;
             val     argValues             = new ArrayList<Value>(arguments.size());
             for (val arg : arguments) {
                 switch (evalChild(arg, ctx, attributeDependencies)) {
                 case Unbound ignored -> seenUnbound = true;
-                case Value value     -> {
-                    if (value instanceof ErrorValue && firstError == null) {
-                        firstError = value;
-                    }
-                    argValues.add(value);
+                case Value value     -> argValues.add(value);
                 }
-                }
-            }
-            if (firstError != null && !ctx.functionBroker().acceptsErrors(functionName.full(), arguments.size())) {
-                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenUnbound) {
                 return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
-            val result = ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, argValues));
-            return new StreamEvaluation(result, attributeDependencies);
+            return new StreamEvaluation(locatedAt(location, function.apply(argValues)), attributeDependencies);
         }
     }
 

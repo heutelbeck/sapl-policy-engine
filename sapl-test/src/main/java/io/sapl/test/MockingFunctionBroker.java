@@ -19,7 +19,9 @@ package io.sapl.test;
 
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.test.verification.FunctionInvocationRecord;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
@@ -54,7 +56,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
     static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
     static final String ERROR_NO_DELEGATE                 = "MockingFunctionBroker has no delegate. Configure libraries on the delegate.";
-    static final String ERROR_NO_MOCK_MATCHED_NO_DELEGATE = "No mock matched function '%s' and no delegate broker configured.";
+    static final String ERROR_NO_MOCK_MATCHED_NO_FUNCTION = "No mock matched the call of function '%s', and no loaded function takes its arguments.";
     static final String ERROR_NO_RETURN_VALUES            = "At least one return value must be specified.";
     static final String ERROR_NULL_RETURN_VALUE           = "Return value at index %d must not be null.";
     static final String ERROR_VERIFICATION_FAILED         = "Function verification failed for '%s'.%n";
@@ -95,29 +97,29 @@ public final class MockingFunctionBroker implements FunctionBroker {
         this.delegate = delegate;
     }
 
-    @Override
-    public Value evaluateFunction(FunctionInvocation invocation) {
-        recordInvocation(invocation);
-        return findMostSpecificMatch(invocation).map(FunctionMock::getReturnValue).orElseGet(() -> {
-            if (delegate == null) {
-                return Value.error(ERROR_NO_MOCK_MATCHED_NO_DELEGATE, invocation.functionName().full());
-            }
-            return delegate.evaluateFunction(invocation);
-        });
-    }
-
     /**
-     * A mock stands in for the function of the delegate, so the delegate
-     * decides.
+     * Resolves a call to the mocks of the function and, where no mock matches
+     * the arguments, to the function of the delegate.
      *
      * @param functionName the fully qualified name of the called function
      * @param argumentCount the number of arguments of the call
-     * @return true if the delegate resolves the call to a function that accepts
-     * errors, false if it does not or if there is no delegate
+     * @return the function, or empty if the function has no mock and the delegate
+     * resolves the call to no function
      */
     @Override
-    public boolean acceptsErrors(String functionName, int argumentCount) {
-        return delegate != null && delegate.acceptsErrors(functionName, argumentCount);
+    public Optional<ResolvedFunction> resolve(FullyQualifiedName functionName, int argumentCount) {
+        val delegated = delegate == null ? Optional.<ResolvedFunction>empty()
+                : delegate.resolve(functionName, argumentCount);
+        if (delegated.isEmpty() && !hasMock(functionName.full())) {
+            return Optional.empty();
+        }
+        return Optional.of(new ResolvedFunction(arguments -> {
+            val invocation = new FunctionInvocation(functionName, arguments);
+            recordInvocation(invocation);
+            return findMostSpecificMatch(invocation).map(FunctionMock::getReturnValue)
+                    .orElseGet(() -> delegated.map(function -> function.apply(arguments))
+                            .orElseGet(() -> Value.error(ERROR_NO_MOCK_MATCHED_NO_FUNCTION, functionName.full())));
+        }, delegated.map(ResolvedFunction::acceptsErrors).orElse(false)));
     }
 
     private void recordInvocation(FunctionInvocation invocation) {

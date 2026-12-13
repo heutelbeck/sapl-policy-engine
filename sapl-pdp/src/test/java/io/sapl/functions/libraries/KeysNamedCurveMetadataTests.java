@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.libraries;
 
+import static io.sapl.util.SaplTesting.callFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -85,7 +86,7 @@ class KeysNamedCurveMetadataTests {
     }
 
     private static Value call(DefaultFunctionBroker broker, String function, String pem) {
-        return broker.evaluateFunction(new FunctionInvocation("keys." + function, List.of(Value.of(pem))));
+        return callFunction(broker, new FunctionInvocation("keys." + function, List.of(Value.of(pem))));
     }
 
     private static String publicGenerator(String curve) throws Exception {

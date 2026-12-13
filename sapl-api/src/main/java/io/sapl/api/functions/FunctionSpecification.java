@@ -95,15 +95,16 @@ public record FunctionSpecification(
     }
 
     /**
-     * Tells whether another function has the same fully qualified name and the
-     * same parameters, so that a call could not tell the two apart.
+     * Tells whether some call could not tell another function of the same fully
+     * qualified name apart from this one. That is so if both have the same number
+     * of parameters, or if both take a variable number of arguments.
      *
      * @param other the registered form of the other function
      * @return true if the two functions collide
      */
     public boolean collidesWith(FunctionSpecification other) {
-        return other.functionName().equals(functionName()) && numberOfArguments() == other.numberOfArguments()
-                && hasVariableNumberOfArguments() == other.hasVariableNumberOfArguments();
+        return other.functionName().equals(functionName()) && (numberOfArguments() == other.numberOfArguments()
+                || hasVariableNumberOfArguments() && other.hasVariableNumberOfArguments());
     }
 
     /**

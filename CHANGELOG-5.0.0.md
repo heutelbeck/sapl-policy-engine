@@ -71,6 +71,8 @@
 - A slice with a step of `0`, such as `[::0]`, selects no elements and is an empty array, as in JSONPath. Before, it was an error.
 - An expression step `[(...)]` or a condition step `[?(...)]` whose expression reads an attribute, such as `subject.roles[(<user.position>)]`, is refused when the policy is loaded. Before, the policy was loaded and the step was an error when it was evaluated.
 - A subtemplate whose template reads an attribute, such as `subject.roles :: <user.position>`, is refused when the policy is loaded. Before, the policy was loaded and the subtemplate was an error when it was evaluated.
+- A call of a function that is not loaded, or with a number of arguments that no loaded function of the name takes, such as `standard.length(1, 2)`, is refused when the policy is loaded. Before, the policy was loaded and the call was an error when it was evaluated.
+- A function call with arguments that read attributes has no result until every one of these attributes has a value. Before, an error in another argument was the result at once.
 - In a subtemplate applied to a value that is neither an array nor an object, `#` is `undefined`. Before, it was `0`.
 - In the arguments of the function of a filter statement whose target has selection steps, `#` is the index or key of the part the function is applied to. `[10, 20] |- { @[*] : filter.replace(#) }` is `[0, 1]`. Before, `#` was `undefined` there.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
@@ -151,6 +153,7 @@
 - `PolicyCoverageData.recordConditionHit`, `BranchHit.of` and the constructor of `BranchHit` take the whole position of a condition. The forms that take only a line and `BranchHit.mergeByLine` are removed.
 - A database extension of the attribute repository names in `AttributeRepositoryProvider.mostValueBytes()` the most bytes of a value its database holds.
 - A PIP with a method annotated with both `@Attribute` and `@EnvironmentAttribute` is refused. Such a method was only ever an environment attribute. Declare one method for the attribute and one for the environment attribute.
+- A function library with functions of one name that a call could not tell apart is refused: two functions with the same number of parameters before any variable arguments, and two functions that both take variable arguments. Before, the library was loaded and such a call was an error.
 
 ## Fixes and improvements
 

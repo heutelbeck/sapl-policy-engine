@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static io.sapl.util.SaplTesting.callFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("X.509 names")
@@ -47,8 +48,8 @@ class X509NameFunctionsTests {
             val broker      = new DefaultFunctionBroker();
             broker.load(new X509FunctionLibrary());
 
-            val actual = broker
-                    .evaluateFunction(new FunctionInvocation("x509." + function, List.of(Value.of(certificate))));
+            val actual = callFunction(broker,
+                    new FunctionInvocation("x509." + function, List.of(Value.of(certificate))));
 
             assertThat(actual).isEqualTo(Value.of(expected));
         }

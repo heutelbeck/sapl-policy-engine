@@ -91,20 +91,13 @@ class StratifiedBooleanOperationCompilerTests {
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
-        @Test
-        @DisplayName("unknown function error propagates through && instead of type mismatch")
-        void whenUnknownFunctionInAndThenErrorMentionsFunctionName() {
-            val result = evaluateExpression("nonexisting.fn(subject) && subject.x");
-            assertThat(result).isInstanceOf(ErrorValue.class)
-                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("nonexisting.fn"));
-        }
-
-        @Test
-        @DisplayName("unknown function error propagates through || instead of type mismatch")
-        void whenUnknownFunctionInOrThenErrorMentionsFunctionName() {
-            val result = evaluateExpression("nonexisting.fn(subject) || subject.x");
-            assertThat(result).isInstanceOf(ErrorValue.class)
-                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("nonexisting.fn"));
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "&&", "||" })
+        @DisplayName("the error of a function call is the result instead of a type mismatch")
+        void whenAFunctionCallFailsThenItsErrorIsTheResult(String operator) {
+            val failingCall = "time.dayOfWeek(subject)";
+            val result      = evaluateExpression(failingCall + " " + operator + " subject.x");
+            assertThat(result).isInstanceOf(ErrorValue.class).isEqualTo(evaluateExpression(failingCall));
         }
     }
 

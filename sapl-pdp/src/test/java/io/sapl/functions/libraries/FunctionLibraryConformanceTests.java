@@ -17,11 +17,11 @@
  */
 package io.sapl.functions.libraries;
 
-import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.DefaultLibraries;
 import lombok.val;
@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 /**
@@ -110,8 +111,15 @@ class FunctionLibraryConformanceTests {
     @DisplayName("a call returns what its case states")
     void whenFunctionIsCalledThenItReturnsWhatTheCaseStates(FunctionCase functionCase) {
         val arguments = functionCase.arguments().stream().map(FunctionLibraryConformanceTests::valueOf).toList();
-        val result    = BROKER.evaluateFunction(new FunctionInvocation(functionCase.function(), arguments));
+        val function  = BROKER.resolve(new FullyQualifiedName(functionCase.function()), arguments.size());
         val outcome   = functionCase.outcome();
+        if (function.isEmpty()) {
+            // A call that no function takes is refused when its document is compiled.
+            // The corpus states such a call as an error.
+            assertThat(outcome).startsWith(ERROR);
+            return;
+        }
+        val result = function.get().apply(arguments);
         if (outcome.startsWith(VALUE)) {
             assertAgrees(result, valueOf(outcome.substring(VALUE.length())));
         } else if (outcome.startsWith(ERROR)) {

@@ -293,7 +293,7 @@ class DeeplyNestedValueContainmentTests {
         static List<Arguments> evaluationsThatWalkTheValue() {
             return List.of(arguments("an equality", "deep.object(resource) == deep.object(resource);"),
                     arguments("a membership", "deep.object(resource) in [deep.object(resource)];"),
-                    arguments("a conversion to text", "standard.asString(deep.object(resource)) != \"\";"),
+                    arguments("a conversion to text", "standard.toString(deep.object(resource)) != \"\";"),
                     arguments("a recursive descent", "deep.object(resource)..k != [];"),
                     arguments("a filter", "(deep.object(resource) |- { @..k : filter.remove }) != 1;"),
                     arguments("an attribute argument", "<test.take(deep.object(resource))> == 1;"),

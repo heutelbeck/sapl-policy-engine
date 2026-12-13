@@ -25,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -32,8 +33,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.sapl.api.functions.FunctionBroker;
-import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.DecisionInterceptor;
 import io.sapl.api.pdp.SubscriptionLifecycleListener;
@@ -97,8 +99,10 @@ class PdpVoterSourceDynamicRecompileTests {
             }
 
             @Override
-            public Value evaluateFunction(FunctionInvocation invocation) {
-                throw new IllegalStateException("plugin function broker boom");
+            public Optional<ResolvedFunction> resolve(FullyQualifiedName functionName, int argumentCount) {
+                return Optional.of(new ResolvedFunction(arguments -> {
+                    throw new IllegalStateException("plugin function broker boom");
+                }, false));
             }
 
             @Override

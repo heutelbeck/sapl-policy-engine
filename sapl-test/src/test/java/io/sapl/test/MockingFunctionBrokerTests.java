@@ -19,8 +19,10 @@ package io.sapl.test;
 
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
 import lombok.val;
@@ -33,6 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static io.sapl.test.Matchers.*;
@@ -56,6 +59,8 @@ class MockingFunctionBrokerTests {
     private static final String FUNCTION_NAME  = "test.function";
     private static final String OTHER_FUNCTION = "other.function";
 
+    private static final FullyQualifiedName NAME = new FullyQualifiedName(FUNCTION_NAME);
+
     private FunctionBroker        delegate;
     private MockingFunctionBroker broker;
 
@@ -71,28 +76,45 @@ class MockingFunctionBrokerTests {
         val expected = Value.of("mocked");
         broker.mock(FUNCTION_NAME, args(), expected);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
-        verify(delegate, never()).evaluateFunction(ArgumentMatchers.any());
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(expected);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(expected);
     }
 
     @ValueSource(booleans = { true, false })
-    @ParameterizedTest(name = "delegate answers {0}")
-    @DisplayName("Whether a call accepts errors is decided by the delegate, also for a mocked function")
-    void whenAskedWhetherCallAcceptsErrorsThenTheDelegateDecides(boolean delegateAnswer) {
+    @ParameterizedTest(name = "the function of the delegate accepts errors: {0}")
+    @DisplayName("A mocked function accepts errors as the function of the delegate does")
+    void whenAMockedCallIsResolvedThenAcceptingErrorsFollowsTheDelegate(boolean delegateAccepts) {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
-        when(delegate.acceptsErrors(FUNCTION_NAME, 1)).thenReturn(delegateAnswer);
+        when(delegate.resolve(NAME, 1))
+                .thenReturn(Optional.of(new ResolvedFunction(arguments -> Value.UNDEFINED, delegateAccepts)));
 
-        assertThat(broker.acceptsErrors(FUNCTION_NAME, 1)).isEqualTo(delegateAnswer);
+        assertThat(broker.resolve(NAME, 1)).map(ResolvedFunction::acceptsErrors).contains(delegateAccepts);
     }
 
     @Test
-    @DisplayName("Without a delegate no call accepts errors")
-    void whenNoDelegateThenNoCallAcceptsErrors() {
+    @DisplayName("Without a delegate a mocked function does not accept errors")
+    void whenNoDelegateThenAMockedFunctionDoesNotAcceptErrors() {
         val withoutDelegate = new MockingFunctionBroker();
         withoutDelegate.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
 
-        assertThat(withoutDelegate.acceptsErrors(FUNCTION_NAME, 1)).isFalse();
+        assertThat(withoutDelegate.resolve(NAME, 1)).map(ResolvedFunction::acceptsErrors).contains(false);
+    }
+
+    @Test
+    @DisplayName("A function that has no mock and that the delegate does not have resolves to none")
+    void whenAFunctionHasNoMockAndTheDelegateDoesNotHaveItThenTheCallResolvesToNone() {
+        broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
+
+        assertThat(broker.resolve(NAME, 0)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A call that no mock of the function matches and that the delegate does not have is an error")
+    void whenNoMockMatchesAndTheDelegateDoesNotHaveTheFunctionThenTheCallIsAnError() {
+        broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
+
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("argument"))))
+                .isEqualTo(Value.error(MockingFunctionBroker.ERROR_NO_MOCK_MATCHED_NO_FUNCTION, FUNCTION_NAME));
     }
 
     @Test
@@ -100,7 +122,7 @@ class MockingFunctionBrokerTests {
     void whenMockZeroArgsThenMatchesZeroArgInvocation() {
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.of("zero"));
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(Value.of("zero"));
     }
 
     @Test
@@ -108,9 +130,9 @@ class MockingFunctionBrokerTests {
     void whenMockZeroArgsThenDoesNotMatchOneArgInvocation() {
         val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg")))).isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("arg")))).isEqualTo(delegateResult);
     }
 
     @Test
@@ -118,7 +140,7 @@ class MockingFunctionBrokerTests {
     void whenMockOneArgThenMatchesOneArgInvocation() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("one"));
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("anything")))).isEqualTo(Value.of("one"));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("anything")))).isEqualTo(Value.of("one"));
     }
 
     @Test
@@ -126,8 +148,7 @@ class MockingFunctionBrokerTests {
     void whenMockTwoArgsThenMatchesTwoArgInvocation() {
         broker.mock(FUNCTION_NAME, args(any(), any()), Value.of("two"));
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b"))))
-                .isEqualTo(Value.of("two"));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b")))).isEqualTo(Value.of("two"));
     }
 
     @Test
@@ -138,9 +159,9 @@ class MockingFunctionBrokerTests {
         val third  = Value.of("third");
         broker.mock(FUNCTION_NAME, args(), first, second, third);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(first);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(second);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(third);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(first);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(second);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(third);
     }
 
     @Test
@@ -150,12 +171,12 @@ class MockingFunctionBrokerTests {
         val last  = Value.of("last");
         broker.mock(FUNCTION_NAME, args(), first, last);
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME)); // first
-        broker.evaluateFunction(invocation(FUNCTION_NAME)); // last
+        call(invocation(FUNCTION_NAME)); // first
+        call(invocation(FUNCTION_NAME)); // last
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(last);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(last);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(last);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(last);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(last);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(last);
     }
 
     @Test
@@ -163,9 +184,9 @@ class MockingFunctionBrokerTests {
     void whenSequenceWithOneArgThenArityMustMatch() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of(1), Value.of(2), Value.of(3));
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")))).isEqualTo(Value.of(1));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("b")))).isEqualTo(Value.of(2));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("c")))).isEqualTo(Value.of(3));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("a")))).isEqualTo(Value.of(1));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("b")))).isEqualTo(Value.of(2));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("c")))).isEqualTo(Value.of(3));
     }
 
     @Test
@@ -183,7 +204,7 @@ class MockingFunctionBrokerTests {
         val expected = Value.of("result");
         broker.mock(FUNCTION_NAME, args(eq(argument)), expected);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, argument))).isEqualTo(expected);
+        assertThat(call(invocation(FUNCTION_NAME, argument))).isEqualTo(expected);
     }
 
     @Test
@@ -192,9 +213,9 @@ class MockingFunctionBrokerTests {
         val argument       = Value.of("specific");
         val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(eq(argument)), Value.of("mocked"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("different")))).isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("different")))).isEqualTo(delegateResult);
     }
 
     @Test
@@ -203,8 +224,8 @@ class MockingFunctionBrokerTests {
         val expected = Value.of("number result");
         broker.mock(FUNCTION_NAME, args(anyNumber()), expected);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of(42)))).isEqualTo(expected);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of(0)))).isEqualTo(expected);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of(42)))).isEqualTo(expected);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of(0)))).isEqualTo(expected);
     }
 
     @Test
@@ -212,9 +233,9 @@ class MockingFunctionBrokerTests {
     void whenPredicateMatchThenDelegatesOnPredicateFailure() {
         val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(anyNumber()), Value.of("number result"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("text")))).isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("text")))).isEqualTo(delegateResult);
     }
 
     @Test
@@ -223,8 +244,7 @@ class MockingFunctionBrokerTests {
         val expected = Value.of("result");
         broker.mock(FUNCTION_NAME, args(eq(Value.of("a")), eq(Value.of("b"))), expected);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b"))))
-                .isEqualTo(expected);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b")))).isEqualTo(expected);
     }
 
     @Test
@@ -232,10 +252,9 @@ class MockingFunctionBrokerTests {
     void whenMultipleMatchersThenDelegatesOnPartialMatch() {
         val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(eq(Value.of("a")), eq(Value.of("b"))), Value.of("result"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a"), Value.of("wrong"))))
-                .isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("a"), Value.of("wrong")))).isEqualTo(delegateResult);
     }
 
     @MethodSource("arityMismatchCases")
@@ -248,14 +267,14 @@ class MockingFunctionBrokerTests {
             matchers[i] = any();
         }
         broker.mock(FUNCTION_NAME, args(matchers), Value.of("mocked"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
         val arguments = new Value[invocationArity];
         for (int i = 0; i < invocationArity; i++) {
             arguments[i] = Value.of(i);
         }
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, arguments))).isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME, arguments))).isEqualTo(delegateResult);
     }
 
     static Stream<Arguments> arityMismatchCases() {
@@ -273,8 +292,8 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), exactResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, specificArg))).isEqualTo(exactResult);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("other")))).isEqualTo(anyResult);
+        assertThat(call(invocation(FUNCTION_NAME, specificArg))).isEqualTo(exactResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("other")))).isEqualTo(anyResult);
     }
 
     @Test
@@ -288,7 +307,7 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), exactResult);
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, specificArg))).isEqualTo(exactResult);
+        assertThat(call(invocation(FUNCTION_NAME, specificArg))).isEqualTo(exactResult);
     }
 
     @Test
@@ -301,7 +320,7 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(anyText()), predicateResult);
         broker.mock(FUNCTION_NAME, args(eq(argument)), exactResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, argument))).isEqualTo(exactResult);
+        assertThat(call(invocation(FUNCTION_NAME, argument))).isEqualTo(exactResult);
     }
 
     @Test
@@ -313,7 +332,7 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
         broker.mock(FUNCTION_NAME, args(anyText()), predicateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("text")))).isEqualTo(predicateResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("text")))).isEqualTo(predicateResult);
     }
 
     @Test
@@ -330,10 +349,9 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(eq(argA), any()), mediumResult);
         broker.mock(FUNCTION_NAME, args(eq(argA), eq(argB)), highestResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, argA, argB))).isEqualTo(highestResult);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, argA, Value.of("X")))).isEqualTo(mediumResult);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("X"), Value.of("Y"))))
-                .isEqualTo(lowestResult);
+        assertThat(call(invocation(FUNCTION_NAME, argA, argB))).isEqualTo(highestResult);
+        assertThat(call(invocation(FUNCTION_NAME, argA, Value.of("X")))).isEqualTo(mediumResult);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("X"), Value.of("Y")))).isEqualTo(lowestResult);
     }
 
     @Test
@@ -343,10 +361,9 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("one"));
         broker.mock(FUNCTION_NAME, args(any(), any()), Value.of("two"));
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.of("zero"));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")))).isEqualTo(Value.of("one"));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b"))))
-                .isEqualTo(Value.of("two"));
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(Value.of("zero"));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("a")))).isEqualTo(Value.of("one"));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b")))).isEqualTo(Value.of("two"));
     }
 
     @Test
@@ -355,20 +372,19 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(), Value.of("z1"), Value.of("z2"));
         broker.mock(FUNCTION_NAME, args(any()), Value.of("o1"), Value.of("o2"));
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.of("z1"));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("x")))).isEqualTo(Value.of("o1"));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.of("z2"));
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("y")))).isEqualTo(Value.of("o2"));
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(Value.of("z1"));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("x")))).isEqualTo(Value.of("o1"));
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(Value.of("z2"));
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("y")))).isEqualTo(Value.of("o2"));
     }
 
     @Test
     @DisplayName("when no mock registered then delegates to underlying broker")
     void whenNoMockRegisteredThenDelegatesToUnderlyingBroker() {
         val delegateResult = Value.of("delegate");
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg")))).isEqualTo(delegateResult);
-        verify(delegate).evaluateFunction(ArgumentMatchers.any());
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("arg")))).isEqualTo(delegateResult);
     }
 
     @Test
@@ -376,9 +392,9 @@ class MockingFunctionBrokerTests {
     void whenMockForDifferentFunctionThenDelegates() {
         val delegateResult = Value.of("delegate");
         broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(delegateResult);
     }
 
     @Test
@@ -421,11 +437,11 @@ class MockingFunctionBrokerTests {
     void whenClearAllMocksThenSubsequentCallsDelegateToUnderlyingBroker() {
         val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(), Value.of("mocked"));
-        when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
+        delegateAnswers(delegateResult);
 
         broker.clearAllMocks();
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(delegateResult);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(delegateResult);
     }
 
     @Test
@@ -492,10 +508,9 @@ class MockingFunctionBrokerTests {
         broker.mock("time.dayOfWeek", args(eq(tuesday)), Value.of("TUESDAY"));
         broker.mock("time.dayOfWeek", args(any()), Value.of("UNKNOWN"));
 
-        assertThat(broker.evaluateFunction(invocation("time.dayOfWeek", monday))).isEqualTo(Value.of("MONDAY"));
-        assertThat(broker.evaluateFunction(invocation("time.dayOfWeek", tuesday))).isEqualTo(Value.of("TUESDAY"));
-        assertThat(broker.evaluateFunction(invocation("time.dayOfWeek", Value.of("2025-01-08"))))
-                .isEqualTo(Value.of("UNKNOWN"));
+        assertThat(call(invocation("time.dayOfWeek", monday))).isEqualTo(Value.of("MONDAY"));
+        assertThat(call(invocation("time.dayOfWeek", tuesday))).isEqualTo(Value.of("TUESDAY"));
+        assertThat(call(invocation("time.dayOfWeek", Value.of("2025-01-08")))).isEqualTo(Value.of("UNKNOWN"));
     }
 
     @Test
@@ -505,11 +520,11 @@ class MockingFunctionBrokerTests {
         broker.mock("fn.beta", args(), Value.of("beta"));
         broker.mock("fn.counter", args(), Value.of(1), Value.of(2));
 
-        assertThat(broker.evaluateFunction(invocation("fn.alpha"))).isEqualTo(Value.of("alpha"));
-        assertThat(broker.evaluateFunction(invocation("fn.beta"))).isEqualTo(Value.of("beta"));
-        assertThat(broker.evaluateFunction(invocation("fn.counter"))).isEqualTo(Value.of(1));
-        assertThat(broker.evaluateFunction(invocation("fn.counter"))).isEqualTo(Value.of(2));
-        assertThat(broker.evaluateFunction(invocation("fn.alpha"))).isEqualTo(Value.of("alpha"));
+        assertThat(call(invocation("fn.alpha"))).isEqualTo(Value.of("alpha"));
+        assertThat(call(invocation("fn.beta"))).isEqualTo(Value.of("beta"));
+        assertThat(call(invocation("fn.counter"))).isEqualTo(Value.of(1));
+        assertThat(call(invocation("fn.counter"))).isEqualTo(Value.of(2));
+        assertThat(call(invocation("fn.alpha"))).isEqualTo(Value.of("alpha"));
     }
 
     @Test
@@ -517,7 +532,7 @@ class MockingFunctionBrokerTests {
     void whenMockWithUndefinedValueThenReturnsUndefined() {
         broker.mock(FUNCTION_NAME, args(), Value.UNDEFINED);
 
-        val result = broker.evaluateFunction(invocation(FUNCTION_NAME));
+        val result = call(invocation(FUNCTION_NAME));
 
         assertThat(result).isEqualTo(Value.UNDEFINED);
     }
@@ -527,7 +542,7 @@ class MockingFunctionBrokerTests {
     void whenMockWithUndefinedValueAndArgsThenReturnsUndefined() {
         broker.mock(FUNCTION_NAME, args(any()), Value.UNDEFINED);
 
-        val result = broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("test")));
+        val result = call(invocation(FUNCTION_NAME, Value.of("test")));
 
         assertThat(result).isEqualTo(Value.UNDEFINED);
     }
@@ -540,9 +555,9 @@ class MockingFunctionBrokerTests {
         val last      = Value.of("also defined");
         broker.mock(FUNCTION_NAME, args(), first, undefined, last);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(first);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.UNDEFINED);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(last);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(first);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(Value.UNDEFINED);
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(last);
     }
 
     @Test
@@ -554,8 +569,8 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), Value.UNDEFINED);
         broker.mock(FUNCTION_NAME, args(any()), successValue);
 
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, specificArg))).isEqualTo(Value.UNDEFINED);
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("valid_field")))).isEqualTo(successValue);
+        assertThat(call(invocation(FUNCTION_NAME, specificArg))).isEqualTo(Value.UNDEFINED);
+        assertThat(call(invocation(FUNCTION_NAME, Value.of("valid_field")))).isEqualTo(successValue);
     }
 
     @Test
@@ -563,7 +578,7 @@ class MockingFunctionBrokerTests {
     void whenFunctionInvokedThenRecordsInvocation() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         assertThat(broker.getInvocations()).hasSize(1);
         assertThat(broker.getInvocations().getFirst().functionName()).isEqualTo(FUNCTION_NAME);
@@ -574,9 +589,9 @@ class MockingFunctionBrokerTests {
     void whenMultipleInvocationsThenRecordsAll() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("b")));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("c")));
+        call(invocation(FUNCTION_NAME, Value.of("a")));
+        call(invocation(FUNCTION_NAME, Value.of("b")));
+        call(invocation(FUNCTION_NAME, Value.of("c")));
 
         assertThat(broker.getInvocations()).hasSize(3);
     }
@@ -586,7 +601,7 @@ class MockingFunctionBrokerTests {
     void whenInvocationRecordedThenContainsArguments() {
         broker.mock(FUNCTION_NAME, args(any(), any()), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg1"), Value.of("arg2")));
+        call(invocation(FUNCTION_NAME, Value.of("arg1"), Value.of("arg2")));
 
         val recorded = broker.getInvocations().getFirst();
         assertThat(recorded.arguments()).containsExactly(Value.of("arg1"), Value.of("arg2"));
@@ -598,9 +613,9 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
         broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(OTHER_FUNCTION));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(OTHER_FUNCTION));
+        call(invocation(FUNCTION_NAME));
 
         val invocations = broker.getInvocations();
         assertThat(invocations.get(0).sequenceNumber()).isZero();
@@ -614,9 +629,9 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
         broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(OTHER_FUNCTION));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(OTHER_FUNCTION));
+        call(invocation(FUNCTION_NAME));
 
         assertThat(broker.getInvocations(FUNCTION_NAME)).hasSize(2);
         assertThat(broker.getInvocations(OTHER_FUNCTION)).hasSize(1);
@@ -627,14 +642,14 @@ class MockingFunctionBrokerTests {
     void whenClearInvocationsThenKeepsMocksButClearsRecords() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
         assertThat(broker.getInvocations()).hasSize(1);
 
         broker.clearInvocations();
 
         assertThat(broker.getInvocations()).isEmpty();
         assertThat(broker.hasMock(FUNCTION_NAME)).isTrue();
-        assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.of("result"));
+        assertThat(call(invocation(FUNCTION_NAME))).isEqualTo(Value.of("result"));
     }
 
     @Test
@@ -642,7 +657,7 @@ class MockingFunctionBrokerTests {
     void whenClearAllMocksThenClearsInvocationsToo() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         broker.clearAllMocks();
 
@@ -654,7 +669,7 @@ class MockingFunctionBrokerTests {
     void whenVerifyOnceThenPassesIfCalledOnce() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         broker.verify(FUNCTION_NAME, args(), once());
     }
@@ -675,8 +690,8 @@ class MockingFunctionBrokerTests {
     void whenVerifyOnceThenFailsIfCalledMultipleTimes() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
         val argsParam  = args();
         val onceVerify = once();
 
@@ -697,7 +712,7 @@ class MockingFunctionBrokerTests {
     void whenVerifyNeverThenFailsIfCalled() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
         val argsParam   = args();
         val neverVerify = Times.never();
 
@@ -710,9 +725,9 @@ class MockingFunctionBrokerTests {
     void whenVerifyTimesThenPassesIfCountMatches() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         broker.verify(FUNCTION_NAME, args(), times(3));
     }
@@ -722,9 +737,9 @@ class MockingFunctionBrokerTests {
     void whenVerifyAtLeastThenPassesIfCountSufficient() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         broker.verify(FUNCTION_NAME, args(), atLeast(2));
         broker.verify(FUNCTION_NAME, args(), atLeast(3));
@@ -735,7 +750,7 @@ class MockingFunctionBrokerTests {
     void whenVerifyAtLeastThenFailsIfCountInsufficient() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
         val argsParam     = args();
         val atLeastVerify = atLeast(2);
 
@@ -748,8 +763,8 @@ class MockingFunctionBrokerTests {
     void whenVerifyAtMostThenPassesIfCountWithinLimit() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         broker.verify(FUNCTION_NAME, args(), atMost(3));
         broker.verify(FUNCTION_NAME, args(), atMost(2));
@@ -760,9 +775,9 @@ class MockingFunctionBrokerTests {
     void whenVerifyAtMostThenFailsIfCountExceedsLimit() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
         val argsParam    = args();
         val atMostVerify = atMost(2);
 
@@ -775,9 +790,9 @@ class MockingFunctionBrokerTests {
     void whenVerifyWithArgumentMatchersThenMatchesCorrectly() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("b")));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")));
+        call(invocation(FUNCTION_NAME, Value.of("a")));
+        call(invocation(FUNCTION_NAME, Value.of("b")));
+        call(invocation(FUNCTION_NAME, Value.of("a")));
 
         broker.verify(FUNCTION_NAME, args(eq(Value.of("a"))), times(2));
         broker.verify(FUNCTION_NAME, args(eq(Value.of("b"))), once());
@@ -790,9 +805,9 @@ class MockingFunctionBrokerTests {
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
         broker.mock(FUNCTION_NAME, args(any()), Value.of("one"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("x")));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("y")));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME, Value.of("x")));
+        call(invocation(FUNCTION_NAME, Value.of("y")));
 
         broker.verify(FUNCTION_NAME, args(), once());
         broker.verify(FUNCTION_NAME, args(any()), times(2));
@@ -803,8 +818,8 @@ class MockingFunctionBrokerTests {
     void whenVerifyCalledThenIsConvenienceForAtLeastOnce() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
-        broker.evaluateFunction(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
+        call(invocation(FUNCTION_NAME));
 
         broker.verifyCalled(FUNCTION_NAME, args());
     }
@@ -822,8 +837,8 @@ class MockingFunctionBrokerTests {
     void whenVerificationFailsThenMessageShowsRecordedInvocations() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("result"));
 
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg1")));
-        broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg2")));
+        call(invocation(FUNCTION_NAME, Value.of("arg1")));
+        call(invocation(FUNCTION_NAME, Value.of("arg2")));
         val otherValue = Value.of("other");
         val argsParam  = args(eq(otherValue));
         val onceVerify = once();
@@ -852,6 +867,16 @@ class MockingFunctionBrokerTests {
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, invalidParams, onceVerify))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(MockingFunctionBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
+    }
+
+    private Value call(FunctionInvocation invocation) {
+        return broker.resolve(invocation.functionName(), invocation.argumentCount())
+                .map(function -> function.apply(invocation.arguments())).orElseThrow();
+    }
+
+    private void delegateAnswers(Value result) {
+        when(delegate.resolve(ArgumentMatchers.any(), anyInt()))
+                .thenReturn(Optional.of(new ResolvedFunction(arguments -> result, false)));
     }
 
     private static FunctionInvocation invocation(String functionName, Value... arguments) {

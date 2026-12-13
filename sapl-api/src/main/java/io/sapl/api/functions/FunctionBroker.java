@@ -18,12 +18,13 @@
 package io.sapl.api.functions;
 
 import java.util.List;
+import java.util.Optional;
 
-import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 
 /**
- * Holds the function libraries of a PDP and evaluates the function calls of
- * policies.
+ * Holds the function libraries of a PDP and resolves the function calls of
+ * policies to their functions.
  */
 public interface FunctionBroker {
 
@@ -37,26 +38,16 @@ public interface FunctionBroker {
     void load(Object libraryInstance);
 
     /**
-     * Evaluates a function call.
-     *
-     * @param invocation the call of the function
-     * @return the result of the call
-     */
-    Value evaluateFunction(FunctionInvocation invocation);
-
-    /**
-     * Tells whether the function that a call resolves to receives errors as
-     * arguments. The call is resolved like an invocation with the same name and
-     * number of arguments.
+     * Resolves a call to the function it applies. A call resolves to at most one
+     * function, because functions of one name that a call could not tell apart
+     * are refused when they are loaded.
      *
      * @param functionName the fully qualified name of the called function
      * @param argumentCount the number of arguments of the call
-     * @return true if the call resolves to a function that accepts errors, false
-     * if it does not or if the call resolves to no function
+     * @return the function, or empty if no loaded function has the name and
+     * takes this number of arguments
      */
-    default boolean acceptsErrors(String functionName, int argumentCount) {
-        return false;
-    }
+    Optional<ResolvedFunction> resolve(FullyQualifiedName functionName, int argumentCount);
 
     /**
      * Lists the classes of the loaded function libraries.

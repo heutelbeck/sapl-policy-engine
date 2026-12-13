@@ -20,9 +20,11 @@ package io.sapl.util;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.*;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.ast.Expression;
@@ -249,70 +251,44 @@ public class SaplTesting {
     }
 
     public static FunctionBroker functionBroker(String expectedName, Function<List<Value>, Value> fn) {
-        return new FunctionBroker() {
-            @Override
-            public void load(Object libraryInstance) {
-                /* no-op for test broker */
-            }
-
-            @Override
-            public Value evaluateFunction(FunctionInvocation invocation) {
-                if (invocation.functionName().full().equals(expectedName))
-                    return fn.apply(invocation.arguments());
-                return Value.error("Unknown function: " + invocation.functionName().full());
-            }
-
-            @Override
-            public List<Class<?>> getRegisteredLibraries() {
-                return List.of();
-            }
-        };
+        return functionBroker(Map.of(expectedName, fn));
     }
 
     public static FunctionBroker functionBroker(Map<String, Function<List<Value>, Value>> functions) {
-        return new FunctionBroker() {
-            @Override
-            public void load(Object libraryInstance) {
-                /* no-op for test broker */
-            }
-
-            @Override
-            public Value evaluateFunction(FunctionInvocation invocation) {
-                val fn = functions.get(invocation.functionName().full());
-                if (fn == null)
-                    return Value.error("Unknown function: " + invocation.functionName().full());
-                return fn.apply(invocation.arguments());
-            }
-
-            @Override
-            public List<Class<?>> getRegisteredLibraries() {
-                return List.of();
-            }
-        };
+        return brokerResolving(
+                functionName -> Optional.ofNullable(functions.get(functionName.full())).map(SaplTesting::resolved));
     }
 
     public static FunctionBroker capturingFunctionBroker(FunctionInvocation[] capture, Value returnValue) {
-        return new FunctionBroker() {
-            @Override
-            public void load(Object libraryInstance) {
-                /* no-op for test broker */
-            }
-
-            @Override
-            public Value evaluateFunction(FunctionInvocation invocation) {
-                capture[0] = invocation;
-                return returnValue;
-            }
-
-            @Override
-            public List<Class<?>> getRegisteredLibraries() {
-                return List.of();
-            }
-        };
+        return brokerResolving(functionName -> Optional.of(resolved(arguments -> {
+            capture[0] = new FunctionInvocation(functionName, arguments);
+            return returnValue;
+        })));
     }
 
     public static FunctionBroker capturingFunctionBroker(List<FunctionInvocation> capture,
             Function<List<Value>, Value> fn) {
+        return brokerResolving(functionName -> Optional.of(resolved(arguments -> {
+            capture.add(new FunctionInvocation(functionName, arguments));
+            return fn.apply(arguments);
+        })));
+    }
+
+    /**
+     * Calls a function as a compiled call of it would.
+     *
+     * @throws NoSuchElementException if the call resolves to no function
+     */
+    public static Value callFunction(FunctionBroker broker, FunctionInvocation invocation) {
+        return broker.resolve(invocation.functionName(), invocation.argumentCount())
+                .map(function -> function.apply(invocation.arguments())).orElseThrow();
+    }
+
+    private static ResolvedFunction resolved(Function<List<Value>, Value> function) {
+        return new ResolvedFunction(function, false);
+    }
+
+    private static FunctionBroker brokerResolving(Function<FullyQualifiedName, Optional<ResolvedFunction>> resolution) {
         return new FunctionBroker() {
             @Override
             public void load(Object libraryInstance) {
@@ -320,9 +296,8 @@ public class SaplTesting {
             }
 
             @Override
-            public Value evaluateFunction(FunctionInvocation invocation) {
-                capture.add(invocation);
-                return fn.apply(invocation.arguments());
+            public Optional<ResolvedFunction> resolve(FullyQualifiedName functionName, int argumentCount) {
+                return resolution.apply(functionName);
             }
 
             @Override

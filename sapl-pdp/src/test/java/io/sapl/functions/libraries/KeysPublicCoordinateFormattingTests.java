@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.libraries;
 
+import static io.sapl.util.SaplTesting.callFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -43,7 +44,7 @@ class KeysPublicCoordinateFormattingTests {
         broker.load(new KeysFunctionLibrary());
         val invocation = new FunctionInvocation("keys.jwkFromPublicKey", List.of(Value.of(pem)));
 
-        val actual = broker.evaluateFunction(invocation);
+        val actual = callFunction(broker, invocation);
 
         assertThat(actual).isInstanceOfSatisfying(ObjectValue.class,
                 jwk -> assertThat(jwk).containsEntry("kty", Value.of("EC")).containsEntry("crv", Value.of(curve))

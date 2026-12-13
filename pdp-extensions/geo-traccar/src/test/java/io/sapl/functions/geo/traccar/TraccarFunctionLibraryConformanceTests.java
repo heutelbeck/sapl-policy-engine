@@ -17,9 +17,9 @@
  */
 package io.sapl.functions.geo.traccar;
 
-import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -76,11 +76,17 @@ class TraccarFunctionLibraryConformanceTests {
     @ParameterizedTest(name = "{0}")
     @DisplayName("a call returns what its case states")
     void whenFunctionIsCalledThenItReturnsWhatTheCaseStates(TraccarCase traccarCase) {
-        val result = BROKER.evaluateFunction(new FunctionInvocation(traccarCase.function(), traccarCase.arguments()));
+        val result = call(traccarCase.function(), traccarCase.arguments());
         if (traccarCase.outcome().startsWith(VALUE)) {
             assertThat(result).isEqualTo(json(traccarCase.outcome().substring(VALUE.length())));
         } else {
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
     }
+
+    private static Value call(String function, List<Value> arguments) {
+        return BROKER.resolve(new FullyQualifiedName(function), arguments.size())
+                .map(resolved -> resolved.apply(arguments)).orElseThrow();
+    }
+
 }

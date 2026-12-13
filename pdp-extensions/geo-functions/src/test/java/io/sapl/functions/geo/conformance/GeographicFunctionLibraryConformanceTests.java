@@ -27,8 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.geo.GeographicFunctionLibrary;
 import lombok.val;
@@ -61,7 +61,7 @@ class GeographicFunctionLibraryConformanceTests {
     }
 
     private static Value resultOf(GeoCase geoCase) {
-        return BROKER.evaluateFunction(new FunctionInvocation(geoCase.function(), geoCase.arguments()));
+        return call(geoCase.function(), geoCase.arguments());
     }
 
     private static DefaultFunctionBroker broker() {
@@ -69,4 +69,10 @@ class GeographicFunctionLibraryConformanceTests {
         broker.load(new GeographicFunctionLibrary());
         return broker;
     }
+
+    private static Value call(String function, List<Value> arguments) {
+        return BROKER.resolve(new FullyQualifiedName(function), arguments.size())
+                .map(resolved -> resolved.apply(arguments)).orElseThrow();
+    }
+
 }

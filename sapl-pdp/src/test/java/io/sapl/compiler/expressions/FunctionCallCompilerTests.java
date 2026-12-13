@@ -358,6 +358,57 @@ class FunctionCallCompilerTests {
                         error -> assertThat(error.location()).isEqualTo(located.location()));
     }
 
+    @Test
+    @DisplayName("when an argument fails while an attribute argument has no value yet then the call has no value yet")
+    void whenAnArgumentFailsWhileAnAttributeHasNoValueYetThenTheCallHasNoValueYet() {
+        val call = "filter.replace(subject / 0, <test.attr>)";
+
+        assertThat(evaluate(call)).satisfies(evaluation -> assertThat(evaluation.value()).isInstanceOf(Unbound.class),
+                evaluation -> assertThat(evaluation.with("test.attr", Value.of(1)).value())
+                        .isInstanceOf(ErrorValue.class));
+    }
+
+    @Nested
+    @DisplayName("Calls that resolve to no function")
+    class CallsThatResolveToNoFunction {
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when a call resolves to no loaded function then the expression is refused at the call")
+        void whenACallResolvesToNoLoadedFunctionThenTheExpressionIsRefusedAtTheCall(String expression,
+                String functionName, int argumentCount, int start, int end) {
+            final ThrowingCallable compile = () -> compileExpression(expression);
+
+            assertThatThrownBy(compile).isInstanceOfSatisfying(SaplCompilerException.class,
+                    refusal -> assertThat(refusal)
+                            .hasMessage(FunctionCallCompiler.ERROR_NO_FUNCTION_FOR_CALL
+                                    .formatted(functionName, argumentCount))
+                            .extracting(SaplCompilerException::getLocation)
+                            .satisfies(location -> assertThat(location).isNotNull()
+                                    .extracting(SourceLocation::start, SourceLocation::end)
+                                    .containsExactly(start, end)));
+        }
+
+        static Stream<Arguments> whenACallResolvesToNoLoadedFunctionThenTheExpressionIsRefusedAtTheCall() {
+            return Stream.of(arguments("unknown.function()", "unknown.function", 0, 0, 18),
+                    arguments("unknown.function(1)", "unknown.function", 1, 0, 19),
+                    arguments("unknown.function(subject)", "unknown.function", 1, 0, 25),
+                    arguments("unknown.function(<test.attr>)", "unknown.function", 1, 0, 29),
+                    arguments("unknown.function(1 / 0)", "unknown.function", 1, 0, 23),
+                    arguments("standard.length()", "standard.length", 0, 0, 17),
+                    arguments("standard.length(1, 2)", "standard.length", 2, 0, 21),
+                    arguments("1 + unknown.function(1)", "unknown.function", 1, 4, 23),
+                    arguments("false && unknown.function()", "unknown.function", 0, 9, 27),
+                    arguments("[][(unknown.function())]", "unknown.function", 0, 4, 22),
+                    arguments("(1 / 0).a[?(unknown.function())]", "unknown.function", 0, 12, 30),
+                    arguments("(1 / 0) |- unknown.function", "unknown.function", 1, 0, 27),
+                    arguments("1 / 0 :: unknown.function()", "unknown.function", 0, 9, 27),
+                    arguments("subject |- unknown.function", "unknown.function", 1, 0, 27),
+                    arguments("subject |- each unknown.function(2)", "unknown.function", 2, 0, 35),
+                    arguments("subject |- { @.a : unknown.function(2) }", "unknown.function", 2, 13, 38));
+        }
+    }
+
     @Nested
     @DisplayName("Calls for the policy index")
     class CallsForThePolicyIndex {

@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.libraries;
 
+import static io.sapl.util.SaplTesting.callFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -48,7 +49,7 @@ class StringCodePointTests {
         broker.load(new StringFunctionLibrary());
         broker.load(new StandardFunctionLibrary());
 
-        val result = broker.evaluateFunction(new FunctionInvocation(function, parameters));
+        val result = callFunction(broker, new FunctionInvocation(function, parameters));
 
         assertThat(result).as(description).isEqualTo(expected);
     }

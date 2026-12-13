@@ -98,6 +98,10 @@ public static Value concat(TextValue... strings) {
 }
 ```
 
+**Several functions of one name:**
+
+Functions of one name are told apart by the number of arguments of a call. A function that takes exactly the arguments of a call comes before one that takes them as variable arguments. A library with functions of one name that a call could not tell apart is not loaded: two functions with the same number of parameters before any variable arguments, and two functions that both take variable arguments.
+
 **Polymorphic input using generic `Value`:**
 
 ```java
