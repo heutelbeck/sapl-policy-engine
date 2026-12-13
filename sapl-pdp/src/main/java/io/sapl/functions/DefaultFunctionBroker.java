@@ -105,6 +105,11 @@ public class DefaultFunctionBroker implements FunctionBroker {
      * Thread-safety: safe to call during initialization. Concurrent loading
      * of different libraries is supported. Collision detection ensures
      * duplicate function signatures are rejected.
+     * <p>
+     * A result computed before a load stays in the function cache. Where the
+     * load makes another function the match of a call, the call still yields
+     * the result of the function before. Load all libraries before the broker
+     * is used, and take a new broker for a different set of libraries.
      *
      * @param libraryInstance the object instance containing function methods
      * @throws IllegalStateException if the class lacks {@link FunctionLibrary}
