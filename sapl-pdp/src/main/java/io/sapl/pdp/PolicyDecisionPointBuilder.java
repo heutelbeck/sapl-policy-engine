@@ -376,7 +376,7 @@ public class PolicyDecisionPointBuilder {
      * Sets the maximum number of entries in the function result cache.
      * SAPL functions are pure and side-effect-free, so results are cached
      * across evaluations. Uses Window-TinyLFU eviction via Caffeine.
-     * Default is 10,000 entries.
+     * Default is 10,000 entries. A size of zero turns the cache off.
      *
      * @param size maximum cache entries
      * @return this builder
@@ -1049,8 +1049,8 @@ public class PolicyDecisionPointBuilder {
      * Boot auto-configuration) so the construction logic stays in a single
      * place.
      *
-     * @param functionCacheSize maximum function result cache entries. Values
-     * less than or equal to zero use the broker's default.
+     * @param functionCacheSize maximum function result cache entries. Zero
+     * turns the cache off. Values less than zero use the broker's default.
      * @param includeDefaultFunctionLibraries whether to load the SAPL
      * default libraries
      * @param additionalFunctionLibraries additional library instances to load
@@ -1058,7 +1058,7 @@ public class PolicyDecisionPointBuilder {
      */
     public static FunctionBroker buildFunctionBroker(int functionCacheSize, boolean includeDefaultFunctionLibraries,
             List<?> additionalFunctionLibraries) {
-        val functionBroker = functionCacheSize > 0 ? new DefaultFunctionBroker(functionCacheSize)
+        val functionBroker = functionCacheSize >= 0 ? new DefaultFunctionBroker(functionCacheSize)
                 : new DefaultFunctionBroker();
 
         if (includeDefaultFunctionLibraries) {

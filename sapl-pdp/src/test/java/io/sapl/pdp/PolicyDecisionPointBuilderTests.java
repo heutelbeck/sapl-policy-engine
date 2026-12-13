@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -53,6 +54,8 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 
+import io.sapl.api.functions.Function;
+import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -60,6 +63,7 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.pdp.configuration.UnknownProvenance;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryRegistry;
@@ -281,6 +285,20 @@ class PolicyDecisionPointBuilderTests {
         assertThat(configurationSource.isClosed()).isTrue();
     }
 
+    @ParameterizedTest(name = "with a function cache size of {0}, three equal calls compute the function {1} time(s)")
+    @CsvSource({ "0, 3", "5, 1", "-1, 1" })
+    @DisplayName("a function cache size of zero turns the cache of function results off, and a negative size takes the default size")
+    void whenFunctionCacheSizeIsZeroThenEachCallComputesTheFunction(int functionCacheSize, int expectedComputations) {
+        val library   = new CountingLibrary();
+        val broker    = PolicyDecisionPointBuilder.buildFunctionBroker(functionCacheSize, false, List.of(library));
+        val function  = broker.resolve(new FullyQualifiedName("counting.same"), 1).orElseThrow();
+        val arguments = List.<Value>of(Value.of(1));
+        for (var call = 0; call < 3; call++) {
+            function.apply(arguments);
+        }
+        assertThat(library.computations).hasValue(expectedComputations);
+    }
+
     @Test
     @DisplayName("a valid X25519 private secrets decryption key is accepted")
     void whenValidSecretsDecryptionKeyThenAccepted() {
@@ -367,6 +385,18 @@ class PolicyDecisionPointBuilderTests {
         val secrets = ObjectValue.builder().put("apiKey", Value.of("PLAINTEXT")).build();
         return new PDPConfiguration("pdp", "config", CombiningAlgorithm.DEFAULT, List.of(),
                 new PdpData(Value.EMPTY_OBJECT, secrets));
+    }
+
+    @FunctionLibrary(name = "counting", description = "A function that counts how often it is computed.")
+    public static class CountingLibrary {
+
+        private final AtomicInteger computations = new AtomicInteger();
+
+        @Function(docs = "Returns its argument.")
+        public Value same(Value value) {
+            computations.incrementAndGet();
+            return value;
+        }
     }
 
     private static class TrackingConfigurationSource implements PDPConfigurationSource {
