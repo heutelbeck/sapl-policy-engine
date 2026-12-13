@@ -283,8 +283,8 @@ class FunctionCallCompilerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("Invalid function names fail at compile time before evaluation")
     @MethodSource("invalidFunctionNames")
+    @DisplayName("Invalid function names fail at compile time before evaluation")
     void whenFunctionNameIsSyntacticallyInvalidThenCompilerExceptionIsRaisedBeforeEvaluation(String invalidName) {
         val                    ctx       = compilationContext();
         val                    arguments = List.<Expression>of();

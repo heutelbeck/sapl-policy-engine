@@ -36,6 +36,7 @@ import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.util.SaplTesting.array;
+import static io.sapl.util.SaplTesting.assertPureEvaluatesToWithSubject;
 import static io.sapl.util.SaplTesting.compileExpression;
 import static io.sapl.util.SaplTesting.evaluateExpression;
 import static io.sapl.util.SaplTesting.obj;
@@ -601,13 +602,13 @@ class FilterExpressionTests {
                     .isEqualTo(compileExpression(expected));
         }
 
-        @ParameterizedTest(name = "subject |- '{' {1} '}' with subject {0}")
         @CsvSource(delimiterString = "<=>", textBlock = CASES)
+        @ParameterizedTest(name = "subject |- '{' {1} '}' with subject {0}")
         @DisplayName("when the filtered value is the subject then the relative location is the index or key of the part")
         void whenFilteredValueIsSubjectThenRelativeLocationIsIndexOrKeyOfPart(String value, String statement,
                 String expected) {
-            SaplTesting.assertPureEvaluatesToWithSubject("subject |- { %s }".formatted(statement),
-                    (Value) compileExpression(value), (Value) compileExpression(expected));
+            assertPureEvaluatesToWithSubject("subject |- { %s }".formatted(statement), (Value) compileExpression(value),
+                    (Value) compileExpression(expected));
         }
     }
 

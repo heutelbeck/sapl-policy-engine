@@ -190,8 +190,8 @@ class PolicyDecisionPointBuilderTests {
         }
     }
 
-    @CsvSource(value = { "NONE, LOADED", "volatile, LOADED", "redis, ERROR" }, nullValues = "NONE")
     @ParameterizedTest(name = "a configuration that names {0} gives the state {1}")
+    @CsvSource(value = { "NONE, LOADED", "volatile, LOADED", "redis, ERROR" }, nullValues = "NONE")
     @DisplayName("a PDP built without a registry has the one attribute repository instance volatile: a configuration that names it or none is accepted, one that names another instance is rejected")
     void whenBuiltWithoutRegistryThenOnlyVolatileIsAccepted(String attributeRepository, PdpState expected) {
         try (val components = PolicyDecisionPointBuilder.withoutDefaults().build()) {
@@ -285,8 +285,8 @@ class PolicyDecisionPointBuilderTests {
         assertThat(configurationSource.isClosed()).isTrue();
     }
 
-    @ParameterizedTest(name = "with a function cache size of {0}, three equal calls compute the function {1} time(s)")
     @CsvSource({ "0, 3", "5, 1", "-1, 1" })
+    @ParameterizedTest(name = "with a function cache size of {0}, three equal calls compute the function {1} time(s)")
     @DisplayName("a function cache size of zero turns the cache of function results off, and a negative size takes the default size")
     void whenFunctionCacheSizeIsZeroThenEachCallComputesTheFunction(int functionCacheSize, int expectedComputations) {
         val library   = new CountingLibrary();

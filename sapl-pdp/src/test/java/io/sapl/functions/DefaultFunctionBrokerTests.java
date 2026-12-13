@@ -349,7 +349,7 @@ class DefaultFunctionBrokerTests {
                 executor.submit(() -> {
                     while (!done.get()) {
                         try {
-                            // Distinct args miss the cache, so invokeFunction iterates the live list.
+                            // Each call is resolved anew, so the resolution iterates the live list.
                             callFunction(broker,
                                     new FunctionInvocation(name, List.of(Value.of(Long.toString(System.nanoTime())))));
                         } catch (Throwable t) {
@@ -376,8 +376,8 @@ class DefaultFunctionBrokerTests {
                 arguments("both with variable arguments", named("a", 0, true), named("b", 2, true)));
     }
 
-    @MethodSource("functionsThatACallCouldNotTellApart")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("functionsThatACallCouldNotTellApart")
     @DisplayName("A function that a call could not tell apart from a loaded function of its name is refused")
     void whenACallCouldNotTellTwoFunctionsApartThenTheSecondIsRefused(String description, FunctionSpecification loaded,
             FunctionSpecification refused) {
@@ -393,8 +393,8 @@ class DefaultFunctionBrokerTests {
                 arguments(2, Optional.of(Value.of("fixed"))), arguments(3, Optional.of(Value.of("variable"))));
     }
 
-    @MethodSource("callsOfOverloadedFunctions")
     @ParameterizedTest(name = "{0} arguments")
+    @MethodSource("callsOfOverloadedFunctions")
     @DisplayName("A call resolves to the function with exactly its number of parameters before one with variable arguments")
     void whenFunctionsOfOneNameAreToldApartThenACallResolvesToOne(int argumentCount, Optional<Value> expected) {
         broker.loadFunction(named("fixed", 2, false));
@@ -439,8 +439,8 @@ class DefaultFunctionBrokerTests {
                 arguments("yog.gate", List.of(Value.of("silver"), Value.of("key")), "two gate"));
     }
 
-    @ParameterizedTest(name = "{0} with {1} arguments")
     @MethodSource("callsOfNoLoadedFunction")
+    @ParameterizedTest(name = "{0} with {1} arguments")
     @DisplayName("A call of a name that is not loaded or with a number of arguments that no function takes resolves to none")
     void whenNoLoadedFunctionTakesTheCallThenItResolvesToNone(String functionName, int argumentCount) {
         broker.load(new CthulhuLibrary());
@@ -554,8 +554,8 @@ class DefaultFunctionBrokerTests {
                 arguments("no error", List.of(Value.of(1), Value.of(2)), Value.FALSE));
     }
 
-    @MethodSource("argumentsWithErrors")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("argumentsWithErrors")
     @DisplayName("A function that does not accept errors is not applied to an error, and the first error is the result")
     void whenFunctionDoesNotAcceptErrorsThenTheFirstErrorArgumentIsTheResult(String description, List<Value> arguments,
             Value expected) {

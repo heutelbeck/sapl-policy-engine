@@ -36,10 +36,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class X509NameFunctionsTests {
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("The most specific common name is selected without changing the DN")
     @CsvSource(delimiter = '|', value = { "extractCommonName | second",
             "extractSubjectDn | CN=second,OU=unit+CN=first,O=Multi",
             "extractIssuerDn | CN=second,OU=unit+CN=first,O=Multi" })
-    @DisplayName("The most specific common name is selected without changing the DN")
     void whenSubjectContainsMultipleCommonNamesThenMostSpecificIsReturned(String function, String expected)
             throws IOException {
         try (val input = getClass().getResourceAsStream("/x509/multiple-common-names.pem")) {

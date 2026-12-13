@@ -227,8 +227,8 @@ class StratifiedBooleanOperationCompilerTests {
         }
     }
 
-    @DisplayName("an operator that is no conjunction and no disjunction is refused")
     @ParameterizedTest(name = "{0}")
+    @DisplayName("an operator that is no conjunction and no disjunction is refused")
     @EnumSource(value = BinaryOperatorType.class, mode = EnumSource.Mode.EXCLUDE, names = { "LAZY_AND", "EAGER_AND",
             "LAZY_OR", "EAGER_OR" })
     void whenOperatorIsNoConjunctionAndNoDisjunctionThenCompilerRefuses(BinaryOperatorType operator) {

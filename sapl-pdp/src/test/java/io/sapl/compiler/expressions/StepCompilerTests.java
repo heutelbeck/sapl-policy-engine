@@ -356,9 +356,9 @@ class StepCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("attribute union on non-object returns errors")
         @ValueSource(strings = { "[1, 2, 3][\"a\", \"b\"]", "42[\"a\", \"b\"]", "\"hello\"[\"a\", \"b\"]",
                 "true[\"a\", \"b\"]", "null[\"a\", \"b\"]" })
-        @DisplayName("attribute union on non-object returns errors")
         void nonObjectReturnsError(String expr) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -877,8 +877,8 @@ class StepCompilerTests {
     @DisplayName("Steps whose expression reads an attribute")
     class StepsWhoseExpressionReadsAnAttribute {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("when the expression or condition of a step reads an attribute then the expression is refused at the step")
         void whenTheExpressionOrConditionOfAStepReadsAnAttributeThenTheExpressionIsRefusedAtTheStep(String expression,
                 String message, int start, int end) {
