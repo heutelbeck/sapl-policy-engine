@@ -27,9 +27,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.stream.Stream;
 
+import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.util.SaplTesting.assertStratumOfCompiledExpression;
 import static io.sapl.util.SaplTesting.compileExpression;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -143,6 +145,48 @@ class FilterNatureInferenceTests {
         void allValueInputsConstantFolded() {
             val compiled = compileExpression("[1, 2, 3] |- { @[(0)] : simple.addValue(1) }");
             assertThat(compiled).isInstanceOf(Value.class);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when a filter statement on a relative value needs no subscription then it is known when compiling")
+        void whenAFilterStatementOnARelativeValueNeedsNoSubscriptionThenItIsKnownWhenCompiling(String expression,
+                String expected) {
+            assertThat(compileExpression(expression)).isEqualTo(json(expected));
+        }
+
+        static Stream<Arguments> whenAFilterStatementOnARelativeValueNeedsNoSubscriptionThenItIsKnownWhenCompiling() {
+            return Stream.of(arguments("""
+                    [{"a": 1, "b": 2}] :: (@ |- { @.a : filter.remove })
+                    """, """
+                    [{"b": 2}]
+                    """), arguments("""
+                    [[1, 2], [3]][?((@ |- { @[0] : filter.remove }) == [])]
+                    """, """
+                    [[3]]
+                    """), arguments("""
+                    [[1, 2], [3]] |- each filter.replace(@ |- { @[0] : filter.remove })
+                    """, """
+                    [[2], []]
+                    """), arguments("""
+                    ([{"a": 1}] :: (@ |- { @.a : filter.remove })) == [{}] || subject.n > 5
+                    """, """
+                    true
+                    """));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when a filter statement on a relative value needs the subscription then it is evaluated for each subscription")
+        @ValueSource(strings = { """
+                [{"a": 1}] :: (@ |- { @[(subject.key)] : filter.remove })
+                """, """
+                [{"a": 1}] :: (@ |- { @.a : filter.replace(subject.name) })
+                """, """
+                subject.items :: (@ |- { @.a : filter.remove })
+                """ })
+        void whenAFilterStatementOnARelativeValueNeedsTheSubscriptionThenItIsEvaluatedForEachSubscription(
+                String expression) {
+            assertStratumOfCompiledExpression(expression, Stratum.PURE_SUB);
         }
 
         @Test

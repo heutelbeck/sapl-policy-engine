@@ -102,11 +102,6 @@ public class ExtendedFilterCompiler {
         PathAnalysis pathAnalysis();
 
         @Override
-        default boolean isDependingOnSubscription() {
-            return true;
-        }
-
-        @Override
         default SourceLocation location() {
             return pathAnalysis().filterLocation();
         }
@@ -138,6 +133,13 @@ public class ExtendedFilterCompiler {
             }
             val initialCtx = ctx.withRelativeValue(baseValue);
             return navigateAndApply(baseValue, terminalFor(filter, initialCtx), path, pathAnalysis, initialCtx);
+        }
+
+        @Override
+        public boolean isDependingOnSubscription() {
+            return base instanceof PureOperator pureBase && pureBase.isDependingOnSubscription()
+                    || filter instanceof PureOperator pureFilter && pureFilter.isDependingOnSubscription()
+                    || pathAnalysis.isDependingOnSubscription();
         }
 
         @Override
