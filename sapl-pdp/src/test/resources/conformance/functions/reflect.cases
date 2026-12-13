@@ -1231,11 +1231,11 @@ value: "undefined"
 === typeOf without an argument
 reflect.typeOf
 ---
-error: No matching function found for 'reflect.typeOf' with an argument count of 0.
+error: No loaded function 'reflect.typeOf' takes an argument count of 0.
 
 === isArray with two arguments
 reflect.isArray
 1
 2
 ---
-error: No matching function found for 'reflect.isArray' with an argument count of 2.
+error: No loaded function 'reflect.isArray' takes an argument count of 2.

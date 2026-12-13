@@ -80,14 +80,14 @@ error: Argument must be a text, array, or object.
 === the length without an argument
 standard.length
 ---
-error: No matching function found for 'standard.length' with an argument count of 0.
+error: No loaded function 'standard.length' takes an argument count of 0.
 
 === the length of two arguments
 standard.length
 "a"
 "b"
 ---
-error: No matching function found for 'standard.length' with an argument count of 2.
+error: No loaded function 'standard.length' takes an argument count of 2.
 
 === a text as text
 standard.toString
@@ -240,4 +240,4 @@ value: null
 standard.onErrorMap
 999
 ---
-error: No matching function found for 'standard.onErrorMap' with an argument count of 1.
+error: No loaded function 'standard.onErrorMap' takes an argument count of 1.

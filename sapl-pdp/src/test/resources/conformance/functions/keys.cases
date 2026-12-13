@@ -1361,7 +1361,7 @@ keys.publicKeyFromPem
 "a"
 "b"
 ---
-error: No matching function found for 'keys.publicKeyFromPem' with an argument count of 2.
+error: No loaded function 'keys.publicKeyFromPem' takes an argument count of 2.
 
 === a text that is no key as the key of algorithmFromKey
 keys.algorithmFromKey

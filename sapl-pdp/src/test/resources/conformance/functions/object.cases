@@ -35,7 +35,7 @@ error: The argument 0 of the function 'object.keys' must be an object, but was u
 === the keys of no argument
 object.keys
 ---
-error: No matching function found for 'object.keys' with an argument count of 0.
+error: No loaded function 'object.keys' takes an argument count of 0.
 
 === the values of an object
 object.values
@@ -66,4 +66,4 @@ object.values
 {}
 {}
 ---
-error: No matching function found for 'object.values' with an argument count of 2.
+error: No loaded function 'object.values' takes an argument count of 2.

@@ -222,7 +222,7 @@ value: "599af78b8a2f56f50de772a3c5b8abd58faac4e8d5152529da1022f489034be4"
 mac.hmacSha256
 "hello"
 ---
-error: No matching function found for 'mac.hmacSha256' with an argument count of 1.
+error: No loaded function 'mac.hmacSha256' takes an argument count of 1.
 
 === identical MACs compared
 mac.timingSafeEquals

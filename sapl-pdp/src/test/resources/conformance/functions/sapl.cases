@@ -7,4 +7,4 @@ number of arguments are here.
 sapl.info
 1
 ---
-error: No matching function found for 'sapl.info' with an argument count of 1.
+error: No loaded function 'sapl.info' takes an argument count of 1.
