@@ -56,7 +56,6 @@ public class StepCompiler {
     static final String      ERROR_CONDITION_READS_ATTRIBUTES   = "The condition of a condition step must not read attributes.";
     static final String      ERROR_EXPRESSION_READS_ATTRIBUTES  = "The expression of an expression step must not read attributes.";
     static final String      ERROR_EXPR_STEP_INVALID_TYPE       = "Expression step requires number or string, got %s.";
-    static final String      ERROR_HANDLED_ABOVE                = "Handled above.";
     static final String      ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
     static final String      ERROR_INDEX_ON_NON_ARRAY           = "Cannot apply index step to %s.";
     static final String      ERROR_INDEX_OUT_OF_BOUNDS          = "Array index out of bounds: %d (size: %d).";
@@ -550,37 +549,33 @@ public class StepCompiler {
         val expr = ExpressionCompiler.compile(step.expression(), ctx);
         val loc  = step.location();
 
-        if (expr instanceof StreamOperator) {
+        return switch (expr) {
+        case StreamOperator ignored                                     ->
             throw new SaplCompilerException(ERROR_EXPRESSION_READS_ATTRIBUTES, loc);
-        }
-        if (base instanceof ErrorValue e)
-            return e;
-        if (expr instanceof ErrorValue e)
-            return e;
+        case CompiledExpression ignored when base instanceof ErrorValue -> base;
+        case ErrorValue error                                           -> error;
+        case Value exprVal                                              ->
+            compileExpressionStepWithValue(base, exprVal, loc);
+        case PureOperator exprOp                                        ->
+            compileExpressionStepWithPure(base, exprOp, loc);
+        };
+    }
 
+    private static CompiledExpression compileExpressionStepWithValue(CompiledExpression base, Value exprVal,
+            SourceLocation loc) {
         return switch (base) {
-        case Value baseVal             -> switch (expr) {
-                                   case Value exprVal              -> applyExpressionStep(baseVal, exprVal, loc);
-                                   case PureOperator exprOp        ->
-                                       new ExpressionStepPure(baseVal, null, exprOp, loc);
-                                   case StreamOperator ignored     ->
-                                       throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-                                   };
-        case PureOperator baseOp       -> switch (expr) {
-                                   case Value exprVal              ->
-                                       new ExpressionStepPure(null, baseOp, exprVal, loc);
-                                   case PureOperator exprOp        -> new ExpressionStepPurePure(baseOp, exprOp, loc);
-                                   case StreamOperator ignored     ->
-                                       throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-                                   };
-        case StreamOperator baseStream -> switch (expr) {
-                                   case Value exprVal              ->
-                                       new ExpressionStepStream(baseStream, exprVal, loc);
-                                   case PureOperator exprOp        ->
-                                       new ExpressionStepStreamPure(baseStream, exprOp, loc);
-                                   case StreamOperator ignored     ->
-                                       throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-                                   };
+        case Value baseVal             -> applyExpressionStep(baseVal, exprVal, loc);
+        case PureOperator baseOp       -> new ExpressionStepPure(null, baseOp, exprVal, loc);
+        case StreamOperator baseStream -> new ExpressionStepStream(baseStream, exprVal, loc);
+        };
+    }
+
+    private static CompiledExpression compileExpressionStepWithPure(CompiledExpression base, PureOperator exprOp,
+            SourceLocation loc) {
+        return switch (base) {
+        case Value baseVal             -> new ExpressionStepPure(baseVal, null, exprOp, loc);
+        case PureOperator baseOp       -> new ExpressionStepPurePure(baseOp, exprOp, loc);
+        case StreamOperator baseStream -> new ExpressionStepStreamPure(baseStream, exprOp, loc);
         };
     }
 
@@ -699,44 +694,38 @@ public class StepCompiler {
         val condition = ExpressionCompiler.compile(step.condition(), compilationCtx);
         val loc       = step.location();
 
-        if (condition instanceof StreamOperator) {
+        return switch (condition) {
+        case StreamOperator ignored                                     ->
             throw new SaplCompilerException(ERROR_CONDITION_READS_ATTRIBUTES, loc);
-        }
-        if (base instanceof ErrorValue e)
-            return e;
-        if (condition instanceof ErrorValue e)
-            return e;
+        case CompiledExpression ignored when base instanceof ErrorValue -> base;
+        case ErrorValue error                                           -> error;
+        case Value condVal                                              ->
+            compileConditionStepWithValue(base, condVal, loc);
+        case PureOperator condOp                                        ->
+            compileConditionStepWithPure(base, condOp, loc, compilationCtx);
+        };
+    }
 
+    private static CompiledExpression compileConditionStepWithValue(CompiledExpression base, Value condVal,
+            SourceLocation loc) {
         return switch (base) {
-        case Value baseVal             -> switch (condition) {
-                                   case Value condVal              ->
-                                       applyConditionStep(baseVal, condVal, null, null, loc);
-                                   case PureOperator condOp        -> {
-                                       if (!condOp.isDependingOnSubscription()) {
-                                           // Constant fold: condition only uses @ and #, can evaluate at compile time
-                                           yield applyConditionStepAtCompileTime(baseVal, condOp, loc, compilationCtx);
-                                       }
-                                       // Condition depends on subscription, must defer to runtime
-                                       yield new ConditionStepConstBasePure(baseVal, condOp, loc);
-                                   }
-                                   case StreamOperator ignored     ->
-                                       throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-                                   };
-        case PureOperator baseOp       -> switch (condition) {
-                                   case Value condVal              ->
-                                       new ConditionStepPureConstCond(baseOp, condVal, loc);
-                                   case PureOperator condOp        -> new ConditionStepPurePure(baseOp, condOp, loc);
-                                   case StreamOperator ignored     ->
-                                       throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-                                   };
-        case StreamOperator baseStream -> switch (condition) {
-                                   case Value condVal              ->
-                                       new ConditionStepStreamConstCond(baseStream, condVal, loc);
-                                   case PureOperator condOp        ->
-                                       new ConditionStepStreamPure(baseStream, condOp, loc);
-                                   case StreamOperator ignored     ->
-                                       throw new IllegalStateException(ERROR_HANDLED_ABOVE);
-                                   };
+        case Value baseVal             -> applyConditionStep(baseVal, condVal, null, null, loc);
+        case PureOperator baseOp       -> new ConditionStepPureConstCond(baseOp, condVal, loc);
+        case StreamOperator baseStream -> new ConditionStepStreamConstCond(baseStream, condVal, loc);
+        };
+    }
+
+    private static CompiledExpression compileConditionStepWithPure(CompiledExpression base, PureOperator condOp,
+            SourceLocation loc, CompilationContext compilationCtx) {
+        return switch (base) {
+        // A condition that only uses @ and # is evaluated when compiling.
+        case Value baseVal when !condOp.isDependingOnSubscription() ->
+            applyConditionStepAtCompileTime(baseVal, condOp, loc, compilationCtx);
+        case Value baseVal                                          ->
+            new ConditionStepConstBasePure(baseVal, condOp, loc);
+        case PureOperator baseOp                                    -> new ConditionStepPurePure(baseOp, condOp, loc);
+        case StreamOperator baseStream                              ->
+            new ConditionStepStreamPure(baseStream, condOp, loc);
         };
     }
 
@@ -785,10 +774,7 @@ public class StepCompiler {
         if (constantCond != null) {
             return constantCond;
         }
-        if (condOp != null) {
-            return condOp.evaluate(elemCtx);
-        }
-        return Value.FALSE;
+        return condOp.evaluate(elemCtx);
     }
 
     record ConditionStepConstBasePure(Value base, PureOperator condition, SourceLocation location)

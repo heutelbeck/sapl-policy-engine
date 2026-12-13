@@ -35,8 +35,10 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.util.SaplTesting.array;
 import static io.sapl.util.SaplTesting.compileExpression;
 import static io.sapl.util.SaplTesting.evaluateExpression;
+import static io.sapl.util.SaplTesting.obj;
 import static io.sapl.util.SaplTesting.parseExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -683,6 +685,43 @@ class FilterExpressionTests {
 
     private static void assertEvaluatesTo(String expression, Value expected) {
         assertThat(evaluateExpression(expression)).isEqualTo(expected);
+    }
+
+    @Nested
+    @DisplayName("Filters by where their operands come from")
+    class FiltersByTheOriginOfTheirOperands {
+
+        private static final Value NUMBERS = array(Value.of(1), Value.of(2));
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when an argument of an each filter is an error then the filter is an error")
+        @ValueSource(strings = { "[1, 2] |- each filter.replace(1 / 0)", "subject |- each filter.replace(1 / 0)",
+                "<test.attr> |- each filter.replace(1 / 0)" })
+        void whenAnArgumentOfAnEachFilterIsAnErrorThenTheFilterIsAnError(String expression) {
+            val result = SaplTesting.evaluate(expression).withSubject(NUMBERS).with("test.attr", NUMBERS).value();
+            assertThat(result).isInstanceOf(ErrorValue.class);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when the value to filter is read at evaluation then the filter is applied to it")
+        void whenTheValueToFilterIsReadAtEvaluationThenTheFilterIsAppliedToIt(String expression, Value expected) {
+            val subject = obj("numbers", NUMBERS, "replacement", Value.of(7));
+            val result  = SaplTesting.evaluate(expression).withSubject(subject).with("test.attr", NUMBERS).value();
+            assertThat(result).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> whenTheValueToFilterIsReadAtEvaluationThenTheFilterIsAppliedToIt() {
+            val replaced     = array(Value.of(7), Value.of(7));
+            val firstRemoved = array(Value.of(2));
+            return Stream.of(arguments("[1, 2] |- each filter.replace(subject.replacement)", replaced),
+                    arguments("subject.numbers |- each filter.replace(subject.replacement)", replaced),
+                    arguments("<test.attr> |- each filter.replace(subject.replacement)", replaced),
+                    arguments("[1, 2] |- { @[0] : filter.replace(subject.replacement) }",
+                            array(Value.of(7), Value.of(2))),
+                    arguments("subject.numbers |- { @[0] : filter.remove }", firstRemoved),
+                    arguments("<test.attr> |- { @[0] : filter.remove }", firstRemoved));
+        }
     }
 
     private static Value evaluate(String expression) {

@@ -67,8 +67,9 @@ public class FilterCompiler {
         arguments.addAll(sf.arguments());
         val filter = FunctionCallCompiler.compile(sf.name().full(), arguments, location, ctx);
 
-        if (base instanceof Value vb && filter instanceof Value vf) {
-            return evaluateEachValueValue(vb, vf);
+        // The function is applied to the relative value, so a filter known here is an error.
+        if (base instanceof Value && filter instanceof Value) {
+            return filter;
         }
         if (base instanceof Value vb && filter instanceof PureOperator pof && !pof.isDependingOnSubscription()) {
             return compileEachValuePureFold(vb, pof, ctx);
@@ -83,8 +84,9 @@ public class FilterCompiler {
     }
 
     /**
-     * Pure-stratum each-filter. Both {@code base} and {@code filter} are
-     * {@link Value} or {@link PureOperator}. The {@link StreamOperator}
+     * Pure-stratum each-filter. {@code base} is a {@link Value} or a
+     * {@link PureOperator}. {@code filter} is a {@link PureOperator} or the
+     * {@link ErrorValue} of an argument. The {@link StreamOperator}
      * branch in element dispatch is unreachable by construction and folds
      * to an {@link ErrorValue} defensively.
      */
@@ -107,7 +109,7 @@ public class FilterCompiler {
                 return baseValue;
             }
             return switch (filter) {
-            case Value vf               -> evaluateEachValueValue(baseValue, vf);
+            case Value argumentError    -> argumentError;
             case PureOperator pf        -> evaluateEachValuePure(baseValue, pf, ctx);
             case StreamOperator ignored -> Value.error(ERROR_PURE_FILTER_RECEIVED_STREAM_OPERATOR);
             };
@@ -143,11 +145,11 @@ public class FilterCompiler {
             case ErrorValue error         -> new StreamEvaluation(error, attributeDependencies);
             case UndefinedValue undefined -> new StreamEvaluation(undefined, attributeDependencies);
             case Value baseValue          -> switch (filter) {
-                                      case Value vf              -> new StreamEvaluation(
-                                              evaluateEachValueValue(baseValue, vf), attributeDependencies);
-                                      case PureOperator pf       -> new StreamEvaluation(
+                                      case Value argumentError     ->
+                                          new StreamEvaluation(argumentError, attributeDependencies);
+                                      case PureOperator pf         -> new StreamEvaluation(
                                               evaluateEachValuePure(baseValue, pf, ctx), attributeDependencies);
-                                      case StreamOperator sf     ->
+                                      case StreamOperator sf       ->
                                           evaluateEachStreamFilter(baseValue, sf, ctx, attributeDependencies);
                                       };
             };
@@ -233,33 +235,6 @@ public class FilterCompiler {
     private static CompiledExpression compileEachValuePureFold(Value vb, PureOperator pof, CompilationContext ctx) {
         val tempEvaluationContext = DummyEvaluationContextFactory.dummyContext(ctx);
         return evaluateEachValuePure(vb, pof, tempEvaluationContext);
-    }
-
-    private static Value evaluateEachValueValue(Value vb, Value vf) {
-        if (vf instanceof ErrorValue) {
-            return vf;
-        }
-        if (vb instanceof ArrayValue av) {
-            if (vf instanceof UndefinedValue) {
-                return Value.EMPTY_ARRAY;
-            }
-            val builder = new ArrayValue.Builder();
-            for (int i = 0; i < av.size(); i++) {
-                builder.add(vf);
-            }
-            return builder.build();
-        }
-        if (vb instanceof ObjectValue ov) {
-            if (vf instanceof UndefinedValue) {
-                return Value.EMPTY_OBJECT;
-            }
-            val builder = new ObjectValue.Builder();
-            for (val entry : ov.entrySet()) {
-                builder.put(entry.getKey(), vf);
-            }
-            return builder.build();
-        }
-        return vf;
     }
 
     private static Value evaluateEachValuePure(Value vb, PureOperator pof, EvaluationContext ctx) {

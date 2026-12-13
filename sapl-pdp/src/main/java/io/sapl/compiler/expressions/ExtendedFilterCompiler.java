@@ -60,38 +60,31 @@ public class ExtendedFilterCompiler {
         val tempSimpleFilter = new SimpleFilter(new RelativeReference(RelativeType.VALUE, ef.location()), ef.name(),
                 ef.arguments(), ef.each(), ef.location());
         val compiledFilter   = FilterCompiler.compileSimpleUnfolded(tempSimpleFilter, ctx);
-        if (compiledFilter instanceof ErrorValue) {
-            return compiledFilter;
-        }
+        return switch (compiledFilter) {
+        // The function is applied to the relative value, so a filter known here is an error.
+        case Value argumentError -> argumentError;
         // An argument that is an error counts whatever the path selects, also with each.
-        if (compiledFilter instanceof EachPure each && each.filter() instanceof ErrorValue argumentError) {
-            return argumentError;
-        }
-        if (compiledFilter instanceof StreamOperator) {
-            return STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
-        }
-
-        val path         = ef.target().elements();
-        val pathAnalysis = analyzePath(path, ef.location(), ctx);
-        val canFoldPath  = !pathAnalysis.isDependingOnSubscription();
-
-        if (compiledBase instanceof Value vb && compiledFilter instanceof Value vf && canFoldPath) {
-            return evaluateValueValue(vb, vf, path, pathAnalysis, ctx);
-        }
-        if (compiledBase instanceof Value vb && compiledFilter instanceof PureOperator pof
-                && !pof.isDependingOnSubscription() && canFoldPath) {
-            return evaluateValuePureFold(vb, pof, path, pathAnalysis, ctx);
-        }
-        if (compiledBase instanceof StreamOperator sb) {
-            return new ExtendedFilterStream(sb, compiledFilter, path, pathAnalysis);
-        }
-        return new ExtendedFilterPure(compiledBase, compiledFilter, path, pathAnalysis);
+        case EachPure each when each.filter() instanceof ErrorValue argumentError -> argumentError;
+        case StreamOperator ignored                                               ->
+            STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
+        case PureOperator pureFilter                                              ->
+            compileOnPath(compiledBase, pureFilter, ef, ctx);
+        };
     }
 
-    private static Value evaluateValueValue(Value base, Value filter, List<PathElement> path, PathAnalysis pathAnalysis,
+    private static CompiledExpression compileOnPath(CompiledExpression base, PureOperator filter, ExtendedFilter ef,
             CompilationContext ctx) {
-        val evalCtx = DummyEvaluationContextFactory.dummyContext(ctx).withRelativeValue(base);
-        return navigateAndApply(base, Value.UNDEFINED, (part, location) -> filter, path, pathAnalysis, evalCtx);
+        val path         = ef.target().elements();
+        val pathAnalysis = analyzePath(path, ef.location(), ctx);
+
+        if (base instanceof Value knownBase && !filter.isDependingOnSubscription()
+                && !pathAnalysis.isDependingOnSubscription()) {
+            return evaluateValuePureFold(knownBase, filter, path, pathAnalysis, ctx);
+        }
+        if (base instanceof StreamOperator streamBase) {
+            return new ExtendedFilterStream(streamBase, filter, path, pathAnalysis);
+        }
+        return new ExtendedFilterPure(base, filter, path, pathAnalysis);
     }
 
     private static CompiledExpression evaluateValuePureFold(Value base, PureOperator filter, List<PathElement> path,
@@ -112,14 +105,13 @@ public class ExtendedFilterCompiler {
     }
 
     /**
-     * Pure-stratum extended filter. Both {@code base} and {@code filter} are
-     * {@link Value} or {@link PureOperator}. The {@link StreamOperator} branch
-     * is unreachable by construction (filter compilation rejects streams) and
-     * folds to an {@link ErrorValue} defensively.
+     * Pure-stratum extended filter. {@code base} is a {@link Value} or a
+     * {@link PureOperator}. The {@link StreamOperator} branch is unreachable by
+     * construction and folds to an {@link ErrorValue} defensively.
      */
     record ExtendedFilterPure(
             CompiledExpression base,
-            CompiledExpression filter,
+            PureOperator filter,
             List<PathElement> path,
             PathAnalysis pathAnalysis) implements ExtendedFilterPureOperator {
         private static final long KIND = SemanticHashing.kindHash(ExtendedFilterPure.class);
@@ -143,8 +135,7 @@ public class ExtendedFilterCompiler {
         @Override
         public boolean isDependingOnSubscription() {
             return base instanceof PureOperator pureBase && pureBase.isDependingOnSubscription()
-                    || filter instanceof PureOperator pureFilter && pureFilter.isDependingOnSubscription()
-                    || pathAnalysis.isDependingOnSubscription();
+                    || filter.isDependingOnSubscription() || pathAnalysis.isDependingOnSubscription();
         }
 
         @Override
@@ -230,14 +221,10 @@ public class ExtendedFilterCompiler {
 
     /**
      * Stream-stratum extended filter. {@code base} is a {@link StreamOperator}.
-     * {@code filter} is {@link Value} or {@link PureOperator}. The
-     * {@link StreamOperator} branch is unreachable by construction (filter
-     * compilation rejects streams) and folds to an {@link ErrorValue}
-     * defensively.
      */
     record ExtendedFilterStream(
             StreamOperator baseStream,
-            CompiledExpression filter,
+            PureOperator filter,
             List<PathElement> path,
             PathAnalysis pathAnalysis) implements StreamOperator {
         @Override
@@ -256,12 +243,8 @@ public class ExtendedFilterCompiler {
         }
     }
 
-    private static BinaryOperator<Value> terminalFor(CompiledExpression filter, EvaluationContext initialCtx) {
-        return switch (filter) {
-        case Value vf               -> (part, location) -> vf;
-        case PureOperator pf        -> (part, location) -> pf.evaluate(initialCtx.withRelativeValue(part, location));
-        case StreamOperator ignored -> (part, location) -> STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
-        };
+    private static BinaryOperator<Value> terminalFor(PureOperator filter, EvaluationContext initialCtx) {
+        return (part, location) -> filter.evaluate(initialCtx.withRelativeValue(part, location));
     }
 
     private static Value navigateAndApply(Value current, Value location, BinaryOperator<Value> terminal,

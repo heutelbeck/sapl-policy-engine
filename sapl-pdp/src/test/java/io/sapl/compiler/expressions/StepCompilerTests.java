@@ -844,6 +844,36 @@ class StepCompilerTests {
     }
 
     @Nested
+    @DisplayName("Expression and condition steps by where their operands come from")
+    class StepsByTheOriginOfTheirOperands {
+
+        private static final Value NUMBERS = array(Value.of(10), Value.of(20), Value.of(30));
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when the base or the expression of a step is read at evaluation then the step selects the same")
+        void whenOperandsAreReadAtEvaluationThenTheStepSelectsTheSame(String expression, Value expected) {
+            val subject = obj("numbers", NUMBERS, "index", Value.of(1), "limit", Value.of(15));
+            val result  = evaluate(expression).withSubject(subject).with("test.attr", NUMBERS).value();
+            assertThat(result).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> whenOperandsAreReadAtEvaluationThenTheStepSelectsTheSame() {
+            val second     = Value.of(20);
+            val aboveLimit = array(Value.of(20), Value.of(30));
+            return Stream.of(arguments("[10, 20, 30][(1)]", second), arguments("[10, 20, 30][(subject.index)]", second),
+                    arguments("subject.numbers[(1)]", second), arguments("subject.numbers[(subject.index)]", second),
+                    arguments("<test.attr>[(1)]", second), arguments("<test.attr>[(subject.index)]", second),
+                    arguments("[10, 20, 30][?(true)]", NUMBERS), arguments("[10, 20, 30][?(@ > 15)]", aboveLimit),
+                    arguments("[10, 20, 30][?(@ > subject.limit)]", aboveLimit),
+                    arguments("subject.numbers[?(true)]", NUMBERS),
+                    arguments("subject.numbers[?(@ > subject.limit)]", aboveLimit),
+                    arguments("<test.attr>[?(true)]", NUMBERS),
+                    arguments("<test.attr>[?(@ > subject.limit)]", aboveLimit));
+        }
+    }
+
+    @Nested
     @DisplayName("Steps whose expression reads an attribute")
     class StepsWhoseExpressionReadsAnAttribute {
 
