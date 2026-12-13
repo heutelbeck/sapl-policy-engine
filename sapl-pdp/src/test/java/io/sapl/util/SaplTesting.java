@@ -221,22 +221,16 @@ public class SaplTesting {
     }
 
     public static EvaluationContext evaluationContext() {
-        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, DEFAULT_SUBSCRIPTION,
-                FUNCTION_BROKER);
+        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, DEFAULT_SUBSCRIPTION);
     }
 
     public static EvaluationContext evaluationContext(AuthorizationSubscription subscription) {
-        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription, FUNCTION_BROKER);
-    }
-
-    public static EvaluationContext evaluationContext(FunctionBroker functionBroker) {
-        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, DEFAULT_SUBSCRIPTION,
-                functionBroker);
+        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription);
     }
 
     public static EvaluationContext subscriptionContext(String subscriptionJson) {
         val subscription = parseSubscription(subscriptionJson);
-        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription, FUNCTION_BROKER);
+        return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription);
     }
 
     public static EvaluationContext subscriptionContext() {
@@ -328,7 +322,7 @@ public class SaplTesting {
     }
 
     public static CompiledExpression evaluateExpression(String source, EvaluationContext ctx) {
-        val compiled = compileExpression(source, ctx.functionBroker());
+        val compiled = compileExpression(source);
         return evaluateCompiled(compiled, ctx);
     }
 
@@ -337,7 +331,7 @@ public class SaplTesting {
         val vars     = toObjectValue(variables);
         val ctx      = compilationContext(vars, fnBroker);
         val compiled = compileExpression(source, ctx);
-        return evaluateCompiled(compiled, evaluationContext(fnBroker));
+        return evaluateCompiled(compiled, evaluationContext());
     }
 
     private static CompiledExpression evaluateCompiled(CompiledExpression compiled, EvaluationContext ctx) {
@@ -644,8 +638,7 @@ public class SaplTesting {
         }
 
         public EvaluationContext evaluationContext() {
-            return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, DEFAULT_SUBSCRIPTION,
-                    functionBroker);
+            return EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, DEFAULT_SUBSCRIPTION);
         }
     }
 
@@ -820,8 +813,7 @@ public class SaplTesting {
                 val ctx = compilationContext(variables, functionBroker);
                 compiled = compileExpression(source, ctx);
             }
-            val baseCtx = EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription,
-                    functionBroker);
+            val baseCtx = EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription);
             return switch (compiled) {
             case Value v          -> new StreamEvaluation(v, new AttributeDependencies());
             case PureOperator p   -> new StreamEvaluation(p.evaluate(baseCtx), new AttributeDependencies());

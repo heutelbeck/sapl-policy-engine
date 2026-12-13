@@ -98,8 +98,8 @@ public class ExpressionEvaluator {
 
     private static EvaluationContext createEvaluationContext(LSPConfiguration config) {
         return new EvaluationContext(config.configurationId(), config.configurationId(), CONTENT_ASSIST_ID,
-                AuthorizationSubscription.of("subject", "action", "resource", "environment"), config.functionBroker(),
-                Value.UNDEFINED, Value.UNDEFINED);
+                AuthorizationSubscription.of("subject", "action", "resource", "environment"), Value.UNDEFINED,
+                Value.UNDEFINED);
     }
 
 }

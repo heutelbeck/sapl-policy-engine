@@ -27,7 +27,6 @@ import static io.sapl.api.model.ReservedIdentifiers.SUBJECT;
 import java.util.Map;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import lombok.NonNull;
 import lombok.val;
@@ -35,14 +34,13 @@ import lombok.val;
 /**
  * What one evaluation of a policy document works with: the ids of the PDP, its
  * configuration and the authorization subscription, the subscription itself,
- * the function broker, the relative value and location, the attribute bindings
- * and the captured head values.
+ * the relative value and location, the attribute bindings and the captured head
+ * values.
  *
  * @param pdpId the id of the PDP
  * @param configurationId the id of the PDP configuration
  * @param subscriptionId the id of the authorization subscription
  * @param authorizationSubscription the authorization subscription
- * @param functionBroker the function broker that evaluates function calls
  * @param relativeValue the relative value {@code @}
  * @param relativeLocation the relative location {@code #}
  * @param attributeBindings the attribute values the evaluation reads
@@ -54,7 +52,6 @@ public record EvaluationContext(
         @NonNull String configurationId,
         @NonNull String subscriptionId,
         @NonNull AuthorizationSubscription authorizationSubscription,
-        @NonNull FunctionBroker functionBroker,
         @NonNull Value relativeValue,
         @NonNull Value relativeLocation,
         @NonNull Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
@@ -72,7 +69,6 @@ public record EvaluationContext(
      * @param configurationId the id of the PDP configuration
      * @param subscriptionId the id of the authorization subscription
      * @param authorizationSubscription the authorization subscription
-     * @param functionBroker the function broker that evaluates function calls
      * @param relativeValue the relative value {@code @}
      * @param relativeLocation the relative location {@code #}
      */
@@ -80,20 +76,18 @@ public record EvaluationContext(
             @NonNull String configurationId,
             @NonNull String subscriptionId,
             @NonNull AuthorizationSubscription authorizationSubscription,
-            @NonNull FunctionBroker functionBroker,
             @NonNull Value relativeValue,
             @NonNull Value relativeLocation) {
-        this(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker, relativeValue,
-                relativeLocation, Map.of(), NO_CAPTURED_HEAD_VALUES);
+        this(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue, relativeLocation,
+                Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
     private EvaluationContext(String pdpId,
             String configurationId,
             String subscriptionId,
-            AuthorizationSubscription authorizationSubscription,
-            FunctionBroker functionBroker) {
-        this(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker, Value.UNDEFINED,
-                Value.UNDEFINED, Map.of(), NO_CAPTURED_HEAD_VALUES);
+            AuthorizationSubscription authorizationSubscription) {
+        this(pdpId, configurationId, subscriptionId, authorizationSubscription, Value.UNDEFINED, Value.UNDEFINED,
+                Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
     /**
@@ -104,12 +98,11 @@ public record EvaluationContext(
      * @param configurationId the id of the PDP configuration
      * @param subscriptionId the id of the authorization subscription
      * @param authorizationSubscription the authorization subscription
-     * @param functionBroker the function broker that evaluates function calls
      * @return the context
      */
     public static EvaluationContext of(String pdpId, String configurationId, String subscriptionId,
-            AuthorizationSubscription authorizationSubscription, FunctionBroker functionBroker) {
-        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker);
+            AuthorizationSubscription authorizationSubscription) {
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription);
     }
 
     /**
@@ -175,8 +168,8 @@ public record EvaluationContext(
      * relative value and location
      */
     public EvaluationContext withRelativeValue(Value relativeValue, Value relativeLocation) {
-        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
+                relativeLocation, attributeBindings, capturedHeadValues);
     }
 
     /**
@@ -188,8 +181,8 @@ public record EvaluationContext(
      * relative value
      */
     public EvaluationContext withRelativeValue(Value relativeValue) {
-        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, Value.UNDEFINED, attributeBindings, capturedHeadValues);
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
+                Value.UNDEFINED, attributeBindings, capturedHeadValues);
     }
 
     /**
@@ -203,8 +196,8 @@ public record EvaluationContext(
      * supplied attribute bindings
      */
     public EvaluationContext withAttributeBindings(Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
-        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
+                relativeLocation, attributeBindings, capturedHeadValues);
     }
 
     /**
@@ -218,8 +211,8 @@ public record EvaluationContext(
      * and the supplied captured head values
      */
     public EvaluationContext withCapturedHeadValues(CapturedHeadValues capturedHeadValues) {
-        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
+                relativeLocation, attributeBindings, capturedHeadValues);
     }
 
     /**

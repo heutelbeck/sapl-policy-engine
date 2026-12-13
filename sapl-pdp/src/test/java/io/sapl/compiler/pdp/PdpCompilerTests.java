@@ -56,7 +56,7 @@ class PdpCompilerTests {
 
     private static Vote evaluate(CompiledPdp compiledPdp, AuthorizationSubscription subscription) {
         val ctx = EvaluationContext.of(compiledPdp.metadata().pdpId(), compiledPdp.metadata().configurationId(),
-                "test-sub", subscription, SaplTesting.FUNCTION_BROKER);
+                "test-sub", subscription);
         return compiledPdp.voter().evaluate(ctx).vote();
     }
 

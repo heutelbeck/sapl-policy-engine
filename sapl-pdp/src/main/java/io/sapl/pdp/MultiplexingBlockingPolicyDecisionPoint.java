@@ -39,7 +39,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CapturedHeadValues;
@@ -738,8 +737,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         val capturedHeadValues = new HashMap<String, CapturedHeadValues>();
         val loop               = EvaluationLoop.start(attributeBroker, subscriptionId,
                 attributeBindings -> evaluateAll(items, pdp, subscriptionId, attributeBindings, capturedHeadValues,
-                        pdp.plugins().functionBroker(), timestampSource,
-                        hasDecisionInterceptors() ? this::observePerSubTrace : null),
+                        timestampSource, hasDecisionInterceptors() ? this::observePerSubTrace : null),
                 MultiEvaluation::attributeDependencies, (evaluation, attributeBindings) -> {
                                            if (evaluation.decision() != null) {
                                                out.put(evaluation.decision());
@@ -778,7 +776,6 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * against
      * @param capturedHeadValues the captured head values of each contained
      * authorization subscription, by its id
-     * @param functionBroker the function broker of the evaluation
      * @param timestampSource the source of the timestamps of the traced votes
      * @param perSubTraceObserver gets the traced vote of each contained
      * authorization subscription and returns the decision to hand out, or
@@ -788,8 +785,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      */
     public static MultiEvaluation evaluateAll(List<IdentifiableAuthorizationSubscription> items, CompiledPdp pdp,
             String subscriptionId, Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
-            Map<String, CapturedHeadValues> capturedHeadValues, FunctionBroker functionBroker,
-            InstantSource timestampSource,
+            Map<String, CapturedHeadValues> capturedHeadValues, InstantSource timestampSource,
             @Nullable BiFunction<TracedVote, IdentifiableAuthorizationSubscription, AuthorizationDecision> perSubTraceObserver) {
         val multi                 = new MultiAuthorizationDecision();
         val attributeDependencies = new AttributeDependencies();
@@ -797,7 +793,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         for (val item : items) {
             val captured = capturedHeadValues.computeIfAbsent(item.subscriptionId(),
                     ignored -> new CapturedHeadValues());
-            val ctx      = evaluationContext(pdp, item.subscription(), subscriptionId, functionBroker)
+            val ctx      = evaluationContext(pdp, item.subscription(), subscriptionId)
                     .withAttributeBindings(attributeBindings).withCapturedHeadValues(captured);
             val result   = EvaluationLoop.captureHeadValues(captured, attributeBindings,
                     () -> evaluateVoter(pdp.voter(), ctx), VoteResult::attributeDependencies);
@@ -955,23 +951,17 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
 
     /**
      * Builds the per-evaluation {@link EvaluationContext}. Shared with the reactive
-     * PDP so context wiring (pdpId,
-     * configurationId, subscriptionId, function broker) is one assembly.
+     * PDP so context wiring (pdpId, configurationId, subscriptionId) is one
+     * assembly.
      *
      * @param pdp the compiled PDP configuration
      * @param sub the authorization subscription
      * @param subscriptionId the id of the subscription
-     * @param functionBroker the function broker of the evaluation
      * @return the evaluation context
      */
     public static EvaluationContext evaluationContext(CompiledPdp pdp, AuthorizationSubscription sub,
-            String subscriptionId, FunctionBroker functionBroker) {
-        return EvaluationContext.of(pdp.metadata().pdpId(), pdp.metadata().configurationId(), subscriptionId, sub,
-                functionBroker);
-    }
-
-    private EvaluationContext evaluationContext(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
-        return evaluationContext(pdp, sub, subscriptionId, pdp.plugins().functionBroker());
+            String subscriptionId) {
+        return EvaluationContext.of(pdp.metadata().pdpId(), pdp.metadata().configurationId(), subscriptionId, sub);
     }
 
     private AuthorizationDecision observePerSubTrace(TracedVote perSubTraced,
