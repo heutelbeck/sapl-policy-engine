@@ -49,23 +49,23 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class StepCompiler {
 
-    private static final int MAX_RECURSION_DEPTH                   = 500;
-    static final String      ERROR_ATTR_UNION_ON_INVALID           = "Cannot apply attribute union to %s.";
-    static final String      ERROR_CONDITION_NON_BOOLEAN           = "Condition must evaluate to Boolean, got %s.";
-    static final String      ERROR_CONDITION_ON_INVALID            = "Cannot apply condition step to %s.";
-    static final String      ERROR_CONDITION_STREAMING_UNSUPPORTED = "Condition step with streaming condition not yet supported.";
-    static final String      ERROR_EXPR_STEP_INVALID_TYPE          = "Expression step requires number or string, got %s.";
-    static final String      ERROR_EXPR_STEP_STREAMING_UNSUPPORTED = "Expression step with streaming expression not yet supported.";
-    static final String      ERROR_HANDLED_ABOVE                   = "Handled above.";
-    static final String      ERROR_INDEX_NOT_REPRESENTABLE         = "Array subscript '%s' is not a valid integer index.";
-    static final String      ERROR_INDEX_ON_NON_ARRAY              = "Cannot apply index step to %s.";
-    static final String      ERROR_INDEX_OUT_OF_BOUNDS             = "Array index out of bounds: %d (size: %d).";
-    static final String      ERROR_INDEX_UNION_ON_INVALID          = "Cannot apply index union to %s.";
-    static final String      ERROR_MAX_RECURSION_DEPTH_INDEX       = "Maximum nesting depth exceeded during recursive index step.";
-    static final String      ERROR_MAX_RECURSION_DEPTH_KEY         = "Maximum nesting depth exceeded during recursive key step.";
-    static final String      ERROR_MAX_RECURSION_DEPTH_WILDCARD    = "Maximum nesting depth exceeded during recursive wildcard step.";
-    static final String      ERROR_SLICE_ON_NON_ARRAY              = "Cannot apply slice to %s.";
-    static final String      ERROR_WILDCARD_ON_INVALID             = "Cannot apply wildcard step to %s.";
+    private static final int MAX_RECURSION_DEPTH                = 500;
+    static final String      ERROR_ATTR_UNION_ON_INVALID        = "Cannot apply attribute union to %s.";
+    static final String      ERROR_CONDITION_NON_BOOLEAN        = "Condition must evaluate to Boolean, got %s.";
+    static final String      ERROR_CONDITION_ON_INVALID         = "Cannot apply condition step to %s.";
+    static final String      ERROR_CONDITION_READS_ATTRIBUTES   = "The condition of a condition step must not read attributes.";
+    static final String      ERROR_EXPRESSION_READS_ATTRIBUTES  = "The expression of an expression step must not read attributes.";
+    static final String      ERROR_EXPR_STEP_INVALID_TYPE       = "Expression step requires number or string, got %s.";
+    static final String      ERROR_HANDLED_ABOVE                = "Handled above.";
+    static final String      ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
+    static final String      ERROR_INDEX_ON_NON_ARRAY           = "Cannot apply index step to %s.";
+    static final String      ERROR_INDEX_OUT_OF_BOUNDS          = "Array index out of bounds: %d (size: %d).";
+    static final String      ERROR_INDEX_UNION_ON_INVALID       = "Cannot apply index union to %s.";
+    static final String      ERROR_MAX_RECURSION_DEPTH_INDEX    = "Maximum nesting depth exceeded during recursive index step.";
+    static final String      ERROR_MAX_RECURSION_DEPTH_KEY      = "Maximum nesting depth exceeded during recursive key step.";
+    static final String      ERROR_MAX_RECURSION_DEPTH_WILDCARD = "Maximum nesting depth exceeded during recursive wildcard step.";
+    static final String      ERROR_SLICE_ON_NON_ARRAY           = "Cannot apply slice to %s.";
+    static final String      ERROR_WILDCARD_ON_INVALID          = "Cannot apply wildcard step to %s.";
 
     public CompiledExpression compile(Step step, CompilationContext ctx) {
         return switch (step) {
@@ -550,15 +550,13 @@ public class StepCompiler {
         val expr = ExpressionCompiler.compile(step.expression(), ctx);
         val loc  = step.location();
 
+        if (expr instanceof StreamOperator) {
+            throw new SaplCompilerException(ERROR_EXPRESSION_READS_ATTRIBUTES, loc);
+        }
         if (base instanceof ErrorValue e)
             return e;
         if (expr instanceof ErrorValue e)
             return e;
-
-        // If expression is streaming, result is streaming
-        if (expr instanceof StreamOperator) {
-            return Value.error(ERROR_EXPR_STEP_STREAMING_UNSUPPORTED);
-        }
 
         return switch (base) {
         case Value baseVal             -> switch (expr) {
@@ -701,15 +699,13 @@ public class StepCompiler {
         val condition = ExpressionCompiler.compile(step.condition(), compilationCtx);
         val loc       = step.location();
 
+        if (condition instanceof StreamOperator) {
+            throw new SaplCompilerException(ERROR_CONDITION_READS_ATTRIBUTES, loc);
+        }
         if (base instanceof ErrorValue e)
             return e;
         if (condition instanceof ErrorValue e)
             return e;
-
-        // If condition is streaming, result is streaming
-        if (condition instanceof StreamOperator) {
-            return Value.error(ERROR_CONDITION_STREAMING_UNSUPPORTED);
-        }
 
         return switch (base) {
         case Value baseVal             -> switch (condition) {

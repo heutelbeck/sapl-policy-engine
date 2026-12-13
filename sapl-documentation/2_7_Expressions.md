@@ -460,6 +460,8 @@ SAPL supports querying for specific parts of a JSON structure. Except for an **e
 
 An expression step returns the value of an attribute with a key or an array item with an index specified by an expression. `Expression` must evaluate to a string or a number. If `Expression` evaluates to a string, the selection can only be applied to an object. If `Expression` evaluates to a number, the selection can only be applied to an array. When an expression evaluates to a non-integer number (e.g., `3.7`), the value is truncated toward zero to produce an integer index (e.g., `3`).
 
+`Expression` must not depend on an attribute finder (`<...>`). A document with such an expression step is refused when it is loaded.
+
 
 > The expression step can be used to refer to custom variables (`object.array[(anIndex+2)]`) or apply custom functions (`object.array[(max_value(object.array))]`.
 
@@ -510,6 +512,8 @@ As attributes of an object are not sorted, the order of items in the result arra
 Condition steps return an array containing all attribute values or array items for which `Condition` evaluates to `true`. It can be applied to both an object (then it checks each attribute value) and an array (then it checks each item). `Condition` must be an expression in which [relative expressions](#relative-expressions) `@` and `#` can be used. `@` evaluates to the current attribute value or array item, and `#` to its key or index. Both can be followed by further selection steps.
 
 As attributes have no order, the sorting of the result array of a condition step applied to an object is not specified.
+
+`Condition` must not depend on an attribute finder (`<...>`). A document with such a condition step is refused when it is loaded.
 
 
 > Applied to the array `[1, 2, 3, 4, 5]`, the selection step `[?(@ > 2)]` returns the array `[3, 4, 5]` (containing all values that are greater than 2).

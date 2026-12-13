@@ -20,8 +20,10 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.PureOperator;
+import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import lombok.val;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -837,6 +840,37 @@ class StepCompilerTests {
                     arguments("index union step", StepCompiler.applyIndexUnionStep(ERROR, List.of(0, 1), null)),
                     arguments("attribute union step",
                             StepCompiler.applyAttributeUnionStep(ERROR, List.of("a", "b"), null)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Steps whose expression reads an attribute")
+    class StepsWhoseExpressionReadsAnAttribute {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("when the expression or condition of a step reads an attribute then the expression is refused at the step")
+        void whenTheExpressionOrConditionOfAStepReadsAnAttributeThenTheExpressionIsRefusedAtTheStep(String expression,
+                String message, int start, int end) {
+            final ThrowingCallable compile = () -> compileExpression(expression);
+
+            assertThatThrownBy(compile).isInstanceOfSatisfying(SaplCompilerException.class,
+                    refusal -> assertThat(refusal).hasMessage(message).extracting(SaplCompilerException::getLocation)
+                            .satisfies(location -> assertThat(location).isNotNull()
+                                    .extracting(SourceLocation::start, SourceLocation::end)
+                                    .containsExactly(start, end)));
+        }
+
+        static Stream<Arguments> whenTheExpressionOrConditionOfAStepReadsAnAttributeThenTheExpressionIsRefusedAtTheStep() {
+            return Stream.of(arguments("subject[(<test.attr>)]", StepCompiler.ERROR_EXPRESSION_READS_ATTRIBUTES, 8, 21),
+                    arguments("[1, 2][(<test.attr>)]", StepCompiler.ERROR_EXPRESSION_READS_ATTRIBUTES, 7, 20),
+                    arguments("(1 / 0)[(<test.attr>)]", StepCompiler.ERROR_EXPRESSION_READS_ATTRIBUTES, 8, 21),
+                    arguments("<test.base>[(<test.attr>)]", StepCompiler.ERROR_EXPRESSION_READS_ATTRIBUTES, 12, 25),
+                    arguments("subject[(1 + <test.attr>)]", StepCompiler.ERROR_EXPRESSION_READS_ATTRIBUTES, 8, 25),
+                    arguments("subject[?(<test.attr>)]", StepCompiler.ERROR_CONDITION_READS_ATTRIBUTES, 8, 22),
+                    arguments("[1, 2][?(@ > <test.attr>)]", StepCompiler.ERROR_CONDITION_READS_ATTRIBUTES, 7, 25),
+                    arguments("(1 / 0)[?(<test.attr>)]", StepCompiler.ERROR_CONDITION_READS_ATTRIBUTES, 8, 22),
+                    arguments("<test.base>[?(<test.attr>)]", StepCompiler.ERROR_CONDITION_READS_ATTRIBUTES, 12, 26));
         }
     }
 }

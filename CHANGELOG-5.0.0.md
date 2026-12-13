@@ -68,6 +68,7 @@
 - A policy or policy set that defines a variable named `subject`, `action`, `resource`, `environment`, `@` or `#` is refused, also when the name is written in backticks.
 - A PDP configuration with a variable of the empty name or of the name `subject`, `action`, `resource`, `environment`, `@` or `#` is refused. No policy could read such a variable.
 - A slice with a step of `0`, such as `[::0]`, selects no elements and is an empty array, as in JSONPath. Before, it was an error.
+- An expression step `[(...)]` or a condition step `[?(...)]` whose expression reads an attribute, such as `subject.roles[(<user.position>)]`, is refused when the policy is loaded. Before, the policy was loaded and the step was an error when it was evaluated.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 
 ### Numbers and JSON
