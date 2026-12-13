@@ -882,22 +882,14 @@ returns an array of objects:
 
 **Example: Scalar transformation**
 
-Given the variable `user` contains the following object:
-
-```json
-{
-    "id" : 123,
-    "name" : "Alice",
-    "email" : "alice@example.com"
-}
-```
+Given the variable `temperature` contains the number `21.5`.
 
 The basic expression
 
 ```sapl
-user :: {
-    "userId" : @.id,
-    "displayName" : @.name
+temperature :: {
+    "value" : @,
+    "unit" : "celsius"
 }
 ```
 
@@ -905,9 +897,9 @@ would evaluate to:
 
 ```json
 {
-    "userId" : 123,
-    "displayName" : "Alice"
+    "value" : 21.5,
+    "unit" : "celsius"
 }
 ```
 
-Note: In this case, the entire `user` object is treated as a scalar (not iterated), so `@` references the whole object and `#` is `undefined`.
+Note: A number is not iterated, so `@` references the number itself and `#` is `undefined`. An object is never treated this way. The template is applied to each of its values, as shown above.
