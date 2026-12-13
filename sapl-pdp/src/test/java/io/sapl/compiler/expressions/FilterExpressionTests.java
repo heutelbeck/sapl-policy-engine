@@ -18,6 +18,7 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
 import io.sapl.util.SaplTesting;
 import lombok.val;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.util.SaplTesting.compileExpression;
 import static io.sapl.util.SaplTesting.evaluateExpression;
 import static io.sapl.util.SaplTesting.parseExpression;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -559,6 +562,78 @@ class FilterExpressionTests {
                     """));
         }
         // @formatter:on
+    }
+
+    @Nested
+    @DisplayName("Filters as operands of the policy index")
+    class FiltersAsOperandsOfThePolicyIndex {
+
+        @ParameterizedTest(name = "{0} and {1}")
+        @DisplayName("when two filters compute the same then they are semantically equal and have one hash")
+        @CsvSource(delimiterString = "<=>", textBlock = """
+                subject |- filter.remove <=> (  subject |- filter.remove)
+                subject |- filter.replace(1) <=> subject |- filter.replace(1.0)
+                subject |- filter.replace(1) <=> filter.replace(subject, 1)
+                subject |- each filter.remove <=> (  subject |- each filter.remove)
+                @ |- each simple.addValue(#) <=> @ |-   each simple.addValue( # )
+                subject |- { @.a : filter.remove } <=> (  subject |- {@.a:filter.remove})
+                subject |- { @.a : filter.remove } <=> subject |- { @["a"] : filter.remove }
+                subject |- { @[1:] : filter.remove } <=> subject |- { @[1::1] : filter.remove }
+                subject |- { @[(1)] : filter.remove } <=> subject |- { @[( 1 )] : filter.remove }
+                subject |- { @[(action)] : filter.remove } <=> subject |- { @[( action )] : filter.remove }
+                subject |- { @[?(@ > 1)] : filter.remove } <=> subject |- { @[?(1 < @)] : filter.remove }
+                subject |- { @..a : filter.remove } <=> subject |- {  @..a : filter.remove  }
+                subject |- { @..[1] : filter.remove } <=> subject |- {  @..[1] : filter.remove  }
+                subject |- { @..* : filter.remove } <=> subject |- {  @..* : filter.remove  }
+                subject |- { @[0, 1] : filter.remove } <=> subject |- {  @[0, 1] : filter.remove  }
+                subject |- { @["a", "b"] : filter.remove } <=> subject |- {  @["a", "b"] : filter.remove  }
+                subject |- { @.a : filter.remove, @.b : simple.doubleValue } <=> subject |- { @.a : filter.remove,   @.b : simple.doubleValue }
+                subject |- { each @.a : filter.remove } <=> subject |- {   each @.a : filter.remove }
+                @ |- { @.a : filter.replace(subject) } <=> (  @ |- { @.a : filter.replace(subject) })
+                """)
+        void whenTwoFiltersComputeTheSameThenTheyAreSemanticallyEqualAndHaveOneHash(String firstSource,
+                String secondSource) {
+            val first  = (PureOperator) compileExpression(firstSource);
+            val second = (PureOperator) compileExpression(secondSource);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isTrue(),
+                    f -> assertThat(second.semanticEquals(f)).isTrue(),
+                    f -> assertThat(f.semanticHash()).isEqualTo(second.semanticHash()));
+        }
+
+        @ParameterizedTest(name = "{0} and {1}")
+        @DisplayName("when two filters do not compute the same then they are not semantically equal")
+        @CsvSource(delimiterString = "<=>", textBlock = """
+                subject |- filter.remove <=> action |- filter.remove
+                subject |- filter.remove <=> subject |- simple.doubleValue
+                subject |- filter.replace(1) <=> subject |- filter.replace(2)
+                subject |- each filter.remove <=> subject |- filter.remove
+                subject |- each filter.remove <=> action |- each filter.remove
+                subject |- each filter.replace(1) <=> subject |- each filter.replace(2)
+                subject |- each filter.remove <=> subject |- { @[*] : filter.remove }
+                subject |- { @.a : filter.remove } <=> subject |- { @.b : filter.remove }
+                subject |- { @.a : filter.remove } <=> action |- { @.a : filter.remove }
+                subject |- { @.a : filter.remove } <=> subject |- { @.a : filter.replace(1) }
+                subject |- { @.a : filter.remove } <=> subject |- { each @.a : filter.remove }
+                subject |- { @.a : filter.remove } <=> subject |- { @..a : filter.remove }
+                subject |- { @.a : filter.remove } <=> subject |- { @.a.a : filter.remove }
+                subject |- { @[0] : filter.remove } <=> subject |- { @[1] : filter.remove }
+                subject |- { @[0] : filter.remove } <=> subject |- { @..[0] : filter.remove }
+                subject |- { @[*] : filter.remove } <=> subject |- { @..* : filter.remove }
+                subject |- { @[0, 1] : filter.remove } <=> subject |- { @[0, 2] : filter.remove }
+                subject |- { @["a", "b"] : filter.remove } <=> subject |- { @["a", "c"] : filter.remove }
+                subject |- { @[1:] : filter.remove } <=> subject |- { @[2:] : filter.remove }
+                subject |- { @[(1)] : filter.remove } <=> subject |- { @[(2)] : filter.remove }
+                subject |- { @[(1)] : filter.remove } <=> subject |- { @[?(1)] : filter.remove }
+                subject |- { @[(action)] : filter.remove } <=> subject |- { @[(resource)] : filter.remove }
+                subject |- { @[?(@ > 1)] : filter.remove } <=> subject |- { @[?(@ > 2)] : filter.remove }
+                subject |- { @.a : filter.remove, @.b : filter.remove } <=> subject |- { @.b : filter.remove, @.a : filter.remove }
+                """)
+        void whenTwoFiltersDoNotComputeTheSameThenTheyAreNotSemanticallyEqual(String firstSource, String secondSource) {
+            val first  = (PureOperator) compileExpression(firstSource);
+            val second = (PureOperator) compileExpression(secondSource);
+            assertThat(first).satisfies(f -> assertThat(f.semanticEquals(second)).isFalse(),
+                    f -> assertThat(second.semanticEquals(f)).isFalse());
+        }
     }
 
     private static void assertEvaluatesTo(String expression, Value expected) {

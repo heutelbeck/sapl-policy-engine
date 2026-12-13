@@ -128,7 +128,7 @@ class SemanticOperands {
         return SemanticHashing.commutative(kind, operands.stream().mapToLong(SemanticOperands::hashOf).toArray());
     }
 
-    private static long hashOf(CompiledExpression operand) {
+    static long hashOf(CompiledExpression operand) {
         return operand instanceof PureOperator pure ? pure.semanticHash() : SemanticHashing.valueHash((Value) operand);
     }
 

@@ -25,6 +25,7 @@ import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -32,6 +33,8 @@ import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
+import static io.sapl.compiler.expressions.SemanticOperands.hashOf;
 import static io.sapl.compiler.expressions.StepCompiler.slicePositions;
 import static java.util.stream.Collectors.toSet;
 
@@ -149,13 +152,78 @@ public class ExtendedFilterCompiler {
 
         @Override
         public long semanticHash() {
-            val baseHash   = base instanceof Value v ? SemanticHashing.valueHash(v)
-                    : ((PureOperator) base).semanticHash();
-            val filterHash = filter instanceof Value v ? SemanticHashing.valueHash(v)
-                    : ((PureOperator) filter).semanticHash();
-            return SemanticHashing.ordered(KIND, baseHash, filterHash, path.hashCode(),
-                    pathAnalysis.compiledElements().hashCode());
+            val hashes = new long[path.size() + 2];
+            hashes[0] = hashOf(base);
+            hashes[1] = hashOf(filter);
+            for (int i = 0; i < path.size(); i++) {
+                hashes[i + 2] = semanticHashOf(path.get(i), pathAnalysis);
+            }
+            return SemanticHashing.ordered(KIND, hashes);
         }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (!(other instanceof ExtendedFilterPure that) || path.size() != that.path.size()
+                    || !areEqual(base, that.base) || !areEqual(filter, that.filter)) {
+                return false;
+            }
+            for (int i = 0; i < path.size(); i++) {
+                if (!areSemanticallyEqual(path.get(i), pathAnalysis, that.path.get(i), that.pathAnalysis)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // Where a path element is written is kept for messages. It is no part of what
+    // the element selects.
+    private static long semanticHashOf(PathElement element, PathAnalysis pathAnalysis) {
+        val kind = SemanticHashing.kindHash(element.getClass());
+        return switch (element) {
+        case KeyPath kp                    -> SemanticHashing.ordered(kind, SemanticHashing.textHash(kp.key()));
+        case IndexPath ip                  -> SemanticHashing.ordered(kind, ip.index());
+        case WildcardPath ignored          -> SemanticHashing.ordered(kind);
+        case AttributeUnionPath aup        -> SemanticHashing.ordered(kind, aup.keys().hashCode());
+        case IndexUnionPath iup            -> SemanticHashing.ordered(kind, iup.indices().hashCode());
+        case SlicePath sp                  ->
+            SemanticHashing.ordered(kind, Objects.hashCode(sp.from()), Objects.hashCode(sp.to()), strideOf(sp));
+        case RecursiveKeyPath rkp          -> SemanticHashing.ordered(kind, SemanticHashing.textHash(rkp.key()));
+        case RecursiveIndexPath rip        -> SemanticHashing.ordered(kind, rip.index());
+        case RecursiveWildcardPath ignored -> SemanticHashing.ordered(kind);
+        case ExpressionPath ep             ->
+            SemanticHashing.ordered(kind, hashOf(pathAnalysis.compiledElements().get(ep)));
+        case ConditionPath cp              ->
+            SemanticHashing.ordered(kind, hashOf(pathAnalysis.compiledElements().get(cp)));
+        };
+    }
+
+    private static boolean areSemanticallyEqual(PathElement mine, PathAnalysis myAnalysis, PathElement yours,
+            PathAnalysis yourAnalysis) {
+        return switch (mine) {
+        case KeyPath kp                    -> yours instanceof KeyPath other && kp.key().equals(other.key());
+        case IndexPath ip                  -> yours instanceof IndexPath other && ip.index() == other.index();
+        case WildcardPath ignored          -> yours instanceof WildcardPath;
+        case AttributeUnionPath aup        ->
+            yours instanceof AttributeUnionPath other && aup.keys().equals(other.keys());
+        case IndexUnionPath iup            ->
+            yours instanceof IndexUnionPath other && iup.indices().equals(other.indices());
+        case SlicePath sp                  ->
+            yours instanceof SlicePath other && Objects.equals(sp.from(), other.from())
+                    && Objects.equals(sp.to(), other.to()) && strideOf(sp) == strideOf(other);
+        case RecursiveKeyPath rkp          -> yours instanceof RecursiveKeyPath other && rkp.key().equals(other.key());
+        case RecursiveIndexPath rip        -> yours instanceof RecursiveIndexPath other && rip.index() == other.index();
+        case RecursiveWildcardPath ignored -> yours instanceof RecursiveWildcardPath;
+        case ExpressionPath ep             -> yours instanceof ExpressionPath other
+                && areEqual(myAnalysis.compiledElements().get(ep), yourAnalysis.compiledElements().get(other));
+        case ConditionPath cp              -> yours instanceof ConditionPath other
+                && areEqual(myAnalysis.compiledElements().get(cp), yourAnalysis.compiledElements().get(other));
+        };
+    }
+
+    // A step that is not written is a step of one.
+    private static int strideOf(SlicePath slice) {
+        return Objects.requireNonNullElse(slice.step(), 1);
     }
 
     /**
