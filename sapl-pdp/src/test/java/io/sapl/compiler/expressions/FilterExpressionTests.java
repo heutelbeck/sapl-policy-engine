@@ -19,6 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.util.SaplTesting;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
 import java.util.stream.Stream;
@@ -112,6 +114,36 @@ class FilterExpressionTests {
                             Value.EMPTY_ARRAY),
                     arguments("Each negates booleans", "[true, false, true] |- each simple.negate",
                             Value.ofArray(Value.FALSE, Value.TRUE, Value.FALSE)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when each is applied to an undefined value then the result is undefined")
+        @ValueSource(strings = { """
+                undefined |- each filter.replace("x")
+                """, """
+                subject.missing |- each filter.replace("x")
+                """, """
+                subject.missing |- { each @ : filter.replace("x") }
+                """, """
+                subject.missing |- each filter.replace(1 / 0)
+                """ })
+        void whenEachIsAppliedToAnUndefinedValueThenTheResultIsUndefined(String expression) {
+            assertEvaluatesTo(expression, Value.UNDEFINED);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when each is applied to an attribute that is undefined then the result is undefined")
+        @ValueSource(strings = { """
+                <a.attr> |- each filter.replace("x")
+                """, """
+                <a.attr> |- { each @ : filter.replace("x") }
+                """, """
+                <a.attr> |- each filter.replace(<b.attr>)
+                """ })
+        void whenEachIsAppliedToAnAttributeThatIsUndefinedThenTheResultIsUndefined(String expression) {
+            val result = SaplTesting.evaluate(expression).with("a.attr", Value.UNDEFINED).with("b.attr", Value.of("y"))
+                    .value();
+            assertThat(result).isEqualTo(Value.UNDEFINED);
         }
     }
 
@@ -293,7 +325,13 @@ class FilterExpressionTests {
 
         static Stream<Arguments> whenErrorConditionThenProducesError() {
             return Stream.of(arguments("Error propagates from parent", "(10/0) |- filter.remove"),
-                    arguments("Extended filter errors in parent propagates", "(10/0) |- { @ : filter.remove }"));
+                    arguments("Extended filter errors in parent propagates", "(10/0) |- { @ : filter.remove }"),
+                    arguments("An argument error counts where the path selects nothing",
+                            "[1, 2] |- { @[9] : filter.replace(1 / 0) }"),
+                    arguments("An argument error counts where the path of each selects nothing",
+                            "[1, 2] |- { each @[9] : filter.replace(1 / 0) }"),
+                    arguments("An argument error counts for a subscription value whose path of each selects nothing",
+                            "subject |- { each @[9] : filter.replace(1 / 0) }"));
         }
 
         // Blacklist semantics: path type mismatches return unchanged, not errors

@@ -20,6 +20,7 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.*;
 import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.*;
+import io.sapl.compiler.expressions.FilterCompiler.EachPure;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 import lombok.experimental.UtilityClass;
@@ -58,6 +59,10 @@ public class ExtendedFilterCompiler {
         val compiledFilter   = FilterCompiler.compileSimpleUnfolded(tempSimpleFilter, ctx);
         if (compiledFilter instanceof ErrorValue) {
             return compiledFilter;
+        }
+        // An argument that is an error counts whatever the path selects, also with each.
+        if (compiledFilter instanceof EachPure each && each.filter() instanceof ErrorValue argumentError) {
+            return argumentError;
         }
         if (compiledFilter instanceof StreamOperator) {
             return STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;

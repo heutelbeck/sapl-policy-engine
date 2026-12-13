@@ -103,7 +103,7 @@ public class FilterCompiler {
             case PureOperator p         -> p.evaluate(ctx);
             case StreamOperator ignored -> Value.error(ERROR_PURE_FILTER_RECEIVED_STREAM_OPERATOR);
             };
-            if (baseValue instanceof ErrorValue) {
+            if (baseValue instanceof ErrorValue || baseValue instanceof UndefinedValue) {
                 return baseValue;
             }
             return switch (filter) {
@@ -139,16 +139,17 @@ public class FilterCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
-            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
-            case Value baseValue  -> switch (filter) {
-                              case Value vf              ->
-                                  new StreamEvaluation(evaluateEachValueValue(baseValue, vf), attributeDependencies);
-                              case PureOperator pf       -> new StreamEvaluation(
-                                      evaluateEachValuePure(baseValue, pf, ctx), attributeDependencies);
-                              case StreamOperator sf     ->
-                                  evaluateEachStreamFilter(baseValue, sf, ctx, attributeDependencies);
-                              };
+            case Unbound unbound          -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error         -> new StreamEvaluation(error, attributeDependencies);
+            case UndefinedValue undefined -> new StreamEvaluation(undefined, attributeDependencies);
+            case Value baseValue          -> switch (filter) {
+                                      case Value vf              -> new StreamEvaluation(
+                                              evaluateEachValueValue(baseValue, vf), attributeDependencies);
+                                      case PureOperator pf       -> new StreamEvaluation(
+                                              evaluateEachValuePure(baseValue, pf, ctx), attributeDependencies);
+                                      case StreamOperator sf     ->
+                                          evaluateEachStreamFilter(baseValue, sf, ctx, attributeDependencies);
+                                      };
             };
         }
 
