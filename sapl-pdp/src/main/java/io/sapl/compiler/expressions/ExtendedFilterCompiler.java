@@ -52,14 +52,14 @@ public class ExtendedFilterCompiler {
             .error(ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS);
 
     public static CompiledExpression compile(ExtendedFilter ef, CompilationContext ctx) {
-        val compiledBase = ExpressionCompiler.compile(ef.base(), ctx);
-        if (compiledBase instanceof ErrorValue) {
-            return compiledBase;
-        }
-
+        val compiledBase     = ExpressionCompiler.compile(ef.base(), ctx);
         val tempSimpleFilter = new SimpleFilter(new RelativeReference(RelativeType.VALUE, ef.location()), ef.name(),
                 ef.arguments(), ef.each(), ef.location());
         val compiledFilter   = FilterCompiler.compileSimpleUnfolded(tempSimpleFilter, ctx);
+        val pathAnalysis     = analyzePath(ef.target().elements(), ef.location(), ctx);
+        if (compiledBase instanceof ErrorValue) {
+            return compiledBase;
+        }
         return switch (compiledFilter) {
         // The function is applied to the relative value, so a filter known here is an error.
         case Value argumentError -> argumentError;
@@ -68,15 +68,12 @@ public class ExtendedFilterCompiler {
         case StreamOperator ignored                                               ->
             STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
         case PureOperator pureFilter                                              ->
-            compileOnPath(compiledBase, pureFilter, ef, ctx);
+            compileOnPath(compiledBase, pureFilter, ef.target().elements(), pathAnalysis, ctx);
         };
     }
 
-    private static CompiledExpression compileOnPath(CompiledExpression base, PureOperator filter, ExtendedFilter ef,
-            CompilationContext ctx) {
-        val path         = ef.target().elements();
-        val pathAnalysis = analyzePath(path, ef.location(), ctx);
-
+    private static CompiledExpression compileOnPath(CompiledExpression base, PureOperator filter,
+            List<PathElement> path, PathAnalysis pathAnalysis, CompilationContext ctx) {
         if (base instanceof Value knownBase && !filter.isDependingOnSubscription()
                 && !pathAnalysis.isDependingOnSubscription()) {
             return evaluateValuePureFold(knownBase, filter, path, pathAnalysis, ctx);

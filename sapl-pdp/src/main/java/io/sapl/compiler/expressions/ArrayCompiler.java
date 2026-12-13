@@ -45,13 +45,14 @@ public class ArrayCompiler {
             return Value.EMPTY_ARRAY;
         }
 
-        val     compiled  = new ArrayList<CompiledExpression>(elements.size());
-        boolean allValues = true;
-        boolean hasStream = false;
+        val                compiled   = new ArrayList<CompiledExpression>(elements.size());
+        CompiledExpression firstError = null;
+        boolean            allValues  = true;
+        boolean            hasStream  = false;
         for (val element : elements) {
             val result = ExpressionCompiler.compile(element, ctx);
-            if (result instanceof ErrorValue) {
-                return result;
+            if (firstError == null && result instanceof ErrorValue) {
+                firstError = result;
             }
             if (result instanceof StreamOperator) {
                 hasStream = true;
@@ -62,6 +63,9 @@ public class ArrayCompiler {
             compiled.add(result);
         }
 
+        if (firstError != null) {
+            return firstError;
+        }
         if (allValues) {
             return foldValues(compiled);
         }

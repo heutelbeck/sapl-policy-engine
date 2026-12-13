@@ -75,17 +75,21 @@ public class FunctionCallCompiler {
             return new NoArgsFunction(name, function, location);
         }
 
-        val     compiled  = new ArrayList<CompiledExpression>(arguments.size());
-        boolean hasStream = false;
+        val                compiled   = new ArrayList<CompiledExpression>(arguments.size());
+        CompiledExpression firstError = null;
+        boolean            hasStream  = false;
         for (val argExpr : arguments) {
             val result = ExpressionCompiler.compile(argExpr, ctx);
-            if (result instanceof ErrorValue err && !function.acceptsErrors()) {
-                return err;
+            if (firstError == null && result instanceof ErrorValue) {
+                firstError = result;
             }
             if (result instanceof StreamOperator) {
                 hasStream = true;
             }
             compiled.add(result);
+        }
+        if (firstError != null && !function.acceptsErrors()) {
+            return firstError;
         }
 
         if (hasStream) {

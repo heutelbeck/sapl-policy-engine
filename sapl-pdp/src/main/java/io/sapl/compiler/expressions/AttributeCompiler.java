@@ -109,20 +109,24 @@ public class AttributeCompiler {
         val options = compileOptions(optionsExpr, ctx);
 
         CompiledExpression compiledEntity = null;
+        CompiledExpression firstError     = null;
         if (entityExpr != null) {
             compiledEntity = ExpressionCompiler.compile(entityExpr, ctx);
-            if (compiledEntity instanceof ErrorValue err) {
-                return err;
+            if (compiledEntity instanceof ErrorValue) {
+                firstError = compiledEntity;
             }
         }
 
         val compiledArgs = new ArrayList<CompiledExpression>(arguments.size());
         for (val argExpr : arguments) {
             val compiled = ExpressionCompiler.compile(argExpr, ctx);
-            if (compiled instanceof ErrorValue err) {
-                return err;
+            if (firstError == null && compiled instanceof ErrorValue) {
+                firstError = compiled;
             }
             compiledArgs.add(compiled);
+        }
+        if (firstError != null) {
+            return firstError;
         }
 
         return new Attribute(name, compiledEntity, ctx.getData(), ctx.getAttributeRepository(), compiledArgs, options,

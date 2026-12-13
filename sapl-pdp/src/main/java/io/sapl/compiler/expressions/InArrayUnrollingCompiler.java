@@ -67,6 +67,9 @@ class InArrayUnrollingCompiler {
         val location = inOperator.location();
         val needle   = ExpressionCompiler.compile(inOperator.left(), ctx);
         if (needle instanceof ErrorValue) {
+            // The haystack is compiled all the same, so that what it must not hold is
+            // refused.
+            ExpressionCompiler.compile(inOperator.right(), ctx);
             return needle;
         }
         // A needle that reads an attribute is not unrolled. The policy index matches

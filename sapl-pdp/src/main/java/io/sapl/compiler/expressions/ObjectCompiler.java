@@ -47,16 +47,17 @@ public class ObjectCompiler {
             return Value.EMPTY_OBJECT;
         }
 
-        val     keys      = new String[entries.size()];
-        val     compiled  = new ArrayList<CompiledExpression>(entries.size());
-        boolean allValues = true;
-        boolean hasStream = false;
+        val                keys       = new String[entries.size()];
+        val                compiled   = new ArrayList<CompiledExpression>(entries.size());
+        CompiledExpression firstError = null;
+        boolean            allValues  = true;
+        boolean            hasStream  = false;
         for (int i = 0; i < entries.size(); i++) {
             val entry = entries.get(i);
             keys[i] = entry.key();
             val result = ExpressionCompiler.compile(entry.value(), ctx);
-            if (result instanceof ErrorValue) {
-                return result;
+            if (firstError == null && result instanceof ErrorValue) {
+                firstError = result;
             }
             if (result instanceof StreamOperator) {
                 hasStream = true;
@@ -67,6 +68,9 @@ public class ObjectCompiler {
             compiled.add(result);
         }
 
+        if (firstError != null) {
+            return firstError;
+        }
         if (allValues) {
             return foldEntries(keys, compiled);
         }

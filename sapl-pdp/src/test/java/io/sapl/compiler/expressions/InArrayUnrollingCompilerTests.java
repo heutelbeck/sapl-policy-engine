@@ -23,6 +23,7 @@ import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -36,6 +37,7 @@ import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.compileExpression;
 import static io.sapl.util.SaplTesting.subscriptionContext;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("in-array unrolling")
@@ -148,10 +150,15 @@ class InArrayUnrollingCompilerTests {
     @DisplayName("an error of the needle or of an element is the result, whatever else is in the array")
     @ValueSource(strings = { "(1 / 0) in [1, 2]", "(1 / 0) in []", "(10 / subject.zero) in [1, 2]",
             "(10 / subject.zero) in []", "1 in [1, (1 / 0)]", "1 in [(1 / 0), 1]", "undefined in [(1 / 0)]",
-            "subject.n in [2, (1 / 0)]", "subject.missing in [(1 / 0)]", "[subject.n] any in [2, (1 / 0)]",
-            "(1 / 0) in [\"a\" =~ \"(\"]" })
+            "subject.n in [2, (1 / 0)]", "subject.missing in [(1 / 0)]", "[subject.n] any in [2, (1 / 0)]" })
     void whenNeedleOrElementIsErrorThenUnrolledInIsError(String source) {
         assertThat(evaluated(unrolled(source))).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
+    @DisplayName("the haystack of a needle that is an error is compiled all the same, so what it must not hold is refused")
+    void whenNeedleIsErrorThenTheHaystackIsCompiledAllTheSame() {
+        assertThatThrownBy(() -> unrolled("(1 / 0) in [\"a\" =~ \"(\"]")).isInstanceOf(SaplCompilerException.class);
     }
 
     @MethodSource
