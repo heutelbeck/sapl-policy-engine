@@ -51,21 +51,22 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class SubtemplateCompiler {
 
-    static final String ERROR_STREAMING_TEMPLATE = "Subtemplate cannot contain streaming expressions.";
+    static final String ERROR_TEMPLATE_READS_ATTRIBUTES = "The template of a subtemplate must not read attributes.";
 
     public static CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {
         val parent   = ExpressionCompiler.compile(binaryOperation.left(), ctx);
         val template = ExpressionCompiler.compile(binaryOperation.right(), ctx);
         val loc      = binaryOperation.location();
 
-        if (parent instanceof ErrorValue) {
-            return parent;
-        }
         return switch (template) {
-        case ErrorValue error          -> error;
-        case StreamOperator ignored    -> Value.errorAt(loc, ERROR_STREAMING_TEMPLATE);
-        case Value constantTemplate    -> compileConstantTemplate(parent, constantTemplate, loc);
-        case PureOperator pureTemplate -> compilePureTemplate(parent, pureTemplate, loc);
+        case StreamOperator ignored                                       ->
+            throw new SaplCompilerException(ERROR_TEMPLATE_READS_ATTRIBUTES, binaryOperation.right().location());
+        case CompiledExpression ignored when parent instanceof ErrorValue -> parent;
+        case ErrorValue error                                             -> error;
+        case Value constantTemplate                                       ->
+            compileConstantTemplate(parent, constantTemplate, loc);
+        case PureOperator pureTemplate                                    ->
+            compilePureTemplate(parent, pureTemplate, loc);
         };
     }
 

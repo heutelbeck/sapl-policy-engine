@@ -19,6 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
 import lombok.val;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +31,7 @@ import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SubtemplateCompiler")
@@ -220,13 +222,24 @@ class SubtemplateCompilerTests {
                         Value.ofArray(Value.of(1), Value.of("a"))));
     }
 
+    @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("when template reads an attribute then subtemplate is an error")
-    @ValueSource(strings = { "[1, 2] :: <test.attr>", "subject :: <test.attr>", "undefined :: <test.attr>",
-            "<test.attr> :: <test.other>", "[1, 2] :: (@ + <test.attr>)", "[1] :: [2] :: <test.attr>" })
-    void whenTemplateReadsAttributeThenSubtemplateIsError(String source) {
-        assertThat(compileExpression(source)).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).isEqualTo(SubtemplateCompiler.ERROR_STREAMING_TEMPLATE));
+    @DisplayName("when the template reads an attribute then the expression is refused at the template")
+    void whenTheTemplateReadsAnAttributeThenTheExpressionIsRefusedAtTheTemplate(String expression, int start, int end) {
+        final ThrowingCallable compile = () -> compileExpression(expression);
+
+        assertThatThrownBy(compile).isInstanceOfSatisfying(SaplCompilerException.class,
+                refusal -> assertThat(refusal).hasMessage(SubtemplateCompiler.ERROR_TEMPLATE_READS_ATTRIBUTES)
+                        .extracting(SaplCompilerException::getLocation)
+                        .satisfies(location -> assertThat(location).isNotNull()
+                                .extracting(SourceLocation::start, SourceLocation::end).containsExactly(start, end)));
+    }
+
+    private static Stream<Arguments> whenTheTemplateReadsAnAttributeThenTheExpressionIsRefusedAtTheTemplate() {
+        return Stream.of(arguments("[1, 2] :: <test.attr>", 10, 21), arguments("subject :: <test.attr>", 11, 22),
+                arguments("undefined :: <test.attr>", 13, 24), arguments("(1 / 0) :: <test.attr>", 11, 22),
+                arguments("<test.attr> :: <test.other>", 15, 27), arguments("[1] :: [2] :: <test.attr>", 14, 25),
+                arguments("[1, 2] :: (@ + <test.attr>)", 11, 26), arguments("[1] :: <test.attr> :: 2", 7, 23));
     }
 
     @MethodSource

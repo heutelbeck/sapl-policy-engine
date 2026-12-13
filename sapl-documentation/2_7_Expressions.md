@@ -798,6 +798,8 @@ The `Expression` represents the replacement template. Within this expression, th
 
 - **Error and undefined values:** Error and undefined values are propagated without applying the template.
 
+`Expression` must not depend on an attribute finder (`<...>`). A document with such a subtemplate is refused when it is loaded.
+
 **Example: Array transformation**
 
 Given the variable `array` contains the following array:
