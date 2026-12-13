@@ -31,9 +31,12 @@ import org.antlr.v4.runtime.tree.ParseTreeWalker;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
 import io.sapl.grammar.antlr.SAPLLexer;
+import io.sapl.grammar.antlr.SAPLParser.AttributeFinderDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
+import io.sapl.grammar.antlr.SAPLParser.FilterStatementContext;
+import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyContext;
@@ -41,6 +44,7 @@ import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicySetContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicySetElementContext;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
+import io.sapl.grammar.antlr.SAPLParser.SignedNumberContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionStatementContext;
 import io.sapl.grammar.antlr.SAPLParserBaseListener;
@@ -52,8 +56,10 @@ import lombok.val;
  */
 public class SAPLValidator {
 
+    public static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET      = "Attribute finder steps not allowed in filter targets.";
     public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute access is forbidden in schema expressions.";
     public static final String ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = "The escape sequence '%s' denotes a bidirectional control character, which is not allowed in a text or a name.";
+    public static final String ERROR_INDEX_NOT_REPRESENTABLE         = "Array subscript '%s' is not a valid integer index.";
     public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
     public static final String ERROR_LONE_SURROGATE_ESCAPE           = "The escape sequence '%s' denotes one half of a surrogate pair, which is no character without the other half.";
 
@@ -84,14 +90,17 @@ public class SAPLValidator {
         case null, default                    -> { /* empty document */ }
         }
 
-        validateEscapes(sapl, errors::add);
+        validateTokensAndSteps(sapl, errors::add);
 
         return errors;
     }
 
-    // The lexer accepts every well-formed escape. What an escape denotes is checked
-    // here, without recursion, since a document may be deeply nested.
-    private void validateEscapes(SaplContext sapl, Consumer<ValidationError> errorConsumer) {
+    // The lexer accepts every well-formed escape and the grammar every number as
+    // an index and every step in the target of a filter statement. What an escape
+    // denotes, whether a number is an index and whether a step may stand in a
+    // target is checked here, without recursion, since a document may be deeply
+    // nested.
+    private void validateTokensAndSteps(SaplContext sapl, Consumer<ValidationError> errorConsumer) {
         new IterativeParseTreeWalker().walk(new SAPLParserBaseListener() {
             @Override
             public void visitTerminal(TerminalNode node) {
@@ -100,7 +109,46 @@ public class SAPLValidator {
                     StringEscapes.problemOf(token).ifPresent(errorConsumer);
                 }
             }
+
+            @Override
+            public void enterSignedNumber(SignedNumberContext signedNumber) {
+                validateIndex(signedNumber, errorConsumer);
+            }
+
+            @Override
+            public void enterFilterStatement(FilterStatementContext filterStatement) {
+                validateFilterTarget(filterStatement, errorConsumer);
+            }
         }, sapl);
+    }
+
+    // An index, a bound of a slice and a step of a slice are integers of 32 bit.
+    private void validateIndex(SignedNumberContext signedNumber, Consumer<ValidationError> errorConsumer) {
+        val text = signedNumber.getText();
+        try {
+            Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            val start = signedNumber.getStart();
+            errorConsumer.accept(new ValidationError(ERROR_INDEX_NOT_REPRESENTABLE.formatted(text), start.getLine(),
+                    start.getCharPositionInLine(), text));
+        }
+    }
+
+    // The target of a filter statement selects in the filtered value. An attribute
+    // finder step selects nothing in it.
+    private void validateFilterTarget(FilterStatementContext filterStatement, Consumer<ValidationError> errorConsumer) {
+        if (filterStatement.target == null) {
+            return;
+        }
+        for (val step : filterStatement.target.step()) {
+            if (step instanceof AttributeFinderDotStepContext finder) {
+                errorConsumer.accept(ValidationError.fromToken(ERROR_ATTRIBUTE_IN_FILTER_TARGET,
+                        finder.attributeFinderStep().LT().getSymbol()));
+            } else if (step instanceof HeadAttributeFinderDotStepContext finder) {
+                errorConsumer.accept(ValidationError.fromToken(ERROR_ATTRIBUTE_IN_FILTER_TARGET,
+                        finder.headAttributeFinderStep().PIPE_LT().getSymbol()));
+            }
+        }
     }
 
     // The grammar accepts any number of library segments so that a longer import

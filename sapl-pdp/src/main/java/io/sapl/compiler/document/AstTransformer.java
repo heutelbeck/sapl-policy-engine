@@ -45,6 +45,8 @@ import java.util.stream.Stream;
 import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_NOT_REPRESENTABLE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 
 /**
@@ -56,9 +58,7 @@ import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPOR
  */
 public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
-    static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET   = "Attribute finder steps not allowed in filter targets.";
     static final String ERROR_IMPORT_CONFLICT              = "Import conflict: '%s' already imported as '%s' from '%s'.";
-    static final String ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
     static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
     static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
     static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
@@ -799,11 +799,14 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         case RecursiveIndexDotDotStepContext c    ->
             new RecursiveIndexPath(parseSignedNumber(c.recursiveIndexStep().signedNumber()), loc);
         case BracketStepContext c                 -> buildSubscriptPath(c.subscript());
-        case AttributeFinderDotStepContext c      ->
+        // SAPLValidator refuses an attribute finder step in a filter target when a
+        // document is parsed. This guard keeps a transformer run without the validator
+        // from building a path with it.
+        case AttributeFinderDotStepContext c     ->
             throw new SaplCompilerException(ERROR_ATTRIBUTE_IN_FILTER_TARGET, loc);
-        case HeadAttributeFinderDotStepContext c  ->
+        case HeadAttributeFinderDotStepContext c ->
             throw new SaplCompilerException(ERROR_ATTRIBUTE_IN_FILTER_TARGET, loc);
-        default                                   ->
+        default                                  ->
             throw new SaplCompilerException(ERROR_UNKNOWN_PATH_ELEMENT.formatted(ctx.getClass().getSimpleName()), loc);
         };
     }
@@ -858,6 +861,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         };
     }
 
+    // SAPLValidator refuses a number that is no index when a document is parsed.
+    // This guard keeps a transformer run without the validator from failing with
+    // a number format exception.
     private int parseSignedNumber(SignedNumberContext ctx) {
         val text = ctx.getText();
         try {

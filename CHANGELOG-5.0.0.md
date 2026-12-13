@@ -65,6 +65,7 @@
 - A name in backticks holds any characters, also blanks, with the escape sequences of a string and `` \` `` for a backtick, for example `` subject.`first name` ``. After a dot stands a name: `subject."first name"` is no longer accepted, write `` subject.`first name` `` or `subject["first name"]`. Inside brackets stands a string: `` subject[`key`] `` is no longer accepted, write `subject["key"]`.
 - A string, and a name in backticks, ends on the line on which it starts. Write a line break inside it as `\n`.
 - A string or a name in backticks with an escape for one half of a surrogate pair, such as `"\uD83D"`, or for a bidirectional control character, such as `"\u202E"`, is refused.
+- An index, a bound of a slice or a step of a slice that is no integer of 32 bit, such as `subject[2147483648]` or `subject[1.5]`, and an attribute finder step in the target of a filter statement are reported with line and column when the document is parsed, also in the editor.
 - A policy or policy set that defines a variable named `subject`, `action`, `resource`, `environment`, `@` or `#` is refused, also when the name is written in backticks.
 - A PDP configuration with a variable of the empty name or of the name `subject`, `action`, `resource`, `environment`, `@` or `#` is refused. No policy could read such a variable.
 - A slice with a step of `0`, such as `[::0]`, selects no elements and is an empty array, as in JSONPath. Before, it was an error.

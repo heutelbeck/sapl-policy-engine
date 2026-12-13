@@ -17,8 +17,10 @@
  */
 package io.sapl.grammar.antlr;
 
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_NOT_REPRESENTABLE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -262,6 +264,68 @@ class SAPLValidatorTests {
                 arguments("an escaped backslash before u202A", "\"a\\\\u202Ab\""),
                 arguments("an escaped backslash before uD83D", "subject.`\\\\uD83D`"),
                 arguments("other escapes", "\"\\u0041\\n\\t\\\\\""));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("subscriptsThatAreNoIndex")
+    @DisplayName("an index, a slice bound or a slice step that is no 32 bit integer is refused where it stands")
+    void whenSubscriptIsNoIndexThenValidationError(String description, String expression, String subscript,
+            int column) {
+        val errors = validatePolicy("policy \"p\" permit " + expression + ";");
+
+        assertThat(errors).containsExactly(
+                new ValidationError(ERROR_INDEX_NOT_REPRESENTABLE.formatted(subscript), 1, column, subscript));
+    }
+
+    static Stream<Arguments> subscriptsThatAreNoIndex() {
+        return Stream.of(arguments("an index above the largest", "subject[2147483648]", "2147483648", 26),
+                arguments("an index below the smallest", "subject[-2147483649]", "-2147483649", 26),
+                arguments("an index with a fraction", "subject[1.5]", "1.5", 26),
+                arguments("an index with an exponent", "subject[1e2]", "1e2", 26),
+                arguments("a recursive index", "subject..[2147483648]", "2147483648", 28),
+                arguments("the start of a slice", "subject[2147483648:]", "2147483648", 26),
+                arguments("the end of a slice", "subject[:2147483648]", "2147483648", 27),
+                arguments("the step of a slice", "subject[::2147483648]", "2147483648", 28),
+                arguments("an index of a union", "subject[0, 2147483648]", "2147483648", 29),
+                arguments("an index in a filter target", "subject |- { @[2147483648] : f.g }", "2147483648", 33),
+                arguments("an index in a condition", "subject[?(@[1.5] > 0)]", "1.5", 30));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("attributeFindersInFilterTargets")
+    @DisplayName("an attribute finder step in the target of a filter statement is refused where it stands")
+    void whenFilterTargetHasAttributeFinderStepThenValidationError(String description, String expression,
+            String finderStart, int column) {
+        val errors = validatePolicy("policy \"p\" permit " + expression + ";");
+
+        assertThat(errors)
+                .containsExactly(new ValidationError(ERROR_ATTRIBUTE_IN_FILTER_TARGET, 1, column, finderStart));
+    }
+
+    static Stream<Arguments> attributeFindersInFilterTargets() {
+        return Stream.of(arguments("an attribute finder step", "subject |- { @.<a.b> : f.g }", "<", 33),
+                arguments("an attribute finder step after a key", "subject |- { @.x.<a.b> : f.g }", "<", 35),
+                arguments("a head attribute finder step", "subject |- { @.|<a.b> : f.g }", "|<", 33),
+                arguments("an attribute finder step with each", "subject |- { each @.<a.b> : f.g }", "<", 38),
+                arguments("in the second statement", "subject |- { @.x : f.g, @.<a.b> : f.g }", "<", 44));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("indicesAndFilterTargetsThatAreAccepted")
+    @DisplayName("an index in the range of 32 bit and an attribute finder outside of a filter target are accepted")
+    void whenIndexIsInRangeOrAttributeFinderIsOutsideFilterTargetThenNoValidationError(String description,
+            String expression) {
+        assertThat(validatePolicy("policy \"p\" permit " + expression + ";")).isEmpty();
+    }
+
+    static Stream<Arguments> indicesAndFilterTargetsThatAreAccepted() {
+        return Stream.of(arguments("the largest index", "subject[2147483647]"),
+                arguments("the smallest index", "subject[-2147483648]"),
+                arguments("a slice with a step", "subject[1:2:3]"),
+                arguments("a number that is no subscript", "subject[(2147483648)] == 1.5"),
+                arguments("an attribute finder on the filtered value", "subject.<a.b> |- { @.x : f.g }"),
+                arguments("an attribute finder in an argument", "subject |- { @.x : f.g(<a.b>) }"),
+                arguments("an attribute finder in an expression of the target", "subject |- { @[(<a.b>)] : f.g }"));
     }
 
     private List<ValidationError> validatePolicy(String input) {
