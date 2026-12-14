@@ -20,6 +20,7 @@ package io.sapl.compiler.policyset;
 import io.sapl.api.model.ReservedIdentifiers;
 import io.sapl.api.pdp.Decision;
 import io.sapl.ast.PolicySet;
+import io.sapl.ast.PolicySetVoterMetadata;
 import io.sapl.ast.VarDef;
 import io.sapl.compiler.combining.FirstVoteCompiler;
 import io.sapl.compiler.combining.PriorityVoteCompiler;
@@ -45,7 +46,8 @@ public class PolicySetCompiler {
 
     public static CompiledPolicySet compilePolicySet(PolicySet policySet, CompilationContext ctx) {
         compilePolicySetVariables(policySet, ctx);
-        val metadata         = policySet.metadata();
+        val metadata         = new PolicySetVoterMetadata(policySet.name(), ctx.getPdpId(), ctx.getConfigurationId(),
+                policySet.documentId(), policySet.algorithm(), policySet.outcome(), policySet.hasConstraints());
         val compiledPolicies = policySet.policies().stream().map(policy -> PolicyCompiler.compilePolicy(policy, ctx))
                 .toList();
         assertPolicyNamesAreUnique(compiledPolicies);

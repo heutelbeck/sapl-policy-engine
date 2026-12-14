@@ -28,7 +28,9 @@ import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.ast.Outcome;
+import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.document.Vote;
+import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.util.SaplTesting;
@@ -40,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -49,6 +52,7 @@ import static io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode.*;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PdpCompiler")
@@ -262,6 +266,38 @@ class PdpCompilerTests {
                 assertThat(metadata.configurationId()).isEqualTo("release-77");
                 assertThat(metadata.pdpId()).isEqualTo("test-pdp");
             });
+        }
+
+        private static final String WARD_SET = """
+                set "ward"
+                first or abstain errors propagate
+                policy "inner"
+                permit
+                """;
+
+        @Test
+        @DisplayName("every policy and policy set of a PDP carries the pdpId and configurationId of its configuration")
+        void whenCompilingThenEveryDocumentCarriesTheIdsOfItsConfiguration() {
+            val config  = new PDPConfiguration("test-pdp", "release-77",
+                    new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE), List.of(VALID_POLICY, WARD_SET),
+                    new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+            val context = new CompilationContext(config.pdpId(), config.configurationId(), config.data(),
+                    SaplTesting.FUNCTION_BROKER);
+
+            val vote = evaluate(PdpCompiler.compilePDPConfiguration(config, context), DEFAULT_SUBSCRIPTION);
+
+            assertThat(votersOf(vote))
+                    .extracting(VoterMetadata::name, VoterMetadata::pdpId, VoterMetadata::configurationId)
+                    .containsExactlyInAnyOrder(tuple("pdp voter", "test-pdp", "release-77"),
+                            tuple("test-policy", "test-pdp", "release-77"), tuple("ward", "test-pdp", "release-77"),
+                            tuple("inner", "test-pdp", "release-77"));
+        }
+
+        private static List<VoterMetadata> votersOf(Vote vote) {
+            val voters = new ArrayList<VoterMetadata>();
+            voters.add(vote.voter());
+            vote.contributingVotes().forEach(contributing -> voters.addAll(votersOf(contributing)));
+            return voters;
         }
     }
 

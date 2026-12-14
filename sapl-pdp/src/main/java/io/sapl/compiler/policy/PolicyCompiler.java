@@ -71,7 +71,8 @@ public class PolicyCompiler {
      */
     public CompiledPolicy compilePolicy(Policy policy, CompilationContext ctx) {
         ctx.resetForNextPolicy();
-        val           metadata              = policy.metadata();
+        val           metadata              = new PolicyVoterMetadata(policy.name(), ctx.getPdpId(),
+                ctx.getConfigurationId(), policy.documentId(), policy.outcome(), policy.hasConstraints());
         val           conditions            = compileConditions(policy.body().statements(), ctx);
         val           isApplicable          = compilePureSectionOfBodyExpression(conditions, policy.body());
         val           streamingSection      = compileStreamingSectionOfBodyExpression(conditions, policy.body());
