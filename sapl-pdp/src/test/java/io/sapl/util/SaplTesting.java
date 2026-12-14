@@ -431,7 +431,7 @@ public class SaplTesting {
      * the supplied attribute initial values, then asserts both produce
      * the expected decision and agree with each other.
      */
-    public static void assertStreamPathEquivalence(CompiledPolicySet compiled, Map<String, Value> attributes,
+    public static void assertStreamPathEquivalence(CompiledDocument compiled, Map<String, Value> attributes,
             EvaluationContext ctx, Decision expectedDecision) {
         try (val broker = new TestAttributeBroker()) {
             for (val entry : attributes.entrySet()) {

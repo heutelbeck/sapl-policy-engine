@@ -88,6 +88,25 @@ class SchemaValidatorCompilerTests {
         return new SchemaStatement(element, false, new Literal(schema, TEST_LOCATION), TEST_LOCATION);
     }
 
+    private enum Kleene {
+        TRUE,
+        FALSE,
+        ERROR;
+
+        static Kleene of(Value value) {
+            if (value instanceof ErrorValue) {
+                return ERROR;
+            }
+            return Value.TRUE.equals(value) ? TRUE : FALSE;
+        }
+    }
+
+    private static CompilationContext shortTextLimit() {
+        val context = compilationContext();
+        context.setCompilerOptions(CompilerOptions.of((ObjectValue) obj("regexMaxTextBytes", Value.of(8))));
+        return context;
+    }
+
     /**
      * Evaluates a CompiledExpression, handling both Value and PureOperator.
      * The validator compilation never returns StreamOperator.
@@ -160,6 +179,15 @@ class SchemaValidatorCompilerTests {
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
                     .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_OBJECT
                             .formatted(ValueKindNames.of(Value.UNDEFINED)));
+        }
+
+        @Test
+        @DisplayName("when schema reads the subscription then throws SaplCompilerException")
+        void whenSchemaReadsTheSubscriptionThenThrowsCompilerException() {
+            val schemas = List.of(enforcedVariableSchema(SubscriptionElement.SUBJECT, "resource"));
+            val ctx     = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_CONSTANT);
         }
 
         @MethodSource("nonObjectSchemas")
@@ -438,6 +466,56 @@ class SchemaValidatorCompilerTests {
     }
 
     @Nested
+    @DisplayName("ElementSchemaValidator")
+    class ElementSchemaValidatorTests {
+
+        // For a subject text longer than the text limit: its type is still checked, a
+        // pattern cannot search it.
+        private static final Value ACCEPTING = obj("type", Value.of("string"));
+        private static final Value REJECTING = obj("type", Value.of("number"));
+        private static final Value FAILING   = obj("type", Value.of("string"), "pattern", Value.of("^1"));
+
+        @MethodSource("kleeneCells")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the schemas of one element combine by Kleene OR")
+        void whenOneElementHasTwoSchemasThenResultFollowsKleeneOr(String label, Value firstSchema, Value secondSchema,
+                Kleene expected) {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, firstSchema),
+                    enforcedSchema(SubscriptionElement.SUBJECT, secondSchema));
+            val validator = compileValidator(schemas, shortTextLimit());
+            val ctx       = subscriptionContext("""
+                    {"subject": "123456789", "action": "read", "resource": "data"}
+                    """);
+            assertThat(Kleene.of(evaluate(validator, ctx))).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> kleeneCells() {
+            return Stream.of(arguments("accepting, accepting", ACCEPTING, ACCEPTING, Kleene.TRUE),
+                    arguments("accepting, rejecting", ACCEPTING, REJECTING, Kleene.TRUE),
+                    arguments("accepting, failing", ACCEPTING, FAILING, Kleene.TRUE),
+                    arguments("rejecting, accepting", REJECTING, ACCEPTING, Kleene.TRUE),
+                    arguments("rejecting, rejecting", REJECTING, REJECTING, Kleene.FALSE),
+                    arguments("rejecting, failing", REJECTING, FAILING, Kleene.ERROR),
+                    arguments("failing, accepting", FAILING, ACCEPTING, Kleene.TRUE),
+                    arguments("failing, rejecting", FAILING, REJECTING, Kleene.ERROR),
+                    arguments("failing, failing", FAILING, FAILING, Kleene.ERROR));
+        }
+
+        @Test
+        @DisplayName("when the schemas of one element are no alternative for another element then both elements must be valid")
+        void whenTwoElementsHaveSchemasThenAnAlternativeOfOneDoesNotValidateTheOther() {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ACCEPTING),
+                    enforcedSchema(SubscriptionElement.SUBJECT, REJECTING),
+                    enforcedSchema(SubscriptionElement.ACTION, REJECTING));
+            val validator = compileValidator(schemas, compilationContext());
+            val ctx       = subscriptionContext("""
+                    {"subject": "alice", "action": "read", "resource": "data"}
+                    """);
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.FALSE);
+        }
+    }
+
+    @Nested
     @DisplayName("CombinedElementValidator")
     class CombinedElementValidatorTests {
 
@@ -557,19 +635,6 @@ class SchemaValidatorCompilerTests {
         private static final SourceLocation FIRST_LOCATION  = new SourceLocation("test", "", 0, 10, 1, 1, 1, 11);
         private static final SourceLocation SECOND_LOCATION = new SourceLocation("test", "", 11, 21, 2, 1, 2, 11);
 
-        private enum Kleene {
-            TRUE,
-            FALSE,
-            ERROR;
-
-            static Kleene of(Value value) {
-                if (value instanceof ErrorValue) {
-                    return ERROR;
-                }
-                return Value.TRUE.equals(value) ? TRUE : FALSE;
-            }
-        }
-
         @MethodSource("kleeneCells")
         @ParameterizedTest(name = "{0}")
         @DisplayName("the schemas of two elements combine by Kleene AND, whichever element is declared first")
@@ -620,12 +685,6 @@ class SchemaValidatorCompilerTests {
             val objectSchema   = new Literal(obj("type", Value.of("object")), TEST_LOCATION);
             return List.of(new SchemaStatement(declaredFirst, true, objectSchema, FIRST_LOCATION),
                     new SchemaStatement(declaredSecond, true, objectSchema, SECOND_LOCATION));
-        }
-
-        private static CompilationContext shortTextLimit() {
-            val context = compilationContext();
-            context.setCompilerOptions(CompilerOptions.of((ObjectValue) obj("regexMaxTextBytes", Value.of(8))));
-            return context;
         }
 
         private static EvaluationContext subscriptionOf(String subjectJson, String actionJson) {

@@ -385,6 +385,32 @@ class PolicyCompilerTests {
                     a -> assertThat(a.resource()).isEqualTo(Value.of("classified")));
         }
 
+        @MethodSource("subjectsAndDecisions")
+        @ParameterizedTest(name = "subject {0} yields {1}")
+        @DisplayName("Constraints read from the subscription are evaluated only when the pure body matches")
+        void whenPureBodyAndPureConstraintsThenConstraintsFollowBody(String subject, Decision expected,
+                Value expectedObligations) {
+            val voter = compileToVoter("""
+                    policy "Patrician Audience Ledger"
+                    permit
+                    subject == "Rincewind";
+                    obligation { "visitor": subject }
+                    """);
+            val ctx   = evaluationContext(parseSubscription("""
+                    {"subject": "%s", "action": "flee", "resource": "Luggage"}
+                    """.formatted(subject)));
+            assertThat(voter).isInstanceOfSatisfying(PureVoter.class,
+                    pureVoter -> assertThat(pureVoter.vote(ctx).authorizationDecision()).satisfies(
+                            a -> assertThat(a.decision()).isEqualTo(expected),
+                            a -> assertThat(a.obligations()).isEqualTo(expectedObligations)));
+        }
+
+        static Stream<Arguments> subjectsAndDecisions() {
+            return Stream.of(
+                    arguments("Rincewind", Decision.PERMIT, Value.ofArray(obj("visitor", Value.of("Rincewind")))),
+                    arguments("Twoflower", Decision.NOT_APPLICABLE, Value.EMPTY_ARRAY));
+        }
+
         @Test
         @DisplayName("Deny policy evaluates to DENY when body condition matches")
         void whenDenyPolicyBodyMatchesThenDeny() {
@@ -578,6 +604,14 @@ class PolicyCompilerTests {
                     policy "Hex Overflow Error"
                     permit
                     transform 1/0
+                    """), arguments("Static errors in obligation throws SaplCompilerException", """
+                    policy "Hex Overflow Obligation"
+                    permit
+                    obligation 1/0
+                    """), arguments("Static errors in advice throws SaplCompilerException", """
+                    policy "Hex Overflow Advice"
+                    permit
+                    advice 1/0
                     """), arguments("Relative accessor in obligation throws SaplCompilerException", """
                     policy "Igor Organ Tracking Error"
                     permit
@@ -594,6 +628,45 @@ class PolicyCompilerTests {
         @DisplayName("Constraint validation errors")
         void constraintValidationErrors(String scenario, String policySource) {
             assertThatThrownBy(() -> compileToVoter(policySource)).isInstanceOf(SaplCompilerException.class);
+        }
+
+        static Stream<Arguments> constraintsFailingAtEvaluation() {
+            val division       = "1 / subject.zero";
+            val attribute      = "<test.attr>";
+            val attributeError = Value.error("attribute failed");
+            return Stream.of(arguments("pure obligation fails", "obligation " + division, Value.TRUE),
+                    arguments("pure advice fails", "advice " + division, Value.TRUE),
+                    arguments("pure transformation fails", "transform " + division, Value.TRUE),
+                    arguments("pure obligation fails beside an attribute",
+                            "obligation " + division + " advice " + attribute, Value.TRUE),
+                    arguments("pure advice fails beside an attribute",
+                            "obligation " + attribute + " advice " + division, Value.TRUE),
+                    arguments("pure transformation fails beside an attribute",
+                            "obligation " + attribute + " transform " + division, Value.TRUE),
+                    arguments("attribute of obligation fails", "obligation " + attribute, attributeError),
+                    arguments("attribute of advice fails", "advice " + attribute, attributeError),
+                    arguments("attribute of transformation fails", "transform " + attribute, attributeError));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("constraintsFailingAtEvaluation")
+        @DisplayName("a constraint that fails at evaluation makes the decision INDETERMINATE")
+        void whenConstraintFailsAtEvaluationThenIndeterminate(String scenario, String constraints, Value attribute)
+                throws InterruptedException {
+            val voter = compileToVoter("""
+                    policy "Hex Division Fault"
+                    permit
+                    %s
+                    """.formatted(constraints));
+            val ctx   = evaluationContext(parseSubscription("""
+                    {"subject": {"zero": 0}, "action": "compute", "resource": "Hex"}
+                    """));
+            try (val broker = new TestAttributeBroker()) {
+                broker.register("test.attr", attribute);
+                try (val stream = VoterEvaluator.evaluate(voter, ctx, broker)) {
+                    assertThat(stream.awaitNext().authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+                }
+            }
         }
     }
 
