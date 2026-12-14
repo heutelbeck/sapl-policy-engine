@@ -91,7 +91,12 @@ public class CombiningUtils {
             }
 
             if (isApplicable instanceof ErrorValue error) {
-                foldableVotes.add(Vote.error(error, policy.metadata()));
+                if (policy.applicabilityAndVote() instanceof StreamVoter) {
+                    // A streaming section that is FALSE dominates the error, so it decides.
+                    streamPolicies.add(policy);
+                } else {
+                    foldableVotes.add(Vote.error(error, policy.metadata()));
+                }
             } else if (isApplicable instanceof BooleanValue && voter instanceof Vote vote) {
                 foldableVotes.add(vote);
             } else if (voter instanceof StreamVoter) {
