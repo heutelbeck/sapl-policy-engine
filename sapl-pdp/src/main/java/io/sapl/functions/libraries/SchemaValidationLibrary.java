@@ -37,7 +37,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
 import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 import static java.util.function.Function.identity;
 
@@ -448,7 +448,8 @@ public class SchemaValidationLibrary {
         try {
             val schemaMap          = buildSchemaMap(externalSchemas);
             val schemaNode         = ValueJsonMarshaller.toJsonNode(jsonSchema);
-            val applicationProblem = problemOfApplying(schemaNode, schemaMap);
+            val application        = applicationOf(schemaNode, schemaMap);
+            val applicationProblem = application.problem();
             if (applicationProblem.isPresent()) {
                 return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, applicationProblem.get());
             }
@@ -462,7 +463,11 @@ public class SchemaValidationLibrary {
             if (validationSubject instanceof UndefinedValue) {
                 return createValidationResult(false, List.of());
             }
-            val subjectNode = ValueJsonMarshaller.toJsonNode(validationSubject);
+            val subjectNode    = ValueJsonMarshaller.toJsonNode(validationSubject);
+            val subjectProblem = application.problemOfApplyingTo(subjectNode);
+            if (subjectProblem.isPresent()) {
+                return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, subjectProblem.get());
+            }
             LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
                     LinearRegex.LIMITS.maxTextBytes());
             val errors = validator.validate(subjectNode);

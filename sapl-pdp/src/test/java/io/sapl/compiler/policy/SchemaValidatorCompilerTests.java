@@ -54,6 +54,8 @@ import tools.jackson.databind.JsonNode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static io.sapl.compiler.policy.SchemaValidatorCompiler.compileValidator;
+import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_NESTED_APPLICATIONS;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
 import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -317,6 +319,33 @@ class SchemaValidatorCompilerTests {
             val ctx     = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
                     .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(reason));
+        }
+
+        @Test
+        @DisplayName("a schema that references itself for a part of the subscription element validates an element as deep as the limit allows and is an error for a deeper one")
+        void whenRecursiveSchemaAppliesMoreSchemasThanAllowedToAnElementThenError() {
+            val schema      = ValueJsonMarshaller
+                    .json("""
+                            {"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
+                            """);
+            val application = applicationOf(ValueJsonMarshaller.toJsonNode(schema), Map.of());
+            val validator   = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext());
+            // The schema a, the four schemas of its body and the reference back to a for
+            // each level. The schema itself and the schema a for the text come on top.
+            val deepest      = (MAX_NESTED_APPLICATIONS - 2) / 6;
+            val within       = "[".repeat(deepest) + "\"o\"" + "]".repeat(deepest);
+            val tooDeep      = "[" + within + "]";
+            val reason       = application
+                    .problemOfApplyingTo(ValueJsonMarshaller.toJsonNode(ValueJsonMarshaller.json(tooDeep)))
+                    .orElseThrow();
+            val subscription = """
+                    {"subject": %s, "action": "read", "resource": "data"}
+                    """;
+            assertThat(List.of(evaluate(validator, subscriptionContext(subscription.formatted(within))),
+                    evaluate(validator, subscriptionContext(subscription.formatted(tooDeep)))))
+                    .containsExactly(Value.TRUE, Value.error(
+                            SchemaValidatorCompiler.ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason), TEST_LOCATION));
         }
 
         @Test
@@ -1114,6 +1143,7 @@ class SchemaValidatorCompilerTests {
             when(throwingSchema.validate(any(JsonNode.class)))
                     .thenThrow(new SchemaException(new IllegalStateException("boom")));
             val validator = new PrecompiledSchemaValidator(SubscriptionElement.SUBJECT, STRING_SCHEMA, throwingSchema,
+                    applicationOf(ValueJsonMarshaller.toJsonNode(STRING_SCHEMA), Map.of()),
                     LinearRegex.DEFAULT_MAX_TEXT_BYTES, TEST_LOCATION);
             val ctx       = subscriptionContext("""
                     { "subject": "anything", "action": "read", "resource": "data" }

@@ -10,6 +10,10 @@ whether a value reaches the subschema or not. An external schema without a '$sch
 dialect of the schema that references it. It sees the external schemas only: its reference to a
 schema that only the referencing schema identifies is an error.
 
+A schema applies at most 128 schemas within one another on a way on which each schema counts
+once, and at most 256 to a value. A schema that references itself for a part of the value applies
+its schemas again for each level of the value, so the deeper value is an error whatever it holds.
+
 The keywords 'pattern' and 'patternProperties' use the syntax of the Rust regex crate, as the
 operator '=~': a pattern matches any part of the text, '$' matches at its end only, and '\d', '\w',
 '\s' and '\b' follow Unicode. A schema with a pattern the regex crate refuses is an error wherever
@@ -1406,6 +1410,176 @@ jsonschema.isCompliant
 {"$defs":{"d0":{"not":{"$ref":"#/$defs/d1"}},"d1":{"not":{"$ref":"#/$defs/d2"}},"d2":{"not":{"$ref":"#/$defs/d3"}},"d3":{"not":{"$ref":"#/$defs/d4"}},"d4":{"not":{"$ref":"#/$defs/d5"}},"d5":{"not":{"$ref":"#/$defs/d6"}},"d6":{"not":{"$ref":"#/$defs/d7"}},"d7":{"not":{"$ref":"#/$defs/d8"}},"d8":{"not":{"$ref":"#/$defs/d9"}},"d9":{"not":{"$ref":"#/$defs/d10"}},"d10":{"not":{"$ref":"#/$defs/d11"}},"d11":{"not":{"$ref":"#/$defs/d12"}},"d12":{"not":{"$ref":"#/$defs/d13"}},"d13":{"not":{"$ref":"#/$defs/d14"}},"d14":{"not":{"$ref":"#/$defs/d15"}},"d15":{"not":{"$ref":"#/$defs/d16"}},"d16":{"not":{"$ref":"#/$defs/d17"}},"d17":{"not":{"$ref":"#/$defs/d18"}},"d18":{"not":{"$ref":"#/$defs/d19"}},"d19":{"not":{"$ref":"#/$defs/d20"}},"d20":{"not":{"$ref":"#/$defs/d21"}},"d21":{"not":{"$ref":"#/$defs/d22"}},"d22":{"not":{"$ref":"#/$defs/d23"}},"d23":{"not":{"$ref":"#/$defs/d24"}},"d24":{"not":{"$ref":"#/$defs/d25"}},"d25":{"not":{"$ref":"#/$defs/d26"}},"d26":{"not":{"$ref":"#/$defs/d27"}},"d27":{"not":{"$ref":"#/$defs/d28"}},"d28":{"not":{"$ref":"#/$defs/d29"}},"d29":{"not":{"$ref":"#/$defs/d30"}},"d30":{"not":{"$ref":"#/$defs/d31"}},"d31":{"not":{"$ref":"#/$defs/d32"}},"d32":{"not":{"$ref":"#/$defs/d33"}},"d33":{"not":{"$ref":"#/$defs/d34"}},"d34":{"not":{"$ref":"#/$defs/d35"}},"d35":{"not":{"$ref":"#/$defs/d36"}},"d36":{"not":{"$ref":"#/$defs/d37"}},"d37":{"not":{"$ref":"#/$defs/d38"}},"d38":{"not":{"$ref":"#/$defs/d39"}},"d39":{"not":{"$ref":"#/$defs/d40"}},"d40":{"not":{"$ref":"#/$defs/d41"}},"d41":{"not":{"$ref":"#/$defs/d42"}},"d42":{"not":{"$ref":"#/$defs/d43"}},"d43":{"not":{"$ref":"#/$defs/d44"}},"d44":{"not":{"$ref":"#/$defs/d45"}},"d45":{"not":{"$ref":"#/$defs/d46"}},"d46":{"not":{"$ref":"#/$defs/d47"}},"d47":{"not":{"$ref":"#/$defs/d48"}},"d48":{"not":{"$ref":"#/$defs/d49"}},"d49":{"not":{"$ref":"#/$defs/d50"}},"d50":{"not":{"$ref":"#/$defs/d51"}},"d51":{"not":{"$ref":"#/$defs/d52"}},"d52":{"not":{"$ref":"#/$defs/d53"}},"d53":{"not":{"$ref":"#/$defs/d54"}},"d54":{"not":{"$ref":"#/$defs/d55"}},"d55":{"not":{"$ref":"#/$defs/d56"}},"d56":{"not":{"$ref":"#/$defs/d57"}},"d57":{"not":{"$ref":"#/$defs/d58"}},"d58":{"not":{"$ref":"#/$defs/d59"}},"d59":{"not":{"$ref":"#/$defs/d60"}},"d60":{"not":{"$ref":"#/$defs/d61"}},"d61":{"not":{"$ref":"#/$defs/d62"}},"d62":{"not":{"$ref":"#/$defs/d63"}},"d63":{"not":{}}},"$ref":"#/$defs/d0"}
 ---
 error: Schema validation failed: The schema applies more than 128 schemas within one another.
+
+=== a schema that references itself below items through four allOf and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["o"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
+---
+value: true
+
+=== a schema that references itself below items through four allOf and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["o"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 43 levels.
+
+=== a tree schema that references itself below the items of a property and a value as deep as allowed
+jsonschema.isCompliant
+{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[null]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+{"type":"object","properties":{"name":{"type":"string"},"children":{"type":"array","items":{"anyOf":[{"type":"null"},{"$ref":"#"}]}}}}
+---
+value: true
+
+=== a tree schema that references itself below the items of a property and a value one level deeper than allowed
+jsonschema.isCompliant
+{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[null]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+{"type":"object","properties":{"name":{"type":"string"},"children":{"type":"array","items":{"anyOf":[{"type":"null"},{"$ref":"#"}]}}}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== a schema of 2019-09 that references itself below items by $recursiveRef and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$schema":"https://json-schema.org/draft/2019-09/schema","$recursiveAnchor":true,"items":{"$recursiveRef":"#"}}
+---
+value: true
+
+=== a schema of 2019-09 that references itself below items by $recursiveRef and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$schema":"https://json-schema.org/draft/2019-09/schema","$recursiveAnchor":true,"items":{"$recursiveRef":"#"}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== a schema that references itself below items by $dynamicRef and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$dynamicAnchor":"node","items":{"$dynamicRef":"#node"}}
+---
+value: true
+
+=== a schema that references itself below items by $dynamicRef and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$dynamicAnchor":"node","items":{"$dynamicRef":"#node"}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== a schema of draft 7 that references a definition of its own below its items and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"a":{"items":{"$ref":"#/definitions/a"}}},"$ref":"#/definitions/a"}
+---
+value: true
+
+=== a schema of draft 7 that references a definition of its own below its items and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"a":{"items":{"$ref":"#/definitions/a"}}},"$ref":"#/definitions/a"}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== an external schema that references itself below items through not twice and a value as deep as allowed
+jsonschema.isCompliantWithExternalSchemas
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$ref":"urn:ward:tree"}
+[{"$id":"urn:ward:tree","items":{"not":{"not":{"$ref":"urn:ward:tree"}}}}]
+---
+value: true
+
+=== an external schema that references itself below items through not twice and a value one level deeper than allowed
+jsonschema.isCompliantWithExternalSchemas
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$ref":"urn:ward:tree"}
+[{"$id":"urn:ward:tree","items":{"not":{"not":{"$ref":"urn:ward:tree"}}}}]
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 64 levels.
+
+=== a schema that references itself below additionalProperties and a value as deep as allowed
+jsonschema.isCompliant
+{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
+{"additionalProperties":{"$ref":"#"}}
+---
+value: true
+
+=== a schema that references itself below additionalProperties and a value one level deeper than allowed
+jsonschema.isCompliant
+{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
+{"additionalProperties":{"$ref":"#"}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== a schema that references itself below prefixItems and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"prefixItems":[{"$ref":"#"}]}
+---
+value: true
+
+=== a schema that references itself below prefixItems and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"prefixItems":[{"$ref":"#"}]}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== a schema that references itself below unevaluatedItems and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"unevaluatedItems":{"$ref":"#"}}
+---
+value: true
+
+=== a schema that references itself below unevaluatedItems and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"unevaluatedItems":{"$ref":"#"}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
+
+=== a schema that references itself below items by if and by then and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"items":{"if":{"$ref":"#"},"then":{"$ref":"#"}}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 86 levels.
+
+=== a schema that references itself below items through dependentSchemas and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"items":{"dependentSchemas":{"x":{"$ref":"#"}}}}
+---
+value: true
+
+=== a schema that references itself below items through dependentSchemas and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"items":{"dependentSchemas":{"x":{"$ref":"#"}}}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 86 levels.
+
+=== a schema that references itself below the items of its items and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"items":{"items":{"$ref":"#"}}}
+---
+value: true
+
+=== a schema that references itself below the items of its items and a value one level deeper than allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"items":{"items":{"$ref":"#"}}}
+---
+error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 171 levels.
+
+=== a dynamic reference below items that lands on the schema another resource binds and a value as deep as allowed
+jsonschema.isCompliant
+[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["o"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+{"$id": "https://example.com/root", "$ref": "inner", "$defs": {"bound": {"$dynamicAnchor": "T", "allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "inner"}]}]}]}, "inner": {"$id": "inner", "$defs": {"named": {"$dynamicAnchor": "T"}}, "items": {"$dynamicRef": "#T"}}}}
+---
+value: true
 
 === a schema that is its own reference
 jsonschema.isCompliant

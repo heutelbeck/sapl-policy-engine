@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.util;
 
+import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.val;
@@ -28,6 +29,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -49,14 +51,25 @@ import java.util.function.Predicate;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SchemaApplicationDepth {
 
-    static final String ERROR_ENDLESS_REFERENCE = "The reference '%s' leads back to its own schema without reading further into the value.";
-    static final String ERROR_SCHEMA_TOO_DEEP   = "The schema applies more than %d schemas within one another.";
+    static final String ERROR_ENDLESS_REFERENCE     = "The reference '%s' leads back to its own schema without reading further into the value.";
+    static final String ERROR_SCHEMA_TOO_DEEP       = "The schema applies more than %d schemas within one another.";
+    static final String ERROR_TOO_MANY_APPLICATIONS = "The schema applies more than %d schemas within one another to a value of %d levels.";
+
+    /**
+     * The most schemas a schema applies within one another to a value. A schema
+     * that references itself for a part of the value applies its schemas again
+     * for each level of the value.
+     */
+    public static final int MAX_NESTED_APPLICATIONS = 256;
 
     /**
      * The most schemas a schema applies within one another, counted through its
      * references. A reference back to a schema that is being applied counts once.
      */
     static final int MAX_SCHEMA_DEPTH = 128;
+
+    /** The levels of the deepest value, for a schema that stays within the limit for every value. */
+    private static final int ANY_LEVELS = Integer.MAX_VALUE;
 
     private static final String ANCHOR_SEPARATOR       = "#";
     private static final URI    BASE                   = URI.create("mem://inline");
@@ -95,6 +108,15 @@ public final class SchemaApplicationDepth {
     private static final Set<String> IN_PLACE_KEYWORDS = Set.of("allOf", "anyOf", DEPENDENCIES, DEPENDENT_SCHEMAS,
             "else", "if", "not", "oneOf", "then");
 
+    /**
+     * The keywords that apply their subschemas to a part of the value: an element,
+     * the value of a property or the name of a property. Every other keyword
+     * applies them to the same value as its own schema.
+     */
+    private static final Set<String> PART_KEYWORDS = Set.of("additionalItems", "additionalProperties", "contains",
+            "items", "patternProperties", PREFIX_ITEMS, "properties", "propertyNames", UNEVALUATED_ITEMS,
+            UNEVALUATED_PROPERTIES);
+
     /** The keywords that apply the schema they name to the same value as their own schema. */
     private static final List<String> REFERENCE_KEYWORDS = List.of("$ref", DYNAMIC_REFERENCE, RECURSIVE_REFERENCE);
 
@@ -113,6 +135,9 @@ public final class SchemaApplicationDepth {
 
     /** Whether a schema that was asked applies too many schemas to the same value. */
     private boolean tooDeepInPlace;
+
+    /** Whether a reference leads back to a schema that is being applied. */
+    private boolean leadsBack;
 
     /** The provided documents that no reference has named. */
     private final Set<JsonNode> unnamed = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -135,6 +160,19 @@ public final class SchemaApplicationDepth {
      * schema can be applied
      */
     public static Optional<String> problemOfApplying(JsonNode schema, Map<String, JsonNode> provided) {
+        return applicationOf(schema, provided).problem();
+    }
+
+    /**
+     * Tells how a schema is applied to values: why it cannot be applied to any
+     * value, as {@link #problemOfApplying} describes it, and for how many levels
+     * of a value it stays within {@link #MAX_NESTED_APPLICATIONS}.
+     *
+     * @param schema the schema to validate with
+     * @param provided the schemas the schema may reference, by their {@code $id}
+     * @return the application of the schema
+     */
+    public static SchemaApplication applicationOf(JsonNode schema, Map<String, JsonNode> provided) {
         val walk = new SchemaApplicationDepth();
         walk.resources.put(BASE, schema);
         walk.index(schema, BASE, Draft.DRAFT_2020_12);
@@ -149,13 +187,72 @@ public final class SchemaApplicationDepth {
             }
         }
         if (walk.height(schema, 1) == TOO_DEEP) {
-            return Optional.of(ERROR_SCHEMA_TOO_DEEP.formatted(MAX_SCHEMA_DEPTH));
+            return new SchemaApplication(ERROR_SCHEMA_TOO_DEEP.formatted(MAX_SCHEMA_DEPTH), ANY_LEVELS);
         }
         val endlessReference = walk.endlessReference(schema);
         if (walk.tooDeepInPlace) {
-            return Optional.of(ERROR_SCHEMA_TOO_DEEP.formatted(MAX_SCHEMA_DEPTH));
+            return new SchemaApplication(ERROR_SCHEMA_TOO_DEEP.formatted(MAX_SCHEMA_DEPTH), ANY_LEVELS);
         }
-        return Optional.ofNullable(endlessReference).map(ERROR_ENDLESS_REFERENCE::formatted);
+        if (endlessReference != null) {
+            return new SchemaApplication(ERROR_ENDLESS_REFERENCE.formatted(endlessReference), ANY_LEVELS);
+        }
+        // Only a schema that is applied again for a part of the value applies more
+        // schemas within one another the deeper the value is.
+        return new SchemaApplication(null, walk.leadsBack ? walk.deepestValueLevels(schema) : ANY_LEVELS);
+    }
+
+    /**
+     * How a schema is applied to values.
+     *
+     * @param problemOfTheSchema why the schema cannot be applied to any value, as
+     * a sentence for a message to end with, or {@code null} if it can be applied
+     * @param deepestValueLevels how many arrays and objects lie within one another
+     * at most in a value for which the schema stays within
+     * {@link #MAX_NESTED_APPLICATIONS}
+     */
+    public record SchemaApplication(@Nullable String problemOfTheSchema, int deepestValueLevels) {
+
+        /**
+         * Describes why the schema cannot be applied to any value.
+         *
+         * @return the reason as a sentence for a message to end with, or empty if the
+         * schema can be applied
+         */
+        public Optional<String> problem() {
+            return Optional.ofNullable(problemOfTheSchema);
+        }
+
+        /**
+         * Describes why the schema cannot be applied to a value: it applies more than
+         * {@link #MAX_NESTED_APPLICATIONS} schemas within one another to it. The
+         * validator applies them by recursion.
+         *
+         * @param value the value to validate
+         * @return the reason as a sentence for a message to end with, or empty if the
+         * schema can be applied to the value
+         */
+        public Optional<String> problemOfApplyingTo(JsonNode value) {
+            if (deepestValueLevels == ANY_LEVELS) {
+                return Optional.empty();
+            }
+            val levels = levelsOf(value);
+            if (levels <= deepestValueLevels) {
+                return Optional.empty();
+            }
+            return Optional.of(ERROR_TOO_MANY_APPLICATIONS.formatted(MAX_NESTED_APPLICATIONS, levels));
+        }
+
+        /** How many arrays and objects lie within one another at most in the value. */
+        private static int levelsOf(JsonNode value) {
+            if (!value.isContainer()) {
+                return 0;
+            }
+            var deepest = 0;
+            for (val part : value.values()) {
+                deepest = Math.max(deepest, levelsOf(part));
+            }
+            return deepest + 1;
+        }
     }
 
     /**
@@ -201,6 +298,7 @@ public final class SchemaApplicationDepth {
      */
     private int height(JsonNode schema, int level) {
         if (open.contains(schema)) {
+            leadsBack = true;
             return 0;
         }
         val known = heights.get(schema);
@@ -329,20 +427,169 @@ public final class SchemaApplicationDepth {
      * reference and nothing else.
      */
     private List<JsonNode> applied(JsonNode schema, Predicate<String> keywords) {
-        val draft   = drafts.getOrDefault(schema, Draft.DRAFT_2020_12);
-        val applied = new ArrayList<JsonNode>();
-        if (!(draft.isOnlyAReference() && schema.has("$ref"))) {
-            for (val member : schema.properties()) {
-                if (keywords.test(member.getKey())) {
-                    addSubschemas(member.getKey(), member.getValue(), applied);
-                }
-            }
-        }
+        val applied = subschemas(schema, keywords);
         for (val keyword : REFERENCE_KEYWORDS) {
             addTarget(schema, schema.get(keyword), applied);
         }
         applied.removeIf(subschema -> !subschema.isObject() && !subschema.isBoolean());
         return applied;
+    }
+
+    /**
+     * The subschemas the schema itself applies to a value under the keywords. Up
+     * to draft 7, a schema with a reference is that reference and nothing else.
+     */
+    private List<JsonNode> subschemas(JsonNode schema, Predicate<String> keywords) {
+        val draft      = drafts.getOrDefault(schema, Draft.DRAFT_2020_12);
+        val subschemas = new ArrayList<JsonNode>();
+        if (!(draft.isOnlyAReference() && schema.has("$ref"))) {
+            for (val member : schema.properties()) {
+                if (keywords.test(member.getKey())) {
+                    addSubschemas(member.getKey(), member.getValue(), subschemas);
+                }
+            }
+        }
+        subschemas.removeIf(subschema -> !subschema.isObject() && !subschema.isBoolean());
+        return subschemas;
+    }
+
+    /**
+     * The levels of the deepest value for which the schema applies at most
+     * {@link #MAX_NESTED_APPLICATIONS} schemas within one another. With each level
+     * of the value, the schemas applied to a part of it come on top. The count
+     * ends where a level more adds nothing, where it passes the limit or with the
+     * deepest value.
+     */
+    private int deepestValueLevels(JsonNode schema) {
+        val applications = applicationsFrom(schema);
+        val ordered      = applications.appliedFirst();
+        var nested       = applications.nested(ordered, null);
+        var levels       = 0;
+        while (nested[0] <= MAX_NESTED_APPLICATIONS) {
+            if (levels >= ValueJsonMarshaller.MAX_DEPTH) {
+                return ANY_LEVELS;
+            }
+            val withALevelMore = applications.nested(ordered, nested);
+            if (Arrays.equals(withALevelMore, nested)) {
+                return ANY_LEVELS;
+            }
+            nested = withALevelMore;
+            levels++;
+        }
+        return levels - 1;
+    }
+
+    /**
+     * The applications of the schema and of every schema it applies, also through
+     * its references. The schema itself has the place 0.
+     */
+    private Applications applicationsFrom(JsonNode schema) {
+        val places         = new IdentityHashMap<JsonNode, Integer>();
+        val schemas        = new ArrayList<JsonNode>();
+        val toTheSameValue = new ArrayList<int[]>();
+        val toAPart        = new ArrayList<int[]>();
+        places.put(schema, 0);
+        schemas.add(schema);
+        for (var place = 0; place < schemas.size(); place++) {
+            val applying = schemas.get(place);
+            if (applying.isObject()) {
+                val draft = drafts.getOrDefault(applying, Draft.DRAFT_2020_12);
+                toTheSameValue.add(
+                        placesOf(applied(applying, keyword -> draft.reads(keyword) && !PART_KEYWORDS.contains(keyword)),
+                                places, schemas));
+                toAPart.add(placesOf(
+                        subschemas(applying, keyword -> draft.reads(keyword) && PART_KEYWORDS.contains(keyword)),
+                        places, schemas));
+            } else {
+                toTheSameValue.add(new int[0]);
+                toAPart.add(new int[0]);
+            }
+        }
+        return new Applications(toTheSameValue, toAPart);
+    }
+
+    /** The place of each schema. A schema met for the first time gets the next one. */
+    private static int[] placesOf(List<JsonNode> applied, Map<JsonNode, Integer> places, List<JsonNode> schemas) {
+        val placesOfApplied = new int[applied.size()];
+        for (var index = 0; index < placesOfApplied.length; index++) {
+            val subschema = applied.get(index);
+            placesOfApplied[index] = places.computeIfAbsent(subschema, met -> {
+                schemas.add(met);
+                return schemas.size() - 1;
+            });
+        }
+        return placesOfApplied;
+    }
+
+    /**
+     * The places of the schemas each schema applies, by the place of the applying
+     * schema.
+     *
+     * @param toTheSameValue the schemas applied to the same value as the applying
+     * schema, also those its references name
+     * @param toAPart the schemas applied to a part of that value
+     */
+    private record Applications(List<int[]> toTheSameValue, List<int[]> toAPart) {
+
+        /**
+         * The places in an order in which each schema follows the schemas it applies
+         * to the same value. A schema that such applications lead back to has no
+         * place in that order, and neither has a schema that leads to one.
+         */
+        List<Integer> appliedFirst() {
+            val count      = toTheSameValue.size();
+            val waitingFor = new int[count];
+            val applying   = new ArrayList<List<Integer>>(count);
+            for (var place = 0; place < count; place++) {
+                applying.add(new ArrayList<>());
+            }
+            for (var place = 0; place < count; place++) {
+                for (val applied : toTheSameValue.get(place)) {
+                    applying.get(applied).add(place);
+                    waitingFor[place]++;
+                }
+            }
+            val ordered = new ArrayList<Integer>(count);
+            for (var place = 0; place < count; place++) {
+                if (waitingFor[place] == 0) {
+                    ordered.add(place);
+                }
+            }
+            for (var next = 0; next < ordered.size(); next++) {
+                for (val by : applying.get(ordered.get(next))) {
+                    waitingFor[by]--;
+                    if (waitingFor[by] == 0) {
+                        ordered.add(by);
+                    }
+                }
+            }
+            return ordered;
+        }
+
+        /**
+         * For each place, the most schemas that are applied within one another from
+         * the schema there on, itself included. An application to the same value is
+         * followed freely. An application to a part leads to what
+         * {@code throughOneLevelLess} holds for the applied schema, or nowhere
+         * without it. {@link Integer#MAX_VALUE} for a schema outside the order.
+         */
+        int[] nested(List<Integer> ordered, int @Nullable [] throughOneLevelLess) {
+            val nested = new int[toTheSameValue.size()];
+            Arrays.fill(nested, Integer.MAX_VALUE);
+            for (val place : ordered) {
+                var deepest = 0;
+                for (val applied : toTheSameValue.get(place)) {
+                    deepest = Math.max(deepest, nested[applied]);
+                }
+                if (throughOneLevelLess != null) {
+                    for (val applied : toAPart.get(place)) {
+                        deepest = Math.max(deepest, throughOneLevelLess[applied]);
+                    }
+                }
+                nested[place] = deepest == Integer.MAX_VALUE ? deepest : deepest + 1;
+            }
+            return nested;
+        }
     }
 
     /** Adds the subschemas the value of a keyword holds. */

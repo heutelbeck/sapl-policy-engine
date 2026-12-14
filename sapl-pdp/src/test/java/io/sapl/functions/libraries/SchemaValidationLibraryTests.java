@@ -44,6 +44,8 @@ import java.util.stream.Stream;
 
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_NESTED_APPLICATIONS;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
 import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
 import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 import static io.sapl.functions.libraries.SchemaValidationLibrary.*;
@@ -487,6 +489,36 @@ class SchemaValidationLibraryTests {
     }
 
     @Test
+    @DisplayName("a schema that references itself for a part of the value validates a value as deep as the limit allows and is an error for a deeper one, whatever it holds")
+    void whenRecursiveSchemaAppliesMoreSchemasThanAllowedToAValueThenError() {
+        val schema      = (ObjectValue) json(
+                """
+                        {"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
+                        """);
+        val application = applicationOf(ValueJsonMarshaller.toJsonNode(schema), Map.of());
+        // The schema a, the four schemas of its body and the reference back to a for each
+        // level. The schema itself and the schema a for the text come on top of the levels.
+        val deepest = (MAX_NESTED_APPLICATIONS - 2) / 6;
+        val tooDeep = nestedArrays(deepest + 1, "o");
+        val reason  = application.problemOfApplyingTo(ValueJsonMarshaller.toJsonNode(tooDeep)).orElseThrow();
+        assertThat(List.of(isCompliant(nestedArrays(deepest, "o"), schema),
+                isCompliant(nestedArrays(deepest, "no"), schema), isCompliant(tooDeep, schema),
+                validate(tooDeep, schema), isCompliant(nestedArrays(deepest + 1, "no"), schema)))
+                .containsExactly(Value.TRUE, Value.FALSE, Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)),
+                        Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)),
+                        Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    // Arrays within one another around a text.
+    private static Value nestedArrays(int levels, String text) {
+        Value value = Value.of(text);
+        for (var level = 0; level < levels; level++) {
+            value = Value.ofArray(value);
+        }
+        return value;
+    }
+
+    @Test
     @DisplayName("a provided schema that declares no dialect is read by the dialect of the schema that references it")
     void whenProvidedSchemaDeclaresNoDialectThenItIsReadByTheDialectOfTheReferencingSchema() {
         val schema    = (ObjectValue) json("""
@@ -560,19 +592,24 @@ class SchemaValidationLibraryTests {
 
     @Test
     @Timeout(30)
-    @DisplayName("a recursive schema whose application to a value as deep as allowed exhausts the stack is an error that says so, not an escape")
+    @DisplayName("a recursive schema whose application to a value within the limit exhausts the stack of a thread with a small one is an error that says so, not an escape")
     void whenApplyingSchemaExhaustsStackThenError() throws InterruptedException {
-        val body    = 100;
-        val levels  = 499;
-        val subject = json("[".repeat(levels) + "1" + "]".repeat(levels));
-        val schema  = (ObjectValue) json("""
+        val body = 4;
+        // The schema a, its body and the reference back to a for each level. The schema
+        // itself and the schema a for the number come on top of the levels.
+        val levels              = (MAX_NESTED_APPLICATIONS - 2) / (1 + body + 1);
+        val subject             = json("[".repeat(levels) + "1" + "]".repeat(levels));
+        val schema              = (ObjectValue) json("""
                 {"$defs": {"a": {"items": %s{"$ref": "#/$defs/a"}%s}}, "$ref": "#/$defs/a"}
                 """.formatted("{\"allOf\": [".repeat(body), "]}".repeat(body)));
-        val answer  = new AtomicReference<Value>();
-        val thread  = new Thread(null, () -> answer.set(isCompliant(subject, schema)), "small-stack", 1024 * 1024);
+        val answer              = new AtomicReference<Value>();
+        val thread              = new Thread(null, () -> answer.set(isCompliant(subject, schema)), "small-stack",
+                64 * 1024);
+        val onTheStackOfTheTest = isCompliant(subject, schema);
         thread.start();
         thread.join();
-        assertThat(answer.get()).isEqualTo(Value.error(ERROR_STACK_EXHAUSTED));
+        assertThat(List.of(onTheStackOfTheTest, answer.get())).containsExactly(Value.TRUE,
+                Value.error(ERROR_STACK_EXHAUSTED));
     }
 
     private static Arguments numericConstraint(String description, String subject, String keyword, String operand,

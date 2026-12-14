@@ -28,6 +28,7 @@ import io.sapl.compiler.expressions.ExpressionCompiler;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.LinearRegularExpressionFactory;
+import io.sapl.compiler.util.SchemaApplicationDepth.SchemaApplication;
 import io.sapl.compiler.util.SchemaErrors;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
@@ -47,7 +48,7 @@ import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
 import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 
 /**
@@ -144,7 +145,8 @@ public class SchemaValidatorCompiler {
             val schemaNode         = ValueJsonMarshaller.toJsonNode(constantSchema);
             val source             = sourceByDialect
                     .apply(SpecificationVersion.fromSchemaNode(schemaNode).orElse(SpecificationVersion.DRAFT_2020_12));
-            val applicationProblem = problemOfApplying(schemaNode, source.providedSchemas());
+            val application        = applicationOf(schemaNode, source.providedSchemas());
+            val applicationProblem = application.problem();
             if (applicationProblem.isPresent()) {
                 throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(applicationProblem.get()),
                         location);
@@ -155,7 +157,8 @@ public class SchemaValidatorCompiler {
             if (problem.isPresent()) {
                 throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(problem.get()), location);
             }
-            return new PrecompiledSchemaValidator(element, constantSchema, precompiledSchema, maxTextBytes, location);
+            return new PrecompiledSchemaValidator(element, constantSchema, precompiledSchema, application, maxTextBytes,
+                    location);
         } catch (SchemaException e) {
             throw new SaplCompilerException(SchemaErrors.describe(e, ERROR_SCHEMA_INVALID_JSON_SCHEMA), e, location);
         } catch (IllegalArgumentException e) {
@@ -233,6 +236,7 @@ public class SchemaValidatorCompiler {
             SubscriptionElement element,
             ObjectValue schemaSource,
             Schema schema,
+            SchemaApplication application,
             int maxTextBytes,
             SourceLocation location) implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(PrecompiledSchemaValidator.class);
@@ -261,6 +265,10 @@ public class SchemaValidatorCompiler {
          */
         Value validate(JsonNode elementNode) {
             try {
+                val problem = application.problemOfApplyingTo(elementNode);
+                if (problem.isPresent()) {
+                    return Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(problem.get()), location);
+                }
                 LinearRegularExpressionFactory.requireSearchablePropertyNames(elementNode, maxTextBytes);
                 val messages = schema.validate(elementNode);
                 return messages.isEmpty() ? Value.TRUE : Value.FALSE;

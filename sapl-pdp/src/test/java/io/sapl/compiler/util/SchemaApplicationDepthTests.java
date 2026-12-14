@@ -40,7 +40,10 @@ import java.util.stream.Stream;
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.compiler.util.SchemaApplicationDepth.ERROR_ENDLESS_REFERENCE;
 import static io.sapl.compiler.util.SchemaApplicationDepth.ERROR_SCHEMA_TOO_DEEP;
+import static io.sapl.compiler.util.SchemaApplicationDepth.ERROR_TOO_MANY_APPLICATIONS;
+import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_NESTED_APPLICATIONS;
 import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_SCHEMA_DEPTH;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
 import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
 import static io.sapl.functions.libraries.SchemaValidationLibrary.isCompliant;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,8 +52,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("SchemaApplicationDepth")
 class SchemaApplicationDepthTests {
 
-    private static final String DRAFT_7       = SpecificationVersion.DRAFT_7.getDialectId();
-    private static final String DRAFT_2019_09 = SpecificationVersion.DRAFT_2019_09.getDialectId();
+    private static final int    APPLICATORS_IN_A_BODY = 4;
+    private static final String DRAFT_7               = SpecificationVersion.DRAFT_7.getDialectId();
+    private static final String DRAFT_2019_09         = SpecificationVersion.DRAFT_2019_09.getDialectId();
 
     private static Optional<String> problemOf(ObjectValue schema) {
         return problemOfApplying(ValueJsonMarshaller.toJsonNode(schema), Map.of());
@@ -209,6 +213,68 @@ class SchemaApplicationDepthTests {
                 isCompliant(Value.of(1), chainedSchema(MAX_SCHEMA_DEPTH)));
         assertThat(answers).containsExactly(Value.of((MAX_SCHEMA_DEPTH - 1) % 2 == 0), Value.TRUE,
                 Value.of((MAX_SCHEMA_DEPTH - 1) / 2 % 2 == 0));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a schema that references itself for a part of the value can be applied to a value as deep as the limit allows and to no deeper one")
+    void whenSchemaReferencesItselfForAPartOfTheValueThenTheLevelsOfTheValueAreLimited(String applicator, String body,
+            int appliedByAnApplicator) {
+        val application = applicationOf(ValueJsonMarshaller.toJsonNode(json(recursiveSchema(body))), Map.of());
+        // The schema a, its body and the reference back to a for each level. The schema
+        // itself and the schema a for the text come on top of the levels.
+        val deepest = (MAX_NESTED_APPLICATIONS - 2) / (1 + APPLICATORS_IN_A_BODY * appliedByAnApplicator + 1);
+        assertThat(List.of(application.problemOfApplyingTo(nestedArrays(deepest)),
+                application.problemOfApplyingTo(nestedArrays(deepest + 1)),
+                application.problemOfApplyingTo(nestedArrays(ValueJsonMarshaller.MAX_DEPTH - 1))))
+                .containsExactly(Optional.empty(),
+                        Optional.of(ERROR_TOO_MANY_APPLICATIONS.formatted(MAX_NESTED_APPLICATIONS, deepest + 1)),
+                        Optional.of(ERROR_TOO_MANY_APPLICATIONS.formatted(MAX_NESTED_APPLICATIONS,
+                                ValueJsonMarshaller.MAX_DEPTH - 1)));
+    }
+
+    // The applicator, how one of them is written around the schema X, and the schemas
+    // it applies within one another.
+    private static Stream<Arguments> whenSchemaReferencesItselfForAPartOfTheValueThenTheLevelsOfTheValueAreLimited() {
+        return Stream.of(arguments("allOf", """
+                {"allOf": [{}, X]}""", 1), arguments("anyOf", """
+                {"anyOf": [X, false]}""", 1), arguments("oneOf", """
+                {"oneOf": [false, X]}""", 1), arguments("not", """
+                {"not": {"not": X}}""", 2), arguments("if", """
+                {"if": X, "then": {}, "else": false}""", 1), arguments("then", """
+                {"if": {}, "then": X}""", 1));
+    }
+
+    @Test
+    @DisplayName("a schema that does not reference itself can be applied to a value of any depth")
+    void whenSchemaDoesNotReferenceItselfThenTheLevelsOfTheValueAreNotLimited() {
+        val nested      = """
+                {"items": {"items": {"type": "string"}}}
+                """;
+        val application = applicationOf(ValueJsonMarshaller.toJsonNode(json(nested)), Map.of());
+        assertThat(application.problemOfApplyingTo(nestedArrays(ValueJsonMarshaller.MAX_DEPTH - 1))).isEmpty();
+    }
+
+    // A schema that references itself below items and applies the applicators of a body
+    // for each level of the value.
+    private static String recursiveSchema(String body) {
+        var applied = """
+                {"$ref": "#/$defs/a"}""";
+        for (var applicator = 0; applicator < APPLICATORS_IN_A_BODY; applicator++) {
+            applied = body.replace("X", applied);
+        }
+        return """
+                {"$defs": {"a": {"maxLength": 1, "items": %s}}, "$ref": "#/$defs/a"}
+                """.formatted(applied);
+    }
+
+    // Arrays within one another around a text.
+    private static JsonNode nestedArrays(int levels) {
+        Value value = Value.of("o");
+        for (var level = 0; level < levels; level++) {
+            value = Value.ofArray(value);
+        }
+        return ValueJsonMarshaller.toJsonNode(value);
     }
 
     @Test
