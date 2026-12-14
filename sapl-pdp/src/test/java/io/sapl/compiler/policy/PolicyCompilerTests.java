@@ -22,6 +22,8 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
+import io.sapl.ast.Outcome;
+import io.sapl.ast.PolicyVoterMetadata;
 import io.sapl.attributes.broker.api.TestAttributeBroker;
 import io.sapl.compiler.document.PureVoter;
 import io.sapl.compiler.document.StreamVoter;
@@ -1035,6 +1037,24 @@ class PolicyCompilerTests {
                     assertThat(stream.awaitNext().authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
                 }
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Body voter with a section of the wrong kind")
+    class MisplacedSectionTests {
+
+        @Test
+        @DisplayName("votes INDETERMINATE instead of throwing when the section without attributes reads attributes")
+        void whenSectionWithoutAttributesIsAStreamOperatorThenBodyVoterVotesIndeterminate() {
+            val metadata = new PolicyVoterMetadata("p", "pdp", "configuration", "p", Outcome.PERMIT, false);
+            val section  = compileExpression("<ward.open>");
+            val voter    = new PolicyCompiler.PolicyBodyVoter(section, Value.TRUE, Vote.abstain(metadata), metadata);
+            val result   = voter.evaluate(rincewindContext());
+            assertThat(result.vote()).satisfies(
+                    vote -> assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    vote -> assertThat(vote.errors())
+                            .containsExactly(Value.error(PolicyCompiler.ERROR_UNEXPECTED_IS_APPLICABLE_TYPE)));
         }
     }
 }

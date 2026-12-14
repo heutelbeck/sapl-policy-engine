@@ -19,6 +19,7 @@ package io.sapl.compiler.policy;
 
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.Decision;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.*;
 import io.sapl.compiler.document.*;
 import io.sapl.compiler.expressions.*;
@@ -52,15 +53,18 @@ import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 @UtilityClass
 public class PolicyCompiler {
 
+    private static final String KIND_PURE_OPERATOR   = "a pure operator";
+    private static final String KIND_STREAM_OPERATOR = "a stream operator";
+
     static final String        ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s";
     public static final String ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S              = "Policy attempted to redefine variable '%s'.";
     static final String        ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
-    static final String        ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
+    static final String        ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "The conditions that read attributes must compile to true or a stream operator, but compiled to %s. This indicates an implementation bug.";
     static final String        ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s";
-    static final String        ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
+    static final String        ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "The constraints of a policy that votes without attributes must not read attributes. This indicates an implementation bug.";
     static final String        ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
     static final String        ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s";
-    static final String        ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
+    static final String        ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "The conditions that read no attribute must compile to a Boolean, an error or a pure operator. This indicates an implementation bug.";
 
     /**
      * Compiles a policy AST into an executable compiled policy.
@@ -177,8 +181,16 @@ public class PolicyCompiler {
         if (streamingPartOfBody instanceof StreamOperator so) {
             return new PolicyBodyVoter(Value.TRUE, so, constraintsVoter, voterMetadata);
         }
-        throw new SaplCompilerException(ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S
-                .formatted(streamingPartOfBody.getClass().getSimpleName()), location);
+        throw new SaplCompilerException(
+                ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S.formatted(kindOf(streamingPartOfBody)), location);
+    }
+
+    private static String kindOf(CompiledExpression expression) {
+        return switch (expression) {
+        case Value value            -> ValueKindNames.of(value);
+        case PureOperator ignored   -> KIND_PURE_OPERATOR;
+        case StreamOperator ignored -> KIND_STREAM_OPERATOR;
+        };
     }
 
     /**
@@ -344,8 +356,11 @@ public class PolicyCompiler {
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
             // Eval the pure section of the body
-            val applicabilityValue = applicability instanceof PureOperator pure ? pure.evaluate(ctx)
-                    : (Value) applicability;
+            val applicabilityValue = switch (applicability) {
+            case PureOperator pure      -> pure.evaluate(ctx);
+            case Value value            -> value;
+            case StreamOperator ignored -> Value.error(ERROR_UNEXPECTED_IS_APPLICABLE_TYPE);
+            };
             if (applicabilityValue instanceof BooleanValue(var applicable) && !applicable) {
                 // If now known to be false -> short circuit to abstain
                 return new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies());
