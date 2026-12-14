@@ -42,6 +42,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -546,6 +547,91 @@ class SchemaValidatorCompilerTests {
                     }
                     """);
             assertThat(evaluate(combined, ctx)).isEqualTo(Value.FALSE);
+        }
+
+        private static final String COMPLIANT    = "{}";
+        private static final String VIOLATING    = "1";
+        private static final String UNSEARCHABLE = """
+                {"123456789": 1}""";
+
+        private static final SourceLocation FIRST_LOCATION  = new SourceLocation("test", "", 0, 10, 1, 1, 1, 11);
+        private static final SourceLocation SECOND_LOCATION = new SourceLocation("test", "", 11, 21, 2, 1, 2, 11);
+
+        private enum Kleene {
+            TRUE,
+            FALSE,
+            ERROR;
+
+            static Kleene of(Value value) {
+                if (value instanceof ErrorValue) {
+                    return ERROR;
+                }
+                return Value.TRUE.equals(value) ? TRUE : FALSE;
+            }
+        }
+
+        @MethodSource("kleeneCells")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the schemas of two elements combine by Kleene AND, whichever element is declared first")
+        void whenTwoElementsAreValidatedThenResultFollowsKleeneAnd(String label, SubscriptionElement declaredFirst,
+                String subjectJson, String actionJson, Kleene expected) {
+            val combined = compileValidator(objectSchemasDeclaring(declaredFirst), shortTextLimit());
+            val ctx      = subscriptionOf(subjectJson, actionJson);
+            assertThat(Kleene.of(evaluate(combined, ctx))).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> kleeneCells() {
+            record Cell(String subject, String subjectJson, String action, String actionJson, Kleene expected) {}
+            val table = List.of(new Cell("compliant", COMPLIANT, "compliant", COMPLIANT, Kleene.TRUE),
+                    new Cell("compliant", COMPLIANT, "violating", VIOLATING, Kleene.FALSE),
+                    new Cell("compliant", COMPLIANT, "error", UNSEARCHABLE, Kleene.ERROR),
+                    new Cell("violating", VIOLATING, "compliant", COMPLIANT, Kleene.FALSE),
+                    new Cell("violating", VIOLATING, "violating", VIOLATING, Kleene.FALSE),
+                    new Cell("violating", VIOLATING, "error", UNSEARCHABLE, Kleene.FALSE),
+                    new Cell("error", UNSEARCHABLE, "compliant", COMPLIANT, Kleene.ERROR),
+                    new Cell("error", UNSEARCHABLE, "violating", VIOLATING, Kleene.FALSE),
+                    new Cell("error", UNSEARCHABLE, "error", UNSEARCHABLE, Kleene.ERROR));
+            val args  = new ArrayList<Arguments>();
+            for (val cell : table) {
+                for (val declaredFirst : List.of(SubscriptionElement.SUBJECT, SubscriptionElement.ACTION)) {
+                    args.add(arguments(
+                            "subject " + cell.subject() + ", action " + cell.action() + ", " + declaredFirst
+                                    + " declared first",
+                            declaredFirst, cell.subjectJson(), cell.actionJson(), cell.expected()));
+                }
+            }
+            return args.stream();
+        }
+
+        @ParameterizedTest(name = "when {0} is declared first then its error is reported")
+        @EnumSource(value = SubscriptionElement.class, names = { "SUBJECT", "ACTION" })
+        @DisplayName("when two elements cannot be validated then the error of the schema declared first is reported")
+        void whenTwoElementsCannotBeValidatedThenErrorOfFirstDeclaredSchemaIsReported(
+                SubscriptionElement declaredFirst) {
+            val combined = compileValidator(objectSchemasDeclaring(declaredFirst), shortTextLimit());
+            val ctx      = subscriptionOf(UNSEARCHABLE, UNSEARCHABLE);
+            assertThat(evaluate(combined, ctx)).isInstanceOfSatisfying(ErrorValue.class,
+                    error -> assertThat(error.location()).isEqualTo(FIRST_LOCATION));
+        }
+
+        private static List<SchemaStatement> objectSchemasDeclaring(SubscriptionElement declaredFirst) {
+            val declaredSecond = declaredFirst == SubscriptionElement.SUBJECT ? SubscriptionElement.ACTION
+                    : SubscriptionElement.SUBJECT;
+            val objectSchema   = new Literal(obj("type", Value.of("object")), TEST_LOCATION);
+            return List.of(new SchemaStatement(declaredFirst, true, objectSchema, FIRST_LOCATION),
+                    new SchemaStatement(declaredSecond, true, objectSchema, SECOND_LOCATION));
+        }
+
+        private static CompilationContext shortTextLimit() {
+            val context = compilationContext();
+            context.setCompilerOptions(CompilerOptions.of((ObjectValue) obj("regexMaxTextBytes", Value.of(8))));
+            return context;
+        }
+
+        private static EvaluationContext subscriptionOf(String subjectJson, String actionJson) {
+            return subscriptionContext("""
+                    {"subject": %s, "action": %s, "resource": "data"}
+                    """.formatted(subjectJson, actionJson));
         }
 
     }

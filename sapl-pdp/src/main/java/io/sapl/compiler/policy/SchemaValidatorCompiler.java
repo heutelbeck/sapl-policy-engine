@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -83,8 +84,10 @@ public class SchemaValidatorCompiler {
         if (enforced.isEmpty()) {
             return Value.TRUE;
         }
-        val registry            = buildSchemaRegistry(ctx);
+        val registry = buildSchemaRegistry(ctx);
+        // Elements keep the order in which their first schema is declared.
         val validatorsByElement = enforced.stream().collect(Collectors.groupingBy(SchemaStatement::element,
+                LinkedHashMap::new,
                 Collectors.mapping(schema -> compileSchemaValidator(schema, ctx, registry), Collectors.toList())));
         val elementValidators   = new ArrayList<PureOperator>();
         for (val validators : validatorsByElement.values()) {
@@ -253,13 +256,19 @@ public class SchemaValidatorCompiler {
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
+            // Kleene AND: a FALSE from any element wins even if another errors. Surface an
+            // error only if none fails.
+            ErrorValue firstError = null;
             for (val validator : elementValidators) {
                 val result = validator.evaluate(ctx);
-                if (result instanceof ErrorValue || Value.FALSE.equals(result)) {
-                    return result;
+                if (Value.FALSE.equals(result)) {
+                    return Value.FALSE;
+                }
+                if (result instanceof ErrorValue error && firstError == null) {
+                    firstError = error;
                 }
             }
-            return Value.TRUE;
+            return firstError != null ? firstError : Value.TRUE;
         }
 
         @Override
