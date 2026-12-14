@@ -170,7 +170,7 @@ public class PolicyCompiler {
      */
     private static Voter wrapWithStreamingBody(Voter constraintsVoter, CompiledExpression streamingPartOfBody,
             VoterMetadata voterMetadata, SourceLocation location) {
-        if (streamingPartOfBody == null || (streamingPartOfBody instanceof BooleanValue(var b) && b)) {
+        if (streamingPartOfBody instanceof BooleanValue(var b) && b) {
             return constraintsVoter;
         }
         if (streamingPartOfBody instanceof StreamOperator so) {
