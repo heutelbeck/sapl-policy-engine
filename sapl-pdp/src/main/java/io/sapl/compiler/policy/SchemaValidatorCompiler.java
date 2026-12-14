@@ -148,6 +148,8 @@ public class SchemaValidatorCompiler {
             return new PrecompiledSchemaValidator(element, constantSchema, precompiledSchema, maxTextBytes, location);
         } catch (SchemaException e) {
             throw new SaplCompilerException(SchemaErrors.describe(e, ERROR_SCHEMA_INVALID_JSON_SCHEMA), e, location);
+        } catch (IllegalArgumentException e) {
+            throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(e.getMessage()), e, location);
         }
     }
 

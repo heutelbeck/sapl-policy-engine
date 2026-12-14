@@ -58,6 +58,7 @@ import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SchemaValidatorCompiler")
@@ -301,6 +302,21 @@ class SchemaValidatorCompilerTests {
                     {"allOf": [{"$ref": "#"}]}
                     """), arguments("more schemas within one another than allowed",
                     "{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting)));
+        }
+
+        @Test
+        @DisplayName("a schema nested deeper than a value may be is refused as an invalid schema with the reason when the document is compiled")
+        void whenSchemaIsNestedTooDeeplyThenRefusalSaysInvalidSchemaWithTheReason() {
+            Value schema = Value.EMPTY_OBJECT;
+            for (var level = 0; level <= ValueJsonMarshaller.MAX_DEPTH + 1; level++) {
+                schema = obj("not", schema);
+            }
+            val tooDeep = schema;
+            val reason  = catchThrowable(() -> ValueJsonMarshaller.toJsonNode(tooDeep)).getMessage();
+            val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, tooDeep));
+            val ctx     = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(reason));
         }
 
         @Test
