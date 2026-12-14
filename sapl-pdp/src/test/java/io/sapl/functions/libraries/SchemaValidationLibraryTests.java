@@ -18,6 +18,9 @@
 package io.sapl.functions.libraries;
 
 import com.github.valfirst.slf4jtest.TestLogger;
+import com.networknt.schema.SchemaLocation;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import com.networknt.schema.dialect.Dialect;
 import com.networknt.schema.keyword.PatternValidator;
 import io.sapl.api.model.*;
@@ -35,11 +38,14 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
+import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 import static io.sapl.functions.libraries.SchemaValidationLibrary.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -422,6 +428,38 @@ class SchemaValidationLibraryTests {
                                 Value.of(9), Value.of(10), Value.of(11), Value.of(12), Value.of(13), Value.of(14),
                                 Value.of(15)),
                         ObjectValue.builder().put("uniqueItems", Value.TRUE).build(), false));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a schema that cannot be applied is an error that says the validation failed, with the reason")
+    void whenSchemaCannotBeAppliedThenErrorSaysValidationFailedWithTheReason(String description, String schema) {
+        val jsonSchema = (ObjectValue) json(schema);
+        val reason     = problemOfApplying(ValueJsonMarshaller.toJsonNode(jsonSchema), Map.of()).orElseThrow();
+        assertThat(List.of(validate(Value.of(1), jsonSchema), isCompliant(Value.of(1), jsonSchema)))
+                .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    private static Stream<Arguments> whenSchemaCannotBeAppliedThenErrorSaysValidationFailedWithTheReason() {
+        val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+        return Stream.of(arguments("a reference that leads back to its own schema", """
+                {"allOf": [{"$ref": "#"}]}
+                """), arguments("more schemas within one another than allowed",
+                "{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting)));
+    }
+
+    @Test
+    @DisplayName("a schema that is no JSON Schema of its dialect is an error that says the validation failed, with the reason")
+    void whenSchemaIsNoSchemaOfItsDialectThenErrorSaysValidationFailedWithTheReason() {
+        val jsonSchema = (ObjectValue) json("""
+                {"type": 5}
+                """);
+        val registry   = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+        val inline     = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA),
+                ValueJsonMarshaller.toJsonNode(jsonSchema));
+        val reason     = problemOf(registry, inline, INLINE_SCHEMA).orElseThrow();
+        assertThat(List.of(validate(Value.of(1), jsonSchema), isCompliant(Value.of(1), jsonSchema)))
+                .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
     }
 
     @Test

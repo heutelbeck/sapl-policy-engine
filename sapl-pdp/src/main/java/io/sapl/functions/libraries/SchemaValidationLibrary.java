@@ -172,7 +172,7 @@ public class SchemaValidationLibrary {
 
     // JSON Schema field names
     private static final String SCHEMA_ID_FIELD = "$id";
-    private static final String INLINE_SCHEMA   = "mem://inline";
+    static final String         INLINE_SCHEMA   = "mem://inline";
 
     // The names of the meta-schemas of JSON Schema, which the validator holds
     // itself, under http and under https.
@@ -451,7 +451,7 @@ public class SchemaValidationLibrary {
             val schemaNode         = ValueJsonMarshaller.toJsonNode(jsonSchema);
             val applicationProblem = problemOfApplying(schemaNode, schemaMap);
             if (applicationProblem.isPresent()) {
-                return Value.error(applicationProblem.get());
+                return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, applicationProblem.get());
             }
             val registry  = createSchemaRegistry(schemaMap);
             val validator = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
@@ -526,7 +526,8 @@ public class SchemaValidationLibrary {
     }
 
     private static Value problemOfSchema(SchemaRegistry registry, Schema schema, String name) {
-        return problemOf(registry, schema, name).map(Value::error).orElse(null);
+        return problemOf(registry, schema, name).map(problem -> Value.error(ERROR_SCHEMA_VALIDATION_FAILED, problem))
+                .orElse(null);
     }
 
     private static HashMap<String, JsonNode> buildSchemaMap(Value externalSchemas) {

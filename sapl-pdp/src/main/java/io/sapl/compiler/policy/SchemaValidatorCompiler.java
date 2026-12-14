@@ -136,13 +136,14 @@ public class SchemaValidatorCompiler {
             val schemaNode         = ValueJsonMarshaller.toJsonNode(constantSchema);
             val applicationProblem = problemOfApplying(schemaNode, source.providedSchemas());
             if (applicationProblem.isPresent()) {
-                throw new SaplCompilerException(applicationProblem.get(), location);
+                throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(applicationProblem.get()),
+                        location);
             }
             val precompiledSchema = source.registry().getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
             precompiledSchema.initializeValidators();
             val problem = problemOfSchemas(source, precompiledSchema);
             if (problem.isPresent()) {
-                throw new SaplCompilerException(problem.get(), location);
+                throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(problem.get()), location);
             }
             return new PrecompiledSchemaValidator(element, constantSchema, precompiledSchema, maxTextBytes, location);
         } catch (SchemaException e) {

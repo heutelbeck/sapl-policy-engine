@@ -46,6 +46,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import tools.jackson.databind.JsonNode;
@@ -53,6 +54,7 @@ import tools.jackson.databind.JsonNode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static io.sapl.compiler.policy.SchemaValidatorCompiler.compileValidator;
+import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -279,6 +281,26 @@ class SchemaValidatorCompilerTests {
             assertThatCompilingIsRefused("""
                     {"maxLength": 9223372036854775808}
                     """, Value.EMPTY_OBJECT);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema that cannot be applied is refused as an invalid schema with the reason when the document is compiled")
+        void whenSchemaCannotBeAppliedThenRefusalSaysInvalidSchemaWithTheReason(String description, String schema) {
+            val schemaValue = ValueJsonMarshaller.json(schema);
+            val reason      = problemOfApplying(ValueJsonMarshaller.toJsonNode(schemaValue), Map.of()).orElseThrow();
+            val schemas     = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schemaValue));
+            val ctx         = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(reason));
+        }
+
+        static Stream<Arguments> whenSchemaCannotBeAppliedThenRefusalSaysInvalidSchemaWithTheReason() {
+            val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+            return Stream.of(arguments("a reference that leads back to its own schema", """
+                    {"allOf": [{"$ref": "#"}]}
+                    """), arguments("more schemas within one another than allowed",
+                    "{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting)));
         }
 
         @Test

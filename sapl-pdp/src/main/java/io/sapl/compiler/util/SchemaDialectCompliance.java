@@ -42,7 +42,7 @@ import java.util.Optional;
 @UtilityClass
 public class SchemaDialectCompliance {
 
-    static final String ERROR_INVALID_SCHEMA = "Invalid JSON Schema: the schema '%s' does not comply with '%s' at '%s'.";
+    static final String ERROR_INVALID_SCHEMA = "The schema '%s' does not comply with '%s' at '%s'.";
 
     // The text of a draft 4 schema is read again, so its numbers must stay exact.
     private static final JsonMapper EXACT_MAPPER = JsonMapper.builder()
@@ -65,7 +65,8 @@ public class SchemaDialectCompliance {
      * meta-schema of a dialect that is none of JSON Schema itself.
      * @param schema the schema
      * @param name the name of the schema in the description
-     * @return the description, or empty if the schema complies
+     * @return the reason as a sentence for a message to end with, or empty if the
+     * schema complies
      * @throws SchemaException if the meta-schema cannot be loaded or applied
      */
     public static Optional<String> problemOf(SchemaRegistry registry, Schema schema, String name) {

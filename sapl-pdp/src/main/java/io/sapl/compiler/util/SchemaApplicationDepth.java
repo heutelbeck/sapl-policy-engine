@@ -49,8 +49,8 @@ import java.util.function.Predicate;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SchemaApplicationDepth {
 
-    static final String ERROR_ENDLESS_REFERENCE = "Invalid JSON Schema: the reference '%s' leads back to its own schema without reading further into the value.";
-    static final String ERROR_SCHEMA_TOO_DEEP   = "Schema validation failed: the schema applies more than %d schemas within one another.";
+    static final String ERROR_ENDLESS_REFERENCE = "The reference '%s' leads back to its own schema without reading further into the value.";
+    static final String ERROR_SCHEMA_TOO_DEEP   = "The schema applies more than %d schemas within one another.";
 
     /**
      * The most schemas a schema applies within one another, counted through its
@@ -131,7 +131,8 @@ public final class SchemaApplicationDepth {
      *
      * @param schema the schema to validate with
      * @param provided the schemas the schema may reference, by their {@code $id}
-     * @return the description, or empty if the schema can be applied
+     * @return the reason as a sentence for a message to end with, or empty if the
+     * schema can be applied
      */
     public static Optional<String> problemOfApplying(JsonNode schema, Map<String, JsonNode> provided) {
         val walk = new SchemaApplicationDepth();
