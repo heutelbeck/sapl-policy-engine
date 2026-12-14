@@ -49,6 +49,7 @@ import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 import static io.sapl.functions.libraries.SchemaValidationLibrary.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SchemaValidationLibrary")
@@ -459,6 +460,20 @@ class SchemaValidationLibraryTests {
                 ValueJsonMarshaller.toJsonNode(jsonSchema));
         val reason     = problemOf(registry, inline, INLINE_SCHEMA).orElseThrow();
         assertThat(List.of(validate(Value.of(1), jsonSchema), isCompliant(Value.of(1), jsonSchema)))
+                .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    @Test
+    @DisplayName("a value nested deeper than JSON may be is an error that says the validation failed, with the reason")
+    void whenValueIsNestedTooDeeplyThenErrorSaysValidationFailedWithTheReason() {
+        Value value = Value.EMPTY_ARRAY;
+        for (var level = 0; level <= ValueJsonMarshaller.MAX_DEPTH + 1; level++) {
+            value = Value.ofArray(value);
+        }
+        val tooDeep = value;
+        val reason  = catchThrowable(() -> ValueJsonMarshaller.toJsonNode(tooDeep)).getMessage();
+        val schema  = (ObjectValue) json("{}");
+        assertThat(List.of(validate(tooDeep, schema), isCompliant(tooDeep, schema)))
                 .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
     }
 

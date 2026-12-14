@@ -189,10 +189,9 @@ public class SchemaValidationLibrary {
     private static final String FIELD_TYPE        = "type";
 
     // Error messages
-    static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s";
-    static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s";
-    static final String ERROR_STACK_EXHAUSTED                 = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
-    static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
+    static final String ERROR_SCHEMA_VALIDATION_FAILED     = "Schema validation failed: %s";
+    static final String ERROR_STACK_EXHAUSTED              = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
+    static final String ERROR_UNEXPECTED_VALIDATION_RESULT = "Unexpected validation result data.";
 
     // Return type schemas for IDE support
     private static final String RETURNS_BOOLEAN = """
@@ -472,7 +471,7 @@ public class SchemaValidationLibrary {
             // error, not a non-compliant subject. Surface it as an error.
             return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED));
         } catch (IllegalArgumentException e) {
-            return Value.error(ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON, e);
+            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, e.getMessage());
         } catch (StackOverflowError e) {
             // The validator applies subschemas by recursion. A schema within the limit can
             // still exhaust the stack on a deep value, and the stack is intact again here.
