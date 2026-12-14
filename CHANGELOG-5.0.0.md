@@ -141,6 +141,7 @@
 - A SAPL Node with `io.sapl.node.oauth.allowJwtWithoutExpiry=true` warns once at start that it accepts tokens that never expire, instead of with every such token over RSocket and the SAPL HTTP API.
 - The default TLS settings of SAPL Node offer only AES-256-GCM and ChaCha20-Poly1305 with ECDHE. AES-128, CBC, DHE and DSS cipher suites and SHA-224 signatures are gone. RSocket offers the same as HTTPS unless its SSL bundle sets options. The node rejects renegotiation started by a client and prefers the post-quantum key exchange `X25519MLKEM768`. The Docker image is based on Ubuntu 24.04.
 - The setting that permits a connection without TLS is named `allowInsecureTransport` everywhere. `io.sapl.pdp.remote.allow-insecure-transport` replaces `allow-insecure-http`, `remoteBundles.allowInsecureTransport` replaces `allowInsecureHttp`, and the old names are no longer read.
+- An id or a name that holds nothing but white space is refused, also when the white space is a space that does not break a line (U+00A0, U+2007, U+202F) or the next line character (U+0085). This applies to the ids of the subscriptions of a multi-subscription, to the names of attribute repository instances, to the configuration id and to the ids of mocks in tests. Before, an id or a name of only such characters was accepted.
 
 ### Java API
 

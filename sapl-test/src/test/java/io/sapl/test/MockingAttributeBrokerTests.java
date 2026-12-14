@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -103,12 +105,13 @@ class MockingAttributeBrokerTests {
     @DisplayName("Mock registration validation")
     class MockRegistrationValidation {
 
-        @Test
+        @ValueSource(strings = { "", " ", "\u00a0\u001c" })
+        @ParameterizedTest(name = "the id [{0}]")
         @DisplayName("blank mockId is rejected")
-        void blankMockIdRejected() {
+        void blankMockIdRejected(String mockId) {
             val params = args();
 
-            assertThatThrownBy(() -> broker.mockEnvironmentAttribute("", "time.now", params))
+            assertThatThrownBy(() -> broker.mockEnvironmentAttribute(mockId, "time.now", params))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(MockingAttributeBroker.ERROR_MOCK_ID_BLANK);
         }
@@ -156,13 +159,14 @@ class MockingAttributeBrokerTests {
     @DisplayName("Subscribe validation")
     class SubscribeValidation {
 
-        @Test
+        @ValueSource(strings = { "", " ", "\u00a0\u001c" })
+        @ParameterizedTest(name = "the id [{0}]")
         @DisplayName("blank authorizationSubscriptionId rejected")
-        void blankSubscriptionIdRejected() {
+        void blankSubscriptionIdRejected(String authorizationSubscriptionId) {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
             val attributeDependencies = Set.of(envInvocation("time.now"));
             val listener              = new RecordingListener(attributeDependencies);
-            assertThatThrownBy(() -> broker.open("", attributeDependencies, listener::apply))
+            assertThatThrownBy(() -> broker.open(authorizationSubscriptionId, attributeDependencies, listener::apply))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(MockingAttributeBroker.ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }

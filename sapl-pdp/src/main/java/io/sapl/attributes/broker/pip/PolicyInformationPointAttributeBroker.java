@@ -43,6 +43,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.BlankText;
 import io.sapl.api.stream.EngineThreads;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.AttributeBroker;
@@ -374,7 +375,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     public AttributeDependenciesSubscription open(@NonNull String authorizationSubscriptionId,
             @NonNull Set<AttributeFinderInvocation> initialAttributeDependencies,
             @NonNull AttributeBindingsListener listener) {
-        if (authorizationSubscriptionId.isBlank()) {
+        if (BlankText.isBlank(authorizationSubscriptionId)) {
             throw new IllegalArgumentException(ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
         val initialDependencies = takenUp(initialAttributeDependencies);

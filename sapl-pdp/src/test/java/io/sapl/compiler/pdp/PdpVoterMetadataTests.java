@@ -49,7 +49,7 @@ class PdpVoterMetadataTests {
                 .hasMessage(PdpVoterMetadata.ERROR_CONFIGURATION_ID_BLANK);
     }
 
-    @ValueSource(strings = { "", " ", "\t", "  \n" })
+    @ValueSource(strings = { "", " ", "\t", "  \n", "\u00a0\u001c" })
     @ParameterizedTest(name = "blank configurationId \"{0}\" is rejected")
     @DisplayName("when configuration id blank then construction rejected")
     void whenConfigurationIdBlankThenConstructionRejected(String blankConfigurationId) {
