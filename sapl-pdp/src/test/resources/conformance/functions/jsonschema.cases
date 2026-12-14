@@ -6,7 +6,9 @@ without one. The draft decides whether 'format' asserts: drafts 4, 6 and 7 asser
 'http' or 'https', and the external schemas given to the functions by their '$id'. Any other
 reference is refused, so a schema never makes the PDP fetch a URL or read a file or a resource.
 A '$schema' in a subschema is held to the same: one that names no supported draft is an error,
-whether a value reaches the subschema or not.
+whether a value reaches the subschema or not. An external schema without a '$schema' follows the
+dialect of the schema that references it. It sees the external schemas only: its reference to a
+schema that only the referencing schema identifies is an error.
 
 The keywords 'pattern' and 'patternProperties' use the syntax of the Rust regex crate, as the
 operator '=~': a pattern matches any part of the text, '$' matches at its end only, and '\d', '\w',
@@ -1037,6 +1039,38 @@ jsonschema.isCompliantWithExternalSchemas
 [{"$id": "https://example.com/code", "pattern": "(?i)^abc$"}]
 ---
 value: true
+
+=== an external schema without a dialect rejects by the dialect of the schema that references it
+jsonschema.isCompliantWithExternalSchemas
+18
+{"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
+[{"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}]
+---
+value: false
+
+=== an external schema without a dialect accepts by the dialect of the schema that references it
+jsonschema.isCompliantWithExternalSchemas
+19
+{"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
+[{"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}]
+---
+value: true
+
+=== an external schema that references a schema in the definitions of the referencing schema
+jsonschema.isCompliantWithExternalSchemas
+{"staff": "alice"}
+{"$defs": {"badge": {"$id": "urn:ward:badge", "type": "string"}}, "$ref": "urn:ward:staff"}
+[{"$id": "urn:ward:staff", "$ref": "urn:ward:badge"}]
+---
+error: Schema validation failed: The reference 'urn:ward:badge' names neither a built-in meta-schema nor a provided schema.
+
+=== an external schema that references the referencing schema
+jsonschema.isCompliantWithExternalSchemas
+{"staff": "alice"}
+{"$id": "urn:ward:record", "$defs": {"badge": {"type": "string"}}, "properties": {"staff": {"$ref": "urn:ward:staff"}}}
+[{"$id": "urn:ward:staff", "$ref": "urn:ward:record#/$defs/badge"}]
+---
+error: Schema validation failed: The reference 'urn:ward:record#/$defs/badge' names neither a built-in meta-schema nor a provided schema.
 
 === an external schema that is not referenced
 jsonschema.isCompliantWithExternalSchemas

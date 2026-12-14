@@ -486,6 +486,50 @@ class SchemaValidationLibraryTests {
                 .allSatisfy(answer -> assertThat(answer).isInstanceOf(ErrorValue.class));
     }
 
+    @Test
+    @DisplayName("a provided schema that declares no dialect is read by the dialect of the schema that references it")
+    void whenProvidedSchemaDeclaresNoDialectThenItIsReadByTheDialectOfTheReferencingSchema() {
+        val schema    = (ObjectValue) json("""
+                {"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
+                """);
+        val externals = json("""
+                [{"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}]
+                """);
+        assertThat(List.of(isCompliantWithExternalSchemas(Value.of(18), schema, externals),
+                isCompliantWithExternalSchemas(Value.of(19), schema, externals)))
+                .containsExactly(Value.FALSE, Value.TRUE);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a provided schema that references a schema only the referencing schema identifies is an error")
+    void whenProvidedSchemaReferencesSchemaOnlyTheReferencingSchemaIdentifiesThenError(String description,
+            String schema, String externalSchemas) {
+        val jsonSchema = (ObjectValue) json(schema);
+        val externals  = json(externalSchemas);
+        val subject    = json("""
+                {"staff": "alice"}
+                """);
+        assertThat(List.of(validateWithExternalSchemas(subject, jsonSchema, externals),
+                isCompliantWithExternalSchemas(subject, jsonSchema, externals)))
+                .allSatisfy(answer -> assertThat(answer).isInstanceOf(ErrorValue.class));
+    }
+
+    private static Stream<Arguments> whenProvidedSchemaReferencesSchemaOnlyTheReferencingSchemaIdentifiesThenError() {
+        return Stream.of(arguments("a schema in the definitions of the referencing schema", """
+                {"$defs": {"badge": {"$id": "urn:ward:badge", "type": "string"}}, "$ref": "urn:ward:staff"}
+                """, """
+                [{"$id": "urn:ward:staff", "$ref": "urn:ward:badge"}]
+                """),
+                arguments("the referencing schema itself",
+                        """
+                                {"$id": "urn:ward:record", "$defs": {"badge": {"type": "string"}}, "properties": {"staff": {"$ref": "urn:ward:staff"}}}
+                                """,
+                        """
+                                [{"$id": "urn:ward:staff", "$ref": "urn:ward:record#/$defs/badge"}]
+                                """));
+    }
+
     @MethodSource
     @ParameterizedTest(name = "{0}")
     @DisplayName("a schema whose reference leads back to its own schema without reading further into the value is an error, also for a value that never reaches the reference")

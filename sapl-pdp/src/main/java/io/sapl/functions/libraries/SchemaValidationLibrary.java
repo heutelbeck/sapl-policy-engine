@@ -452,7 +452,8 @@ public class SchemaValidationLibrary {
             if (applicationProblem.isPresent()) {
                 return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, applicationProblem.get());
             }
-            val registry  = createSchemaRegistry(schemaMap);
+            val registry  = createSchemaRegistry(schemaMap,
+                    SpecificationVersion.fromSchemaNode(schemaNode).orElse(SpecificationVersion.DRAFT_2020_12));
             val validator = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
             val problem   = problemOfSchemas(registry, validator, schemaMap);
             if (problem != null) {
@@ -544,13 +545,16 @@ public class SchemaValidationLibrary {
         return schemaMap;
     }
 
-    private static SchemaRegistry createSchemaRegistry(HashMap<String, JsonNode> schemaNodes) {
+    // A provided schema that declares no dialect is read by the dialect of the schema
+    // that references it.
+    private static SchemaRegistry createSchemaRegistry(HashMap<String, JsonNode> schemaNodes,
+            SpecificationVersion dialect) {
         if (schemaNodes.isEmpty()) {
             return SCHEMA_REGISTRY;
         }
         val schemaMap = new HashMap<String, String>();
         schemaNodes.forEach((id, schema) -> schemaMap.put(id, schema.toString()));
-        return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+        return SchemaRegistry.withDefaultDialect(dialect, builder -> {
             builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);
             builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, schemaMap.keySet())));

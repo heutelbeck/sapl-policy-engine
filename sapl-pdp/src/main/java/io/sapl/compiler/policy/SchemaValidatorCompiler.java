@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
@@ -95,11 +97,16 @@ public class SchemaValidatorCompiler {
         if (enforced.isEmpty()) {
             return Value.TRUE;
         }
-        val source = buildSchemaSource(ctx);
+        val providedSchemas  = providedSchemas(ctx);
+        val sourcesByDialect = new EnumMap<SpecificationVersion, SchemaSource>(SpecificationVersion.class);
+        // A provided schema that declares no dialect is read by the dialect of the schema
+        // that references it, so the schemas of each dialect have a source of their own.
+        final Function<SpecificationVersion, SchemaSource> sourceByDialect = dialect -> sourcesByDialect
+                .computeIfAbsent(dialect, sourceDialect -> buildSchemaSource(ctx, providedSchemas, sourceDialect));
         // Elements keep the order in which their first schema is declared.
-        val validatorsByElement = enforced.stream().collect(Collectors.groupingBy(SchemaStatement::element,
-                LinkedHashMap::new,
-                Collectors.mapping(schema -> compileSchemaValidator(schema, ctx, source), Collectors.toList())));
+        val validatorsByElement = enforced.stream()
+                .collect(Collectors.groupingBy(SchemaStatement::element, LinkedHashMap::new, Collectors
+                        .mapping(schema -> compileSchemaValidator(schema, ctx, sourceByDialect), Collectors.toList())));
         val elementValidators   = new ArrayList<PureOperator>();
         for (val validators : validatorsByElement.values()) {
             if (validators.size() == 1) {
@@ -115,7 +122,7 @@ public class SchemaValidatorCompiler {
     }
 
     private static PrecompiledSchemaValidator compileSchemaValidator(SchemaStatement schema, CompilationContext ctx,
-            SchemaSource source) {
+            Function<SpecificationVersion, SchemaSource> sourceByDialect) {
         val compiledSchema = ExpressionCompiler.compile(schema.schema(), ctx);
         val location       = schema.location();
         return switch (compiledSchema) {
@@ -124,16 +131,19 @@ public class SchemaValidatorCompiler {
         case PureOperator ignored       -> throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_CONSTANT, location);
         case StreamOperator ignored     -> throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_CONSTANT, location);
         case ObjectValue constantSchema -> createPrecompiledValidator(schema.element(), constantSchema, location,
-                source, ctx.regexLimits().maxTextBytes());
+                sourceByDialect, ctx.regexLimits().maxTextBytes());
         case Value other                ->
             throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_OBJECT.formatted(ValueKindNames.of(other)), location);
         };
     }
 
     private static PrecompiledSchemaValidator createPrecompiledValidator(SubscriptionElement element,
-            ObjectValue constantSchema, SourceLocation location, SchemaSource source, int maxTextBytes) {
+            ObjectValue constantSchema, SourceLocation location,
+            Function<SpecificationVersion, SchemaSource> sourceByDialect, int maxTextBytes) {
         try {
             val schemaNode         = ValueJsonMarshaller.toJsonNode(constantSchema);
+            val source             = sourceByDialect
+                    .apply(SpecificationVersion.fromSchemaNode(schemaNode).orElse(SpecificationVersion.DRAFT_2020_12));
             val applicationProblem = problemOfApplying(schemaNode, source.providedSchemas());
             if (applicationProblem.isPresent()) {
                 throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(applicationProblem.get()),
@@ -167,10 +177,10 @@ public class SchemaValidatorCompiler {
                 .findFirst();
     }
 
-    private static SchemaSource buildSchemaSource(CompilationContext ctx) {
-        val providedSchemas     = providedSchemas(ctx);
+    private static SchemaSource buildSchemaSource(CompilationContext ctx, Map<String, JsonNode> providedSchemas,
+            SpecificationVersion dialect) {
         val referencedSchemaIds = new ConcurrentSkipListSet<String>();
-        val registry            = buildSchemaRegistry(ctx, providedSchemas, referencedSchemaIds);
+        val registry            = buildSchemaRegistry(ctx, providedSchemas, referencedSchemaIds, dialect);
         return new SchemaSource(registry, providedSchemas, referencedSchemaIds);
     }
 
@@ -190,13 +200,13 @@ public class SchemaValidatorCompiler {
     }
 
     private static SchemaRegistry buildSchemaRegistry(CompilationContext ctx, Map<String, JsonNode> providedSchemas,
-            Set<String> referencedSchemaIds) {
+            Set<String> referencedSchemaIds, SpecificationVersion dialect) {
         val limits = ctx.regexLimits();
         if (providedSchemas.isEmpty()) {
-            return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
+            return SchemaRegistry.withDefaultDialect(dialect,
                     builder -> LinearRegularExpressionFactory.applyTo(builder, limits));
         }
-        return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+        return SchemaRegistry.withDefaultDialect(dialect, builder -> {
             builder.schemas(id -> {
                 val schema = providedSchemas.get(id);
                 if (schema == null) {
@@ -210,9 +220,9 @@ public class SchemaValidatorCompiler {
     }
 
     /**
-     * The registry the schemas of a document are read with, the provided schemas
-     * by their {@code $id}, and the ids of those the registry has read because the
-     * schemas of the document reference them.
+     * The registry the schemas of a document that declare one dialect are read
+     * with, the provided schemas by their {@code $id}, and the ids of those the
+     * registry has read because the schemas of the document reference them.
      */
     private record SchemaSource(
             SchemaRegistry registry,

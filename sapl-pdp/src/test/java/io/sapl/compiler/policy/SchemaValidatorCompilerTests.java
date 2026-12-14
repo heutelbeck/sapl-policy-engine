@@ -320,6 +320,26 @@ class SchemaValidatorCompilerTests {
         }
 
         @Test
+        @DisplayName("a schema of the schemas variable that declares no dialect is read by the dialect of the schema that references it")
+        void whenProvidedSchemaDeclaresNoDialectThenItIsReadByTheDialectOfTheReferencingSchema() {
+            val schema    = ValueJsonMarshaller.json("""
+                    {"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
+                    """);
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext(providedSchemas("""
+                            {"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}
+                            """)));
+            val tooYoung  = subscriptionContext("""
+                    {"subject": 18, "action": "read", "resource": "data"}
+                    """);
+            val ofAge     = subscriptionContext("""
+                    {"subject": 19, "action": "read", "resource": "data"}
+                    """);
+            assertThat(List.of(evaluate(validator, tooYoung), evaluate(validator, ofAge))).containsExactly(Value.FALSE,
+                    Value.TRUE);
+        }
+
+        @Test
         @DisplayName("when no schema references a schema of the schemas variable then that schema is not read, whatever it holds")
         void whenProvidedSchemaIsNotReferencedThenItIsNotRead() {
             val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA));
