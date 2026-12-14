@@ -29,6 +29,7 @@ import io.sapl.compiler.util.LinearRegex;
 import io.sapl.compiler.util.RegexRefusedException;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaException;
+import com.networknt.schema.SpecificationVersion;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,6 +44,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -86,6 +88,19 @@ class SchemaValidatorCompilerTests {
 
     private static SchemaStatement nonEnforcedSchema(SubscriptionElement element, Value schema) {
         return new SchemaStatement(element, false, new Literal(schema, TEST_LOCATION), TEST_LOCATION);
+    }
+
+    private static ObjectValue providedSchemas(String... schemas) {
+        return (ObjectValue) ValueJsonMarshaller.json("""
+                {"schemas": [%s]}
+                """.formatted(String.join(",", schemas)));
+    }
+
+    private static void assertThatCompilingIsRefused(String schema, ObjectValue variables) {
+        val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json(schema)));
+        val ctx     = compilationContext(variables);
+        assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOfSatisfying(SaplCompilerException.class,
+                refusal -> assertThat(refusal.getLocation()).isEqualTo(TEST_LOCATION));
     }
 
     private enum Kleene {
@@ -225,6 +240,79 @@ class SchemaValidatorCompilerTests {
             val schemas             = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schemaWithNestedRef));
             val ctx                 = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema that is no JSON Schema of its dialect is refused when the document is compiled")
+        void whenSchemaIsNoSchemaOfItsDialectThenThrowsCompilerException(String description, String schema,
+                ObjectValue variables) {
+            assertThatCompilingIsRefused(schema, variables);
+        }
+
+        static Stream<Arguments> whenSchemaIsNoSchemaOfItsDialectThenThrowsCompilerException() {
+            val mistakes = Stream.of(arguments("a type that is no text", """
+                    {"type": 5}
+                    """, Value.EMPTY_OBJECT), arguments("a type JSON Schema does not know", """
+                    {"type": "not-a-valid-type"}
+                    """, Value.EMPTY_OBJECT), arguments("required properties that are no array", """
+                    {"required": "staffId"}
+                    """, Value.EMPTY_OBJECT), arguments("a negative length", """
+                    {"minLength": -1}
+                    """, Value.EMPTY_OBJECT), arguments("a mistake in the schema of a property", """
+                    {"type": "object", "properties": {"staffId": {"type": "nope"}}}
+                    """, Value.EMPTY_OBJECT), arguments("a mistake in a referenced schema of the schemas variable", """
+                    {"$ref": "urn:ward:staff"}
+                    """, providedSchemas("""
+                    {"$id": "urn:ward:staff", "type": 5}
+                    """)));
+            val dialects = Arrays.stream(SpecificationVersion.values())
+                    .map(dialect -> arguments("a mistake under the declared dialect " + dialect, """
+                            {"$schema": "%s", "type": 5}
+                            """.formatted(dialect.getDialectId()), Value.EMPTY_OBJECT));
+            return Stream.concat(mistakes, dialects);
+        }
+
+        @Test
+        @DisplayName("a schema with a number the schema validator cannot read is refused when the document is compiled")
+        void whenSchemaHoldsNumberTheSchemaValidatorCannotReadThenThrowsCompilerException() {
+            assertThatCompilingIsRefused("""
+                    {"maxLength": 9223372036854775808}
+                    """, Value.EMPTY_OBJECT);
+        }
+
+        @Test
+        @DisplayName("when no schema references a schema of the schemas variable then that schema is not read, whatever it holds")
+        void whenProvidedSchemaIsNotReferencedThenItIsNotRead() {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA));
+            val validator = compileValidator(schemas, compilationContext(providedSchemas("""
+                    {"$id": "urn:ward:staff", "type": 5}
+                    """)));
+            val ctx       = subscriptionContext("""
+                    {"subject": "alice", "action": "read", "resource": "data"}
+                    """);
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.TRUE);
+        }
+
+        @EnumSource(SpecificationVersion.class)
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema that complies with the dialect it declares validates the subscription element")
+        void whenSchemaCompliesWithDeclaredDialectThenItValidates(SpecificationVersion dialect) {
+            val schema    = ValueJsonMarshaller
+                    .json("""
+                            {"$schema": "%s", "type": "object", "properties": {"staffId": {"type": "string", "minLength": 1}}, "required": ["staffId"]}
+                            """
+                            .formatted(dialect.getDialectId()));
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext());
+            val compliant = subscriptionContext("""
+                    {"subject": {"staffId": "n-17"}, "action": "read", "resource": "data"}
+                    """);
+            val violating = subscriptionContext("""
+                    {"subject": {"staffId": ""}, "action": "read", "resource": "data"}
+                    """);
+            assertThat(List.of(evaluate(validator, compliant), evaluate(validator, violating)))
+                    .containsExactly(Value.TRUE, Value.FALSE);
         }
 
         @Test
@@ -434,6 +522,23 @@ class SchemaValidatorCompilerTests {
             assertThat(evaluate(compileValidator(enforced, raised), subscriptionContext("""
                     {"subject": "Gr\u00fc\u00dfe", "action": "read", "resource": "data"}
                     """))).isEqualTo(Value.TRUE);
+        }
+
+        @Test
+        @DisplayName("when the limits of the compiler options are below the patterns and texts of the meta-schema then a schema is still read, as the limits hold for the patterns of the document")
+        void whenLimitsAreBelowThePatternsOfTheMetaSchemaThenSchemaIsStillRead() {
+            val schema    = ValueJsonMarshaller.json("""
+                    {"$id": "urn:ward:staff", "$anchor": "staffMember", "type": "string"}
+                    """);
+            val limited   = contextWithOptions("""
+                    {"regexMaxPatternBytes": 8, "regexMaxTextBytes": 8}
+                    """);
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)), limited);
+            val ctx       = subscriptionContext("""
+                    {"subject": "alice", "action": "read", "resource": "data"}
+                    """);
+
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.TRUE);
         }
 
         @Test
@@ -767,6 +872,137 @@ class SchemaValidatorCompilerTests {
     }
 
     @Nested
+    @DisplayName("Schemas applied within one another")
+    class SchemaApplicationTests {
+
+        private static final String DRAFT_7       = SpecificationVersion.DRAFT_7.getDialectId();
+        private static final String DRAFT_2019_09 = SpecificationVersion.DRAFT_2019_09.getDialectId();
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema whose reference leads back to its own schema without reading further into the value is refused when the document is compiled")
+        void whenReferenceLeadsBackToItsOwnSchemaThenThrowsCompilerException(String description, String schema,
+                ObjectValue variables) {
+            assertThatCompilingIsRefused(schema, variables);
+        }
+
+        static Stream<Arguments> whenReferenceLeadsBackToItsOwnSchemaThenThrowsCompilerException() {
+            return Stream.of(arguments("a schema that is its own reference", """
+                    {"$ref": "#"}
+                    """, Value.EMPTY_OBJECT), arguments("through allOf", """
+                    {"allOf": [{"type": "string"}, {"$ref": "#"}]}
+                    """, Value.EMPTY_OBJECT), arguments("through anyOf, behind an alternative that accepts", """
+                    {"anyOf": [{"type": "string"}, {"$ref": "#"}]}
+                    """, Value.EMPTY_OBJECT), arguments("through not", """
+                    {"not": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT), arguments("through if", """
+                    {"if": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT), arguments("through a then the value does not take", """
+                    {"if": {"type": "number"}, "then": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT), arguments("two definitions that apply one another through allOf", """
+                    {"$ref": "#/$defs/staff",
+                     "$defs": {"staff": {"allOf": [{"$ref": "#/$defs/nurse"}]},
+                               "nurse": {"allOf": [{"$ref": "#/$defs/staff"}]}}}
+                    """, Value.EMPTY_OBJECT),
+                    arguments("an empty reference beside a schema of the schemas variable with an empty $id", """
+                            {"$ref": ""}
+                            """, providedSchemas("""
+                            {"$id": "", "type": "string"}
+                            """)), arguments("a definition that no reference names", """
+                            {"type": "string", "$defs": {"staff": {"$ref": "#/$defs/staff"}}}
+                            """, Value.EMPTY_OBJECT), arguments("a referenced schema of the schemas variable", """
+                            {"$ref": "urn:ward:staff"}
+                            """, providedSchemas("""
+                            {"$id": "urn:ward:staff", "not": {"$ref": "urn:ward:staff"}}
+                            """)),
+                    arguments("a definition of a referenced schema of the schemas variable that no reference names", """
+                            {"$ref": "urn:ward:staff"}
+                            """, providedSchemas("""
+                            {"$id": "urn:ward:staff", "type": "string", "$defs": {"nurse": {"$ref": "#/$defs/nurse"}}}
+                            """)), arguments("a dynamic reference", """
+                            {"$dynamicAnchor": "node", "$dynamicRef": "#node"}
+                            """, Value.EMPTY_OBJECT), arguments("a recursive reference of draft 2019-09", """
+                            {"$schema": "%s", "$recursiveAnchor": true, "$recursiveRef": "#"}
+                            """.formatted(DRAFT_2019_09), Value.EMPTY_OBJECT),
+                    arguments("a reference of draft 7 beside other keywords", """
+                            {"$schema": "%s", "$ref": "#", "type": "string"}
+                            """.formatted(DRAFT_7), Value.EMPTY_OBJECT));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema whose reference leads back to its own schema for a part of the value validates the subscription element")
+        void whenReferenceLeadsBackForAPartOfTheValueThenItValidates(String description, String schema,
+                ObjectValue variables, String subject) {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json(schema)));
+            val validator = compileValidator(schemas, compilationContext(variables));
+            val ctx       = subscriptionContext("""
+                    {"subject": %s, "action": "read", "resource": "data"}
+                    """.formatted(subject));
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.TRUE);
+        }
+
+        static Stream<Arguments> whenReferenceLeadsBackForAPartOfTheValueThenItValidates() {
+            return Stream.of(arguments("through properties", """
+                    {"type": "object", "properties": {"deputy": {"$ref": "#"}}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": {"deputy": {}}}
+                    """), arguments("through items", """
+                    {"type": "array", "items": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, "[[[]]]"), arguments("through prefixItems", """
+                    {"type": "array", "prefixItems": [{"$ref": "#"}]}
+                    """, Value.EMPTY_OBJECT, "[[[]]]"), arguments("through additionalProperties", """
+                    {"type": "object", "additionalProperties": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": {"deputy": {}}}
+                    """), arguments("through contains", """
+                    {"contains": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, "[[1]]"), arguments("through patternProperties", """
+                    {"type": "object", "patternProperties": {"^deputy": {"$ref": "#"}}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": {"deputy": {}}}
+                    """), arguments("through propertyNames", """
+                    {"propertyNames": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": 1}
+                    """), arguments("two definitions that each read a property for the other", """
+                    {"$ref": "#/$defs/staff",
+                     "$defs": {"staff": {"type": "object", "properties": {"nurse": {"$ref": "#/$defs/nurse"}}},
+                               "nurse": {"type": "object", "properties": {"staff": {"$ref": "#/$defs/staff"}}}}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"nurse": {"staff": {"nurse": {}}}}
+                    """), arguments("a reference to a meta-schema", """
+                    {"$ref": "%s"}
+                    """.formatted(SpecificationVersion.DRAFT_2020_12.getDialectId()), Value.EMPTY_OBJECT, """
+                    {"type": "string"}
+                    """), arguments("a schema of the schemas variable that references another one", """
+                    {"$ref": "urn:ward:staff"}
+                    """, providedSchemas("""
+                    {"$id": "urn:ward:staff", "type": "object", "properties": {"badge": {"$ref": "urn:ward:badge"}}}
+                    """, """
+                    {"$id": "urn:ward:badge", "type": "string"}
+                    """), """
+                    {"badge": "n-17"}
+                    """), arguments("a definition that is applied twice in place", """
+                    {"allOf": [{"$ref": "#/$defs/staff"}, {"$ref": "#/$defs/staff"}],
+                     "$defs": {"staff": {"type": "string"}}}
+                    """, Value.EMPTY_OBJECT, "\"n-17\""),
+                    arguments("a schema of the schemas variable that no reference names", """
+                            {"type": "string"}
+                            """, providedSchemas("""
+                            {"$id": "urn:ward:staff", "$ref": "urn:ward:staff"}
+                            """), "\"n-17\""));
+        }
+
+        @Test
+        @DisplayName("a schema that applies too many schemas within one another is refused when the document is compiled")
+        void whenSchemaAppliesTooManySchemasWithinOneAnotherThenThrowsCompilerException() {
+            val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+            assertThatCompilingIsRefused("{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting), Value.EMPTY_OBJECT);
+        }
+    }
+
+    @Nested
     @DisplayName("Pre-compilation benefits")
     class PreCompilationTests {
 
@@ -810,27 +1046,6 @@ class SchemaValidatorCompilerTests {
                     }
                     """);
             assertThat(evaluate(validator, ctx2)).isEqualTo(Value.FALSE);
-        }
-
-        @Test
-        @DisplayName("when schema type is unknown then it compiles and never matches at runtime")
-        void whenSchemaTypeIsUnknownThenCompilesAndNeverMatches() {
-            // "type" must be a valid JSON Schema type
-            val invalidSchema = (ObjectValue) obj("type", Value.of("not-a-valid-type"));
-            val schemas       = List.of(enforcedSchema(SubscriptionElement.SUBJECT, invalidSchema));
-            // The networknt library validates schema structure at parse time
-            // This should compile successfully but fail validation at runtime
-            // because "not-a-valid-type" is treated as a never-matching type
-            val validator = compileValidator(schemas, compilationContext());
-            assertThat(validator).isNotNull();
-            val ctx = subscriptionContext("""
-                    {
-                        "subject": "anything",
-                        "action": "read",
-                        "resource": "data"
-                    }
-                    """);
-            assertThat(evaluate(validator, ctx)).isEqualTo(Value.FALSE);
         }
 
         @Test
