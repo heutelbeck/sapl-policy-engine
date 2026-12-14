@@ -71,14 +71,19 @@ public final class SchemaApplicationDepth {
     /** The levels of the deepest value, for a schema that stays within the limit for every value. */
     private static final int ANY_LEVELS = Integer.MAX_VALUE;
 
+    private static final String ADDITIONAL_ITEMS       = "additionalItems";
     private static final String ANCHOR_SEPARATOR       = "#";
     private static final URI    BASE                   = URI.create("mem://inline");
+    private static final String CONTAINS               = "contains";
     private static final String CONTENT_SCHEMA         = "contentSchema";
     private static final String DEFS                   = "$defs";
     private static final String DEPENDENCIES           = "dependencies";
     private static final String DEPENDENT_SCHEMAS      = "dependentSchemas";
     private static final String DYNAMIC_REFERENCE      = "$dynamicRef";
+    private static final String ITEMS                  = "items";
+    private static final int    PLACE_OF_THE_SCHEMA    = 0;
     private static final String PREFIX_ITEMS           = "prefixItems";
+    private static final String PROPERTY_NAMES         = "propertyNames";
     private static final String RECURSIVE_REFERENCE    = "$recursiveRef";
     private static final int    RETURNS                = -2;
     private static final int    TOO_DEEP               = -1;
@@ -86,13 +91,12 @@ public final class SchemaApplicationDepth {
     private static final String UNEVALUATED_PROPERTIES = "unevaluatedProperties";
 
     /** The keywords whose value is a subschema. */
-    private static final Set<String> SUBSCHEMA_KEYWORDS = Set.of("additionalItems", "additionalProperties", "contains",
-            CONTENT_SCHEMA, "else", "if", "items", "not", "propertyNames", "then", UNEVALUATED_ITEMS,
+    private static final Set<String> SUBSCHEMA_KEYWORDS = Set.of(ADDITIONAL_ITEMS, "additionalProperties", CONTAINS,
+            CONTENT_SCHEMA, "else", "if", ITEMS, "not", PROPERTY_NAMES, "then", UNEVALUATED_ITEMS,
             UNEVALUATED_PROPERTIES);
 
     /** The keywords whose value is an array of subschemas. */
-    private static final Set<String> SUBSCHEMA_ARRAY_KEYWORDS = Set.of("allOf", "anyOf", "oneOf", PREFIX_ITEMS,
-            "items");
+    private static final Set<String> SUBSCHEMA_ARRAY_KEYWORDS = Set.of("allOf", "anyOf", "oneOf", PREFIX_ITEMS, ITEMS);
 
     /**
      * The keywords whose value is an object of subschemas, without the
@@ -113,9 +117,8 @@ public final class SchemaApplicationDepth {
      * the value of a property or the name of a property. Every other keyword
      * applies them to the same value as its own schema.
      */
-    private static final Set<String> PART_KEYWORDS = Set.of("additionalItems", "additionalProperties", "contains",
-            "items", "patternProperties", PREFIX_ITEMS, "properties", "propertyNames", UNEVALUATED_ITEMS,
-            UNEVALUATED_PROPERTIES);
+    private static final Set<String> PART_KEYWORDS = Set.of(ADDITIONAL_ITEMS, "additionalProperties", CONTAINS, ITEMS,
+            "patternProperties", PREFIX_ITEMS, "properties", PROPERTY_NAMES, UNEVALUATED_ITEMS, UNEVALUATED_PROPERTIES);
 
     /** The keywords that apply the schema they name to the same value as their own schema. */
     private static final List<String> REFERENCE_KEYWORDS = List.of("$ref", DYNAMIC_REFERENCE, RECURSIVE_REFERENCE);
@@ -465,7 +468,7 @@ public final class SchemaApplicationDepth {
         val ordered      = applications.appliedFirst();
         var nested       = applications.nested(ordered, null);
         var levels       = 0;
-        while (nested[0] <= MAX_NESTED_APPLICATIONS) {
+        while (nested[PLACE_OF_THE_SCHEMA] <= MAX_NESTED_APPLICATIONS) {
             if (levels >= ValueJsonMarshaller.MAX_DEPTH) {
                 return ANY_LEVELS;
             }
@@ -481,14 +484,14 @@ public final class SchemaApplicationDepth {
 
     /**
      * The applications of the schema and of every schema it applies, also through
-     * its references. The schema itself has the place 0.
+     * its references. The schema itself has the first place.
      */
     private Applications applicationsFrom(JsonNode schema) {
         val places         = new IdentityHashMap<JsonNode, Integer>();
         val schemas        = new ArrayList<JsonNode>();
         val toTheSameValue = new ArrayList<int[]>();
         val toAPart        = new ArrayList<int[]>();
-        places.put(schema, 0);
+        places.put(schema, PLACE_OF_THE_SCHEMA);
         schemas.add(schema);
         for (var place = 0; place < schemas.size(); place++) {
             val applying = schemas.get(place);
@@ -700,14 +703,14 @@ public final class SchemaApplicationDepth {
         DRAFT_2020_12;
 
         private static final Map<Draft, Set<String>> UNREAD = Map.of(DRAFT_4,
-                Set.of("contains", "propertyNames", "if", "then", "else", DEFS, DEPENDENT_SCHEMAS, UNEVALUATED_ITEMS,
+                Set.of(CONTAINS, PROPERTY_NAMES, "if", "then", "else", DEFS, DEPENDENT_SCHEMAS, UNEVALUATED_ITEMS,
                         UNEVALUATED_PROPERTIES, CONTENT_SCHEMA, PREFIX_ITEMS),
                 DRAFT_6,
                 Set.of("if", "then", "else", DEFS, DEPENDENT_SCHEMAS, UNEVALUATED_ITEMS, UNEVALUATED_PROPERTIES,
                         CONTENT_SCHEMA, PREFIX_ITEMS),
                 DRAFT_7, Set.of(DEFS, DEPENDENT_SCHEMAS, UNEVALUATED_ITEMS, UNEVALUATED_PROPERTIES, CONTENT_SCHEMA,
                         PREFIX_ITEMS),
-                DRAFT_2019_09, Set.of(PREFIX_ITEMS), DRAFT_2020_12, Set.of("additionalItems"));
+                DRAFT_2019_09, Set.of(PREFIX_ITEMS), DRAFT_2020_12, Set.of(ADDITIONAL_ITEMS));
 
         static Draft of(JsonNode schema, Draft inherited) {
             val declared = schema.get("$schema");
