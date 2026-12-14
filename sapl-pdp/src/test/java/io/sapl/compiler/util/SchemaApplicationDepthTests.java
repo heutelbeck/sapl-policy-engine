@@ -211,6 +211,23 @@ class SchemaApplicationDepthTests {
                 Value.of((MAX_SCHEMA_DEPTH - 1) / 2 % 2 == 0));
     }
 
+    @Test
+    @DisplayName("a provided schema that declares no dialect applies the schemas of the keywords the dialect of the referencing schema knows")
+    void whenProvidedSchemaDeclaresNoDialectThenItsDepthCountsByTheDialectOfTheReferencingSchema() {
+        val schema     = """
+                {"$schema": "%s", "$ref": "urn:ward:record"}
+                """.formatted(DRAFT_7);
+        val nested     = "{\"unevaluatedProperties\": ".repeat(MAX_SCHEMA_DEPTH) + "{}" + "}".repeat(MAX_SCHEMA_DEPTH);
+        val undeclared = """
+                {"$id": "urn:ward:record", "unevaluatedProperties": %s}
+                """.formatted(nested);
+        val declared   = """
+                {"$schema": "%s", "$id": "urn:ward:record", "unevaluatedProperties": %s}
+                """.formatted(SpecificationVersion.DRAFT_2020_12.getDialectId(), nested);
+        assertThat(List.of(problemOf(schema, List.of(undeclared)), problemOf(schema, List.of(declared))))
+                .containsExactly(Optional.empty(), Optional.of(ERROR_SCHEMA_TOO_DEEP.formatted(MAX_SCHEMA_DEPTH)));
+    }
+
     @MethodSource
     @ParameterizedTest(name = "{0}")
     @DisplayName("a schema that applies more schemas within one another than allowed cannot be applied, also through references")

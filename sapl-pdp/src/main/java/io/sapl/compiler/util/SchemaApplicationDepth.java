@@ -138,11 +138,13 @@ public final class SchemaApplicationDepth {
         val walk = new SchemaApplicationDepth();
         walk.resources.put(BASE, schema);
         walk.index(schema, BASE, Draft.DRAFT_2020_12);
+        // A provided schema that declares no dialect is read by the dialect of the schema.
+        val draft = Draft.of(schema, Draft.DRAFT_2020_12);
         for (val resource : provided.entrySet()) {
             val base = asUri(resource.getKey());
             if (base != null) {
                 walk.resources.put(withoutFragment(base), resource.getValue());
-                walk.index(resource.getValue(), base, Draft.DRAFT_2020_12);
+                walk.index(resource.getValue(), base, draft);
                 walk.unnamed.add(resource.getValue());
             }
         }
