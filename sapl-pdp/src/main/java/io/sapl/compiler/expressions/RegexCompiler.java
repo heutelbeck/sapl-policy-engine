@@ -45,6 +45,11 @@ import static io.sapl.compiler.expressions.SemanticOperands.areEqual;
  * pattern is pre-compiled for better runtime performance. When the pattern
  * is dynamic (depends on runtime values), compilation occurs at evaluation
  * time.
+ * <p>
+ * A constant pattern that is no text or that the engine refuses is a mistake
+ * of the document and is rejected when the expression is compiled. A dynamic
+ * pattern that is no text or that the engine refuses is an error of the
+ * expression.
  */
 @UtilityClass
 public class RegexCompiler {
@@ -81,9 +86,10 @@ public class RegexCompiler {
             return new RegexPrecompiledPure((PureOperator) left, value, compiled, loc);
         }
 
-        // Runtime path: pattern is not a literal. Reject non-Pure/non-Stream.
-        if (!(right instanceof PureOperator) && !(right instanceof StreamOperator)) {
-            return Value.errorAt(loc, ERROR_REGEX_MUST_BE_TEXT, ValueKindNames.inMessage((Value) right));
+        // A constant pattern that is no text is a mistake of the document.
+        if (right instanceof Value pattern) {
+            throw new SaplCompilerException(ERROR_REGEX_MUST_BE_TEXT.formatted(ValueKindNames.inMessage(pattern)),
+                    binaryOperation);
         }
         if (right instanceof PureOperator pattern && !(left instanceof StreamOperator)) {
             return new RegexPure(left, pattern, ctx.regexLimits(), loc);

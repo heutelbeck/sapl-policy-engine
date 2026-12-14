@@ -73,6 +73,7 @@
 - A subtemplate whose template reads an attribute, such as `subject.roles :: <user.position>`, is refused when the policy is loaded. Before, the policy was loaded and the subtemplate was an error when it was evaluated.
 - A call of a function that is not loaded, or with a number of arguments that no loaded function of the name takes, such as `standard.length(1, 2)`, is refused when the policy is loaded. Before, the policy was loaded and the call was an error when it was evaluated.
 - Every part of an expression is checked when the policy is loaded, also behind a part that is already known to be an error, such as the second element of `[1 / 0, subject =~ "("]`. Before, an invalid regular expression or a call of a function that is not loaded was not noticed there.
+- A constant regular expression of `=~` that is not a text, such as `subject =~ 5`, is refused when the policy is loaded. Before, the policy was loaded and the expression was an error when evaluated.
 - A function call with arguments that read attributes has no result until every one of these attributes has a value. Before, an error in another argument was the result at once.
 - In a subtemplate applied to a value that is neither an array nor an object, `#` is `undefined`. Before, it was `0`.
 - In the arguments of the function of a filter statement whose target has selection steps, `#` is the index or key of the part the function is applied to. `[10, 20] |- { @[*] : filter.replace(#) }` is `[0, 1]`. Before, `#` was `undefined` there.

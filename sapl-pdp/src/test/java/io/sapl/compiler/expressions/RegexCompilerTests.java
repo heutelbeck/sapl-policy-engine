@@ -26,6 +26,7 @@ import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.compiler.util.LinearRegex;
 import io.sapl.util.Stratum;
 import lombok.val;
@@ -78,10 +79,18 @@ class RegexCompilerTests {
                 .isInstanceOf(SaplCompilerException.class);
     }
 
-    @Test
-    @DisplayName("when non text pattern then returns error")
-    void whenNonTextPatternThenReturnsError() {
-        assertCompilesToError("\"hello\" =~ 123");
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a constant pattern that is no text is refused when the expression is compiled")
+    void whenConstantPatternIsNoTextThenExpressionIsRefused(String expression, Value pattern) {
+        assertThatThrownBy(() -> compileExpression(expression)).isInstanceOf(SaplCompilerException.class)
+                .hasMessage(RegexCompiler.ERROR_REGEX_MUST_BE_TEXT.formatted(ValueKindNames.inMessage(pattern)));
+    }
+
+    static Stream<Arguments> whenConstantPatternIsNoTextThenExpressionIsRefused() {
+        return Stream.of(arguments("\"hello\" =~ 123", Value.of(123)), arguments("5 =~ 123", Value.of(123)),
+                arguments("subject =~ null", Value.NULL), arguments("subject =~ undefined", Value.UNDEFINED),
+                arguments("subject.<test.name> =~ true", Value.TRUE));
     }
 
     @Test

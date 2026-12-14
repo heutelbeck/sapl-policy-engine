@@ -233,7 +233,7 @@ Except for the unary operators, multiple operators with the same precedence (e.g
 
    `exp1 =~ exp2`
 
-   The expression evaluates to `true` if the result of evaluating `exp1` matches the pattern contained in the result of evaluating `exp2`. The pattern must match the whole text: `"administrator" =~ "admin"` is `false`, `"administrator" =~ "admin.*"` is `true`. If `exp1` is not a string, the expression evaluates to `false`. If `exp2` is not a string or not a valid pattern, the expression evaluates to an error. A constant pattern that is not valid is reported when the policy is compiled.
+   The expression evaluates to `true` if the result of evaluating `exp1` matches the pattern contained in the result of evaluating `exp2`. The pattern must match the whole text: `"administrator" =~ "admin"` is `false`, `"administrator" =~ "admin.*"` is `true`. If `exp1` is not a string, the expression evaluates to `false`. If `exp2` is not a string or not a valid pattern, the expression evaluates to an error. A constant pattern that is not a string or not valid, such as `subject =~ 5`, is reported when the policy is compiled.
 
    Patterns are written in the syntax of the Rust [regex crate](https://docs.rs/regex/1.13.2/regex/#syntax) and are matched in time linear in the length of the text, without backtracking. A text the engine cannot search, because it is longer than the text limit or holds an unpaired surrogate, makes the expression an error. See [Regular Expressions](#regular-expressions) for the syntax and its limits.
 
