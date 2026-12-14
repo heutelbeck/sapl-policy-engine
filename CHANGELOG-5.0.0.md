@@ -182,6 +182,7 @@
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
 - A policy whose body holds a condition that is always an error, such as `42;`, and an attribute condition that is `false` is NOT_APPLICABLE under every combining algorithm. Under `priority`, `unique` and `unanimous` it was INDETERMINATE.
 - With enforced schemas for more than one subscription element, an element that violates its schema makes the document NOT_APPLICABLE, also when another element cannot be validated. Before, the same subscription was NOT_APPLICABLE or INDETERMINATE, and which one could change with a restart.
+- A document with several enforced schemas for the same subscription element validates faster. The element is prepared for the schema validation once, and no longer once per schema.
 - The trace of a decision names the PDP and the configuration for every policy and policy set. Before, only the entry of the PDP named them, and the entries of the policies and policy sets carried the placeholders `defaultPdpId` and `defaultConfigurationId`.
 - A value nested so deeply that it overflows the stack while a decision is reported, compared or answered once no longer silences or ends a subscription. The subscriber gets INDETERMINATE and later decisions, decide-once over HTTP and RSocket answers INDETERMINATE, and the failure is logged instead of printed to stderr.
 - A JSON schema validation that exhausts the stack is an error that says so.

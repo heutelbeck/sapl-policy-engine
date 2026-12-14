@@ -33,6 +33,7 @@ import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -172,19 +173,39 @@ public class SchemaValidatorCompiler {
             if (elementValue instanceof ErrorValue) {
                 return elementValue;
             }
+            JsonNode elementNode;
             try {
-                val subjectNode = ValueJsonMarshaller.toJsonNode(elementValue);
-                LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode, maxTextBytes);
-                val messages = schema.validate(subjectNode);
+                elementNode = ValueJsonMarshaller.toJsonNode(elementValue);
+            } catch (Throwable e) {
+                return validationFailed(e);
+            }
+            return validate(elementNode);
+        }
+
+        /**
+         * Validates the subscription element in the form the schema library reads.
+         *
+         * @param elementNode the subscription element
+         * @return TRUE if the element conforms, FALSE if it does not, an error if the
+         * validation fails
+         */
+        Value validate(JsonNode elementNode) {
+            try {
+                LinearRegularExpressionFactory.requireSearchablePropertyNames(elementNode, maxTextBytes);
+                val messages = schema.validate(elementNode);
                 return messages.isEmpty() ? Value.TRUE : Value.FALSE;
             } catch (Throwable e) {
-                // Third-party validation on hostile input must never crash evaluation. Surface
-                // an ErrorValue.
-                return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED), location);
+                return validationFailed(e);
             }
         }
 
-        private Value getSubscriptionElement(EvaluationContext ctx) {
+        // Third-party validation on hostile input must never crash evaluation. Surface
+        // an ErrorValue.
+        Value validationFailed(Throwable e) {
+            return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED), location);
+        }
+
+        Value getSubscriptionElement(EvaluationContext ctx) {
             return switch (element) {
             case SUBJECT     -> ctx.subject();
             case ACTION      -> ctx.action();
@@ -213,11 +234,23 @@ public class SchemaValidatorCompiler {
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
+            val first        = validators.getFirst();
+            val elementValue = first.getSubscriptionElement(ctx);
+            if (elementValue instanceof ErrorValue) {
+                return elementValue;
+            }
+            // All schemas of the element read the same form of it, so it is built once.
+            JsonNode elementNode;
+            try {
+                elementNode = ValueJsonMarshaller.toJsonNode(elementValue);
+            } catch (Throwable e) {
+                return first.validationFailed(e);
+            }
             // Kleene OR: a TRUE from any schema wins even if another errors. Surface an
             // error only if none pass.
             ErrorValue firstError = null;
             for (val validator : validators) {
-                val result = validator.evaluate(ctx);
+                val result = validator.validate(elementNode);
                 if (Value.TRUE.equals(result)) {
                     return Value.TRUE;
                 }
