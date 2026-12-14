@@ -17,6 +17,8 @@
  */
 package io.sapl.compiler.policy;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.UndefinedValue;
@@ -40,6 +42,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
@@ -1055,6 +1059,49 @@ class PolicyCompilerTests {
                     vote -> assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
                     vote -> assertThat(vote.errors())
                             .containsExactly(Value.error(PolicyCompiler.ERROR_UNEXPECTED_IS_APPLICABLE_TYPE)));
+        }
+    }
+
+    @Nested
+    @DisplayName("A condition that is no Boolean")
+    class NonBooleanConditionTests {
+
+        @MethodSource
+        @ParameterizedTest(name = "{1}")
+        @DisplayName("makes the policy vote INDETERMINATE with the error at that condition")
+        void whenConditionIsNoBooleanThenTheErrorIsAtTheCondition(String policySource, String condition) {
+            val voter   = compileToVoter(policySource);
+            val unbound = rincewindContext();
+            val bound   = new HashMap<AttributeFinderInvocation, AttributeBinding>();
+            for (val invocation : voter.evaluate(unbound).attributeDependencies().invocations()) {
+                bound.put(invocation, new AttributeBinding(Value.of("Octavo"), Instant.EPOCH));
+            }
+            val vote  = voter.evaluate(unbound.withAttributeBindings(bound)).vote();
+            val start = policySource.indexOf(condition);
+            assertThat(vote.errors()).singleElement().extracting(ErrorValue::location).satisfies(
+                    location -> assertThat(location.start()).isEqualTo(start),
+                    location -> assertThat(location.end()).isEqualTo(start + condition.length()));
+        }
+
+        static Stream<Arguments> whenConditionIsNoBooleanThenTheErrorIsAtTheCondition() {
+            return Stream.of(arguments("""
+                    policy "Unseen University Library"
+                    permit
+                        action == "flee";
+                        "Octavo";
+                    """, "\"Octavo\""), arguments("""
+                    policy "Unseen University Library"
+                    permit
+                        action == "flee";
+                        subject;
+                        resource == "Luggage";
+                    """, "subject"), arguments("""
+                    policy "Unseen University Library"
+                    permit
+                        action == "flee";
+                        <library.shelf>;
+                        resource == "Luggage";
+                    """, "<library.shelf>"));
         }
     }
 }

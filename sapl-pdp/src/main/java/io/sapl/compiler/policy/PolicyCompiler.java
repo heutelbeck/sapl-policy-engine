@@ -425,16 +425,23 @@ public class PolicyCompiler {
 
     public static CompiledExpression compilePureSectionOfBodyExpression(List<IndexedCompiledCondition> conditions,
             PolicyBody body) {
-        val pureConditions = conditions.stream().map(IndexedCompiledCondition::expression)
-                .filter(expression -> expression instanceof Value || expression instanceof PureOperator).toList();
-        return NaryBooleanCompiler.compileLazyConjunction(pureConditions, body.location());
+        val pureConditions = conditions.stream()
+                .filter(condition -> !(condition.expression() instanceof StreamOperator)).toList();
+        return compileConjunctionOfConditions(pureConditions, body);
     }
 
     public static CompiledExpression compileStreamingSectionOfBodyExpression(List<IndexedCompiledCondition> conditions,
             PolicyBody policyBody) {
-        val streamConditions = conditions.stream().map(IndexedCompiledCondition::expression)
-                .filter(StreamOperator.class::isInstance).toList();
-        return NaryBooleanCompiler.compileLazyConjunction(streamConditions, policyBody.location());
+        val streamConditions = conditions.stream().filter(condition -> condition.expression() instanceof StreamOperator)
+                .toList();
+        return compileConjunctionOfConditions(streamConditions, policyBody);
+    }
+
+    private static CompiledExpression compileConjunctionOfConditions(List<IndexedCompiledCondition> conditions,
+            PolicyBody body) {
+        val expressions = conditions.stream().map(IndexedCompiledCondition::expression).toList();
+        val locations   = conditions.stream().map(IndexedCompiledCondition::location).toList();
+        return NaryBooleanCompiler.compileLazyConjunction(expressions, locations, body.location());
     }
 
 }
