@@ -54,7 +54,7 @@ import io.sapl.ast.SimpleFilter;
 import io.sapl.ast.SliceStep;
 import io.sapl.ast.Step;
 import io.sapl.ast.UnaryOperator;
-import io.sapl.ast.VarDef;
+import io.sapl.ast.VariableDefinition;
 import io.sapl.ast.WildcardStep;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import lombok.AccessLevel;
@@ -95,8 +95,8 @@ final class ExpressionDepth {
     }
 
     private void checkPolicySet(PolicySet set) {
-        if (set.match() != null) {
-            checkSchemas(set.match());
+        if (set.schemaCondition() != null) {
+            checkSchemas(set.schemaCondition());
         }
         if (set.target() != null) {
             checked(set.target());
@@ -113,9 +113,9 @@ final class ExpressionDepth {
     private void checkPolicy(Policy policy) {
         for (val statement : policy.body().statements()) {
             switch (statement) {
-            case Condition condition    -> checked(condition.expression());
-            case VarDef variable        -> checkVariable(variable);
-            case SchemaCondition schema -> checkSchemas(schema);
+            case Condition condition         -> checked(condition.expression());
+            case VariableDefinition variable -> checkVariable(variable);
+            case SchemaCondition schema      -> checkSchemas(schema);
             }
         }
         Stream.of(policy.obligations(), policy.advice()).flatMap(Collection::stream).forEach(this::checked);
@@ -128,7 +128,7 @@ final class ExpressionDepth {
         condition.schemas().forEach(statement -> checked(statement.schema()));
     }
 
-    private void checkVariable(VarDef variable) {
+    private void checkVariable(VariableDefinition variable) {
         variable.schemas().forEach(this::checked);
         variables.put(variable.name(), checked(variable.value()));
     }

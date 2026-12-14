@@ -31,7 +31,7 @@ import java.util.List;
  * @param imports import statements, empty list if none
  * @param name the name of the policy set
  * @param documentId the id of the document, derived from the name
- * @param algorithm how the votes of the policies are combined
+ * @param combiningAlgorithm how the votes of the policies are combined
  * @param outcome the effects the policy set can vote for
  * @param hasConstraints whether a policy of the set has obligations, advice or
  * a transformation
@@ -39,7 +39,8 @@ import java.util.List;
  * @param targetLocation where the target is written, null if there is none.
  * The target expression itself may be located at a part of it, as parentheses
  * and folded negations do not belong to it
- * @param match optional schema condition for matching, null if none
+ * @param schemaCondition the schemas of the document as one condition, null
+ * if it declares none
  * @param variables variable definitions at policy set level, empty list if none
  * @param policies the policies in this set, at least one required
  * @param location source location
@@ -48,13 +49,13 @@ public record PolicySet(
         @NonNull List<Import> imports,
         @NonNull String name,
         @NonNull String documentId,
-        @NonNull CombiningAlgorithm algorithm,
+        @NonNull CombiningAlgorithm combiningAlgorithm,
         @NonNull Outcome outcome,
         boolean hasConstraints,
         @Nullable Expression target,
         @Nullable SourceLocation targetLocation,
-        @Nullable SchemaCondition match,
-        @NonNull List<VarDef> variables,
+        @Nullable SchemaCondition schemaCondition,
+        @NonNull List<VariableDefinition> variables,
         @NonNull List<Policy> policies,
         @NonNull SourceLocation location) implements SaplDocument {
 

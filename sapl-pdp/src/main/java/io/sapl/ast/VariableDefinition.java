@@ -30,12 +30,12 @@ import java.util.List;
  * @param schemas schema validation expressions, empty list if none
  * @param location source location
  */
-public record VarDef(
+public record VariableDefinition(
         @NonNull String name,
         @NonNull Expression value,
         @NonNull List<Expression> schemas,
         @NonNull SourceLocation location) implements Statement {
-    public VarDef {
+    public VariableDefinition {
         schemas = List.copyOf(schemas);
     }
 }

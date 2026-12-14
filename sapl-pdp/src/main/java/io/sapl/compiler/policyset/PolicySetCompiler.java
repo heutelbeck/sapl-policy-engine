@@ -21,7 +21,7 @@ import io.sapl.api.model.ReservedIdentifiers;
 import io.sapl.api.pdp.Decision;
 import io.sapl.ast.PolicySet;
 import io.sapl.ast.PolicySetVoterMetadata;
-import io.sapl.ast.VarDef;
+import io.sapl.ast.VariableDefinition;
 import io.sapl.compiler.combining.FirstVoteCompiler;
 import io.sapl.compiler.combining.PriorityVoteCompiler;
 import io.sapl.compiler.combining.UnanimousVoteCompiler;
@@ -47,14 +47,15 @@ public class PolicySetCompiler {
     public static CompiledPolicySet compilePolicySet(PolicySet policySet, CompilationContext ctx) {
         compilePolicySetVariables(policySet, ctx);
         val metadata         = new PolicySetVoterMetadata(policySet.name(), ctx.getPdpId(), ctx.getConfigurationId(),
-                policySet.documentId(), policySet.algorithm(), policySet.outcome(), policySet.hasConstraints());
+                policySet.documentId(), policySet.combiningAlgorithm(), policySet.outcome(),
+                policySet.hasConstraints());
         val compiledPolicies = policySet.policies().stream().map(policy -> PolicyCompiler.compilePolicy(policy, ctx))
                 .toList();
         assertPolicyNamesAreUnique(compiledPolicies);
-        val schemaValidator  = SchemaValidatorCompiler.compileValidator(policySet.match(), ctx);
+        val schemaValidator  = SchemaValidatorCompiler.compileValidator(policySet.schemaCondition(), ctx);
         val isApplicable     = TargetExpressionCompiler.compileTargetExpression(policySet.target(), schemaValidator,
                 ctx);
-        val algorithm        = policySet.algorithm();
+        val algorithm        = policySet.combiningAlgorithm();
         val defaultDecision  = algorithm.defaultDecision();
         val errorHandling    = algorithm.errorHandling();
         val voterAndCoverage = switch (algorithm.votingMode()) {
@@ -93,7 +94,7 @@ public class PolicySetCompiler {
     }
 
     private static void compilePolicySetVariables(PolicySet policySet, CompilationContext ctx) {
-        for (VarDef variableDefinition : policySet.variables()) {
+        for (VariableDefinition variableDefinition : policySet.variables()) {
             val name = variableDefinition.name();
             if (ReservedIdentifiers.RESERVED_IDENTIFIERS.contains(name)) {
                 throw new SaplCompilerException(ERROR_VARIABLE_REDEFINITION.formatted(name),

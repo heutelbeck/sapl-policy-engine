@@ -387,18 +387,18 @@ public class PolicyCompiler {
         }
         for (Statement statement : statements) {
             switch (statement) {
-            case VarDef(var name, var value, var ignored, var location) -> {
+            case VariableDefinition(var name, var value, var ignored, var location) -> {
                 // Do not add as guard !
                 if (!ctx.addLocalPolicyVariable(name, ExpressionCompiler.compile(value, ctx))) {
                     throw new SaplCompilerException(ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S.formatted(name), location);
                 }
             }
-            case Condition(var expression, var ignored)                 -> {
+            case Condition(var expression, var ignored)                             -> {
                 val conditionExpression = ExpressionCompiler.compile(expression, ctx);
                 conditions.add(new IndexedCompiledCondition(conditionExpression, statement.location(), statementId));
                 statementId++;
             }
-            case SchemaCondition(var schemas, var ignored)              -> {
+            case SchemaCondition(var schemas, var ignored)                          -> {
                 val conditionExpression = SchemaValidatorCompiler.compileValidator(schemas, ctx);
                 conditions.add(new IndexedCompiledCondition(conditionExpression, statement.location(), statementId));
                 statementId++;

@@ -73,11 +73,12 @@ public class SchemaValidatorCompiler {
 
     private static final String SCHEMA_ID_FIELD = "$id";
 
-    public static CompiledExpression compileValidator(@Nullable SchemaCondition match, CompilationContext ctx) {
-        if (match == null || match.schemas().isEmpty()) {
+    public static CompiledExpression compileValidator(@Nullable SchemaCondition schemaCondition,
+            CompilationContext ctx) {
+        if (schemaCondition == null || schemaCondition.schemas().isEmpty()) {
             return Value.TRUE;
         }
-        return compileValidator(match.schemas(), ctx);
+        return compileValidator(schemaCondition.schemas(), ctx);
     }
 
     public static CompiledExpression compileValidator(@NonNull List<SchemaStatement> schemas, CompilationContext ctx) {

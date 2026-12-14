@@ -239,12 +239,12 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                 policies.stream().map(Policy::outcome).toList());
         val hasConstraints = policies.stream().anyMatch(Policy::hasConstraints);
 
-        val match = (currentSchemas != null && !currentSchemas.isEmpty())
+        val schemaCondition = (currentSchemas != null && !currentSchemas.isEmpty())
                 ? new SchemaCondition(currentSchemas, schemaBlockLocation)
                 : null;
 
         return new PolicySet(policySetImports, name, documentId, algorithm, outcome, hasConstraints, target,
-                targetLocation, match, variables, policies, fromContext(ctx));
+                targetLocation, schemaCondition, variables, policies, fromContext(ctx));
     }
 
     @Override
@@ -297,14 +297,14 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     }
 
     @Override
-    public VarDef visitValueDefinition(ValueDefinitionContext ctx) {
+    public VariableDefinition visitValueDefinition(ValueDefinitionContext ctx) {
         val name = unquoteString(ctx.name.getText());
         if (RESERVED_IDENTIFIERS.contains(name)) {
             throw new SaplCompilerException(ERROR_RESERVED_VARIABLE_NAME.formatted(name), fromContext(ctx));
         }
         val value   = expr(ctx.eval);
         val schemas = ctx.schemaVarExpression.stream().map(this::expr).toList();
-        return new VarDef(name, value, schemas, fromContext(ctx));
+        return new VariableDefinition(name, value, schemas, fromContext(ctx));
     }
 
     @Override
