@@ -52,14 +52,14 @@ import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 @UtilityClass
 public class PolicyCompiler {
 
-    static final String        ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
+    static final String        ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s";
     public static final String ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S              = "Policy attempted to redefine variable '%s'.";
     static final String        ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
     static final String        ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
-    static final String        ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
+    static final String        ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s";
     static final String        ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
     static final String        ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
-    static final String        ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
+    static final String        ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s";
     static final String        ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
 
     /**
@@ -134,16 +134,16 @@ public class PolicyCompiler {
         val location    = policy.location();
         val obligations = compileConstraintArray(policy.obligations(), location, "Obligation", ctx);
         if (obligations instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_OBLIGATIONS_STATIC.formatted(error), location);
+            throw new SaplCompilerException(ERROR_OBLIGATIONS_STATIC.formatted(error.message()), location);
         }
         val advice = compileConstraintArray(policy.advice(), location, "Advice", ctx);
         if (advice instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_ADVICE_STATIC.formatted(error), location);
+            throw new SaplCompilerException(ERROR_ADVICE_STATIC.formatted(error.message()), location);
         }
         val resourceCompiled = policy.transformation() == null ? Value.UNDEFINED
                 : ExpressionCompiler.compile(policy.transformation(), ctx);
         if (resourceCompiled instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_TRANSFORMATION_STATIC.formatted(error), location);
+            throw new SaplCompilerException(ERROR_TRANSFORMATION_STATIC.formatted(error.message()), location);
         }
         if (resourceCompiled instanceof PureOperator po && !po.isDependingOnSubscription()) {
             throw new SaplCompilerException(ERROR_TRANSFORMATION_RELATIVE_ACCESSOR, location);

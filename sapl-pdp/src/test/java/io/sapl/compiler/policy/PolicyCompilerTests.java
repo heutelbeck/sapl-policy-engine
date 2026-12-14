@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.policy;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
@@ -600,34 +601,45 @@ class PolicyCompilerTests {
     class ConstraintErrorHandlingTests {
 
         static Stream<Arguments> constraintErrorCases() {
+            val divisionByZero = ((ErrorValue) compileExpression("1/0", compilationContext())).message();
             return Stream.of(arguments("Static errors in transform throws SaplCompilerException", """
                     policy "Hex Overflow Error"
                     permit
                     transform 1/0
-                    """), arguments("Static errors in obligation throws SaplCompilerException", """
-                    policy "Hex Overflow Obligation"
-                    permit
-                    obligation 1/0
-                    """), arguments("Static errors in advice throws SaplCompilerException", """
-                    policy "Hex Overflow Advice"
-                    permit
-                    advice 1/0
-                    """), arguments("Relative accessor in obligation throws SaplCompilerException", """
-                    policy "Igor Organ Tracking Error"
-                    permit
-                    obligation @.organ
-                    """), arguments("Relative accessor in transform throws SaplCompilerException", """
-                    policy "Vetinari Report Redaction Error"
-                    permit
-                    transform @.filtered
-                    """));
+                    """, PolicyCompiler.ERROR_TRANSFORMATION_STATIC.formatted(divisionByZero)),
+                    arguments("Static errors in obligation throws SaplCompilerException", """
+                            policy "Hex Overflow Obligation"
+                            permit
+                            obligation 1/0
+                            """, PolicyCompiler.ERROR_OBLIGATIONS_STATIC.formatted(divisionByZero)),
+                    arguments("Static errors in advice throws SaplCompilerException", """
+                            policy "Hex Overflow Advice"
+                            permit
+                            advice 1/0
+                            """, PolicyCompiler.ERROR_ADVICE_STATIC.formatted(divisionByZero)),
+                    arguments("Relative accessor in obligation throws SaplCompilerException", """
+                            policy "Igor Organ Tracking Error"
+                            permit
+                            obligation @.organ
+                            """, PolicyCompiler.ERROR_CONSTRAINT_RELATIVE_ACCESSOR.formatted("Obligation")),
+                    arguments("Relative accessor in advice throws SaplCompilerException", """
+                            policy "Igor Organ Tracking Hint"
+                            permit
+                            advice @.organ
+                            """, PolicyCompiler.ERROR_CONSTRAINT_RELATIVE_ACCESSOR.formatted("Advice")),
+                    arguments("Relative accessor in transform throws SaplCompilerException", """
+                            policy "Vetinari Report Redaction Error"
+                            permit
+                            transform @.filtered
+                            """, PolicyCompiler.ERROR_TRANSFORMATION_RELATIVE_ACCESSOR));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("constraintErrorCases")
         @DisplayName("Constraint validation errors")
-        void constraintValidationErrors(String scenario, String policySource) {
-            assertThatThrownBy(() -> compileToVoter(policySource)).isInstanceOf(SaplCompilerException.class);
+        void constraintValidationErrors(String scenario, String policySource, String expectedMessage) {
+            assertThatThrownBy(() -> compileToVoter(policySource)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(expectedMessage);
         }
 
         static Stream<Arguments> constraintsFailingAtEvaluation() {
