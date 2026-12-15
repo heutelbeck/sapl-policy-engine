@@ -57,6 +57,13 @@ public class CombiningUtils {
         return result;
     }
 
+    /**
+     * The documents of a combining voter, sorted by how they are evaluated.
+     *
+     * @param foldableVotes the votes that are known at compile time
+     * @param purePolicies the documents that vote without reading attributes
+     * @param streamPolicies the documents that read attributes to vote
+     */
     public record StratifiedPolicies(
             List<Vote> foldableVotes,
             List<CompiledDocument> purePolicies,
@@ -76,6 +83,14 @@ public class CombiningUtils {
         }
     }
 
+    /**
+     * Sorts compiled documents by how they are evaluated. A document that is
+     * never applicable is left out.
+     *
+     * @param compiledPolicies the compiled documents
+     * @return the documents sorted into constant votes, pure documents and
+     * streaming documents
+     */
     public static StratifiedPolicies classifyPoliciesByEvaluationStrategy(
             List<? extends CompiledDocument> compiledPolicies) {
         val foldableVotes  = new ArrayList<Vote>();
@@ -108,6 +123,14 @@ public class CombiningUtils {
         return new StratifiedPolicies(foldableVotes, purePolicies, streamPolicies);
     }
 
+    /**
+     * Evaluates the applicability of a document. The expression is a constant
+     * or a pure operator.
+     *
+     * @param isApplicableExpression the compiled applicability expression
+     * @param ctx the evaluation context
+     * @return the value of the expression
+     */
     public static Value evaluateApplicability(CompiledExpression isApplicableExpression, EvaluationContext ctx) {
         if (isApplicableExpression instanceof Value v) {
             return v;
@@ -115,6 +138,13 @@ public class CombiningUtils {
         return ((PureOperator) isApplicableExpression).evaluate(ctx);
     }
 
+    /**
+     * Views an array as a list of the element type the caller expects.
+     *
+     * @param <T> the element type
+     * @param array the array, whose elements must all be of type {@code T}
+     * @return a list backed by the array
+     */
     @SuppressWarnings("unchecked")
     public static <T> List<T> asTypedList(Object[] array) {
         return (List<T>) (List<?>) Arrays.asList(array);

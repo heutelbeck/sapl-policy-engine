@@ -65,6 +65,20 @@ import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_I
 @UtilityClass
 public class PriorityVoteCompiler {
 
+    /**
+     * Compiles the voter and the coverage voter of a policy set that combines
+     * its policies by priority.
+     *
+     * @param policySet the policy set
+     * @param compiledPolicies the compiled policies of the set
+     * @param isApplicable the compiled target of the set
+     * @param voterMetadata metadata for the combined vote
+     * @param priorityDecision the strongest decision
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param ctx the compilation context
+     * @return the voter and the coverage voter of the policy set
+     */
     public static VoterAndCoverage compilePolicySet(PolicySet policySet,
             List<? extends CompiledDocument> compiledPolicies, CompiledExpression isApplicable,
             VoterMetadata voterMetadata, Decision priorityDecision, DefaultDecision defaultDecision,
@@ -95,6 +109,13 @@ public class PriorityVoteCompiler {
      * Constructs the snapshot-driven coverage voter for a PRIORITY PDP.
      * Mirrors {@link #compileCoverageVoter} but at PDP level: no target
      * gate, output wrapped in {@link Coverage.PdpCoverage}.
+     *
+     * @param compiledDocuments the compiled documents of the PDP
+     * @param voterMetadata metadata for the combined vote
+     * @param priorityDecision the strongest decision
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @return the coverage voter of the PDP
      */
     public static CoverageVoter compilePdpCoverageVoter(List<? extends CompiledDocument> compiledDocuments,
             VoterMetadata voterMetadata, Decision priorityDecision, DefaultDecision defaultDecision,
@@ -103,6 +124,17 @@ public class PriorityVoteCompiler {
                 errorHandling);
     }
 
+    /**
+     * Compiles the voter that combines the given documents by priority.
+     *
+     * @param compiledPolicies the documents to combine
+     * @param voterMetadata metadata for the combined vote
+     * @param priorityDecision the strongest decision
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param ctx the compilation context
+     * @return the compiled voter
+     */
     public static Voter compileVoter(List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata,
             Decision priorityDecision, DefaultDecision defaultDecision, ErrorHandling errorHandling,
             CompilationContext ctx) {

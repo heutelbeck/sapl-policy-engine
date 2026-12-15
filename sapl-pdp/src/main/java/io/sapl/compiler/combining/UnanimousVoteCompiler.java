@@ -79,6 +79,20 @@ import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_I
 @UtilityClass
 public class UnanimousVoteCompiler {
 
+    /**
+     * Compiles the voter and the coverage voter of a policy set that combines
+     * its policies by unanimity.
+     *
+     * @param policySet the policy set
+     * @param compiledPolicies the compiled policies of the set
+     * @param isApplicable the compiled target of the set
+     * @param voterMetadata metadata for the combined vote
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param strictMode if true, requires exact equality of the votes
+     * @param ctx the compilation context
+     * @return the voter and the coverage voter of the policy set
+     */
     public static VoterAndCoverage compilePolicySet(PolicySet policySet,
             List<? extends CompiledDocument> compiledPolicies, CompiledExpression isApplicable,
             VoterMetadata voterMetadata, DefaultDecision defaultDecision, ErrorHandling errorHandling,
@@ -109,6 +123,13 @@ public class UnanimousVoteCompiler {
      * Constructs the snapshot-driven coverage voter for a UNANIMOUS PDP.
      * Mirrors {@link #compileCoverageVoter} but at PDP level: no target
      * gate, output wrapped in {@link Coverage.PdpCoverage}.
+     *
+     * @param compiledDocuments the compiled documents of the PDP
+     * @param voterMetadata metadata for the combined vote
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param strictMode if true, requires exact equality of the votes
+     * @return the coverage voter of the PDP
      */
     public static CoverageVoter compilePdpCoverageVoter(List<? extends CompiledDocument> compiledDocuments,
             VoterMetadata voterMetadata, DefaultDecision defaultDecision, ErrorHandling errorHandling,

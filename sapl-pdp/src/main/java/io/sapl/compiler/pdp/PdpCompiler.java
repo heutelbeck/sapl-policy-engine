@@ -57,6 +57,7 @@ public class PdpCompiler {
      *
      * @param pdpConfiguration the PDP configuration that failed to compile
      * @param exception the compilation exception
+     * @param plugins the plugins of the PDP
      * @return a compiled voter that always returns INDETERMINATE
      */
     public static CompiledPdp createErrorVoter(PDPConfiguration pdpConfiguration, SaplCompilerException exception,
@@ -99,6 +100,17 @@ public class PdpCompiler {
         return compilePDPConfiguration(pdpConfiguration, ctx, new PluginsBundle(ctx.getFunctionBroker()));
     }
 
+    /**
+     * Compiles a PDP configuration into an executable voter.
+     *
+     * @param pdpConfiguration the PDP configuration containing documents and
+     * combining algorithm
+     * @param ctx the compilation context with function and attribute brokers
+     * @param plugins the plugins of the PDP
+     * @return compiled PDP voter
+     * @throws SaplCompilerException if any document fails to compile, document
+     * names collide, or the FIRST combining algorithm is used at PDP level
+     */
     public static CompiledPdp compilePDPConfiguration(PDPConfiguration pdpConfiguration, CompilationContext ctx,
             PluginsBundle plugins) {
         val compiledDocuments = new ArrayList<CompiledDocument>(pdpConfiguration.saplDocuments().size());

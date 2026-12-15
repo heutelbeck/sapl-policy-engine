@@ -29,12 +29,19 @@ import lombok.val;
  * branch-free and allocation-free in hot paths.
  */
 public enum Outcome {
+    /** Only deny. */
     DENY(0b001),
+    /** Only permit. */
     PERMIT(0b010),
+    /** Only suspend. */
     SUSPEND(0b100),
+    /** Permit or deny. */
     PERMIT_OR_DENY(0b011),
+    /** Deny or suspend. */
     DENY_OR_SUSPEND(0b101),
+    /** Permit or suspend. */
     PERMIT_OR_SUSPEND(0b110),
+    /** Any of the three effects. */
     PERMIT_OR_DENY_OR_SUSPEND(0b111);
 
     private final int mask;

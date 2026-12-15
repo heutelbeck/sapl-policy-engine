@@ -155,9 +155,13 @@ public class PriorityBasedVoteCombiner {
      * Folds one more vote into an accumulator. The rules are in the class
      * documentation.
      * <p>
-     * The accumulator must be a result of this combiner or a single vote. Its
-     * contributing votes are then all votes folded so far. The accumulator may be
-     * NOT_APPLICABLE when the fold starts empty.
+     * The accumulator must be a result of this combiner. Its contributing votes
+     * are then all votes folded so far. A single vote without contributing votes
+     * counts in this step as the vote folded so far, but it does not become a
+     * contributing vote of the result, and later steps do not see it. Only an
+     * abstention may therefore start a fold of several votes as it is. Any other
+     * vote is first wrapped with
+     * {@link #accumulatorVoteFrom(Vote, VoterMetadata)}.
      * <p>
      * Examples for priority deny (DENY &gt; SUSPEND &gt; PERMIT). The same holds
      * in every order of the votes:

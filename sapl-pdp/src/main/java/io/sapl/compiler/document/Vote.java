@@ -88,6 +88,12 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Creates a combined vote from multiple contributing votes.
+     *
+     * @param authorizationDecision the combined authorization decision
+     * @param voter the metadata of the voter that combined the votes
+     * @param contributingVotes the votes that were combined
+     * @param outcome the outcome of the combined vote
+     * @return the combined vote without errors
      */
     public static Vote combinedVote(AuthorizationDecision authorizationDecision, VoterMetadata voter,
             List<Vote> contributingVotes, Outcome outcome) {
@@ -97,6 +103,14 @@ public final class Vote implements Voter, TracedDecision {
     /**
      * Creates a vote carrying a decision with obligations, advice, and
      * resource transformation.
+     *
+     * @param decision the decision
+     * @param obligations the obligations
+     * @param advice the advice
+     * @param resource the transformed resource, or UNDEFINED without a
+     * transformation
+     * @param voter the metadata of the voter
+     * @return the vote with the outcome of the voter
      */
     public static Vote of(Decision decision, ArrayValue obligations, ArrayValue advice, Value resource,
             VoterMetadata voter) {
@@ -106,6 +120,10 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Creates an INDETERMINATE vote carrying the error that produced it.
+     *
+     * @param error the error
+     * @param voter the metadata of the voter that failed
+     * @return the INDETERMINATE vote with the outcome of the voter
      */
     public static Vote error(ErrorValue error, VoterMetadata voter) {
         return new Vote(AuthorizationDecision.INDETERMINATE, List.of(error), List.of(), voter, voter.outcome());
@@ -113,6 +131,9 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Creates a NOT_APPLICABLE vote.
+     *
+     * @param voter the metadata of the voter that abstains
+     * @return the NOT_APPLICABLE vote with the outcome of the voter
      */
     public static Vote abstain(VoterMetadata voter) {
         return new Vote(AuthorizationDecision.NOT_APPLICABLE, List.of(), List.of(), voter, voter.outcome());
@@ -120,6 +141,10 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Creates a NOT_APPLICABLE vote with the given contributing votes.
+     *
+     * @param voter the metadata of the voter that abstains
+     * @param contributingVotes the votes that were combined
+     * @return the NOT_APPLICABLE vote with the outcome of the voter
      */
     public static Vote abstain(VoterMetadata voter, List<Vote> contributingVotes) {
         return new Vote(AuthorizationDecision.NOT_APPLICABLE, List.of(), contributingVotes, voter, voter.outcome());
@@ -138,6 +163,9 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Returns a copy with {@code newVote} appended to the contributing votes.
+     *
+     * @param newVote the vote to append
+     * @return a copy with {@code newVote} as its last contributing vote
      */
     public Vote withVote(Vote newVote) {
         val mergedVotes = new ArrayList<>(contributingVotes);
@@ -147,6 +175,10 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Finalizes a vote by applying default decision and error handling rules.
+     *
+     * @param defaultDecision the default decision of the combining algorithm
+     * @param errorHandling the error handling of the combining algorithm
+     * @return the finalized vote
      */
     public Vote finalizeVote(DefaultDecision defaultDecision, ErrorHandling errorHandling) {
         if (authorizationDecision.decision() == Decision.NOT_APPLICABLE) {
@@ -272,6 +304,10 @@ public final class Vote implements Voter, TracedDecision {
 
     /**
      * Replaces the decision while preserving every other field.
+     *
+     * @param decision the replacement decision
+     * @param newOutcome the replacement outcome
+     * @return a copy carrying {@code decision} and {@code newOutcome}
      */
     public Vote replaceDecision(Decision decision, Outcome newOutcome) {
         val newAuthorizationDecision = new AuthorizationDecision(decision, authorizationDecision.obligations(),
@@ -284,6 +320,8 @@ public final class Vote implements Voter, TracedDecision {
      * decision data. Subscription/attribute trace lives in the trigger-
      * loop wrapper and is not part of {@code Vote.toTrace()}. The result
      * is cached after the first call.
+     *
+     * @return the trace of this vote
      */
     public ObjectValue toTrace() {
         ObjectValue cache = cachedTrace;
