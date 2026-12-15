@@ -43,7 +43,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class UnanimousVoteCompilerTests {
 
     @Nested
-    @DisplayName("Static voter case - all foldable policies")
+    @DisplayName("Static voter case: all foldable policies")
     class StaticVoterCase {
 
         @Test

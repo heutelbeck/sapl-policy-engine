@@ -57,6 +57,7 @@ import java.util.function.Function;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.compilePolicySet;
 import static io.sapl.util.SaplTesting.subscriptionContext;
+import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -134,11 +135,6 @@ class CombiningDecisionSpaceTests {
             new Finalization(DefaultDecision.ABSTAIN, ErrorHandling.ABSTAIN),
             new Finalization(DefaultDecision.DENY, ErrorHandling.ABSTAIN));
 
-    private static final List<Scope> POLICY_SCOPES = List.of(new Scope(ALL_POLICIES, 1, 2, EVERY_FINALIZATION),
-            new Scope(CORE_POLICIES, 3, 3, NO_FINALIZATION), new Scope(SMALL_POLICIES, 4, 4, NO_FINALIZATION));
-    private static final List<Scope> INNER_SCOPES  = List.of(new Scope(INNER_POLICIES, 1, 2, SET_FINALIZATIONS),
-            new Scope(SMALL_INNER_POLICIES, 3, 3, NO_FINALIZATION));
-
     /** How each voting style except first decides votes that are all concrete. */
     private static final Map<VotingMode, Function<List<ExpectedVote>, ExpectedVote>> DECISIONS = Map.of(
             VotingMode.PRIORITY_DENY, votes -> strongest(votes, List.of(Effect.DENY, Effect.SUSPEND, Effect.PERMIT)),
@@ -147,15 +143,12 @@ class CombiningDecisionSpaceTests {
             VotingMode.UNANIMOUS, CombiningDecisionSpaceTests::unanimous, VotingMode.UNANIMOUS_STRICT,
             CombiningDecisionSpaceTests::unanimousStrict, VotingMode.UNIQUE, CombiningDecisionSpaceTests::unique);
 
-    private static final Document       ABSTAINING_SET = new Document(
+    private static final Document ABSTAINING_SET = new Document(
             POLICY_SET.formatted("abstaining",
                     notation(new CombiningAlgorithm(VotingMode.PRIORITY_DENY, DefaultDecision.ABSTAIN,
                             ErrorHandling.PROPAGATE)),
                     POLICY.formatted("never", "permit resource.zero == 1;")),
             ExpectedVote.NOT_APPLICABLE, false, false, EnumSet.of(Effect.PERMIT));
-    private static final List<Document> SIBLINGS       = List.of(policy(Shape.PURE, Effect.PERMIT).document("sibling"),
-            policy(Shape.PURE, Effect.DENY).document("sibling"), policy(Shape.PURE, Effect.SUSPEND).document("sibling"),
-            policy(Shape.PURE_NOT_APPLICABLE, Effect.PERMIT).document("sibling"), ABSTAINING_SET);
 
     @Nested
     @DisplayName("A policy set over its policies")
@@ -166,7 +159,7 @@ class CombiningDecisionSpaceTests {
         @DisplayName("production and coverage give the expected decision in every order")
         void whenPoliciesVoteThenBothVotersGiveTheExpectedDecision(VotingMode votingMode) throws InterruptedException {
             val deviations = new Deviations();
-            for (val scope : POLICY_SCOPES) {
+            for (val scope : policyScopes()) {
                 for (val order : scope.orders()) {
                     for (val finalization : scope.finalizations()) {
                         val algorithm = finalization.of(votingMode);
@@ -189,7 +182,7 @@ class CombiningDecisionSpaceTests {
         @DisplayName("production and coverage give the expected decision in every order")
         void whenDocumentsVoteThenBothVotersGiveTheExpectedDecision(VotingMode votingMode) throws InterruptedException {
             val deviations = new Deviations();
-            for (val scope : POLICY_SCOPES) {
+            for (val scope : policyScopes()) {
                 for (val order : scope.orders()) {
                     for (val finalization : scope.finalizations()) {
                         val algorithm = finalization.of(votingMode);
@@ -213,7 +206,7 @@ class CombiningDecisionSpaceTests {
                 throws InterruptedException {
             val algorithm  = new CombiningAlgorithm(votingMode, DefaultDecision.ABSTAIN, ErrorHandling.PROPAGATE);
             val deviations = new Deviations();
-            for (val scope : INNER_SCOPES) {
+            for (val scope : innerScopes()) {
                 for (val order : scope.orders()) {
                     for (val policySet : policySets(scope, order)) {
                         for (val documents : arrangements(policySet)) {
@@ -243,7 +236,7 @@ class CombiningDecisionSpaceTests {
         private static List<List<Document>> arrangements(Document policySet) {
             val arrangements = new ArrayList<List<Document>>();
             arrangements.add(List.of(policySet));
-            for (val sibling : SIBLINGS) {
+            for (val sibling : siblings()) {
                 arrangements.add(List.of(policySet, sibling));
                 arrangements.add(List.of(sibling, policySet));
             }
@@ -590,17 +583,8 @@ class CombiningDecisionSpaceTests {
     private static List<List<ExpectedVote>> possibilities(List<ExpectedVote> votes) {
         var possibilities = List.of(List.<ExpectedVote>of());
         for (val vote : votes) {
-            val alternatives = new ArrayList<ExpectedVote>();
-            if (vote.isIndeterminate()) {
-                alternatives.add(ExpectedVote.NOT_APPLICABLE);
-                for (val effect : vote.outcome()) {
-                    alternatives.add(vote.constraintsUnknown() ? ExpectedVote.withUnknownConstraints(effect)
-                            : ExpectedVote.concrete(effect, Set.of(), Set.of(), Value.UNDEFINED));
-                }
-            } else {
-                alternatives.add(vote);
-            }
-            val extended = new ArrayList<List<ExpectedVote>>();
+            val alternatives = alternatives(vote);
+            val extended     = new ArrayList<List<ExpectedVote>>();
             for (val possibility : possibilities) {
                 for (val alternative : alternatives) {
                     val longer = new ArrayList<>(possibility);
@@ -611,6 +595,24 @@ class CombiningDecisionSpaceTests {
             possibilities = extended;
         }
         return possibilities;
+    }
+
+    /**
+     * The votes a vote could have been. A concrete vote and an abstention stand
+     * for themselves. An indeterminate vote could have been no vote at all or
+     * one of the effects of its outcome.
+     */
+    private static List<ExpectedVote> alternatives(ExpectedVote vote) {
+        if (!vote.isIndeterminate()) {
+            return List.of(vote);
+        }
+        val alternatives = new ArrayList<ExpectedVote>();
+        alternatives.add(ExpectedVote.NOT_APPLICABLE);
+        for (val effect : vote.outcome()) {
+            alternatives.add(vote.constraintsUnknown() ? ExpectedVote.withUnknownConstraints(effect)
+                    : ExpectedVote.concrete(effect, Set.of(), Set.of(), Value.UNDEFINED));
+        }
+        return alternatives;
     }
 
     private static ExpectedVote withDefault(DefaultDecision defaultDecision, ExpectedVote vote) {
@@ -672,14 +674,12 @@ class CombiningDecisionSpaceTests {
      * different resources cannot merge.
      */
     private static ExpectedVote merge(Effect effect, List<ExpectedVote> votes) {
-        val obligations = new HashSet<Value>();
-        val advice      = new HashSet<Value>();
+        val obligations = votes.stream().flatMap(vote -> vote.obligations().stream()).collect(toSet());
+        val advice      = votes.stream().flatMap(vote -> vote.advice().stream()).collect(toSet());
         val resources   = new HashSet<Value>();
         var unknown     = false;
         for (val vote : votes) {
             unknown |= vote.constraintsUnknown();
-            obligations.addAll(vote.obligations());
-            advice.addAll(vote.advice());
             if (!Value.UNDEFINED.equals(vote.resource())) {
                 resources.add(vote.resource());
             }
@@ -776,6 +776,23 @@ class CombiningDecisionSpaceTests {
         }
         SUSPEND_SHAPES.forEach(shape -> policies.add(new Policy(shape, Effect.SUSPEND)));
         return policies;
+    }
+
+    private static List<Scope> policyScopes() {
+        return List.of(new Scope(ALL_POLICIES, 1, 2, EVERY_FINALIZATION),
+                new Scope(CORE_POLICIES, 3, 3, NO_FINALIZATION), new Scope(SMALL_POLICIES, 4, 4, NO_FINALIZATION));
+    }
+
+    private static List<Scope> innerScopes() {
+        return List.of(new Scope(INNER_POLICIES, 1, 2, SET_FINALIZATIONS),
+                new Scope(SMALL_INNER_POLICIES, 3, 3, NO_FINALIZATION));
+    }
+
+    private static List<Document> siblings() {
+        return List.of(policy(Shape.PURE, Effect.PERMIT).document("sibling"),
+                policy(Shape.PURE, Effect.DENY).document("sibling"),
+                policy(Shape.PURE, Effect.SUSPEND).document("sibling"),
+                policy(Shape.PURE_NOT_APPLICABLE, Effect.PERMIT).document("sibling"), ABSTAINING_SET);
     }
 
     private static List<Finalization> everyFinalization() {
