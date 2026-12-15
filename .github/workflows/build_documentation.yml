@@ -71,11 +71,17 @@ jobs:
           popd
 
       - name: Combine Documentation Directories
+        # The folder website mirrors the root of sapl-pages. The meta-schemas of
+        # sapl-schema lie in one folder per SAPL version. These folders go to
+        # schemas so that each meta-schema is served at its schema ID.
+        env:
+          DOCS: website/documentation-md/${{ steps.get-version.outputs.version }}
         run: |
-          mkdir -p combined-documentation
-          cp -r sapl-documentation/* combined-documentation/
-          cp -r sapl-documentation-generator/target/doc/* combined-documentation/
-          cp sapl-node/target/generated-docs/7_9_CommandLine.md combined-documentation/
+          mkdir -p "$DOCS" website/schemas
+          cp -r sapl-documentation/* "$DOCS/"
+          cp -r sapl-documentation-generator/target/doc/* "$DOCS/"
+          cp sapl-node/target/generated-docs/7_9_CommandLine.md "$DOCS/"
+          cp -r sapl-schema/src/main/resources/io/sapl/schema/profile/* website/schemas/
 
       - name: Push Documentation to Website
         # Snapshot versions publish on every run. Release versions publish only
@@ -86,9 +92,9 @@ jobs:
         uses: hpcodecraft/action-deploy-workspace-to-repo@1aa539ca78d3063db25aeb60124c034f6ba9a611 # v2.2
         env:
           GITHUB_ACCESS_TOKEN: ${{ secrets.GHUB_ACCESS_TOKEN }}
-          SRC_FOLDER: combined-documentation
+          SRC_FOLDER: website
           DEST_OWNER: heutelbeck
           DEST_REPO: sapl-pages
           DEST_BRANCH: master
-          DEST_FOLDER: documentation-md/${{ steps.get-version.outputs.version }}
+          DEST_FOLDER: .
           DEST_PREDEPLOY_CLEANUP: "rm -rf documentation-md/${{ steps.get-version.outputs.version }}/*"

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json",
+  "$comment": "/*\n * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)\n *\n * SPDX-License-Identifier: Apache-2.0\n *\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *     http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */",
+  "title": "SAPL JSON Schema profile",
+  "$ref": "#/$defs/schema",
+  "$defs": {
+    "schema": {
+      "type": ["boolean", "object"],
+      "properties": {
+        "$schema": {"const": "https://json-schema.org/draft/2020-12/schema"},
+        "$id": {"$ref": "#/$defs/uriReference", "pattern": "^[^#]*#?(?![\\s\\S])"},
+        "$ref": {"$ref": "#/$defs/reference"},
+        "$defs": {"$ref": "#/$defs/schemaMap"},
+        "$comment": {"type": "string"},
+        "type": {
+          "anyOf": [
+            {"$ref": "#/$defs/typeName"},
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {"$ref": "#/$defs/typeName"},
+              "uniqueItems": true,
+              "not": {
+                "allOf": [
+                  {"contains": {"const": "integer"}},
+                  {"contains": {"const": "number"}}
+                ]
+              }
+            }
+          ]
+        },
+        "enum": {"type": "array"},
+        "const": true,
+        "properties": {"$ref": "#/$defs/schemaMap"},
+        "required": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "additionalProperties": {"$ref": "#/$defs/subschema"},
+        "minProperties": {"$ref": "#/$defs/count"},
+        "maxProperties": {"$ref": "#/$defs/count"},
+        "items": {"$ref": "#/$defs/subschema"},
+        "prefixItems": {"$ref": "#/$defs/schemaList"},
+        "minItems": {"$ref": "#/$defs/count"},
+        "maxItems": {"$ref": "#/$defs/count"},
+        "minLength": {"$ref": "#/$defs/count"},
+        "maxLength": {"$ref": "#/$defs/count"},
+        "pattern": {"type": "string"},
+        "format": {"enum": ["date", "date-time", "ipv4", "ipv6", "time", "uuid"]},
+        "minimum": {"type": "number"},
+        "maximum": {"type": "number"},
+        "exclusiveMinimum": {"type": "number"},
+        "exclusiveMaximum": {"type": "number"},
+        "multipleOf": {"type": "number", "exclusiveMinimum": 0},
+        "allOf": {"$ref": "#/$defs/schemaList"},
+        "anyOf": {"$ref": "#/$defs/schemaList"},
+        "oneOf": {"$ref": "#/$defs/schemaList"},
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "examples": {"type": "array"},
+        "default": true,
+        "deprecated": {"type": "boolean"},
+        "readOnly": {"type": "boolean"},
+        "writeOnly": {"type": "boolean"}
+      },
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "properties": {"$ref": "#/$defs/objectType"},
+        "additionalProperties": {"$ref": "#/$defs/objectType"},
+        "required": {"$ref": "#/$defs/objectType"},
+        "minProperties": {"$ref": "#/$defs/objectType"},
+        "maxProperties": {"$ref": "#/$defs/objectType"},
+        "items": {"$ref": "#/$defs/arrayType"},
+        "prefixItems": {"$ref": "#/$defs/arrayType"},
+        "minItems": {"$ref": "#/$defs/arrayType"},
+        "maxItems": {"$ref": "#/$defs/arrayType"},
+        "minLength": {"$ref": "#/$defs/stringType"},
+        "maxLength": {"$ref": "#/$defs/stringType"},
+        "pattern": {"$ref": "#/$defs/stringType"},
+        "format": {"$ref": "#/$defs/stringType"},
+        "minimum": {"$ref": "#/$defs/numberType"},
+        "maximum": {"$ref": "#/$defs/numberType"},
+        "exclusiveMinimum": {"$ref": "#/$defs/numberType"},
+        "exclusiveMaximum": {"$ref": "#/$defs/numberType"},
+        "multipleOf": {"$ref": "#/$defs/numberType"}
+      }
+    },
+    "subschema": {"$ref": "#/$defs/schema", "properties": {"$id": false, "$schema": false}},
+    "schemaMap": {"type": "object", "additionalProperties": {"$ref": "#/$defs/subschema"}},
+    "schemaList": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/subschema"}},
+    "typeName": {"enum": ["array", "boolean", "integer", "null", "number", "object", "string"]},
+    "count": {"type": "integer", "minimum": 0},
+    "objectType": {
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "anyOf": [{"const": "object"}, {"type": "array", "contains": {"const": "object"}}]
+        }
+      }
+    },
+    "arrayType": {
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "anyOf": [{"const": "array"}, {"type": "array", "contains": {"const": "array"}}]
+        }
+      }
+    },
+    "stringType": {
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "anyOf": [{"const": "string"}, {"type": "array", "contains": {"const": "string"}}]
+        }
+      }
+    },
+    "numberType": {
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "anyOf": [
+            {"enum": ["integer", "number"]},
+            {"type": "array", "contains": {"enum": ["integer", "number"]}}
+          ]
+        }
+      }
+    },
+    "uriReference": {
+      "type": "string",
+      "format": "uri-reference",
+      "not": {
+        "pattern": "[\\u0000-\\u0020\\u007f-\\u009f<>\"{}|\\\\^\\x60]|%(?![0-9A-Fa-f]{2})"
+      }
+    },
+    "reference": {
+      "$ref": "#/$defs/uriReference",
+      "pattern": "^(?:#|#/\\$defs/[^/#]*|sapl:variable:[^:/?#]+(?:#/\\$defs/[^/#]*)?)(?![\\s\\S])",
+      "$comment": "A definition name is one JSON Pointer token. A percent escape may encode the tilde or its suffix. Reject encoded slashes and invalid UTF-8 leading bytes.",
+      "not": {
+        "pattern": "#/\\$defs/.*(?:%2[fF]|(?:~|%7[eE])(?!(?:[01]|%3[01]))|%[cC][01]|%[fF][5-9a-fA-F])"
+      }
+    }
+  }
+}
