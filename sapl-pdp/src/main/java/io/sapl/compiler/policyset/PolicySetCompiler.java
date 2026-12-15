@@ -18,7 +18,7 @@
 package io.sapl.compiler.policyset;
 
 import io.sapl.api.model.ReservedIdentifiers;
-import io.sapl.api.pdp.Decision;
+import io.sapl.ast.Effect;
 import io.sapl.ast.PolicySet;
 import io.sapl.ast.PolicySetVoterMetadata;
 import io.sapl.ast.VariableDefinition;
@@ -62,11 +62,11 @@ public class PolicySetCompiler {
                              case FIRST            -> FirstVoteCompiler.compilePolicySet(policySet, compiledPolicies,
                                      isApplicable, metadata, defaultDecision, errorHandling);
                              case PRIORITY_DENY    -> PriorityVoteCompiler.compilePolicySet(policySet, compiledPolicies,
-                                     isApplicable, metadata, Decision.DENY, defaultDecision, errorHandling, ctx);
+                                     isApplicable, metadata, Effect.DENY, defaultDecision, errorHandling, ctx);
                              case PRIORITY_PERMIT  -> PriorityVoteCompiler.compilePolicySet(policySet, compiledPolicies,
-                                     isApplicable, metadata, Decision.PERMIT, defaultDecision, errorHandling, ctx);
+                                     isApplicable, metadata, Effect.PERMIT, defaultDecision, errorHandling, ctx);
                              case PRIORITY_SUSPEND -> PriorityVoteCompiler.compilePolicySet(policySet, compiledPolicies,
-                                     isApplicable, metadata, Decision.SUSPEND, defaultDecision, errorHandling, ctx);
+                                     isApplicable, metadata, Effect.SUSPEND, defaultDecision, errorHandling, ctx);
                              case UNANIMOUS        ->
                                  UnanimousVoteCompiler.compilePolicySet(policySet, compiledPolicies, isApplicable,
                                          metadata, defaultDecision, errorHandling, false, ctx);

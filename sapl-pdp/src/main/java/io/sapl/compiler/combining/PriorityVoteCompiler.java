@@ -28,6 +28,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.Decision;
+import io.sapl.ast.Effect;
 import io.sapl.ast.PolicySet;
 import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.document.*;
@@ -52,7 +53,7 @@ import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_I
  * <p>
  * The priority algorithm combines all applicable child votes via
  * {@link PriorityBasedVoteCombiner} with a fixed
- * {@link Decision priorityDecision} that wins ties (PERMIT, DENY, or
+ * {@link Effect priorityDecision} that wins ties (PERMIT, DENY, or
  * SUSPEND). Unlike UNIQUE and UNANIMOUS, no early termination is
  * possible: the highest-priority decision can only be determined after
  * every applicable child has voted.
@@ -81,7 +82,7 @@ public class PriorityVoteCompiler {
      */
     public static VoterAndCoverage compilePolicySet(PolicySet policySet,
             List<? extends CompiledDocument> compiledPolicies, CompiledExpression isApplicable,
-            VoterMetadata voterMetadata, Decision priorityDecision, DefaultDecision defaultDecision,
+            VoterMetadata voterMetadata, Effect priorityDecision, DefaultDecision defaultDecision,
             ErrorHandling errorHandling, CompilationContext ctx) {
         val voter         = compileVoter(compiledPolicies, voterMetadata, priorityDecision, defaultDecision,
                 errorHandling, ctx);
@@ -98,7 +99,7 @@ public class PriorityVoteCompiler {
      * No early termination: every applicable child contributes.
      */
     private static CoverageVoter compileCoverageVoter(PolicySet policySet, CompiledExpression isApplicable,
-            List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata, Decision priorityDecision,
+            List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata, Effect priorityDecision,
             DefaultDecision defaultDecision, ErrorHandling errorHandling) {
         val targetLocation = policySet.targetLocation();
         return new PriorityPolicySetCoverageVoter(isApplicable, targetLocation, compiledPolicies, voterMetadata,
@@ -118,7 +119,7 @@ public class PriorityVoteCompiler {
      * @return the coverage voter of the PDP
      */
     public static CoverageVoter compilePdpCoverageVoter(List<? extends CompiledDocument> compiledDocuments,
-            VoterMetadata voterMetadata, Decision priorityDecision, DefaultDecision defaultDecision,
+            VoterMetadata voterMetadata, Effect priorityDecision, DefaultDecision defaultDecision,
             ErrorHandling errorHandling) {
         return new PriorityPdpCoverageVoter(compiledDocuments, voterMetadata, priorityDecision, defaultDecision,
                 errorHandling);
@@ -136,7 +137,7 @@ public class PriorityVoteCompiler {
      * @return the compiled voter
      */
     public static Voter compileVoter(List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata,
-            Decision priorityDecision, DefaultDecision defaultDecision, ErrorHandling errorHandling,
+            Effect priorityDecision, DefaultDecision defaultDecision, ErrorHandling errorHandling,
             CompilationContext ctx) {
 
         val classified      = classifyPoliciesByEvaluationStrategy(compiledPolicies);
@@ -160,7 +161,7 @@ public class PriorityVoteCompiler {
     record PurePriorityVoter(
             Vote accumulatorVote,
             PolicyIndex index,
-            Decision priorityDecision,
+            Effect priorityDecision,
             DefaultDecision defaultDecision,
             ErrorHandling errorHandling,
             VoterMetadata voterMetadata) implements PureVoter {
@@ -170,7 +171,7 @@ public class PriorityVoteCompiler {
             return vote.finalizeCompleteVote(defaultDecision, errorHandling);
         }
 
-        private static Vote combinePureVoters(Vote accumulatorVote, PolicyIndex index, Decision priorityDecision,
+        private static Vote combinePureVoters(Vote accumulatorVote, PolicyIndex index, Effect priorityDecision,
                 VoterMetadata voterMetadata, EvaluationContext ctx) {
             val result = index.matchKleene(ctx);
             var vote   = accumulatorVote;
@@ -205,7 +206,7 @@ public class PriorityVoteCompiler {
     record StreamPriorityVoter(
             Vote accumulatorVote,
             PolicyIndex index,
-            Decision priorityDecision,
+            Effect priorityDecision,
             DefaultDecision defaultDecision,
             ErrorHandling errorHandling,
             VoterMetadata voterMetadata) implements StreamVoter {
@@ -274,7 +275,7 @@ public class PriorityVoteCompiler {
             @Nullable SourceLocation targetLocation,
             List<? extends CompiledDocument> policies,
             VoterMetadata voterMetadata,
-            Decision priorityDecision,
+            Effect priorityDecision,
             DefaultDecision defaultDecision,
             ErrorHandling errorHandling) implements CoverageVoter {
 
@@ -337,7 +338,7 @@ public class PriorityVoteCompiler {
     record PriorityPdpCoverageVoter(
             List<? extends CompiledDocument> documents,
             VoterMetadata voterMetadata,
-            Decision priorityDecision,
+            Effect priorityDecision,
             DefaultDecision defaultDecision,
             ErrorHandling errorHandling) implements CoverageVoter {
 

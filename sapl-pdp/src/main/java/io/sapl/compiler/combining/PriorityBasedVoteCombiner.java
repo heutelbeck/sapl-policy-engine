@@ -82,7 +82,6 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class PriorityBasedVoteCombiner {
 
-    static final String ERROR_PRIORITY_DECISION_INVALID  = "Priority decision must be PERMIT, DENY, or SUSPEND, but was %s.";
     static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations. Cannot determine which transformation to apply.";
 
     private static final int RANK_PRIORITY     = 2;
@@ -101,7 +100,7 @@ public class PriorityBasedVoteCombiner {
      * @param voterMetadata metadata for the combined vote
      * @return combined vote, or abstain if input is empty
      */
-    public static Vote combineMultipleVotes(List<Vote> foldableVotes, Decision priorityDecision,
+    public static Vote combineMultipleVotes(List<Vote> foldableVotes, Effect priorityDecision,
             VoterMetadata voterMetadata) {
         if (foldableVotes.isEmpty()) {
             return Vote.abstain(voterMetadata);
@@ -116,7 +115,7 @@ public class PriorityBasedVoteCombiner {
     /**
      * Combines votes into an existing accumulator using priority-based logic.
      * <p>
-     * Unlike {@link #combineMultipleVotes(List, Decision, VoterMetadata)}, this
+     * Unlike {@link #combineMultipleVotes(List, Effect, VoterMetadata)}, this
      * method treats the accumulator as a pre-existing collection state. Votes are
      * folded INTO the accumulator without the accumulator itself becoming a
      * contribution.
@@ -127,7 +126,7 @@ public class PriorityBasedVoteCombiner {
      * @param voterMetadata metadata for the combined vote
      * @return combined vote
      */
-    public static Vote combineMultipleVotes(Vote accumulator, List<Vote> votes, Decision priorityDecision,
+    public static Vote combineMultipleVotes(Vote accumulator, List<Vote> votes, Effect priorityDecision,
             VoterMetadata voterMetadata) {
         var result = accumulator;
         for (val vote : votes) {
@@ -190,7 +189,7 @@ public class PriorityBasedVoteCombiner {
      * @param voterMetadata metadata for the combined result
      * @return the combined vote
      */
-    public static Vote combineVotes(Vote accumulatorVote, Vote newVote, Decision priorityDecision,
+    public static Vote combineVotes(Vote accumulatorVote, Vote newVote, Effect priorityDecision,
             VoterMetadata voterMetadata) {
         val accAuthz = accumulatorVote.authorizationDecision();
         val newAuthz = newVote.authorizationDecision();
@@ -238,8 +237,8 @@ public class PriorityBasedVoteCombiner {
      * @param voterMetadata metadata for the combined result
      * @return the winning decision, or INDETERMINATE if a failed vote blocks it
      */
-    private static Vote combineWithFailedVotes(List<Vote> votes, List<Vote> contributingVotes,
-            Decision priorityDecision, VoterMetadata voterMetadata) {
+    private static Vote combineWithFailedVotes(List<Vote> votes, List<Vote> contributingVotes, Effect priorityDecision,
+            VoterMetadata voterMetadata) {
         val winner         = winnerOf(votes, priorityDecision);
         val winnerDecision = winner.authorizationDecision().decision();
         val winnerRank     = rank(winnerDecision, priorityDecision);
@@ -275,7 +274,7 @@ public class PriorityBasedVoteCombiner {
      */
     private record Winner(AuthorizationDecision authorizationDecision, boolean resourcesConflict) {}
 
-    private static Winner winnerOf(List<Vote> votes, Decision priorityDecision) {
+    private static Winner winnerOf(List<Vote> votes, Effect priorityDecision) {
         var winner            = AuthorizationDecision.NOT_APPLICABLE;
         var resourcesConflict = false;
         for (val vote : votes) {
@@ -343,14 +342,14 @@ public class PriorityBasedVoteCombiner {
      * The strength of a decision under a priority. A vote that is not concrete
      * ranks below every concrete decision.
      */
-    private static int rank(Decision decision, Decision priorityDecision) {
+    private static int rank(Decision decision, Effect priorityDecision) {
         if (decision == Decision.NOT_APPLICABLE || decision == Decision.INDETERMINATE) {
             return RANK_NOT_CONCRETE;
         }
-        if (decision == priorityDecision) {
+        if (decision == priorityDecision.decision()) {
             return RANK_PRIORITY;
         }
-        if (decision == nonPriorityChainHead(priorityDecision)) {
+        if (decision == nonPriorityChainHead(priorityDecision).decision()) {
             return RANK_CHAIN_HEAD;
         }
         return RANK_CHAIN_TAIL;
@@ -368,12 +367,10 @@ public class PriorityBasedVoteCombiner {
      * stronger than PERMIT</li>
      * </ul>
      */
-    private static Decision nonPriorityChainHead(Decision priorityDecision) {
+    private static Effect nonPriorityChainHead(Effect priorityDecision) {
         return switch (priorityDecision) {
-        case PERMIT, DENY -> Decision.SUSPEND;
-        case SUSPEND      -> Decision.DENY;
-        default           ->
-            throw new IllegalArgumentException(ERROR_PRIORITY_DECISION_INVALID.formatted(priorityDecision));
+        case PERMIT, DENY -> Effect.SUSPEND;
+        case SUSPEND      -> Effect.DENY;
         };
     }
 
