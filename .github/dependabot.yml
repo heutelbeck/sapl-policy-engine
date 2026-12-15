@@ -20,6 +20,9 @@ updates:
       # cyclonedx-maven-plugin 2.9.3 fails to load with cyclonedx-core-java 13.2 and later.
       - dependency-name: "org.cyclonedx:cyclonedx-core-java"
         versions: [">=13.2"]
+      # jackson-dataformat-toml and -csv 3.3 need jackson-core 3.3, but Spring Boot manages jackson-core 3.1.
+      - dependency-name: "tools.jackson.dataformat:*"
+        versions: [">=3.3"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
