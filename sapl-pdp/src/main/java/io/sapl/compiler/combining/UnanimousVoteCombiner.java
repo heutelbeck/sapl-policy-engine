@@ -17,37 +17,67 @@
  */
 package io.sapl.compiler.combining;
 
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
+import io.sapl.ast.Outcome;
 import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.document.Vote;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
+import java.util.HashSet;
 import java.util.List;
 
 import static io.sapl.ast.Outcome.combine;
 import static io.sapl.compiler.combining.CombiningUtils.*;
 
 /**
- * Combines multiple policy votes using unanimous semantics.
+ * Combines votes by unanimity.
  * <p>
- * The unanimous combining algorithm requires all applicable policies to agree:
+ * <b>Agreement.</b> All concrete votes must agree. NOT_APPLICABLE votes do
+ * not take part.
  * <ul>
- * <li><b>Zero applicable:</b> Returns NOT_APPLICABLE</li>
- * <li><b>All agree:</b> Returns merged decision with combined constraints</li>
- * <li><b>Disagreement:</b> Returns INDETERMINATE</li>
+ * <li><b>Normal mode:</b> The votes agree if they have the same decision.
+ * Their obligations and advice are merged. Two votes with different resources
+ * cannot merge (transformation uncertainty). Identical resources merge.</li>
+ * <li><b>Strict mode:</b> The votes agree only if they are identical in
+ * decision, obligations, advice and resource. Obligations and advice are
+ * compared as sets, so their order does not count. The order inside a
+ * resource counts.</li>
  * </ul>
+ * Votes that do not agree give INDETERMINATE.
  * <p>
- * Supports two modes:
+ * <b>Failed votes.</b> An INDETERMINATE vote carries an {@link Outcome}. It
+ * holds the effects the vote could have had without its error. The vote may
+ * also not have been applicable at all. A failed vote counts only if it could
+ * have changed the result. It blocks the agreed decision, and the result is
+ * INDETERMINATE, in these cases:
  * <ul>
- * <li><b>Normal mode:</b> Agreement on effect (PERMIT/DENY). Constraints are
- * merged, but two agreeing votes that define different resource transformations
- * yield INDETERMINATE (transformation uncertainty)</li>
- * <li><b>Strict mode:</b> Exact equality required (decision, obligations,
- * advice, and resource). Any difference yields INDETERMINATE</li>
+ * <li>Its outcome holds another effect than the agreed decision. The failed
+ * vote could have disagreed.</li>
+ * <li>Its outcome holds the agreed decision and its voter has constraints,
+ * that is an obligation, an advice or a transformation (see
+ * {@link VoterMetadata#hasConstraints()}). The failed vote could have added
+ * constraints that are now missing.</li>
+ * <li>Strict mode only: its outcome holds the agreed decision and the agreed
+ * vote has constraints. The failed vote has none and would not have been
+ * identical.</li>
  * </ul>
+ * A failed vote that could only have been the agreed decision without any
+ * constraints changes nothing.
+ * <p>
+ * <b>Order independence.</b> The result depends on the votes and not on their
+ * order. Concrete votes combine directly. As soon as an INDETERMINATE is
+ * involved, the result is decided from all votes seen so far. The accumulator
+ * carries them as its contributing votes.
+ * <p>
+ * <b>Outcome of the result.</b> A concrete result carries its own decision. An
+ * INDETERMINATE result carries the decisions of all concrete votes and every
+ * effect a failed vote could have had. The default decision of the algorithm
+ * is not part of it. The combiner does not know it.
  */
 @UtilityClass
 public class UnanimousVoteCombiner {
@@ -59,12 +89,13 @@ public class UnanimousVoteCombiner {
     /**
      * Combines multiple votes into a single vote using unanimous semantics.
      * <p>
-     * Short-circuits on disagreement since unanimity cannot be achieved.
+     * Every vote is folded, so the outcome of the result names every effect that
+     * was possible.
      *
      * @param votes the votes to combine (may be empty)
      * @param voterMetadata metadata for the combined vote
      * @param strictMode if true, requires exact equality. If false, only
-     * effect agreement
+     * requires agreement on the decision
      * @return combined vote, or abstain if input is empty
      */
     public static Vote combineMultipleVotes(List<Vote> votes, VoterMetadata voterMetadata, boolean strictMode) {
@@ -73,9 +104,6 @@ public class UnanimousVoteCombiner {
         }
         var accumulatorVote = accumulatorVoteFrom(votes.getFirst(), voterMetadata);
         for (val vote : votes.subList(1, votes.size())) {
-            if (isTerminal(accumulatorVote, strictMode)) {
-                break;
-            }
             accumulatorVote = combineVotes(accumulatorVote, vote, voterMetadata, strictMode);
         }
         return accumulatorVote;
@@ -92,17 +120,13 @@ public class UnanimousVoteCombiner {
      * @param accumulator the existing accumulator to fold into
      * @param votes the votes to combine into the accumulator
      * @param voterMetadata metadata for the combined vote
-     * @param strictMode if true, requires exact equality. If false, only
-     * effect agreement
+     * @param strictMode if true, requires exact equality
      * @return combined vote
      */
     public static Vote combineMultipleVotes(Vote accumulator, List<Vote> votes, VoterMetadata voterMetadata,
             boolean strictMode) {
         var result = accumulator;
-        for (Vote vote : votes) {
-            if (isTerminal(result, strictMode)) {
-                break;
-            }
+        for (val vote : votes) {
             result = combineVotes(result, vote, voterMetadata, strictMode);
         }
         return result;
@@ -120,27 +144,25 @@ public class UnanimousVoteCombiner {
     }
 
     /**
-     * Combines two votes according to unanimous semantics.
+     * Folds one more vote into an accumulator. The rules are in the class
+     * documentation.
      * <p>
-     * Decision table for normal mode:
+     * The accumulator must be a result of this combiner or a single vote. Its
+     * contributing votes are then all votes folded so far.
+     * <p>
+     * Examples for normal mode. The same holds in every order of the votes:
      *
      * <pre>
-     * Accumulator      | New Vote        | Result
-     * -----------------|-----------------|------------------
-     * NOT_APPLICABLE   | NOT_APPLICABLE  | NOT_APPLICABLE
-     * NOT_APPLICABLE   | PERMIT/DENY     | new vote
-     * PERMIT           | PERMIT          | PERMIT (merged)
-     * PERMIT           | DENY            | INDETERMINATE
-     * DENY             | PERMIT          | INDETERMINATE
-     * DENY             | DENY            | DENY (merged)
-     * INDETERMINATE    | any             | INDETERMINATE
-     * any              | INDETERMINATE   | INDETERMINATE
+     * Votes                                      | Result
+     * -------------------------------------------|--------------
+     * PERMIT, PERMIT                             | PERMIT (merged)
+     * PERMIT, DENY                               | INDETERMINATE
+     * PERMIT, NOT_APPLICABLE                     | PERMIT
+     * PERMIT, failed PERMIT without constraints  | PERMIT
+     * PERMIT, failed PERMIT with constraints     | INDETERMINATE
+     * PERMIT, failed DENY                        | INDETERMINATE
+     * failed PERMIT, NOT_APPLICABLE              | INDETERMINATE
      * </pre>
-     * <p>
-     * In normal mode, two votes with the same effect but conflicting resource
-     * transformations also yield INDETERMINATE (transformation uncertainty). In
-     * strict mode the merge requires exact equality of decision, obligations,
-     * advice, and resource. Any difference yields INDETERMINATE.
      *
      * @param accumulatorVote the accumulated result
      * @param newVote the new vote to incorporate
@@ -155,16 +177,14 @@ public class UnanimousVoteCombiner {
 
         val contributingVotes = appendToList(accumulatorVote.contributingVotes(), newVote);
 
-        // INDETERMINATE propagates
+        // An INDETERMINATE is involved. Whether a failed vote blocks depends on every
+        // vote, so the result is decided from all of them and not from the two at
+        // hand.
         if (accDec == Decision.INDETERMINATE || newDec == Decision.INDETERMINATE) {
-            val source = accDec == Decision.INDETERMINATE ? accumulatorVote : newVote;
-            // A NOT_APPLICABLE side carries its voter's potential effect, which is
-            // not a could-have-been of this INDETERMINATE result. Folding it in
-            // would inflate the outcome and spuriously raise criticality upstream,
-            // so take only the INDETERMINATE source's outcome (as UniqueVoteCombiner does).
-            val outcome = (accDec == Decision.NOT_APPLICABLE || newDec == Decision.NOT_APPLICABLE) ? source.outcome()
-                    : combineOutcomes(accumulatorVote.outcome(), newVote.outcome());
-            return indeterminateResult(outcome, source.errors(), contributingVotes, voterMetadata);
+            // An accumulator without contributing votes is itself a single vote.
+            val votes = accumulatorVote.contributingVotes().isEmpty() ? List.of(accumulatorVote, newVote)
+                    : contributingVotes;
+            return combineAllVotes(votes, contributingVotes, voterMetadata, strictMode);
         }
 
         // Both NOT_APPLICABLE
@@ -182,78 +202,193 @@ public class UnanimousVoteCombiner {
                     accumulatorVote.outcome());
         }
 
-        // Both are concrete PERMIT or DENY
+        // Two concrete votes. Failed votes folded earlier need no second look. They
+        // did not block the accumulator. If the new vote agrees, they still do not
+        // block. If it does not agree, the result is INDETERMINATE anyway.
         if (strictMode) {
             return combineStrictMode(accumulatorVote, newVote, voterMetadata, contributingVotes);
         }
         return combineNormalMode(accumulatorVote, newVote, voterMetadata, contributingVotes);
     }
 
+    /**
+     * Decides the result from all votes when an INDETERMINATE is involved.
+     *
+     * @param votes all votes folded so far
+     * @param contributingVotes the contributing votes of the result
+     * @param voterMetadata metadata for the combined result
+     * @param strictMode if true, requires exact equality
+     * @return the agreed decision, NOT_APPLICABLE without any applicable vote, or
+     * INDETERMINATE if the votes do not agree or a failed vote blocks
+     */
+    private static Vote combineAllVotes(List<Vote> votes, List<Vote> contributingVotes, VoterMetadata voterMetadata,
+            boolean strictMode) {
+        val agreement   = agreementOf(votes, strictMode);
+        val failed      = failedOutcome(votes, false);
+        val constrained = failedOutcome(votes, true);
+        val agreed      = agreement.authorizationDecision();
+
+        if (agreed == null) {
+            if (failed == null) {
+                return Vote.abstain(voterMetadata, contributingVotes);
+            }
+            return indeterminateResult(failed, errorsOf(votes, null), contributingVotes, voterMetadata);
+        }
+
+        val agreedOutcome = decisionToOutcome(agreed.decision());
+        // The failed vote could have disagreed.
+        var blocked = agreement.error() != null || (failed != null && failed != agreedOutcome);
+        // The failed vote could have added constraints to the agreed vote.
+        blocked |= constrained != null;
+        // A failed vote without constraints would not have been identical to an agreed
+        // vote with constraints.
+        blocked |= strictMode && failed != null && hasConstraints(agreed);
+        if (!blocked) {
+            return Vote.combinedVote(agreed, voterMetadata, contributingVotes, agreedOutcome);
+        }
+        return indeterminateResult(combineOutcomes(agreement.outcome(), failed), errorsOf(votes, agreement.error()),
+                contributingVotes, voterMetadata);
+    }
+
+    /**
+     * What the concrete votes agree on.
+     *
+     * @param authorizationDecision the agreed vote with merged constraints, the
+     * first concrete vote if they do not agree, null without a concrete vote
+     * @param outcome the decisions of all concrete votes, null without a concrete
+     * vote
+     * @param error why the concrete votes do not agree, null if they agree
+     */
+    private record Agreement(AuthorizationDecision authorizationDecision, Outcome outcome, String error) {}
+
+    private static Agreement agreementOf(List<Vote> votes, boolean strictMode) {
+        AuthorizationDecision agreed  = null;
+        Outcome               outcome = null;
+        String                error   = null;
+        for (val vote : votes) {
+            val authz    = vote.authorizationDecision();
+            val decision = authz.decision();
+            if (decision == Decision.NOT_APPLICABLE || decision == Decision.INDETERMINATE) {
+                continue;
+            }
+            outcome = combineOutcomes(outcome, decisionToOutcome(decision));
+            if (agreed == null) {
+                agreed = authz;
+            } else if (error == null) {
+                error = disagreement(agreed, authz, strictMode);
+                if (error == null && !strictMode) {
+                    agreed = mergeConstraints(agreed, authz);
+                }
+            }
+        }
+        return new Agreement(agreed, outcome, error);
+    }
+
+    /**
+     * @return the reason why two concrete votes do not agree, null if they agree
+     */
+    private static String disagreement(AuthorizationDecision a, AuthorizationDecision b, boolean strictMode) {
+        if (strictMode) {
+            return areIdentical(a, b) ? null : ERROR_NOT_IDENTICAL;
+        }
+        if (a.decision() != b.decision()) {
+            return ERROR_EFFECT_DISAGREEMENT;
+        }
+        return resourcesConflict(a, b) ? ERROR_TRANSFORMATION_UNCERTAINTY : null;
+    }
+
+    /**
+     * The reason why the concrete votes do not agree, otherwise the errors of the
+     * first failed vote.
+     */
+    private static List<ErrorValue> errorsOf(List<Vote> votes, String disagreement) {
+        if (disagreement != null) {
+            return List.of(Value.error(disagreement));
+        }
+        for (val vote : votes) {
+            if (vote.authorizationDecision().decision() == Decision.INDETERMINATE) {
+                return vote.errors();
+            }
+        }
+        return List.of();
+    }
+
     private static Vote combineNormalMode(Vote accumulatorVote, Vote newVote, VoterMetadata voterMetadata,
             List<Vote> contributingVotes) {
         val accAuthz = accumulatorVote.authorizationDecision();
         val newAuthz = newVote.authorizationDecision();
-        val accDec   = accAuthz.decision();
-        val newDec   = newAuthz.decision();
+        val outcome  = combine(decisionToOutcome(accAuthz.decision()), decisionToOutcome(newAuthz.decision()));
 
-        // Disagreement on effect produces an INDETERMINATE result. The
-        // multi-bit outcome captures both effects as the would-have-been set.
-        if (accDec != newDec) {
-            val error   = Value.error(ERROR_EFFECT_DISAGREEMENT);
-            val outcome = combine(decisionToOutcome(accDec), decisionToOutcome(newDec));
-            return indeterminateResult(outcome, List.of(error), contributingVotes, voterMetadata);
+        val disagreement = disagreement(accAuthz, newAuthz, false);
+        if (disagreement != null) {
+            return indeterminateResult(outcome, List.of(Value.error(disagreement)), contributingVotes, voterMetadata);
         }
-
-        // Same effect. Check transformation uncertainty. Single-bit outcome
-        // (the agreed decision) for both the concrete merge result and the
-        // transformation-uncertainty INDETERMINATE result.
-        val resourceA = accAuthz.resource();
-        val resourceB = newAuthz.resource();
-        val outcome   = decisionToOutcome(accDec);
-        if (!Value.UNDEFINED.equals(resourceA) && !Value.UNDEFINED.equals(resourceB) && !resourceA.equals(resourceB)) {
-            val error = Value.error(ERROR_TRANSFORMATION_UNCERTAINTY);
-            return indeterminateResult(outcome, List.of(error), contributingVotes, voterMetadata);
-        }
-
-        // Merge constraints
-        val merged = mergeConstraints(accAuthz, newAuthz);
-        return Vote.combinedVote(merged, voterMetadata, contributingVotes, outcome);
+        return Vote.combinedVote(mergeConstraints(accAuthz, newAuthz), voterMetadata, contributingVotes, outcome);
     }
 
     private static Vote combineStrictMode(Vote accumulatorVote, Vote newVote, VoterMetadata voterMetadata,
             List<Vote> contributingVotes) {
         val accAuthz = accumulatorVote.authorizationDecision();
         val newAuthz = newVote.authorizationDecision();
+        val outcome  = combine(decisionToOutcome(accAuthz.decision()), decisionToOutcome(newAuthz.decision()));
 
         if (areIdentical(accAuthz, newAuthz)) {
-            return Vote.combinedVote(accAuthz, voterMetadata, contributingVotes,
-                    decisionToOutcome(accAuthz.decision()));
+            return Vote.combinedVote(accAuthz, voterMetadata, contributingVotes, outcome);
         }
-
-        // Not identical produces an INDETERMINATE. The outcome captures the
-        // union of both effects (single-bit when decisions match, multi-bit
-        // when they differ).
-        val error   = Value.error(ERROR_NOT_IDENTICAL);
-        val outcome = combine(decisionToOutcome(accAuthz.decision()), decisionToOutcome(newAuthz.decision()));
-        return indeterminateResult(outcome, List.of(error), contributingVotes, voterMetadata);
+        return indeterminateResult(outcome, List.of(Value.error(ERROR_NOT_IDENTICAL)), contributingVotes,
+                voterMetadata);
     }
 
+    /**
+     * Obligations and advice are sets, so their order does not count. The resource
+     * is compared exactly.
+     */
     private static boolean areIdentical(AuthorizationDecision a, AuthorizationDecision b) {
-        return a.decision() == b.decision() && a.obligations().equals(b.obligations()) && a.advice().equals(b.advice())
-                && a.resource().equals(b.resource());
+        return a.decision() == b.decision() && sameElements(a.obligations(), b.obligations())
+                && sameElements(a.advice(), b.advice()) && a.resource().equals(b.resource());
     }
 
-    static boolean isTerminal(Vote vote, boolean strictMode) {
+    private static boolean sameElements(ArrayValue a, ArrayValue b) {
+        return a.equals(b) || new HashSet<>(a).equals(new HashSet<>(b));
+    }
+
+    private static boolean hasConstraints(AuthorizationDecision authorizationDecision) {
+        return !authorizationDecision.obligations().isEmpty() || !authorizationDecision.advice().isEmpty()
+                || !Value.UNDEFINED.equals(authorizationDecision.resource());
+    }
+
+    /**
+     * Tells whether an INDETERMINATE result can still change.
+     * <p>
+     * It can change as long as it comes only from failed votes without
+     * constraints that could all only have had the same single effect. A concrete
+     * vote with that effect then gives that vote, and without a further vote the
+     * default decision may apply. Every other INDETERMINATE result stands. No
+     * further vote changes it.
+     *
+     * @param vote the combined vote
+     * @return true if the vote is INDETERMINATE and no further vote can change
+     * that
+     */
+    static boolean indeterminateIsFinal(Vote vote) {
         if (vote.authorizationDecision().decision() != Decision.INDETERMINATE) {
             return false;
         }
-        // In strict mode, any INDETERMINATE is terminal
-        if (strictMode) {
+        val outcome = vote.outcome();
+        if (outcome == null || outcome.isAmbiguous()) {
             return true;
         }
-        // In normal mode, terminal once the outcome carries multi-effect disagreement
-        // that no further single-effect contribution can collapse.
-        return vote.outcome().isAmbiguous();
+        val votes = vote.contributingVotes().isEmpty() ? List.of(vote) : vote.contributingVotes();
+        for (val contributingVote : votes) {
+            val decision = contributingVote.authorizationDecision().decision();
+            if (decision == Decision.NOT_APPLICABLE) {
+                continue;
+            }
+            if (decision != Decision.INDETERMINATE || contributingVote.voter().hasConstraints()) {
+                return true;
+            }
+        }
+        return false;
     }
 
 }

@@ -43,7 +43,8 @@ public interface VoterMetadata {
     Outcome outcome();
 
     /**
-     * @return true if the voter has constraints (obligations or advice)
+     * @return true if the voter has constraints: obligations, advice or a
+     * transformation of the resource
      */
     boolean hasConstraints();
 }

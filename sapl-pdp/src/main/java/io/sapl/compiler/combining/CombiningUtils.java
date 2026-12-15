@@ -190,57 +190,42 @@ public class CombiningUtils {
     }
 
     /**
-     * Completes the could-have-been outcome of a short-circuited INDETERMINATE
-     * set vote. When a set-level combiner (UNANIMOUS, UNIQUE) settles its
-     * decision before folding every child, the un-folded children are still
-     * reachable effects, so the partial outcome under-reports the set
-     * potential. This broadens the outcome by the un-folded children's
-     * compile-time metadata potential without evaluating them, so an enclosing
-     * priority combiner does not under-judge the error's criticality (a
-     * fail-open). Only INDETERMINATE results are affected, and only at the set
-     * level. The terminal PDP vote's outcome has no consumer, so the PDP keeps
-     * its hard short-circuit.
+     * The effects the failed votes could have had.
      *
-     * @param vote the short-circuited combined vote
-     * @param unfolded the children not folded into the decision
-     * @return the vote with its outcome broadened, or unchanged when not
-     * INDETERMINATE or nothing remains
+     * @param votes all votes folded so far
+     * @param onlyWithConstraints true to count only failed votes whose voter has
+     * constraints
+     * @return the union of their outcomes, or null if no failed vote counts
      */
-    public static Vote completeSetOutcome(Vote vote, List<? extends CompiledDocument> unfolded) {
-        if (vote.authorizationDecision().decision() != Decision.INDETERMINATE || unfolded.isEmpty()) {
-            return vote;
+    static Outcome failedOutcome(List<Vote> votes, boolean onlyWithConstraints) {
+        Outcome failed = null;
+        for (val vote : votes) {
+            if (vote.authorizationDecision().decision() != Decision.INDETERMINATE) {
+                continue;
+            }
+            // A failed vote without an outcome could have been anything.
+            if (vote.outcome() == null) {
+                return Outcome.PERMIT_OR_DENY_OR_SUSPEND;
+            }
+            if (!onlyWithConstraints || vote.voter().hasConstraints()) {
+                failed = combineOutcomes(failed, vote.outcome());
+            }
         }
-        var outcome = vote.outcome();
-        for (val document : unfolded) {
-            outcome = Outcome.combine(outcome, document.metadata().outcome());
-        }
-        return vote.withOutcome(outcome);
+        return failed;
     }
 
     /**
-     * Completes the could-have-been outcome of a short-circuited INDETERMINATE
-     * set vote built from already-evaluated constant child votes (the all-static
-     * fold). The applicable children's potential is the union of the non
-     * NOT_APPLICABLE votes' outcomes. Folding all of them is idempotent for the
-     * children already incorporated and adds those the short-circuit skipped.
-     * Mirrors {@link #completeSetOutcome(Vote, List)} for the static path.
+     * Transformation uncertainty: both decisions define a resource and the
+     * resources differ. Identical transformations are unambiguous and merge.
      *
-     * @param vote the short-circuited combined vote
-     * @param childVotes the constant child votes of the set
-     * @return the vote with its outcome broadened, or unchanged when not
-     * INDETERMINATE
+     * @param a first decision
+     * @param b second decision
+     * @return true if the two decisions transform the resource differently
      */
-    public static Vote completeSetOutcomeFromVotes(Vote vote, List<Vote> childVotes) {
-        if (vote.authorizationDecision().decision() != Decision.INDETERMINATE) {
-            return vote;
-        }
-        var outcome = vote.outcome();
-        for (val childVote : childVotes) {
-            if (childVote.authorizationDecision().decision() != Decision.NOT_APPLICABLE) {
-                outcome = Outcome.combine(outcome, childVote.outcome());
-            }
-        }
-        return vote.withOutcome(outcome);
+    static boolean resourcesConflict(AuthorizationDecision a, AuthorizationDecision b) {
+        val resourceA = a.resource();
+        val resourceB = b.resource();
+        return !Value.UNDEFINED.equals(resourceA) && !Value.UNDEFINED.equals(resourceB) && !resourceA.equals(resourceB);
     }
 
 }

@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.combining;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
@@ -32,39 +33,51 @@ import java.util.List;
 import static io.sapl.compiler.combining.CombiningUtils.*;
 
 /**
- * Combines multiple policy votes into a single authorization decision using
- * priority-based logic with extended indeterminate semantics (XACML 3.0 style).
+ * Combines votes by priority.
  * <p>
- * Each vote carries an {@link Outcome} that encodes which effect set the vote
- * is or could have been. For an INDETERMINATE vote the outcome is the
- * "would-have-been" marker (the set of effects the policy could have produced
- * had it not errored). For a concrete vote the outcome is the single-bit
- * representation of its decision.
+ * <b>Order of the decisions.</b> The priority decision is the strongest. A
+ * fixed order decides between the other two:
+ * <ul>
+ * <li>priority deny: DENY &gt; SUSPEND &gt; PERMIT</li>
+ * <li>priority permit: PERMIT &gt; SUSPEND &gt; DENY</li>
+ * <li>priority suspend: SUSPEND &gt; DENY &gt; PERMIT</li>
+ * </ul>
+ * The strongest decision among the concrete votes wins. The votes with that
+ * decision merge their obligations and advice. Weaker votes contribute nothing.
  * <p>
- * The outcome field is consulted only when the read-target vote is
- * INDETERMINATE: {@link #isCritical(Outcome, Decision)} answers whether the
- * could-have-been set includes the priority effect, and that drives whether
- * the error blocks an otherwise-winning concrete decision.
+ * <b>Failed votes.</b> An INDETERMINATE vote carries an {@link Outcome}. It
+ * holds the effects the vote could have had without its error. The vote may
+ * also not have been applicable at all. A failed vote counts only if it could
+ * have changed the result. It blocks the winning decision, and the result is
+ * INDETERMINATE, in two cases:
+ * <ul>
+ * <li>Its outcome holds an effect that is stronger than the winning decision.
+ * The failed vote could have won.</li>
+ * <li>Its outcome holds the winning decision and its voter has constraints,
+ * that is an obligation, an advice or a transformation (see
+ * {@link VoterMetadata#hasConstraints()}). The failed vote could have added
+ * constraints that are now missing.</li>
+ * </ul>
+ * A failed vote that could only have been weaker than the winner, or equal to
+ * the winner without any constraints, changes nothing.
  * <p>
- * <b>Outcome shape principle:</b> concrete results carry single-bit outcomes
- * (the decision itself). INDETERMINATE results carry multi-bit outcomes
- * (the union of contributing votes' could-have-beens). Combining two
- * matching concrete outcomes via {@link CombiningUtils#combineOutcomes}
- * is idempotent and preserves the single-bit shape.
+ * <b>Transformation uncertainty.</b> Two winning votes with different
+ * resources cannot merge. The result is INDETERMINATE. Identical resources are
+ * unambiguous and merge. A stronger concrete vote overrides the uncertainty,
+ * because the uncertain votes then contribute nothing.
  * <p>
- * <b>Priority principle:</b> the priority decision (PERMIT for
- * permit-overrides,
- * DENY for deny-overrides, SUSPEND for suspend-overrides) wins over everything,
- * including errors. An error only matters if it could have produced the
- * priority decision.
+ * <b>Abstentions.</b> A NOT_APPLICABLE vote never changes the result.
  * <p>
- * <b>Non-priority chain:</b> when no priority vote arrives and two non-priority
- * concretes disagree, a per-priority chain decides the winner. See
- * {@link #nonPriorityChainHead(Decision)} for the chain semantics.
+ * <b>Order independence.</b> The result depends on the votes and not on their
+ * order. Two concrete votes combine directly. As soon as a failed vote is
+ * involved, the result is decided from all votes seen so far. The accumulator
+ * carries them as its contributing votes.
  * <p>
- * Transformation uncertainty: if multiple votes define resource
- * transformations, the result is INDETERMINATE since the correct transformation
- * cannot be determined.
+ * <b>Outcome of the result.</b> A concrete result carries its own decision. An
+ * INDETERMINATE result carries the winning decision, if there is one, and every
+ * stronger effect a failed vote could have had. These are the decisions the
+ * combination could have reached. The default decision of the algorithm is not
+ * part of it. The combiner does not know it.
  */
 @UtilityClass
 public class PriorityBasedVoteCombiner {
@@ -72,16 +85,19 @@ public class PriorityBasedVoteCombiner {
     static final String ERROR_PRIORITY_DECISION_INVALID  = "Priority decision must be PERMIT, DENY, or SUSPEND, but was %s.";
     static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations. Cannot determine which transformation to apply.";
 
+    private static final int RANK_PRIORITY     = 2;
+    private static final int RANK_CHAIN_HEAD   = 1;
+    private static final int RANK_CHAIN_TAIL   = 0;
+    private static final int RANK_NOT_CONCRETE = -1;
+
     /**
      * Combines multiple votes into a single vote using priority-based logic.
      * <p>
-     * Short-circuits only on critical INDETERMINATE (nothing can save it).
-     * Does NOT short-circuit on priority decision because we need to collect
-     * constraints from all votes with the same decision.
+     * Every vote is folded. A blocked result can still change, because a stronger
+     * concrete vote overrides it, and the outcome of the result needs all votes.
      *
      * @param foldableVotes the votes to combine (may be empty)
-     * @param priorityDecision the decision that wins when PERMIT conflicts with
-     * DENY
+     * @param priorityDecision the strongest decision
      * @param voterMetadata metadata for the combined vote
      * @return combined vote, or abstain if input is empty
      */
@@ -92,13 +108,6 @@ public class PriorityBasedVoteCombiner {
         }
         var accumulatorVote = accumulatorVoteFrom(foldableVotes.getFirst(), voterMetadata);
         for (var i = 1; i < foldableVotes.size(); i++) {
-            // Short-circuit only on critical INDETERMINATE. Nothing can override it.
-            // Do NOT short-circuit on priority: need to collect constraints from all
-            // same-decision votes.
-            if (accumulatorVote.authorizationDecision().decision() == Decision.INDETERMINATE
-                    && isCritical(accumulatorVote.outcome(), priorityDecision)) {
-                break;
-            }
             accumulatorVote = combineVotes(accumulatorVote, foldableVotes.get(i), priorityDecision, voterMetadata);
         }
         return accumulatorVote;
@@ -114,19 +123,14 @@ public class PriorityBasedVoteCombiner {
      *
      * @param accumulator the existing accumulator to fold into
      * @param votes the votes to combine into the accumulator
-     * @param priorityDecision the decision that wins when PERMIT conflicts with
-     * DENY
+     * @param priorityDecision the strongest decision
      * @param voterMetadata metadata for the combined vote
      * @return combined vote
      */
     public static Vote combineMultipleVotes(Vote accumulator, List<Vote> votes, Decision priorityDecision,
             VoterMetadata voterMetadata) {
         var result = accumulator;
-        for (Vote vote : votes) {
-            if (result.authorizationDecision().decision() == Decision.INDETERMINATE
-                    && isCritical(result.outcome(), priorityDecision)) {
-                break;
-            }
+        for (val vote : votes) {
             result = combineVotes(result, vote, priorityDecision, voterMetadata);
         }
         return result;
@@ -148,40 +152,37 @@ public class PriorityBasedVoteCombiner {
     }
 
     /**
-     * Combines two votes according to priority-based rules with extended
-     * indeterminate tracking.
+     * Folds one more vote into an accumulator. The rules are in the class
+     * documentation.
      * <p>
-     * The accumulator may be NOT_APPLICABLE when starting from an empty
-     * foldable votes list. In this case, the new vote replaces the accumulator
-     * while preserving contributing votes.
+     * The accumulator must be a result of this combiner or a single vote. Its
+     * contributing votes are then all votes folded so far. The accumulator may be
+     * NOT_APPLICABLE when the fold starts empty.
      * <p>
-     * Decision table (assuming permit-overrides, swap P/D for deny-overrides):
+     * Examples for priority deny (DENY &gt; SUSPEND &gt; PERMIT). The same holds
+     * in every order of the votes:
      *
      * <pre>
-     * Accumulator              | New Vote             | Result          | Outcome
-     * -------------------------|----------------------|-----------------|------------------
-     * DENY                     | PERMIT               | PERMIT          | PERMIT
-     * DENY                     | DENY                 | DENY (merged)   | DENY
-     * DENY                     | INDET(PERMIT)        | INDETERMINATE   | PERMIT_OR_DENY
-     * DENY                     | INDET(DENY)          | DENY            | DENY
-     * DENY                     | INDET(PERMIT_OR_DENY)| INDETERMINATE   | PERMIT_OR_DENY
-     * INDET(DENY)              | PERMIT               | PERMIT          | PERMIT
-     * INDET(PERMIT)            | PERMIT               | INDETERMINATE   | PERMIT
-     * INDET(PERMIT_OR_DENY)    | PERMIT               | INDETERMINATE   | PERMIT_OR_DENY
-     * INDET(DENY)              | DENY                 | DENY            | DENY
-     * INDET(PERMIT)            | DENY                 | INDETERMINATE   | PERMIT_OR_DENY
-     * INDET(PERMIT_OR_DENY)    | DENY                 | INDETERMINATE   | PERMIT_OR_DENY
-     * INDET(any)               | INDET(any)           | INDETERMINATE   | combined
+     * Votes                                      | Result
+     * -------------------------------------------|--------------
+     * PERMIT, DENY                               | DENY
+     * PERMIT, SUSPEND                            | SUSPEND
+     * PERMIT, NOT_APPLICABLE                     | PERMIT
+     * PERMIT, failed PERMIT without constraints  | PERMIT
+     * PERMIT, failed PERMIT with constraints     | INDETERMINATE
+     * PERMIT, failed SUSPEND                     | INDETERMINATE
+     * PERMIT, failed DENY                        | INDETERMINATE
+     * DENY, failed PERMIT                        | DENY
+     * DENY, failed DENY without constraints      | DENY
+     * DENY, failed DENY with constraints         | INDETERMINATE
+     * failed PERMIT, NOT_APPLICABLE              | INDETERMINATE
+     * PERMIT, failed SUSPEND, DENY               | DENY
      * </pre>
-     * <p>
-     * An error only blocks the priority decision if the error's
-     * outcome includes the priority decision. An INDET(DENY) cannot block
-     * permit-overrides because even without the error it would have been DENY.
      *
      * @param accumulatorVote the accumulated result (may be NOT_APPLICABLE if
      * starting empty)
      * @param newVote the new vote to incorporate
-     * @param priorityDecision the decision that wins on PERMIT vs DENY conflict
+     * @param priorityDecision the strongest decision
      * @param voterMetadata metadata for the combined result
      * @return the combined vote
      */
@@ -194,86 +195,117 @@ public class PriorityBasedVoteCombiner {
 
         val contributingVotes = appendToList(accumulatorVote.contributingVotes(), newVote);
 
-        // NOT_APPLICABLE seed: keep an INDETERMINATE replacement's errors, which
-        // concreteResult would drop. Decision and outcome are unchanged.
+        // A failed vote is involved. Whether it blocks depends on every vote, so the
+        // result is decided from all of them and not from the two at hand.
+        if (accDec == Decision.INDETERMINATE || newDec == Decision.INDETERMINATE) {
+            // An accumulator without contributing votes is itself a single vote.
+            val votes = accumulatorVote.contributingVotes().isEmpty() ? List.of(accumulatorVote, newVote)
+                    : contributingVotes;
+            return combineWithFailedVotes(votes, contributingVotes, priorityDecision, voterMetadata);
+        }
+
+        // An abstention never changes the result.
         if (accDec == Decision.NOT_APPLICABLE) {
-            if (newDec == Decision.INDETERMINATE) {
-                return indeterminateResult(newVote.outcome(), newVote.errors(), contributingVotes, voterMetadata);
-            }
             return concreteResult(newAuthz, newVote.outcome(), contributingVotes, voterMetadata);
         }
-
-        // Priority decision in new vote always wins
-        if (newDec == priorityDecision) {
-            // Same decision. Check transformation uncertainty and merge.
-            if (accDec == priorityDecision) {
-                return handleSameDecision(accAuthz, newAuthz, contributingVotes, accumulatorVote, newVote,
-                        voterMetadata);
-            }
-            // New priority wins, unless accumulated error is critical
-            if (accDec == Decision.INDETERMINATE && isCritical(accumulatorVote.outcome(), priorityDecision)) {
-                return indeterminateResult(combineOutcomes(accumulatorVote.outcome(), newVote.outcome()),
-                        accumulatorVote.errors(), contributingVotes, voterMetadata);
-            }
-            // Priority wins over non-priority or non-critical error
-            return concreteResult(newAuthz, newVote.outcome(), contributingVotes, voterMetadata);
-        }
-
-        // New vote is INDETERMINATE
-        if (newDec == Decision.INDETERMINATE) {
-            // Non-critical error cannot change outcome. The concrete decision wins.
-            if (!isCritical(newVote.outcome(), priorityDecision)) {
-                if (accDec == priorityDecision) {
-                    // Accumulated priority wins over non-critical error
-                    return concreteResult(accAuthz, accumulatorVote.outcome(), contributingVotes, voterMetadata);
-                }
-                if (accDec != Decision.INDETERMINATE) {
-                    // Accumulated non-priority concrete wins. Winner-only
-                    // outcome: concrete result carries single-bit outcome.
-                    return concreteResult(accAuthz, accumulatorVote.outcome(), contributingVotes, voterMetadata);
-                }
-            }
-            // Critical error or accumulated INDETERMINATE. The error dominates.
-            return indeterminateResult(combineOutcomes(accumulatorVote.outcome(), newVote.outcome()), newVote.errors(),
-                    contributingVotes, voterMetadata);
-        }
-
-        // New vote is non-priority (PERMIT or DENY)
-
-        // Accumulated INDETERMINATE: check if error is critical
-        if (accDec == Decision.INDETERMINATE) {
-            if (!isCritical(accumulatorVote.outcome(), priorityDecision)) {
-                // Non-critical error loses to concrete non-priority decision.
-                // Winner-only outcome: concrete result carries single-bit outcome.
-                return concreteResult(newAuthz, newVote.outcome(), contributingVotes, voterMetadata);
-            }
-            // Critical error blocks. The result stays INDETERMINATE.
-            return indeterminateResult(combineOutcomes(accumulatorVote.outcome(), newVote.outcome()),
-                    accumulatorVote.errors(), contributingVotes, voterMetadata);
-        }
-
-        // New vote is NOT_APPLICABLE, so the accumulator wins. Symmetric counterpart
-        // of the accDec NOT_APPLICABLE branch at the top of this method.
         if (newDec == Decision.NOT_APPLICABLE) {
             return concreteResult(accAuthz, accumulatorVote.outcome(), contributingVotes, voterMetadata);
         }
 
-        // Same concrete decision. Merge constraints.
+        // Two concrete votes. Failed votes folded earlier need no second look. They
+        // did not block the accumulator, so they cannot block a decision that is
+        // equal or stronger.
         if (accDec == newDec) {
             return handleSameDecision(accAuthz, newAuthz, contributingVotes, accumulatorVote, newVote, voterMetadata);
         }
 
-        // Priority via accumulator wins. Winner-only authz and outcome,
-        // counterpart of the priority-via-new branch above.
-        if (accDec == priorityDecision) {
-            return concreteResult(accAuthz, accumulatorVote.outcome(), contributingVotes, voterMetadata);
-        }
-
-        // Two distinct concrete non-priority decisions disagree. The
-        // per-priority chain selects the winner (see nonPriorityChainHead).
-        // Winner-only authz and outcome. Both votes remain in contributingVotes.
-        val winner = (accDec == nonPriorityChainHead(priorityDecision)) ? accumulatorVote : newVote;
+        // The stronger decision wins alone. The weaker vote stays a contributing
+        // vote and contributes no constraints.
+        val winner = rank(accDec, priorityDecision) > rank(newDec, priorityDecision) ? accumulatorVote : newVote;
         return concreteResult(winner.authorizationDecision(), winner.outcome(), contributingVotes, voterMetadata);
+    }
+
+    /**
+     * Decides the result from all votes when at least one of them failed.
+     *
+     * @param votes all votes folded so far
+     * @param contributingVotes the contributing votes of the result
+     * @param priorityDecision the strongest decision
+     * @param voterMetadata metadata for the combined result
+     * @return the winning decision, or INDETERMINATE if a failed vote blocks it
+     */
+    private static Vote combineWithFailedVotes(List<Vote> votes, List<Vote> contributingVotes,
+            Decision priorityDecision, VoterMetadata voterMetadata) {
+        val winner         = winnerOf(votes, priorityDecision);
+        val winnerDecision = winner.authorizationDecision().decision();
+        val winnerRank     = rank(winnerDecision, priorityDecision);
+        val failed         = failedOutcome(votes, false);
+        val constrained    = failedOutcome(votes, true);
+
+        var blocked = winner.resourcesConflict();
+        var outcome = winnerRank == RANK_NOT_CONCRETE ? null : decisionToOutcome(winnerDecision);
+        for (val effect : Effect.values()) {
+            val effectRank = rank(effect.decision(), priorityDecision);
+            if (effectRank > winnerRank && contains(failed, effect)) {
+                // The failed vote could have won.
+                blocked = true;
+                outcome = combineOutcomes(outcome, decisionToOutcome(effect.decision()));
+            } else if (effectRank == winnerRank && contains(constrained, effect)) {
+                // The failed vote could have added constraints to the winner.
+                blocked = true;
+            }
+        }
+        if (!blocked) {
+            return concreteResult(winner.authorizationDecision(), outcome, contributingVotes, voterMetadata);
+        }
+        return indeterminateResult(outcome, errorsOf(votes), contributingVotes, voterMetadata);
+    }
+
+    /**
+     * The strongest decision among the concrete votes with the merged constraints
+     * of all votes that have it.
+     *
+     * @param authorizationDecision the merged winner, NOT_APPLICABLE without a
+     * concrete vote
+     * @param resourcesConflict true if two winning votes have different resources
+     */
+    private record Winner(AuthorizationDecision authorizationDecision, boolean resourcesConflict) {}
+
+    private static Winner winnerOf(List<Vote> votes, Decision priorityDecision) {
+        var winner            = AuthorizationDecision.NOT_APPLICABLE;
+        var resourcesConflict = false;
+        for (val vote : votes) {
+            val authz    = vote.authorizationDecision();
+            val decision = authz.decision();
+            if (decision == Decision.NOT_APPLICABLE || decision == Decision.INDETERMINATE) {
+                continue;
+            }
+            if (decision == winner.decision()) {
+                resourcesConflict |= resourcesConflict(winner, authz);
+                winner             = mergeConstraints(winner, authz);
+            } else if (rank(decision, priorityDecision) > rank(winner.decision(), priorityDecision)) {
+                winner            = authz;
+                resourcesConflict = false;
+            }
+        }
+        return new Winner(winner, resourcesConflict);
+    }
+
+    private static boolean contains(Outcome outcome, Effect effect) {
+        return outcome != null && outcome.contains(effect);
+    }
+
+    /**
+     * The errors of the first failed vote. Without a failed vote the result is
+     * blocked by a transformation uncertainty.
+     */
+    private static List<ErrorValue> errorsOf(List<Vote> votes) {
+        for (val vote : votes) {
+            if (vote.authorizationDecision().decision() == Decision.INDETERMINATE && !vote.errors().isEmpty()) {
+                return vote.errors();
+            }
+        }
+        return List.of(Value.error(ERROR_TRANSFORMATION_UNCERTAINTY));
     }
 
     /**
@@ -288,11 +320,7 @@ public class PriorityBasedVoteCombiner {
      */
     private static Vote handleSameDecision(AuthorizationDecision accAuthz, AuthorizationDecision newAuthz,
             List<Vote> contributingVotes, Vote accVote, Vote newVote, VoterMetadata voterMetadata) {
-        val resourceA = accAuthz.resource();
-        val resourceB = newAuthz.resource();
-        // Transformation uncertainty: both define different resources. Identical
-        // transformations are unambiguous and merge, matching UnanimousVoteCombiner.
-        if (!Value.UNDEFINED.equals(resourceA) && !Value.UNDEFINED.equals(resourceB) && !resourceA.equals(resourceB)) {
+        if (resourcesConflict(accAuthz, newAuthz)) {
             val transformationError = Value.error(ERROR_TRANSFORMATION_UNCERTAINTY);
             return indeterminateResult(combineOutcomes(accVote.outcome(), newVote.outcome()),
                     List.of(transformationError), contributingVotes, voterMetadata);
@@ -307,39 +335,34 @@ public class PriorityBasedVoteCombiner {
         return new Vote(authz, List.of(), contributingVotes, voterMetadata, outcome);
     }
 
-    private static boolean isCritical(Outcome outcome, Decision priorityDecision) {
-        if (outcome == null)
-            return true; // Unknown = assume critical (safe default)
-        return outcome.contains(priorityEffect(priorityDecision));
-    }
-
     /**
-     * Maps a priority decision to its corresponding effect for outcome-bit lookup.
-     * Priority decisions are restricted to PERMIT, DENY, or SUSPEND by the
-     * compile-time dispatch in PdpCompiler / PolicySetCompiler.
+     * The strength of a decision under a priority. A vote that is not concrete
+     * ranks below every concrete decision.
      */
-    private static Effect priorityEffect(Decision priorityDecision) {
-        return switch (priorityDecision) {
-        case PERMIT  -> Effect.PERMIT;
-        case DENY    -> Effect.DENY;
-        case SUSPEND -> Effect.SUSPEND;
-        default      -> throw new IllegalArgumentException(ERROR_PRIORITY_DECISION_INVALID.formatted(priorityDecision));
-        };
+    private static int rank(Decision decision, Decision priorityDecision) {
+        if (decision == Decision.NOT_APPLICABLE || decision == Decision.INDETERMINATE) {
+            return RANK_NOT_CONCRETE;
+        }
+        if (decision == priorityDecision) {
+            return RANK_PRIORITY;
+        }
+        if (decision == nonPriorityChainHead(priorityDecision)) {
+            return RANK_CHAIN_HEAD;
+        }
+        return RANK_CHAIN_TAIL;
     }
 
     /**
-     * Returns the decision that wins among non-priority concretes when they
-     * disagree. This encodes the per-priority chain:
+     * Returns the stronger of the two decisions that are not the priority
+     * decision. This encodes the per-priority chain:
      * <ul>
-     * <li>priority deny chain: DENY &gt; SUSPEND &gt; PERMIT, so SUSPEND wins
-     * the non-priority subchain</li>
-     * <li>priority permit chain: PERMIT &gt; SUSPEND &gt; DENY, so SUSPEND wins
-     * the non-priority subchain</li>
-     * <li>priority suspend chain: SUSPEND &gt; DENY &gt; PERMIT, so DENY wins
-     * the non-priority subchain</li>
+     * <li>priority deny chain: DENY &gt; SUSPEND &gt; PERMIT, so SUSPEND is
+     * stronger than PERMIT</li>
+     * <li>priority permit chain: PERMIT &gt; SUSPEND &gt; DENY, so SUSPEND is
+     * stronger than DENY</li>
+     * <li>priority suspend chain: SUSPEND &gt; DENY &gt; PERMIT, so DENY is
+     * stronger than PERMIT</li>
      * </ul>
-     * The valid disagreement pair under each priority is always
-     * {chain-head, chain-tail}, so returning the chain head is sufficient.
      */
     private static Decision nonPriorityChainHead(Decision priorityDecision) {
         return switch (priorityDecision) {

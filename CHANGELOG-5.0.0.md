@@ -182,6 +182,7 @@
 - The error for a call that matches no function, or several equally well, names the function and the number of arguments. It no longer shows the values of the arguments.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
 - A policy whose body holds a condition that is always an error, such as `42;`, and an attribute condition that is `false` is NOT_APPLICABLE under every combining algorithm. Under `priority`, `unique` and `unanimous` it was INDETERMINATE.
+- `priority`, `unanimous` and `unique` give the same decision, obligations and advice in every order of the policies. A failed policy blocks a decision only if it could have changed it.
 - With enforced schemas for more than one subscription element, an element that violates its schema makes the document NOT_APPLICABLE, also when another element cannot be validated. Before, the same subscription was NOT_APPLICABLE or INDETERMINATE, and which one could change with a restart.
 - A document with several enforced schemas for the same subscription element validates faster. The element is prepared for the schema validation once, and no longer once per schema.
 - A document with an enforced schema that is no JSON Schema of its dialect is refused when it is loaded, and so is a document whose enforced schema references such a schema of the `schemas` variable. Before, the document was loaded and the mistake decided: `{"type": "nope"}` made the document NOT_APPLICABLE for every subscription, and `{"required": "staffId"}` required nothing.

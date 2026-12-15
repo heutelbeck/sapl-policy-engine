@@ -253,7 +253,7 @@ class UnanimousVoteCompilerTests {
                     policy "p2" deny subject == "alice";
                     """,
                     "{ \"subject\": \"alice\", \"action\": \"read\", \"resource\": \"data\" }"),
-                arguments("short-circuit on terminal INDETERMINATE (disagreement)",
+                arguments("disagreement stays INDETERMINATE when a third policy agrees with the first",
                     """
                     policy "p1" permit subject == "alice";
                     policy "p2" deny subject == "alice";
@@ -389,7 +389,7 @@ class UnanimousVoteCompilerTests {
                     """,
                     "{ \"subject\": \"alice\", \"action\": \"read\", \"resource\": \"data\" }",
                     Map.of("test.attr", new Value[] { Value.TRUE })),
-                arguments("pure disagreement short-circuits before evaluating streams",
+                arguments("pure disagreement stays INDETERMINATE beside a stream policy",
                     """
                     policy "pure1" permit subject == "alice";
                     policy "pure2" deny subject == "alice";
@@ -470,21 +470,35 @@ class UnanimousVoteCompilerTests {
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
         }
 
-        @Test
-        @DisplayName("strict mode: any INDETERMINATE is terminal")
-        void whenStrictAnyIndeterminateIsTerminal() {
+        static Stream<Arguments> strictModeFailedPolicyCases() {
+            return Stream.of(
+                    arguments("permit (1/0) > 0;", "permit", Decision.PERMIT,
+                            "failed policy without constraints beside an identical vote does not count"),
+                    arguments("permit (1/0) > 0;", "permit obligation \"log\"", Decision.INDETERMINATE,
+                            "failed policy without constraints is not identical to a vote with obligation"),
+                    arguments("permit (1/0) > 0; obligation \"log\"", "permit", Decision.INDETERMINATE,
+                            "failed policy with obligation could have added it"),
+                    arguments("deny (1/0) > 0;", "permit", Decision.INDETERMINATE,
+                            "failed policy with another effect could have disagreed"));
+        }
+
+        @ParameterizedTest(name = "strict mode: {3}")
+        @MethodSource("strictModeFailedPolicyCases")
+        @DisplayName("strict mode: a failed policy counts only if it could have changed the result")
+        void whenStrictAndPolicyFailsThenItCountsOnlyIfItCouldHaveChangedTheResult(String failedPolicy,
+                String goodPolicy, Decision expected, String description) {
             val compiled = compilePolicySet("""
                     set "test"
                     unanimous strict or abstain errors propagate
 
-                    policy "error" permit (1/0) > 0;
-                    policy "good" permit
-                    """);
+                    policy "error" %s
+                    policy "good" %s
+                    """.formatted(failedPolicy, goodPolicy));
             val ctx      = subscriptionContext("""
                     { "subject": "alice", "action": "read", "resource": "data" }
                     """);
             val result   = evaluatePolicySetWithPathEquivalenceCheck(compiled, ctx);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+            assertThat(result.authorizationDecision().decision()).isEqualTo(expected);
         }
     }
 
@@ -881,7 +895,7 @@ class UnanimousVoteCompilerTests {
     }
 
     @Nested
-    @DisplayName("INDETERMINATE set outcome includes the short-circuited tail potential")
+    @DisplayName("INDETERMINATE set outcome names the effects of all policies")
     class IndeterminateOutcomeCompletion {
 
         private static final String SUBSCRIPTION = """

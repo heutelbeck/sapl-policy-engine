@@ -66,8 +66,8 @@ import java.util.List;
 @Getter
 @ToString
 @EqualsAndHashCode
-@Accessors(fluent = true)
 @RequiredArgsConstructor
+@Accessors(fluent = true)
 public final class Vote implements Voter, TracedDecision {
 
     private final AuthorizationDecision authorizationDecision;
@@ -126,11 +126,8 @@ public final class Vote implements Voter, TracedDecision {
     }
 
     /**
-     * Returns a copy of this vote with its outcome replaced. Used by
-     * set-level combiners to complete the could-have-been effect set of an
-     * INDETERMINATE result over the policies a decision short-circuit did not
-     * fold, so that an enclosing priority combiner judges criticality
-     * correctly. Decision, errors, contributing votes, and voter are kept.
+     * Returns a copy of this vote with its outcome replaced. Decision, errors,
+     * contributing votes, and voter are kept.
      *
      * @param outcome the replacement outcome
      * @return a copy carrying {@code outcome}
@@ -167,6 +164,110 @@ public final class Vote implements Voter, TracedDecision {
             };
         }
         return this;
+    }
+
+    /**
+     * Finalizes a combined vote that holds the vote of every voter.
+     * <p>
+     * Works like {@link #finalizeVote(DefaultDecision, ErrorHandling)}. In
+     * addition, the default decision applies to an INDETERMINATE vote whose
+     * failed votes cannot change the result. This is the case when all of the
+     * following hold:
+     * <ul>
+     * <li>No voter gave a concrete vote. Otherwise the default decision is not
+     * in play.</li>
+     * <li>Every failed vote could only have had the effect of the default
+     * decision.</li>
+     * <li>No failed voter has constraints (see
+     * {@link VoterMetadata#hasConstraints()}).</li>
+     * </ul>
+     * Each failed vote was then either not applicable or it had the default
+     * decision without constraints. Both lead to the default decision without
+     * constraints, so the error does not count. The error handling is not
+     * consulted for such a vote.
+     * <p>
+     * An error that remains and is propagated names the default decision in its
+     * outcome if no voter gave a concrete vote. All failed voters may have been
+     * not applicable, and the default decision would then have been the result.
+     * <p>
+     * Use this method only if both of the following hold. Otherwise use
+     * {@link #finalizeVote(DefaultDecision, ErrorHandling)}.
+     * <ul>
+     * <li>The contributing votes hold the vote of every voter. A voter that
+     * was not asked could have changed the result.</li>
+     * <li>Several votes with the same decision give that decision in the
+     * combining algorithm. This is not the case for the unique algorithm, in
+     * which two applicable voters are an error. It uses
+     * {@link #finalizeCompleteUniqueVote(DefaultDecision, ErrorHandling)}.</li>
+     * </ul>
+     *
+     * @param defaultDecision the default decision of the combining algorithm
+     * @param errorHandling the error handling of the combining algorithm
+     * @return the finalized vote
+     */
+    public Vote finalizeCompleteVote(DefaultDecision defaultDecision, ErrorHandling errorHandling) {
+        return finalizeCompleteVote(defaultDecision, errorHandling, false);
+    }
+
+    /**
+     * Finalizes a combined vote of the unique algorithm that holds the vote of
+     * every voter.
+     * <p>
+     * Works like {@link #finalizeCompleteVote(DefaultDecision, ErrorHandling)}
+     * with one difference. Two applicable voters are an error in the unique
+     * algorithm. Two failed voters could both have been applicable, so the
+     * default decision applies only if exactly one voter failed.
+     *
+     * @param defaultDecision the default decision of the combining algorithm
+     * @param errorHandling the error handling of the combining algorithm
+     * @return the finalized vote
+     */
+    public Vote finalizeCompleteUniqueVote(DefaultDecision defaultDecision, ErrorHandling errorHandling) {
+        return finalizeCompleteVote(defaultDecision, errorHandling, true);
+    }
+
+    private Vote finalizeCompleteVote(DefaultDecision defaultDecision, ErrorHandling errorHandling,
+            boolean atMostOneFailedVote) {
+        if (authorizationDecision.decision() == Decision.INDETERMINATE
+                && failedVotesGiveDefault(defaultDecision, atMostOneFailedVote)) {
+            val abstention = new Vote(AuthorizationDecision.NOT_APPLICABLE, List.of(), contributingVotes, voter,
+                    outcome);
+            return abstention.finalizeVote(defaultDecision, errorHandling);
+        }
+        if (authorizationDecision.decision() == Decision.INDETERMINATE && errorHandling == ErrorHandling.PROPAGATE
+                && outcome != null && noVoterGaveConcreteVote()) {
+            return withOutcome(Outcome.union(defaultDecision, List.of(outcome)));
+        }
+        return finalizeVote(defaultDecision, errorHandling);
+    }
+
+    private boolean noVoterGaveConcreteVote() {
+        for (val vote : contributingVotes) {
+            val decision = vote.authorizationDecision().decision();
+            if (decision != Decision.NOT_APPLICABLE && decision != Decision.INDETERMINATE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean failedVotesGiveDefault(DefaultDecision defaultDecision, boolean atMostOneFailedVote) {
+        if (defaultDecision == DefaultDecision.ABSTAIN || contributingVotes.isEmpty()
+                || outcome != Outcome.union(defaultDecision, List.of())) {
+            return false;
+        }
+        var failedVotes = 0;
+        for (val vote : contributingVotes) {
+            val decision = vote.authorizationDecision().decision();
+            if (decision == Decision.NOT_APPLICABLE) {
+                continue;
+            }
+            if (decision != Decision.INDETERMINATE || vote.voter().hasConstraints()) {
+                return false;
+            }
+            failedVotes++;
+        }
+        return !atMostOneFailedVote || failedVotes == 1;
     }
 
     /**

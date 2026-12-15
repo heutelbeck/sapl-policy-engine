@@ -130,11 +130,11 @@ public class PdpCompiler {
         case PRIORITY_SUSPEND -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Decision.SUSPEND,
                 defaultDecision, errorHandling, ctx);
         case UNANIMOUS        -> UnanimousVoteCompiler.compileVoter(compiledDocuments, voterMetadata, defaultDecision,
-                errorHandling, false, false, ctx);
+                errorHandling, false, true, ctx);
         case UNANIMOUS_STRICT -> UnanimousVoteCompiler.compileVoter(compiledDocuments, voterMetadata, defaultDecision,
-                errorHandling, true, false, ctx);
+                errorHandling, true, true, ctx);
         case UNIQUE           -> UniqueVoteCompiler.compileVoter(compiledDocuments, voterMetadata, defaultDecision,
-                errorHandling, false, ctx);
+                errorHandling, true, ctx);
         };
 
         val coverageVoter = switch (algorithm.votingMode()) {

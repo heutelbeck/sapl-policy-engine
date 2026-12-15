@@ -433,8 +433,8 @@ class UniqueVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("pure collision short-circuits before evaluating streams")
-        void pureCollisionShortCircuitsBeforeStreams() {
+        @DisplayName("pure collision stays INDETERMINATE beside a stream policy")
+        void pureCollisionStaysIndeterminateBesideStreamPolicy() {
             val compiled = compilePolicySet("""
                     set "test"
                     unique or abstain errors propagate
@@ -450,8 +450,8 @@ class UniqueVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("error in stream applicability causes short-circuit")
-        void errorInStreamApplicabilityCausesShortCircuit() {
+        @DisplayName("error in stream applicability gives INDETERMINATE")
+        void errorInStreamApplicabilityGivesIndeterminate() {
             val compiled = compilePolicySet("""
                     set "test"
                     unique or abstain errors propagate
@@ -764,7 +764,7 @@ class UniqueVoteCompilerTests {
     }
 
     @Nested
-    @DisplayName("INDETERMINATE set outcome includes the short-circuited tail potential")
+    @DisplayName("INDETERMINATE set outcome names the effects of all policies")
     class IndeterminateOutcomeCompletion {
 
         private static final String SUBSCRIPTION = """

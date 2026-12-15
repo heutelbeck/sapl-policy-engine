@@ -22,7 +22,6 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
 import io.sapl.ast.Outcome;
-import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.document.Vote;
 import lombok.val;
 import org.jspecify.annotations.NonNull;
@@ -37,56 +36,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.compiler.combining.VoteTestSupport.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PriorityBasedVoteCombiner")
 class PriorityBasedVoteCombinerTests {
-
-    static final VoterMetadata TEST_METADATA = testMetadata("test-voter", Outcome.PERMIT_OR_DENY);
-
-    static VoterMetadata testMetadata(String name, Outcome outcome) {
-        return new VoterMetadata() {
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public String pdpId() {
-                return "test-pdp";
-            }
-
-            @Override
-            public String configurationId() {
-                return "test-config";
-            }
-
-            @Override
-            public Outcome outcome() {
-                return outcome;
-            }
-
-            @Override
-            public boolean hasConstraints() {
-                return false;
-            }
-        };
-    }
-
-    static Vote permitVote(String name) {
-        return Vote.of(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED,
-                testMetadata(name, Outcome.PERMIT));
-    }
-
-    static Vote denyVote(String name) {
-        return Vote.of(Decision.DENY, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED,
-                testMetadata(name, Outcome.DENY));
-    }
-
-    static Vote indeterminateVote(String name, Outcome outcome) {
-        return Vote.error(Value.error("test error"), testMetadata(name, outcome));
-    }
 
     static Vote permitWithResource(String name, Value resource) {
         return Vote.of(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, resource,
@@ -100,11 +55,6 @@ class PriorityBasedVoteCombinerTests {
         }
         return Vote.of(Decision.PERMIT, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
                 testMetadata(name, Outcome.PERMIT));
-    }
-
-    static Vote suspendVote(String name) {
-        return Vote.of(Decision.SUSPEND, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED,
-                testMetadata(name, Outcome.SUSPEND));
     }
 
     static Vote suspendWithObligations(String name, Value... obligations) {
@@ -187,24 +137,24 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("short-circuits on critical INDETERMINATE")
-        void whenCriticalIndeterminateThenShortCircuits() {
-            // INDET(PERMIT) is critical for permit-overrides, so it should short-circuit.
-            val votes  = new ArrayList<>(List.of(denyVote("policy-1"), indeterminateVote("policy-2", Outcome.PERMIT),
-                    permitVote("policy-3")));
+        @DisplayName("a blocked result still folds every vote")
+        void whenFailedVoteBlocksThenEveryVoteIsFolded() {
+            // The failed vote could have been the PERMIT that wins over both DENY votes.
+            val votes  = new ArrayList<>(
+                    List.of(denyVote("policy-1"), indeterminateVote("policy-2", Outcome.PERMIT), denyVote("policy-3")));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.PERMIT, TEST_METADATA);
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-                assertThat(r.contributingVotes()).hasSize(2).extracting(v -> v.voter().name())
-                        .containsExactly("policy-1", "policy-2");
+                assertThat(r.contributingVotes()).hasSize(3).extracting(v -> v.voter().name())
+                        .containsExactly("policy-1", "policy-2", "policy-3");
             });
         }
 
         @Test
-        @DisplayName("does not short-circuit on non-critical INDETERMINATE")
-        void whenNonCriticalIndeterminateThenContinues() {
-            // INDET(DENY) is non-critical for permit-overrides, so priority can still win.
+        @DisplayName("a failed vote that cannot change the result does not block")
+        void whenFailedVoteCannotChangeTheResultThenItDoesNotBlock() {
+            // A failed DENY stands below PERMIT under priority permit, so PERMIT wins.
             val votes  = new ArrayList<>(
                     List.of(denyVote("policy-1"), indeterminateVote("policy-2", Outcome.DENY), permitVote("policy-3")));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.PERMIT, TEST_METADATA);
@@ -216,9 +166,9 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("non-critical accumulated INDETERMINATE continues loop")
-        void whenNonCriticalAccumulatedIndeterminateThenContinuesLoop() {
-            // INDET(PERMIT) is non-critical for deny-overrides, so it should not short-circuit.
+        @DisplayName("an accumulated failed vote that cannot change the result does not block")
+        void whenAccumulatedFailedVoteCannotChangeTheResultThenItDoesNotBlock() {
+            // A failed PERMIT stands below DENY under priority deny, so DENY wins.
             val votes  = new ArrayList<>(List.of(indeterminateVote("policy-1", Outcome.PERMIT), denyVote("policy-2")));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.DENY, TEST_METADATA);
 
@@ -230,7 +180,7 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("does not short-circuit on priority: collects constraints")
+        @DisplayName("folds every vote after the priority decision: collects constraints")
         void whenPriorityThenContinuesToCollectConstraints() {
             val obligation1 = Value.of("obligation-1");
             val obligation2 = Value.of("obligation-2");
@@ -297,40 +247,69 @@ class PriorityBasedVoteCombinerTests {
 
         static Stream<Arguments> extendedIndeterminateCases() {
             return Stream.of(
-                    // Critical error blocks priority (permit-overrides)
-                    arguments("DENY + INDET(PERMIT) is critical for permit-overrides", denyVote("a"),
+                    // A failed vote that could have been the priority decision blocks (priority permit)
+                    arguments("DENY + INDET(PERMIT) blocks under priority permit", denyVote("a"),
                             indeterminateVote("b", Outcome.PERMIT), Decision.PERMIT, Decision.INDETERMINATE,
                             Outcome.PERMIT_OR_DENY),
-                    arguments("DENY + INDET(PERMIT_OR_DENY) is critical for permit-overrides", denyVote("a"),
+                    arguments("DENY + INDET(PERMIT_OR_DENY) blocks under priority permit", denyVote("a"),
                             indeterminateVote("b", Outcome.PERMIT_OR_DENY), Decision.PERMIT, Decision.INDETERMINATE,
                             Outcome.PERMIT_OR_DENY),
 
-                    // Non-critical error loses to priority
-                    arguments("DENY + INDET(DENY) non-critical for permit-overrides - DENY wins", denyVote("a"),
+                    // A failed vote that could only have agreed with the result does not count
+                    arguments("DENY + INDET(DENY) under priority permit: DENY wins", denyVote("a"),
                             indeterminateVote("b", Outcome.DENY), Decision.PERMIT, Decision.DENY, Outcome.DENY),
 
-                    // Priority wins over non-critical accumulated error
-                    arguments("INDET(DENY) + PERMIT: priority wins over non-critical error",
+                    // The priority decision wins over an accumulated failed vote of a weaker effect
+                    arguments("INDET(DENY) + PERMIT: priority wins over the failed weaker vote",
                             indeterminateVote("a", Outcome.DENY), permitVote("b"), Decision.PERMIT, Decision.PERMIT,
                             Outcome.PERMIT),
 
-                    // Accumulated priority wins over non-critical new error
-                    arguments("PERMIT + INDET(DENY): priority wins over non-critical error", permitVote("a"),
+                    // The accumulated priority decision wins over a new failed vote of a weaker effect
+                    arguments("PERMIT + INDET(DENY): priority wins over the failed weaker vote", permitVote("a"),
                             indeterminateVote("b", Outcome.DENY), Decision.PERMIT, Decision.PERMIT, Outcome.PERMIT),
 
-                    // Critical accumulated error blocks priority
-                    arguments("INDET(PERMIT) + PERMIT: critical error blocks priority",
-                            indeterminateVote("a", Outcome.PERMIT), permitVote("b"), Decision.PERMIT,
-                            Decision.INDETERMINATE, Outcome.PERMIT),
-                    arguments("INDET(PERMIT_OR_DENY) + PERMIT: critical error blocks priority",
+                    // A failed vote that could only have been equal to the winner blocks
+                    // only if its voter has constraints
+                    arguments("INDET(PERMIT) + PERMIT: failed vote without constraints changes nothing",
+                            indeterminateVote("a", Outcome.PERMIT), permitVote("b"), Decision.PERMIT, Decision.PERMIT,
+                            Outcome.PERMIT),
+                    arguments("INDET(PERMIT_OR_DENY) + PERMIT: failed vote without constraints changes nothing",
                             indeterminateVote("a", Outcome.PERMIT_OR_DENY), permitVote("b"), Decision.PERMIT,
+                            Decision.PERMIT, Outcome.PERMIT),
+                    arguments("INDET(PERMIT) with constraints + PERMIT: possible constraints block",
+                            indeterminateVoteWithConstraints("a", Outcome.PERMIT), permitVote("b"), Decision.PERMIT,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("PERMIT + INDET(PERMIT) with constraints: possible constraints block (deny-overrides)",
+                            permitVote("a"), indeterminateVoteWithConstraints("b", Outcome.PERMIT), Decision.DENY,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("INDET(PERMIT_OR_DENY_OR_SUSPEND) + DENY: nothing stronger possible (deny-overrides)",
+                            indeterminateVote("a", Outcome.PERMIT_OR_DENY_OR_SUSPEND), denyVote("b"), Decision.DENY,
+                            Decision.DENY, Outcome.DENY),
+
+                    // A failed vote that could have been stronger than the winner blocks
+                    arguments("PERMIT + INDET(SUSPEND): suspend is stronger than permit under priority deny",
+                            permitVote("a"), indeterminateVote("b", Outcome.SUSPEND), Decision.DENY,
+                            Decision.INDETERMINATE, Outcome.PERMIT_OR_SUSPEND),
+                    arguments("SUSPEND + INDET(PERMIT): permit is weaker than suspend under priority deny",
+                            suspendVote("a"), indeterminateVote("b", Outcome.PERMIT), Decision.DENY, Decision.SUSPEND,
+                            Outcome.SUSPEND),
+                    arguments("DENY + INDET(SUSPEND): suspend is stronger than deny under priority permit",
+                            denyVote("a"), indeterminateVote("b", Outcome.SUSPEND), Decision.PERMIT,
+                            Decision.INDETERMINATE, Outcome.DENY_OR_SUSPEND),
+                    arguments("PERMIT + INDET(DENY): deny is stronger than permit under priority suspend",
+                            permitVote("a"), indeterminateVote("b", Outcome.DENY), Decision.SUSPEND,
                             Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY),
 
+                    // An abstention never hides a failed vote
+                    arguments("INDET(PERMIT) + NOT_APPLICABLE: the failed vote stands",
+                            indeterminateVote("a", Outcome.PERMIT), notApplicableVote("b"), Decision.DENY,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+
                     // Non-priority vs accumulated INDETERMINATE
-                    arguments("INDET(DENY) + DENY: non-critical error loses to non-priority",
+                    arguments("INDET(DENY) + DENY: the failed vote does not count beside the same decision",
                             indeterminateVote("a", Outcome.DENY), denyVote("b"), Decision.PERMIT, Decision.DENY,
                             Outcome.DENY),
-                    arguments("INDET(PERMIT) + DENY: critical error blocks non-priority",
+                    arguments("INDET(PERMIT) + DENY: the failed priority vote blocks",
                             indeterminateVote("a", Outcome.PERMIT), denyVote("b"), Decision.PERMIT,
                             Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY),
 
@@ -342,14 +321,13 @@ class PriorityBasedVoteCombinerTests {
                             indeterminateVote("b", Outcome.DENY), Decision.PERMIT, Decision.INDETERMINATE,
                             Outcome.DENY),
 
-                    // Deny-overrides scenarios (DENY is priority, PERMIT is non-critical)
-                    arguments("PERMIT + INDET(PERMIT): non-critical error for deny-overrides - PERMIT wins",
-                            permitVote("a"), indeterminateVote("b", Outcome.PERMIT), Decision.DENY, Decision.PERMIT,
-                            Outcome.PERMIT),
-                    arguments("PERMIT + INDET(DENY): critical error for deny-overrides blocks", permitVote("a"),
+                    // Priority deny (a failed PERMIT stands below DENY)
+                    arguments("PERMIT + INDET(PERMIT) under priority deny: PERMIT wins", permitVote("a"),
+                            indeterminateVote("b", Outcome.PERMIT), Decision.DENY, Decision.PERMIT, Outcome.PERMIT),
+                    arguments("PERMIT + INDET(DENY) blocks under priority deny", permitVote("a"),
                             indeterminateVote("b", Outcome.DENY), Decision.DENY, Decision.INDETERMINATE,
                             Outcome.PERMIT_OR_DENY),
-                    arguments("INDET(PERMIT) + DENY: priority wins over non-critical error (deny-overrides)",
+                    arguments("INDET(PERMIT) + DENY: priority wins over the failed weaker vote (priority deny)",
                             indeterminateVote("a", Outcome.PERMIT), denyVote("b"), Decision.DENY, Decision.DENY,
                             Outcome.DENY));
         }
@@ -467,8 +445,8 @@ class PriorityBasedVoteCombinerTests {
     class ErrorPropagationTests {
 
         @Test
-        @DisplayName("critical error propagates errors to result")
-        void whenCriticalErrorThenErrorsPropagated() {
+        @DisplayName("a failed vote that blocks passes its errors to the result")
+        void whenFailedVoteBlocksThenErrorsPropagated() {
             val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("a"), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, indeterminateVote("b", Outcome.PERMIT),
@@ -478,8 +456,8 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("non-critical error clears errors from result")
-        void whenNonCriticalErrorThenErrorsCleared() {
+        @DisplayName("a failed vote that does not count leaves no errors in the result")
+        void whenFailedVoteDoesNotCountThenErrorsCleared() {
             val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("a"), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, indeterminateVote("b", Outcome.DENY),
@@ -489,10 +467,10 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("critical accumulated error preserves errors when priority arrives")
-        void whenCriticalAccumulatedErrorThenErrorsPreserved() {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("a", Outcome.PERMIT),
-                    TEST_METADATA);
+        @DisplayName("accumulated failed vote with constraints preserves errors when the same decision arrives")
+        void whenAccumulatedFailedVoteWithConstraintsBlocksThenErrorsPreserved() {
+            val accumulator = PriorityBasedVoteCombiner
+                    .accumulatorVoteFrom(indeterminateVoteWithConstraints("a", Outcome.PERMIT), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, permitVote("b"), Decision.PERMIT,
                     TEST_METADATA);
@@ -501,8 +479,8 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("non-critical accumulated error clears errors when priority arrives")
-        void whenNonCriticalAccumulatedErrorThenErrorsCleared() {
+        @DisplayName("an accumulated failed vote that does not count leaves no errors when priority arrives")
+        void whenAccumulatedFailedVoteDoesNotCountThenErrorsCleared() {
             val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("a", Outcome.DENY),
                     TEST_METADATA);
 
@@ -569,8 +547,8 @@ class PriorityBasedVoteCombinerTests {
     class NullOutcomeEdgeCasesTests {
 
         @Test
-        @DisplayName("null outcome in new INDETERMINATE vote treated as critical")
-        void whenNewIndeterminateHasNullOutcomeThenTreatedAsCritical() {
+        @DisplayName("new INDETERMINATE vote without an outcome blocks")
+        void whenNewIndeterminateHasNullOutcomeThenItBlocks() {
             val vote1       = denyVote("policy-1");
             val vote2       = indeterminateWithNullOutcome("policy-2");
             val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
@@ -713,9 +691,9 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("short-circuits on critical INDETERMINATE in accumulator")
-        void whenAccumulatorHasCriticalIndeterminateThenShortCircuits() {
-            val errorVote   = indeterminateVote("pre-existing", Outcome.PERMIT);
+        @DisplayName("a blocked accumulator still folds every vote")
+        void whenAccumulatorIsBlockedThenEveryVoteIsFolded() {
+            val errorVote   = indeterminateVoteWithConstraints("pre-existing", Outcome.PERMIT);
             val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(errorVote, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"), permitVote("policy-2"));
 
@@ -724,14 +702,14 @@ class PriorityBasedVoteCombinerTests {
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-                assertThat(r.contributingVotes()).hasSize(1).extracting(v -> v.voter().name())
-                        .containsExactly("pre-existing");
+                assertThat(r.contributingVotes()).hasSize(3).extracting(v -> v.voter().name())
+                        .containsExactly("pre-existing", "policy-1", "policy-2");
             });
         }
 
         @Test
-        @DisplayName("non-critical INDETERMINATE in accumulator continues processing")
-        void whenAccumulatorHasNonCriticalIndeterminateThenContinues() {
+        @DisplayName("INDETERMINATE in accumulator that cannot change the result does not block")
+        void whenAccumulatorHasIndeterminateThatCannotChangeTheResultThenItDoesNotBlock() {
             val errorVote   = indeterminateVote("pre-existing", Outcome.DENY);
             val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(errorVote, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"));
@@ -906,12 +884,12 @@ class PriorityBasedVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("isCritical for SUSPEND-bearing outcomes")
-    class IsCriticalSuspendOutcomes {
+    @DisplayName("failed votes with SUSPEND-bearing outcomes")
+    class FailedVotesWithSuspendOutcomes {
 
         @Test
-        @DisplayName("INDETERMINATE(SUSPEND) is critical under priority suspend")
-        void whenIndetSuspendUnderPrioritySuspendThenCritical() {
+        @DisplayName("INDETERMINATE(SUSPEND) blocks PERMIT under priority suspend")
+        void whenIndetSuspendUnderPrioritySuspendThenBlocks() {
             val acc       = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("err", Outcome.SUSPEND),
                     TEST_METADATA);
             val newPermit = permitVote("p2");
@@ -921,8 +899,8 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("INDETERMINATE(SUSPEND-only) is NOT critical under priority deny")
-        void whenIndetSuspendUnderPriorityDenyThenNotCritical() {
+        @DisplayName("INDETERMINATE(SUSPEND) does not block DENY under priority deny")
+        void whenIndetSuspendUnderPriorityDenyThenDoesNotBlock() {
             val acc     = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("err", Outcome.SUSPEND),
                     TEST_METADATA);
             val newDeny = denyVote("p2");
@@ -932,8 +910,8 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) is critical under priority permit")
-        void whenIndetPermitOrSuspendUnderPriorityPermitThenCritical() {
+        @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) blocks DENY under priority permit")
+        void whenIndetPermitOrSuspendUnderPriorityPermitThenBlocks() {
             val acc     = PriorityBasedVoteCombiner
                     .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
@@ -943,8 +921,8 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) is critical under priority suspend")
-        void whenIndetPermitOrSuspendUnderPrioritySuspendThenCritical() {
+        @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) blocks DENY under priority suspend")
+        void whenIndetPermitOrSuspendUnderPrioritySuspendThenBlocks() {
             val acc     = PriorityBasedVoteCombiner
                     .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
@@ -954,8 +932,8 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) is NOT critical under priority deny")
-        void whenIndetPermitOrSuspendUnderPriorityDenyThenNotCritical() {
+        @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) does not block DENY under priority deny")
+        void whenIndetPermitOrSuspendUnderPriorityDenyThenDoesNotBlock() {
             val acc     = PriorityBasedVoteCombiner
                     .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
@@ -965,16 +943,53 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("INDETERMINATE(PERMIT_OR_DENY_OR_SUSPEND) is critical under any priority")
-        void whenIndetAllThreeThenCriticalUnderAnyPriority() {
-            val acc = PriorityBasedVoteCombiner
-                    .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_DENY_OR_SUSPEND), TEST_METADATA);
+        @DisplayName("INDETERMINATE(PERMIT_OR_DENY_OR_SUSPEND) with constraints blocks under any priority")
+        void whenIndetAllThreeWithConstraintsThenBlocksUnderAnyPriority() {
+            val acc = PriorityBasedVoteCombiner.accumulatorVoteFrom(
+                    indeterminateVoteWithConstraints("err", Outcome.PERMIT_OR_DENY_OR_SUSPEND), TEST_METADATA);
 
             for (val priority : List.of(Decision.PERMIT, Decision.DENY, Decision.SUSPEND)) {
                 val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), priority, TEST_METADATA);
                 assertThat(result.authorizationDecision().decision()).as("priority %s", priority)
                         .isEqualTo(Decision.INDETERMINATE);
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("order of the votes")
+    class OrderOfTheVotesTests {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("the decision is the same in every order")
+        void whenVotesArriveInAnyOrderThenDecisionIsTheSame(String description, List<Vote> votes, Decision priority,
+                Decision expectedDecision) {
+            assertThat(orders(votes)).isNotEmpty().allSatisfy(order -> {
+                val result = PriorityBasedVoteCombiner.combineMultipleVotes(order, priority, TEST_METADATA);
+                assertThat(result.authorizationDecision().decision()).isEqualTo(expectedDecision);
+            });
+        }
+
+        static Stream<Arguments> whenVotesArriveInAnyOrderThenDecisionIsTheSame() {
+            return Stream.of(
+                    arguments("a stronger concrete vote overrides a blocked result",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.SUSPEND), denyVote("c")),
+                            Decision.DENY, Decision.DENY),
+                    arguments("a failed vote without constraints changes nothing beside an abstention",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.PERMIT), notApplicableVote("c")),
+                            Decision.DENY, Decision.PERMIT),
+                    arguments("a failed vote with constraints blocks beside an abstention",
+                            List.of(permitVote("a"), indeterminateVoteWithConstraints("b", Outcome.PERMIT),
+                                    notApplicableVote("c")),
+                            Decision.DENY, Decision.INDETERMINATE),
+                    arguments("a failed vote that could have won blocks two weaker votes",
+                            List.of(denyVote("a"), indeterminateVote("b", Outcome.PERMIT), denyVote("c")),
+                            Decision.PERMIT, Decision.INDETERMINATE),
+                    arguments("the priority vote wins over a failed vote that could have been the same",
+                            List.of(denyVote("a"), indeterminateVote("b", Outcome.PERMIT), permitVote("c"),
+                                    notApplicableVote("d")),
+                            Decision.PERMIT, Decision.PERMIT));
         }
     }
 }
