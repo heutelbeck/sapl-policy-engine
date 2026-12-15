@@ -369,7 +369,7 @@ class PriorityVoteCompilerTests {
                     arguments("NOT_APPLICABLE + permit = PERMIT", "priority permit or permit", "false",
                             Decision.PERMIT),
                     // INDETERMINATE + error handling
-                    arguments("INDETERMINATE + abstain = NOT_APPLICABLE", "priority permit or abstain",
+                    arguments("INDETERMINATE + abstain = NOT_APPLICABLE", "priority permit or abstain errors abstain",
                             "subject.missing", Decision.NOT_APPLICABLE),
                     arguments("INDETERMINATE + propagate = INDETERMINATE",
                             "priority permit or abstain errors propagate", "subject.missing", Decision.INDETERMINATE),
@@ -724,7 +724,7 @@ class PriorityVoteCompilerTests {
 
         static Stream<Arguments> errorHandlingCases() {
             return Stream.of(
-                    arguments("errors abstain yields NOT_APPLICABLE", "priority permit or abstain",
+                    arguments("errors abstain yields NOT_APPLICABLE", "priority permit or abstain errors abstain",
                             Decision.NOT_APPLICABLE),
                     arguments("errors propagate yields INDETERMINATE", "priority permit or abstain errors propagate",
                             Decision.INDETERMINATE));

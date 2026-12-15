@@ -500,7 +500,7 @@ class UniqueVoteCompilerTests {
     class ErrorHandlingPermutations {
 
         static Stream<Arguments> errorHandlingOnCollisionCases() {
-            return Stream.of(arguments("unique or abstain", Decision.NOT_APPLICABLE, "errors abstain"),
+            return Stream.of(arguments("unique or abstain errors abstain", Decision.NOT_APPLICABLE, "errors abstain"),
                     arguments("unique or abstain errors propagate", Decision.INDETERMINATE, "errors propagate"));
         }
 
@@ -523,8 +523,8 @@ class UniqueVoteCompilerTests {
         }
 
         static Stream<Arguments> errorHandlingWithDefaultDecisionCases() {
-            return Stream.of(arguments("unique or deny", Decision.NOT_APPLICABLE),
-                    arguments("unique or permit", Decision.NOT_APPLICABLE));
+            return Stream.of(arguments("unique or deny errors abstain", Decision.NOT_APPLICABLE),
+                    arguments("unique or permit errors abstain", Decision.NOT_APPLICABLE));
         }
 
         @ParameterizedTest(name = "{0}: errors abstain overrides default")

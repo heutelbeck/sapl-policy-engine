@@ -49,7 +49,7 @@ This reads naturally: "priority to deny, or permit by default." The notation sep
 | `suspend` | `SUSPEND`        |
 | `abstain` | `NOT_APPLICABLE` |
 
-**Error handling** determines how the final `INDETERMINATE` result of the combining process is presented. The clause is optional. When omitted, `errors abstain` applies.
+**Error handling** determines how the final `INDETERMINATE` result of the combining process is presented. The clause is optional. When omitted, `errors propagate` applies.
 
 | Handling           | Effect on final result                                                                                                                                                                  |
 |--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -59,7 +59,7 @@ This reads naturally: "priority to deny, or permit by default." The notation sep
 {: .info }
 > The clause governs the **final** disposition of `INDETERMINATE`. It does not filter erroring policies out of the combining process. Erroring policies still participate as `INDETERMINATE` votes inside the algorithm, where they may block a decision (see [Extended Indeterminate](#extended-indeterminate-and-criticality)). Reading this clause as "errors are invisible" or "treated as if did not vote" is a misread of the algorithm.
 >
-> The clause does hide the error from the level above. A policy set with `errors abstain` votes `NOT_APPLICABLE` at the PDP when its own result is `INDETERMINATE`. It can then no longer block the vote of another document, for example a `PERMIT` beside it. The author of the policy set chooses this with `errors abstain`. Omitting the clause has the same effect. Use `errors propagate` in a policy set whose errors must count at the PDP.
+> The clause does hide the error from the level above. A policy set with `errors abstain` votes `NOT_APPLICABLE` at the PDP when its own result is `INDETERMINATE`. It can then no longer block the vote of another document, for example a `PERMIT` beside it. This is a deliberate choice of the author of the policy set. It never happens by omission, because a policy set without the clause propagates its errors.
 
 These three concerns interact to determine the possible result space:
 
@@ -70,7 +70,7 @@ These three concerns interact to determine the possible result space:
 | `deny`, `permit`, or `suspend`| `errors propagate` | `PERMIT`, `DENY`, `SUSPEND`, `INDETERMINATE`                   |
 | `abstain`                     | `errors propagate` | `PERMIT`, `DENY`, `SUSPEND`, `NOT_APPLICABLE`, `INDETERMINATE` |
 
-With a non-abstain default, missing policies give the default decision. An error that could have changed the result does not give the default decision. With `errors abstain` it gives `NOT_APPLICABLE`, with `errors propagate` it gives `INDETERMINATE`. A non-abstain default with `errors abstain` therefore returns `NOT_APPLICABLE` only after such an error. Add `errors propagate` when the PEP must distinguish errors from the absence of a decision.
+With a non-abstain default, missing policies give the default decision. An error that could have changed the result does not give the default decision. With `errors abstain` it gives `NOT_APPLICABLE`, with `errors propagate` it gives `INDETERMINATE`. A non-abstain default with `errors abstain` therefore returns `NOT_APPLICABLE` only after such an error. Add `errors abstain` only when errors must stay inside the policy set or the PDP.
 
 Except for `first`, the result does not depend on the order of the policies. The decision, the obligations, the advice and the resource are the same in every order. Only the order of the entries within the obligations and within the advice may differ.
 
@@ -151,7 +151,7 @@ For other scenarios:
 | All stakeholders must agree                | `unanimous or deny`                  | Disagreement never results in a permit                     |
 | Business-priority ordering                 | `first or deny`                      | Declaration order determines priority (policy set only)    |
 | Exactly one policy per request             | `unique or abstain errors propagate` | Detects ambiguous configurations                           |
-| Errors must be visible to PEP              | Add `errors propagate`               | `INDETERMINATE` signals errors instead of hiding them      |
+| Errors must not be visible outside         | Add `errors abstain`                 | `NOT_APPLICABLE` hides the error from the PEP or the PDP   |
 
 ### Voting Styles
 
@@ -222,8 +222,8 @@ SAPL 3.x used algorithm names inspired by XACML (for example, `deny-overrides`, 
 |-----------------------|-----------------------------------------------|
 | `deny-overrides`      | `priority deny or abstain errors propagate`   |
 | `permit-overrides`    | `priority permit or abstain errors propagate` |
-| `permit-unless-deny`  | `priority deny or permit`                     |
-| `deny-unless-permit`  | `priority permit or deny`                     |
+| `permit-unless-deny`  | `priority deny or permit errors abstain`      |
+| `deny-unless-permit`  | `priority permit or deny errors abstain`      |
 | `first-applicable`    | `first or abstain errors propagate`           |
 | `only-one-applicable` | `unique or abstain errors propagate`          |
 

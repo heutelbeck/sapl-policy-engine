@@ -889,7 +889,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         val votingMode      = toVotingMode(ctx.votingMode());
         val defaultDecision = toDefaultDecision(ctx.defaultDecision());
         val errorHandling   = ctx.errorHandling() != null ? toErrorHandling(ctx.errorHandling())
-                : ErrorHandling.ABSTAIN;
+                : ErrorHandling.PROPAGATE;
         return new CombiningAlgorithm(votingMode, defaultDecision, errorHandling);
     }
 

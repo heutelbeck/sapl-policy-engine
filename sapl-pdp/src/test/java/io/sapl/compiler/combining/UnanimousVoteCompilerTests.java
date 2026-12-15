@@ -545,7 +545,8 @@ class UnanimousVoteCompilerTests {
     class ErrorHandlingPermutations {
 
         static Stream<Arguments> errorHandlingOnDisagreementCases() {
-            return Stream.of(arguments("unanimous or abstain", Decision.NOT_APPLICABLE, "errors abstain"),
+            return Stream.of(
+                    arguments("unanimous or abstain errors abstain", Decision.NOT_APPLICABLE, "errors abstain"),
                     arguments("unanimous or abstain errors propagate", Decision.INDETERMINATE, "errors propagate"));
         }
 
@@ -569,8 +570,8 @@ class UnanimousVoteCompilerTests {
         }
 
         static Stream<Arguments> errorHandlingWithDefaultDecisionCases() {
-            return Stream.of(arguments("unanimous or deny", Decision.NOT_APPLICABLE),
-                    arguments("unanimous or permit", Decision.NOT_APPLICABLE));
+            return Stream.of(arguments("unanimous or deny errors abstain", Decision.NOT_APPLICABLE),
+                    arguments("unanimous or permit errors abstain", Decision.NOT_APPLICABLE));
         }
 
         @ParameterizedTest(name = "{0}: errors abstain overrides default")
