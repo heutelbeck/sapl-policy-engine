@@ -1174,11 +1174,11 @@ class FirstVoteCompilerTests {
     class ErrorHandlingPermutations {
 
         @Test
-        @DisplayName("errors abstain (default): set abstains on errors, returns NOT_APPLICABLE")
+        @DisplayName("errors abstain: set abstains on errors, returns NOT_APPLICABLE")
         void whenErrorsAbstainThenSetAbstainsOnError() {
             val compiled = compilePolicySet("""
                     set "test"
-                    first or abstain
+                    first or abstain errors abstain
 
                     policy "errors-policy"
                     permit
@@ -1226,7 +1226,8 @@ class FirstVoteCompilerTests {
         }
 
         static Stream<Arguments> errorsAbstainOverridesDefaultCases() {
-            return Stream.of(arguments("first or deny", "permit"), arguments("first or permit", "deny"));
+            return Stream.of(arguments("first or deny errors abstain", "permit"),
+                    arguments("first or permit errors abstain", "deny"));
         }
 
         @MethodSource("errorsAbstainOverridesDefaultCases")
@@ -1512,7 +1513,7 @@ class FirstVoteCompilerTests {
         void whenIndeterminateFirstSuspendSecondErrorsAbstainThenReturnsNotApplicable() {
             val compiled = compilePolicySet("""
                     set "test"
-                    first or abstain
+                    first or abstain errors abstain
 
                     policy "errors-policy"
                     permit

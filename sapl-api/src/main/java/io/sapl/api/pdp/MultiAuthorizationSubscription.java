@@ -26,6 +26,7 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.BlankText;
 import lombok.NonNull;
 import lombok.val;
 import tools.jackson.databind.ObjectMapper;
@@ -70,7 +71,7 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
      */
     public MultiAuthorizationSubscription addSubscription(@NonNull String subscriptionId,
             @NonNull AuthorizationSubscription subscription) {
-        if (subscriptionId.isBlank()) {
+        if (BlankText.isBlank(subscriptionId)) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
         if (subscriptions.containsKey(subscriptionId)) {

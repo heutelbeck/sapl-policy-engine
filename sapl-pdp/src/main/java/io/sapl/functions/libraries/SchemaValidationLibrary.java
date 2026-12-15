@@ -37,6 +37,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
+import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 import static java.util.function.Function.identity;
 
 @FunctionLibrary(name = SchemaValidationLibrary.NAME, description = SchemaValidationLibrary.DESCRIPTION, libraryDocumentation = SchemaValidationLibrary.DOCUMENTATION)
@@ -168,15 +170,9 @@ public class SchemaValidationLibrary {
             drafts as ECMA-262 expressions, and ECMA-262 cannot state these assertions.
             """;
 
-    /**
-     * The most schemas a schema applies within one another, counted through its
-     * references. A reference back to a schema that is being applied counts once.
-     */
-    static final int MAX_SCHEMA_DEPTH = 128;
-
     // JSON Schema field names
     private static final String SCHEMA_ID_FIELD = "$id";
-    private static final String INLINE_SCHEMA   = "mem://inline";
+    static final String         INLINE_SCHEMA   = "mem://inline";
 
     // The names of the meta-schemas of JSON Schema, which the validator holds
     // itself, under http and under https.
@@ -193,12 +189,9 @@ public class SchemaValidationLibrary {
     private static final String FIELD_TYPE        = "type";
 
     // Error messages
-    static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s";
-    static final String ERROR_INVALID_SCHEMA                  = "Invalid JSON Schema: the schema '%s' does not comply with '%s' at '%s'.";
-    static final String ERROR_SCHEMA_TOO_DEEP                 = "Schema validation failed: the schema applies more than %d schemas within one another.";
-    static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s";
-    static final String ERROR_STACK_EXHAUSTED                 = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
-    static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
+    static final String ERROR_SCHEMA_VALIDATION_FAILED     = "Schema validation failed: %s";
+    static final String ERROR_STACK_EXHAUSTED              = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
+    static final String ERROR_UNEXPECTED_VALIDATION_RESULT = "Unexpected validation result data.";
 
     // Return type schemas for IDE support
     private static final String RETURNS_BOOLEAN = """
@@ -453,12 +446,15 @@ public class SchemaValidationLibrary {
         }
 
         try {
-            val schemaMap  = buildSchemaMap(externalSchemas);
-            val schemaNode = ValueJsonMarshaller.toJsonNode(jsonSchema);
-            if (SchemaApplicationDepth.exceeds(schemaNode, schemaMap, MAX_SCHEMA_DEPTH)) {
-                return Value.error(ERROR_SCHEMA_TOO_DEEP, MAX_SCHEMA_DEPTH);
+            val schemaMap          = buildSchemaMap(externalSchemas);
+            val schemaNode         = ValueJsonMarshaller.toJsonNode(jsonSchema);
+            val application        = applicationOf(schemaNode, schemaMap);
+            val applicationProblem = application.problem();
+            if (applicationProblem.isPresent()) {
+                return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, applicationProblem.get());
             }
-            val registry  = createSchemaRegistry(schemaMap);
+            val registry  = createSchemaRegistry(schemaMap,
+                    SpecificationVersion.fromSchemaNode(schemaNode).orElse(SpecificationVersion.DRAFT_2020_12));
             val validator = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
             val problem   = problemOfSchemas(registry, validator, schemaMap);
             if (problem != null) {
@@ -467,7 +463,11 @@ public class SchemaValidationLibrary {
             if (validationSubject instanceof UndefinedValue) {
                 return createValidationResult(false, List.of());
             }
-            val subjectNode = ValueJsonMarshaller.toJsonNode(validationSubject);
+            val subjectNode    = ValueJsonMarshaller.toJsonNode(validationSubject);
+            val subjectProblem = application.problemOfApplyingTo(subjectNode);
+            if (subjectProblem.isPresent()) {
+                return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, subjectProblem.get());
+            }
             LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
                     LinearRegex.LIMITS.maxTextBytes());
             val errors = validator.validate(subjectNode);
@@ -477,7 +477,7 @@ public class SchemaValidationLibrary {
             // error, not a non-compliant subject. Surface it as an error.
             return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED));
         } catch (IllegalArgumentException e) {
-            return Value.error(ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON, e);
+            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, e.getMessage());
         } catch (StackOverflowError e) {
             // The validator applies subschemas by recursion. A schema within the limit can
             // still exhaust the stack on a deep value, and the stack is intact again here.
@@ -531,18 +531,8 @@ public class SchemaValidationLibrary {
     }
 
     private static Value problemOfSchema(SchemaRegistry registry, Schema schema, String name) {
-        val dialect    = schema.getSchemaContext().getDialect();
-        val metaSchema = registry.getSchema(SchemaLocation.of(dialect.getId()));
-        val node       = schema.getSchemaNode();
-        // Draft 4 tells an integer from a decimal by how the number is written, and a value
-        // holds both alike. So the text of the schema is validated there.
-        val errors = dialect.getSpecificationVersion() == SpecificationVersion.DRAFT_4
-                ? metaSchema.validate(node.toString(), InputFormat.JSON)
-                : metaSchema.validate(node);
-        if (errors.isEmpty()) {
-            return null;
-        }
-        return Value.error(ERROR_INVALID_SCHEMA, name, dialect.getId(), errors.getFirst().getInstanceLocation());
+        return problemOf(registry, schema, name).map(problem -> Value.error(ERROR_SCHEMA_VALIDATION_FAILED, problem))
+                .orElse(null);
     }
 
     private static HashMap<String, JsonNode> buildSchemaMap(Value externalSchemas) {
@@ -560,13 +550,16 @@ public class SchemaValidationLibrary {
         return schemaMap;
     }
 
-    private static SchemaRegistry createSchemaRegistry(HashMap<String, JsonNode> schemaNodes) {
+    // A provided schema that declares no dialect is read by the dialect of the schema
+    // that references it.
+    private static SchemaRegistry createSchemaRegistry(HashMap<String, JsonNode> schemaNodes,
+            SpecificationVersion dialect) {
         if (schemaNodes.isEmpty()) {
             return SCHEMA_REGISTRY;
         }
         val schemaMap = new HashMap<String, String>();
         schemaNodes.forEach((id, schema) -> schemaMap.put(id, schema.toString()));
-        return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+        return SchemaRegistry.withDefaultDialect(dialect, builder -> {
             builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);
             builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, schemaMap.keySet())));

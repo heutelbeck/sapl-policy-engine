@@ -21,7 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -29,13 +30,14 @@ import lombok.val;
 @DisplayName("MultiAuthorizationSubscription")
 class MultiAuthorizationSubscriptionTests {
 
-    @Test
-    @DisplayName("empty subscription IDs are rejected at the API boundary")
-    void whenSubscriptionIdIsEmptyThenAddSubscriptionFails() {
+    @ValueSource(strings = { "", " ", "\t", "\u00a0\u001c" })
+    @ParameterizedTest(name = "the id [{0}]")
+    @DisplayName("blank subscription IDs are rejected at the API boundary")
+    void whenSubscriptionIdIsBlankThenAddSubscriptionFails(String subscriptionId) {
         val              subscription    = AuthorizationSubscription.of(Value.of("subject"), Value.of("action"),
                 Value.of("resource"));
         val              multi           = new MultiAuthorizationSubscription();
-        ThrowingCallable addSubscription = () -> multi.addSubscription("", subscription);
+        ThrowingCallable addSubscription = () -> multi.addSubscription(subscriptionId, subscription);
 
         assertThatThrownBy(addSubscription).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(MultiAuthorizationSubscription.ERROR_SUBSCRIPTION_ID_BLANK);

@@ -73,10 +73,12 @@
 - A subtemplate whose template reads an attribute, such as `subject.roles :: <user.position>`, is refused when the policy is loaded. Before, the policy was loaded and the subtemplate was an error when it was evaluated.
 - A call of a function that is not loaded, or with a number of arguments that no loaded function of the name takes, such as `standard.length(1, 2)`, is refused when the policy is loaded. Before, the policy was loaded and the call was an error when it was evaluated.
 - Every part of an expression is checked when the policy is loaded, also behind a part that is already known to be an error, such as the second element of `[1 / 0, subject =~ "("]`. Before, an invalid regular expression or a call of a function that is not loaded was not noticed there.
+- A constant regular expression of `=~` that is not a text, such as `subject =~ 5`, is refused when the policy is loaded. Before, the policy was loaded and the expression was an error when evaluated.
 - A function call with arguments that read attributes has no result until every one of these attributes has a value. Before, an error in another argument was the result at once.
 - In a subtemplate applied to a value that is neither an array nor an object, `#` is `undefined`. Before, it was `0`.
 - In the arguments of the function of a filter statement whose target has selection steps, `#` is the index or key of the part the function is applied to. `[10, 20] |- { @[*] : filter.replace(#) }` is `[0, 1]`. Before, `#` was `undefined` there.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
+- A policy set without an `errors` clause propagates its errors. Before, it abstained. Write `errors abstain` to keep the old behaviour.
 
 ### Numbers and JSON
 
@@ -114,8 +116,8 @@
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - The transitive closures of `graph` list the nodes in the order of the keys of the graph, followed by the nodes that are only named as neighbours in the order of their first mention. `graph.reachable_paths` is renamed to `graph.reachablePaths`.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
-- `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error.
-- `jsonschema` reports a schema that is no JSON Schema of its dialect as an error instead of `false`, also for an undefined value and for a provided schema. A reference may name the meta-schemas of JSON Schema under `http://json-schema.org/` and `https://json-schema.org/`. No other schema is loaded.
+- `jsonschema` refuses a schema that applies more than 128 schemas within one another, counted through its references, with an error. A schema that references itself for a part of the value, such as a tree, applies its schemas again for each level of the value. `jsonschema` and an enforced schema of a document answer a value for which that makes more than 256 schemas within one another with an error. Before, the validation ran until the stack of the thread was exhausted.
+- `jsonschema` reports a schema that is no JSON Schema of its dialect as an error instead of `false`, also for an undefined value and for a provided schema. A reference may name the meta-schemas of JSON Schema under `http://json-schema.org/` and `https://json-schema.org/`. No other schema is loaded. A provided schema without `$schema` follows the dialect of the schema that references it, here and for the enforced schemas of a document. Before, it followed 2020-12.
 - `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
 - `mqtt.isMatchingAllTopics` and `mqtt.isMatchingAtLeastOneTopic` follow MQTT 5.0 section 4.7.2: a topic filter that begins with `#` or `+` no longer matches a topic that begins with `$`, such as `$SYS/broker/load`. A policy that covers such topics names their first level, as in `$SYS/#`.
 
@@ -140,6 +142,7 @@
 - A SAPL Node with `io.sapl.node.oauth.allowJwtWithoutExpiry=true` warns once at start that it accepts tokens that never expire, instead of with every such token over RSocket and the SAPL HTTP API.
 - The default TLS settings of SAPL Node offer only AES-256-GCM and ChaCha20-Poly1305 with ECDHE. AES-128, CBC, DHE and DSS cipher suites and SHA-224 signatures are gone. RSocket offers the same as HTTPS unless its SSL bundle sets options. The node rejects renegotiation started by a client and prefers the post-quantum key exchange `X25519MLKEM768`. The Docker image is based on Ubuntu 24.04.
 - The setting that permits a connection without TLS is named `allowInsecureTransport` everywhere. `io.sapl.pdp.remote.allow-insecure-transport` replaces `allow-insecure-http`, `remoteBundles.allowInsecureTransport` replaces `allowInsecureHttp`, and the old names are no longer read.
+- An id or a name that holds nothing but white space is refused, also when the white space is a space that does not break a line (U+00A0, U+2007, U+202F) or the next line character (U+0085). This applies to the ids of the subscriptions of a multi-subscription, to the names of attribute repository instances, to the configuration id and to the ids of mocks in tests. Before, an id or a name of only such characters was accepted.
 
 ### Java API
 
@@ -179,6 +182,13 @@
 - An error of a function carries the location of the call.
 - The error for a call that matches no function, or several equally well, names the function and the number of arguments. It no longer shows the values of the arguments.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
+- A policy whose body holds a condition that is always an error, such as `42;`, and an attribute condition that is `false` is NOT_APPLICABLE under every combining algorithm. Under `priority`, `unique` and `unanimous` it was INDETERMINATE.
+- `priority`, `unanimous` and `unique` give the same decision, obligations and advice in every order of the policies. A failed policy blocks a decision only if it could have changed it.
+- With enforced schemas for more than one subscription element, an element that violates its schema makes the document NOT_APPLICABLE, also when another element cannot be validated. Before, the same subscription was NOT_APPLICABLE or INDETERMINATE, and which one could change with a restart.
+- A document with several enforced schemas for the same subscription element validates faster. The element is prepared for the schema validation once, and no longer once per schema.
+- A document with an enforced schema that is no JSON Schema of its dialect is refused when it is loaded, and so is a document whose enforced schema references such a schema of the `schemas` variable. Before, the document was loaded and the mistake decided: `{"type": "nope"}` made the document NOT_APPLICABLE for every subscription, and `{"required": "staffId"}` required nothing.
+- A document with an enforced schema whose reference leads back to its own schema without reading further into the value, such as `{"$ref": "#"}` or `{"not": {"$ref": "#"}}`, is refused when it is loaded, and so is one whose enforced schema applies more than 128 schemas within one another. `jsonschema` reports such a reference as an error for every value. Before, the document was loaded and a subscription that reached the reference was INDETERMINATE, and `jsonschema` answered a value that did not reach it.
+- The trace of a decision names the PDP and the configuration for every policy and policy set. Before, only the entry of the PDP named them, and the entries of the policies and policy sets carried the placeholders `defaultPdpId` and `defaultConfigurationId`.
 - A value nested so deeply that it overflows the stack while a decision is reported, compared or answered once no longer silences or ends a subscription. The subscriber gets INDETERMINATE and later decisions, decide-once over HTTP and RSocket answers INDETERMINATE, and the failure is logged instead of printed to stderr.
 - A JSON schema validation that exhausts the stack is an error that says so.
 - A deeply nested entity from a PIP no longer stops the decisions of a subscription.

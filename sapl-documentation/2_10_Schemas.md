@@ -28,6 +28,8 @@ Where `<subscription-element>` is `subject`, `action`, `resource`, or `environme
 
 **Multiple schemas:** A subscription element may have more than one schema statement. When enforcing, the element is valid if it satisfies at least one of the provided schemas.
 
+**Multiple elements:** When schemas are enforced for more than one subscription element, each of these elements must be valid. The elements combine like conditions joined by AND: an element that is not valid makes the document not applicable, even if the validation of another element is an error.
+
 **Restrictions:** Schema expressions must not contain attribute finder expressions (`<attribute.name>`) since schemas are evaluated at compile time without access to external data sources.
 
 **External schema references:** If a schema uses `$ref` to reference other schemas, the engine resolves these from a PDP-level variable called `schemas`. This variable must be an array of JSON Schema objects, each with a `$id` field. PDP variables are part of the [PDP configuration](../2_2_PDPConfiguration/#variables) and are not to be confused with the `environment` object in the authorization subscription.

@@ -46,8 +46,8 @@ import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_NOT_REPRESENTABLE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.describeNumberThatIsNoIndex;
 
 /**
  * Transforms ANTLR parse tree contexts into AST nodes.
@@ -81,42 +81,18 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     /** Caps numeric literal length to bound BigDecimal construction cost. */
     private static final int MAX_NUMBER_LITERAL_LENGTH = 1000;
 
-    private static final String DEFAULT_PDP_ID           = "defaultPdpId";
-    private static final String DEFAULT_CONFIGURATION_ID = "defaultConfigurationId";
-
     private static final Map<BinaryOperatorType, BinaryOperatorType> NEGATION_MAP = Map.of(BinaryOperatorType.EQ,
             BinaryOperatorType.NE, BinaryOperatorType.NE, BinaryOperatorType.EQ, BinaryOperatorType.LT,
             BinaryOperatorType.GE, BinaryOperatorType.GE, BinaryOperatorType.LT, BinaryOperatorType.GT,
             BinaryOperatorType.LE, BinaryOperatorType.LE, BinaryOperatorType.GT);
 
     private Map<String, List<String>> importMap;
-    private String                    pdpId           = DEFAULT_PDP_ID;
-    private String                    configurationId = DEFAULT_CONFIGURATION_ID;
 
     // Document-level state for current transformation
     private List<Import>          currentImports;
     private List<SchemaStatement> currentSchemas;
     private SourceLocation        schemaBlockLocation;
     private boolean               inPolicySet;
-
-    /**
-     * Sets the context identifiers for document transformation.
-     *
-     * @param pdpId the PDP identifier
-     * @param configurationId the configuration identifier
-     */
-    public void setContext(String pdpId, String configurationId) {
-        this.pdpId           = pdpId != null ? pdpId : DEFAULT_PDP_ID;
-        this.configurationId = configurationId != null ? configurationId : DEFAULT_CONFIGURATION_ID;
-    }
-
-    /**
-     * Resets context to default values.
-     */
-    public void resetContext() {
-        this.pdpId           = DEFAULT_PDP_ID;
-        this.configurationId = DEFAULT_CONFIGURATION_ID;
-    }
 
     /**
      * Override to fail fast when a visitor method is missing.
@@ -260,17 +236,15 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
         // Compute outcome and hasConstraints from contained policies
         val outcome        = Outcome.union(algorithm.defaultDecision(),
-                policies.stream().map(p -> p.metadata().outcome()).toList());
-        val hasConstraints = policies.stream().anyMatch(p -> p.metadata().hasConstraints());
-        val metadata       = new PolicySetVoterMetadata(name, pdpId, configurationId, documentId, algorithm, outcome,
-                hasConstraints);
+                policies.stream().map(Policy::outcome).toList());
+        val hasConstraints = policies.stream().anyMatch(Policy::hasConstraints);
 
-        val match = (currentSchemas != null && !currentSchemas.isEmpty())
+        val schemaCondition = (currentSchemas != null && !currentSchemas.isEmpty())
                 ? new SchemaCondition(currentSchemas, schemaBlockLocation)
                 : null;
 
-        return new PolicySet(policySetImports, metadata, target, targetLocation, match, variables, policies,
-                fromContext(ctx));
+        return new PolicySet(policySetImports, name, documentId, algorithm, outcome, hasConstraints, target,
+                targetLocation, schemaCondition, variables, policies, fromContext(ctx));
     }
 
     @Override
@@ -285,7 +259,6 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                            };
         val hasConstraints = !ctx.obligations.isEmpty() || !ctx.adviceExpressions.isEmpty()
                 || ctx.transformation != null;
-        val metadata       = new PolicyVoterMetadata(name, pdpId, configurationId, documentId, outcome, hasConstraints);
 
         // Build body statements, prepending SchemaCondition if there are schemas
         // (only for standalone policies, not when inside a policy set)
@@ -309,7 +282,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         // Use currentImports (empty if inside PolicySet, actual imports if standalone)
         val policyImports = currentImports != null ? currentImports : List.<Import>of();
 
-        return new Policy(policyImports, metadata, effect, body, obligations, advice, transformation, fromContext(ctx));
+        return new Policy(policyImports, name, documentId, outcome, hasConstraints, effect, body, obligations, advice,
+                transformation, fromContext(ctx));
     }
 
     @Override
@@ -323,14 +297,14 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     }
 
     @Override
-    public VarDef visitValueDefinition(ValueDefinitionContext ctx) {
+    public VariableDefinition visitValueDefinition(ValueDefinitionContext ctx) {
         val name = unquoteString(ctx.name.getText());
         if (RESERVED_IDENTIFIERS.contains(name)) {
             throw new SaplCompilerException(ERROR_RESERVED_VARIABLE_NAME.formatted(name), fromContext(ctx));
         }
         val value   = expr(ctx.eval);
         val schemas = ctx.schemaVarExpression.stream().map(this::expr).toList();
-        return new VarDef(name, value, schemas, fromContext(ctx));
+        return new VariableDefinition(name, value, schemas, fromContext(ctx));
     }
 
     @Override
@@ -869,7 +843,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
-            throw new SaplCompilerException(ERROR_INDEX_NOT_REPRESENTABLE.formatted(text), e, fromContext(ctx));
+            throw new SaplCompilerException(describeNumberThatIsNoIndex(text), e, fromContext(ctx));
         }
     }
 
@@ -915,7 +889,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         val votingMode      = toVotingMode(ctx.votingMode());
         val defaultDecision = toDefaultDecision(ctx.defaultDecision());
         val errorHandling   = ctx.errorHandling() != null ? toErrorHandling(ctx.errorHandling())
-                : ErrorHandling.ABSTAIN;
+                : ErrorHandling.PROPAGATE;
         return new CombiningAlgorithm(votingMode, defaultDecision, errorHandling);
     }
 

@@ -53,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -900,12 +901,14 @@ class PolicyInformationPointAttributeBrokerTests {
     @DisplayName("Open/close lifecycle")
     class OpenCloseLifecycle {
 
-        @Test
+        @ValueSource(strings = { "", " ", "\u00a0\u001c" })
+        @ParameterizedTest(name = "the id [{0}]")
         @DisplayName("blank authorizationSubscriptionId throws")
-        void whenBlankIdThenIllegalArgument() {
+        void whenBlankIdThenIllegalArgument(String authorizationSubscriptionId) {
             val attributeDependencies = Set.of(envInvocation("static.greeting"));
 
-            assertThatThrownBy(() -> broker.open("", attributeDependencies, s -> attributeDependencies))
+            assertThatThrownBy(
+                    () -> broker.open(authorizationSubscriptionId, attributeDependencies, s -> attributeDependencies))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 

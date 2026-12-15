@@ -29,24 +29,33 @@ import java.util.List;
  * A policy set document containing multiple policies.
  *
  * @param imports import statements, empty list if none
- * @param metadata policy set identification voterMetadata (name, pdpId,
- * configurationId, documentId, combiningAlgorithm)
+ * @param name the name of the policy set
+ * @param documentId the id of the document, derived from the name
+ * @param combiningAlgorithm how the votes of the policies are combined
+ * @param outcome the effects the policy set can vote for
+ * @param hasConstraints whether a policy of the set has obligations, advice or
+ * a transformation
  * @param target optional target expression (the 'for' clause), null if none
  * @param targetLocation where the target is written, null if there is none.
  * The target expression itself may be located at a part of it, as parentheses
  * and folded negations do not belong to it
- * @param match optional schema condition for matching, null if none
+ * @param schemaCondition the schemas of the document as one condition, null
+ * if it declares none
  * @param variables variable definitions at policy set level, empty list if none
  * @param policies the policies in this set, at least one required
  * @param location source location
  */
 public record PolicySet(
         @NonNull List<Import> imports,
-        @NonNull PolicySetVoterMetadata metadata,
+        @NonNull String name,
+        @NonNull String documentId,
+        @NonNull CombiningAlgorithm combiningAlgorithm,
+        @NonNull Outcome outcome,
+        boolean hasConstraints,
         @Nullable Expression target,
         @Nullable SourceLocation targetLocation,
-        @Nullable SchemaCondition match,
-        @NonNull List<VarDef> variables,
+        @Nullable SchemaCondition schemaCondition,
+        @NonNull List<VariableDefinition> variables,
         @NonNull List<Policy> policies,
         @NonNull SourceLocation location) implements SaplDocument {
 
@@ -59,14 +68,5 @@ public record PolicySet(
         if (policies.isEmpty()) {
             throw new SaplCompilerException(ERROR_REQUIRES_AT_LEAST_ONE_POLICY, location);
         }
-    }
-
-    @Override
-    public String name() {
-        return metadata.name();
-    }
-
-    public CombiningAlgorithm algorithm() {
-        return metadata.combiningAlgorithm();
     }
 }

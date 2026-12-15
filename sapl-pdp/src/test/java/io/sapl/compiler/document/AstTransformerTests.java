@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.ast.BinaryOperatorType;
 import io.sapl.ast.PolicySet;
@@ -368,6 +369,23 @@ class AstTransformerTests {
             val policySet = (PolicySet) SaplTesting.document("set \"s\" first or abstain policy \"p\" permit");
 
             assertThat(policySet).extracting(PolicySet::target, PolicySet::targetLocation).containsOnlyNulls();
+        }
+    }
+
+    @Nested
+    @DisplayName("error handling of a policy set")
+    class ErrorHandlingTests {
+
+        // A policy set hides its errors from the PDP only if its author asks for
+        // it. Without a statement the errors are propagated.
+        @ParameterizedTest(name = "{0} gives {1}")
+        @CsvSource({ "priority deny or deny, PROPAGATE", "priority deny or deny errors propagate, PROPAGATE",
+                "priority deny or deny errors abstain, ABSTAIN" })
+        @DisplayName("propagates errors unless the author states errors abstain")
+        void whenPolicySetStatesItsAlgorithmThenErrorHandlingIsAsExpected(String algorithm, ErrorHandling expected) {
+            val policySet = (PolicySet) SaplTesting.document("set \"s\" %s policy \"p\" permit".formatted(algorithm));
+
+            assertThat(policySet.combiningAlgorithm().errorHandling()).isEqualTo(expected);
         }
     }
 }

@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static java.util.Collections.nCopies;
 import static io.sapl.compiler.expressions.Connective.CONJUNCTION;
 import static io.sapl.compiler.expressions.Connective.DISJUNCTION;
 import static io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler.errorOf;
@@ -64,7 +65,7 @@ public class NaryBooleanCompiler {
      */
     public static CompiledExpression compileConjunction(Conjunction c, CompilationContext ctx) {
         val compiled = c.operands().stream().map(o -> ExpressionCompiler.compile(o, ctx)).toList();
-        return compile(compiled, c.location(), CONJUNCTION, c.isEager());
+        return compile(compiled, nCopies(compiled.size(), c.location()), c.location(), CONJUNCTION, c.isEager());
     }
 
     /**
@@ -73,7 +74,7 @@ public class NaryBooleanCompiler {
      */
     public static CompiledExpression compileDisjunction(Disjunction d, CompilationContext ctx) {
         val compiled = d.operands().stream().map(o -> ExpressionCompiler.compile(o, ctx)).toList();
-        return compile(compiled, d.location(), DISJUNCTION, d.isEager());
+        return compile(compiled, nCopies(compiled.size(), d.location()), d.location(), DISJUNCTION, d.isEager());
     }
 
     /**
@@ -83,32 +84,57 @@ public class NaryBooleanCompiler {
      */
     public static CompiledExpression compileLazyConjunction(List<CompiledExpression> operands,
             SourceLocation location) {
-        return compile(operands, location, CONJUNCTION, false);
+        return compile(operands, nCopies(operands.size(), location), location, CONJUNCTION, false);
     }
 
-    private static CompiledExpression compile(List<CompiledExpression> operands, SourceLocation location,
-            Connective connective, boolean isEager) {
+    /**
+     * Compiles the lazy conjunction of compiled operands that are written at
+     * places of their own, as the conditions of a policy body are. An operand
+     * that is no Boolean is an error at its own place.
+     *
+     * @param operands the compiled operands
+     * @param operandLocations where each operand is written, in the order of
+     * the operands
+     * @param location where the conjunction as a whole is written
+     * @return the compiled conjunction
+     */
+    public static CompiledExpression compileLazyConjunction(List<CompiledExpression> operands,
+            List<SourceLocation> operandLocations, SourceLocation location) {
+        return compile(operands, operandLocations, location, CONJUNCTION, false);
+    }
+
+    private static CompiledExpression compile(List<CompiledExpression> operands, List<SourceLocation> operandLocations,
+            SourceLocation location, Connective connective, boolean isEager) {
 
         // Fold values at compile time, split remainder into pure and stream buckets.
         // Kleene strong 3-valued logic: only the dominator folds
         // the whole node. A constant error or non-Boolean does not fold. The first
         // of them is kept so a later pure or stream dominator can still win.
-        val   dominator     = connective.dominator();
-        val   pures         = new ArrayList<PureOperator>();
-        val   streams       = new ArrayList<StreamOperator>();
-        Value constantError = null;
-        for (val op : operands) {
-            switch (op) {
+        val   dominator       = connective.dominator();
+        val   pures           = new ArrayList<PureOperator>();
+        val   pureLocations   = new ArrayList<SourceLocation>();
+        val   streams         = new ArrayList<StreamOperator>();
+        val   streamLocations = new ArrayList<SourceLocation>();
+        Value constantError   = null;
+        for (var i = 0; i < operands.size(); i++) {
+            val operandLocation = operandLocations.get(i);
+            switch (operands.get(i)) {
             case Value v when dominator.equals(v) -> {
                 return dominator;
             }
             case Value v                          -> {
                 if (constantError == null) {
-                    constantError = errorOf(v, location);
+                    constantError = errorOf(v, operandLocation);
                 }
             }
-            case PureOperator pure                -> pures.add(pure);
-            case StreamOperator stream            -> streams.add(stream);
+            case PureOperator pure                -> {
+                pures.add(pure);
+                pureLocations.add(operandLocation);
+            }
+            case StreamOperator stream            -> {
+                streams.add(stream);
+                streamLocations.add(operandLocation);
+            }
             }
         }
 
@@ -120,18 +146,19 @@ public class NaryBooleanCompiler {
         // any error found at evaluation.
         if (constantError != null) {
             pures.addFirst(new ConstantErrorPredicate(constantError, location));
+            pureLocations.addFirst(location);
         }
 
         if (streams.isEmpty()) {
             val dependsOnSubscription = pures.stream().anyMatch(PureOperator::isDependingOnSubscription);
             val isRelative            = pures.stream().anyMatch(PureOperator::isRelativeExpression);
-            return new NaryBooleanPure(pures, connective, location, dependsOnSubscription, isRelative);
+            return new NaryBooleanPure(pures, pureLocations, connective, location, dependsOnSubscription, isRelative);
         }
 
         if (isEager) {
-            return new NaryBooleanStreamEager(pures, streams, connective, location);
+            return new NaryBooleanStreamEager(pures, pureLocations, streams, streamLocations, connective, location);
         }
-        return new NaryBooleanStreamLazy(pures, streams, connective, location);
+        return new NaryBooleanStreamLazy(pures, pureLocations, streams, streamLocations, connective, location);
     }
 
     /**
@@ -140,6 +167,7 @@ public class NaryBooleanCompiler {
      */
     record NaryBooleanPure(
             List<PureOperator> operands,
+            List<SourceLocation> operandLocations,
             Connective connective,
             SourceLocation location,
             boolean isDependingOnSubscription,
@@ -147,7 +175,7 @@ public class NaryBooleanCompiler {
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            return evaluatePures(operands, connective, location, ctx);
+            return evaluatePures(operands, operandLocations, connective, ctx);
         }
 
         // Eager and lazy AND/OR produce the same hash because on the pure
@@ -182,7 +210,9 @@ public class NaryBooleanCompiler {
      */
     record NaryBooleanStreamLazy(
             List<PureOperator> pures,
+            List<SourceLocation> pureLocations,
             List<StreamOperator> streams,
+            List<SourceLocation> streamLocations,
             Connective connective,
             SourceLocation location) implements StreamOperator {
 
@@ -190,13 +220,13 @@ public class NaryBooleanCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val dominator             = connective.dominator();
             val attributeDependencies = new AttributeDependencies();
-            val pureResult            = evaluatePures(pures, connective, location, ctx);
+            val pureResult            = evaluatePures(pures, pureLocations, connective, ctx);
             if (dominator.equals(pureResult)) {
                 return new StreamEvaluation(dominator, attributeDependencies);
             }
             Value firstError = pureResult instanceof ErrorValue ? pureResult : null;
-            for (val s : streams) {
-                switch (evalChild(s, ctx, attributeDependencies)) {
+            for (var i = 0; i < streams.size(); i++) {
+                switch (evalChild(streams.get(i), ctx, attributeDependencies)) {
                 case Unbound unbound -> {
                     return new StreamEvaluation(unbound, attributeDependencies);
                 }
@@ -204,8 +234,8 @@ public class NaryBooleanCompiler {
                     if (dominator.equals(value)) {
                         return new StreamEvaluation(dominator, attributeDependencies);
                     }
-                    if (firstError == null) {
-                        firstError = errorOf(value, location);
+                    if (firstError == null && !(value instanceof BooleanValue)) {
+                        firstError = errorOf(value, streamLocations.get(i));
                     }
                 }
                 }
@@ -224,7 +254,9 @@ public class NaryBooleanCompiler {
      */
     record NaryBooleanStreamEager(
             List<PureOperator> pures,
+            List<SourceLocation> pureLocations,
             List<StreamOperator> streams,
+            List<SourceLocation> streamLocations,
             Connective connective,
             SourceLocation location) implements StreamOperator {
 
@@ -232,21 +264,21 @@ public class NaryBooleanCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val dominator             = connective.dominator();
             val attributeDependencies = new AttributeDependencies();
-            val pureResult            = evaluatePures(pures, connective, location, ctx);
+            val pureResult            = evaluatePures(pures, pureLocations, connective, ctx);
             if (dominator.equals(pureResult)) {
                 return new StreamEvaluation(dominator, attributeDependencies);
             }
             Value   firstError       = pureResult instanceof ErrorValue ? pureResult : null;
             boolean seenShortCircuit = false;
             boolean seenUnbound      = false;
-            for (val s : streams) {
-                switch (evalChild(s, ctx, attributeDependencies)) {
+            for (var i = 0; i < streams.size(); i++) {
+                switch (evalChild(streams.get(i), ctx, attributeDependencies)) {
                 case Unbound unbound -> seenUnbound = true;
                 case Value value     -> {
                     if (dominator.equals(value)) {
                         seenShortCircuit = true;
-                    } else if (firstError == null) {
-                        firstError = errorOf(value, location);
+                    } else if (firstError == null && !(value instanceof BooleanValue)) {
+                        firstError = errorOf(value, streamLocations.get(i));
                     }
                 }
                 }
@@ -268,17 +300,17 @@ public class NaryBooleanCompiler {
      * there is none. A pure error does not end the walk, because a later
      * operand may still yield the dominator.
      */
-    private static Value evaluatePures(List<PureOperator> pures, Connective connective, SourceLocation location,
-            EvaluationContext ctx) {
+    private static Value evaluatePures(List<PureOperator> pures, List<SourceLocation> pureLocations,
+            Connective connective, EvaluationContext ctx) {
         val   dominator  = connective.dominator();
         Value firstError = null;
-        for (val p : pures) {
-            val v = p.evaluate(ctx);
+        for (var i = 0; i < pures.size(); i++) {
+            val v = pures.get(i).evaluate(ctx);
             if (dominator.equals(v)) {
                 return dominator;
             }
-            if (firstError == null) {
-                firstError = errorOf(v, location);
+            if (firstError == null && !(v instanceof BooleanValue)) {
+                firstError = errorOf(v, pureLocations.get(i));
             }
         }
         return firstError != null ? firstError : connective.identity();

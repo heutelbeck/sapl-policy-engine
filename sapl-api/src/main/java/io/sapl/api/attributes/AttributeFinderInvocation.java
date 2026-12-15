@@ -22,6 +22,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.BlankText;
 import io.sapl.api.shared.FullyQualifiedName;
 import lombok.NonNull;
 import lombok.val;
@@ -71,7 +72,7 @@ public record AttributeFinderInvocation(
                 throw new IllegalArgumentException(ERROR_ARGUMENT_NULL);
             }
         }
-        if (attributeRepository != null && attributeRepository.isBlank()) {
+        if (attributeRepository != null && BlankText.isBlank(attributeRepository)) {
             throw new IllegalArgumentException(ERROR_ATTRIBUTE_REPOSITORY_BLANK);
         }
         arguments = List.copyOf(arguments);

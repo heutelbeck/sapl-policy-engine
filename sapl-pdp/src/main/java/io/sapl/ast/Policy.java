@@ -26,9 +26,11 @@ import java.util.List;
  * A single policy document.
  *
  * @param imports import statements, empty list if none
- * @param metadata policy identification voterMetadata (name, pdpId,
- * configurationId,
- * documentId)
+ * @param name the name of the policy
+ * @param documentId the id of the document, derived from the name
+ * @param outcome the effect the policy votes for
+ * @param hasConstraints whether the policy has obligations, advice or a
+ * transformation
  * @param effect PERMIT or DENY
  * @param body policy body with statements and source location
  * @param obligations obligation expressions, empty list if none
@@ -38,7 +40,10 @@ import java.util.List;
  */
 public record Policy(
         @NonNull List<Import> imports,
-        @NonNull VoterMetadata metadata,
+        @NonNull String name,
+        @NonNull String documentId,
+        @NonNull Outcome outcome,
+        boolean hasConstraints,
         @NonNull Effect effect,
         @NonNull PolicyBody body,
         @NonNull List<Expression> obligations,
@@ -46,8 +51,4 @@ public record Policy(
         Expression transformation,
         @NonNull SourceLocation location) implements SaplDocument {
 
-    @Override
-    public String name() {
-        return metadata.name();
-    }
 }

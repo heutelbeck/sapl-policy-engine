@@ -20,6 +20,7 @@ package io.sapl.test;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.BlankText;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatcher;
@@ -227,7 +228,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     @Override
     public AttributeDependenciesSubscription open(String authorizationSubscriptionId,
             Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
-        if (authorizationSubscriptionId == null || authorizationSubscriptionId.isBlank()) {
+        if (authorizationSubscriptionId == null || BlankText.isBlank(authorizationSubscriptionId)) {
             throw new IllegalArgumentException(ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
         if (initialAttributeDependencies == null || initialAttributeDependencies.isEmpty()) {
@@ -402,7 +403,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private void validateMockId(String mockId) {
-        if (mockId.isBlank()) {
+        if (BlankText.isBlank(mockId)) {
             throw new IllegalArgumentException(ERROR_MOCK_ID_BLANK);
         }
         if (mocksById.containsKey(mockId)) {

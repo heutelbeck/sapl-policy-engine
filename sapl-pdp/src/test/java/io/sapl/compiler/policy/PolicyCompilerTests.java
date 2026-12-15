@@ -17,10 +17,15 @@
  */
 package io.sapl.compiler.policy;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.AttributeBinding;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
+import io.sapl.ast.Outcome;
+import io.sapl.ast.PolicyVoterMetadata;
 import io.sapl.attributes.broker.api.TestAttributeBroker;
 import io.sapl.compiler.document.PureVoter;
 import io.sapl.compiler.document.StreamVoter;
@@ -37,6 +42,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
@@ -385,6 +392,32 @@ class PolicyCompilerTests {
                     a -> assertThat(a.resource()).isEqualTo(Value.of("classified")));
         }
 
+        @MethodSource("subjectsAndDecisions")
+        @ParameterizedTest(name = "subject {0} yields {1}")
+        @DisplayName("Constraints read from the subscription are evaluated only when the pure body matches")
+        void whenPureBodyAndPureConstraintsThenConstraintsFollowBody(String subject, Decision expected,
+                Value expectedObligations) {
+            val voter = compileToVoter("""
+                    policy "Patrician Audience Ledger"
+                    permit
+                    subject == "Rincewind";
+                    obligation { "visitor": subject }
+                    """);
+            val ctx   = evaluationContext(parseSubscription("""
+                    {"subject": "%s", "action": "flee", "resource": "Luggage"}
+                    """.formatted(subject)));
+            assertThat(voter).isInstanceOfSatisfying(PureVoter.class,
+                    pureVoter -> assertThat(pureVoter.vote(ctx).authorizationDecision()).satisfies(
+                            a -> assertThat(a.decision()).isEqualTo(expected),
+                            a -> assertThat(a.obligations()).isEqualTo(expectedObligations)));
+        }
+
+        static Stream<Arguments> subjectsAndDecisions() {
+            return Stream.of(
+                    arguments("Rincewind", Decision.PERMIT, Value.ofArray(obj("visitor", Value.of("Rincewind")))),
+                    arguments("Twoflower", Decision.NOT_APPLICABLE, Value.EMPTY_ARRAY));
+        }
+
         @Test
         @DisplayName("Deny policy evaluates to DENY when body condition matches")
         void whenDenyPolicyBodyMatchesThenDeny() {
@@ -574,26 +607,84 @@ class PolicyCompilerTests {
     class ConstraintErrorHandlingTests {
 
         static Stream<Arguments> constraintErrorCases() {
+            val divisionByZero = ((ErrorValue) compileExpression("1/0", compilationContext())).message();
             return Stream.of(arguments("Static errors in transform throws SaplCompilerException", """
                     policy "Hex Overflow Error"
                     permit
                     transform 1/0
-                    """), arguments("Relative accessor in obligation throws SaplCompilerException", """
-                    policy "Igor Organ Tracking Error"
-                    permit
-                    obligation @.organ
-                    """), arguments("Relative accessor in transform throws SaplCompilerException", """
-                    policy "Vetinari Report Redaction Error"
-                    permit
-                    transform @.filtered
-                    """));
+                    """, PolicyCompiler.ERROR_TRANSFORMATION_STATIC.formatted(divisionByZero)),
+                    arguments("Static errors in obligation throws SaplCompilerException", """
+                            policy "Hex Overflow Obligation"
+                            permit
+                            obligation 1/0
+                            """, PolicyCompiler.ERROR_OBLIGATIONS_STATIC.formatted(divisionByZero)),
+                    arguments("Static errors in advice throws SaplCompilerException", """
+                            policy "Hex Overflow Advice"
+                            permit
+                            advice 1/0
+                            """, PolicyCompiler.ERROR_ADVICE_STATIC.formatted(divisionByZero)),
+                    arguments("Relative accessor in obligation throws SaplCompilerException", """
+                            policy "Igor Organ Tracking Error"
+                            permit
+                            obligation @.organ
+                            """, PolicyCompiler.ERROR_CONSTRAINT_RELATIVE_ACCESSOR.formatted("Obligation")),
+                    arguments("Relative accessor in advice throws SaplCompilerException", """
+                            policy "Igor Organ Tracking Hint"
+                            permit
+                            advice @.organ
+                            """, PolicyCompiler.ERROR_CONSTRAINT_RELATIVE_ACCESSOR.formatted("Advice")),
+                    arguments("Relative accessor in transform throws SaplCompilerException", """
+                            policy "Vetinari Report Redaction Error"
+                            permit
+                            transform @.filtered
+                            """, PolicyCompiler.ERROR_TRANSFORMATION_RELATIVE_ACCESSOR));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("constraintErrorCases")
         @DisplayName("Constraint validation errors")
-        void constraintValidationErrors(String scenario, String policySource) {
-            assertThatThrownBy(() -> compileToVoter(policySource)).isInstanceOf(SaplCompilerException.class);
+        void constraintValidationErrors(String scenario, String policySource, String expectedMessage) {
+            assertThatThrownBy(() -> compileToVoter(policySource)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(expectedMessage);
+        }
+
+        static Stream<Arguments> constraintsFailingAtEvaluation() {
+            val division       = "1 / subject.zero";
+            val attribute      = "<test.attr>";
+            val attributeError = Value.error("attribute failed");
+            return Stream.of(arguments("pure obligation fails", "obligation " + division, Value.TRUE),
+                    arguments("pure advice fails", "advice " + division, Value.TRUE),
+                    arguments("pure transformation fails", "transform " + division, Value.TRUE),
+                    arguments("pure obligation fails beside an attribute",
+                            "obligation " + division + " advice " + attribute, Value.TRUE),
+                    arguments("pure advice fails beside an attribute",
+                            "obligation " + attribute + " advice " + division, Value.TRUE),
+                    arguments("pure transformation fails beside an attribute",
+                            "obligation " + attribute + " transform " + division, Value.TRUE),
+                    arguments("attribute of obligation fails", "obligation " + attribute, attributeError),
+                    arguments("attribute of advice fails", "advice " + attribute, attributeError),
+                    arguments("attribute of transformation fails", "transform " + attribute, attributeError));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("constraintsFailingAtEvaluation")
+        @DisplayName("a constraint that fails at evaluation makes the decision INDETERMINATE")
+        void whenConstraintFailsAtEvaluationThenIndeterminate(String scenario, String constraints, Value attribute)
+                throws InterruptedException {
+            val voter = compileToVoter("""
+                    policy "Hex Division Fault"
+                    permit
+                    %s
+                    """.formatted(constraints));
+            val ctx   = evaluationContext(parseSubscription("""
+                    {"subject": {"zero": 0}, "action": "compute", "resource": "Hex"}
+                    """));
+            try (val broker = new TestAttributeBroker()) {
+                broker.register("test.attr", attribute);
+                try (val stream = VoterEvaluator.evaluate(voter, ctx, broker)) {
+                    assertThat(stream.awaitNext().authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+                }
+            }
         }
     }
 
@@ -950,6 +1041,67 @@ class PolicyCompilerTests {
                     assertThat(stream.awaitNext().authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
                 }
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Body voter with a section of the wrong kind")
+    class MisplacedSectionTests {
+
+        @Test
+        @DisplayName("votes INDETERMINATE instead of throwing when the section without attributes reads attributes")
+        void whenSectionWithoutAttributesIsAStreamOperatorThenBodyVoterVotesIndeterminate() {
+            val metadata = new PolicyVoterMetadata("p", "pdp", "configuration", "p", Outcome.PERMIT, false);
+            val section  = compileExpression("<ward.open>");
+            val voter    = new PolicyCompiler.PolicyBodyVoter(section, Value.TRUE, Vote.abstain(metadata), metadata);
+            val result   = voter.evaluate(rincewindContext());
+            assertThat(result.vote()).satisfies(
+                    vote -> assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    vote -> assertThat(vote.errors())
+                            .containsExactly(Value.error(PolicyCompiler.ERROR_UNEXPECTED_IS_APPLICABLE_TYPE)));
+        }
+    }
+
+    @Nested
+    @DisplayName("A condition that is no Boolean")
+    class NonBooleanConditionTests {
+
+        @MethodSource
+        @ParameterizedTest(name = "{1}")
+        @DisplayName("makes the policy vote INDETERMINATE with the error at that condition")
+        void whenConditionIsNoBooleanThenTheErrorIsAtTheCondition(String policySource, String condition) {
+            val voter   = compileToVoter(policySource);
+            val unbound = rincewindContext();
+            val bound   = new HashMap<AttributeFinderInvocation, AttributeBinding>();
+            for (val invocation : voter.evaluate(unbound).attributeDependencies().invocations()) {
+                bound.put(invocation, new AttributeBinding(Value.of("Octavo"), Instant.EPOCH));
+            }
+            val vote  = voter.evaluate(unbound.withAttributeBindings(bound)).vote();
+            val start = policySource.indexOf(condition);
+            assertThat(vote.errors()).singleElement().extracting(ErrorValue::location).satisfies(
+                    location -> assertThat(location.start()).isEqualTo(start),
+                    location -> assertThat(location.end()).isEqualTo(start + condition.length()));
+        }
+
+        static Stream<Arguments> whenConditionIsNoBooleanThenTheErrorIsAtTheCondition() {
+            return Stream.of(arguments("""
+                    policy "Unseen University Library"
+                    permit
+                        action == "flee";
+                        "Octavo";
+                    """, "\"Octavo\""), arguments("""
+                    policy "Unseen University Library"
+                    permit
+                        action == "flee";
+                        subject;
+                        resource == "Luggage";
+                    """, "subject"), arguments("""
+                    policy "Unseen University Library"
+                    permit
+                        action == "flee";
+                        <library.shelf>;
+                        resource == "Luggage";
+                    """, "<library.shelf>"));
         }
     }
 }

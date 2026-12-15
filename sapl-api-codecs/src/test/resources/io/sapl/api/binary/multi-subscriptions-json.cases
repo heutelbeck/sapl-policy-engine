@@ -1,7 +1,8 @@
 Multi-subscriptions in JSON, as the HTTP API receives them.
 
 A multi-subscription is an object from subscription id to subscription. An id is neither empty nor
-blank, and no id occurs twice. Each subscription follows the rules of subscriptions-json.cases.
+blank, and no id occurs twice. An id is blank if it holds nothing but white space, by Unicode or by
+Java. Each subscription follows the rules of subscriptions-json.cases.
 
 A number is valid if and only if the value model can represent it: at most 1000 digits in the
 coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
@@ -40,15 +41,25 @@ refused: blank id
 ---
 refused: blank id
 
-=== an id of control characters that Java counts as whitespace
+=== an id of control characters that only Java counts as white space
 {"\u001c\u001f":{"subject":1,"action":2,"resource":3}}
 ---
 refused: blank id
 
-=== an id of a non-breaking space, which Java does not count as whitespace
+=== an id of a non-breaking space, which only Unicode counts as white space
 {"\u00a0":{"subject":1,"action":2,"resource":3}}
 ---
-ids: ["<U+00A0>"]
+refused: blank id
+
+=== an id of both kinds of white space
+{"\u00a0\u001c\u0085\u2007\u202f":{"subject":1,"action":2,"resource":3}}
+---
+refused: blank id
+
+=== an id of a zero width space, which is no white space
+{"\u200b":{"subject":1,"action":2,"resource":3}}
+---
+ids: ["<U+200B>"]
 
 === an id given twice
 {"a":{"subject":1,"action":2,"resource":3},"a":{"subject":4,"action":5,"resource":6}}

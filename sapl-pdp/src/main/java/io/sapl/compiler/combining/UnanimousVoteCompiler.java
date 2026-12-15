@@ -54,12 +54,12 @@ import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_I
  * <ul>
  * <li><b>Zero applicable:</b> Returns NOT_APPLICABLE (or default decision)</li>
  * <li><b>All agree:</b> Returns merged decision with combined constraints</li>
- * <li><b>Disagreement:</b> Returns INDETERMINATE(PERMIT_OR_DENY)</li>
+ * <li><b>Disagreement:</b> Returns INDETERMINATE</li>
  * </ul>
  * <p>
  * Supports two modes:
  * <ul>
- * <li><b>Normal mode:</b> Agreement on effect (PERMIT/DENY), constraints
+ * <li><b>Normal mode:</b> Agreement on the decision, constraints
  * merged</li>
  * <li><b>Strict mode:</b> Exact equality required (decision + all
  * constraints)</li>
@@ -67,19 +67,38 @@ import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_I
  * <p>
  * Stream evaluation walks all matching policies sequentially per
  * snapshot round, combining each child vote via
- * {@link UnanimousVoteCombiner}. Short-circuits when
- * {@code UnanimousVoteCombiner.isTerminal} returns true (a state from
- * which further combinations cannot change the outcome).
+ * {@link UnanimousVoteCombiner}.
+ * <p>
+ * A policy set combines the votes of all its policies. The level above reads
+ * the outcome of an INDETERMINATE set vote, and the outcome is exact only if
+ * every policy has voted. A PDP holds far more documents than a set holds
+ * policies and nothing reads its outcome. It stops as soon as
+ * {@link UnanimousVoteCombiner#indeterminateIsFinal(Vote)} holds, because no
+ * further vote can change the decision then.
  */
 @UtilityClass
 public class UnanimousVoteCompiler {
 
+    /**
+     * Compiles the voter and the coverage voter of a policy set that combines
+     * its policies by unanimity.
+     *
+     * @param policySet the policy set
+     * @param compiledPolicies the compiled policies of the set
+     * @param isApplicable the compiled target of the set
+     * @param voterMetadata metadata for the combined vote
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param strictMode if true, requires exact equality of the votes
+     * @param ctx the compilation context
+     * @return the voter and the coverage voter of the policy set
+     */
     public static VoterAndCoverage compilePolicySet(PolicySet policySet,
             List<? extends CompiledDocument> compiledPolicies, CompiledExpression isApplicable,
             VoterMetadata voterMetadata, DefaultDecision defaultDecision, ErrorHandling errorHandling,
             boolean strictMode, CompilationContext ctx) {
         val voter         = compileVoter(compiledPolicies, voterMetadata, defaultDecision, errorHandling, strictMode,
-                true, ctx);
+                false, ctx);
         val coverageVoter = compileCoverageVoter(policySet, isApplicable, compiledPolicies, voterMetadata,
                 defaultDecision, errorHandling, strictMode);
         return new VoterAndCoverage(voter, coverageVoter);
@@ -90,7 +109,7 @@ public class UnanimousVoteCompiler {
      * policy set. Walks the policies sequentially per snapshot round,
      * combines each child vote via {@link UnanimousVoteCombiner}, and
      * assembles a {@link Coverage.PolicySetCoverage} from the per-policy
-     * results. Short-circuits when {@code isTerminal} returns true.
+     * results. Every policy votes.
      */
     private static CoverageVoter compileCoverageVoter(PolicySet policySet, CompiledExpression isApplicable,
             List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata,
@@ -104,6 +123,13 @@ public class UnanimousVoteCompiler {
      * Constructs the snapshot-driven coverage voter for a UNANIMOUS PDP.
      * Mirrors {@link #compileCoverageVoter} but at PDP level: no target
      * gate, output wrapped in {@link Coverage.PdpCoverage}.
+     *
+     * @param compiledDocuments the compiled documents of the PDP
+     * @param voterMetadata metadata for the combined vote
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param strictMode if true, requires exact equality of the votes
+     * @return the coverage voter of the PDP
      */
     public static CoverageVoter compilePdpCoverageVoter(List<? extends CompiledDocument> compiledDocuments,
             VoterMetadata voterMetadata, DefaultDecision defaultDecision, ErrorHandling errorHandling,
@@ -112,30 +138,40 @@ public class UnanimousVoteCompiler {
                 strictMode);
     }
 
+    /**
+     * Compiles the voter that combines the given documents by unanimity.
+     *
+     * @param compiledPolicies the documents to combine
+     * @param voterMetadata metadata for the combined vote
+     * @param defaultDecision the default decision of the algorithm
+     * @param errorHandling the error handling of the algorithm
+     * @param strictMode if true, requires exact equality of the votes
+     * @param allowShortCircuitOnIndeterminate true to stop as soon as the result
+     * is INDETERMINATE and no further vote can change that. Only for a voter
+     * whose outcome nothing reads, that is the PDP. A policy set passes false.
+     * @param ctx the compilation context
+     * @return the compiled voter
+     */
     public static Voter compileVoter(List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata,
-            DefaultDecision defaultDecision, ErrorHandling errorHandling, boolean strictMode, boolean completeOutcome,
-            CompilationContext ctx) {
+            DefaultDecision defaultDecision, ErrorHandling errorHandling, boolean strictMode,
+            boolean allowShortCircuitOnIndeterminate, CompilationContext ctx) {
 
         val classified      = classifyPoliciesByEvaluationStrategy(compiledPolicies);
         var accumulatorVote = UnanimousVoteCombiner.combineMultipleVotes(classified.foldableVotes(), voterMetadata,
                 strictMode);
 
         if (classified.purePolicies().isEmpty() && classified.streamPolicies().isEmpty()) {
-            if (completeOutcome) {
-                accumulatorVote = CombiningUtils.completeSetOutcomeFromVotes(accumulatorVote,
-                        classified.foldableVotes());
-            }
-            return accumulatorVote.finalizeVote(defaultDecision, errorHandling);
+            return accumulatorVote.finalizeCompleteVote(defaultDecision, errorHandling);
         }
 
         val index = IndexFactory.createIndex(classified.allIndexedPolicies(), ctx);
 
         if (classified.streamPolicies().isEmpty()) {
             return new PureUnanimousVoter(accumulatorVote, index, defaultDecision, errorHandling, voterMetadata,
-                    strictMode, completeOutcome);
+                    strictMode, allowShortCircuitOnIndeterminate);
         }
         return new StreamUnanimousVoter(accumulatorVote, index, defaultDecision, errorHandling, voterMetadata,
-                strictMode, completeOutcome);
+                strictMode, allowShortCircuitOnIndeterminate);
     }
 
     record PureUnanimousVoter(
@@ -145,22 +181,19 @@ public class UnanimousVoteCompiler {
             ErrorHandling errorHandling,
             VoterMetadata voterMetadata,
             boolean strictMode,
-            boolean completeOutcome) implements PureVoter {
+            boolean allowShortCircuitOnIndeterminate) implements PureVoter {
         @Override
         public Vote vote(EvaluationContext ctx) {
-            // At the set level (completeOutcome) the could-have-been of a
-            // short-circuited INDETERMINATE must include the un-folded matched
-            // policies' potential, which matchKleeneWhile cannot expose. Use a full
-            // match and complete the outcome. At the PDP level the outcome is
-            // unused, so keep the matchKleeneWhile hard short-circuit.
-            val vote = completeOutcome
-                    ? combineMatchedAndComplete(accumulatorVote, index, voterMetadata, strictMode, ctx)
-                    : combinePureVoters(accumulatorVote, index, voterMetadata, strictMode, ctx);
-            return vote.finalizeVote(defaultDecision, errorHandling);
+            // A stop is safe for the finalization. An INDETERMINATE that is final never
+            // gets the default decision, so the votes that were not asked cannot matter.
+            val vote = allowShortCircuitOnIndeterminate
+                    ? combineMatchedVotersWhileOpen(accumulatorVote, index, voterMetadata, strictMode, ctx)
+                    : combineAllMatchedVoters(accumulatorVote, index, voterMetadata, strictMode, ctx);
+            return vote.finalizeCompleteVote(defaultDecision, errorHandling);
         }
 
-        private static Vote combinePureVoters(Vote accumulatorVote, PolicyIndex index, VoterMetadata voterMetadata,
-                boolean strictMode, EvaluationContext ctx) {
+        private static Vote combineMatchedVotersWhileOpen(Vote accumulatorVote, PolicyIndex index,
+                VoterMetadata voterMetadata, boolean strictMode, EvaluationContext ctx) {
             val holder = new Vote[] { accumulatorVote };
             index.matchKleeneWhile(ctx, stepResult -> {
                 for (val errorMatch : stepResult.errorMatches()) {
@@ -180,24 +213,23 @@ public class UnanimousVoteCompiler {
                     }
                     holder[0] = UnanimousVoteCombiner.combineVotes(holder[0], newVote, voterMetadata, strictMode);
                 }
-                return !UnanimousVoteCombiner.isTerminal(holder[0], strictMode);
+                return !UnanimousVoteCombiner.indeterminateIsFinal(holder[0]);
             });
             return holder[0];
         }
 
-        private static Vote combineMatchedAndComplete(Vote accumulatorVote, PolicyIndex index,
+        private static Vote combineAllMatchedVoters(Vote accumulatorVote, PolicyIndex index,
                 VoterMetadata voterMetadata, boolean strictMode, EvaluationContext ctx) {
-            val result   = index.matchKleene(ctx);
-            val matching = result.trueMatches();
-            var vote     = accumulatorVote;
+            val result = index.matchKleene(ctx);
+            var vote   = accumulatorVote;
             for (val errorMatch : result.errorMatches()) {
                 // A pure-path candidate has no streaming section, so an applicability
                 // error is terminal and the policy is INDETERMINATE.
                 vote = UnanimousVoteCombiner.combineVotes(vote,
                         Vote.error(errorMatch.error(), errorMatch.document().metadata()), voterMetadata, strictMode);
             }
-            for (var i = 0; i < matching.size(); i++) {
-                val  voter = matching.get(i).voter();
+            for (val document : result.trueMatches()) {
+                val  voter = document.voter();
                 Vote newVote;
                 if (voter instanceof Vote constantVote) {
                     newVote = constantVote;
@@ -205,9 +237,6 @@ public class UnanimousVoteCompiler {
                     newVote = ((PureVoter) voter).vote(ctx);
                 }
                 vote = UnanimousVoteCombiner.combineVotes(vote, newVote, voterMetadata, strictMode);
-                if (UnanimousVoteCombiner.isTerminal(vote, strictMode)) {
-                    return CombiningUtils.completeSetOutcome(vote, matching.subList(i + 1, matching.size()));
-                }
             }
             return vote;
         }
@@ -216,10 +245,9 @@ public class UnanimousVoteCompiler {
     /**
      * Stream voter for UNANIMOUS evaluation. Walks all matching policies
      * sequentially per snapshot round, combines via
-     * {@link UnanimousVoteCombiner}, and short-circuits when the current
-     * combined vote is terminal under the given strictness. Returns an
-     * incomplete result when any child voter has unbound attribute dependencies in
-     * this snapshot.
+     * {@link UnanimousVoteCombiner}. A voter that may stop early stops as soon
+     * as its INDETERMINATE result is final. Returns an incomplete result when
+     * any child voter has unbound attribute dependencies in this snapshot.
      */
     record StreamUnanimousVoter(
             Vote accumulatorVote,
@@ -228,13 +256,12 @@ public class UnanimousVoteCompiler {
             ErrorHandling errorHandling,
             VoterMetadata voterMetadata,
             boolean strictMode,
-            boolean completeOutcome) implements StreamVoter {
+            boolean allowShortCircuitOnIndeterminate) implements StreamVoter {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
             val attributeDependencies = new AttributeDependencies();
             val result                = index.matchKleene(ctx);
-            val matching              = result.trueMatches();
             var combinedVote          = accumulatorVote;
             for (val errorMatch : result.errorMatches()) {
                 val document = errorMatch.document();
@@ -263,24 +290,20 @@ public class UnanimousVoteCompiler {
                 combinedVote = UnanimousVoteCombiner.combineVotes(combinedVote, contribution, voterMetadata,
                         strictMode);
             }
-            for (var i = 0; i < matching.size(); i++) {
-                val sub  = matching.get(i).voter().evaluate(ctx);
+            for (val document : result.trueMatches()) {
+                val sub  = document.voter().evaluate(ctx);
                 val vote = sub.vote();
                 StreamOperator.mergeAttributeDependencies(attributeDependencies, sub.attributeDependencies());
                 if (vote == null) {
                     return new VoteResult(null, attributeDependencies);
                 }
                 combinedVote = UnanimousVoteCombiner.combineVotes(combinedVote, vote, voterMetadata, strictMode);
-                if (UnanimousVoteCombiner.isTerminal(combinedVote, strictMode)) {
-                    if (completeOutcome) {
-                        combinedVote = CombiningUtils.completeSetOutcome(combinedVote,
-                                matching.subList(i + 1, matching.size()));
-                    }
-                    return new VoteResult(combinedVote.finalizeVote(defaultDecision, errorHandling),
-                            attributeDependencies);
+                if (allowShortCircuitOnIndeterminate && UnanimousVoteCombiner.indeterminateIsFinal(combinedVote)) {
+                    break;
                 }
             }
-            return new VoteResult(combinedVote.finalizeVote(defaultDecision, errorHandling), attributeDependencies);
+            return new VoteResult(combinedVote.finalizeCompleteVote(defaultDecision, errorHandling),
+                    attributeDependencies);
         }
     }
 
@@ -290,9 +313,8 @@ public class UnanimousVoteCompiler {
      * walks policies sequentially per snapshot round, evaluates each via
      * {@code coverageVoter().evaluate(ctx)}, combines votes via
      * {@link UnanimousVoteCombiner}, and assembles a
-     * {@link Coverage.PolicySetCoverage} from the per-policy results.
-     * Short-circuits when {@code isTerminal} returns true under the given
-     * strictness.
+     * {@link Coverage.PolicySetCoverage} from the per-policy results. Every
+     * policy votes, as in the production voter of a policy set.
      * <p>
      * The target / {@code isApplicable} gate is evaluated inline. Same
      * dispatch as the production voter.
@@ -334,8 +356,8 @@ public class UnanimousVoteCompiler {
             val attributeDependencies = new AttributeDependencies();
             val perPolicyCoverage     = new ArrayList<Coverage.DocumentCoverage>(policies.size());
             var combinedVote          = Vote.abstain(voterMetadata);
-            for (var i = 0; i < policies.size(); i++) {
-                val sub        = policies.get(i).coverageVoter().evaluate(ctx);
+            for (val policy : policies) {
+                val sub        = policy.coverageVoter().evaluate(ctx);
                 val voteResult = sub.voteResult();
                 StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val vote = voteResult.vote();
@@ -345,15 +367,8 @@ public class UnanimousVoteCompiler {
                 }
                 perPolicyCoverage.add(sub.coverage());
                 combinedVote = UnanimousVoteCombiner.combineVotes(combinedVote, vote, voterMetadata, strictMode);
-                if (UnanimousVoteCombiner.isTerminal(combinedVote, strictMode)) {
-                    combinedVote = CombiningUtils.completeSetOutcome(combinedVote,
-                            policies.subList(i + 1, policies.size()));
-                    val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
-                    val coverage  = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
-                    return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
-                }
             }
-            val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
+            val finalVote = combinedVote.finalizeCompleteVote(defaultDecision, errorHandling);
             val coverage  = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }
@@ -364,9 +379,9 @@ public class UnanimousVoteCompiler {
      * Walks all compiled documents per snapshot round, calls each one's
      * {@link CompiledDocument#coverageVoter()}, combines votes via
      * {@link UnanimousVoteCombiner}, and assembles a
-     * {@link Coverage.PdpCoverage} from the per-document results.
-     * Short-circuits when {@code isTerminal} returns true under the given
-     * strictness. No target gate.
+     * {@link Coverage.PdpCoverage} from the per-document results. Stops as
+     * soon as {@link UnanimousVoteCombiner#indeterminateIsFinal(Vote)} holds,
+     * as the production voter of the PDP does. No target gate.
      */
     record UnanimousPdpCoverageVoter(
             List<? extends CompiledDocument> documents,
@@ -391,13 +406,11 @@ public class UnanimousVoteCompiler {
                 }
                 perDocumentCoverage.add(sub.coverage());
                 combinedVote = UnanimousVoteCombiner.combineVotes(combinedVote, vote, voterMetadata, strictMode);
-                if (UnanimousVoteCombiner.isTerminal(combinedVote, strictMode)) {
-                    val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
-                    val coverage  = new Coverage.PdpCoverage(voterMetadata, perDocumentCoverage);
-                    return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
+                if (UnanimousVoteCombiner.indeterminateIsFinal(combinedVote)) {
+                    break;
                 }
             }
-            val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
+            val finalVote = combinedVote.finalizeCompleteVote(defaultDecision, errorHandling);
             val coverage  = new Coverage.PdpCoverage(voterMetadata, perDocumentCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }

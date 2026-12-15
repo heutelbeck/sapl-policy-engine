@@ -28,7 +28,9 @@ import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.ast.Outcome;
+import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.document.Vote;
+import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.util.SaplTesting;
@@ -40,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -49,6 +52,7 @@ import static io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode.*;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PdpCompiler")
@@ -263,10 +267,42 @@ class PdpCompilerTests {
                 assertThat(metadata.pdpId()).isEqualTo("test-pdp");
             });
         }
+
+        private static final String WARD_SET = """
+                set "ward"
+                first or abstain errors propagate
+                policy "inner"
+                permit
+                """;
+
+        @Test
+        @DisplayName("every policy and policy set of a PDP carries the pdpId and configurationId of its configuration")
+        void whenCompilingThenEveryDocumentCarriesTheIdsOfItsConfiguration() {
+            val config  = new PDPConfiguration("test-pdp", "release-77",
+                    new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE), List.of(VALID_POLICY, WARD_SET),
+                    new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+            val context = new CompilationContext(config.pdpId(), config.configurationId(), config.data(),
+                    SaplTesting.FUNCTION_BROKER);
+
+            val vote = evaluate(PdpCompiler.compilePDPConfiguration(config, context), DEFAULT_SUBSCRIPTION);
+
+            assertThat(votersOf(vote))
+                    .extracting(VoterMetadata::name, VoterMetadata::pdpId, VoterMetadata::configurationId)
+                    .containsExactlyInAnyOrder(tuple("pdp voter", "test-pdp", "release-77"),
+                            tuple("test-policy", "test-pdp", "release-77"), tuple("ward", "test-pdp", "release-77"),
+                            tuple("inner", "test-pdp", "release-77"));
+        }
+
+        private static List<VoterMetadata> votersOf(Vote vote) {
+            val voters = new ArrayList<VoterMetadata>();
+            voters.add(vote.voter());
+            vote.contributingVotes().forEach(contributing -> voters.addAll(votersOf(contributing)));
+            return voters;
+        }
     }
 
     @Nested
-    @DisplayName("policy set would-have-been outcome on target errors")
+    @DisplayName("outcome of a policy set whose target fails")
     class PolicySetWouldHaveBeenOutcomeTests {
 
         private static final String ERRORING_DENY_SUSPEND_SET = """
@@ -288,12 +324,16 @@ class PdpCompilerTests {
         private static final AuthorizationSubscription TEXT_SUBJECT_SUBSCRIPTION = AuthorizationSubscription
                 .of(Value.of("alice"), Value.NULL, Value.NULL, Value.NULL);
 
-        @Test
-        @DisplayName("erroring deny/suspend set blocks concrete PERMIT under priority suspend")
-        void whenSetWithDenyAndSuspendPoliciesErrorsUnderPrioritySuspendThenIndeterminate() {
+        // A set whose target fails could have voted any decision of its policies.
+        // SUSPEND stands above the PERMIT of the other policy under priority suspend
+        // and under priority deny, so the error counts.
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("a policy set whose target fails blocks a concrete PERMIT that its policies could have outvoted")
+        void whenSetWithFailingTargetCouldHaveOutvotedPermitThenIndeterminate(String description, VotingMode votingMode,
+                String policySet) {
             val config = new PDPConfiguration("test-pdp", "config-1",
-                    new CombiningAlgorithm(PRIORITY_SUSPEND, ABSTAIN, PROPAGATE),
-                    List.of(ERRORING_DENY_SUSPEND_SET, VALID_POLICY),
+                    new CombiningAlgorithm(votingMode, ABSTAIN, PROPAGATE), List.of(policySet, VALID_POLICY),
                     new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
 
             val compiledVoter = PdpCompiler.compilePDPConfiguration(config, compilationContext());
@@ -302,18 +342,12 @@ class PdpCompilerTests {
             assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
         }
 
-        @Test
-        @DisplayName("erroring permit/suspend set does not block concrete PERMIT under priority deny")
-        void whenSetWithPermitAndSuspendPoliciesErrorsUnderPriorityDenyThenConcretePermitWins() {
-            val config = new PDPConfiguration("test-pdp", "config-1",
-                    new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE),
-                    List.of(ERRORING_PERMIT_SUSPEND_SET, VALID_POLICY),
-                    new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-
-            val compiledVoter = PdpCompiler.compilePDPConfiguration(config, compilationContext());
-            val vote          = evaluate(compiledVoter, TEXT_SUBJECT_SUBSCRIPTION);
-
-            assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
+        static Stream<Arguments> whenSetWithFailingTargetCouldHaveOutvotedPermitThenIndeterminate() {
+            return Stream.of(
+                    arguments("deny and suspend set under priority suspend", PRIORITY_SUSPEND,
+                            ERRORING_DENY_SUSPEND_SET),
+                    arguments("permit and suspend set under priority deny", PRIORITY_DENY,
+                            ERRORING_PERMIT_SUSPEND_SET));
         }
     }
 

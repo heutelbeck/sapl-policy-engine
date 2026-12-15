@@ -67,7 +67,7 @@ class AttributeFinderInvocationTests {
                 .isNotEqualTo(invocationReadFrom("volatile")).isNotEqualTo(invocationReadFrom(null));
     }
 
-    @ValueSource(strings = { "", " ", "\t" })
+    @ValueSource(strings = { "", " ", "\t", "\u00a0\u001c" })
     @ParameterizedTest(name = "\"{0}\" is refused")
     @DisplayName("an attribute repository instance without a name is refused when the invocation is created")
     void whenTheAttributeRepositoryIsBlankThenCreationIsRefused(String attributeRepository) {

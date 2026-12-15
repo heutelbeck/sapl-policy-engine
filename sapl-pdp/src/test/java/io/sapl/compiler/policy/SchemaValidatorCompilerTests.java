@@ -29,6 +29,7 @@ import io.sapl.compiler.util.LinearRegex;
 import io.sapl.compiler.util.RegexRefusedException;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaException;
+import com.networknt.schema.SpecificationVersion;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,7 +43,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import tools.jackson.databind.JsonNode;
@@ -50,9 +54,13 @@ import tools.jackson.databind.JsonNode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static io.sapl.compiler.policy.SchemaValidatorCompiler.compileValidator;
+import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_NESTED_APPLICATIONS;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
+import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SchemaValidatorCompiler")
@@ -85,6 +93,38 @@ class SchemaValidatorCompilerTests {
 
     private static SchemaStatement nonEnforcedSchema(SubscriptionElement element, Value schema) {
         return new SchemaStatement(element, false, new Literal(schema, TEST_LOCATION), TEST_LOCATION);
+    }
+
+    private static ObjectValue providedSchemas(String... schemas) {
+        return (ObjectValue) ValueJsonMarshaller.json("""
+                {"schemas": [%s]}
+                """.formatted(String.join(",", schemas)));
+    }
+
+    private static void assertThatCompilingIsRefused(String schema, ObjectValue variables) {
+        val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json(schema)));
+        val ctx     = compilationContext(variables);
+        assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOfSatisfying(SaplCompilerException.class,
+                refusal -> assertThat(refusal.getLocation()).isEqualTo(TEST_LOCATION));
+    }
+
+    private enum Kleene {
+        TRUE,
+        FALSE,
+        ERROR;
+
+        static Kleene of(Value value) {
+            if (value instanceof ErrorValue) {
+                return ERROR;
+            }
+            return Value.TRUE.equals(value) ? TRUE : FALSE;
+        }
+    }
+
+    private static CompilationContext shortTextLimit() {
+        val context = compilationContext();
+        context.setCompilerOptions(CompilerOptions.of((ObjectValue) obj("regexMaxTextBytes", Value.of(8))));
+        return context;
     }
 
     /**
@@ -161,6 +201,15 @@ class SchemaValidatorCompilerTests {
                             .formatted(ValueKindNames.of(Value.UNDEFINED)));
         }
 
+        @Test
+        @DisplayName("when schema reads the subscription then throws SaplCompilerException")
+        void whenSchemaReadsTheSubscriptionThenThrowsCompilerException() {
+            val schemas = List.of(enforcedVariableSchema(SubscriptionElement.SUBJECT, "resource"));
+            val ctx     = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_CONSTANT);
+        }
+
         @MethodSource("nonObjectSchemas")
         @DisplayName("when schema not object value then throws compiler exception")
         @ParameterizedTest(name = "when schema is {0} then throws SaplCompilerException")
@@ -196,6 +245,161 @@ class SchemaValidatorCompilerTests {
             val schemas             = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schemaWithNestedRef));
             val ctx                 = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema that is no JSON Schema of its dialect is refused when the document is compiled")
+        void whenSchemaIsNoSchemaOfItsDialectThenThrowsCompilerException(String description, String schema,
+                ObjectValue variables) {
+            assertThatCompilingIsRefused(schema, variables);
+        }
+
+        static Stream<Arguments> whenSchemaIsNoSchemaOfItsDialectThenThrowsCompilerException() {
+            val mistakes = Stream.of(arguments("a type that is no text", """
+                    {"type": 5}
+                    """, Value.EMPTY_OBJECT), arguments("a type JSON Schema does not know", """
+                    {"type": "not-a-valid-type"}
+                    """, Value.EMPTY_OBJECT), arguments("required properties that are no array", """
+                    {"required": "staffId"}
+                    """, Value.EMPTY_OBJECT), arguments("a negative length", """
+                    {"minLength": -1}
+                    """, Value.EMPTY_OBJECT), arguments("a mistake in the schema of a property", """
+                    {"type": "object", "properties": {"staffId": {"type": "nope"}}}
+                    """, Value.EMPTY_OBJECT), arguments("a mistake in a referenced schema of the schemas variable", """
+                    {"$ref": "urn:ward:staff"}
+                    """, providedSchemas("""
+                    {"$id": "urn:ward:staff", "type": 5}
+                    """)));
+            val dialects = Arrays.stream(SpecificationVersion.values())
+                    .map(dialect -> arguments("a mistake under the declared dialect " + dialect, """
+                            {"$schema": "%s", "type": 5}
+                            """.formatted(dialect.getDialectId()), Value.EMPTY_OBJECT));
+            return Stream.concat(mistakes, dialects);
+        }
+
+        @Test
+        @DisplayName("a schema with a number the schema validator cannot read is refused when the document is compiled")
+        void whenSchemaHoldsNumberTheSchemaValidatorCannotReadThenThrowsCompilerException() {
+            assertThatCompilingIsRefused("""
+                    {"maxLength": 9223372036854775808}
+                    """, Value.EMPTY_OBJECT);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema that cannot be applied is refused as an invalid schema with the reason when the document is compiled")
+        void whenSchemaCannotBeAppliedThenRefusalSaysInvalidSchemaWithTheReason(String description, String schema) {
+            val schemaValue = ValueJsonMarshaller.json(schema);
+            val reason      = problemOfApplying(ValueJsonMarshaller.toJsonNode(schemaValue), Map.of()).orElseThrow();
+            val schemas     = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schemaValue));
+            val ctx         = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(reason));
+        }
+
+        static Stream<Arguments> whenSchemaCannotBeAppliedThenRefusalSaysInvalidSchemaWithTheReason() {
+            val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+            return Stream.of(arguments("a reference that leads back to its own schema", """
+                    {"allOf": [{"$ref": "#"}]}
+                    """), arguments("more schemas within one another than allowed",
+                    "{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting)));
+        }
+
+        @Test
+        @DisplayName("a schema nested deeper than a value may be is refused as an invalid schema with the reason when the document is compiled")
+        void whenSchemaIsNestedTooDeeplyThenRefusalSaysInvalidSchemaWithTheReason() {
+            Value schema = Value.EMPTY_OBJECT;
+            for (var level = 0; level <= ValueJsonMarshaller.MAX_DEPTH + 1; level++) {
+                schema = obj("not", schema);
+            }
+            val tooDeep = schema;
+            val reason  = catchThrowable(() -> ValueJsonMarshaller.toJsonNode(tooDeep)).getMessage();
+            val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, tooDeep));
+            val ctx     = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(reason));
+        }
+
+        @Test
+        @DisplayName("a schema that references itself for a part of the subscription element validates an element as deep as the limit allows and is an error for a deeper one")
+        void whenRecursiveSchemaAppliesMoreSchemasThanAllowedToAnElementThenError() {
+            val schema      = ValueJsonMarshaller
+                    .json("""
+                            {"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
+                            """);
+            val application = applicationOf(ValueJsonMarshaller.toJsonNode(schema), Map.of());
+            val validator   = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext());
+            // The schema a, the four schemas of its body and the reference back to a for
+            // each level. The schema itself and the schema a for the text come on top.
+            val deepest      = (MAX_NESTED_APPLICATIONS - 2) / 6;
+            val within       = "[".repeat(deepest) + "\"o\"" + "]".repeat(deepest);
+            val tooDeep      = "[" + within + "]";
+            val reason       = application
+                    .problemOfApplyingTo(ValueJsonMarshaller.toJsonNode(ValueJsonMarshaller.json(tooDeep)))
+                    .orElseThrow();
+            val subscription = """
+                    {"subject": %s, "action": "read", "resource": "data"}
+                    """;
+            assertThat(List.of(evaluate(validator, subscriptionContext(subscription.formatted(within))),
+                    evaluate(validator, subscriptionContext(subscription.formatted(tooDeep)))))
+                    .containsExactly(Value.TRUE, Value.error(
+                            SchemaValidatorCompiler.ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason), TEST_LOCATION));
+        }
+
+        @Test
+        @DisplayName("a schema of the schemas variable that declares no dialect is read by the dialect of the schema that references it")
+        void whenProvidedSchemaDeclaresNoDialectThenItIsReadByTheDialectOfTheReferencingSchema() {
+            val schema    = ValueJsonMarshaller.json("""
+                    {"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
+                    """);
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext(providedSchemas("""
+                            {"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}
+                            """)));
+            val tooYoung  = subscriptionContext("""
+                    {"subject": 18, "action": "read", "resource": "data"}
+                    """);
+            val ofAge     = subscriptionContext("""
+                    {"subject": 19, "action": "read", "resource": "data"}
+                    """);
+            assertThat(List.of(evaluate(validator, tooYoung), evaluate(validator, ofAge))).containsExactly(Value.FALSE,
+                    Value.TRUE);
+        }
+
+        @Test
+        @DisplayName("when no schema references a schema of the schemas variable then that schema is not read, whatever it holds")
+        void whenProvidedSchemaIsNotReferencedThenItIsNotRead() {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA));
+            val validator = compileValidator(schemas, compilationContext(providedSchemas("""
+                    {"$id": "urn:ward:staff", "type": 5}
+                    """)));
+            val ctx       = subscriptionContext("""
+                    {"subject": "alice", "action": "read", "resource": "data"}
+                    """);
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.TRUE);
+        }
+
+        @EnumSource(SpecificationVersion.class)
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema that complies with the dialect it declares validates the subscription element")
+        void whenSchemaCompliesWithDeclaredDialectThenItValidates(SpecificationVersion dialect) {
+            val schema    = ValueJsonMarshaller
+                    .json("""
+                            {"$schema": "%s", "type": "object", "properties": {"staffId": {"type": "string", "minLength": 1}}, "required": ["staffId"]}
+                            """
+                            .formatted(dialect.getDialectId()));
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext());
+            val compliant = subscriptionContext("""
+                    {"subject": {"staffId": "n-17"}, "action": "read", "resource": "data"}
+                    """);
+            val violating = subscriptionContext("""
+                    {"subject": {"staffId": ""}, "action": "read", "resource": "data"}
+                    """);
+            assertThat(List.of(evaluate(validator, compliant), evaluate(validator, violating)))
+                    .containsExactly(Value.TRUE, Value.FALSE);
         }
 
         @Test
@@ -408,6 +612,23 @@ class SchemaValidatorCompilerTests {
         }
 
         @Test
+        @DisplayName("when the limits of the compiler options are below the patterns and texts of the meta-schema then a schema is still read, as the limits hold for the patterns of the document")
+        void whenLimitsAreBelowThePatternsOfTheMetaSchemaThenSchemaIsStillRead() {
+            val schema    = ValueJsonMarshaller.json("""
+                    {"$id": "urn:ward:staff", "$anchor": "staffMember", "type": "string"}
+                    """);
+            val limited   = contextWithOptions("""
+                    {"regexMaxPatternBytes": 8, "regexMaxTextBytes": 8}
+                    """);
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)), limited);
+            val ctx       = subscriptionContext("""
+                    {"subject": "alice", "action": "read", "resource": "data"}
+                    """);
+
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.TRUE);
+        }
+
+        @Test
         @DisplayName("when the subject is a text the regex engine cannot search then a negated pattern yields an error, not a compliant subject")
         void whenSubjectCannotBeSearchedThenNegatedPatternYieldsError() {
             val schema    = (ObjectValue) obj("not", obj("pattern", Value.of(".*")));
@@ -433,6 +654,56 @@ class SchemaValidatorCompilerTests {
                     """);
 
             assertThat(evaluate(validator, ctx)).isInstanceOf(ErrorValue.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("ElementSchemaValidator")
+    class ElementSchemaValidatorTests {
+
+        // For a subject text longer than the text limit: its type is still checked, a
+        // pattern cannot search it.
+        private static final Value ACCEPTING = obj("type", Value.of("string"));
+        private static final Value REJECTING = obj("type", Value.of("number"));
+        private static final Value FAILING   = obj("type", Value.of("string"), "pattern", Value.of("^1"));
+
+        @MethodSource("kleeneCells")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the schemas of one element combine by Kleene OR")
+        void whenOneElementHasTwoSchemasThenResultFollowsKleeneOr(String label, Value firstSchema, Value secondSchema,
+                Kleene expected) {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, firstSchema),
+                    enforcedSchema(SubscriptionElement.SUBJECT, secondSchema));
+            val validator = compileValidator(schemas, shortTextLimit());
+            val ctx       = subscriptionContext("""
+                    {"subject": "123456789", "action": "read", "resource": "data"}
+                    """);
+            assertThat(Kleene.of(evaluate(validator, ctx))).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> kleeneCells() {
+            return Stream.of(arguments("accepting, accepting", ACCEPTING, ACCEPTING, Kleene.TRUE),
+                    arguments("accepting, rejecting", ACCEPTING, REJECTING, Kleene.TRUE),
+                    arguments("accepting, failing", ACCEPTING, FAILING, Kleene.TRUE),
+                    arguments("rejecting, accepting", REJECTING, ACCEPTING, Kleene.TRUE),
+                    arguments("rejecting, rejecting", REJECTING, REJECTING, Kleene.FALSE),
+                    arguments("rejecting, failing", REJECTING, FAILING, Kleene.ERROR),
+                    arguments("failing, accepting", FAILING, ACCEPTING, Kleene.TRUE),
+                    arguments("failing, rejecting", FAILING, REJECTING, Kleene.ERROR),
+                    arguments("failing, failing", FAILING, FAILING, Kleene.ERROR));
+        }
+
+        @Test
+        @DisplayName("when the schemas of one element are no alternative for another element then both elements must be valid")
+        void whenTwoElementsHaveSchemasThenAnAlternativeOfOneDoesNotValidateTheOther() {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ACCEPTING),
+                    enforcedSchema(SubscriptionElement.SUBJECT, REJECTING),
+                    enforcedSchema(SubscriptionElement.ACTION, REJECTING));
+            val validator = compileValidator(schemas, compilationContext());
+            val ctx       = subscriptionContext("""
+                    {"subject": "alice", "action": "read", "resource": "data"}
+                    """);
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.FALSE);
         }
     }
 
@@ -548,6 +819,72 @@ class SchemaValidatorCompilerTests {
             assertThat(evaluate(combined, ctx)).isEqualTo(Value.FALSE);
         }
 
+        private static final String COMPLIANT    = "{}";
+        private static final String VIOLATING    = "1";
+        private static final String UNSEARCHABLE = """
+                {"123456789": 1}""";
+
+        private static final SourceLocation FIRST_LOCATION  = new SourceLocation("test", "", 0, 10, 1, 1, 1, 11);
+        private static final SourceLocation SECOND_LOCATION = new SourceLocation("test", "", 11, 21, 2, 1, 2, 11);
+
+        @MethodSource("kleeneCells")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the schemas of two elements combine by Kleene AND, whichever element is declared first")
+        void whenTwoElementsAreValidatedThenResultFollowsKleeneAnd(String label, SubscriptionElement declaredFirst,
+                String subjectJson, String actionJson, Kleene expected) {
+            val combined = compileValidator(objectSchemasDeclaring(declaredFirst), shortTextLimit());
+            val ctx      = subscriptionOf(subjectJson, actionJson);
+            assertThat(Kleene.of(evaluate(combined, ctx))).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> kleeneCells() {
+            record Cell(String subject, String subjectJson, String action, String actionJson, Kleene expected) {}
+            val table = List.of(new Cell("compliant", COMPLIANT, "compliant", COMPLIANT, Kleene.TRUE),
+                    new Cell("compliant", COMPLIANT, "violating", VIOLATING, Kleene.FALSE),
+                    new Cell("compliant", COMPLIANT, "error", UNSEARCHABLE, Kleene.ERROR),
+                    new Cell("violating", VIOLATING, "compliant", COMPLIANT, Kleene.FALSE),
+                    new Cell("violating", VIOLATING, "violating", VIOLATING, Kleene.FALSE),
+                    new Cell("violating", VIOLATING, "error", UNSEARCHABLE, Kleene.FALSE),
+                    new Cell("error", UNSEARCHABLE, "compliant", COMPLIANT, Kleene.ERROR),
+                    new Cell("error", UNSEARCHABLE, "violating", VIOLATING, Kleene.FALSE),
+                    new Cell("error", UNSEARCHABLE, "error", UNSEARCHABLE, Kleene.ERROR));
+            val args  = new ArrayList<Arguments>();
+            for (val cell : table) {
+                for (val declaredFirst : List.of(SubscriptionElement.SUBJECT, SubscriptionElement.ACTION)) {
+                    args.add(arguments(
+                            "subject " + cell.subject() + ", action " + cell.action() + ", " + declaredFirst
+                                    + " declared first",
+                            declaredFirst, cell.subjectJson(), cell.actionJson(), cell.expected()));
+                }
+            }
+            return args.stream();
+        }
+
+        @ParameterizedTest(name = "when {0} is declared first then its error is reported")
+        @EnumSource(value = SubscriptionElement.class, names = { "SUBJECT", "ACTION" })
+        @DisplayName("when two elements cannot be validated then the error of the schema declared first is reported")
+        void whenTwoElementsCannotBeValidatedThenErrorOfFirstDeclaredSchemaIsReported(
+                SubscriptionElement declaredFirst) {
+            val combined = compileValidator(objectSchemasDeclaring(declaredFirst), shortTextLimit());
+            val ctx      = subscriptionOf(UNSEARCHABLE, UNSEARCHABLE);
+            assertThat(evaluate(combined, ctx)).isInstanceOfSatisfying(ErrorValue.class,
+                    error -> assertThat(error.location()).isEqualTo(FIRST_LOCATION));
+        }
+
+        private static List<SchemaStatement> objectSchemasDeclaring(SubscriptionElement declaredFirst) {
+            val declaredSecond = declaredFirst == SubscriptionElement.SUBJECT ? SubscriptionElement.ACTION
+                    : SubscriptionElement.SUBJECT;
+            val objectSchema   = new Literal(obj("type", Value.of("object")), TEST_LOCATION);
+            return List.of(new SchemaStatement(declaredFirst, true, objectSchema, FIRST_LOCATION),
+                    new SchemaStatement(declaredSecond, true, objectSchema, SECOND_LOCATION));
+        }
+
+        private static EvaluationContext subscriptionOf(String subjectJson, String actionJson) {
+            return subscriptionContext("""
+                    {"subject": %s, "action": %s, "resource": "data"}
+                    """.formatted(subjectJson, actionJson));
+        }
+
     }
 
     @Nested
@@ -622,6 +959,137 @@ class SchemaValidatorCompilerTests {
     }
 
     @Nested
+    @DisplayName("Schemas applied within one another")
+    class SchemaApplicationTests {
+
+        private static final String DRAFT_7       = SpecificationVersion.DRAFT_7.getDialectId();
+        private static final String DRAFT_2019_09 = SpecificationVersion.DRAFT_2019_09.getDialectId();
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema whose reference leads back to its own schema without reading further into the value is refused when the document is compiled")
+        void whenReferenceLeadsBackToItsOwnSchemaThenThrowsCompilerException(String description, String schema,
+                ObjectValue variables) {
+            assertThatCompilingIsRefused(schema, variables);
+        }
+
+        static Stream<Arguments> whenReferenceLeadsBackToItsOwnSchemaThenThrowsCompilerException() {
+            return Stream.of(arguments("a schema that is its own reference", """
+                    {"$ref": "#"}
+                    """, Value.EMPTY_OBJECT), arguments("through allOf", """
+                    {"allOf": [{"type": "string"}, {"$ref": "#"}]}
+                    """, Value.EMPTY_OBJECT), arguments("through anyOf, behind an alternative that accepts", """
+                    {"anyOf": [{"type": "string"}, {"$ref": "#"}]}
+                    """, Value.EMPTY_OBJECT), arguments("through not", """
+                    {"not": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT), arguments("through if", """
+                    {"if": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT), arguments("through a then the value does not take", """
+                    {"if": {"type": "number"}, "then": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT), arguments("two definitions that apply one another through allOf", """
+                    {"$ref": "#/$defs/staff",
+                     "$defs": {"staff": {"allOf": [{"$ref": "#/$defs/nurse"}]},
+                               "nurse": {"allOf": [{"$ref": "#/$defs/staff"}]}}}
+                    """, Value.EMPTY_OBJECT),
+                    arguments("an empty reference beside a schema of the schemas variable with an empty $id", """
+                            {"$ref": ""}
+                            """, providedSchemas("""
+                            {"$id": "", "type": "string"}
+                            """)), arguments("a definition that no reference names", """
+                            {"type": "string", "$defs": {"staff": {"$ref": "#/$defs/staff"}}}
+                            """, Value.EMPTY_OBJECT), arguments("a referenced schema of the schemas variable", """
+                            {"$ref": "urn:ward:staff"}
+                            """, providedSchemas("""
+                            {"$id": "urn:ward:staff", "not": {"$ref": "urn:ward:staff"}}
+                            """)),
+                    arguments("a definition of a referenced schema of the schemas variable that no reference names", """
+                            {"$ref": "urn:ward:staff"}
+                            """, providedSchemas("""
+                            {"$id": "urn:ward:staff", "type": "string", "$defs": {"nurse": {"$ref": "#/$defs/nurse"}}}
+                            """)), arguments("a dynamic reference", """
+                            {"$dynamicAnchor": "node", "$dynamicRef": "#node"}
+                            """, Value.EMPTY_OBJECT), arguments("a recursive reference of draft 2019-09", """
+                            {"$schema": "%s", "$recursiveAnchor": true, "$recursiveRef": "#"}
+                            """.formatted(DRAFT_2019_09), Value.EMPTY_OBJECT),
+                    arguments("a reference of draft 7 beside other keywords", """
+                            {"$schema": "%s", "$ref": "#", "type": "string"}
+                            """.formatted(DRAFT_7), Value.EMPTY_OBJECT));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a schema whose reference leads back to its own schema for a part of the value validates the subscription element")
+        void whenReferenceLeadsBackForAPartOfTheValueThenItValidates(String description, String schema,
+                ObjectValue variables, String subject) {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json(schema)));
+            val validator = compileValidator(schemas, compilationContext(variables));
+            val ctx       = subscriptionContext("""
+                    {"subject": %s, "action": "read", "resource": "data"}
+                    """.formatted(subject));
+            assertThat(evaluate(validator, ctx)).isEqualTo(Value.TRUE);
+        }
+
+        static Stream<Arguments> whenReferenceLeadsBackForAPartOfTheValueThenItValidates() {
+            return Stream.of(arguments("through properties", """
+                    {"type": "object", "properties": {"deputy": {"$ref": "#"}}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": {"deputy": {}}}
+                    """), arguments("through items", """
+                    {"type": "array", "items": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, "[[[]]]"), arguments("through prefixItems", """
+                    {"type": "array", "prefixItems": [{"$ref": "#"}]}
+                    """, Value.EMPTY_OBJECT, "[[[]]]"), arguments("through additionalProperties", """
+                    {"type": "object", "additionalProperties": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": {"deputy": {}}}
+                    """), arguments("through contains", """
+                    {"contains": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, "[[1]]"), arguments("through patternProperties", """
+                    {"type": "object", "patternProperties": {"^deputy": {"$ref": "#"}}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": {"deputy": {}}}
+                    """), arguments("through propertyNames", """
+                    {"propertyNames": {"$ref": "#"}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"deputy": 1}
+                    """), arguments("two definitions that each read a property for the other", """
+                    {"$ref": "#/$defs/staff",
+                     "$defs": {"staff": {"type": "object", "properties": {"nurse": {"$ref": "#/$defs/nurse"}}},
+                               "nurse": {"type": "object", "properties": {"staff": {"$ref": "#/$defs/staff"}}}}}
+                    """, Value.EMPTY_OBJECT, """
+                    {"nurse": {"staff": {"nurse": {}}}}
+                    """), arguments("a reference to a meta-schema", """
+                    {"$ref": "%s"}
+                    """.formatted(SpecificationVersion.DRAFT_2020_12.getDialectId()), Value.EMPTY_OBJECT, """
+                    {"type": "string"}
+                    """), arguments("a schema of the schemas variable that references another one", """
+                    {"$ref": "urn:ward:staff"}
+                    """, providedSchemas("""
+                    {"$id": "urn:ward:staff", "type": "object", "properties": {"badge": {"$ref": "urn:ward:badge"}}}
+                    """, """
+                    {"$id": "urn:ward:badge", "type": "string"}
+                    """), """
+                    {"badge": "n-17"}
+                    """), arguments("a definition that is applied twice in place", """
+                    {"allOf": [{"$ref": "#/$defs/staff"}, {"$ref": "#/$defs/staff"}],
+                     "$defs": {"staff": {"type": "string"}}}
+                    """, Value.EMPTY_OBJECT, "\"n-17\""),
+                    arguments("a schema of the schemas variable that no reference names", """
+                            {"type": "string"}
+                            """, providedSchemas("""
+                            {"$id": "urn:ward:staff", "$ref": "urn:ward:staff"}
+                            """), "\"n-17\""));
+        }
+
+        @Test
+        @DisplayName("a schema that applies too many schemas within one another is refused when the document is compiled")
+        void whenSchemaAppliesTooManySchemasWithinOneAnotherThenThrowsCompilerException() {
+            val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+            assertThatCompilingIsRefused("{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting), Value.EMPTY_OBJECT);
+        }
+    }
+
+    @Nested
     @DisplayName("Pre-compilation benefits")
     class PreCompilationTests {
 
@@ -668,27 +1136,6 @@ class SchemaValidatorCompilerTests {
         }
 
         @Test
-        @DisplayName("when schema type is unknown then it compiles and never matches at runtime")
-        void whenSchemaTypeIsUnknownThenCompilesAndNeverMatches() {
-            // "type" must be a valid JSON Schema type
-            val invalidSchema = (ObjectValue) obj("type", Value.of("not-a-valid-type"));
-            val schemas       = List.of(enforcedSchema(SubscriptionElement.SUBJECT, invalidSchema));
-            // The networknt library validates schema structure at parse time
-            // This should compile successfully but fail validation at runtime
-            // because "not-a-valid-type" is treated as a never-matching type
-            val validator = compileValidator(schemas, compilationContext());
-            assertThat(validator).isNotNull();
-            val ctx = subscriptionContext("""
-                    {
-                        "subject": "anything",
-                        "action": "read",
-                        "resource": "data"
-                    }
-                    """);
-            assertThat(evaluate(validator, ctx)).isEqualTo(Value.FALSE);
-        }
-
-        @Test
         @DisplayName("a validator that throws at evaluation time yields ErrorValue with the plain reason, not a thrown exception")
         void whenValidateThrowsAtEvalTimeThenReturnsErrorValue() {
             // A networknt throw on adversarial input must surface as an ErrorValue, not
@@ -696,6 +1143,7 @@ class SchemaValidatorCompilerTests {
             when(throwingSchema.validate(any(JsonNode.class)))
                     .thenThrow(new SchemaException(new IllegalStateException("boom")));
             val validator = new PrecompiledSchemaValidator(SubscriptionElement.SUBJECT, STRING_SCHEMA, throwingSchema,
+                    applicationOf(ValueJsonMarshaller.toJsonNode(STRING_SCHEMA), Map.of()),
                     LinearRegex.DEFAULT_MAX_TEXT_BYTES, TEST_LOCATION);
             val ctx       = subscriptionContext("""
                     { "subject": "anything", "action": "read", "resource": "data" }

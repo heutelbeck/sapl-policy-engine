@@ -29,12 +29,19 @@ import lombok.val;
  * branch-free and allocation-free in hot paths.
  */
 public enum Outcome {
+    /** Only deny. */
     DENY(0b001),
+    /** Only permit. */
     PERMIT(0b010),
+    /** Only suspend. */
     SUSPEND(0b100),
+    /** Permit or deny. */
     PERMIT_OR_DENY(0b011),
+    /** Deny or suspend. */
     DENY_OR_SUSPEND(0b101),
+    /** Permit or suspend. */
     PERMIT_OR_SUSPEND(0b110),
+    /** Any of the three effects. */
     PERMIT_OR_DENY_OR_SUSPEND(0b111);
 
     private final int mask;
@@ -67,8 +74,9 @@ public enum Outcome {
      * Computes the union of the potential effects of a default decision and a
      * sequence of member outcomes. A concrete default decision contributes its
      * single effect, ABSTAIN contributes nothing. With no contributions at all
-     * the full effect set is returned as the conservative fallback, so that
-     * error criticality checks treat the unknown potential as critical.
+     * the full effect set is returned as the conservative fallback, so that a
+     * failed vote of unknown potential counts as one that could have had every
+     * effect.
      *
      * @param defaultDecision the default decision contributing its effect
      * @param outcomes the member outcomes folded into the union

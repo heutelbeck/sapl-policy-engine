@@ -57,6 +57,13 @@ public class CombiningUtils {
         return result;
     }
 
+    /**
+     * The documents of a combining voter, sorted by how they are evaluated.
+     *
+     * @param foldableVotes the votes that are known at compile time
+     * @param purePolicies the documents that vote without reading attributes
+     * @param streamPolicies the documents that read attributes to vote
+     */
     public record StratifiedPolicies(
             List<Vote> foldableVotes,
             List<CompiledDocument> purePolicies,
@@ -76,6 +83,14 @@ public class CombiningUtils {
         }
     }
 
+    /**
+     * Sorts compiled documents by how they are evaluated. A document that is
+     * never applicable is left out.
+     *
+     * @param compiledPolicies the compiled documents
+     * @return the documents sorted into constant votes, pure documents and
+     * streaming documents
+     */
     public static StratifiedPolicies classifyPoliciesByEvaluationStrategy(
             List<? extends CompiledDocument> compiledPolicies) {
         val foldableVotes  = new ArrayList<Vote>();
@@ -91,7 +106,12 @@ public class CombiningUtils {
             }
 
             if (isApplicable instanceof ErrorValue error) {
-                foldableVotes.add(Vote.error(error, policy.metadata()));
+                if (policy.applicabilityAndVote() instanceof StreamVoter) {
+                    // A streaming section that is FALSE dominates the error, so it decides.
+                    streamPolicies.add(policy);
+                } else {
+                    foldableVotes.add(Vote.error(error, policy.metadata()));
+                }
             } else if (isApplicable instanceof BooleanValue && voter instanceof Vote vote) {
                 foldableVotes.add(vote);
             } else if (voter instanceof StreamVoter) {
@@ -103,6 +123,14 @@ public class CombiningUtils {
         return new StratifiedPolicies(foldableVotes, purePolicies, streamPolicies);
     }
 
+    /**
+     * Evaluates the applicability of a document. The expression is a constant
+     * or a pure operator.
+     *
+     * @param isApplicableExpression the compiled applicability expression
+     * @param ctx the evaluation context
+     * @return the value of the expression
+     */
     public static Value evaluateApplicability(CompiledExpression isApplicableExpression, EvaluationContext ctx) {
         if (isApplicableExpression instanceof Value v) {
             return v;
@@ -110,6 +138,13 @@ public class CombiningUtils {
         return ((PureOperator) isApplicableExpression).evaluate(ctx);
     }
 
+    /**
+     * Views an array as a list of the element type the caller expects.
+     *
+     * @param <T> the element type
+     * @param array the array, whose elements must all be of type {@code T}
+     * @return a list backed by the array
+     */
     @SuppressWarnings("unchecked")
     public static <T> List<T> asTypedList(Object[] array) {
         return (List<T>) (List<?>) Arrays.asList(array);
@@ -155,6 +190,52 @@ public class CombiningUtils {
     }
 
     /**
+     * Makes a single vote the accumulator that further votes are folded into. The
+     * vote is its only contributing vote. Its decision, its errors and its outcome
+     * are kept.
+     *
+     * @param vote the vote to wrap
+     * @param voterMetadata metadata for the accumulator
+     * @return accumulator vote containing the original as a contributing vote
+     */
+    public static Vote accumulatorVoteFrom(Vote vote, VoterMetadata voterMetadata) {
+        return new Vote(vote.authorizationDecision(), vote.errors(), List.of(vote), voterMetadata, vote.outcome());
+    }
+
+    /**
+     * The votes folded into an accumulator. An accumulator without contributing
+     * votes is itself a single vote.
+     *
+     * @param accumulatorVote the accumulator
+     * @return its contributing votes, or the accumulator alone if it has none
+     */
+    static List<Vote> foldedVotes(Vote accumulatorVote) {
+        val contributingVotes = accumulatorVote.contributingVotes();
+        if (contributingVotes.isEmpty()) {
+            return List.of(accumulatorVote);
+        }
+        return contributingVotes;
+    }
+
+    /**
+     * The votes folded into an accumulator followed by a new vote. An accumulator
+     * without contributing votes is itself a single vote.
+     *
+     * @param accumulatorVote the accumulator
+     * @param newVote the vote that is folded into it
+     * @param contributingVotes the contributing votes of the accumulator followed
+     * by the new vote
+     * @return the contributing votes as given, or the accumulator and the new vote
+     * if the accumulator has no contributing votes
+     */
+    static List<Vote> allVotes(Vote accumulatorVote, Vote newVote, List<Vote> contributingVotes) {
+        if (accumulatorVote.contributingVotes().isEmpty()) {
+            return List.of(accumulatorVote, newVote);
+        }
+        return contributingVotes;
+    }
+
+    /**
      * Creates an INDETERMINATE vote with the given outcome and errors.
      *
      * @param outcome the extended indeterminate outcome
@@ -185,57 +266,42 @@ public class CombiningUtils {
     }
 
     /**
-     * Completes the could-have-been outcome of a short-circuited INDETERMINATE
-     * set vote. When a set-level combiner (UNANIMOUS, UNIQUE) settles its
-     * decision before folding every child, the un-folded children are still
-     * reachable effects, so the partial outcome under-reports the set
-     * potential. This broadens the outcome by the un-folded children's
-     * compile-time metadata potential without evaluating them, so an enclosing
-     * priority combiner does not under-judge the error's criticality (a
-     * fail-open). Only INDETERMINATE results are affected, and only at the set
-     * level. The terminal PDP vote's outcome has no consumer, so the PDP keeps
-     * its hard short-circuit.
+     * The effects the failed votes could have had.
      *
-     * @param vote the short-circuited combined vote
-     * @param unfolded the children not folded into the decision
-     * @return the vote with its outcome broadened, or unchanged when not
-     * INDETERMINATE or nothing remains
+     * @param votes all votes folded so far
+     * @param onlyWithConstraints true to count only failed votes whose voter has
+     * constraints
+     * @return the union of their outcomes, or null if no failed vote counts
      */
-    public static Vote completeSetOutcome(Vote vote, List<? extends CompiledDocument> unfolded) {
-        if (vote.authorizationDecision().decision() != Decision.INDETERMINATE || unfolded.isEmpty()) {
-            return vote;
+    static Outcome failedOutcome(List<Vote> votes, boolean onlyWithConstraints) {
+        Outcome failed = null;
+        for (val vote : votes) {
+            if (vote.authorizationDecision().decision() != Decision.INDETERMINATE) {
+                continue;
+            }
+            // A failed vote without an outcome could have been anything.
+            if (vote.outcome() == null) {
+                return Outcome.PERMIT_OR_DENY_OR_SUSPEND;
+            }
+            if (!onlyWithConstraints || vote.voter().hasConstraints()) {
+                failed = combineOutcomes(failed, vote.outcome());
+            }
         }
-        var outcome = vote.outcome();
-        for (val document : unfolded) {
-            outcome = Outcome.combine(outcome, document.metadata().outcome());
-        }
-        return vote.withOutcome(outcome);
+        return failed;
     }
 
     /**
-     * Completes the could-have-been outcome of a short-circuited INDETERMINATE
-     * set vote built from already-evaluated constant child votes (the all-static
-     * fold). The applicable children's potential is the union of the non
-     * NOT_APPLICABLE votes' outcomes. Folding all of them is idempotent for the
-     * children already incorporated and adds those the short-circuit skipped.
-     * Mirrors {@link #completeSetOutcome(Vote, List)} for the static path.
+     * Transformation uncertainty: both decisions define a resource and the
+     * resources differ. Identical transformations are unambiguous and merge.
      *
-     * @param vote the short-circuited combined vote
-     * @param childVotes the constant child votes of the set
-     * @return the vote with its outcome broadened, or unchanged when not
-     * INDETERMINATE
+     * @param a first decision
+     * @param b second decision
+     * @return true if the two decisions transform the resource differently
      */
-    public static Vote completeSetOutcomeFromVotes(Vote vote, List<Vote> childVotes) {
-        if (vote.authorizationDecision().decision() != Decision.INDETERMINATE) {
-            return vote;
-        }
-        var outcome = vote.outcome();
-        for (val childVote : childVotes) {
-            if (childVote.authorizationDecision().decision() != Decision.NOT_APPLICABLE) {
-                outcome = Outcome.combine(outcome, childVote.outcome());
-            }
-        }
-        return vote.withOutcome(outcome);
+    static boolean resourcesConflict(AuthorizationDecision a, AuthorizationDecision b) {
+        val resourceA = a.resource();
+        val resourceB = b.resource();
+        return !Value.UNDEFINED.equals(resourceA) && !Value.UNDEFINED.equals(resourceB) && !resourceA.equals(resourceB);
     }
 
 }

@@ -19,6 +19,7 @@ package io.sapl.compiler.policy;
 
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.Decision;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.*;
 import io.sapl.compiler.document.*;
 import io.sapl.compiler.expressions.*;
@@ -52,15 +53,18 @@ import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 @UtilityClass
 public class PolicyCompiler {
 
-    static final String        ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
+    private static final String KIND_PURE_OPERATOR   = "a pure operator";
+    private static final String KIND_STREAM_OPERATOR = "a stream operator";
+
+    static final String        ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s";
     public static final String ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S              = "Policy attempted to redefine variable '%s'.";
     static final String        ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
-    static final String        ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
-    static final String        ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
-    static final String        ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
+    static final String        ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "The conditions that read attributes must compile to true or a stream operator, but compiled to %s. This indicates an implementation bug.";
+    static final String        ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s";
+    static final String        ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "The constraints of a policy that votes without attributes must not read attributes. This indicates an implementation bug.";
     static final String        ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
-    static final String        ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
-    static final String        ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
+    static final String        ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s";
+    static final String        ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "The conditions that read no attribute must compile to a Boolean, an error or a pure operator. This indicates an implementation bug.";
 
     /**
      * Compiles a policy AST into an executable compiled policy.
@@ -71,7 +75,8 @@ public class PolicyCompiler {
      */
     public CompiledPolicy compilePolicy(Policy policy, CompilationContext ctx) {
         ctx.resetForNextPolicy();
-        val           metadata              = policy.metadata();
+        val           metadata              = new PolicyVoterMetadata(policy.name(), ctx.getPdpId(),
+                ctx.getConfigurationId(), policy.documentId(), policy.outcome(), policy.hasConstraints());
         val           conditions            = compileConditions(policy.body().statements(), ctx);
         val           isApplicable          = compilePureSectionOfBodyExpression(conditions, policy.body());
         val           streamingSection      = compileStreamingSectionOfBodyExpression(conditions, policy.body());
@@ -133,16 +138,16 @@ public class PolicyCompiler {
         val location    = policy.location();
         val obligations = compileConstraintArray(policy.obligations(), location, "Obligation", ctx);
         if (obligations instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_OBLIGATIONS_STATIC.formatted(error), location);
+            throw new SaplCompilerException(ERROR_OBLIGATIONS_STATIC.formatted(error.message()), location);
         }
         val advice = compileConstraintArray(policy.advice(), location, "Advice", ctx);
         if (advice instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_ADVICE_STATIC.formatted(error), location);
+            throw new SaplCompilerException(ERROR_ADVICE_STATIC.formatted(error.message()), location);
         }
         val resourceCompiled = policy.transformation() == null ? Value.UNDEFINED
                 : ExpressionCompiler.compile(policy.transformation(), ctx);
         if (resourceCompiled instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_TRANSFORMATION_STATIC.formatted(error), location);
+            throw new SaplCompilerException(ERROR_TRANSFORMATION_STATIC.formatted(error.message()), location);
         }
         if (resourceCompiled instanceof PureOperator po && !po.isDependingOnSubscription()) {
             throw new SaplCompilerException(ERROR_TRANSFORMATION_RELATIVE_ACCESSOR, location);
@@ -170,14 +175,22 @@ public class PolicyCompiler {
      */
     private static Voter wrapWithStreamingBody(Voter constraintsVoter, CompiledExpression streamingPartOfBody,
             VoterMetadata voterMetadata, SourceLocation location) {
-        if (streamingPartOfBody == null || (streamingPartOfBody instanceof BooleanValue(var b) && b)) {
+        if (streamingPartOfBody instanceof BooleanValue(var b) && b) {
             return constraintsVoter;
         }
         if (streamingPartOfBody instanceof StreamOperator so) {
             return new PolicyBodyVoter(Value.TRUE, so, constraintsVoter, voterMetadata);
         }
-        throw new SaplCompilerException(ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S
-                .formatted(streamingPartOfBody.getClass().getSimpleName()), location);
+        throw new SaplCompilerException(
+                ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S.formatted(kindOf(streamingPartOfBody)), location);
+    }
+
+    private static String kindOf(CompiledExpression expression) {
+        return switch (expression) {
+        case Value value            -> ValueKindNames.of(value);
+        case PureOperator ignored   -> KIND_PURE_OPERATOR;
+        case StreamOperator ignored -> KIND_STREAM_OPERATOR;
+        };
     }
 
     /**
@@ -343,8 +356,11 @@ public class PolicyCompiler {
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
             // Eval the pure section of the body
-            val applicabilityValue = applicability instanceof PureOperator pure ? pure.evaluate(ctx)
-                    : (Value) applicability;
+            val applicabilityValue = switch (applicability) {
+            case PureOperator pure      -> pure.evaluate(ctx);
+            case Value value            -> value;
+            case StreamOperator ignored -> Value.error(ERROR_UNEXPECTED_IS_APPLICABLE_TYPE);
+            };
             if (applicabilityValue instanceof BooleanValue(var applicable) && !applicable) {
                 // If now known to be false -> short circuit to abstain
                 return new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies());
@@ -386,18 +402,18 @@ public class PolicyCompiler {
         }
         for (Statement statement : statements) {
             switch (statement) {
-            case VarDef(var name, var value, var ignored, var location) -> {
+            case VariableDefinition(var name, var value, var ignored, var location) -> {
                 // Do not add as guard !
                 if (!ctx.addLocalPolicyVariable(name, ExpressionCompiler.compile(value, ctx))) {
                     throw new SaplCompilerException(ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S.formatted(name), location);
                 }
             }
-            case Condition(var expression, var ignored)                 -> {
+            case Condition(var expression, var ignored)                             -> {
                 val conditionExpression = ExpressionCompiler.compile(expression, ctx);
                 conditions.add(new IndexedCompiledCondition(conditionExpression, statement.location(), statementId));
                 statementId++;
             }
-            case SchemaCondition(var schemas, var ignored)              -> {
+            case SchemaCondition(var schemas, var ignored)                          -> {
                 val conditionExpression = SchemaValidatorCompiler.compileValidator(schemas, ctx);
                 conditions.add(new IndexedCompiledCondition(conditionExpression, statement.location(), statementId));
                 statementId++;
@@ -409,16 +425,23 @@ public class PolicyCompiler {
 
     public static CompiledExpression compilePureSectionOfBodyExpression(List<IndexedCompiledCondition> conditions,
             PolicyBody body) {
-        val pureConditions = conditions.stream().map(IndexedCompiledCondition::expression)
-                .filter(expression -> expression instanceof Value || expression instanceof PureOperator).toList();
-        return NaryBooleanCompiler.compileLazyConjunction(pureConditions, body.location());
+        val pureConditions = conditions.stream()
+                .filter(condition -> !(condition.expression() instanceof StreamOperator)).toList();
+        return compileConjunctionOfConditions(pureConditions, body);
     }
 
     public static CompiledExpression compileStreamingSectionOfBodyExpression(List<IndexedCompiledCondition> conditions,
             PolicyBody policyBody) {
-        val streamConditions = conditions.stream().map(IndexedCompiledCondition::expression)
-                .filter(StreamOperator.class::isInstance).toList();
-        return NaryBooleanCompiler.compileLazyConjunction(streamConditions, policyBody.location());
+        val streamConditions = conditions.stream().filter(condition -> condition.expression() instanceof StreamOperator)
+                .toList();
+        return compileConjunctionOfConditions(streamConditions, policyBody);
+    }
+
+    private static CompiledExpression compileConjunctionOfConditions(List<IndexedCompiledCondition> conditions,
+            PolicyBody body) {
+        val expressions = conditions.stream().map(IndexedCompiledCondition::expression).toList();
+        val locations   = conditions.stream().map(IndexedCompiledCondition::location).toList();
+        return NaryBooleanCompiler.compileLazyConjunction(expressions, locations, body.location());
     }
 
 }

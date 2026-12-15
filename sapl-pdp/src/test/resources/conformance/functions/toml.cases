@@ -231,7 +231,7 @@ value: "a.b = 1\nc = 2\n"
 toml.valToToml
 undefined
 ---
-error: Failed to convert value to TOML: Cannot marshall undefined to JSON.
+error: Failed to convert value to TOML: An undefined value has no JSON form.
 
 === a precise float read
 toml.tomlToVal

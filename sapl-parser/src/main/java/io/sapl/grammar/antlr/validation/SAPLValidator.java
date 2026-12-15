@@ -56,10 +56,11 @@ import lombok.val;
  */
 public class SAPLValidator {
 
-    public static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET      = "Attribute finder steps not allowed in filter targets.";
+    public static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET      = "Attribute finder in filter target. A target selects parts of the value that is being filtered. Remove the attribute finder.";
     public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute access is forbidden in schema expressions.";
     public static final String ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = "The escape sequence '%s' denotes a bidirectional control character, which is not allowed in a text or a name.";
-    public static final String ERROR_INDEX_NOT_REPRESENTABLE         = "Array subscript '%s' is not a valid integer index.";
+    public static final String ERROR_INDEX_NOT_WHOLE                 = "Invalid index '%s'. An index is a whole number, written without fraction and exponent.";
+    public static final String ERROR_INDEX_TOO_LARGE                 = "Index too large. The index '%s' must be between %d and %d.";
     public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
     public static final String ERROR_LONE_SURROGATE_ESCAPE           = "The escape sequence '%s' denotes one half of a surrogate pair, which is no character without the other half.";
 
@@ -122,14 +123,29 @@ public class SAPLValidator {
         }, sapl);
     }
 
-    // An index, a bound of a slice and a step of a slice are integers of 32 bit.
+    /**
+     * Describes why a number is no index. An index, a bound of a slice and a step
+     * of a slice are integers of 32 bit.
+     *
+     * @param number the number as it is written, with its sign
+     * @return the message for a number with a fraction or an exponent, or the
+     * message for a whole number outside of 32 bit
+     */
+    public static String describeNumberThatIsNoIndex(String number) {
+        val digits = number.startsWith("-") ? number.substring(1) : number;
+        if (digits.chars().allMatch(character -> character >= '0' && character <= '9')) {
+            return ERROR_INDEX_TOO_LARGE.formatted(number, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        }
+        return ERROR_INDEX_NOT_WHOLE.formatted(number);
+    }
+
     private void validateIndex(SignedNumberContext signedNumber, Consumer<ValidationError> errorConsumer) {
         val text = signedNumber.getText();
         try {
             Integer.parseInt(text);
         } catch (NumberFormatException e) {
             val start = signedNumber.getStart();
-            errorConsumer.accept(new ValidationError(ERROR_INDEX_NOT_REPRESENTABLE.formatted(text), start.getLine(),
+            errorConsumer.accept(new ValidationError(describeNumberThatIsNoIndex(text), start.getLine(),
                     start.getCharPositionInLine(), text));
         }
     }

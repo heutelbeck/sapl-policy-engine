@@ -63,6 +63,9 @@ class CrossStratumKleeneTests {
     private static final String PURE_FIRST   = "subject.pure; <test.attr>;";
     private static final String STREAM_FIRST = "<test.attr>; subject.pure;";
 
+    private static final String CONSTANT_ERROR_FIRST = "42; <test.attr>;";
+    private static final String CONSTANT_ERROR_LAST  = "<test.attr>; 42;";
+
     @MethodSource("cells")
     @ParameterizedTest(name = "{0}")
     @DisplayName("decision follows the Kleene truth table for both condition orders")
@@ -70,6 +73,16 @@ class CrossStratumKleeneTests {
             Value streamValue, Decision expected) {
         val compiled = compileWithNaiveIndex(algorithm, body);
         val ctx      = subscriptionWithPure(pureJson);
+        assertStreamPathEquivalence(compiled, Map.of("test.attr", streamValue), ctx, expected);
+    }
+
+    @MethodSource("constantErrorCells")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a pure error known when compiling combines with the stream stratum like one found at evaluation")
+    void whenPureErrorIsConstantThenDecisionFollowsKleene(String label, String algorithm, String body,
+            Value streamValue, Decision expected) {
+        val compiled = compileWithNaiveIndex(algorithm, body);
+        val ctx      = subscriptionWithPure("true");
         assertStreamPathEquivalence(compiled, Map.of("test.attr", streamValue), ctx, expected);
     }
 
@@ -108,15 +121,12 @@ class CrossStratumKleeneTests {
                 new Cell("pureError", "42", Value.FALSE, "streamFalse", Decision.NOT_APPLICABLE),
                 new Cell("pureError", "42", streamError, "streamError", Decision.INDETERMINATE));
         val orders      = List.of(arguments("pureFirst", PURE_FIRST), arguments("streamFirst", STREAM_FIRST));
-        val algorithms  = List.of(arguments("priority", "priority permit or abstain errors propagate"),
-                arguments("unanimous", "unanimous or abstain errors propagate"),
-                arguments("unique", "unique or abstain errors propagate"));
         val args        = new ArrayList<Arguments>();
         for (val cell : table) {
             for (val order : orders) {
                 val orderName = (String) order.get()[0];
                 val body      = (String) order.get()[1];
-                for (val algorithm : algorithms) {
+                for (val algorithm : algorithms()) {
                     val algorithmName   = (String) algorithm.get()[0];
                     val algorithmSource = (String) algorithm.get()[1];
                     args.add(arguments(cell.pure() + "/" + cell.streamName() + "/" + orderName + "/" + algorithmName,
@@ -125,5 +135,33 @@ class CrossStratumKleeneTests {
             }
         }
         return args.stream();
+    }
+
+    static Stream<Arguments> constantErrorCells() {
+        // The constant 42 is no Boolean, so the pure stratum is an error known when
+        // compiling. Kleene AND: a stream FALSE still dominates it.
+        record Cell(Value stream, String streamName, Decision expected) {}
+        val table  = List.of(new Cell(Value.TRUE, "streamTrue", Decision.INDETERMINATE),
+                new Cell(Value.FALSE, "streamFalse", Decision.NOT_APPLICABLE),
+                new Cell(Value.error("stream boom"), "streamError", Decision.INDETERMINATE));
+        val orders = List.of(arguments("errorFirst", CONSTANT_ERROR_FIRST),
+                arguments("errorLast", CONSTANT_ERROR_LAST));
+        val args   = new ArrayList<Arguments>();
+        for (val cell : table) {
+            for (val order : orders) {
+                for (val algorithm : algorithms()) {
+                    args.add(arguments(
+                            "constantError/" + cell.streamName() + "/" + order.get()[0] + "/" + algorithm.get()[0],
+                            algorithm.get()[1], order.get()[1], cell.stream(), cell.expected()));
+                }
+            }
+        }
+        return args.stream();
+    }
+
+    private static List<Arguments> algorithms() {
+        return List.of(arguments("priority", "priority permit or abstain errors propagate"),
+                arguments("unanimous", "unanimous or abstain errors propagate"),
+                arguments("unique", "unique or abstain errors propagate"));
     }
 }

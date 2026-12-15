@@ -268,7 +268,7 @@ class AttributeRepositoryRegistryTests {
     class Refuses {
 
         @NullSource
-        @ValueSource(strings = { "", "  " })
+        @ValueSource(strings = { "", "  ", "\u00a0\u001c" })
         @ParameterizedTest(name = "the name [{0}]")
         @DisplayName("an instance without a name")
         void whenNameBlankThenRefused(@Nullable String name) {

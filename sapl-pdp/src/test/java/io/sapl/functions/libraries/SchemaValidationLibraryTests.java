@@ -18,6 +18,9 @@
 package io.sapl.functions.libraries;
 
 import com.github.valfirst.slf4jtest.TestLogger;
+import com.networknt.schema.SchemaLocation;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import com.networknt.schema.dialect.Dialect;
 import com.networknt.schema.keyword.PatternValidator;
 import io.sapl.api.model.*;
@@ -35,14 +38,20 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_NESTED_APPLICATIONS;
+import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
+import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
+import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
 import static io.sapl.functions.libraries.SchemaValidationLibrary.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SchemaValidationLibrary")
@@ -424,74 +433,183 @@ class SchemaValidationLibraryTests {
                         ObjectValue.builder().put("uniqueItems", Value.TRUE).build(), false));
     }
 
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a schema that cannot be applied is an error that says the validation failed, with the reason")
+    void whenSchemaCannotBeAppliedThenErrorSaysValidationFailedWithTheReason(String description, String schema) {
+        val jsonSchema = (ObjectValue) json(schema);
+        val reason     = problemOfApplying(ValueJsonMarshaller.toJsonNode(jsonSchema), Map.of()).orElseThrow();
+        assertThat(List.of(validate(Value.of(1), jsonSchema), isCompliant(Value.of(1), jsonSchema)))
+                .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    private static Stream<Arguments> whenSchemaCannotBeAppliedThenErrorSaysValidationFailedWithTheReason() {
+        val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+        return Stream.of(arguments("a reference that leads back to its own schema", """
+                {"allOf": [{"$ref": "#"}]}
+                """), arguments("more schemas within one another than allowed",
+                "{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting)));
+    }
+
     @Test
-    @DisplayName("a schema that applies as many schemas within one another as allowed is validated")
-    void whenSchemaAppliesAsManySchemasAsAllowedThenItIsValidated() {
-        val answers = List.of(isCompliant(Value.of(1), nestedSchema(MAX_SCHEMA_DEPTH, "not")),
-                isCompliant(Value.of(1), nestedSchema(MAX_SCHEMA_DEPTH, "allOf")),
-                isCompliant(Value.of(1), chainedSchema(MAX_SCHEMA_DEPTH)));
-        assertThat(answers).containsExactly(Value.of((MAX_SCHEMA_DEPTH - 1) % 2 == 0), Value.TRUE,
-                Value.of((MAX_SCHEMA_DEPTH - 1) / 2 % 2 == 0));
+    @DisplayName("a schema that is no JSON Schema of its dialect is an error that says the validation failed, with the reason")
+    void whenSchemaIsNoSchemaOfItsDialectThenErrorSaysValidationFailedWithTheReason() {
+        val jsonSchema = (ObjectValue) json("""
+                {"type": 5}
+                """);
+        val registry   = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+        val inline     = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA),
+                ValueJsonMarshaller.toJsonNode(jsonSchema));
+        val reason     = problemOf(registry, inline, INLINE_SCHEMA).orElseThrow();
+        assertThat(List.of(validate(Value.of(1), jsonSchema), isCompliant(Value.of(1), jsonSchema)))
+                .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    @Test
+    @DisplayName("a value nested deeper than JSON may be is an error that says the validation failed, with the reason")
+    void whenValueIsNestedTooDeeplyThenErrorSaysValidationFailedWithTheReason() {
+        Value value = Value.EMPTY_ARRAY;
+        for (var level = 0; level <= ValueJsonMarshaller.MAX_DEPTH + 1; level++) {
+            value = Value.ofArray(value);
+        }
+        val tooDeep = value;
+        val reason  = catchThrowable(() -> ValueJsonMarshaller.toJsonNode(tooDeep)).getMessage();
+        val schema  = (ObjectValue) json("{}");
+        assertThat(List.of(validate(tooDeep, schema), isCompliant(tooDeep, schema)))
+                .containsOnly(Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    @Test
+    @DisplayName("a schema that applies too many schemas within one another is an error")
+    void whenSchemaAppliesTooManySchemasWithinOneAnotherThenError() {
+        val nesting = ValueJsonMarshaller.MAX_DEPTH - 1;
+        val schema  = (ObjectValue) json("{\"not\": ".repeat(nesting) + "{}" + "}".repeat(nesting));
+        assertThat(List.of(validate(Value.of(1), schema), isCompliant(Value.of(1), schema)))
+                .allSatisfy(answer -> assertThat(answer).isInstanceOf(ErrorValue.class));
+    }
+
+    @Test
+    @DisplayName("a schema that references itself for a part of the value validates a value as deep as the limit allows and is an error for a deeper one, whatever it holds")
+    void whenRecursiveSchemaAppliesMoreSchemasThanAllowedToAValueThenError() {
+        val schema      = (ObjectValue) json(
+                """
+                        {"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
+                        """);
+        val application = applicationOf(ValueJsonMarshaller.toJsonNode(schema), Map.of());
+        // The schema a, the four schemas of its body and the reference back to a for each
+        // level. The schema itself and the schema a for the text come on top of the levels.
+        val deepest = (MAX_NESTED_APPLICATIONS - 2) / 6;
+        val tooDeep = nestedArrays(deepest + 1, "o");
+        val reason  = application.problemOfApplyingTo(ValueJsonMarshaller.toJsonNode(tooDeep)).orElseThrow();
+        assertThat(List.of(isCompliant(nestedArrays(deepest, "o"), schema),
+                isCompliant(nestedArrays(deepest, "no"), schema), isCompliant(tooDeep, schema),
+                validate(tooDeep, schema), isCompliant(nestedArrays(deepest + 1, "no"), schema)))
+                .containsExactly(Value.TRUE, Value.FALSE, Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)),
+                        Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)),
+                        Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(reason)));
+    }
+
+    // Arrays within one another around a text.
+    private static Value nestedArrays(int levels, String text) {
+        Value value = Value.of(text);
+        for (var level = 0; level < levels; level++) {
+            value = Value.ofArray(value);
+        }
+        return value;
+    }
+
+    @Test
+    @DisplayName("a provided schema that declares no dialect is read by the dialect of the schema that references it")
+    void whenProvidedSchemaDeclaresNoDialectThenItIsReadByTheDialectOfTheReferencingSchema() {
+        val schema    = (ObjectValue) json("""
+                {"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
+                """);
+        val externals = json("""
+                [{"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}]
+                """);
+        assertThat(List.of(isCompliantWithExternalSchemas(Value.of(18), schema, externals),
+                isCompliantWithExternalSchemas(Value.of(19), schema, externals)))
+                .containsExactly(Value.FALSE, Value.TRUE);
     }
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("a schema that applies more schemas within one another than allowed is an error, also through references")
-    void whenSchemaAppliesMoreSchemasThanAllowedThenError(String description, ObjectValue schema) {
-        val expected = Value.error(ERROR_SCHEMA_TOO_DEEP.formatted(MAX_SCHEMA_DEPTH));
-        assertThat(List.of(validate(Value.of(1), schema), isCompliant(Value.of(1), schema))).containsExactly(expected,
-                expected);
+    @DisplayName("a provided schema that references a schema only the referencing schema identifies is an error")
+    void whenProvidedSchemaReferencesSchemaOnlyTheReferencingSchemaIdentifiesThenError(String description,
+            String schema, String externalSchemas) {
+        val jsonSchema = (ObjectValue) json(schema);
+        val externals  = json(externalSchemas);
+        val subject    = json("""
+                {"staff": "alice"}
+                """);
+        assertThat(List.of(validateWithExternalSchemas(subject, jsonSchema, externals),
+                isCompliantWithExternalSchemas(subject, jsonSchema, externals)))
+                .allSatisfy(answer -> assertThat(answer).isInstanceOf(ErrorValue.class));
     }
 
-    private static Stream<Arguments> whenSchemaAppliesMoreSchemasThanAllowedThenError() {
-        return Stream.of(arguments("nested by not", nestedSchema(MAX_SCHEMA_DEPTH + 1, "not")),
-                arguments("nested by allOf", nestedSchema(MAX_SCHEMA_DEPTH + 1, "allOf")),
-                arguments("a chain of references just beyond the limit", chainedSchema(MAX_SCHEMA_DEPTH + 2)),
-                arguments("a long chain of references", chainedSchema(5000)));
+    private static Stream<Arguments> whenProvidedSchemaReferencesSchemaOnlyTheReferencingSchemaIdentifiesThenError() {
+        return Stream.of(arguments("a schema in the definitions of the referencing schema", """
+                {"$defs": {"badge": {"$id": "urn:ward:badge", "type": "string"}}, "$ref": "urn:ward:staff"}
+                """, """
+                [{"$id": "urn:ward:staff", "$ref": "urn:ward:badge"}]
+                """),
+                arguments("the referencing schema itself",
+                        """
+                                {"$id": "urn:ward:record", "$defs": {"badge": {"type": "string"}}, "properties": {"staff": {"$ref": "urn:ward:staff"}}}
+                                """,
+                        """
+                                [{"$id": "urn:ward:staff", "$ref": "urn:ward:record#/$defs/badge"}]
+                                """));
     }
 
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a schema whose reference leads back to its own schema without reading further into the value is an error, also for a value that never reaches the reference")
+    void whenReferenceLeadsBackToItsOwnSchemaThenError(String description, String schema, String externalSchemas) {
+        val jsonSchema = (ObjectValue) json(schema);
+        val externals  = json(externalSchemas);
+        val subject    = Value.of("n-17");
+        assertThat(List.of(validateWithExternalSchemas(subject, jsonSchema, externals),
+                isCompliantWithExternalSchemas(subject, jsonSchema, externals)))
+                .allSatisfy(answer -> assertThat(answer).isInstanceOf(ErrorValue.class));
+    }
+
+    private static Stream<Arguments> whenReferenceLeadsBackToItsOwnSchemaThenError() {
+        return Stream.of(arguments("a schema that is its own reference", """
+                {"$ref": "#"}
+                """, "[]"), arguments("through anyOf, behind an alternative that accepts the value", """
+                {"anyOf": [{"type": "string"}, {"$ref": "#"}]}
+                """, "[]"), arguments("through a then the value does not take", """
+                {"if": {"type": "number"}, "then": {"$ref": "#"}}
+                """, "[]"), arguments("a definition that no reference names", """
+                {"type": "string", "$defs": {"staff": {"$ref": "#/$defs/staff"}}}
+                """, "[]"), arguments("a definition of a referenced external schema that no reference names", """
+                {"$ref": "urn:ward:staff"}
+                """, """
+                [{"$id": "urn:ward:staff", "type": "string", "$defs": {"nurse": {"$ref": "#/$defs/nurse"}}}]
+                """));
+    }
+
+    @Test
     @Timeout(30)
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("a schema whose application exhausts the stack is an error that says so, not an escape")
-    void whenApplyingSchemaExhaustsStackThenError(String description, Value subject, ObjectValue schema)
-            throws InterruptedException {
-        val answer = new AtomicReference<Value>();
-        val thread = new Thread(null, () -> answer.set(isCompliant(subject, schema)), "small-stack", 1024 * 1024);
+    @DisplayName("a recursive schema whose application to a value within the limit exhausts the stack of a thread with a small one is an error that says so, not an escape")
+    void whenApplyingSchemaExhaustsStackThenError() throws InterruptedException {
+        val body = 4;
+        // The schema a, its body and the reference back to a for each level. The schema
+        // itself and the schema a for the number come on top of the levels.
+        val levels              = (MAX_NESTED_APPLICATIONS - 2) / (1 + body + 1);
+        val subject             = json("[".repeat(levels) + "1" + "]".repeat(levels));
+        val schema              = (ObjectValue) json("""
+                {"$defs": {"a": {"items": %s{"$ref": "#/$defs/a"}%s}}, "$ref": "#/$defs/a"}
+                """.formatted("{\"allOf\": [".repeat(body), "]}".repeat(body)));
+        val answer              = new AtomicReference<Value>();
+        val thread              = new Thread(null, () -> answer.set(isCompliant(subject, schema)), "small-stack",
+                64 * 1024);
+        val onTheStackOfTheTest = isCompliant(subject, schema);
         thread.start();
         thread.join();
-        assertThat(answer.get()).isEqualTo(Value.error(ERROR_STACK_EXHAUSTED));
-    }
-
-    private static Stream<Arguments> whenApplyingSchemaExhaustsStackThenError() {
-        val body   = MAX_SCHEMA_DEPTH - 3;
-        val levels = 499;
-        return Stream.of(
-                arguments("a schema that is its own reference", Value.of("x"),
-                        ObjectValue.builder().put("$ref", Value.of("#")).build()),
-                arguments("a recursive schema on a value as deep as allowed",
-                        json("[".repeat(levels) + "1" + "]".repeat(levels)), (ObjectValue) json("""
-                                {"$defs": {"a": {"items": %s{"$ref": "#/$defs/a"}%s}}, "$ref": "#/$defs/a"}
-                                """.formatted("{\"allOf\": [".repeat(body), "]}".repeat(body)))));
-    }
-
-    private static ObjectValue nestedSchema(int depth, String keyword) {
-        val open  = "allOf".equals(keyword) ? "{\"allOf\": [" : "{\"not\": ";
-        val close = "allOf".equals(keyword) ? "]}" : "}";
-        return (ObjectValue) json(open.repeat(depth - 1) + "{}" + close.repeat(depth - 1));
-    }
-
-    private static ObjectValue chainedSchema(int depth) {
-        val links       = (depth - 1) / 2;
-        val definitions = new StringBuilder();
-        for (var link = 0; link < links; link++) {
-            val next = link + 1 == links ? "{}" : "{\"$ref\": \"#/$defs/d%d\"}".formatted(link + 1);
-            if (link > 0) {
-                definitions.append(", ");
-            }
-            definitions.append("\"d%d\": {\"not\": %s}".formatted(link, next));
-        }
-        return (ObjectValue) json("{\"$defs\": {%s}, \"$ref\": \"#/$defs/d0\"}".formatted(definitions));
+        assertThat(List.of(onTheStackOfTheTest, answer.get())).containsExactly(Value.TRUE,
+                Value.error(ERROR_STACK_EXHAUSTED));
     }
 
     private static Arguments numericConstraint(String description, String subject, String keyword, String operand,

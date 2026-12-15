@@ -25,6 +25,7 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.shared.BlankText;
 import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.None;
 import io.sapl.attributes.repository.AttributeRepositoryRegistry.Lookup.Registered;
 import lombok.NonNull;
@@ -168,7 +169,7 @@ public final class AttributeRepositoryRegistry implements AutoCloseable {
              * PDP id
              */
             public Registered {
-                if (name == null || name.isBlank()) {
+                if (name == null || BlankText.isBlank(name)) {
                     throw new IllegalArgumentException(ERROR_NAME_BLANK);
                 }
                 if (allow != null && deny != null) {

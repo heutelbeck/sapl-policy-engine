@@ -20,9 +20,9 @@ package io.sapl.compiler.pdp;
 import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.Value;
-import io.sapl.api.pdp.Decision;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
+import io.sapl.ast.Effect;
 import io.sapl.ast.Outcome;
 import io.sapl.compiler.combining.PriorityVoteCompiler;
 import io.sapl.compiler.combining.UnanimousVoteCompiler;
@@ -57,6 +57,7 @@ public class PdpCompiler {
      *
      * @param pdpConfiguration the PDP configuration that failed to compile
      * @param exception the compilation exception
+     * @param plugins the plugins of the PDP
      * @return a compiled voter that always returns INDETERMINATE
      */
     public static CompiledPdp createErrorVoter(PDPConfiguration pdpConfiguration, SaplCompilerException exception,
@@ -99,6 +100,17 @@ public class PdpCompiler {
         return compilePDPConfiguration(pdpConfiguration, ctx, new PluginsBundle(ctx.getFunctionBroker()));
     }
 
+    /**
+     * Compiles a PDP configuration into an executable voter.
+     *
+     * @param pdpConfiguration the PDP configuration containing documents and
+     * combining algorithm
+     * @param ctx the compilation context with function and attribute brokers
+     * @param plugins the plugins of the PDP
+     * @return compiled PDP voter
+     * @throws SaplCompilerException if any document fails to compile, document
+     * names collide, or the FIRST combining algorithm is used at PDP level
+     */
     public static CompiledPdp compilePDPConfiguration(PDPConfiguration pdpConfiguration, CompilationContext ctx,
             PluginsBundle plugins) {
         val compiledDocuments = new ArrayList<CompiledDocument>(pdpConfiguration.saplDocuments().size());
@@ -123,29 +135,29 @@ public class PdpCompiler {
         val voter = switch (algorithm.votingMode()) {
         case FIRST            ->
             throw new SaplCompilerException(ERROR_FIRST_NOT_ALLOWED.formatted(algorithm.votingMode()));
-        case PRIORITY_DENY    -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Decision.DENY,
+        case PRIORITY_DENY    -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Effect.DENY,
                 defaultDecision, errorHandling, ctx);
-        case PRIORITY_PERMIT  -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Decision.PERMIT,
+        case PRIORITY_PERMIT  -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Effect.PERMIT,
                 defaultDecision, errorHandling, ctx);
-        case PRIORITY_SUSPEND -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Decision.SUSPEND,
+        case PRIORITY_SUSPEND -> PriorityVoteCompiler.compileVoter(compiledDocuments, voterMetadata, Effect.SUSPEND,
                 defaultDecision, errorHandling, ctx);
         case UNANIMOUS        -> UnanimousVoteCompiler.compileVoter(compiledDocuments, voterMetadata, defaultDecision,
-                errorHandling, false, false, ctx);
+                errorHandling, false, true, ctx);
         case UNANIMOUS_STRICT -> UnanimousVoteCompiler.compileVoter(compiledDocuments, voterMetadata, defaultDecision,
-                errorHandling, true, false, ctx);
+                errorHandling, true, true, ctx);
         case UNIQUE           -> UniqueVoteCompiler.compileVoter(compiledDocuments, voterMetadata, defaultDecision,
-                errorHandling, false, ctx);
+                errorHandling, true, ctx);
         };
 
         val coverageVoter = switch (algorithm.votingMode()) {
         case FIRST            ->
             throw new SaplCompilerException(ERROR_FIRST_NOT_ALLOWED.formatted(algorithm.votingMode()));
         case PRIORITY_DENY    -> PriorityVoteCompiler.compilePdpCoverageVoter(compiledDocuments, voterMetadata,
-                Decision.DENY, defaultDecision, errorHandling);
+                Effect.DENY, defaultDecision, errorHandling);
         case PRIORITY_PERMIT  -> PriorityVoteCompiler.compilePdpCoverageVoter(compiledDocuments, voterMetadata,
-                Decision.PERMIT, defaultDecision, errorHandling);
+                Effect.PERMIT, defaultDecision, errorHandling);
         case PRIORITY_SUSPEND -> PriorityVoteCompiler.compilePdpCoverageVoter(compiledDocuments, voterMetadata,
-                Decision.SUSPEND, defaultDecision, errorHandling);
+                Effect.SUSPEND, defaultDecision, errorHandling);
         case UNANIMOUS        -> UnanimousVoteCompiler.compilePdpCoverageVoter(compiledDocuments, voterMetadata,
                 defaultDecision, errorHandling, false);
         case UNANIMOUS_STRICT -> UnanimousVoteCompiler.compilePdpCoverageVoter(compiledDocuments, voterMetadata,

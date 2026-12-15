@@ -140,6 +140,168 @@ class VoteTests {
     }
 
     @Nested
+    @DisplayName("finalizeCompleteVote")
+    class FinalizeCompleteVote {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("the default decision applies only if the failed votes cannot change the result")
+        void whenCombinedVoteIsFinalizedThenDecisionIsAsExpected(String description, Vote vote,
+                DefaultDecision defaultDecision, ErrorHandling errorHandling, Decision expected) {
+            val finalized = vote.finalizeCompleteVote(defaultDecision, errorHandling);
+
+            assertThat(finalized.authorizationDecision().decision()).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> whenCombinedVoteIsFinalizedThenDecisionIsAsExpected() {
+            return Stream.of(
+                    arguments("failed permit without constraints gives the default permit",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false)), DefaultDecision.PERMIT,
+                            ErrorHandling.PROPAGATE, Decision.PERMIT),
+                    arguments("failed deny without constraints gives the default deny",
+                            indeterminate(Outcome.DENY, failed("a", Outcome.DENY, false)), DefaultDecision.DENY,
+                            ErrorHandling.PROPAGATE, Decision.DENY),
+                    arguments("failed suspend without constraints gives the default suspend",
+                            indeterminate(Outcome.SUSPEND, failed("a", Outcome.SUSPEND, false)),
+                            DefaultDecision.SUSPEND, ErrorHandling.PROPAGATE, Decision.SUSPEND),
+                    arguments("an abstention beside the failed vote changes nothing",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false),
+                                    Vote.abstain(policyVoter("b"))),
+                            DefaultDecision.PERMIT, ErrorHandling.PROPAGATE, Decision.PERMIT),
+                    arguments("the error handling is not consulted for a failed vote that does not count",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false)), DefaultDecision.PERMIT,
+                            ErrorHandling.ABSTAIN, Decision.PERMIT),
+                    arguments("a failed voter with constraints keeps the error",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, true)), DefaultDecision.PERMIT,
+                            ErrorHandling.PROPAGATE, Decision.INDETERMINATE),
+                    arguments("a failed voter with constraints abstains under errors abstain",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, true)), DefaultDecision.PERMIT,
+                            ErrorHandling.ABSTAIN, Decision.NOT_APPLICABLE),
+                    arguments("a failed vote with another effect keeps the error",
+                            indeterminate(Outcome.DENY, failed("a", Outcome.DENY, false)), DefaultDecision.PERMIT,
+                            ErrorHandling.PROPAGATE, Decision.INDETERMINATE),
+                    arguments("a failed vote that could have had two effects keeps the error",
+                            indeterminate(Outcome.PERMIT_OR_DENY, failed("a", Outcome.PERMIT_OR_DENY, false)),
+                            DefaultDecision.PERMIT, ErrorHandling.PROPAGATE, Decision.INDETERMINATE),
+                    arguments("concrete votes that could not be combined keep the error",
+                            indeterminate(Outcome.PERMIT, permit("a"), permit("b")), DefaultDecision.PERMIT,
+                            ErrorHandling.PROPAGATE, Decision.INDETERMINATE),
+                    arguments("without a default decision the error stays",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false)), DefaultDecision.ABSTAIN,
+                            ErrorHandling.PROPAGATE, Decision.INDETERMINATE),
+                    arguments("without contributing votes the error stays", indeterminate(Outcome.PERMIT),
+                            DefaultDecision.PERMIT, ErrorHandling.PROPAGATE, Decision.INDETERMINATE),
+                    arguments("an abstention gets the default decision", Vote.abstain(policySetVoter("set")),
+                            DefaultDecision.DENY, ErrorHandling.PROPAGATE, Decision.DENY),
+                    arguments("a concrete vote is unchanged", permit("a"), DefaultDecision.DENY,
+                            ErrorHandling.PROPAGATE, Decision.PERMIT));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("the outcome of a remaining error names the default decision if no voter gave a concrete vote")
+        void whenErrorRemainsThenOutcomeNamesEveryPossibleDecision(String description, Vote vote,
+                DefaultDecision defaultDecision, Outcome expected) {
+            val finalized = vote.finalizeCompleteVote(defaultDecision, ErrorHandling.PROPAGATE);
+
+            assertThat(finalized).satisfies(v -> {
+                assertThat(v.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+                assertThat(v.outcome()).isEqualTo(expected);
+            });
+        }
+
+        static Stream<Arguments> whenErrorRemainsThenOutcomeNamesEveryPossibleDecision() {
+            return Stream.of(
+                    arguments("a failed permit could also have been the default deny",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false)), DefaultDecision.DENY,
+                            Outcome.PERMIT_OR_DENY),
+                    arguments("a failed permit with constraints could also have been the default suspend",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, true)), DefaultDecision.SUSPEND,
+                            Outcome.PERMIT_OR_SUSPEND),
+                    arguments("a failed voter with constraints and the same default keeps its outcome",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, true)), DefaultDecision.PERMIT,
+                            Outcome.PERMIT),
+                    arguments("without a default decision the outcome is unchanged",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false)), DefaultDecision.ABSTAIN,
+                            Outcome.PERMIT),
+                    arguments("beside a concrete vote the default decision is not possible",
+                            indeterminate(Outcome.PERMIT, permit("a"), permit("b")), DefaultDecision.DENY,
+                            Outcome.PERMIT));
+        }
+
+        @Test
+        @DisplayName("the default decision from a failed vote that does not count carries no error")
+        void whenFailedVoteDoesNotCountThenDefaultCarriesNoErrorAndKeepsTheVotes() {
+            val failed    = failed("a", Outcome.PERMIT, false);
+            val finalized = indeterminate(Outcome.PERMIT, failed).finalizeCompleteVote(DefaultDecision.PERMIT,
+                    ErrorHandling.PROPAGATE);
+
+            assertThat(finalized).satisfies(v -> {
+                assertThat(v.authorizationDecision()).isEqualTo(AuthorizationDecision.PERMIT);
+                assertThat(v.errors()).isEmpty();
+                assertThat(v.contributingVotes()).containsExactly(failed);
+            });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("unique: the default decision applies only to a single failed vote that cannot change the result")
+        void whenCombinedUniqueVoteIsFinalizedThenVoteIsAsExpected(String description, Vote vote,
+                DefaultDecision defaultDecision, Decision expectedDecision, Outcome expectedOutcome) {
+            val finalized = vote.finalizeCompleteUniqueVote(defaultDecision, ErrorHandling.PROPAGATE);
+
+            assertThat(finalized).satisfies(v -> {
+                assertThat(v.authorizationDecision().decision()).isEqualTo(expectedDecision);
+                assertThat(v.outcome()).isEqualTo(expectedOutcome);
+            });
+        }
+
+        static Stream<Arguments> whenCombinedUniqueVoteIsFinalizedThenVoteIsAsExpected() {
+            return Stream.of(
+                    arguments("a single failed permit without constraints gives the default permit",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false)), DefaultDecision.PERMIT,
+                            Decision.PERMIT, Outcome.PERMIT),
+                    arguments("an abstention beside the single failed vote changes nothing",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false),
+                                    Vote.abstain(policyVoter("b"))),
+                            DefaultDecision.PERMIT, Decision.PERMIT, Outcome.PERMIT),
+                    arguments("two failed votes could both have been applicable",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false),
+                                    failed("b", Outcome.PERMIT, false)),
+                            DefaultDecision.PERMIT, Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("two failed votes could both have been not applicable",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, false),
+                                    failed("b", Outcome.PERMIT, false)),
+                            DefaultDecision.DENY, Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY),
+                    arguments("a single failed voter with constraints keeps the error",
+                            indeterminate(Outcome.PERMIT, failed("a", Outcome.PERMIT, true)), DefaultDecision.PERMIT,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("a single failed vote with another effect keeps the error",
+                            indeterminate(Outcome.DENY, failed("a", Outcome.DENY, false)), DefaultDecision.PERMIT,
+                            Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY),
+                    arguments("two applicable votes keep the error",
+                            indeterminate(Outcome.PERMIT, permit("a"), permit("b")), DefaultDecision.PERMIT,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("an abstention gets the default decision", Vote.abstain(policySetVoter("set")),
+                            DefaultDecision.DENY, Decision.DENY, Outcome.DENY));
+        }
+
+        private static Vote indeterminate(Outcome outcome, Vote... contributingVotes) {
+            return new Vote(AuthorizationDecision.INDETERMINATE, List.of(Value.error("error")),
+                    List.of(contributingVotes), policySetVoter("set"), outcome);
+        }
+
+        private static Vote failed(String name, Outcome outcome, boolean hasConstraints) {
+            return Vote.error(Value.error("error"),
+                    new PolicyVoterMetadata(name, "pdp", "config", null, outcome, hasConstraints));
+        }
+
+        private static Vote permit(String name) {
+            return Vote.of(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED, policyVoter(name));
+        }
+    }
+
+    @Nested
     @DisplayName("toTrace")
     class ToTrace {
 

@@ -18,6 +18,7 @@
 package io.sapl.compiler.pdp;
 
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
+import io.sapl.api.shared.BlankText;
 import io.sapl.ast.Outcome;
 import io.sapl.ast.VoterMetadata;
 import lombok.NonNull;
@@ -36,7 +37,7 @@ public record PdpVoterMetadata(
 
     public PdpVoterMetadata {
         requireNonNull(configurationId, ERROR_CONFIGURATION_ID_BLANK);
-        if (configurationId.isBlank()) {
+        if (BlankText.isBlank(configurationId)) {
             throw new IllegalArgumentException(ERROR_CONFIGURATION_ID_BLANK);
         }
     }

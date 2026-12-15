@@ -270,9 +270,9 @@ class PolicyBodyCompilationTests {
                     TestCase.mixed("pure false, stream true", "flag; <test.attr>;", Map.of("flag", Value.FALSE),
                             "test.attr", Value.TRUE, Value.FALSE, Value.TRUE, 2L, 1, 0L),
 
-                    // VarDef interaction (constant folding, pure only)
-                    TestCase.pureOnly("VarDef used in condition (constant folded)", "var x = true; x;", Value.TRUE, 1L,
-                            1, 0L),
+                    // VariableDefinition interaction (constant folding, pure only)
+                    TestCase.pureOnly("VariableDefinition used in condition (constant folded)", "var x = true; x;",
+                            Value.TRUE, 1L, 1, 0L),
                     TestCase.pureOnly("multiple VarDefs (constant folded)", "var x = 5; var y = 5; x == y;", Value.TRUE,
                             1L, 1));
         }
@@ -322,7 +322,7 @@ class PolicyBodyCompilationTests {
         }
 
         static List<ErrorTestCase> errorCases() {
-            // Note: VarDef redefinition is a compile-time exception, tested separately
+            // Note: VariableDefinition redefinition is a compile-time exception, tested separately
             return List.of(ErrorTestCase.pureError("non-Boolean condition", "42;", 1),
                     ErrorTestCase.pureErrorWithVars("pure evaluates to error", "brokenVar;",
                             Map.of("brokenVar", Value.error("intentional")), 1),
@@ -330,7 +330,7 @@ class PolicyBodyCompilationTests {
         }
 
         @Test
-        @DisplayName("VarDef redefinition throws at compile time")
+        @DisplayName("VariableDefinition redefinition throws at compile time")
         void whenVarDefRedefinitionThenCompileTimeException() {
             val body       = parsePolicyBody("var x = 1; var x = 2;");
             val compCtx    = compilationContext();

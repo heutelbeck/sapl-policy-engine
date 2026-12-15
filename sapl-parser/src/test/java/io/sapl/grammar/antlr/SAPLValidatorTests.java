@@ -20,7 +20,8 @@ package io.sapl.grammar.antlr;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL;
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_NOT_REPRESENTABLE;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_NOT_WHOLE;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_TOO_LARGE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -269,26 +270,36 @@ class SAPLValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("subscriptsThatAreNoIndex")
     @DisplayName("an index, a slice bound or a slice step that is no 32 bit integer is refused where it stands")
-    void whenSubscriptIsNoIndexThenValidationError(String description, String expression, String subscript,
-            int column) {
+    void whenSubscriptIsNoIndexThenValidationError(String description, String expression, String subscript, int column,
+            String expectedMessage) {
         val errors = validatePolicy("policy \"p\" permit " + expression + ";");
 
-        assertThat(errors).containsExactly(
-                new ValidationError(ERROR_INDEX_NOT_REPRESENTABLE.formatted(subscript), 1, column, subscript));
+        assertThat(errors).containsExactly(new ValidationError(expectedMessage, 1, column, subscript));
     }
 
     static Stream<Arguments> subscriptsThatAreNoIndex() {
-        return Stream.of(arguments("an index above the largest", "subject[2147483648]", "2147483648", 26),
-                arguments("an index below the smallest", "subject[-2147483649]", "-2147483649", 26),
-                arguments("an index with a fraction", "subject[1.5]", "1.5", 26),
-                arguments("an index with an exponent", "subject[1e2]", "1e2", 26),
-                arguments("a recursive index", "subject..[2147483648]", "2147483648", 28),
-                arguments("the start of a slice", "subject[2147483648:]", "2147483648", 26),
-                arguments("the end of a slice", "subject[:2147483648]", "2147483648", 27),
-                arguments("the step of a slice", "subject[::2147483648]", "2147483648", 28),
-                arguments("an index of a union", "subject[0, 2147483648]", "2147483648", 29),
-                arguments("an index in a filter target", "subject |- { @[2147483648] : f.g }", "2147483648", 33),
-                arguments("an index in a condition", "subject[?(@[1.5] > 0)]", "1.5", 30));
+        return Stream.of(tooLarge("an index above the largest", "subject[2147483648]", "2147483648", 26),
+                tooLarge("an index below the smallest", "subject[-2147483649]", "-2147483649", 26),
+                notWhole("an index with a fraction", "subject[1.5]", "1.5", 26),
+                notWhole("an index with an exponent", "subject[1e2]", "1e2", 26),
+                notWhole("a negative index with a fraction", "subject[-2.0]", "-2.0", 26),
+                notWhole("a fraction that is also too large", "subject[2147483648.5]", "2147483648.5", 26),
+                tooLarge("a recursive index", "subject..[2147483648]", "2147483648", 28),
+                tooLarge("the start of a slice", "subject[2147483648:]", "2147483648", 26),
+                tooLarge("the end of a slice", "subject[:2147483648]", "2147483648", 27),
+                tooLarge("the step of a slice", "subject[::2147483648]", "2147483648", 28),
+                tooLarge("an index of a union", "subject[0, 2147483648]", "2147483648", 29),
+                tooLarge("an index in a filter target", "subject |- { @[2147483648] : f.g }", "2147483648", 33),
+                notWhole("an index in a condition", "subject[?(@[1.5] > 0)]", "1.5", 30));
+    }
+
+    private static Arguments tooLarge(String description, String expression, String subscript, int column) {
+        return arguments(description, expression, subscript, column,
+                ERROR_INDEX_TOO_LARGE.formatted(subscript, Integer.MIN_VALUE, Integer.MAX_VALUE));
+    }
+
+    private static Arguments notWhole(String description, String expression, String subscript, int column) {
+        return arguments(description, expression, subscript, column, ERROR_INDEX_NOT_WHOLE.formatted(subscript));
     }
 
     @ParameterizedTest(name = "{0}")
