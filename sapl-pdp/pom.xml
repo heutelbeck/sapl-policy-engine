@@ -92,7 +92,7 @@
         <dependency>
             <groupId>org.snakeyaml</groupId>
             <artifactId>snakeyaml-engine</artifactId>
-            <version>3.0.1</version>
+            <version>3.2</version>
         </dependency>
         <dependency>
             <groupId>tools.jackson.dataformat</groupId>
@@ -210,7 +210,7 @@
             <plugin>
                 <groupId>io.github.git-commit-id</groupId>
                 <artifactId>git-commit-id-maven-plugin</artifactId>
-                <version>10.0.1</version>
+                <version>10.1.0</version>
                 <executions>
                     <execution>
                         <goals>
