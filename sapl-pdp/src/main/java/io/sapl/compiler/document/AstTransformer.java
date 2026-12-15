@@ -46,8 +46,8 @@ import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INDEX_NOT_REPRESENTABLE;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.describeNumberThatIsNoIndex;
 
 /**
  * Transforms ANTLR parse tree contexts into AST nodes.
@@ -843,7 +843,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
-            throw new SaplCompilerException(ERROR_INDEX_NOT_REPRESENTABLE.formatted(text), e, fromContext(ctx));
+            throw new SaplCompilerException(describeNumberThatIsNoIndex(text), e, fromContext(ctx));
         }
     }
 
