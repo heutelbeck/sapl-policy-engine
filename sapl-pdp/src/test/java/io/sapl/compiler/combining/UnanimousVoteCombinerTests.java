@@ -21,7 +21,6 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.ast.Outcome;
-import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.document.Vote;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -34,47 +33,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.compiler.combining.VoteTestSupport.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("UnanimousVoteCombiner")
 class UnanimousVoteCombinerTests {
-
-    static final VoterMetadata TEST_METADATA = testMetadata("test-voter", Outcome.PERMIT_OR_DENY);
-
-    static VoterMetadata testMetadata(String name, Outcome outcome) {
-        return new VoterMetadata() {
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public String pdpId() {
-                return "test-pdp";
-            }
-
-            @Override
-            public String configurationId() {
-                return "test-config";
-            }
-
-            @Override
-            public Outcome outcome() {
-                return outcome;
-            }
-
-            @Override
-            public boolean hasConstraints() {
-                return false;
-            }
-        };
-    }
-
-    static Vote permitVote(String name) {
-        return Vote.of(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED,
-                testMetadata(name, Outcome.PERMIT));
-    }
 
     static Vote permitVoteWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
@@ -99,11 +63,6 @@ class UnanimousVoteCombinerTests {
                 testMetadata(name, Outcome.PERMIT));
     }
 
-    static Vote denyVote(String name) {
-        return Vote.of(Decision.DENY, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED,
-                testMetadata(name, Outcome.DENY));
-    }
-
     static Vote denyVoteWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
         for (var o : obligations) {
@@ -113,11 +72,6 @@ class UnanimousVoteCombinerTests {
                 testMetadata(name, Outcome.DENY));
     }
 
-    static Vote suspendVote(String name) {
-        return Vote.of(Decision.SUSPEND, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED,
-                testMetadata(name, Outcome.SUSPEND));
-    }
-
     static Vote suspendVoteWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
         for (var o : obligations) {
@@ -125,14 +79,6 @@ class UnanimousVoteCombinerTests {
         }
         return Vote.of(Decision.SUSPEND, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
                 testMetadata(name, Outcome.SUSPEND));
-    }
-
-    static Vote notApplicableVote(String name) {
-        return Vote.abstain(testMetadata(name, Outcome.PERMIT));
-    }
-
-    static Vote indeterminateVote(String name, Outcome outcome) {
-        return Vote.error(Value.error("test error"), testMetadata(name, outcome));
     }
 
     @Nested
@@ -175,7 +121,7 @@ class UnanimousVoteCombinerTests {
                     arguments(Decision.PERMIT, Decision.PERMIT, Decision.PERMIT),
                     arguments(Decision.PERMIT, Decision.DENY, Decision.INDETERMINATE),
                     arguments(Decision.PERMIT, Decision.SUSPEND, Decision.INDETERMINATE),
-                    arguments(Decision.PERMIT, Decision.INDETERMINATE, Decision.INDETERMINATE),
+                    arguments(Decision.PERMIT, Decision.INDETERMINATE, Decision.PERMIT),
                     arguments(Decision.DENY, Decision.NOT_APPLICABLE, Decision.DENY),
                     arguments(Decision.DENY, Decision.PERMIT, Decision.INDETERMINATE),
                     arguments(Decision.DENY, Decision.DENY, Decision.DENY),
@@ -187,7 +133,7 @@ class UnanimousVoteCombinerTests {
                     arguments(Decision.SUSPEND, Decision.SUSPEND, Decision.SUSPEND),
                     arguments(Decision.SUSPEND, Decision.INDETERMINATE, Decision.INDETERMINATE),
                     arguments(Decision.INDETERMINATE, Decision.NOT_APPLICABLE, Decision.INDETERMINATE),
-                    arguments(Decision.INDETERMINATE, Decision.PERMIT, Decision.INDETERMINATE),
+                    arguments(Decision.INDETERMINATE, Decision.PERMIT, Decision.PERMIT),
                     arguments(Decision.INDETERMINATE, Decision.DENY, Decision.INDETERMINATE),
                     arguments(Decision.INDETERMINATE, Decision.SUSPEND, Decision.INDETERMINATE),
                     arguments(Decision.INDETERMINATE, Decision.INDETERMINATE, Decision.INDETERMINATE));
@@ -199,7 +145,8 @@ class UnanimousVoteCombinerTests {
             case DENY           -> denyVote("p");
             case SUSPEND        -> suspendVote("p");
             case NOT_APPLICABLE -> notApplicableVote("p");
-            case INDETERMINATE  -> indeterminateVote("p", Outcome.PERMIT);
+            // A failed vote that could only have been a PERMIT without constraints.
+            case INDETERMINATE -> indeterminateVote("p", Outcome.PERMIT);
             };
         }
 
@@ -489,13 +436,13 @@ class UnanimousVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("short-circuits on disagreement in normal mode")
-        void whenDisagreementThenShortCircuitsInNormalMode() {
+        @DisplayName("folds every vote after a disagreement in normal mode")
+        void whenDisagreementThenEveryVoteIsFoldedInNormalMode() {
             val votes  = List.of(permitVote("p1"), denyVote("p2"), permitVote("p3"));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            // Short-circuit means we stop after disagreement
-            assertThat(result.contributingVotes()).hasSize(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.contributingVotes()).hasSize(3));
         }
     }
 
@@ -522,13 +469,14 @@ class UnanimousVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("short-circuits on any difference in strict mode")
-        void whenAnyDifferenceThenShortCircuitsInStrictMode() {
+        @DisplayName("folds every vote after a difference in strict mode")
+        void whenAnyDifferenceThenEveryVoteIsFoldedInStrictMode() {
             val ob     = Value.of("{\"action\":\"log\"}");
             val votes  = List.of(permitVote("p1"), permitVoteWithObligations("p2", ob), permitVote("p3"));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, true);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.contributingVotes()).hasSize(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.contributingVotes()).hasSize(3));
         }
     }
 
@@ -536,20 +484,47 @@ class UnanimousVoteCombinerTests {
     @DisplayName("combineMultipleVotes - INDETERMINATE handling")
     class CombineMultipleIndeterminateTests {
 
-        @Test
-        @DisplayName("INDETERMINATE propagates")
-        void whenIndeterminateThenPropagates() {
-            val votes  = List.of(permitVote("p1"), indeterminateVote("p2", Outcome.PERMIT));
-            val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("a failed vote counts only if it could have changed the result")
+        void whenVoteFailedThenItCountsOnlyIfItCouldHaveChangedTheResult(String description, List<Vote> votes,
+                boolean strictMode, Decision expectedDecision, Outcome expectedOutcome) {
+            val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, strictMode);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(expectedDecision),
+                    r -> assertThat(r.outcome()).isEqualTo(expectedOutcome));
         }
 
-        @Test
-        @DisplayName("first INDETERMINATE short-circuits")
-        void whenFirstIndeterminateThenShortCircuits() {
-            val votes  = List.of(indeterminateVote("p1", Outcome.PERMIT), permitVote("p2"));
-            val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+        static Stream<Arguments> whenVoteFailedThenItCountsOnlyIfItCouldHaveChangedTheResult() {
+            val obligation = Value.of("log");
+            return Stream.of(
+                    arguments("PERMIT, failed PERMIT without constraints changes nothing",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.PERMIT)), false, Decision.PERMIT,
+                            Outcome.PERMIT),
+                    arguments("failed PERMIT without constraints, PERMIT changes nothing",
+                            List.of(indeterminateVote("a", Outcome.PERMIT), permitVote("b")), false, Decision.PERMIT,
+                            Outcome.PERMIT),
+                    arguments("PERMIT, failed PERMIT with constraints: possible constraints block",
+                            List.of(permitVote("a"), indeterminateVoteWithConstraints("b", Outcome.PERMIT)), false,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("PERMIT, failed DENY: the failed vote could have disagreed",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.DENY)), false,
+                            Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY),
+                    arguments("PERMIT, failed PERMIT or DENY: the failed vote could have disagreed",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.PERMIT_OR_DENY)), false,
+                            Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY),
+                    arguments("failed PERMIT, NOT_APPLICABLE: the failed vote stands",
+                            List.of(indeterminateVote("a", Outcome.PERMIT), notApplicableVote("b")), false,
+                            Decision.INDETERMINATE, Outcome.PERMIT),
+                    arguments("PERMIT, DENY, failed SUSPEND: the outcome names every possible effect",
+                            List.of(permitVote("a"), denyVote("b"), indeterminateVote("c", Outcome.SUSPEND)), false,
+                            Decision.INDETERMINATE, Outcome.PERMIT_OR_DENY_OR_SUSPEND),
+                    arguments("strict: PERMIT, failed PERMIT without constraints changes nothing",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.PERMIT)), true, Decision.PERMIT,
+                            Outcome.PERMIT),
+                    arguments("strict: PERMIT with obligation, failed PERMIT without constraints is not identical",
+                            List.of(permitVoteWithObligations("a", obligation), indeterminateVote("b", Outcome.PERMIT)),
+                            true, Decision.INDETERMINATE, Outcome.PERMIT));
         }
     }
 
@@ -645,8 +620,8 @@ class UnanimousVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("short-circuits on disagreement")
-        void whenDisagreementThenShortCircuits() {
+        @DisplayName("folds every vote after a disagreement")
+        void whenDisagreementThenEveryVoteIsFolded() {
             val accumulator = UnanimousVoteCombiner.accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
             val newVotes    = List.of(denyVote("p1"), permitVote("p2"));
 
@@ -654,8 +629,8 @@ class UnanimousVoteCombinerTests {
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-                assertThat(r.contributingVotes()).hasSize(2).extracting(v -> v.voter().name())
-                        .containsExactly("pre-existing", "p1");
+                assertThat(r.contributingVotes()).hasSize(3).extracting(v -> v.voter().name())
+                        .containsExactly("pre-existing", "p1", "p2");
             });
         }
 
@@ -688,9 +663,9 @@ class UnanimousVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("INDETERMINATE in accumulator short-circuits in strict mode")
-        void whenAccumulatorIndeterminateInStrictModeThenShortCircuits() {
-            val errorVote   = indeterminateVote("pre-existing", Outcome.PERMIT);
+        @DisplayName("failed vote with constraints in accumulator blocks in strict mode")
+        void whenAccumulatorHoldsFailedVoteWithConstraintsInStrictModeThenBlocked() {
+            val errorVote   = indeterminateVoteWithConstraints("pre-existing", Outcome.PERMIT);
             val accumulator = UnanimousVoteCombiner.accumulatorVoteFrom(errorVote, TEST_METADATA);
             val newVotes    = List.of(permitVote("p1"));
 
@@ -698,7 +673,7 @@ class UnanimousVoteCombinerTests {
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-                assertThat(r.contributingVotes()).hasSize(1);
+                assertThat(r.contributingVotes()).hasSize(2);
             });
         }
     }
@@ -793,52 +768,50 @@ class UnanimousVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("isTerminal: INDETERMINATE(SUSPEND) is not terminal in normal mode")
-        void whenIndeterminateSuspendThenNotTerminalInNormalMode() {
+        @DisplayName("indeterminateIsFinal: INDETERMINATE(SUSPEND) is not final")
+        void whenIndeterminateSuspendThenNotFinal() {
             val vote = indeterminateVote("p", Outcome.SUSPEND);
-            assertThat(UnanimousVoteCombiner.isTerminal(vote, false)).isFalse();
+            assertThat(UnanimousVoteCombiner.indeterminateIsFinal(vote)).isFalse();
         }
 
         @Test
-        @DisplayName("isTerminal: INDETERMINATE(PERMIT_OR_SUSPEND) is terminal in normal mode")
-        void whenIndeterminatePermitOrSuspendThenTerminalInNormalMode() {
+        @DisplayName("indeterminateIsFinal: INDETERMINATE(PERMIT_OR_SUSPEND) is final")
+        void whenIndeterminatePermitOrSuspendThenFinal() {
             val vote = indeterminateVote("p", Outcome.PERMIT_OR_SUSPEND);
-            assertThat(UnanimousVoteCombiner.isTerminal(vote, false)).isTrue();
+            assertThat(UnanimousVoteCombiner.indeterminateIsFinal(vote)).isTrue();
         }
 
         @Test
-        @DisplayName("isTerminal: INDETERMINATE(DENY_OR_SUSPEND) is terminal in normal mode")
-        void whenIndeterminateDenyOrSuspendThenTerminalInNormalMode() {
+        @DisplayName("indeterminateIsFinal: INDETERMINATE(DENY_OR_SUSPEND) is final")
+        void whenIndeterminateDenyOrSuspendThenFinal() {
             val vote = indeterminateVote("p", Outcome.DENY_OR_SUSPEND);
-            assertThat(UnanimousVoteCombiner.isTerminal(vote, false)).isTrue();
+            assertThat(UnanimousVoteCombiner.indeterminateIsFinal(vote)).isTrue();
         }
 
         @Test
-        @DisplayName("isTerminal: INDETERMINATE(PERMIT_OR_DENY_OR_SUSPEND) is terminal in normal mode")
-        void whenIndeterminateAllThreeThenTerminalInNormalMode() {
+        @DisplayName("indeterminateIsFinal: INDETERMINATE(PERMIT_OR_DENY_OR_SUSPEND) is final")
+        void whenIndeterminateAllThreeThenFinal() {
             val vote = indeterminateVote("p", Outcome.PERMIT_OR_DENY_OR_SUSPEND);
-            assertThat(UnanimousVoteCombiner.isTerminal(vote, false)).isTrue();
+            assertThat(UnanimousVoteCombiner.indeterminateIsFinal(vote)).isTrue();
         }
 
         @Test
-        @DisplayName("isTerminal: INDETERMINATE(SUSPEND) is terminal in strict mode")
-        void whenIndeterminateSuspendStrictModeThenTerminal() {
-            val vote = indeterminateVote("p", Outcome.SUSPEND);
-            assertThat(UnanimousVoteCombiner.isTerminal(vote, true)).isTrue();
+        @DisplayName("indeterminateIsFinal: INDETERMINATE(SUSPEND) of a voter with constraints is final")
+        void whenIndeterminateSuspendOfVoterWithConstraintsThenFinal() {
+            val vote = indeterminateVoteWithConstraints("p", Outcome.SUSPEND);
+            assertThat(UnanimousVoteCombiner.indeterminateIsFinal(vote)).isTrue();
         }
 
         @Test
-        @DisplayName("short-circuit: PERMIT, SUSPEND, PERMIT -> INDETERMINATE(PERMIT_OR_SUSPEND), third vote not folded")
-        void whenPermitSuspendPermitThenShortCircuitsAfterFirstAmbiguous() {
+        @DisplayName("PERMIT, SUSPEND, PERMIT -> INDETERMINATE(PERMIT_OR_SUSPEND), every vote folded")
+        void whenPermitSuspendPermitThenIndeterminateAndEveryVoteIsFolded() {
             val votes  = List.of(permitVote("p1"), suspendVote("p2"), permitVote("p3"));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
                 assertThat(r.outcome()).isEqualTo(Outcome.PERMIT_OR_SUSPEND);
-                // p3 not contributed because the loop short-circuited on the
-                // ambiguous result from p1+p2.
-                assertThat(r.contributingVotes()).hasSize(2);
+                assertThat(r.contributingVotes()).hasSize(3);
             });
         }
     }
@@ -874,6 +847,53 @@ class UnanimousVoteCombinerTests {
                 assertThat(r.outcome()).isEqualTo(Outcome.PERMIT);
             });
         }
+    }
+
+    @Nested
+    @DisplayName("order of the votes")
+    class OrderOfTheVotesTests {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("the decision is the same in every order")
+        void whenVotesArriveInAnyOrderThenDecisionIsTheSame(String description, List<Vote> votes, boolean strictMode,
+                Decision expectedDecision) {
+            assertThat(orders(votes)).isNotEmpty().allSatisfy(order -> {
+                val result = UnanimousVoteCombiner.combineMultipleVotes(order, TEST_METADATA, strictMode);
+                assertThat(result.authorizationDecision().decision()).isEqualTo(expectedDecision);
+            });
+        }
+
+        static Stream<Arguments> whenVotesArriveInAnyOrderThenDecisionIsTheSame() {
+            val first  = Value.of("first");
+            val second = Value.of("second");
+            return Stream.of(
+                    arguments("a failed vote without constraints changes nothing beside an abstention",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.PERMIT), notApplicableVote("c")),
+                            false, Decision.PERMIT),
+                    arguments("a failed vote with constraints blocks beside an abstention",
+                            List.of(permitVote("a"), indeterminateVoteWithConstraints("b", Outcome.PERMIT),
+                                    notApplicableVote("c")),
+                            false, Decision.INDETERMINATE),
+                    arguments("a failed vote that could have disagreed blocks two agreeing votes",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.DENY), permitVote("c")), false,
+                            Decision.INDETERMINATE),
+                    arguments("a disagreement stands beside a failed vote",
+                            List.of(permitVote("a"), denyVote("b"), indeterminateVote("c", Outcome.PERMIT)), false,
+                            Decision.INDETERMINATE),
+                    arguments("strict: obligations in another order are identical",
+                            List.of(permitVoteWithObligations("a", first, second),
+                                    permitVoteWithObligations("b", second, first)),
+                            true, Decision.PERMIT),
+                    arguments("strict: a failed vote without constraints changes nothing between identical votes",
+                            List.of(permitVote("a"), indeterminateVote("b", Outcome.PERMIT), permitVote("c")), true,
+                            Decision.PERMIT),
+                    arguments("strict: a failed vote without constraints is not identical to a vote with obligation",
+                            List.of(permitVoteWithObligations("a", first), indeterminateVote("b", Outcome.PERMIT),
+                                    notApplicableVote("c")),
+                            true, Decision.INDETERMINATE));
+        }
+
     }
 
 }

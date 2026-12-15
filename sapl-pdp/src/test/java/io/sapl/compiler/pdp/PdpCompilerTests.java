@@ -226,7 +226,7 @@ class PdpCompilerTests {
     }
 
     @Nested
-    @DisplayName("policy set would-have-been outcome on target errors")
+    @DisplayName("outcome of a policy set whose target fails")
     class PolicySetWouldHaveBeenOutcomeTests {
 
         private static final String ERRORING_DENY_SUSPEND_SET = """
@@ -248,12 +248,16 @@ class PdpCompilerTests {
         private static final AuthorizationSubscription TEXT_SUBJECT_SUBSCRIPTION = AuthorizationSubscription
                 .of(Value.of("alice"), Value.NULL, Value.NULL, Value.NULL);
 
-        @Test
-        @DisplayName("erroring deny/suspend set blocks concrete PERMIT under priority suspend")
-        void whenSetWithDenyAndSuspendPoliciesErrorsUnderPrioritySuspendThenIndeterminate() {
+        // A set whose target fails could have voted any decision of its policies.
+        // SUSPEND stands above the PERMIT of the other policy under priority suspend
+        // and under priority deny, so the error counts.
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("a policy set whose target fails blocks a concrete PERMIT that its policies could have outvoted")
+        void whenSetWithFailingTargetCouldHaveOutvotedPermitThenIndeterminate(String description, VotingMode votingMode,
+                String policySet) {
             val config = new PDPConfiguration("test-pdp", "config-1",
-                    new CombiningAlgorithm(PRIORITY_SUSPEND, ABSTAIN, PROPAGATE),
-                    List.of(ERRORING_DENY_SUSPEND_SET, VALID_POLICY),
+                    new CombiningAlgorithm(votingMode, ABSTAIN, PROPAGATE), List.of(policySet, VALID_POLICY),
                     new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
 
             val compiledVoter = PdpCompiler.compilePDPConfiguration(config, compilationContext());
@@ -262,18 +266,12 @@ class PdpCompilerTests {
             assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
         }
 
-        @Test
-        @DisplayName("erroring permit/suspend set does not block concrete PERMIT under priority deny")
-        void whenSetWithPermitAndSuspendPoliciesErrorsUnderPriorityDenyThenConcretePermitWins() {
-            val config = new PDPConfiguration("test-pdp", "config-1",
-                    new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE),
-                    List.of(ERRORING_PERMIT_SUSPEND_SET, VALID_POLICY),
-                    new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-
-            val compiledVoter = PdpCompiler.compilePDPConfiguration(config, compilationContext());
-            val vote          = evaluate(compiledVoter, TEXT_SUBJECT_SUBSCRIPTION);
-
-            assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
+        static Stream<Arguments> whenSetWithFailingTargetCouldHaveOutvotedPermitThenIndeterminate() {
+            return Stream.of(
+                    arguments("deny and suspend set under priority suspend", PRIORITY_SUSPEND,
+                            ERRORING_DENY_SUSPEND_SET),
+                    arguments("permit and suspend set under priority deny", PRIORITY_DENY,
+                            ERRORING_PERMIT_SUSPEND_SET));
         }
     }
 

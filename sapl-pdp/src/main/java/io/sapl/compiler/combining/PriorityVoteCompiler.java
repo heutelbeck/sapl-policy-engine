@@ -116,7 +116,7 @@ public class PriorityVoteCompiler {
                 priorityDecision, voterMetadata);
 
         if (classified.purePolicies().isEmpty() && classified.streamPolicies().isEmpty()) {
-            return accumulatorVote.finalizeVote(defaultDecision, errorHandling);
+            return accumulatorVote.finalizeCompleteVote(defaultDecision, errorHandling);
         }
 
         val index = IndexFactory.createIndex(classified.allIndexedPolicies(), ctx);
@@ -139,7 +139,7 @@ public class PriorityVoteCompiler {
         @Override
         public Vote vote(EvaluationContext ctx) {
             val vote = combinePureVoters(accumulatorVote, index, priorityDecision, voterMetadata, ctx);
-            return vote.finalizeVote(defaultDecision, errorHandling);
+            return vote.finalizeCompleteVote(defaultDecision, errorHandling);
         }
     }
 
@@ -224,7 +224,7 @@ public class PriorityVoteCompiler {
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, contribution, priorityDecision,
                         voterMetadata);
             }
-            return new VoteResult(combinedVote.finalizeVote(defaultDecision, errorHandling), deps);
+            return new VoteResult(combinedVote.finalizeCompleteVote(defaultDecision, errorHandling), deps);
         }
     }
 
@@ -288,7 +288,7 @@ public class PriorityVoteCompiler {
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, vote, priorityDecision,
                         voterMetadata);
             }
-            val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
+            val finalVote = combinedVote.finalizeCompleteVote(defaultDecision, errorHandling);
             val coverage  = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, deps), coverage);
         }
@@ -328,7 +328,7 @@ public class PriorityVoteCompiler {
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, vote, priorityDecision,
                         voterMetadata);
             }
-            val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
+            val finalVote = combinedVote.finalizeCompleteVote(defaultDecision, errorHandling);
             val coverage  = new Coverage.PdpCoverage(voterMetadata, perDocumentCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, deps), coverage);
         }

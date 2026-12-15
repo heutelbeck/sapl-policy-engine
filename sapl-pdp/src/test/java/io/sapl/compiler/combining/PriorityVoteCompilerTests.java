@@ -284,7 +284,7 @@ class PriorityVoteCompilerTests {
                             """, Decision.INDETERMINATE),
                     arguments("an abstaining policy preserves an earlier policy error", """
                             set "status check"
-                            priority permit or deny errors propagate
+                            priority permit or abstain errors propagate
 
                             policy "check status" deny (1/0) > 0;
                             policy "exception" permit !<test.attr>;
