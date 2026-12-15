@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.compiler.combining.CombiningUtils.accumulatorVoteFrom;
 import static io.sapl.compiler.combining.VoteTestSupport.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -207,7 +208,7 @@ class PriorityBasedVoteCombinerTests {
         @DisplayName("basic decision combining")
         void basicDecisionCases(String description, Vote accVote, Vote newVote, Effect priority,
                 Decision expectedDecision) {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(accVote, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(accVote, TEST_METADATA);
             val result      = PriorityBasedVoteCombiner.combineVotes(accumulator, newVote, priority, TEST_METADATA);
 
             assertThat(result.authorizationDecision().decision()).isEqualTo(expectedDecision);
@@ -237,7 +238,7 @@ class PriorityBasedVoteCombinerTests {
         @DisplayName("extended indeterminate handling")
         void extendedIndeterminateCases(String description, Vote accVote, Vote newVote, Effect priority,
                 Decision expectedDecision, Outcome expectedOutcome) {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(accVote, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(accVote, TEST_METADATA);
             val result      = PriorityBasedVoteCombiner.combineVotes(accumulator, newVote, priority, TEST_METADATA);
 
             assertThat(result).satisfies(r -> {
@@ -370,7 +371,7 @@ class PriorityBasedVoteCombinerTests {
         void transformationCases(TransformationCase testCase) {
             val vote1       = permitWithResource("policy-1", testCase.vote1Resource());
             val vote2       = permitWithResource("policy-2", testCase.vote2Resource());
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -385,7 +386,7 @@ class PriorityBasedVoteCombinerTests {
         void whenTransformationUncertaintyThenCreatesErrorMessage() {
             val vote1       = permitWithResource("policy-1", Value.of("resource-1"));
             val vote2       = permitWithResource("policy-2", Value.of("resource-2"));
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -405,7 +406,7 @@ class PriorityBasedVoteCombinerTests {
             val obligation2 = Value.of("obligation-2");
             val vote1       = permitWithObligations("policy-1", obligation1);
             val vote2       = permitWithObligations("policy-2", obligation2);
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -420,7 +421,7 @@ class PriorityBasedVoteCombinerTests {
             val advice2     = Value.of("advice-2");
             val vote1       = permitWithAdvice("policy-1", advice1);
             val vote2       = permitWithAdvice("policy-2", advice2);
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -432,7 +433,7 @@ class PriorityBasedVoteCombinerTests {
         void whenNoObligationsThenEmpty() {
             val vote1       = permitVote("policy-1");
             val vote2       = permitVote("policy-2");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -447,7 +448,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("a failed vote that blocks passes its errors to the result")
         void whenFailedVoteBlocksThenErrorsPropagated() {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("a"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(denyVote("a"), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, indeterminateVote("b", Outcome.PERMIT),
                     Effect.PERMIT, TEST_METADATA);
@@ -458,7 +459,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("a failed vote that does not count leaves no errors in the result")
         void whenFailedVoteDoesNotCountThenErrorsCleared() {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("a"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(denyVote("a"), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, indeterminateVote("b", Outcome.DENY),
                     Effect.PERMIT, TEST_METADATA);
@@ -469,8 +470,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("accumulated failed vote with constraints preserves errors when the same decision arrives")
         void whenAccumulatedFailedVoteWithConstraintsBlocksThenErrorsPreserved() {
-            val accumulator = PriorityBasedVoteCombiner
-                    .accumulatorVoteFrom(indeterminateVoteWithConstraints("a", Outcome.PERMIT), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(indeterminateVoteWithConstraints("a", Outcome.PERMIT), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, permitVote("b"), Effect.PERMIT,
                     TEST_METADATA);
@@ -481,64 +481,12 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("an accumulated failed vote that does not count leaves no errors when priority arrives")
         void whenAccumulatedFailedVoteDoesNotCountThenErrorsCleared() {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("a", Outcome.DENY),
-                    TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(indeterminateVote("a", Outcome.DENY), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, permitVote("b"), Effect.PERMIT,
                     TEST_METADATA);
 
             assertThat(result.errors()).isEmpty();
-        }
-    }
-
-    @Nested
-    @DisplayName("accumulatorVoteFrom")
-    class AccumulatorVoteFromTests {
-
-        @Test
-        @DisplayName("preserves authorization decision from original vote")
-        void whenCalledThenPreservesAuthorizationDecision() {
-            val vote   = permitVote("original");
-            val result = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-
-            assertThat(result.authorizationDecision()).isEqualTo(vote.authorizationDecision());
-        }
-
-        @Test
-        @DisplayName("preserves errors from original vote")
-        void whenCalledThenPreservesErrors() {
-            val vote   = indeterminateVote("original", Outcome.PERMIT);
-            val result = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-
-            assertThat(result.errors()).isEqualTo(vote.errors());
-        }
-
-        @Test
-        @DisplayName("sets contributing votes to contain the original vote")
-        void whenCalledThenSetsContributingVotes() {
-            val vote   = permitVote("original");
-            val result = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-
-            assertThat(result.contributingVotes()).containsExactly(vote);
-        }
-
-        @Test
-        @DisplayName("uses provided voter metadata")
-        void whenCalledThenUsesProvidedMetadata() {
-            val vote     = permitVote("original");
-            val metadata = testMetadata("new-metadata", Outcome.PERMIT);
-            val result   = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote, metadata);
-
-            assertThat(result.voter().name()).isEqualTo("new-metadata");
-        }
-
-        @Test
-        @DisplayName("preserves outcome from original vote")
-        void whenCalledThenPreservesOutcome() {
-            val vote   = indeterminateVote("original", Outcome.DENY);
-            val result = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-
-            assertThat(result.outcome()).isEqualTo(Outcome.DENY);
         }
     }
 
@@ -551,7 +499,7 @@ class PriorityBasedVoteCombinerTests {
         void whenNewIndeterminateHasNullOutcomeThenItBlocks() {
             val vote1       = denyVote("policy-1");
             val vote2       = indeterminateWithNullOutcome("policy-2");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -563,7 +511,7 @@ class PriorityBasedVoteCombinerTests {
         void whenAccumulatorHasNullOutcomeThenCombinesWithNewOutcome() {
             val vote1       = voteWithNullOutcome(Decision.DENY, "policy-1");
             val vote2       = denyVote("policy-2");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -575,7 +523,7 @@ class PriorityBasedVoteCombinerTests {
         void whenNewVoteHasNullOutcomeThenReturnsAccumulatorOutcome() {
             val vote1       = denyVote("policy-1");
             val vote2       = voteWithNullOutcome(Decision.DENY, "policy-2");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -610,7 +558,7 @@ class PriorityBasedVoteCombinerTests {
         void whenCombinedThenContainsAllContributingVotes() {
             val vote1       = permitVote("policy-1");
             val vote2       = permitVote("policy-2");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(vote1, TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Effect.PERMIT, TEST_METADATA);
 
@@ -638,7 +586,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("empty list returns accumulator unchanged")
         void whenEmptyListThenReturnsAccumulatorUnchanged() {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, List.of(), Effect.PERMIT,
                     TEST_METADATA);
@@ -654,7 +602,7 @@ class PriorityBasedVoteCombinerTests {
         @DisplayName("accumulator contributing votes are preserved")
         void whenAccumulatorHasContributingVotesThenPreserved() {
             val preExisting = permitVote("pre-existing");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(preExisting, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(preExisting, TEST_METADATA);
             val newVotes    = List.of(denyVote("policy-1"), permitVote("policy-2"));
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, newVotes, Effect.PERMIT,
@@ -668,7 +616,7 @@ class PriorityBasedVoteCombinerTests {
         @DisplayName("accumulator itself is not added as contribution")
         void whenAccumulatorUsedThenNotAddedAsContribution() {
             val preExisting = permitVote("pre-existing");
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(preExisting, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(preExisting, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"));
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, newVotes, Effect.PERMIT,
@@ -681,7 +629,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority decision is correctly determined with accumulator")
         void whenPriorityInNewVotesThenWins() {
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(denyVote("pre-existing"), TEST_METADATA);
             val newVotes    = List.of(denyVote("policy-1"), permitVote("policy-2"));
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, newVotes, Effect.PERMIT,
@@ -694,7 +642,7 @@ class PriorityBasedVoteCombinerTests {
         @DisplayName("a blocked accumulator still folds every vote")
         void whenAccumulatorIsBlockedThenEveryVoteIsFolded() {
             val errorVote   = indeterminateVoteWithConstraints("pre-existing", Outcome.PERMIT);
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(errorVote, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(errorVote, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"), permitVote("policy-2"));
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, newVotes, Effect.PERMIT,
@@ -711,7 +659,7 @@ class PriorityBasedVoteCombinerTests {
         @DisplayName("INDETERMINATE in accumulator that cannot change the result does not block")
         void whenAccumulatorHasIndeterminateThatCannotChangeTheResultThenItDoesNotBlock() {
             val errorVote   = indeterminateVote("pre-existing", Outcome.DENY);
-            val accumulator = PriorityBasedVoteCombiner.accumulatorVoteFrom(errorVote, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(errorVote, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"));
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, newVotes, Effect.PERMIT,
@@ -728,8 +676,7 @@ class PriorityBasedVoteCombinerTests {
         void whenBothHaveConstraintsThenMerged() {
             val obligation1 = Value.of("obligation-1");
             val obligation2 = Value.of("obligation-2");
-            val accumulator = PriorityBasedVoteCombiner
-                    .accumulatorVoteFrom(permitWithObligations("pre-existing", obligation1), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(permitWithObligations("pre-existing", obligation1), TEST_METADATA);
             val newVotes    = List.of(permitWithObligations("policy-1", obligation2));
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(accumulator, newVotes, Effect.PERMIT,
@@ -747,7 +694,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority deny: single SUSPEND vote returns SUSPEND")
         void whenPriorityDenySingleSuspendThenReturnsSuspend() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(List.of(suspendVote("p1")), Effect.DENY,
                     TEST_METADATA);
 
@@ -758,7 +705,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority suspend: SUSPEND vote wins as priority")
         void whenPrioritySuspendAndSuspendVoteThenSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Effect.SUSPEND, TEST_METADATA);
 
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
@@ -767,7 +714,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority suspend: SUSPEND vs DENY: SUSPEND wins as priority")
         void whenPrioritySuspendAndSuspendVsDenyThenSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Effect.SUSPEND, TEST_METADATA);
 
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
@@ -776,7 +723,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority deny: PERMIT vs SUSPEND non-priority disagreement -> SUSPEND wins (chain DENY > SUSPEND > PERMIT)")
         void whenPriorityDenyAndPermitVsSuspendThenSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Effect.DENY, TEST_METADATA);
 
             assertThat(result).satisfies(
@@ -788,7 +735,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority deny: SUSPEND first then PERMIT -> SUSPEND wins (chain order-independent)")
         void whenPriorityDenyAndSuspendFirstThenPermitThenSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, permitVote("p2"), Effect.DENY, TEST_METADATA);
 
             assertThat(result).satisfies(
@@ -799,7 +746,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority permit: DENY vs SUSPEND non-priority disagreement -> SUSPEND wins (chain PERMIT > SUSPEND > DENY)")
         void whenPriorityPermitAndDenyVsSuspendThenSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Effect.PERMIT, TEST_METADATA);
 
             assertThat(result).satisfies(
@@ -810,7 +757,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority permit: SUSPEND first then DENY -> SUSPEND wins (chain order-independent)")
         void whenPriorityPermitAndSuspendFirstThenDenyThenSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), Effect.PERMIT, TEST_METADATA);
 
             assertThat(result).satisfies(
@@ -821,7 +768,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority suspend: PERMIT vs DENY non-priority disagreement -> DENY wins (chain SUSPEND > DENY > PERMIT)")
         void whenPrioritySuspendAndPermitVsDenyThenDenyWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), Effect.SUSPEND, TEST_METADATA);
 
             assertThat(result).satisfies(r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.DENY),
@@ -831,7 +778,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority suspend: DENY first then PERMIT -> DENY wins (chain order-independent)")
         void whenPrioritySuspendAndDenyFirstThenPermitThenDenyWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, permitVote("p2"), Effect.SUSPEND, TEST_METADATA);
 
             assertThat(result).satisfies(r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.DENY),
@@ -841,7 +788,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority deny: priority via accumulator beats SUSPEND non-priority: winner-only")
         void whenPriorityDenyArrivesViaAccVsSuspendThenAccDenyWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Effect.DENY, TEST_METADATA);
 
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.DENY);
@@ -850,7 +797,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("priority suspend: priority via accumulator beats DENY non-priority: winner-only")
         void whenPrioritySuspendArrivesViaAccVsDenyThenAccSuspendWins() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), Effect.SUSPEND, TEST_METADATA);
 
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
@@ -873,7 +820,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("non-priority chain winner contributes both votes (loser still in trace)")
         void whenChainResolvesThenBothVotesContribute() {
-            val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Effect.DENY, TEST_METADATA);
 
             assertThat(result.contributingVotes()).hasSize(2).extracting(v -> v.voter().name()).containsExactly("p1",
@@ -888,8 +835,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE(SUSPEND) blocks PERMIT under priority suspend")
         void whenIndetSuspendUnderPrioritySuspendThenBlocks() {
-            val acc       = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("err", Outcome.SUSPEND),
-                    TEST_METADATA);
+            val acc       = accumulatorVoteFrom(indeterminateVote("err", Outcome.SUSPEND), TEST_METADATA);
             val newPermit = permitVote("p2");
             val result    = PriorityBasedVoteCombiner.combineVotes(acc, newPermit, Effect.SUSPEND, TEST_METADATA);
 
@@ -899,8 +845,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE(SUSPEND) does not block DENY under priority deny")
         void whenIndetSuspendUnderPriorityDenyThenDoesNotBlock() {
-            val acc     = PriorityBasedVoteCombiner.accumulatorVoteFrom(indeterminateVote("err", Outcome.SUSPEND),
-                    TEST_METADATA);
+            val acc     = accumulatorVoteFrom(indeterminateVote("err", Outcome.SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
             val result  = PriorityBasedVoteCombiner.combineVotes(acc, newDeny, Effect.DENY, TEST_METADATA);
 
@@ -910,8 +855,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) blocks DENY under priority permit")
         void whenIndetPermitOrSuspendUnderPriorityPermitThenBlocks() {
-            val acc     = PriorityBasedVoteCombiner
-                    .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
+            val acc     = accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
             val result  = PriorityBasedVoteCombiner.combineVotes(acc, newDeny, Effect.PERMIT, TEST_METADATA);
 
@@ -921,8 +865,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) blocks DENY under priority suspend")
         void whenIndetPermitOrSuspendUnderPrioritySuspendThenBlocks() {
-            val acc     = PriorityBasedVoteCombiner
-                    .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
+            val acc     = accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
             val result  = PriorityBasedVoteCombiner.combineVotes(acc, newDeny, Effect.SUSPEND, TEST_METADATA);
 
@@ -932,8 +875,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE(PERMIT_OR_SUSPEND) does not block DENY under priority deny")
         void whenIndetPermitOrSuspendUnderPriorityDenyThenDoesNotBlock() {
-            val acc     = PriorityBasedVoteCombiner
-                    .accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
+            val acc     = accumulatorVoteFrom(indeterminateVote("err", Outcome.PERMIT_OR_SUSPEND), TEST_METADATA);
             val newDeny = denyVote("p2");
             val result  = PriorityBasedVoteCombiner.combineVotes(acc, newDeny, Effect.DENY, TEST_METADATA);
 
@@ -943,8 +885,8 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE(PERMIT_OR_DENY_OR_SUSPEND) with constraints blocks under any priority")
         void whenIndetAllThreeWithConstraintsThenBlocksUnderAnyPriority() {
-            val acc = PriorityBasedVoteCombiner.accumulatorVoteFrom(
-                    indeterminateVoteWithConstraints("err", Outcome.PERMIT_OR_DENY_OR_SUSPEND), TEST_METADATA);
+            val acc = accumulatorVoteFrom(indeterminateVoteWithConstraints("err", Outcome.PERMIT_OR_DENY_OR_SUSPEND),
+                    TEST_METADATA);
 
             for (val priority : Effect.values()) {
                 val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), priority, TEST_METADATA);

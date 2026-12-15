@@ -104,19 +104,6 @@ public class UniqueVoteCombiner {
     }
 
     /**
-     * Wraps a single vote as an accumulator for fold operations.
-     * <p>
-     * The original vote becomes the sole entry in the contributing votes list.
-     *
-     * @param vote the vote to wrap
-     * @param voterMetadata metadata for the accumulator
-     * @return accumulator vote containing the original as a contributing vote
-     */
-    public static Vote accumulatorVoteFrom(Vote vote, VoterMetadata voterMetadata) {
-        return new Vote(vote.authorizationDecision(), vote.errors(), List.of(vote), voterMetadata, vote.outcome());
-    }
-
-    /**
      * Folds one more vote into an accumulator. The rules are in the class
      * documentation. A concrete decision stands for PERMIT, DENY or SUSPEND:
      *
@@ -217,7 +204,7 @@ public class UniqueVoteCombiner {
         if (outcome == null || outcome.isAmbiguous()) {
             return true;
         }
-        val votes       = vote.contributingVotes().isEmpty() ? List.of(vote) : vote.contributingVotes();
+        val votes       = foldedVotes(vote);
         var failedVotes = 0;
         for (val contributingVote : votes) {
             val decision = contributingVote.authorizationDecision().decision();

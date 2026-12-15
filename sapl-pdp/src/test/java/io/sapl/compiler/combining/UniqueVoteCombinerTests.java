@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.compiler.combining.CombiningUtils.accumulatorVoteFrom;
 import static io.sapl.compiler.combining.VoteTestSupport.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -50,40 +51,6 @@ class UniqueVoteCombinerTests {
         case NOT_APPLICABLE -> Vote.abstain(testMetadata("p", Outcome.PERMIT));
         case INDETERMINATE  -> Vote.error(Value.error("test error"), testMetadata("p", Outcome.PERMIT));
         };
-    }
-
-    @Nested
-    @DisplayName("accumulatorVoteFrom")
-    class AccumulatorVoteFromTests {
-
-        @Test
-        @DisplayName("preserves decision, outcome, and wraps as contributing vote")
-        void preservesStateAndWrapsAsContributingVote() {
-            val vote        = permitVote("policy-1");
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-            assertThat(accumulator).satisfies(
-                    a -> assertThat(a.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
-                    a -> assertThat(a.outcome()).isEqualTo(Outcome.PERMIT),
-                    a -> assertThat(a.contributingVotes()).hasSize(1).first().isSameAs(vote));
-        }
-
-        @Test
-        @DisplayName("preserves errors from indeterminate vote")
-        void preservesErrors() {
-            val vote        = indeterminateVote("policy-1", Outcome.PERMIT);
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-            assertThat(accumulator.errors()).hasSize(1).first()
-                    .satisfies(e -> assertThat(e.message()).isEqualTo("test error"));
-        }
-
-        @Test
-        @DisplayName("uses provided metadata")
-        void usesProvidedMetadata() {
-            val vote        = permitVote("policy-1");
-            val metadata    = testMetadata("accumulator", Outcome.DENY);
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(vote, metadata);
-            assertThat(accumulator.voter().name()).isEqualTo("accumulator");
-        }
     }
 
     @Nested
@@ -122,7 +89,7 @@ class UniqueVoteCombinerTests {
         @ParameterizedTest(name = "{0} + {1} = {2}")
         @MethodSource("pairwiseCombinationDecisionTable")
         void pairwiseCombination(Decision accDecision, Decision newDecision, Decision expectedDecision) {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(voteFor(accDecision), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(voteFor(accDecision), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, voteFor(newDecision), TEST_METADATA);
             assertThat(result.authorizationDecision().decision()).isEqualTo(expectedDecision);
         }
@@ -130,7 +97,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("collision creates error with message")
         void collisionCreatesErrorWithMessage() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, permitVote("p2"), TEST_METADATA);
             assertThat(result.errors()).hasSize(1).first()
                     .satisfies(e -> assertThat(e.message()).isEqualTo(UniqueVoteCombiner.ERROR_MULTIPLE_APPLICABLE));
@@ -139,7 +106,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("INDETERMINATE preserves outcome and errors from source")
         void indeterminatePreservesOutcomeAndErrors() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(indeterminateVote("p1", Outcome.PERMIT), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(indeterminateVote("p1", Outcome.PERMIT), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, permitVote("p2"), TEST_METADATA);
             assertThat(result).satisfies(
                     actual -> assertThat(actual.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
@@ -151,7 +118,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("new INDETERMINATE adds its outcome to the decision of the applicable vote")
         void newIndeterminateAddsItsOutcomeToTheApplicableVote() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, indeterminateVote("p2", Outcome.DENY), TEST_METADATA);
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
@@ -162,7 +129,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("appends to contributing votes")
         void appendsToContributingVotes() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, notApplicableVote("p2"), TEST_METADATA);
             assertThat(result.contributingVotes()).hasSize(2);
         }
@@ -380,7 +347,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("empty list returns accumulator unchanged")
         void whenEmptyListThenReturnsAccumulatorUnchanged() {
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, List.of(), TEST_METADATA);
 
@@ -395,7 +362,7 @@ class UniqueVoteCombinerTests {
         @DisplayName("accumulator contributing votes are preserved")
         void whenAccumulatorHasContributingVotesThenPreserved() {
             val preExisting = notApplicableVote("pre-existing");
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(preExisting, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(preExisting, TEST_METADATA);
             val newVotes    = List.of(notApplicableVote("policy-1"), permitVote("policy-2"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -408,7 +375,7 @@ class UniqueVoteCombinerTests {
         @DisplayName("accumulator itself is not added as contribution")
         void whenAccumulatorUsedThenNotAddedAsContribution() {
             val preExisting = notApplicableVote("pre-existing");
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(preExisting, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(preExisting, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -420,7 +387,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("single applicable in new votes with NOT_APPLICABLE accumulator returns that decision")
         void whenAccumulatorNotApplicableAndSingleApplicableThenReturnsThatDecision() {
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(notApplicableVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(notApplicableVote("pre-existing"), TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -431,7 +398,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("collision with accumulator returns INDETERMINATE")
         void whenNewVoteCollidesWithAccumulatorThenIndeterminate() {
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -447,7 +414,7 @@ class UniqueVoteCombinerTests {
         @DisplayName("folds every vote after an INDETERMINATE in accumulator")
         void whenAccumulatorIndeterminateThenEveryVoteIsFolded() {
             val errorVote   = indeterminateVote("pre-existing", Outcome.PERMIT);
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(errorVote, TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(errorVote, TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"), permitVote("policy-2"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -462,7 +429,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("folds every vote after a collision in new votes")
         void whenCollisionInNewVotesThenEveryVoteIsFolded() {
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(notApplicableVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(notApplicableVote("pre-existing"), TEST_METADATA);
             val newVotes    = List.of(permitVote("policy-1"), permitVote("policy-2"), denyVote("policy-3"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -477,7 +444,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("NOT_APPLICABLE votes in new list do not cause collision")
         void whenOnlyNotApplicableInNewVotesThenNoCollision() {
-            val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
+            val accumulator = accumulatorVoteFrom(permitVote("pre-existing"), TEST_METADATA);
             val newVotes    = List.of(notApplicableVote("policy-1"), notApplicableVote("policy-2"));
 
             val result = UniqueVoteCombiner.combineMultipleVotes(accumulator, newVotes, TEST_METADATA);
@@ -496,7 +463,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("two SUSPEND collide with SUSPEND outcome (idempotent combine)")
         void whenTwoSuspendThenOutcomeIsSuspend() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, suspendVote("p2"), TEST_METADATA);
 
             assertThat(result).satisfies(r -> {
@@ -508,7 +475,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("SUSPEND and PERMIT collide with PERMIT_OR_SUSPEND outcome")
         void whenSuspendAndPermitThenOutcomeIsPermitOrSuspend() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, permitVote("p2"), TEST_METADATA);
 
             assertThat(result).satisfies(r -> {
@@ -520,7 +487,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("SUSPEND and DENY collide with DENY_OR_SUSPEND outcome")
         void whenSuspendAndDenyThenOutcomeIsDenyOrSuspend() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, denyVote("p2"), TEST_METADATA);
 
             assertThat(result).satisfies(r -> {
@@ -532,7 +499,7 @@ class UniqueVoteCombinerTests {
         @Test
         @DisplayName("PERMIT then SUSPEND collide with PERMIT_OR_SUSPEND outcome (order-independent)")
         void whenPermitThenSuspendThenOutcomeIsPermitOrSuspend() {
-            val acc    = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
+            val acc    = accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, suspendVote("p2"), TEST_METADATA);
 
             assertThat(result.outcome()).isEqualTo(Outcome.PERMIT_OR_SUSPEND);

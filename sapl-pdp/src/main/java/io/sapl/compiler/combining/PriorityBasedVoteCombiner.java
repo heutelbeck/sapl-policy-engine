@@ -136,21 +136,6 @@ public class PriorityBasedVoteCombiner {
     }
 
     /**
-     * Wraps a single vote as an accumulator for fold operations.
-     * <p>
-     * The original vote becomes the sole entry in the contributing votes list.
-     * The outcome is preserved from the wrapped vote for extended indeterminate
-     * tracking.
-     *
-     * @param vote the vote to wrap
-     * @param voterMetadata metadata for the accumulator
-     * @return accumulator vote containing the original as a contributing vote
-     */
-    public Vote accumulatorVoteFrom(Vote vote, VoterMetadata voterMetadata) {
-        return new Vote(vote.authorizationDecision(), vote.errors(), List.of(vote), voterMetadata, vote.outcome());
-    }
-
-    /**
      * Folds one more vote into an accumulator. The rules are in the class
      * documentation.
      * <p>
@@ -160,7 +145,7 @@ public class PriorityBasedVoteCombiner {
      * contributing vote of the result, and later steps do not see it. Only an
      * abstention may therefore start a fold of several votes as it is. Any other
      * vote is first wrapped with
-     * {@link #accumulatorVoteFrom(Vote, VoterMetadata)}.
+     * {@link CombiningUtils#accumulatorVoteFrom(Vote, VoterMetadata)}.
      * <p>
      * Examples for priority deny (DENY &gt; SUSPEND &gt; PERMIT). The same holds
      * in every order of the votes:
@@ -201,9 +186,7 @@ public class PriorityBasedVoteCombiner {
         // A failed vote is involved. Whether it blocks depends on every vote, so the
         // result is decided from all of them and not from the two at hand.
         if (accDec == Decision.INDETERMINATE || newDec == Decision.INDETERMINATE) {
-            // An accumulator without contributing votes is itself a single vote.
-            val votes = accumulatorVote.contributingVotes().isEmpty() ? List.of(accumulatorVote, newVote)
-                    : contributingVotes;
+            val votes = allVotes(accumulatorVote, newVote, contributingVotes);
             return combineWithFailedVotes(votes, contributingVotes, priorityDecision, voterMetadata);
         }
 

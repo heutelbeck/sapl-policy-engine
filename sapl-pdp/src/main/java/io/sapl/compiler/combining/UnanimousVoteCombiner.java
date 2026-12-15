@@ -133,17 +133,6 @@ public class UnanimousVoteCombiner {
     }
 
     /**
-     * Wraps a single vote as an accumulator for fold operations.
-     *
-     * @param vote the vote to wrap
-     * @param voterMetadata metadata for the accumulator
-     * @return accumulator vote containing the original as a contributing vote
-     */
-    public static Vote accumulatorVoteFrom(Vote vote, VoterMetadata voterMetadata) {
-        return new Vote(vote.authorizationDecision(), vote.errors(), List.of(vote), voterMetadata, vote.outcome());
-    }
-
-    /**
      * Folds one more vote into an accumulator. The rules are in the class
      * documentation.
      * <p>
@@ -153,7 +142,7 @@ public class UnanimousVoteCombiner {
      * contributing vote of the result, and later steps do not see it. Only an
      * abstention may therefore start a fold of several votes as it is. Any other
      * vote is first wrapped with
-     * {@link #accumulatorVoteFrom(Vote, VoterMetadata)}.
+     * {@link CombiningUtils#accumulatorVoteFrom(Vote, VoterMetadata)}.
      * <p>
      * Examples for normal mode. The same holds in every order of the votes:
      *
@@ -186,9 +175,7 @@ public class UnanimousVoteCombiner {
         // vote, so the result is decided from all of them and not from the two at
         // hand.
         if (accDec == Decision.INDETERMINATE || newDec == Decision.INDETERMINATE) {
-            // An accumulator without contributing votes is itself a single vote.
-            val votes = accumulatorVote.contributingVotes().isEmpty() ? List.of(accumulatorVote, newVote)
-                    : contributingVotes;
+            val votes = allVotes(accumulatorVote, newVote, contributingVotes);
             return combineAllVotes(votes, contributingVotes, voterMetadata, strictMode);
         }
 
@@ -383,7 +370,7 @@ public class UnanimousVoteCombiner {
         if (outcome == null || outcome.isAmbiguous()) {
             return true;
         }
-        val votes = vote.contributingVotes().isEmpty() ? List.of(vote) : vote.contributingVotes();
+        val votes = foldedVotes(vote);
         for (val contributingVote : votes) {
             val decision = contributingVote.authorizationDecision().decision();
             if (decision == Decision.NOT_APPLICABLE) {

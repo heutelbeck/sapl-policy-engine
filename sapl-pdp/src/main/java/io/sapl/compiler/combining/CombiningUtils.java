@@ -190,6 +190,52 @@ public class CombiningUtils {
     }
 
     /**
+     * Makes a single vote the accumulator that further votes are folded into. The
+     * vote is its only contributing vote. Its decision, its errors and its outcome
+     * are kept.
+     *
+     * @param vote the vote to wrap
+     * @param voterMetadata metadata for the accumulator
+     * @return accumulator vote containing the original as a contributing vote
+     */
+    public static Vote accumulatorVoteFrom(Vote vote, VoterMetadata voterMetadata) {
+        return new Vote(vote.authorizationDecision(), vote.errors(), List.of(vote), voterMetadata, vote.outcome());
+    }
+
+    /**
+     * The votes folded into an accumulator. An accumulator without contributing
+     * votes is itself a single vote.
+     *
+     * @param accumulatorVote the accumulator
+     * @return its contributing votes, or the accumulator alone if it has none
+     */
+    static List<Vote> foldedVotes(Vote accumulatorVote) {
+        val contributingVotes = accumulatorVote.contributingVotes();
+        if (contributingVotes.isEmpty()) {
+            return List.of(accumulatorVote);
+        }
+        return contributingVotes;
+    }
+
+    /**
+     * The votes folded into an accumulator followed by a new vote. An accumulator
+     * without contributing votes is itself a single vote.
+     *
+     * @param accumulatorVote the accumulator
+     * @param newVote the vote that is folded into it
+     * @param contributingVotes the contributing votes of the accumulator followed
+     * by the new vote
+     * @return the contributing votes as given, or the accumulator and the new vote
+     * if the accumulator has no contributing votes
+     */
+    static List<Vote> allVotes(Vote accumulatorVote, Vote newVote, List<Vote> contributingVotes) {
+        if (accumulatorVote.contributingVotes().isEmpty()) {
+            return List.of(accumulatorVote, newVote);
+        }
+        return contributingVotes;
+    }
+
+    /**
      * Creates an INDETERMINATE vote with the given outcome and errors.
      *
      * @param outcome the extended indeterminate outcome
