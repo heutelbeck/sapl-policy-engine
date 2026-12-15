@@ -76,6 +76,7 @@ class JsonEditorLsp extends LitElement {
         #editor-container {
             height: 100%;
             width: 100%;
+            box-sizing: border-box;
             border: 1px solid var(--lumo-contrast-20pct, #ccc);
             border-radius: var(--lumo-border-radius-m, 4px);
             overflow: hidden;

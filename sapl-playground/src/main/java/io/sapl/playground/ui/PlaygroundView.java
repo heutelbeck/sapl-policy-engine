@@ -1202,8 +1202,9 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      */
     private Component buildDecisionDetailsView() {
         val tabSheet = new TabSheet();
+        // The content part of the tab sheet scrolls by itself. An overflow on the tab
+        // sheet would nest a second scroll container around it.
         tabSheet.setSizeFull();
-        tabSheet.getStyle().set(CSS_OVERFLOW, CSS_VALUE_AUTO);
         tabSheet.add(LABEL_JSON, createDecisionJsonTab());
         tabSheet.add(LABEL_ERRORS, createDecisionErrorsTab());
         tabSheet.add(LABEL_REPORT, createTextReportTab());
