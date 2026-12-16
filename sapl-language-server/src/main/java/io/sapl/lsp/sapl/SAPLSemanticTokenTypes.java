@@ -20,11 +20,14 @@ package io.sapl.lsp.sapl;
 import java.util.List;
 import java.util.Set;
 
+import lombok.experimental.UtilityClass;
+
 /**
  * Defines the semantic token types and modifiers for SAPL syntax highlighting.
  * Maps to standard LSP semantic token types.
  */
-final class SAPLSemanticTokenTypes {
+@UtilityClass
+class SAPLSemanticTokenTypes {
 
     // Token type indices (must match TOKEN_TYPES order)
     public static final int KEYWORD   = 0;
@@ -56,8 +59,5 @@ final class SAPLSemanticTokenTypes {
      * Effects and combining algorithms, which get special macro styling.
      */
     public static final Set<String> EFFECTS_AND_ALGORITHMS = Set.of("permit", "deny", "suspend");
-
-    private SAPLSemanticTokenTypes() {
-    }
 
 }

@@ -27,6 +27,7 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.io.IOException;
@@ -36,7 +37,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Writes SAPL values as block YAML within the limit of the text output. */
-final class YamlValueWriter {
+@UtilityClass
+class YamlValueWriter {
     static final String ERROR_ERROR_VALUE     = "An error cannot be written as YAML: %s";
     static final String ERROR_NESTED_TOO_DEEP = "The value nests too deeply to be written as YAML.";
     static final String ERROR_UNDEFINED       = "An undefined value cannot be written as YAML.";
@@ -46,9 +48,6 @@ final class YamlValueWriter {
     private static final Set<String> RESERVED   = Set.of("y", "Y", "n", "N", "yes", "Yes", "YES", "no", "No", "NO",
             "on", "On", "ON", "off", "Off", "OFF", "true", "True", "TRUE", "false", "False", "FALSE", "null", "Null",
             "NULL");
-
-    private YamlValueWriter() {
-    }
 
     static String write(Value value) throws IOException {
         return TextOutputLimits.write(output -> writeNode(output, value, 0));

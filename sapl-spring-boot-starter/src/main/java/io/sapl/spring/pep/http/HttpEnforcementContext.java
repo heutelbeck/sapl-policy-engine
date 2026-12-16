@@ -18,6 +18,7 @@
 package io.sapl.spring.pep.http;
 
 import io.sapl.spring.pep.constraints.EnforcementPlan;
+import lombok.experimental.UtilityClass;
 
 /**
  * Shared constants for HTTP-layer enforcement. The authorization managers
@@ -26,7 +27,8 @@ import io.sapl.spring.pep.constraints.EnforcementPlan;
  * collaborators (the SAPL HTTP filter and the SAPL
  * access-denied handler) read it from there.
  */
-public final class HttpEnforcementContext {
+@UtilityClass
+public class HttpEnforcementContext {
 
     /**
      * Attribute key under which the SAPL authorization managers publish the active
@@ -35,7 +37,4 @@ public final class HttpEnforcementContext {
      * the same plan the manager built.
      */
     public static final String PLAN_ATTRIBUTE = EnforcementPlan.class.getName();
-
-    private HttpEnforcementContext() {
-    }
 }

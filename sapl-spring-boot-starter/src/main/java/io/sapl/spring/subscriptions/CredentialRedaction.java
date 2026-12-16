@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -47,7 +48,8 @@ import tools.jackson.databind.node.StringNode;
  * subject expression (which short-circuits the default projection), or a custom
  * {@code AuthorizationSubscriptionFactory}.
  */
-public final class CredentialRedaction {
+@UtilityClass
+public class CredentialRedaction {
 
     // Stored normalized to lowercase with no hyphens or underscores. Candidate
     // names are normalized the same way.
@@ -65,9 +67,6 @@ public final class CredentialRedaction {
     private static final String QUERY_FIELD            = "query";
     private static final String QUERY_PARAMETERS_FIELD = "queryParameters";
     private static final String URL_FIELD              = "url";
-
-    private CredentialRedaction() {
-    }
 
     /**
      * Removes credential-named fields from {@code node} recursively, in place.

@@ -22,19 +22,18 @@ import java.io.Serial;
 import java.io.Writer;
 
 import io.sapl.api.SaplVersion;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import tools.jackson.core.JacksonException;
 
 /**
  * Shared write-boundary limit for text-format serializers.
  */
-final class TextOutputLimits {
+@UtilityClass
+class TextOutputLimits {
 
     static final int    MAX_OUTPUT_CHARS       = 10_000_000;
     static final String ERROR_OUTPUT_TOO_LARGE = "Output exceeds the maximum length of %s characters.";
-
-    private TextOutputLimits() {
-    }
 
     static String write(WriterAction action) throws IOException {
         val writer = new BoundedStringWriter(MAX_OUTPUT_CHARS);

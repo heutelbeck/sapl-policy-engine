@@ -75,6 +75,7 @@ import io.sapl.spring.pep.constraints.Signal.OutputSignal;
 import io.sapl.spring.pep.constraints.Signal.SubscriptionSignal;
 import io.sapl.spring.pep.constraints.Signal.TerminationSignal;
 import io.sapl.spring.pep.constraints.SignalType;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -795,7 +796,8 @@ class PreEnforcePolicyEnforcementPointTests {
         }
     }
 
-    static final class Obligation {
+    @UtilityClass
+    static class Obligation {
         static final String PATRICIAN_COUNTERSIGNS       = "ankhmorpork:patricianCountersignsDecision";
         static final String COLON_NOTES_REQUEST          = "ankhmorpork:colonNotesRequestInput";
         static final String CARROT_INSPECTS_WARRANT      = "ankhmorpork:carrotInspectsWarrantInput";
@@ -816,10 +818,6 @@ class PreEnforcePolicyEnforcementPointTests {
         static final String TERMINATE_RUNNER             = "ankhmorpork:bursarSighsOnTerminate";
         static final String AFTER_TERMINATE_RUNNER       = "ankhmorpork:vetinariReadsAfterTerminate";
         static final String COMPLETE_RUNNER_FAILS        = "ankhmorpork:librarianDropsCompletionLedger";
-
-        private Obligation() {
-            // constants only
-        }
     }
 
     static class PatricianLogbook {

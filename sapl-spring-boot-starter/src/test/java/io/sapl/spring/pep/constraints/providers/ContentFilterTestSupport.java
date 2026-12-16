@@ -29,6 +29,7 @@ import io.sapl.spring.pep.constraints.EnforcementResult;
 import io.sapl.spring.pep.constraints.Signal;
 import io.sapl.spring.pep.constraints.SignalType;
 import io.sapl.spring.util.Maybe;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import reactor.core.publisher.Flux;
 import tools.jackson.databind.ObjectMapper;
@@ -40,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@link SignalType} constants, decision-builder, and {@link EnforcementResult}
  * unwrapping.
  */
-final class ContentFilterTestSupport {
+@UtilityClass
+class ContentFilterTestSupport {
 
     static final ObjectMapper MAPPER = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
@@ -48,9 +50,6 @@ final class ContentFilterTestSupport {
     static final SignalType OUTPUT_CITIZEN_TYPE  = Signal.OutputSignal.typeFor(WatchCitizen.class);
     static final SignalType OUTPUT_FLUX_TYPE     = Signal.OutputSignal.typeFor(Flux.class);
     static final SignalType DECISION_SIGNAL_TYPE = Signal.DecisionSignal.SIGNAL_TYPE;
-
-    private ContentFilterTestSupport() {
-    }
 
     static AuthorizationDecision permitWith(String obligationsJson) {
         return new AuthorizationDecision(Decision.PERMIT, (ArrayValue) MAPPER.readValue(obligationsJson, Value.class),

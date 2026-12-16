@@ -19,15 +19,15 @@ package io.sapl.lsp.sapltest;
 
 import java.util.List;
 
+import lombok.experimental.UtilityClass;
+
 /**
  * Defines the semantic token types and modifiers for SAPLTest syntax
  * highlighting.
  * Maps to standard LSP semantic token types.
  */
-final class SAPLTestSemanticTokenTypes {
-
-    private SAPLTestSemanticTokenTypes() {
-    }
+@UtilityClass
+class SAPLTestSemanticTokenTypes {
 
     // Token type indices (must match TOKEN_TYPES order)
     public static final int KEYWORD   = 0;

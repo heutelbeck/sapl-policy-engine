@@ -24,6 +24,7 @@ import java.util.List;
 import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.lsp.core.ParsedDocument.ParseError;
 
+import lombok.experimental.UtilityClass;
 import lombok.val;
 
 /**
@@ -33,15 +34,13 @@ import lombok.val;
  * path, which rejects the document outright, the editor surfaces each problem
  * as an error diagnostic so the author can see and fix it.
  */
-public final class ParsedDocumentGuards {
+@UtilityClass
+public class ParsedDocumentGuards {
 
     private static final int MAX_TROJAN_DIAGNOSTICS = 100;
     static final String      ERROR_NESTING_TOO_DEEP = "Document nesting is too deep to parse.";
     static final String      ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
     static final String      ERROR_TROJAN           = "Bidirectional unicode control character detected (possible trojan source).";
-
-    private ParsedDocumentGuards() {
-    }
 
     /**
      * Checks whether a document is larger than the compiler accepts.

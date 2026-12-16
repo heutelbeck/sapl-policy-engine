@@ -22,6 +22,7 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import picocli.CommandLine.ITypeConverter;
 import picocli.CommandLine.TypeConversionException;
@@ -32,13 +33,11 @@ import picocli.CommandLine.TypeConversionException;
  * digit. Anything else is a usage error: a text is written in quotes, as in
  * JSON, and is never guessed.
  */
-public final class JsonOptions {
+@UtilityClass
+public class JsonOptions {
 
     static final String ERROR_NOT_AN_ARRAY  = "The JSON value must be an array.";
     static final String ERROR_NOT_AN_OBJECT = "The JSON value must be an object.";
-
-    private JsonOptions() {
-    }
 
     private static Value json(String text) {
         val value = ValueJsonMarshaller.json(text);

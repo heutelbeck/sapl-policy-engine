@@ -67,6 +67,7 @@ import io.sapl.spring.pep.constraints.Signal.DecisionSignal;
 import io.sapl.spring.pep.constraints.Signal.ErrorSignal;
 import io.sapl.spring.pep.constraints.Signal.OutputSignal;
 import io.sapl.spring.pep.constraints.SignalType;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -594,7 +595,8 @@ class PostEnforcePolicyEnforcementPointTests {
         }
     }
 
-    static final class Obligation {
+    @UtilityClass
+    static class Obligation {
         static final String ARMITAGE_LOGS_ACCESS            = "miskatonic:armitageLogsAccess";
         static final String WILMARTH_EXAMINES_ENTRY         = "miskatonic:wilmarthExaminesEntry";
         static final String LIBRARIAN_REDACTS               = "miskatonic:librarianRedactsOutput";
@@ -604,10 +606,6 @@ class PostEnforcePolicyEnforcementPointTests {
         static final String MADNESS_OVERTAKES_READER        = "miskatonic:madnessOvertakesReaderConsumer";
         static final String NYARLATHOTEP_REWRITES_THROWABLE = "miskatonic:nyarlathotepRewritesThrowable";
         static final String KEEPER_LOGS_ERRORS              = "miskatonic:keeperLogsErrors";
-
-        private Obligation() {
-            // constants only
-        }
     }
 
     static class ArchivistJournal {

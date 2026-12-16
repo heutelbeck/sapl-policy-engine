@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import io.sapl.node.cli.SaplNodeCli;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import picocli.CommandLine;
 import picocli.CommandLine.Model.ArgGroupSpec;
@@ -43,7 +44,8 @@ import picocli.CommandLine.Model.PositionalParamSpec;
  *
  * @see SaplNodeCli
  */
-public final class CliReferenceMarkdownGenerator {
+@UtilityClass
+public class CliReferenceMarkdownGenerator {
 
     private static final String OUTPUT_FILE = "7_9_CommandLine.md";
 
@@ -53,9 +55,6 @@ public final class CliReferenceMarkdownGenerator {
     private static final Pattern FLAG_TOKENS    = Pattern.compile("(?<=\\s|^)(--?[a-z][-a-z]*)(?=\\s|[,;:]|$)");
     private static final Pattern NAME_TOKENS    = Pattern
             .compile("(?<=\\s|^)(pdp\\.json|application\\.yml|SAPL_[A-Z_]+|\\.sapl(?:bundle)?)(?=[\\s.,;:]|$)");
-
-    private CliReferenceMarkdownGenerator() {
-    }
 
     /**
      * Entry point. Accepts a single argument: the output directory path.

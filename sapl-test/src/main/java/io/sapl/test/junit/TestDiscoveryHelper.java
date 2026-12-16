@@ -17,17 +17,16 @@
  */
 package io.sapl.test.junit;
 
+import lombok.experimental.UtilityClass;
 import org.apache.commons.io.FileUtils;
 
 import java.util.List;
 
+@UtilityClass
 class TestDiscoveryHelper {
 
     private static final String[] SAPL_TEST_FILE_EXTENSIONS = { "sapltest" };
     public static final String    RESOURCES_ROOT            = "src/test/resources";
-
-    private TestDiscoveryHelper() {
-    }
 
     /**
      * Discovers all SAPL test files in the test resources directory.

@@ -18,6 +18,7 @@
 package io.sapl.test.junit;
 
 import io.sapl.test.plain.SaplDocument;
+import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
@@ -35,14 +36,12 @@ import java.util.function.UnaryOperator;
  * Helper class for discovering SAPL policy files from the classpath.
  */
 @Slf4j
+@UtilityClass
 class PolicyDiscoveryHelper {
 
     static final String           WARN_FAILED_TO_READ_POLICY = "Failed to read policy file {}: {}";
     private static final String[] SAPL_FILE_EXTENSIONS       = { "sapl" };
     public static final String    RESOURCES_ROOT             = "src/main/resources";
-
-    private PolicyDiscoveryHelper() {
-    }
 
     /**
      * Discovers all SAPL policy files from the resources root.

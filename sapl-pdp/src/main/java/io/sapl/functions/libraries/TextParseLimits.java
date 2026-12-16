@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.libraries;
 
+import lombok.experimental.UtilityClass;
 import tools.jackson.core.StreamReadConstraints;
 
 /**
@@ -29,16 +30,14 @@ import tools.jackson.core.StreamReadConstraints;
  * pin nesting depth and number length independent of shifting third-party
  * defaults.
  */
-final class TextParseLimits {
+@UtilityClass
+class TextParseLimits {
 
     static final int    MAX_INPUT_CHARS       = 1024 * 1024;
     static final String ERROR_INPUT_TOO_LARGE = "Input exceeds the maximum length of %s characters.";
 
     static final StreamReadConstraints STREAM_READ_CONSTRAINTS = StreamReadConstraints.builder().maxNestingDepth(500)
             .maxNumberLength(1000).maxStringLength(MAX_INPUT_CHARS).build();
-
-    private TextParseLimits() {
-    }
 
     static boolean exceedsMaxInput(String text) {
         return text.length() > MAX_INPUT_CHARS;

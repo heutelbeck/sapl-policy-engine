@@ -28,6 +28,7 @@ import org.springframework.security.access.AccessDeniedException;
 import io.sapl.spring.pep.constraints.EnforcementPlan;
 import io.sapl.spring.pep.constraints.Signal.MongoDbQueryShimSignal;
 import io.sapl.spring.util.Maybe.Present;
+import lombok.experimental.UtilityClass;
 import lombok.val;
 
 /**
@@ -41,7 +42,8 @@ import lombok.val;
  * versus inline on the blocking thread-local), so everything that decides
  * <em>what</em> to do lives here.
  */
-final class MongoShimSupport {
+@UtilityClass
+class MongoShimSupport {
 
     static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED     = "Access Denied. A MongoDB query-rewriting obligation handler failed.";
     static final String ERROR_ACCESS_DENIED_UNSUPPORTED_OPERATION = "Access Denied. A MongoDB query-rewriting obligation is in force but the requested operation cannot be narrowed by a row-level query.";
@@ -65,9 +67,6 @@ final class MongoShimSupport {
     private static final String FLUENT_PACKAGE_PREFIX  = "org.springframework.data.mongodb.core.";
     private static final String REACTIVE_FLUENT_PREFIX = FLUENT_PACKAGE_PREFIX + "Reactive";
     private static final String BLOCKING_FLUENT_PREFIX = FLUENT_PACKAGE_PREFIX + "Executable";
-
-    private MongoShimSupport() {
-    }
 
     static boolean isFluentFindEntry(Method method) {
         return method.getParameterCount() == 1 && METHOD_QUERY.equals(method.getName())

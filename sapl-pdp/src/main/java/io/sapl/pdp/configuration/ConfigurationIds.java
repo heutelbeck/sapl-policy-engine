@@ -29,6 +29,7 @@ import java.util.TreeMap;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 
+import lombok.experimental.UtilityClass;
 import lombok.val;
 
 /**
@@ -49,7 +50,8 @@ import lombok.val;
  * {@code /} and {@code \}.
  * </p>
  */
-public final class ConfigurationIds {
+@UtilityClass
+public class ConfigurationIds {
 
     /** Maximum length of a configuration id in characters. */
     public static final int MAX_CONFIGURATION_ID_LENGTH = 256;
@@ -63,9 +65,6 @@ public final class ConfigurationIds {
 
     static final String ERROR_CONFIGURATION_ID_INVALID     = "Configuration id '%s' is invalid. " + VALIDITY_RULE;
     static final String ERROR_HASH_ALGORITHM_NOT_AVAILABLE = "%s not available.";
-
-    private ConfigurationIds() {
-    }
 
     /**
      * The canonical entry set of a complete assembled configuration: the
