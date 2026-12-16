@@ -46,19 +46,15 @@
   //     "maxTokenLifetimeSeconds": 3600
   //   },
   //
-  //   // Schema registry for $ref resolution in enforced schemas.
-  //   // Each entry must have a "$id" field. Policies reference these
-  //   // via $ref in their schema declarations.
-  //   "schemas": [
-  //     {
-  //       "$id": "https://example.com/address",
-  //       "type": "object",
-  //       "properties": {
-  //         "city": { "type": "string" },
-  //         "zip": { "type": "string" }
-  //       }
+  //   // A variable schema. A schema of a policy references it
+  //   // as {"$ref": "sapl:variable:address"}.
+  //   "address": {
+  //     "type": "object",
+  //     "properties": {
+  //       "city": { "type": "string" },
+  //       "zip": { "type": "string" }
   //     }
-  //   ]
+  //   }
   // }
 
   // Secrets available to policies via the secrets PIP.

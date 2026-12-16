@@ -50,8 +50,9 @@ import lombok.val;
  * An enforced schema is part of the applicability of its document. A
  * subscription that violates it makes the document not applicable, and a
  * subscription that cannot be validated is an error unless another condition is
- * false. The subject schema of these documents demands an object. A subject
- * with a property name longer than the text limit cannot be validated.
+ * false. The subject schema of these documents demands an object of texts
+ * that a pattern searches. A subject with a text longer than the text limit
+ * cannot be validated.
  */
 @DisplayName("Enforced schemas of a document")
 class EnforcedSchemaTests {
@@ -59,25 +60,26 @@ class EnforcedSchemaTests {
     private static final String COMPLIANT    = "{}";
     private static final String VIOLATING    = "1";
     private static final String UNSEARCHABLE = """
-            {"123456789": 1}""";
+            {"a": "123456789"}""";
 
     private static final String SUBJECT_SCHEMA = """
-            subject enforced schema { "type": "object" }
+            subject enforced schema {
+                "type": "object",
+                "additionalProperties": { "type": "string", "pattern": "^1" }
+            }
             """;
 
     private static final String POLICY = """
-            policy "p"
-            permit
-                %s
-            """;
+            policy "p" \
+            permit \
+                %s""";
 
     private static final String POLICY_SET = """
-            set "s"
-            priority permit or abstain errors propagate
-            %s
-            policy "p"
-            permit
-            """;
+            set "s" \
+            priority permit or abstain errors propagate \
+            %s \
+            policy "p" \
+            permit""";
 
     private static final String PURE_BODY   = "resource == \"data\";";
     private static final String STREAM_BODY = "<test.attr>;";
@@ -181,8 +183,7 @@ class EnforcedSchemaTests {
 
     private static EvaluationContext subscription(String subjectJson, String resourceJson) {
         return subscriptionContext("""
-                {"subject": %s, "action": "read", "resource": %s}
-                """.formatted(subjectJson, resourceJson));
+                {"subject": %s, "action": "read", "resource": %s}""".formatted(subjectJson, resourceJson));
     }
 
 }

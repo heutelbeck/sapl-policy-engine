@@ -117,11 +117,6 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- JSON schema validation (uses Jackson 2 internally) -->
-        <dependency>
-            <groupId>com.networknt</groupId>
-            <artifactId>json-schema-validator</artifactId>
-        </dependency>
         <!-- Linear time regular expressions -->
         <dependency>
             <groupId>com.heutelbeck</groupId>

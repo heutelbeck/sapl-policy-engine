@@ -44,8 +44,10 @@ Both `@Attribute` and `@EnvironmentAttribute` support the same annotation attrib
 |----------------|-------------------------------------------------------|------------------|
 | `name`         | Attribute name in SAPL (overrides Java method name)   | Method name      |
 | `docs`         | Attribute documentation                               | `""`             |
-| `schema`       | Inline JSON schema for the return value               | `""`             |
-| `pathToSchema` | Classpath path to a JSON schema file                  | `""`             |
+| `schema`       | Inline schema of the return value in the [SAPL profile of JSON Schema](../2_10_Schemas/) | `""` |
+| `pathToSchema` | Classpath path to a file with such a schema           | `""`             |
+
+The editors propose the paths of the return value from this schema. A schema outside the profile gives no proposals.
 
 The name of a PIP and the name of an attribute must be names that a policy can write without backticks. A keyword of the SAPL language such as `all`, `in` or `transform` is refused, and the PDP does not load a PIP with such a name. The [reserved identifiers](../2_7_Expressions/#reserved-identifiers), such as `first` or `subject`, are allowed, because the language accepts them in attribute names.
 

@@ -34,9 +34,11 @@ Methods annotated with `@Function` are exposed as SAPL functions:
 |----------------|-------------------------------------------------------|------------------|
 | `name`         | Function name in SAPL (overrides Java method name)    | Method name      |
 | `docs`         | Function documentation                                | `""`             |
-| `schema`       | Inline JSON schema for the return value               | `""`             |
-| `pathToSchema` | Classpath path to a JSON schema file                  | `""`             |
+| `schema`       | Inline schema of the return value in the [SAPL profile of JSON Schema](../2_10_Schemas/) | `""` |
+| `pathToSchema` | Classpath path to a file with such a schema           | `""`             |
 | `acceptsErrors`| Whether the function receives errors as arguments     | `false`          |
+
+The editors propose the paths of the return value from this schema. A schema outside the profile gives no proposals.
 
 The name of a library and the name of a function must be names that a policy can write without backticks. A keyword of the SAPL language such as `all`, `in` or `transform` is refused, and the PDP does not load a library with such a name. The [reserved identifiers](../2_7_Expressions/#reserved-identifiers), such as `first` or `subject`, are allowed, because the language accepts them in function names.
 

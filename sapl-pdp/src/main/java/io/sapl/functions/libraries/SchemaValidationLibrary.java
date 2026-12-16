@@ -28,13 +28,12 @@ import io.sapl.schema.InvalidSchemaException;
 import io.sapl.schema.Schema;
 import io.sapl.schema.SchemaLimits;
 import io.sapl.schema.ValidationError;
-import io.sapl.schema.ValidationReason;
 import io.sapl.schema.ValidationReport;
 import lombok.val;
 
-import java.util.EnumSet;
-import java.util.Optional;
-import java.util.Set;
+import static io.sapl.compiler.util.SchemaCompliance.complianceOf;
+import static io.sapl.compiler.util.SchemaCompliance.limitsWith;
+import static io.sapl.compiler.util.SchemaCompliance.uncheckedErrorOf;
 
 /**
  * Tests values against schemas of the
@@ -139,7 +138,7 @@ public class SchemaValidationLibrary {
             and so is a variable schema it references. The same holds for a reference
             to a variable schema that is not given.
 
-            A value that a limit keeps from being checked is an error, never a value that
+            A value that cannot be checked is an error, never a value that
             is not compliant, so that a negated check cannot let it through. That is a
             value nested deeper than 256 levels, a text longer than 65536 bytes of UTF-8
             that a pattern would search, and a text that is no well-formed Unicode text,
@@ -220,8 +219,7 @@ public class SchemaValidationLibrary {
             | Length of a searched text in UTF-8 bytes               | 65536   | Error of the call  |
             """;
 
-    static final String ERROR_INVALID_SCHEMA  = "The schema is invalid: %s";
-    static final String ERROR_VALUE_UNCHECKED = "The value at '%s' was not checked against the keyword at '%s' because of the limit %s.";
+    static final String ERROR_INVALID_SCHEMA = "The schema is invalid: %s";
 
     private static final String RETURNS_BOOLEAN = """
             {
@@ -285,17 +283,14 @@ public class SchemaValidationLibrary {
     private static final String FIELD_VALUE_POINTER     = "valuePointer";
     private static final String FIELD_VARIABLE          = "variable";
 
-    private static final Set<ValidationReason> LIMIT_REASONS = EnumSet.of(ValidationReason.DEPTH,
-            ValidationReason.REGEX_FAILURE, ValidationReason.REGEX_LIMIT);
-
-    private static final SchemaLimits LIMITS = limitsOfFunctions();
+    private static final SchemaLimits LIMITS = limitsWith(LinearRegex.LIMITS);
 
     @Function(docs = """
             ```isCompliant(value, schema)```: Tests whether the `value` is compliant with the
             `schema`, a schema of the
             [SAPL profile of JSON Schema 2020-12](https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json). Returns `true` or
             `false`. An undefined value is not compliant. A schema outside the profile, and a
-            value that a limit keeps from being checked, are errors.
+            value that cannot be checked, are errors.
 
             **Example:**
             ```sapl
@@ -333,11 +328,7 @@ public class SchemaValidationLibrary {
             return schema;
         }
         try {
-            val compiled = Schema.compile(schema, schemas, LIMITS);
-            if (compiled.isValid(value)) {
-                return Value.TRUE;
-            }
-            return firstUncheckedError(compiled.validate(value)).orElse(Value.FALSE);
+            return complianceOf(Schema.compile(schema, schemas, LIMITS), value);
         } catch (InvalidSchemaException e) {
             return Value.error(ERROR_INVALID_SCHEMA, e.getMessage());
         }
@@ -347,7 +338,7 @@ public class SchemaValidationLibrary {
             ```validate(value, schema)```: Validates the `value` against the `schema` and
             returns a report: `{"valid": Boolean, "truncated": Boolean, "errors": [...]}`.
             Each error has `valuePointer`, `schemaPointer` and `reason`. A schema outside the
-            profile, and a value that a limit keeps from being checked, are errors.
+            profile, and a value that cannot be checked, are errors.
 
             **Example:**
             ```sapl
@@ -386,16 +377,10 @@ public class SchemaValidationLibrary {
         }
         try {
             val report = Schema.compile(schema, schemas, LIMITS).validate(value);
-            return firstUncheckedError(report).orElseGet(() -> reportOf(report));
+            return uncheckedErrorOf(report).orElseGet(() -> reportOf(report));
         } catch (InvalidSchemaException e) {
             return Value.error(ERROR_INVALID_SCHEMA, e.getMessage());
         }
-    }
-
-    private static Optional<Value> firstUncheckedError(ValidationReport report) {
-        return report.errors().stream().filter(error -> LIMIT_REASONS.contains(error.reason())).findFirst()
-                .map(error -> Value.error(ERROR_VALUE_UNCHECKED, error.valuePointer(), error.schemaPointer(),
-                        error.reason()));
     }
 
     private static Value reportOf(ValidationReport report) {
@@ -420,11 +405,5 @@ public class SchemaValidationLibrary {
             builder.put(FIELD_REFERENCE_POINTER, Value.of(referencePointer));
         }
         return builder.build();
-    }
-
-    private static SchemaLimits limitsOfFunctions() {
-        val defaults = SchemaLimits.defaults();
-        return new SchemaLimits(defaults.maxValueDepthLevels(), defaults.maxSchemaNodes(), defaults.maxSchemaValues(),
-                defaults.maxErrors(), LinearRegex.LIMITS);
     }
 }

@@ -17,9 +17,9 @@
  */
 package io.sapl.compiler.policy;
 
-import com.networknt.schema.*;
 import io.sapl.api.model.*;
 import io.sapl.api.shared.ValueKindNames;
+import io.sapl.ast.Expression;
 import io.sapl.ast.SchemaCondition;
 import io.sapl.ast.SchemaStatement;
 import io.sapl.ast.SubscriptionElement;
@@ -27,29 +27,20 @@ import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.ExpressionCompiler;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.SemanticHashing;
-import io.sapl.compiler.util.LinearRegularExpressionFactory;
-import io.sapl.compiler.util.SchemaApplicationDepth.SchemaApplication;
-import io.sapl.compiler.util.SchemaErrors;
+import io.sapl.schema.InvalidSchemaException;
+import io.sapl.schema.Schema;
+import io.sapl.schema.SchemaLimits;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentSkipListSet;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
-import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
+import static io.sapl.compiler.util.SchemaCompliance.complianceOf;
+import static io.sapl.compiler.util.SchemaCompliance.limitsWith;
 
 /**
  * Compiles schema statements into pre-compiled PureOperators that validate
@@ -58,33 +49,44 @@ import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
  * Schema expressions are validated at compile time and must be:
  * <ul>
  * <li>Constant object literals (not runtime expressions)</li>
- * <li>Valid JSON Schema objects of their dialect (schemas using {@code $ref}
- * are resolved against the SCHEMAS pdp.json variable, and a schema read from
- * there must be a valid JSON Schema of its dialect as well)</li>
+ * <li>Schemas of the SAPL profile of JSON Schema 2020-12. A reference
+ * {@code sapl:variable:name} names the schema that the PDP variable
+ * {@code name} holds, and that schema must be a schema of the profile as
+ * well.</li>
  * </ul>
  * <p>
- * Only schemas with {@code enforced = true} are compiled into the validator.
+ * Every schema of a document is compiled, also one that is not enforced and
+ * one of a variable definition, so that a schema outside the profile refuses
+ * the document. Only schemas with {@code enforced = true} become part of the
+ * validator.
  * Multiple schemas for the same subscription element use OR semantics
  * (at least one must pass). Schemas for different elements use AND semantics
  * (all elements must pass).
  * <p>
- * Pre-compilation provides significant performance benefits by parsing and
- * compiling the JSON schema once at compile time rather than on every
- * evaluation.
+ * Each schema is compiled once, when the document is compiled, so evaluation
+ * only walks the subscription element.
  */
 @UtilityClass
 public class SchemaValidatorCompiler {
 
-    static final String ERROR_SCHEMA_EVALUATION_FAILED   = "Schema expression evaluation failed: %s";
-    static final String ERROR_SCHEMA_INVALID_JSON_SCHEMA = "Invalid JSON Schema: %s";
-    static final String ERROR_SCHEMA_MUST_BE_CONSTANT    = "Schema must be a constant object literal, not a runtime expression. "
+    static final String ERROR_SCHEMA_EVALUATION_FAILED = "Schema expression evaluation failed: %s";
+    static final String ERROR_SCHEMA_INVALID           = "The schema is invalid: %s";
+    static final String ERROR_SCHEMA_MUST_BE_CONSTANT  = "Schema must be a constant object literal, not a runtime expression. "
             + "Variable references and function calls are not allowed in schema definitions.";
-    static final String ERROR_SCHEMA_MUST_BE_OBJECT      = "Schema must be an object, got: %s.";
-    static final String ERROR_SCHEMA_VALIDATION_FAILED   = "Schema validation failed: %s";
+    static final String ERROR_SCHEMA_MUST_BE_OBJECT    = "Schema must be an object, got: %s.";
 
-    private static final String INLINE_SCHEMA   = "mem://inline";
-    private static final String SCHEMA_ID_FIELD = "$id";
-
+    /**
+     * Compiles the schemas of a schema condition and builds one validator of the
+     * subscription from the enforced ones.
+     *
+     * @param schemaCondition the schema condition of a document, or null if the
+     * document has none
+     * @param ctx the compilation context with the PDP variables and the regex
+     * limits
+     * @return the validator, or {@code TRUE} if no schema is enforced
+     * @throws SaplCompilerException if a schema is no constant object
+     * or no schema of the SAPL profile of JSON Schema
+     */
     public static CompiledExpression compileValidator(@Nullable SchemaCondition schemaCondition,
             CompilationContext ctx) {
         if (schemaCondition == null || schemaCondition.schemas().isEmpty()) {
@@ -93,22 +95,31 @@ public class SchemaValidatorCompiler {
         return compileValidator(schemaCondition.schemas(), ctx);
     }
 
+    /**
+     * Compiles the schemas of the schema statements and builds one validator of
+     * the subscription from the enforced ones.
+     *
+     * @param schemas the schema statements of a document
+     * @param ctx the compilation context with the PDP variables and the regex
+     * limits
+     * @return the validator, or {@code TRUE} if no schema is enforced
+     * @throws SaplCompilerException if a schema is no constant object
+     * or no schema of the SAPL profile of JSON Schema
+     */
     public static CompiledExpression compileValidator(@NonNull List<SchemaStatement> schemas, CompilationContext ctx) {
-        val enforced = schemas.stream().filter(SchemaStatement::enforced).toList();
-        if (enforced.isEmpty()) {
+        val limits = limitsWith(ctx.regexLimits());
+        // Elements keep the order in which their first enforced schema is declared.
+        val validatorsByElement = new LinkedHashMap<SubscriptionElement, List<PrecompiledSchemaValidator>>();
+        for (val schema : schemas) {
+            val validator = compileSchemaValidator(schema, ctx, limits);
+            if (schema.enforced()) {
+                validatorsByElement.computeIfAbsent(schema.element(), element -> new ArrayList<>()).add(validator);
+            }
+        }
+        if (validatorsByElement.isEmpty()) {
             return Value.TRUE;
         }
-        val providedSchemas  = providedSchemas(ctx);
-        val sourcesByDialect = new EnumMap<SpecificationVersion, SchemaSource>(SpecificationVersion.class);
-        // A provided schema that declares no dialect is read by the dialect of the schema
-        // that references it, so the schemas of each dialect have a source of their own.
-        final Function<SpecificationVersion, SchemaSource> sourceByDialect = dialect -> sourcesByDialect
-                .computeIfAbsent(dialect, sourceDialect -> buildSchemaSource(ctx, providedSchemas, sourceDialect));
-        // Elements keep the order in which their first schema is declared.
-        val validatorsByElement = enforced.stream()
-                .collect(Collectors.groupingBy(SchemaStatement::element, LinkedHashMap::new, Collectors
-                        .mapping(schema -> compileSchemaValidator(schema, ctx, sourceByDialect), Collectors.toList())));
-        val elementValidators   = new ArrayList<PureOperator>();
+        val elementValidators = new ArrayList<PureOperator>();
         for (val validators : validatorsByElement.values()) {
             if (validators.size() == 1) {
                 elementValidators.add(validators.getFirst());
@@ -122,165 +133,85 @@ public class SchemaValidatorCompiler {
         return new CombinedElementValidator(elementValidators);
     }
 
+    /**
+     * Compiles the schemas of a variable definition. They only serve the
+     * editors, but a schema outside the profile refuses the document as for a
+     * schema statement.
+     *
+     * @param schemas the schema expressions of a variable definition
+     * @param ctx the compilation context with the PDP variables and the regex
+     * limits
+     * @throws SaplCompilerException if a schema is no constant object or no
+     * schema of the SAPL profile of JSON Schema
+     */
+    public static void compileVariableSchemas(@NonNull List<Expression> schemas, CompilationContext ctx) {
+        val limits = limitsWith(ctx.regexLimits());
+        for (val schema : schemas) {
+            compiledSchema(schema, schema.location(), ctx, limits);
+        }
+    }
+
     private static PrecompiledSchemaValidator compileSchemaValidator(SchemaStatement schema, CompilationContext ctx,
-            Function<SpecificationVersion, SchemaSource> sourceByDialect) {
-        val compiledSchema = ExpressionCompiler.compile(schema.schema(), ctx);
-        val location       = schema.location();
-        return switch (compiledSchema) {
+            SchemaLimits limits) {
+        val compiled = compiledSchema(schema.schema(), schema.location(), ctx, limits);
+        return new PrecompiledSchemaValidator(schema.element(), compiled.source(), compiled.schema(),
+                schema.location());
+    }
+
+    private static CompiledSchema compiledSchema(Expression schemaExpression, SourceLocation location,
+            CompilationContext ctx, SchemaLimits limits) {
+        val compiledExpression = ExpressionCompiler.compile(schemaExpression, ctx);
+        return switch (compiledExpression) {
         case ErrorValue error           ->
             throw new SaplCompilerException(ERROR_SCHEMA_EVALUATION_FAILED.formatted(error.message()), location);
         case PureOperator ignored       -> throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_CONSTANT, location);
         case StreamOperator ignored     -> throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_CONSTANT, location);
-        case ObjectValue constantSchema -> createPrecompiledValidator(schema.element(), constantSchema, location,
-                sourceByDialect, ctx.regexLimits().maxTextBytes());
+        case ObjectValue constantSchema -> compiledSchema(constantSchema, ctx, limits, location);
         case Value other                ->
             throw new SaplCompilerException(ERROR_SCHEMA_MUST_BE_OBJECT.formatted(ValueKindNames.of(other)), location);
         };
     }
 
-    private static PrecompiledSchemaValidator createPrecompiledValidator(SubscriptionElement element,
-            ObjectValue constantSchema, SourceLocation location,
-            Function<SpecificationVersion, SchemaSource> sourceByDialect, int maxTextBytes) {
+    private static CompiledSchema compiledSchema(ObjectValue constantSchema, CompilationContext ctx,
+            SchemaLimits limits, SourceLocation location) {
         try {
-            val schemaNode         = ValueJsonMarshaller.toJsonNode(constantSchema);
-            val source             = sourceByDialect
-                    .apply(SpecificationVersion.fromSchemaNode(schemaNode).orElse(SpecificationVersion.DRAFT_2020_12));
-            val application        = applicationOf(schemaNode, source.providedSchemas());
-            val applicationProblem = application.problem();
-            if (applicationProblem.isPresent()) {
-                throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(applicationProblem.get()),
-                        location);
-            }
-            val precompiledSchema = source.registry().getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
-            precompiledSchema.initializeValidators();
-            val problem = problemOfSchemas(source, precompiledSchema);
-            if (problem.isPresent()) {
-                throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(problem.get()), location);
-            }
-            return new PrecompiledSchemaValidator(element, constantSchema, precompiledSchema, application, maxTextBytes,
-                    location);
-        } catch (SchemaException e) {
-            throw new SaplCompilerException(SchemaErrors.describe(e, ERROR_SCHEMA_INVALID_JSON_SCHEMA), e, location);
-        } catch (IllegalArgumentException e) {
-            throw new SaplCompilerException(ERROR_SCHEMA_INVALID_JSON_SCHEMA.formatted(e.getMessage()), e, location);
+            return new CompiledSchema(constantSchema,
+                    Schema.compile(constantSchema, ctx.getData().variables(), limits));
+        } catch (InvalidSchemaException e) {
+            throw new SaplCompilerException(ERROR_SCHEMA_INVALID.formatted(e.getMessage()), e, location);
         }
     }
 
-    // A schema that is no JSON Schema of its dialect is a mistake of its author. The
-    // validator would read it and accept or reject subscriptions by that mistake. A
-    // provided schema is part of a document only if a schema of the document references it.
-    private static Optional<String> problemOfSchemas(SchemaSource source, Schema schema) {
-        val registry = source.registry();
-        val problem  = problemOf(registry, schema, INLINE_SCHEMA);
-        if (problem.isPresent()) {
-            return problem;
-        }
-        return source.referencedSchemaIds().stream()
-                .map(id -> problemOf(registry, registry.getSchema(SchemaLocation.of(id)), id)).flatMap(Optional::stream)
-                .findFirst();
-    }
-
-    private static SchemaSource buildSchemaSource(CompilationContext ctx, Map<String, JsonNode> providedSchemas,
-            SpecificationVersion dialect) {
-        val referencedSchemaIds = new ConcurrentSkipListSet<String>();
-        val registry            = buildSchemaRegistry(ctx, providedSchemas, referencedSchemaIds, dialect);
-        return new SchemaSource(registry, providedSchemas, referencedSchemaIds);
-    }
-
-    private static Map<String, JsonNode> providedSchemas(CompilationContext ctx) {
-        val providedSchemas = new HashMap<String, JsonNode>();
-        if (ctx.getData().variables().get("schemas") instanceof ArrayValue schemas) {
-            for (val schema : schemas) {
-                if (schema instanceof ObjectValue obj && obj.containsKey(SCHEMA_ID_FIELD)) {
-                    val id = obj.get(SCHEMA_ID_FIELD);
-                    if (id instanceof TextValue(String value)) {
-                        providedSchemas.put(value, ValueJsonMarshaller.toJsonNode(obj));
-                    }
-                }
-            }
-        }
-        return providedSchemas;
-    }
-
-    private static SchemaRegistry buildSchemaRegistry(CompilationContext ctx, Map<String, JsonNode> providedSchemas,
-            Set<String> referencedSchemaIds, SpecificationVersion dialect) {
-        val limits = ctx.regexLimits();
-        if (providedSchemas.isEmpty()) {
-            return SchemaRegistry.withDefaultDialect(dialect,
-                    builder -> LinearRegularExpressionFactory.applyTo(builder, limits));
-        }
-        return SchemaRegistry.withDefaultDialect(dialect, builder -> {
-            builder.schemas(id -> {
-                val schema = providedSchemas.get(id);
-                if (schema == null) {
-                    return null;
-                }
-                referencedSchemaIds.add(id);
-                return schema.toString();
-            });
-            LinearRegularExpressionFactory.applyTo(builder, limits);
-        });
-    }
-
-    /**
-     * The registry the schemas of a document that declare one dialect are read
-     * with, the provided schemas by their {@code $id}, and the ids of those the
-     * registry has read because the schemas of the document reference them.
-     */
-    private record SchemaSource(
-            SchemaRegistry registry,
-            Map<String, JsonNode> providedSchemas,
-            Set<String> referencedSchemaIds) {}
+    private record CompiledSchema(ObjectValue source, Schema schema) {}
 
     record PrecompiledSchemaValidator(
             SubscriptionElement element,
             ObjectValue schemaSource,
             Schema schema,
-            SchemaApplication application,
-            int maxTextBytes,
             SourceLocation location) implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(PrecompiledSchemaValidator.class);
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            val elementValue = getSubscriptionElement(ctx);
-            if (elementValue instanceof ErrorValue) {
-                return elementValue;
-            }
-            JsonNode elementNode;
-            try {
-                elementNode = ValueJsonMarshaller.toJsonNode(elementValue);
-            } catch (Throwable e) {
-                return validationFailed(e);
-            }
-            return validate(elementNode);
+            return validate(getSubscriptionElement(ctx));
         }
 
         /**
-         * Validates the subscription element in the form the schema library reads.
+         * Validates the subscription element.
          *
-         * @param elementNode the subscription element
-         * @return TRUE if the element conforms, FALSE if it does not, an error if the
-         * validation fails
+         * @param elementValue the subscription element
+         * @return TRUE if the element conforms, FALSE if it does not, an error if
+         * the element is an error or a part of it could not be checked
          */
-        Value validate(JsonNode elementNode) {
-            try {
-                val problem = application.problemOfApplyingTo(elementNode);
-                if (problem.isPresent()) {
-                    return Value.error(ERROR_SCHEMA_VALIDATION_FAILED.formatted(problem.get()), location);
-                }
-                LinearRegularExpressionFactory.requireSearchablePropertyNames(elementNode, maxTextBytes);
-                val messages = schema.validate(elementNode);
-                return messages.isEmpty() ? Value.TRUE : Value.FALSE;
-            } catch (Throwable e) {
-                return validationFailed(e);
+        Value validate(Value elementValue) {
+            if (elementValue instanceof ErrorValue) {
+                return elementValue;
             }
-        }
-
-        // Third-party validation on hostile input must never crash evaluation. Surface
-        // an ErrorValue.
-        Value validationFailed(Throwable e) {
-            return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED), location);
+            val compliance = complianceOf(schema, elementValue);
+            if (compliance instanceof ErrorValue error) {
+                return Value.error(error.message(), location);
+            }
+            return compliance;
         }
 
         Value getSubscriptionElement(EvaluationContext ctx) {
@@ -312,23 +243,12 @@ public class SchemaValidatorCompiler {
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            val first        = validators.getFirst();
-            val elementValue = first.getSubscriptionElement(ctx);
-            if (elementValue instanceof ErrorValue) {
-                return elementValue;
-            }
-            // All schemas of the element read the same form of it, so it is built once.
-            JsonNode elementNode;
-            try {
-                elementNode = ValueJsonMarshaller.toJsonNode(elementValue);
-            } catch (Throwable e) {
-                return first.validationFailed(e);
-            }
+            val elementValue = validators.getFirst().getSubscriptionElement(ctx);
             // Kleene OR: a TRUE from any schema wins even if another errors. Surface an
             // error only if none pass.
             ErrorValue firstError = null;
             for (val validator : validators) {
-                val result = validator.validate(elementNode);
+                val result = validator.validate(elementValue);
                 if (Value.TRUE.equals(result)) {
                     return Value.TRUE;
                 }
@@ -352,8 +272,8 @@ public class SchemaValidatorCompiler {
         @Override
         public long semanticHash() {
             long hash = KIND;
-            for (val v : validators) {
-                hash = SemanticHashing.ordered(hash, v.semanticHash());
+            for (val validator : validators) {
+                hash = SemanticHashing.ordered(hash, validator.semanticHash());
             }
             return hash;
         }
@@ -395,8 +315,8 @@ public class SchemaValidatorCompiler {
         @Override
         public long semanticHash() {
             long hash = KIND;
-            for (val v : elementValidators) {
-                hash = SemanticHashing.ordered(hash, v.semanticHash());
+            for (val validator : elementValidators) {
+                hash = SemanticHashing.ordered(hash, validator.semanticHash());
             }
             return hash;
         }

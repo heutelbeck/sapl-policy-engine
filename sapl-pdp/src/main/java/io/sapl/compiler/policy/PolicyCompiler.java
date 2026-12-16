@@ -402,7 +402,8 @@ public class PolicyCompiler {
         }
         for (Statement statement : statements) {
             switch (statement) {
-            case VariableDefinition(var name, var value, var ignored, var location) -> {
+            case VariableDefinition(var name, var value, var schemas, var location) -> {
+                SchemaValidatorCompiler.compileVariableSchemas(schemas, ctx);
                 // Do not add as guard !
                 if (!ctx.addLocalPolicyVariable(name, ExpressionCompiler.compile(value, ctx))) {
                     throw new SaplCompilerException(ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S.formatted(name), location);

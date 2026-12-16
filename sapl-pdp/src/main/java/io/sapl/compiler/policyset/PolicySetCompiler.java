@@ -100,6 +100,7 @@ public class PolicySetCompiler {
                 throw new SaplCompilerException(ERROR_VARIABLE_REDEFINITION.formatted(name),
                         variableDefinition.location());
             }
+            SchemaValidatorCompiler.compileVariableSchemas(variableDefinition.schemas(), ctx);
             val compiledVariable = ExpressionCompiler.compile(variableDefinition.value(), ctx);
             if (!ctx.addGlobalPolicySetVariable(variableDefinition.name(), compiledVariable)) {
                 throw new SaplCompilerException(ERROR_VARIABLE_REDEFINITION.formatted(name),

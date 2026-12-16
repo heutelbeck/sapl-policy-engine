@@ -164,7 +164,7 @@ permit
 
 A variable assignment starts with the keyword `var`, followed by an identifier, `=`, and an expression. The result can then be used in later statements within the same policy. This avoids redundant calculations or repeated calls to external attribute sources, and improves readability. Variable assignments always evaluate to `true`.
 
-A variable assignment can optionally include the keyword `schema` followed by one or more JSON schema expressions separated by `,`. These schemas are used by policy editors for code completion and do not affect evaluation.
+A variable assignment can optionally include the keyword `schema` followed by one or more schemas of the [SAPL profile of JSON Schema](../2_10_Schemas/), separated by `,`. These schemas are used by policy editors for code completion and do not affect evaluation. A schema outside the profile makes the document refused when it is loaded.
 
 {: .info }
 > Policy sets use a separate `for` target expression to control applicability. Individual policies express all conditions in the body. See [Policy Sets](../2_6_PolicySets/) for details.

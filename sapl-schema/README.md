@@ -38,7 +38,18 @@ and `jsonschema.validate(value, schema)` with the validation report as an object
 take an object of variable schemas as an optional third argument. A schema outside the
 profile is an error of the call. So is a value that is invalid with the reason `DEPTH`,
 `REGEX_LIMIT` or `REGEX_FAILURE`, so that a negated check cannot let a value through
-that a limit kept from being checked. An undefined value is not compliant.
+that could not be checked. An undefined value is not compliant.
+
+An enforced schema of a policy document is compiled once, when the document is loaded,
+with the regex limits of the compiler options of the PDP. A document whose enforced
+schema is outside the profile is refused. The PDP variables are its variable schemas,
+so `sapl:variable:address` names the schema that the PDP variable `address` holds. A
+subscription element that is valid makes the schema condition `true`, one that is
+invalid makes it `false`, and one that is invalid with the reason `DEPTH`,
+`REGEX_LIMIT` or `REGEX_FAILURE` makes it an error.
+
+The SAPL editors propose the paths of schemas of the profile, with the PDP variables as
+variable schemas.
 
 ## Vocabulary
 
