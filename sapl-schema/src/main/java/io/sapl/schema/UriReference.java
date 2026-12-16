@@ -187,43 +187,65 @@ class UriReference {
     /**
      * Reads pieces of 16 bits separated by colons. A double colon may stand
      * for one or more pieces of zeros, once. An IPv4 address may stand for the
-     * last two pieces. A piece that a period follows is the start of that IPv4
-     * address, which is why up to five hexadecimal digits are read ahead.
+     * last two pieces.
      *
      * @return the end of an IPv6 address, or REFUSED
      */
     private static int ipv6End(String text, int start) {
-        var compressed    = text.startsWith("::", start);
-        var index         = compressed ? start + 2 : start;
-        var pieces        = 0;
-        var pieceExpected = !compressed || !isAt(text, index, ']');
-        while (pieceExpected) {
+        if (text.startsWith("::", start)) {
+            return compressedEnd(text, start + 2, 0);
+        }
+        val head = piecesOf(text, start);
+        if (head.end() == REFUSED) {
+            return REFUSED;
+        }
+        if (!head.endsWithIpv4() && text.startsWith("::", head.end())) {
+            return compressedEnd(text, head.end() + 2, head.count());
+        }
+        return head.count() == IPV6_PIECES ? head.end() : REFUSED;
+    }
+
+    /**
+     * Reads the pieces after the double colon, which stands for at least one
+     * piece of zeros.
+     *
+     * @return the end of an IPv6 address, or REFUSED
+     */
+    private static int compressedEnd(String text, int start, int headCount) {
+        if (isAt(text, start, ']')) {
+            return headCount < IPV6_PIECES ? start : REFUSED;
+        }
+        val tail = piecesOf(text, start);
+        if (tail.end() == REFUSED || text.startsWith("::", tail.end())) {
+            return REFUSED;
+        }
+        return headCount + tail.count() < IPV6_PIECES ? tail.end() : REFUSED;
+    }
+
+    /**
+     * Reads pieces separated by single colons up to a double colon or the
+     * end of the address. A piece that a period follows is the start of an
+     * IPv4 address, which is why up to five hexadecimal digits are read ahead.
+     * The IPv4 address ends the pieces.
+     */
+    private static Pieces piecesOf(String text, int start) {
+        var index = start;
+        var count = 0;
+        while (true) {
             val digitsEnd = hexDigitsEnd(text, index, MAX_PIECE_DIGITS + 1);
             if (isAt(text, digitsEnd, '.')) {
-                index          = ipv4End(text, index);
-                pieces        += IPV4_PIECES;
-                pieceExpected  = false;
-            } else if (digitsEnd == index || digitsEnd - index > MAX_PIECE_DIGITS) {
-                return REFUSED;
-            } else {
-                index = digitsEnd;
-                pieces++;
-                if (text.startsWith("::", index)) {
-                    if (compressed) {
-                        return REFUSED;
-                    }
-                    compressed     = true;
-                    index         += 2;
-                    pieceExpected  = !isAt(text, index, ']');
-                } else if (isAt(text, index, ':')) {
-                    index++;
-                } else {
-                    pieceExpected = false;
-                }
+                return new Pieces(ipv4End(text, index), count + IPV4_PIECES, true);
             }
+            if (digitsEnd == index || digitsEnd - index > MAX_PIECE_DIGITS) {
+                return new Pieces(REFUSED, count, false);
+            }
+            count++;
+            index = digitsEnd;
+            if (!isAt(text, index, ':') || text.startsWith("::", index)) {
+                return new Pieces(index, count, false);
+            }
+            index++;
         }
-        val piecesComplete = compressed ? pieces < IPV6_PIECES : pieces == IPV6_PIECES;
-        return piecesComplete ? index : REFUSED;
     }
 
     /** @return the end of four decimal octets separated by periods, or REFUSED */
@@ -327,4 +349,7 @@ class UriReference {
         classes['?'] |= QUESTION_MARK;
         return classes;
     }
+
+    /** The end of pieces of an IPv6 address, or REFUSED, and their number. */
+    private record Pieces(int end, int count, boolean endsWithIpv4) {}
 }

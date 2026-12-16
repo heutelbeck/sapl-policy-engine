@@ -56,41 +56,28 @@ class DocumentSchemasTests {
 
     private static final String POLICY_SET_WITH_VARIABLE = "set \"s\" priority permit or abstain errors propagate %s policy \"p\" permit";
 
-    static Stream<Arguments> documentsWithSchemaOutsideProfile() {
+    static Stream<Arguments> refusedDocuments() {
         return Stream.of(
-                arguments("a schema of a policy that is not enforced",
+                arguments("a schema outside the profile of a policy that is not enforced",
                         POLICY_WITH_HEADER.formatted("subject schema " + OUTSIDE_PROFILE)),
-                arguments("a schema of a policy set that is not enforced",
+                arguments("a schema outside the profile of a policy set that is not enforced",
                         POLICY_SET_WITH_HEADER.formatted("subject schema " + OUTSIDE_PROFILE)),
-                arguments("a schema of a variable in a policy",
+                arguments("a schema outside the profile of a variable in a policy",
                         POLICY_WITH_BODY.formatted("var x = 1 schema " + OUTSIDE_PROFILE + ";")),
-                arguments("the second schema of a variable in a policy",
+                arguments("the second schema outside the profile of a variable in a policy",
                         POLICY_WITH_BODY.formatted("var x = 1 schema " + OF_PROFILE + ", " + OUTSIDE_PROFILE + ";")),
-                arguments("a schema of a variable in a policy set",
-                        POLICY_SET_WITH_VARIABLE.formatted("var x = 1 schema " + OUTSIDE_PROFILE + ";")));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("documentsWithSchemaOutsideProfile")
-    @DisplayName("A document with a schema outside the profile is refused when it is loaded")
-    void refusesDocumentWithSchemaOutsideProfile(String description, String document) {
-        val context = compilationContext();
-        assertThatThrownBy(() -> DocumentCompiler.compileDocument(document, context))
-                .isInstanceOf(SaplCompilerException.class);
-    }
-
-    static Stream<Arguments> documentsWithSchemaReadingSubscription() {
-        return Stream.of(
-                arguments("a schema of a policy that is not enforced",
+                arguments("a schema outside the profile of a variable in a policy set",
+                        POLICY_SET_WITH_VARIABLE.formatted("var x = 1 schema " + OUTSIDE_PROFILE + ";")),
+                arguments("a schema that reads the subscription of a policy that is not enforced",
                         POLICY_WITH_HEADER.formatted("subject schema resource")),
-                arguments("a schema of a variable in a policy",
+                arguments("a schema that reads the subscription of a variable in a policy",
                         POLICY_WITH_BODY.formatted("var x = 1 schema subject;")));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("documentsWithSchemaReadingSubscription")
-    @DisplayName("A document with a schema that reads the subscription is refused when it is loaded")
-    void refusesDocumentWithSchemaReadingSubscription(String description, String document) {
+    @MethodSource("refusedDocuments")
+    @DisplayName("A document with a schema outside the profile or one that reads the subscription is refused when it is loaded")
+    void refusesDocumentWithSchemaOutsideProfileOrReadingSubscription(String description, String document) {
         val context = compilationContext();
         assertThatThrownBy(() -> DocumentCompiler.compileDocument(document, context))
                 .isInstanceOf(SaplCompilerException.class);
