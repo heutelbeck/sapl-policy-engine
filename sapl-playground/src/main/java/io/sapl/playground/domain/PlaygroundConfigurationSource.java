@@ -23,7 +23,6 @@ import static io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode.PRIORI
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,9 +32,6 @@ import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
-import io.sapl.compiler.expressions.CompilationContext;
-import io.sapl.compiler.expressions.SaplCompilerException;
-import io.sapl.compiler.pdp.PdpCompiler;
 import io.sapl.pdp.configuration.PdpStatus;
 import io.sapl.pdp.configuration.PdpVoterSource;
 
@@ -115,30 +111,6 @@ public class PlaygroundConfigurationSource {
         val configuration = new PDPConfiguration(PDP_ID, configId, currentAlgorithm.get(), currentPolicySources.get(),
                 buildPdpData());
         pdpVoterSource.loadConfiguration(configuration);
-    }
-
-    /**
-     * Attempts to compile a policy source and returns any compile errors.
-     *
-     * @param source
-     * the SAPL policy source to compile
-     *
-     * @return optional containing the exception if compilation failed, empty if
-     * successful
-     */
-    public Optional<SaplCompilerException> tryCompile(String source) {
-        val compilationContext = new CompilationContext(PDP_ID, "validation", buildPdpData(),
-                pdpVoterSource.getPlugins().functionBroker());
-        val configuration      = new PDPConfiguration(PDP_ID, "validation", currentAlgorithm.get(), List.of(source),
-                buildPdpData());
-        try {
-            PdpCompiler.compilePDPConfiguration(configuration, compilationContext);
-            return Optional.empty();
-        } catch (SaplCompilerException exception) {
-            return Optional.of(exception);
-        } catch (Exception exception) {
-            return Optional.of(new SaplCompilerException(exception.getMessage(), exception));
-        }
     }
 
     private PdpData buildPdpData() {

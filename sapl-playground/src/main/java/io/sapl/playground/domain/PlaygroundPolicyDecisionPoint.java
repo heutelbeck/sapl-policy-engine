@@ -25,7 +25,6 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
-import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.document.TracedVote;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
@@ -40,7 +39,6 @@ import reactor.core.publisher.Flux;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * UI-scoped Policy Decision Point for the SAPL playground. Manages the embedded
@@ -138,21 +136,6 @@ public class PlaygroundPolicyDecisionPoint {
      */
     public PdpStatus getPdpStatus() {
         return configurationSource.getPdpStatus();
-    }
-
-    /**
-     * Attempts to compile a policy source and returns any compile errors. Useful
-     * for validating policies in editors
-     * before they are applied.
-     *
-     * @param source
-     * the SAPL policy source to compile
-     *
-     * @return optional containing the exception if compilation failed, empty if
-     * successful
-     */
-    public Optional<SaplCompilerException> tryCompile(String source) {
-        return configurationSource.tryCompile(source);
     }
 
 }
