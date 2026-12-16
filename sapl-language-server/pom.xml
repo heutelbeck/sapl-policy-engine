@@ -76,6 +76,11 @@
 			<artifactId>sapl-pdp</artifactId>
 			<version>${project.version}</version>
 		</dependency>
+		<dependency>
+			<groupId>${project.groupId}</groupId>
+			<artifactId>sapl-schema</artifactId>
+			<version>${project.version}</version>
+		</dependency>
 
 		<!-- LSP4J - Language Server Protocol implementation -->
 		<dependency>

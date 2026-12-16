@@ -19,7 +19,6 @@ package io.sapl.lsp.sapl.evaluation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -48,10 +47,9 @@ class ExpressionEvaluatorTests {
         val expression = onStackOf(LARGE_STACK_BYTES,
                 () -> new SAPLParser(new CommonTokenStream(new SAPLLexer(CharStreams.fromString(deep)))).expression());
 
-        val value = onStackOf(SMALL_STACK_BYTES,
-                () -> ExpressionEvaluator.evaluateExpressionToJsonNode(expression, config));
+        val value = onStackOf(SMALL_STACK_BYTES, () -> ExpressionEvaluator.evaluateExpression(expression, config));
 
-        assertThat(value).isEqualTo(Optional.empty());
+        assertThat(value).isEmpty();
     }
 
     private static <T> T onStackOf(int bytes, Supplier<T> supplier) throws Exception {

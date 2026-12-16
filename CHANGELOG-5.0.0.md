@@ -79,6 +79,7 @@
 - In the arguments of the function of a filter statement whose target has selection steps, `#` is the index or key of the part the function is applied to. `[10, 20] |- { @[*] : filter.replace(#) }` is `[0, 1]`. Before, `#` was `undefined` there.
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 - A policy set without an `errors` clause propagates its errors. Before, it abstained. Write `errors abstain` to keep the old behaviour.
+- The SAPL editors propose the paths of a schema of the SAPL profile of JSON Schema 2020-12 only, with the paths of the fields that a reference, `allOf` or a union adds. A reference `sapl:variable:name` names the schema that the PDP variable `name` holds. Before, the editors read any schema and found referenced schemas by their `$id` in the PDP variable `schemas`. The schemas of the Traccar attributes name the dialect 2020-12.
 
 ### Numbers and JSON
 

@@ -140,7 +140,7 @@ public class TraccarSchemata {
     public static final String GEOFENCE_SCHEMA = """
             {
               "$id": "https://traccar.org/geofence.schema.json",
-              "$schema": "http://json-schema.org/draft-07/schema#",
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
               "type": "object",
               "properties": {
                 "id":          { "type": "integer" },
@@ -155,7 +155,7 @@ public class TraccarSchemata {
 
     public static final String POINT_SCHEMA = """
             {
-              "$schema": "http://json-schema.org/draft-07/schema#",
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
               "$id": "https://geojson.org/schema/GeoJSON.json",
               "title": "GeoJSON Point",
               "type": "object",

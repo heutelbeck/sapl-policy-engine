@@ -21,15 +21,15 @@ import java.util.HashMap;
 import java.util.Map;
 
 import lombok.val;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.JsonNode;
 
 import io.sapl.api.documentation.DocumentationBundle;
 import io.sapl.api.documentation.EntryDocumentation;
 import io.sapl.api.documentation.EntryType;
 import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.api.functions.FunctionBroker;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 
 /**
  * Configuration for the SAPL Language Server.
@@ -49,8 +49,6 @@ public record LSPConfiguration(
         DocumentationBundle documentationBundle,
         Map<String, Value> variables,
         FunctionBroker functionBroker) {
-
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     /** Cached minimal configuration, loaded once on first access. */
     private static volatile LSPConfiguration minimalInstance;
@@ -77,17 +75,11 @@ public record LSPConfiguration(
      *
      * @return map of code template to schema, or empty map if no schemas defined
      */
-    public Map<String, JsonNode> getFunctionSchemas() {
-        val schemas = new HashMap<String, JsonNode>();
+    public Map<String, Value> getFunctionSchemas() {
+        val schemas = new HashMap<String, Value>();
         for (val library : documentationBundle.functionLibraries()) {
             for (val entry : library.entries()) {
-                val schemaString = entry.schema();
-                if (schemaString != null && !schemaString.isBlank()) {
-                    val jsonSchema = parseSchema(schemaString);
-                    if (jsonSchema != null) {
-                        schemas.put(entry.codeTemplate(library.name()), jsonSchema);
-                    }
-                }
+                addSchemaIfPresent(schemas, entry.schema(), entry.codeTemplate(library.name()));
             }
         }
         return schemas;
@@ -98,15 +90,15 @@ public record LSPConfiguration(
      *
      * @return map of code template to schema, or empty map if no schemas defined
      */
-    public Map<String, JsonNode> getAttributeSchemas() {
-        val schemas = new HashMap<String, JsonNode>();
+    public Map<String, Value> getAttributeSchemas() {
+        val schemas = new HashMap<String, Value>();
         for (val pip : documentationBundle.policyInformationPoints()) {
             addAttributeSchemasFromPip(schemas, pip);
         }
         return schemas;
     }
 
-    private void addAttributeSchemasFromPip(Map<String, JsonNode> schemas, LibraryDocumentation pip) {
+    private void addAttributeSchemasFromPip(Map<String, Value> schemas, LibraryDocumentation pip) {
         for (val entry : pip.entries()) {
             if (isAttributeEntry(entry)) {
                 addSchemaIfPresent(schemas, entry.schema(), entry.codeTemplate(pip.name()));
@@ -118,22 +110,15 @@ public record LSPConfiguration(
         return entry.type() == EntryType.ATTRIBUTE || entry.type() == EntryType.ENVIRONMENT_ATTRIBUTE;
     }
 
-    private void addSchemaIfPresent(Map<String, JsonNode> schemas, String schemaString, String codeTemplate) {
-        if (schemaString != null && !schemaString.isBlank()) {
-            val jsonSchema = parseSchema(schemaString);
-            if (jsonSchema != null) {
-                schemas.put(codeTemplate, jsonSchema);
-            }
+    private void addSchemaIfPresent(Map<String, Value> schemas, String schemaString, String codeTemplate) {
+        if (schemaString == null || schemaString.isBlank()) {
+            return;
         }
-    }
-
-    private JsonNode parseSchema(String schemaString) {
-        try {
-            return MAPPER.readTree(schemaString);
-        } catch (Exception e) {
-            // A documented schema that is not valid JSON offers no completion
-            // proposals. It must not break the configuration.
-            return null;
+        // A documented schema that is not valid JSON offers no completion
+        // proposals. It must not break the configuration.
+        val schema = ValueJsonMarshaller.json(schemaString);
+        if (!(schema instanceof ErrorValue)) {
+            schemas.put(codeTemplate, schema);
         }
     }
 

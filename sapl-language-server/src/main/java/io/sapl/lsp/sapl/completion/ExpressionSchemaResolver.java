@@ -18,6 +18,7 @@
 package io.sapl.lsp.sapl.completion;
 
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
+import static java.util.stream.Collectors.joining;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,11 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import lombok.val;
-import tools.jackson.databind.JsonNode;
 
+import io.sapl.api.model.Value;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicExprContext;
@@ -64,9 +64,11 @@ import lombok.experimental.UtilityClass;
 /**
  * Resolves potential schemas associated with expressions in SAPL documents.
  * Schemas can come from:
- * - Document-level schema statements for subscription elements
- * - Value definitions with explicit schema declarations
- * - Function/attribute return types from documentation
+ * <ul>
+ * <li>Document-level schema statements for subscription elements</li>
+ * <li>Value definitions with explicit schema declarations</li>
+ * <li>Function/attribute return types from documentation</li>
+ * </ul>
  */
 @UtilityClass
 class ExpressionSchemaResolver {
@@ -74,21 +76,17 @@ class ExpressionSchemaResolver {
     /**
      * Infers potential schemas for an expression by analyzing its structure.
      * The expression may be a basic identifier referencing a variable with a
-     * schema,
-     * a function call with a return type schema, or an attribute access.
+     * schema, a function call with a return type schema, or an attribute
+     * access.
      *
      * @param expression the expression to analyze
      * @param sapl the root SAPL parse tree
      * @param cursorOffset the current cursor offset for scope filtering
      * @param config the LSP configuration containing schemas
+     * @param visited the value definitions already on the path of the inference
      * @return list of potential schemas for the expression
      */
-    public List<JsonNode> inferPotentialSchemasOfExpression(ExpressionContext expression, SaplContext sapl,
-            int cursorOffset, LSPConfiguration config) {
-        return inferPotentialSchemasOfExpression(expression, sapl, cursorOffset, config, newVisitedSet());
-    }
-
-    private List<JsonNode> inferPotentialSchemasOfExpression(ExpressionContext expression, SaplContext sapl,
+    private List<SchemaAtPath> inferPotentialSchemasOfExpression(ExpressionContext expression, SaplContext sapl,
             int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
         if (expression == null) {
             return new ArrayList<>();
@@ -106,8 +104,8 @@ class ExpressionSchemaResolver {
             return new ArrayList<>();
         }
 
-        List<StepContext> steps;
-        List<JsonNode>    baseSchemas;
+        List<StepContext>  steps;
+        List<SchemaAtPath> baseSchemas;
 
         switch (basic) {
         case GroupBasicContext groupBasic                       -> {
@@ -124,15 +122,15 @@ class ExpressionSchemaResolver {
         }
         case EnvAttributeBasicContext envAttributeBasic         -> {
             // PIP implementations may have schemas associated
-            val attrCtx = envAttributeBasic.basicEnvironmentAttribute();
-            baseSchemas = inferPotentialSchemasFromAttributeFinder(attrCtx.functionIdentifier(), sapl, config);
-            steps       = attrCtx.step();
+            val attributeCtx = envAttributeBasic.basicEnvironmentAttribute();
+            baseSchemas = inferPotentialSchemasFromAttributeFinder(attributeCtx.functionIdentifier(), sapl, config);
+            steps       = attributeCtx.step();
         }
         case EnvHeadAttributeBasicContext envHeadAttributeBasic -> {
             // PIP implementations may have schemas associated
-            val attrCtx = envHeadAttributeBasic.basicEnvironmentHeadAttribute();
-            baseSchemas = inferPotentialSchemasFromAttributeFinder(attrCtx.functionIdentifier(), sapl, config);
-            steps       = attrCtx.step();
+            val attributeCtx = envHeadAttributeBasic.basicEnvironmentHeadAttribute();
+            baseSchemas = inferPotentialSchemasFromAttributeFinder(attributeCtx.functionIdentifier(), sapl, config);
+            steps       = attributeCtx.step();
         }
         case IdentifierBasicContext identifierBasic             -> {
             // Identifier may be a subscription element or value definition
@@ -160,12 +158,12 @@ class ExpressionSchemaResolver {
      * @param config the LSP configuration
      * @return list of potential schemas
      */
-    public List<JsonNode> inferValueDefinitionSchemas(ValueDefinitionContext valueDefinition, SaplContext sapl,
+    List<SchemaAtPath> inferValueDefinitionSchemas(ValueDefinitionContext valueDefinition, SaplContext sapl,
             int cursorOffset, LSPConfiguration config) {
         return inferValueDefinitionSchemas(valueDefinition, sapl, cursorOffset, config, newVisitedSet());
     }
 
-    private List<JsonNode> inferValueDefinitionSchemas(ValueDefinitionContext valueDefinition, SaplContext sapl,
+    private List<SchemaAtPath> inferValueDefinitionSchemas(ValueDefinitionContext valueDefinition, SaplContext sapl,
             int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
         // Guard against mutually recursive value definitions such as "var a = b" and
         // "var b = a", which would otherwise recurse without termination.
@@ -174,11 +172,13 @@ class ExpressionSchemaResolver {
         }
 
         // First infer schemas from the assigned expression
-        val schemas = inferPotentialSchemasOfExpression(valueDefinition.eval, sapl, cursorOffset, config, visited);
+        val schemas = new ArrayList<>(
+                inferPotentialSchemasOfExpression(valueDefinition.eval, sapl, cursorOffset, config, visited));
 
         // Then add explicit schema declarations
         for (val schemaExpression : valueDefinition.schemaVarExpression) {
-            ExpressionEvaluator.evaluateExpressionToJsonNode(schemaExpression, config).ifPresent(schemas::add);
+            ExpressionEvaluator.evaluateExpression(schemaExpression, config).map(SchemaAtPath::of)
+                    .ifPresent(schemas::add);
         }
 
         return schemas;
@@ -269,14 +269,14 @@ class ExpressionSchemaResolver {
         return null;
     }
 
-    private List<JsonNode> inferPotentialSchemasStepsAfterExpression(List<JsonNode> baseSchemas,
+    private List<SchemaAtPath> inferPotentialSchemasStepsAfterExpression(List<SchemaAtPath> baseSchemas,
             List<StepContext> steps, SaplContext sapl, LSPConfiguration config) {
         if (steps.isEmpty()) {
             return baseSchemas;
         }
 
         val head       = steps.getFirst();
-        var newSchemas = List.<JsonNode>of();
+        var newSchemas = List.<SchemaAtPath>of();
 
         if (head instanceof KeyDotStepContext keyDotStep) {
             // Navigate into property of object schema: subject.propertyName
@@ -285,61 +285,25 @@ class ExpressionSchemaResolver {
         } else if (head instanceof BracketStepContext) {
             // Navigate into array items: subject[0] or subject[]
             newSchemas = navigateToArrayItems(baseSchemas);
-        } else if (head instanceof AttributeFinderDotStepContext attrStep) {
+        } else if (head instanceof AttributeFinderDotStepContext attributeStep) {
             // Attribute access implies new schemas from PIP function annotations
-            newSchemas = inferPotentialSchemasFromAttributeFinder(attrStep.attributeFinderStep().functionIdentifier(),
-                    sapl, config);
-        } else if (head instanceof HeadAttributeFinderDotStepContext headAttrStep) {
             newSchemas = inferPotentialSchemasFromAttributeFinder(
-                    headAttrStep.headAttributeFinderStep().functionIdentifier(), sapl, config);
+                    attributeStep.attributeFinderStep().functionIdentifier(), sapl, config);
+        } else if (head instanceof HeadAttributeFinderDotStepContext headAttributeStep) {
+            newSchemas = inferPotentialSchemasFromAttributeFinder(
+                    headAttributeStep.headAttributeFinderStep().functionIdentifier(), sapl, config);
         }
         // Other step types (wildcard, recursive, etc.) lose schema association
 
         return inferPotentialSchemasStepsAfterExpression(newSchemas, tail(steps), sapl, config);
     }
 
-    private List<JsonNode> navigateToProperty(List<JsonNode> schemas, String propertyName) {
-        val result = new ArrayList<JsonNode>();
-        for (val schema : schemas) {
-            val propertySchema = getPropertySchema(schema, propertyName);
-            if (propertySchema != null) {
-                result.add(propertySchema);
-            }
-        }
-        return result;
+    private List<SchemaAtPath> navigateToProperty(List<SchemaAtPath> schemas, String propertyName) {
+        return schemas.stream().map(schema -> schema.field(propertyName)).toList();
     }
 
-    private JsonNode getPropertySchema(JsonNode schema, String propertyName) {
-        if (schema == null || !schema.isObject()) {
-            return null;
-        }
-        val properties = schema.get("properties");
-        if (properties != null && properties.has(propertyName)) {
-            return properties.get(propertyName);
-        }
-        return null;
-    }
-
-    private List<JsonNode> navigateToArrayItems(List<JsonNode> schemas) {
-        val result = new ArrayList<JsonNode>();
-        for (val schema : schemas) {
-            val itemsSchema = getArrayItemsSchema(schema);
-            if (itemsSchema != null) {
-                result.add(itemsSchema);
-            }
-        }
-        return result;
-    }
-
-    private JsonNode getArrayItemsSchema(JsonNode schema) {
-        if (schema == null || !schema.isObject()) {
-            return null;
-        }
-        val items = schema.get("items");
-        if (items != null && items.isObject()) {
-            return items;
-        }
-        return null;
+    private List<SchemaAtPath> navigateToArrayItems(List<SchemaAtPath> schemas) {
+        return schemas.stream().map(SchemaAtPath::elements).toList();
     }
 
     private <T> List<T> tail(List<T> list) {
@@ -349,14 +313,14 @@ class ExpressionSchemaResolver {
         return list.subList(1, list.size());
     }
 
-    private List<JsonNode> inferPotentialSchemasFromAttributeFinder(FunctionIdentifierContext identifier,
+    private List<SchemaAtPath> inferPotentialSchemasFromAttributeFinder(FunctionIdentifierContext identifier,
             SaplContext sapl, LSPConfiguration config) {
         val nameInUse    = joinIdFragments(identifier);
         val resolvedName = resolveImport(nameInUse, sapl);
         return lookupSchemasByName(resolvedName, config.getAttributeSchemas());
     }
 
-    private List<JsonNode> inferPotentialSchemasFromFunction(FunctionIdentifierContext identifier, SaplContext sapl,
+    private List<SchemaAtPath> inferPotentialSchemasFromFunction(FunctionIdentifierContext identifier, SaplContext sapl,
             LSPConfiguration config) {
         val nameInUse    = joinIdFragments(identifier);
         val resolvedName = resolveImport(nameInUse, sapl);
@@ -364,8 +328,7 @@ class ExpressionSchemaResolver {
     }
 
     private String joinIdFragments(FunctionIdentifierContext identifier) {
-        return identifier.idFragment.stream().map(ExpressionSchemaResolver::getIdentifierText)
-                .collect(Collectors.joining("."));
+        return identifier.idFragment.stream().map(ExpressionSchemaResolver::getIdentifierText).collect(joining("."));
     }
 
     private String getIdentifierText(SaplIdContext saplId) {
@@ -375,12 +338,12 @@ class ExpressionSchemaResolver {
         return saplId.getText();
     }
 
-    private List<JsonNode> lookupSchemasByName(String resolvedName, Map<String, JsonNode> schemasByCodeTemplate) {
-        val discoveredSchemas = new ArrayList<JsonNode>();
+    private List<SchemaAtPath> lookupSchemasByName(String resolvedName, Map<String, Value> schemasByCodeTemplate) {
+        val discoveredSchemas = new ArrayList<SchemaAtPath>();
         // Match on the function identity, not on substring containment, so a short
         // name cannot pick up the schema of an unrelated longer-named function.
         schemasByCodeTemplate.entrySet().stream().filter(entry -> qualifiedNameOf(entry.getKey()).equals(resolvedName))
-                .map(Map.Entry::getValue).forEach(discoveredSchemas::add);
+                .map(entry -> SchemaAtPath.of(entry.getValue())).forEach(discoveredSchemas::add);
         return discoveredSchemas;
     }
 
@@ -399,19 +362,19 @@ class ExpressionSchemaResolver {
     }
 
     private int indexOfFirstDecoration(String name) {
-        val parenIndex = name.indexOf('(');
-        val angleIndex = name.indexOf('>');
-        if (parenIndex < 0) {
+        val parenthesisIndex = name.indexOf('(');
+        val angleIndex       = name.indexOf('>');
+        if (parenthesisIndex < 0) {
             return angleIndex;
         }
         if (angleIndex < 0) {
-            return parenIndex;
+            return parenthesisIndex;
         }
-        return Math.min(parenIndex, angleIndex);
+        return Math.min(parenthesisIndex, angleIndex);
     }
 
-    private List<JsonNode> inferPotentialSchemasFromIdentifier(String identifier, SaplContext sapl, int cursorOffset,
-            LSPConfiguration config, Set<ValueDefinitionContext> visited) {
+    private List<SchemaAtPath> inferPotentialSchemasFromIdentifier(String identifier, SaplContext sapl,
+            int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
         if (VariablesProposalsGenerator.AUTHORIZATION_SUBSCRIPTION_VARIABLES.contains(identifier)) {
             return inferSubscriptionElementSchema(identifier, sapl, config);
         }
@@ -423,9 +386,9 @@ class ExpressionSchemaResolver {
         return schemas;
     }
 
-    private List<JsonNode> lookupSchemasOfMatchingValueDefinitionsInPolicySetHeader(String identifier, SaplContext sapl,
-            int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        val schemas = new ArrayList<JsonNode>();
+    private List<SchemaAtPath> lookupSchemasOfMatchingValueDefinitionsInPolicySetHeader(String identifier,
+            SaplContext sapl, int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
+        val schemas = new ArrayList<SchemaAtPath>();
 
         val policyElement = sapl.policyElement();
         if (policyElement instanceof PolicySetElementContext policySetElement) {
@@ -440,9 +403,9 @@ class ExpressionSchemaResolver {
         return schemas;
     }
 
-    private List<JsonNode> lookupSchemasOfMatchingValueDefinitionsInPolicyBody(String identifier, SaplContext sapl,
+    private List<SchemaAtPath> lookupSchemasOfMatchingValueDefinitionsInPolicyBody(String identifier, SaplContext sapl,
             int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        val schemas      = new ArrayList<JsonNode>();
+        val schemas      = new ArrayList<SchemaAtPath>();
         val policyBodies = collectPolicyBodies(sapl);
 
         for (val policyBody : policyBodies) {
@@ -473,12 +436,12 @@ class ExpressionSchemaResolver {
         return policyBodies;
     }
 
-    private List<JsonNode> findMatchingValueDefinitionsInBody(String identifier, PolicyBodyContext policyBody,
+    private List<SchemaAtPath> findMatchingValueDefinitionsInBody(String identifier, PolicyBodyContext policyBody,
             SaplContext sapl, int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        val schemas = new ArrayList<JsonNode>();
+        val schemas = new ArrayList<SchemaAtPath>();
         for (val statement : policyBody.statement()) {
-            if (statement instanceof ValueDefinitionStatementContext valueDefStatement) {
-                val valueDefinition = valueDefStatement.valueDefinition();
+            if (statement instanceof ValueDefinitionStatementContext valueDefinitionStatement) {
+                val valueDefinition = valueDefinitionStatement.valueDefinition();
                 if (nameMatchesAndIsInScope(identifier, valueDefinition, cursorOffset)) {
                     schemas.addAll(inferValueDefinitionSchemas(valueDefinition, sapl, cursorOffset, config, visited));
                 }
@@ -488,17 +451,17 @@ class ExpressionSchemaResolver {
     }
 
     private boolean nameMatchesAndIsInScope(String identifier, ValueDefinitionContext definition, int cursorOffset) {
-        var name = definition.name != null ? definition.name.getText() : null;
+        val name = definition.name != null ? definition.name.getText() : null;
         return Objects.equals(name, identifier) && cursorOffset > TreeNavigationUtil.offsetOf(definition);
     }
 
-    private List<JsonNode> inferSubscriptionElementSchema(String identifier, SaplContext sapl,
+    private List<SchemaAtPath> inferSubscriptionElementSchema(String identifier, SaplContext sapl,
             LSPConfiguration config) {
-        val schemas = new ArrayList<JsonNode>();
+        val schemas = new ArrayList<SchemaAtPath>();
         for (val schemaStatement : sapl.schemaStatement()) {
             val subscriptionElement = getSubscriptionElementName(schemaStatement);
             if (Objects.equals(identifier, subscriptionElement)) {
-                ExpressionEvaluator.evaluateExpressionToJsonNode(schemaStatement.schemaExpression, config)
+                ExpressionEvaluator.evaluateExpression(schemaStatement.schemaExpression, config).map(SchemaAtPath::of)
                         .ifPresent(schemas::add);
             }
         }
@@ -537,12 +500,12 @@ class ExpressionSchemaResolver {
 
     private String fullyQualifiedFunctionName(ImportStatementContext anImport) {
         // Import structure: library.steps.functionName
-        val libSteps     = anImport.libSteps.stream().map(SaplIdContext::getText).collect(Collectors.joining("."));
+        val librarySteps = anImport.libSteps.stream().map(SaplIdContext::getText).collect(joining("."));
         val functionName = anImport.functionName != null ? anImport.functionName.getText() : "";
-        if (libSteps.isEmpty()) {
+        if (librarySteps.isEmpty()) {
             return functionName;
         }
-        return libSteps + "." + functionName;
+        return librarySteps + "." + functionName;
     }
 
 }

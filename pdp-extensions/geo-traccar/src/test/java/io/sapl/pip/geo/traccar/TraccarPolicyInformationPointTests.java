@@ -24,6 +24,8 @@ import io.sapl.api.stream.Streams;
 import io.sapl.api.test.stream.StreamAssertions;
 import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.functions.libraries.SchemaValidationLibrary;
+import io.sapl.schema.Schema;
+import io.sapl.schema.SchemaLimits;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,12 +37,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.pip.geo.traccar.TraccarTestContexts.context;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -77,22 +83,41 @@ class TraccarPolicyInformationPointTests {
         }
     }
 
+    static Stream<String> attributesWithSchemas() {
+        return Arrays.stream(TraccarPolicyInformationPoint.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Attribute.class))
+                .filter(method -> !method.getAnnotation(Attribute.class).schema().isBlank()).map(Method::getName)
+                .distinct();
+    }
+
+    private static List<Value> schemasOfAttribute(String attribute) {
+        return Arrays.stream(TraccarPolicyInformationPoint.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals(attribute) && method.isAnnotationPresent(Attribute.class))
+                .map(method -> json(method.getAnnotation(Attribute.class).schema())).toList();
+    }
+
     @ParameterizedTest(name = "{0}")
+    @MethodSource("attributesWithSchemas")
+    @DisplayName("the schema of every attribute is a schema of the SAPL profile, so editors propose its paths and policies can check against it")
+    void whenAttributeHasSchemaThenItIsSchemaOfTheProfile(String attribute) {
+        assertThat(schemasOfAttribute(attribute))
+                .allSatisfy(schema -> assertThatCode(() -> Schema.compile(schema, Map.of(), SchemaLimits.defaults()))
+                        .doesNotThrowAnyException());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("the geometry of a geofence complies with the schemas of its attributes")
     @ValueSource(strings = { "CIRCLE (51.36 7.48, 100)", "POINT (51 7)", "LINESTRING (51 7, 52 8)", "LINESTRING EMPTY",
             "POLYGON ((51 7, 51 8, 52 8, 51 7))", "POLYGON EMPTY", "MULTIPOINT ((51 7), (52 8))",
             "MULTILINESTRING ((51 7, 52 8))", "MULTIPOLYGON (((51 7, 51 8, 52 8, 51 7)))",
             "GEOMETRYCOLLECTION (POINT (51 7), GEOMETRYCOLLECTION (LINESTRING (51 7, 52 8)))",
             "GEOMETRYCOLLECTION EMPTY" })
-    @DisplayName("the geometry of a geofence complies with the schemas of its attributes")
     void whenGeofenceIsReadThenItsGeometryCompliesWithTheSchemas(String area) {
         val geofence = ObjectValue.builder().put("area", Value.of(area)).build();
         when(mockWebClient.httpRequest(any(), any())).thenReturn(Streams.just(geofence));
         val pip     = new TraccarPolicyInformationPoint(mockWebClient);
         val secrets = secretsWithToken("my-api-token");
-        val schemas = Arrays.stream(TraccarPolicyInformationPoint.class.getDeclaredMethods())
-                .filter(method -> "geofenceGeometry".equals(method.getName()))
-                .filter(method -> method.isAnnotationPresent(Attribute.class))
-                .map(method -> (ObjectValue) json(method.getAnnotation(Attribute.class).schema())).toList();
+        val schemas = schemasOfAttribute("geofenceGeometry");
 
         try (val stream = pip.geofenceGeometry(Value.of("1"), context(BASE_CONFIG, secrets))) {
             StreamAssertions.assertThat(stream).awaitsNext(geometry -> assertThat(schemas).hasSize(2).allSatisfy(

@@ -17,104 +17,172 @@
  */
 package io.sapl.lsp.sapl.completion;
 
+import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import tools.jackson.databind.json.JsonMapper;
-
 import io.sapl.api.model.Value;
-import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.grammar.antlr.SAPLParser.SaplContext;
-import io.sapl.lsp.sapl.TestParsing;
 import io.sapl.lsp.configuration.LSPConfiguration;
+import io.sapl.lsp.sapl.TestParsing;
+import lombok.val;
 
 /**
  * Tests for schema statements on authorization subscription elements.
  * These tests verify that schema statements at document level properly
  * provide schema expansions for subject, action, resource, environment.
  */
+@DisplayName("Schema statements of subscription elements")
 class SchemaStatementTests {
 
-    static Stream<Arguments> subscriptionElementTestCases() {
-        return Stream.of(arguments("subject", "userId"), arguments("action", "verb"), arguments("resource", "path"),
-                arguments("environment", "timestamp"));
-    }
-
-    @ParameterizedTest(name = "when{0}SchemaStatement_thenExpansionsOffered")
-    @MethodSource("subscriptionElementTestCases")
-    void whenSubscriptionElementHasSchema_thenExpansionsOffered(String element, String property) {
-        var document     = element + " schema { \"type\": \"object\", \"properties\": { \"" + property + "\": {} } }\n"
-                + "policy \"test\" permit where " + element;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains(element, element + "." + property);
-    }
-
-    @Test
-    void whenAllSubscriptionElementsHaveSchemas_thenAllExpansionsOffered() {
-        var document     = """
+    static Stream<Arguments> documentsWithSchemaStatements() {
+        return Stream.of(arguments("schema of the subject", """
                 subject schema { "type": "object", "properties": { "userId": {} } }
-                action schema { "type": "object", "properties": { "verb": {} } }
-                resource schema { "type": "object", "properties": { "path": {} } }
-                environment schema { "type": "object", "properties": { "time": {} } }
-                policy "test"
-                permit
-                where
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
+                policy "test" permit where subject""", List.of("subject", "subject.userId")),
+                arguments("schema of the action", """
+                        action schema { "type": "object", "properties": { "verb": {} } }
+                        policy "test" permit where action""", List.of("action", "action.verb")),
+                arguments("schema of the resource", """
+                        resource schema { "type": "object", "properties": { "path": {} } }
+                        policy "test" permit where resource""", List.of("resource", "resource.path")),
+                arguments("schema of the environment", """
+                        environment schema { "type": "object", "properties": { "timestamp": {} } }
+                        policy "test" permit where environment""", List.of("environment", "environment.timestamp")),
+                arguments("schemas of all subscription elements", """
+                        subject schema { "type": "object", "properties": { "userId": {} } }
+                        action schema { "type": "object", "properties": { "verb": {} } }
+                        resource schema { "type": "object", "properties": { "path": {} } }
+                        environment schema { "type": "object", "properties": { "time": {} } }
+                        policy "test"
+                        permit
+                        where
+                        """,
+                        List.of("subject", "subject.userId", "action", "action.verb", "resource", "resource.path",
+                                "environment", "environment.time")),
+                arguments("nested properties", """
+                        subject schema {
+                          "type": "object",
+                          "properties": {
+                            "profile": {
+                              "type": "object",
+                              "properties": {
+                                "firstName": {},
+                                "lastName": {},
+                                "email": {}
+                              }
+                            }
+                          }
+                        }
+                        policy "test"
+                        permit
+                        """,
+                        List.of("subject", "subject.profile", "subject.profile.firstName", "subject.profile.lastName",
+                                "subject.profile.email")),
+                arguments("array property provides array notation", """
+                        subject schema {
+                          "type": "object",
+                          "properties": {
+                            "roles": {
+                              "type": "array",
+                              "items": { "type": "string" }
+                            }
+                          }
+                        }
+                        policy "test"
+                        permit
+                        """, List.of("subject", "subject.roles", "subject.roles[]")),
+                arguments("allOf combination merges all properties", """
+                        subject schema {
+                          "allOf": [
+                            { "type": "object", "properties": { "id": {} } },
+                            { "type": "object", "properties": { "name": {} } }
+                          ]
+                        }
+                        policy "test"
+                        permit
+                        """, List.of("subject", "subject.id", "subject.name")),
+                arguments("anyOf combination offers all properties",
+                        """
+                                subject schema {
+                                  "anyOf": [
+                                    { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "mail" }, "email": {} } },
+                                    { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "call" }, "phone": {} } }
+                                  ]
+                                }
+                                policy "test"
+                                permit
+                                """,
+                        List.of("subject", "subject.kind", "subject.email", "subject.phone")),
+                arguments("internal reference is resolved", """
+                        subject schema {
+                          "type": "object",
+                          "properties": {
+                            "address": { "$ref": "#/$defs/address" }
+                          },
+                          "$defs": {
+                            "address": {
+                              "type": "object",
+                              "properties": {
+                                "street": {},
+                                "city": {},
+                                "zip": {}
+                              }
+                            }
+                          }
+                        }
+                        policy "test"
+                        permit
+                        """,
+                        List.of("subject", "subject.address", "subject.address.street", "subject.address.city",
+                                "subject.address.zip")),
+                arguments("property name with a space is quoted", """
+                        subject schema {
+                          "type": "object",
+                          "properties": {
+                            "first name": {}
+                          }
+                        }
+                        policy "test"
+                        permit
+                        """, List.of("subject", "subject.'first name'")),
+                arguments("recursive schema expands to a limited depth", """
+                        subject schema {
+                          "type": "object",
+                          "properties": {
+                            "name": {},
+                            "children": {
+                              "type": "array",
+                              "items": { "$ref": "#" }
+                            }
+                          }
+                        }
+                        policy "test"
+                        permit
+                        """, List.of("subject", "subject.name", "subject.children", "subject.children[]",
+                        "subject.children[].name", "subject.children[].children")));
+    }
 
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains("subject", "subject.userId", "action", "action.verb", "resource",
-                "resource.path", "environment", "environment.time");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("documentsWithSchemaStatements")
+    @DisplayName("A schema statement offers the paths of its schema as expansions of its element")
+    void whenDocumentHasSchemaStatementThenExpansionsOffered(String description, String document,
+            List<String> expectedProposals) {
+        assertThat(proposalsAtEndOf(document, LSPConfiguration.minimal(), false)).containsAll(expectedProposals);
     }
 
     @Test
-    void whenSchemaStatementHasNestedProperties_thenNestedExpansionsOffered() {
-        var document     = """
-                subject schema {
-                  "type": "object",
-                  "properties": {
-                    "profile": {
-                      "type": "object",
-                      "properties": {
-                        "firstName": {},
-                        "lastName": {},
-                        "email": {}
-                      }
-                    }
-                  }
-                }
-                policy "test"
-                permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains("subject", "subject.profile", "subject.profile.firstName",
-                "subject.profile.lastName", "subject.profile.email");
-    }
-
-    @Test
-    void whenSchemaStatementReferencesEnvVariable_thenSchemaResolved() throws Exception {
-        var schemaJson   = """
+    @DisplayName("A schema statement that names a PDP variable offers the paths of the schema the variable holds")
+    void whenSchemaStatementReferencesVariableThenSchemaResolved() {
+        val config = configurationWith(Map.of("personSchema", json("""
                 {
                   "type": "object",
                   "properties": {
@@ -122,189 +190,42 @@ class SchemaStatementTests {
                     "role": {}
                   }
                 }
-                """;
-        var document     = """
+                """)));
+        assertThat(proposalsAtEndOf("""
                 subject schema personSchema
                 policy "test"
                 permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var mapper       = JsonMapper.builder().build();
-        var schemaNode   = mapper.readTree(schemaJson);
-        var variables    = new HashMap<String, Value>();
-        variables.put("personSchema", ValueJsonMarshaller.fromJsonNode(schemaNode));
-        var minimal = LSPConfiguration.minimal();
-        var config  = new LSPConfiguration("", minimal.documentationBundle(), variables, minimal.functionBroker());
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains("subject", "subject.name", "subject.role");
-    }
-
-    static Stream<Arguments> schemaFeatureTestCases() {
-        return Stream.of(arguments("array property provides array notation", """
-                {
-                  "type": "object",
-                  "properties": {
-                    "roles": {
-                      "type": "array",
-                      "items": { "type": "string" }
-                    }
-                  }
-                }
-                """, new String[] { "subject", "subject.roles", "subject.roles[]" }),
-                arguments("allOf combination merges all properties", """
-                        {
-                          "allOf": [
-                            { "type": "object", "properties": { "id": {} } },
-                            { "type": "object", "properties": { "name": {} } }
-                          ]
-                        }
-                        """, new String[] { "subject", "subject.id", "subject.name" }),
-                arguments("anyOf combination offers all properties", """
-                        {
-                          "anyOf": [
-                            { "type": "object", "properties": { "email": {} } },
-                            { "type": "object", "properties": { "phone": {} } }
-                          ]
-                        }
-                        """, new String[] { "subject", "subject.email", "subject.phone" }));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("schemaFeatureTestCases")
-    void whenSchemaStatementHasFeature_thenExpansionsOffered(String description, String schemaJson,
-            String[] expectedProposals) {
-        var document     = "subject schema " + schemaJson + """
-                 policy "test"
-                permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains(expectedProposals);
+                """, config, false)).contains("subject", "subject.name", "subject.role");
     }
 
     @Test
-    void whenSchemaStatementHasInternalRef_thenRefResolved() {
-        var document     = """
-                subject schema {
-                  "type": "object",
-                  "properties": {
-                    "address": { "$ref": "#/$defs/address" }
-                  },
-                  "$defs": {
-                    "address": {
-                      "type": "object",
-                      "properties": {
-                        "street": {},
-                        "city": {},
-                        "zip": {}
-                      }
-                    }
-                  }
-                }
+    @DisplayName("Without schema statements only the subscription elements are offered")
+    void whenNoSchemaStatementThenOnlyBaseVariablesOffered() {
+        assertThat(proposalsAtEndOf("""
                 policy "test"
                 permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains("subject", "subject.address", "subject.address.street", "subject.address.city",
-                "subject.address.zip");
+                """, LSPConfiguration.minimal(), false)).contains("subject", "action", "resource", "environment")
+                .noneMatch(proposal -> proposal.contains("."));
     }
 
     @Test
-    void whenNoSchemaStatement_thenOnlyBaseVariablesOffered() {
-        var document     = """
-                policy "test"
-                permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains("subject", "action", "resource", "environment");
-        var expansions = proposals.stream().filter(p -> p.contains(".")).toList();
-        assertThat(expansions).isEmpty();
-    }
-
-    @Test
-    void whenPropertyNameContainsSpaces_thenQuotedPropertyPathOffered() {
-        var document     = """
-                subject schema {
-                  "type": "object",
-                  "properties": {
-                    "first name": {}
-                  }
-                }
-                policy "test"
-                permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        assertThat(proposals).contains("subject", "subject.'first name'");
-    }
-
-    @Test
-    void whenRecursiveSchemaStatement_thenLimitedDepthExpansions() {
-        var document     = """
-                subject schema {
-                  "type": "object",
-                  "properties": {
-                    "name": {},
-                    "children": {
-                      "type": "array",
-                      "items": { "$ref": "#" }
-                    }
-                  }
-                }
-                policy "test"
-                permit
-                """;
-        var sapl         = parse(document);
-        var cursorOffset = document.length();
-        var config       = LSPConfiguration.minimal();
-
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, cursorOffset, config, false);
-
-        // Should have recursive expansions but limited to prevent infinite recursion
-        assertThat(proposals).contains("subject", "subject.name", "subject.children", "subject.children[]",
-                "subject.children[].name", "subject.children[].children");
-    }
-
-    @Test
-    void whenInSchemaContext_thenOnlyEnvVariablesOffered() {
-        var document  = """
+    @DisplayName("Within a schema expression only the PDP variables are offered")
+    void whenInSchemaContextThenOnlyEnvironmentVariablesOffered() {
+        val config = configurationWith(Map.of("personSchema", Value.of("{}")));
+        assertThat(proposalsAtEndOf("""
                 subject schema
-                """;
-        var sapl      = parse(document);
-        var variables = new HashMap<String, Value>();
-        variables.put("personSchema", Value.of("{}"));
-        var minimal = LSPConfiguration.minimal();
-        var config  = new LSPConfiguration("", minimal.documentationBundle(), variables, minimal.functionBroker());
-
-        // In schema context, cursor is within the schema expression
-        var proposals = VariablesProposalsGenerator.variableProposalsForContext(sapl, document.length(), config, true);
-
-        assertThat(proposals).contains("personSchema").doesNotContain("subject", "action", "resource", "environment");
+                """, config, true)).contains("personSchema").doesNotContain("subject", "action", "resource",
+                "environment");
     }
 
-    private static SaplContext parse(String content) {
-        return TestParsing.parseSilently(content);
+    private static List<String> proposalsAtEndOf(String document, LSPConfiguration config, boolean inSchemaContext) {
+        return VariablesProposalsGenerator.variableProposalsForContext(TestParsing.parseSilently(document),
+                document.length(), config, inSchemaContext);
+    }
+
+    private static LSPConfiguration configurationWith(Map<String, Value> variables) {
+        val minimal = LSPConfiguration.minimal();
+        return new LSPConfiguration("", minimal.documentationBundle(), variables, minimal.functionBroker());
     }
 
 }

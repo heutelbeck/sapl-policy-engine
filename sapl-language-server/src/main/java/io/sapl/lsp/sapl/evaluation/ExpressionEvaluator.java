@@ -20,14 +20,12 @@ package io.sapl.lsp.sapl.evaluation;
 import java.util.Optional;
 
 import lombok.val;
-import tools.jackson.databind.JsonNode;
 
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.StreamOperator;
 import io.sapl.api.model.Value;
-import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.ast.Expression;
@@ -50,15 +48,15 @@ public class ExpressionEvaluator {
     private static final AstTransformer AST_TRANSFORMER = new AstTransformer();
 
     /**
-     * Evaluates an ANTLR expression parse tree to a JSON node.
+     * Evaluates an ANTLR expression parse tree to an object, such as a schema.
      * Only pure expressions (non-streaming) can be evaluated.
      *
      * @param expressionCtx the ANTLR expression context to evaluate
      * @param config the LSP configuration containing brokers and variables
-     * @return the evaluated result as JsonNode, or empty if evaluation fails
+     * @return the evaluated object, or empty if the evaluation fails or yields
+     * no object
      */
-    public static Optional<JsonNode> evaluateExpressionToJsonNode(ExpressionContext expressionCtx,
-            LSPConfiguration config) {
+    public static Optional<Value> evaluateExpression(ExpressionContext expressionCtx, LSPConfiguration config) {
         if (expressionCtx == null || config == null) {
             return Optional.empty();
         }
@@ -87,10 +85,10 @@ public class ExpressionEvaluator {
                 return Optional.empty();
             }
 
-            return Optional.of(ValueJsonMarshaller.toJsonNode(schemaObject));
+            return Optional.of(schemaObject);
         } catch (Exception | StackOverflowError e) {
             // Content-assist compiles and evaluates attacker-influenced schema expressions.
-            // Any failure (compile, evaluation, marshalling, or an unexpected node type)
+            // Any failure (compile, evaluation, or an unexpected node type)
             // must degrade to no proposal, never escape to the dispatch layer.
             return Optional.empty();
         }
