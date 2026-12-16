@@ -30,7 +30,6 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
-import com.vaadin.flow.component.dependency.JavaScript;
 import com.vaadin.flow.component.dependency.JsModule;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
@@ -123,8 +122,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @Route("")
 @PageTitle("SAPL Playground")
+@JsModule("./fragment-reader.js")
 @JsModule("./copytoclipboard.js")
-@JavaScript("./fragment-reader.js")
 public final class PlaygroundView extends Composite<VerticalLayout> {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
