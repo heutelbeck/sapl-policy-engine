@@ -69,6 +69,10 @@ class EnforcedSchemaTests {
             }
             """;
 
+    private static final String ENVIRONMENT_SCHEMA = """
+            environment enforced schema { "type": "object" }
+            """;
+
     private static final String POLICY = """
             policy "p" \
             permit \
@@ -124,6 +128,26 @@ class EnforcedSchemaTests {
                     arguments("attribute false, compliant", STREAM_BODY, COMPLIANT, data, Value.FALSE,
                             Decision.NOT_APPLICABLE),
                     arguments("attribute false, not validated", STREAM_BODY, UNSEARCHABLE, data, Value.FALSE,
+                            Decision.NOT_APPLICABLE));
+        }
+
+        @MethodSource("environments")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a subscription without the element does not comply with the enforced schema of that element")
+        void whenElementIsAbsentThenEnforcedSchemaRulesThePolicyOut(String label, String subscriptionJson,
+                Decision expected) {
+            val compiled = compile(ENVIRONMENT_SCHEMA + POLICY.formatted(""));
+            assertStreamPathEquivalence(compiled, Map.of(), subscriptionContext(subscriptionJson), expected);
+        }
+
+        static Stream<Arguments> environments() {
+            return Stream.of(arguments("environment absent", """
+                    {"subject": {}, "action": "read", "resource": "data"}""", Decision.NOT_APPLICABLE),
+                    arguments("environment an object", """
+                            {"subject": {}, "action": "read", "resource": "data", "environment": {}}""",
+                            Decision.PERMIT),
+                    arguments("environment a text", """
+                            {"subject": {}, "action": "read", "resource": "data", "environment": "x"}""",
                             Decision.NOT_APPLICABLE));
         }
 
