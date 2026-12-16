@@ -80,6 +80,16 @@
 - A fully qualified name of a function or attribute has at most 255 characters. A policy with a longer name does not compile, and the Attribute API refuses it with `400`.
 - A policy set without an `errors` clause propagates its errors. Before, it abstained. Write `errors abstain` to keep the old behaviour.
 - Every schema of a document, enforced, only for the editors or of a variable definition, is a schema of the SAPL profile of JSON Schema 2020-12, as for the `jsonschema` functions, and a document with a schema outside the profile is refused when it is loaded. A reference `sapl:variable:name` names the schema that the PDP variable `name` holds. The PDP variable `schemas` and references by `$id` are gone. `$id` and `$ref` are URI references of RFC 3986, as JSON Schema 2020-12 requires: a character outside ASCII is written as the percent escapes of its UTF-8 bytes, as in `#/$defs/caf%C3%A9`, and a port with letters, brackets in a fragment and IPv6 zone identifiers are refused. A text longer than the text limit of the compiler options that a pattern would search is an error of the validation. A field name longer than the text limit is no longer an error, as no keyword of the profile searches field names.
+
+  To migrate a schema:
+
+  1. Leave out `$schema` or name `https://json-schema.org/draft/2020-12/schema`.
+  2. Give every schema object with keywords of one kind of value the matching `type`, such as `"type": "string"` next to `minLength`.
+  3. Replace a keyword outside the profile by a condition of the policy, and objects of several shapes by a union with a tag field.
+  4. Move each schema of the PDP variable `schemas` into a PDP variable of its own and reference it as `sapl:variable:name` instead of by its `$id`.
+  5. Write a character outside ASCII in `$id` and `$ref` as the percent escapes of its UTF-8 bytes.
+
+  The chapter Schemas of the SAPL documentation describes the profile in full.
 - The SAPL editors propose the paths of a schema of the SAPL profile of JSON Schema 2020-12 only, with the paths of the fields that a reference, `allOf` or a union adds. A reference `sapl:variable:name` names the schema that the PDP variable `name` holds. Before, the editors read any schema and found referenced schemas by their `$id` in the PDP variable `schemas`. The schemas of the Traccar attributes name the dialect 2020-12.
 
 ### Numbers and JSON
