@@ -95,10 +95,6 @@
             <artifactId>hibernate-validator</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.networknt</groupId>
-            <artifactId>json-schema-validator</artifactId>
-        </dependency>
-        <dependency>
             <groupId>com.heutelbeck</groupId>
             <artifactId>rustregex4j</artifactId>
         </dependency>
