@@ -19,6 +19,7 @@ package io.sapl.functions.libraries;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -40,12 +41,14 @@ import lombok.val;
  */
 class SchemaRemoteRefSecurityTests {
 
+    private static final String LOOPBACK_ADDRESS = "127.0.0.1";
+
     @Test
     @Timeout(30)
     @DisplayName("a schema $ref to a remote URL is never fetched")
     void schemaRefToRemoteUrlIsNotFetched() throws Exception {
         val connected = new AtomicBoolean(false);
-        try (val server = new ServerSocket(0)) {
+        try (val server = new ServerSocket(0, 1, InetAddress.getByName(LOOPBACK_ADDRESS))) {
             val port     = server.getLocalPort();
             val acceptor = new Thread(() -> {
                              try {
@@ -60,13 +63,14 @@ class SchemaRemoteRefSecurityTests {
             acceptor.start();
 
             val schema  = (ObjectValue) Value.ofJson("""
-                    { "type": "object", "properties": { "x": { "$ref": "http://127.0.0.1:%d/schema" } } }
-                    """.formatted(port));
-            val subject = Value.ofJson("{ \"x\": \"hello\" }");
+                    { "type": "object", "properties": { "x": { "$ref": "http://%s:%d/schema" } } }"""
+                    .formatted(LOOPBACK_ADDRESS, port));
+            val subject = Value.ofJson("""
+                    { "x": "hello" }""");
 
             val resultDefault  = SchemaValidationLibrary.validate(subject, schema);
-            val resultExternal = SchemaValidationLibrary.validateWithExternalSchemas(subject, schema, Value.ofJson("""
-                    [ { "$id": "https://unrelated.example/x", "type": "object" } ]
+            val resultVariable = SchemaValidationLibrary.validate(subject, schema, (ObjectValue) Value.ofJson("""
+                    { "x": { "type": "object" } }
                     """));
 
             acceptor.join(3000);
@@ -74,7 +78,7 @@ class SchemaRemoteRefSecurityTests {
             assertThat(connected.get()).as("validating a schema with a remote $ref must not open a network connection")
                     .isFalse();
             assertThat(resultDefault).isInstanceOf(ErrorValue.class);
-            assertThat(resultExternal).isInstanceOf(ErrorValue.class);
+            assertThat(resultVariable).isInstanceOf(ErrorValue.class);
         }
     }
 }

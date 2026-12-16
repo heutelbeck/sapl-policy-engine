@@ -45,7 +45,6 @@ import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_NESTED_APPLICATIO
 import static io.sapl.compiler.util.SchemaApplicationDepth.MAX_SCHEMA_DEPTH;
 import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
 import static io.sapl.compiler.util.SchemaApplicationDepth.problemOfApplying;
-import static io.sapl.functions.libraries.SchemaValidationLibrary.isCompliant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -203,16 +202,6 @@ class SchemaApplicationDepthTests {
                 problemOf(nestedSchema(MAX_SCHEMA_DEPTH, "allOf")), problemOf(chainedSchema(MAX_SCHEMA_DEPTH)),
                 problemOf(unnamedChain(MAX_SCHEMA_DEPTH, true)), problemOf(unnamedChain(MAX_SCHEMA_DEPTH, false)));
         assertThat(problems).containsOnly(Optional.empty());
-    }
-
-    @Test
-    @DisplayName("the schema validator validates with a schema that applies as many schemas within one another as allowed")
-    void whenSchemaAppliesAsManySchemasAsAllowedThenValidatorValidates() {
-        val answers = List.of(isCompliant(Value.of(1), nestedSchema(MAX_SCHEMA_DEPTH, "not")),
-                isCompliant(Value.of(1), nestedSchema(MAX_SCHEMA_DEPTH, "allOf")),
-                isCompliant(Value.of(1), chainedSchema(MAX_SCHEMA_DEPTH)));
-        assertThat(answers).containsExactly(Value.of((MAX_SCHEMA_DEPTH - 1) % 2 == 0), Value.TRUE,
-                Value.of((MAX_SCHEMA_DEPTH - 1) / 2 % 2 == 0));
     }
 
     @MethodSource

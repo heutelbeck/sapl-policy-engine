@@ -34,10 +34,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
@@ -59,10 +59,10 @@ class FunctionLibraryConformanceTests {
     private static final String UNDEFINED = "undefined";
     private static final String VALUE     = "value: ";
 
-    private static final String ERRORS     = "errors";
-    private static final String PATH       = "path";
-    private static final String VALID      = "valid";
-    private static final String VALIDATION = "validation: ";
+    private static final String ERRORS        = "errors";
+    private static final String VALID         = "valid";
+    private static final String VALIDATION    = "validation: ";
+    private static final String VALUE_POINTER = "valuePointer";
 
     private static final int MAX_SHOWN_CHARACTERS = 300;
 
@@ -182,8 +182,8 @@ class FunctionLibraryConformanceTests {
     }
 
     private static Set<Value> locationsOf(ArrayValue errors) {
-        return errors.stream().map(error -> error instanceof ObjectValue object ? object.get(PATH) : error)
-                .collect(Collectors.toSet());
+        return errors.stream().map(error -> error instanceof ObjectValue object ? object.get(VALUE_POINTER) : error)
+                .collect(toSet());
     }
 
     private static String abbreviated(String text) {

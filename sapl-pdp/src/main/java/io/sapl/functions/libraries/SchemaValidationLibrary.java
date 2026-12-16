@@ -17,30 +17,29 @@
  */
 package io.sapl.functions.libraries;
 
-import com.networknt.schema.*;
-import com.networknt.schema.Error;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
-import io.sapl.api.model.*;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.compiler.util.LinearRegex;
-import io.sapl.compiler.util.LinearRegularExpressionFactory;
-import io.sapl.compiler.util.SchemaErrors;
+import io.sapl.schema.InvalidSchemaException;
+import io.sapl.schema.Schema;
+import io.sapl.schema.SchemaLimits;
+import io.sapl.schema.ValidationError;
+import io.sapl.schema.ValidationReason;
+import io.sapl.schema.ValidationReport;
 import lombok.val;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.cfg.JsonNodeFeature;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.EnumSet;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-import static io.sapl.compiler.util.SchemaApplicationDepth.applicationOf;
-import static io.sapl.compiler.util.SchemaDialectCompliance.problemOf;
-import static java.util.function.Function.identity;
-
+/**
+ * Tests values against schemas of the
+ * <a href="https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json">SAPL profile of JSON Schema 2020-12</a>.
+ */
 @FunctionLibrary(name = SchemaValidationLibrary.NAME, description = SchemaValidationLibrary.DESCRIPTION, libraryDocumentation = SchemaValidationLibrary.DOCUMENTATION)
 public class SchemaValidationLibrary {
 
@@ -49,21 +48,20 @@ public class SchemaValidationLibrary {
     public static final String DOCUMENTATION = """
             # JSON Schema Validation
 
-            Validate data structures against JSON Schema 2020-12 specifications. Two
-            modes: simple Boolean checks and detailed validation results with errors.
+            Test values against schemas of the
+            [SAPL profile of JSON Schema 2020-12](https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json).
+            `isCompliant` answers with a Boolean, `validate` with a report that locates
+            every error. Both take an optional object of variable schemas that the schema
+            references.
 
-            ## Function Selection
-
-            | Need                    | Function                         | Returns  |
-            |-------------------------|----------------------------------|----------|
-            | Pass/fail check         | `isCompliant`                    | boolean  |
-            | Pass/fail with $ref     | `isCompliantWithExternalSchemas` | boolean  |
-            | Detailed errors         | `validate`                       | object   |
-            | Detailed with $ref      | `validateWithExternalSchemas`    | object   |
+            | Need                                  | Function                                  | Returns |
+            |---------------------------------------|-------------------------------------------|---------|
+            | Pass or fail                          | `isCompliant(value, schema)`              | Boolean |
+            | Pass or fail with variable schemas    | `isCompliant(value, schema, schemas)`     | Boolean |
+            | Errors with locations                 | `validate(value, schema)`                 | object  |
+            | Errors with locations and variables   | `validate(value, schema, schemas)`        | object  |
 
             ## Simple Validation
-
-            Check if input matches expected structure:
 
             ```sapl
             policy "validate request body"
@@ -71,55 +69,52 @@ public class SchemaValidationLibrary {
                 action == "api:create";
                 var bodySchema = {
                     "type": "object",
+                    "required": ["name"],
                     "properties": {
                         "name": { "type": "string", "minLength": 1 },
                         "age":  { "type": "integer", "minimum": 0 }
-                    },
-                    "required": ["name"]
+                    }
                 };
                 jsonschema.isCompliant(resource.body, bodySchema);
             ```
 
-            Example: `resource.body = {"name": "Alice", "age": 30}`. Schema requires
-            object with string "name" (min 1 char) and optional integer "age" (min 0).
-            Returns true.
+            `{"name": "Alice", "age": 30}` is compliant, `{"age": 30}` is not.
 
-            ## Using $ref for Schema Composition
+            ## Variable Schemas
 
-            When schemas reference other schemas via `$ref`, pass referenced schemas
-            in the `externalSchemas` array. Each external schema must have an `$id`
-            field matching the `$ref` URI.
+            A schema references another schema by the name it has in the object of
+            variable schemas: `sapl:variable:address` names the schema stored under
+            `address`, and `sapl:variable:address#/$defs/zip` one of its root
+            definitions.
 
             ```sapl
             policy "validate with shared schemas"
             permit
                 var addressSchema = {
-                    "$id": "https://example.com/address",
                     "type": "object",
+                    "required": ["city", "zip"],
                     "properties": {
                         "city": { "type": "string" },
                         "zip":  { "type": "string", "pattern": "^[0-9]{5}$" }
-                    },
-                    "required": ["city", "zip"]
+                    }
                 };
                 var orderSchema = {
                     "type": "object",
-                    "properties": {
-                        "shipping": { "$ref": "https://example.com/address" }
-                    }
+                    "properties": { "shipping": { "$ref": "sapl:variable:address" } }
                 };
-                jsonschema.isCompliantWithExternalSchemas(
-                    resource.order, orderSchema, [addressSchema]
-                );
+                jsonschema.isCompliant(resource.order, orderSchema, { "address": addressSchema });
             ```
 
-            Example: `resource.order = {"shipping": {"city": "Berlin", "zip": "10115"}}`.
-            The orderSchema references addressSchema via `$ref`. The validator resolves
-            `$ref` by matching the URI to the `$id` in externalSchemas. Returns true.
+            ## Validation Reports
 
-            ## Detailed Error Information
-
-            Use `validate` functions to get error locations and messages:
+            `validate` returns `{"valid": ..., "truncated": ..., "errors": [...]}`. Each
+            error has `valuePointer`, a JSON Pointer into the value, `schemaPointer`, a
+            JSON Pointer to the violated keyword, and `reason`, the name of the violated
+            rule, such as `TYPE`, `REQUIRED`, `PATTERN` or `FALSE_SCHEMA`. An error
+            in a variable schema also has `variable`, the name of the variable schema
+            that `schemaPointer` points into, and `referencePointer`, the JSON Pointer of
+            the first reference in the schema that leads to it. A report holds at most
+            100 errors. `truncated` is `true` if it leaves errors out.
 
             ```sapl
             policy "reject with details"
@@ -131,458 +126,305 @@ public class SchemaValidationLibrary {
                 { "type": "validationError", "errors": result.errors }
             ```
 
-            Example: If `resource.form = {"zip": "ABC"}` fails pattern validation,
-            `result.errors` contains: `[{"path": "/zip", "message": "does not match
-            pattern ^[0-9]{5}$", "type": "pattern", "schemaPath": "/properties/zip"}]`.
+            `{"zip": "ABC"}` against a schema whose `zip` has the pattern `^[0-9]{5}$`
+            gives the error `{"valuePointer": "/zip", "schemaPointer":
+            "/properties/zip/pattern", "reason": "PATTERN"}`.
 
-            ## Schemas
+            An undefined value is not compliant. Its report has one error with the
+            reason `NON_JSON`. An error as the value is the result of both functions.
 
-            A schema is a JSON Schema of the dialect its `$schema` names, or of draft 2020-12
-            without one. A schema that does not comply with its dialect is an error of the call
-            and no finding about the value, and so is a provided schema that does not. A
-            reference names a provided schema by its `$id` or a meta-schema of JSON Schema of
-            draft 4, 6, 7, 2019-09 or 2020-12, under `http://json-schema.org/` or
-            `https://json-schema.org/`. No other schema is loaded: no file and nothing from
-            the network.
+            ## Errors
+
+            A schema outside the profile is an error of the call, whatever the value,
+            and so is a variable schema it references. The same holds for a reference
+            to a variable schema that is not given.
+
+            A value that a limit keeps from being checked is an error, never a value that
+            is not compliant, so that a negated check cannot let it through. That is a
+            value nested deeper than 256 levels, a text longer than 65536 bytes of UTF-8
+            that a pattern would search, and a text that is no well-formed Unicode text,
+            such as one with an unpaired surrogate, that a pattern would search.
+
+            ## The Profile
+
+            A schema follows JSON Schema 2020-12 with a closed vocabulary. The checks of
+            the profile happen before the value is looked at, so a schema that is
+            accepted for one value is accepted for every value.
+
+            Vocabulary:
+
+            * `true` and `{}` allow every value, `false` none.
+            * `$schema`, only at the root and only `https://json-schema.org/draft/2020-12/schema`.
+              `$id` only at the root. `$defs`, `$comment`, `$ref` and `allOf`.
+            * `type` with a name or a nonempty array of names among `object`, `array`,
+              `string`, `number`, `integer`, `boolean` and `null`. Every number with zero
+              fractional part is an integer. `const` and `enum`.
+            * `properties`, `required`, `additionalProperties`, `minProperties` and
+              `maxProperties`.
+            * `prefixItems`, `items`, `minItems` and `maxItems`.
+            * `minLength` and `maxLength`, counted in Unicode code points, `pattern` and
+              `format`.
+            * `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` and `multipleOf`.
+            * `anyOf` and `oneOf`.
+            * The annotations `title`, `description`, `examples`, `default`, `deprecated`,
+              `readOnly` and `writeOnly`.
+
+            Any other keyword is refused. In particular there is no `not`, `if`, `then`,
+            `else`, `patternProperties`, `propertyNames`, `dependentSchemas`,
+            `dependentRequired`, `unevaluatedProperties`, `unevaluatedItems`, `contains`,
+            `minContains`, `maxContains`, `uniqueItems`, `$anchor`, `$dynamicRef`,
+            `$dynamicAnchor` and `$vocabulary`. Drafts other than 2020-12 are refused.
+
+            Three rules restrict the schemas:
+
+            1. A keyword of one kind of value needs the matching `type` in the same schema
+               object: `{"type": "string", "minLength": 1}` and not `{"minLength": 1}`.
+            2. The members of a type array, `anyOf` or `oneOf` allow disjoint kinds of
+               values, so the kind of a value selects the member. `integer` and `number`
+               are one kind. Several members may allow objects if each requires the same
+               tag field and gives it a different `const`. Then `anyOf` and `oneOf` give
+               the same answer.
+            3. Every recursion enters a field or an array element:
+               `{"type": "array", "items": {"$ref": "#"}}` is accepted, a reference that
+               leads back to its own schema without entering the value is not.
+
+            References take four forms: `#`, `#/$defs/name`, `sapl:variable:name` and
+            `sapl:variable:name#/$defs/name`. No other reference is resolved, and nothing
+            is loaded from a file or the network.
+
+            `format` is an assertion on strings and names one of `date-time`, `date`,
+            `time`, `uuid`, `ipv4` and `ipv6`. The formats of dates and times accept what
+            the `time` functions read. Any other format is refused.
 
             ## Patterns
 
-            The `pattern` and `patternProperties` keywords use the syntax of the Rust
-            regex crate (https://docs.rs/regex/1.13.2/regex/#syntax), the same syntax as
-            the `=~` operator, and are matched in time linear in the length of the text. A
-            pattern matches if it matches any part of the text, and `$` matches at
-            the end of the text only. Look-around, backreferences and atomic groups do
-            not exist in this syntax. A schema with a pattern the regex engine refuses is
-            an error, even if the subject never reaches the pattern. A rule written with
-            look-ahead is written as several `pattern` keywords under `allOf` instead:
-            `{"type": "string", "minLength": 12, "allOf": [{"pattern": "[0-9]"}, {"pattern": "[A-Z]"}]}`.
+            `pattern` uses the syntax of the Rust regex crate
+            (https://docs.rs/regex/1.13.2/regex/#syntax), as the operator `=~` does, and
+            searches in time linear in the length of the text. A pattern matches if it
+            matches any part of the text. Anchor it with `^` and `$` to match the whole
+            text. Look-around and backreferences do not exist, `\\d` and `\\w` follow
+            Unicode. A schema with a pattern the regex engine refuses is an error, even if
+            the value never reaches the pattern. A rule written with look-ahead is
+            written as several patterns under `allOf` instead:
+            `{"type": "string", "minLength": 12, "allOf": [{"type": "string", "pattern": "[0-9]"}, {"type": "string", "pattern": "[A-Z]"}]}`.
 
-            A text longer than the text limit that a pattern would search makes the
-            validation an error, and so does a property name longer than the text limit
-            anywhere in the subject.
+            ## Limits
 
-            The Java engine and the Rust engine differ for a schema of draft 6 or draft 7
-            with one of these assertions in a key of `patternProperties`: an ASCII word
-            boundary (`(?-u:\\b)`, `(?-u:\\B)`, `(?-u:\\b{start})`, `(?-u:\\b{end})`), a half
-            word boundary (`\\b{start-half}`, `\\b{end-half}`) or a line anchor of the mode
-            `(?mR)`. The Java engine reads such a key like any other pattern. The Rust
-            engine refuses the schema: its schema validator checks the keys of these two
-            drafts as ECMA-262 expressions, and ECMA-262 cannot state these assertions.
+            | Limit                                                  | Value   | Beyond it          |
+            |--------------------------------------------------------|---------|--------------------|
+            | Depth of a value                                       | 256     | Error of the call  |
+            | Schema objects, references and definitions             | 10000   | Error of the call  |
+            | JSON values of the schema and its variable schemas     | 100000  | Error of the call  |
+            | Errors in a report                                     | 100     | `truncated`        |
+            | Length of a pattern in UTF-8 bytes                     | 1024    | Error of the call  |
+            | Length of a searched text in UTF-8 bytes               | 65536   | Error of the call  |
             """;
 
-    // JSON Schema field names
-    private static final String SCHEMA_ID_FIELD = "$id";
-    static final String         INLINE_SCHEMA   = "mem://inline";
+    static final String ERROR_INVALID_SCHEMA  = "The schema is invalid: %s";
+    static final String ERROR_VALUE_UNCHECKED = "The value at '%s' was not checked against the keyword at '%s' because of the limit %s.";
 
-    // The names of the meta-schemas of JSON Schema, which the validator holds
-    // itself, under http and under https.
-    private static final Set<String> META_SCHEMAS = metaSchemas();
-
-    // JSON result field names
-    private static final String FIELD_VALID  = "valid";
-    private static final String FIELD_ERRORS = "errors";
-
-    // JSON errors object field names
-    private static final String FIELD_MESSAGE     = "message";
-    private static final String FIELD_PATH        = "path";
-    private static final String FIELD_SCHEMA_PATH = "schemaPath";
-    private static final String FIELD_TYPE        = "type";
-
-    // Error messages
-    static final String ERROR_SCHEMA_VALIDATION_FAILED     = "Schema validation failed: %s";
-    static final String ERROR_STACK_EXHAUSTED              = "Schema validation failed: applying the schema to the value needs more stack than the thread has.";
-    static final String ERROR_UNEXPECTED_VALIDATION_RESULT = "Unexpected validation result data.";
-
-    // Return type schemas for IDE support
     private static final String RETURNS_BOOLEAN = """
             {
                 "type": "boolean"
             }
             """;
 
-    private static final String VALIDATION_RESULT_SCHEMA = """
+    private static final String RETURNS_REPORT = """
             {
                 "type": "object",
+                "required": ["valid", "truncated", "errors"],
                 "properties": {
                     "valid": {
                         "type": "boolean",
-                        "description": "Whether the subject is compliant with the schema"
+                        "description": "Whether the value is compliant with the schema."
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "Whether the report leaves errors out."
                     },
                     "errors": {
                         "type": "array",
+                        "description": "The validation errors, empty if the value is compliant.",
                         "items": {
                             "type": "object",
+                            "required": ["valuePointer", "schemaPointer", "reason"],
                             "properties": {
-                                "path": {
+                                "valuePointer": {
                                     "type": "string",
-                                    "description": "JSON pointer to the location of the validation error"
+                                    "description": "The JSON Pointer of the invalid part of the value."
                                 },
-                                "message": {
+                                "schemaPointer": {
                                     "type": "string",
-                                    "description": "Human-readable error message"
+                                    "description": "The JSON Pointer of the violated keyword."
                                 },
-                                "type": {
+                                "reason": {
                                     "type": "string",
-                                    "description": "The validation keyword that failed"
+                                    "description": "The name of the violated rule."
                                 },
-                                "schemaPath": {
+                                "variable": {
                                     "type": "string",
-                                    "description": "JSON pointer to the schema location"
+                                    "description": "The variable schema that holds the violated keyword."
+                                },
+                                "referencePointer": {
+                                    "type": "string",
+                                    "description": "The JSON Pointer of the reference that leads to the variable schema."
                                 }
-                            },
-                            "required": ["path", "message", "type", "schemaPath"]
-                        },
-                        "description": "Array of validation errors, empty if valid"
-                    }
-                },
-                "required": ["valid", "errors"]
-            }
-            """;
-
-    // External schemas are serialized and read again, so numbers must stay exact.
-    private static final JsonMapper SCHEMA_MAPPER = JsonMapper.builder()
-            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
-
-    private static final SchemaRegistry SCHEMA_REGISTRY = SchemaRegistry
-            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
-                builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
-                builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, Set.of())));
-                LinearRegularExpressionFactory.applyTo(builder);
-            });
-
-    @Function(docs = """
-            ```isCompliant(validationSubject, OBJECT schema)```:
-            This function tests the `validationSubject` for compliance with the with the provided JSON schema `schema`.
-
-            The schema itself cannot be validated and improper schema definitions may lead to unexpected results.
-            If ```validationSubject``` is compliant with the ```schema```, the function returns ```true```,
-            else it returns ```false```.
-
-            *Note:* The schema is expected to comply with: [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
-
-            **Example:**
-            ```sapl
-            policy "example"
-            permit
-              var jsonSchema = {
-                                 "type": "boolean"
-                               };
-              jsonschema.isCompliant(true, jsonSchema) == true;
-              jsonschema.isCompliant(123, jsonSchema) == false;
-            ```
-            """, schema = RETURNS_BOOLEAN)
-    public static Value isCompliant(Value validationSubject, ObjectValue jsonSchema) {
-        val result = validate(validationSubject, jsonSchema);
-        if (result instanceof ErrorValue) {
-            return result;
-        }
-        if (result instanceof ObjectValue obj) {
-            val validField = obj.get(FIELD_VALID);
-            if (validField instanceof BooleanValue booleanValue) {
-                return booleanValue;
-            }
-        }
-        return Value.error(ERROR_UNEXPECTED_VALIDATION_RESULT);
-    }
-
-    @Function(docs = """
-            ```isCompliantWithExternalSchemas(validationSubject, OBJECT jsonSchema, ARRAY externalSchemas)```:
-            This function tests the ```validationSubject``` for compliance with the with the provided JSON
-            schema `schema`.
-
-            The schema itself cannot be validated and improper schema definitions may lead to unexcpected results.
-            If ```validationSubject``` is compliant with the ```schema```, the function returns ```true```,
-            else it returns ```false```.
-            If the ```jsonSchema``` contains external references to other ```schemas```, the validation function
-            looks up the schemas in ```externalSchemas``` based on explicitly defined ```$id``` field in the schemas.
-            If no $id field is provided, the schema will not be detectable.
-
-            *Note:* The schema is expected to comply with: [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
-
-            **Example:**
-            ```sapl
-            policy "example"
-            permit
-              var externals = {
-                    "$id": "https://example.com/coordinates",
-                    "$schema": "https://json-schema.org/draft/2020-12/schema",
-                    "title": "Coordinates",
-                    "type": "object",
-                    "properties" : {
-                        "x": { "type": "integer" },
-                        "y": { "type": "integer" },
-                        "z": { "type": "integer" }
-                    }
-                };
-              var triangleSchema = {
-                    "$id": "https://example.com/triangle.schema.json",
-                    "$schema": "https://json-schema.org/draft/2020-12/schema",
-                    "title": "Triangle",
-                    "type": "object",
-                    "properties": {
-                        "A": { "$ref": "https://example.com/coordinates" },
-                        "B": { "$ref": "https://example.com/coordinates" },
-                        "C": { "$ref": "https://example.com/coordinates" }
-                    }
-                };
-              var valid = {
-                       "A" : { "x" : 1, "y" : 2, "z" : 3 },
-                       "B" : { "x" : 1, "y" : 2, "z" : 3 },
-                       "C" : { "x" : 1, "y" : 2, "z" : 3 }
-                    };
-              jsonschema.isCompliantWithExternalSchemas(valid, triangleSchema, [externals]) == true;
-              var invalid = {
-                       "A" : { "x" : "I AM NOT A NUMBER I AM A FREE MAN", "y" : 2, "z" : 3 },
-                       "B" : { "x" : 1, "y" : 2, "z" : 3 },
-                       "C" : { "x" : 1, "y" : 2, "z" : 3 }
-                    };
-              jsonschema.isCompliantWithExternalSchemas(invalid, triangleSchema, [externals]) == false;
-            ```
-            """, schema = RETURNS_BOOLEAN)
-    public static Value isCompliantWithExternalSchemas(Value validationSubject, ObjectValue jsonSchema,
-            Value externalSchemas) {
-        val result = validateWithExternalSchemas(validationSubject, jsonSchema, externalSchemas);
-        if (result instanceof ErrorValue) {
-            return result;
-        }
-        if (result instanceof ObjectValue obj) {
-            val validField = obj.get(FIELD_VALID);
-            if (validField instanceof BooleanValue booleanValue) {
-                return booleanValue;
-            }
-        }
-        return Value.error(ERROR_UNEXPECTED_VALIDATION_RESULT);
-    }
-
-    @Function(docs = """
-            ```validate(validationSubject, OBJECT schema)```:
-            This function validates the `validationSubject` against the provided JSON schema `schema` and returns
-            a detailed validation result.
-
-            The result contains a `valid` boolean field and an `errors` array with detailed information about any
-            validation failures. Each error includes the location in the subject (`path`), a human-readable message,
-            the validation keyword that failed (`type`), and the schema location (`schemaPath`).
-
-            The schema itself cannot be validated and improper schema definitions may lead to unexpected results.
-
-            *Note:* The schema is expected to comply with: [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
-
-            **Example:**
-            ```sapl
-            policy "validate_document_metadata"
-            permit action == "upload:document";
-              var metadataSchema = {
-                "type": "object",
-                "properties": {
-                  "classification": { "enum": ["public", "internal", "confidential", "secret"] },
-                  "owner": { "type": "string", "minLength": 1 },
-                  "createdAt": { "type": "string", "format": "date-time" }
-                },
-                "required": ["classification", "owner"]
-              };
-              var result = jsonschema.validate(resource.metadata, metadataSchema);
-              result.valid;
-            ```
-            """, schema = VALIDATION_RESULT_SCHEMA)
-    public static Value validate(Value validationSubject, ObjectValue jsonSchema) {
-        return validateWithExternalSchemas(validationSubject, jsonSchema, Value.EMPTY_ARRAY);
-    }
-
-    @Function(docs = """
-            ```validateWithExternalSchemas(validationSubject, OBJECT jsonSchema, ARRAY externalSchemas)```:
-            This function validates the ```validationSubject``` against the provided JSON schema `schema` and returns
-            a detailed validation result including error details.
-
-            The result contains a `valid` boolean field and an `errors` array with detailed information about any
-            validation failures. Each error includes the location in the subject (`path`), a human-readable message,
-            the validation keyword that failed (`type`), and the schema location (`schemaPath`).
-
-            The schema itself cannot be validated and improper schema definitions may lead to unexpected results.
-            If the ```jsonSchema``` contains external references to other ```schemas```, the validation function
-            looks up the schemas in ```externalSchemas``` based on explicitly defined ```$id``` field in the schemas.
-            If no $id field is provided, the schema will not be detectable.
-
-            *Note:* The schema is expected to comply with: [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
-
-            **Example:**
-            ```sapl
-            policy "validate_api_request_with_shared_schemas"
-            permit action == "api:call";
-              var addressSchema = {
-                "$id": "https://schemas.company.com/address",
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "street": { "type": "string" },
-                  "city": { "type": "string" },
-                  "country": { "type": "string", "minLength": 2, "maxLength": 2 }
-                },
-                "required": ["street", "city", "country"]
-              };
-              var userSchema = {
-                "$id": "https://schemas.company.com/user",
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "userId": { "type": "string", "format": "uuid" },
-                  "email": { "type": "string", "format": "email" },
-                  "role": { "enum": ["user", "admin", "auditor"] },
-                  "address": { "$ref": "https://schemas.company.com/address" }
-                },
-                "required": ["userId", "email", "role"]
-              };
-              var result = jsonschema.validateWithExternalSchemas(
-                resource.userData,
-                userSchema,
-                [addressSchema]
-              );
-              result.valid || result.errors[0].type == "required";
-            ```
-            """, schema = VALIDATION_RESULT_SCHEMA)
-    public static Value validateWithExternalSchemas(Value validationSubject, ObjectValue jsonSchema,
-            Value externalSchemas) {
-        if (validationSubject instanceof ErrorValue) {
-            return validationSubject;
-        }
-
-        try {
-            val schemaMap          = buildSchemaMap(externalSchemas);
-            val schemaNode         = ValueJsonMarshaller.toJsonNode(jsonSchema);
-            val application        = applicationOf(schemaNode, schemaMap);
-            val applicationProblem = application.problem();
-            if (applicationProblem.isPresent()) {
-                return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, applicationProblem.get());
-            }
-            val registry  = createSchemaRegistry(schemaMap,
-                    SpecificationVersion.fromSchemaNode(schemaNode).orElse(SpecificationVersion.DRAFT_2020_12));
-            val validator = registry.getSchema(SchemaLocation.of(INLINE_SCHEMA), schemaNode);
-            val problem   = problemOfSchemas(registry, validator, schemaMap);
-            if (problem != null) {
-                return problem;
-            }
-            if (validationSubject instanceof UndefinedValue) {
-                return createValidationResult(false, List.of());
-            }
-            val subjectNode    = ValueJsonMarshaller.toJsonNode(validationSubject);
-            val subjectProblem = application.problemOfApplyingTo(subjectNode);
-            if (subjectProblem.isPresent()) {
-                return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, subjectProblem.get());
-            }
-            LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
-                    LinearRegex.LIMITS.maxTextBytes());
-            val errors = validator.validate(subjectNode);
-            return createValidationResult(errors.isEmpty(), errors);
-        } catch (SchemaException e) {
-            // An uncompilable schema (malformed, bad or unresolvable $ref) is an author
-            // error, not a non-compliant subject. Surface it as an error.
-            return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED));
-        } catch (IllegalArgumentException e) {
-            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, e.getMessage());
-        } catch (StackOverflowError e) {
-            // The validator applies subschemas by recursion. A schema within the limit can
-            // still exhaust the stack on a deep value, and the stack is intact again here.
-            return Value.error(ERROR_STACK_EXHAUSTED);
-        } catch (Throwable t) {
-            // Third-party validation on hostile input must not crash evaluation.
-            return Value.error(SchemaErrors.describe(t, ERROR_SCHEMA_VALIDATION_FAILED));
-        }
-    }
-
-    /**
-     * A schema comes from a policy or from a subscription. Whatever it references
-     * must be a schema that was handed to the function or a built-in meta-schema.
-     * Nothing else is loaded: no file, no resource of the classpath and nothing
-     * from the network.
-     */
-    private static boolean isLoadable(AbsoluteIri resource, Set<String> providedSchemaIds) {
-        val name = resource.toString();
-        return providedSchemaIds.contains(name) || META_SCHEMAS.contains(name);
-    }
-
-    private static Set<String> metaSchemas() {
-        val draft201909 = Stream.of("schema", "meta/applicator", "meta/content", "meta/core", "meta/format",
-                "meta/meta-data", "meta/validation").map("draft/2019-09/"::concat);
-        val draft202012 = Stream
-                .of("schema", "meta/applicator", "meta/content", "meta/core", "meta/format-annotation",
-                        "meta/format-assertion", "meta/meta-data", "meta/unevaluated", "meta/validation")
-                .map("draft/2020-12/"::concat);
-        val olderDrafts = Stream.of("draft-04/schema", "draft-06/schema", "draft-07/schema");
-        return Stream.of(draft201909, draft202012, olderDrafts).flatMap(identity())
-                .flatMap(path -> Stream.of("http://json-schema.org/" + path, "https://json-schema.org/" + path))
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    // A schema that is no JSON Schema of its dialect is a mistake of its author and no
-    // finding about the value. Returns the error, or null if all schemas are valid.
-    private static Value problemOfSchemas(SchemaRegistry registry, Schema schema, Map<String, JsonNode> provided) {
-        val problem = problemOfSchema(registry, schema, INLINE_SCHEMA);
-        if (problem != null) {
-            return problem;
-        }
-        for (val entry : provided.entrySet()) {
-            val id              = entry.getKey();
-            val providedProblem = problemOfSchema(registry, registry.getSchema(SchemaLocation.of(id), entry.getValue()),
-                    id);
-            if (providedProblem != null) {
-                return providedProblem;
-            }
-        }
-        return null;
-    }
-
-    private static Value problemOfSchema(SchemaRegistry registry, Schema schema, String name) {
-        return problemOf(registry, schema, name).map(problem -> Value.error(ERROR_SCHEMA_VALIDATION_FAILED, problem))
-                .orElse(null);
-    }
-
-    private static HashMap<String, JsonNode> buildSchemaMap(Value externalSchemas) {
-        val schemaMap = new HashMap<String, JsonNode>();
-        if (externalSchemas instanceof ArrayValue array) {
-            for (val externalSchema : array) {
-                if (externalSchema instanceof ObjectValue obj && obj.containsKey(SCHEMA_ID_FIELD)) {
-                    val id = obj.get(SCHEMA_ID_FIELD);
-                    if (id instanceof TextValue text) {
-                        schemaMap.put(text.value(), ValueJsonMarshaller.toJsonNode(obj));
+                            }
+                        }
                     }
                 }
             }
-        }
-        return schemaMap;
+            """;
+
+    private static final String FIELD_ERRORS            = "errors";
+    private static final String FIELD_REASON            = "reason";
+    private static final String FIELD_REFERENCE_POINTER = "referencePointer";
+    private static final String FIELD_SCHEMA_POINTER    = "schemaPointer";
+    private static final String FIELD_TRUNCATED         = "truncated";
+    private static final String FIELD_VALID             = "valid";
+    private static final String FIELD_VALUE_POINTER     = "valuePointer";
+    private static final String FIELD_VARIABLE          = "variable";
+
+    private static final Set<ValidationReason> LIMIT_REASONS = EnumSet.of(ValidationReason.DEPTH,
+            ValidationReason.REGEX_FAILURE, ValidationReason.REGEX_LIMIT);
+
+    private static final SchemaLimits LIMITS = limitsOfFunctions();
+
+    @Function(docs = """
+            ```isCompliant(value, schema)```: Tests whether the `value` is compliant with the
+            `schema`, a schema of the
+            [SAPL profile of JSON Schema 2020-12](https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json). Returns `true` or
+            `false`. An undefined value is not compliant. A schema outside the profile, and a
+            value that a limit keeps from being checked, are errors.
+
+            **Example:**
+            ```sapl
+            policy "example"
+            permit
+              jsonschema.isCompliant(true, { "type": "boolean" }) == true;
+              jsonschema.isCompliant(123, { "type": "boolean" }) == false;
+            ```
+            """, schema = RETURNS_BOOLEAN)
+    public static Value isCompliant(Value value, Value schema) {
+        return isCompliant(value, schema, Value.EMPTY_OBJECT);
     }
 
-    // A provided schema that declares no dialect is read by the dialect of the schema
-    // that references it.
-    private static SchemaRegistry createSchemaRegistry(HashMap<String, JsonNode> schemaNodes,
-            SpecificationVersion dialect) {
-        if (schemaNodes.isEmpty()) {
-            return SCHEMA_REGISTRY;
+    @Function(docs = """
+            ```isCompliant(value, schema, OBJECT schemas)```: Tests whether the `value` is
+            compliant with the `schema`. A reference `sapl:variable:name` in the schema names
+            the schema stored under `name` in `schemas`. Returns `true` or `false`.
+
+            **Example:**
+            ```sapl
+            policy "example"
+            permit
+              var schemas = { "id": { "type": "string", "format": "uuid" } };
+              jsonschema.isCompliant(
+                  { "owner": "0b3e7a52-3f2c-4c1e-9a4f-6f0d1b2c3d4e" },
+                  { "type": "object", "properties": { "owner": { "$ref": "sapl:variable:id" } } },
+                  schemas) == true;
+            ```
+            """, schema = RETURNS_BOOLEAN)
+    public static Value isCompliant(Value value, Value schema, ObjectValue schemas) {
+        if (value instanceof ErrorValue) {
+            return value;
         }
-        val schemaMap = new HashMap<String, String>();
-        schemaNodes.forEach((id, schema) -> schemaMap.put(id, schema.toString()));
-        return SchemaRegistry.withDefaultDialect(dialect, builder -> {
-            builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
-            builder.schemas(schemaMap);
-            builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, schemaMap.keySet())));
-            LinearRegularExpressionFactory.applyTo(builder);
-        });
+        if (schema instanceof ErrorValue) {
+            return schema;
+        }
+        try {
+            val compiled = Schema.compile(schema, schemas, LIMITS);
+            if (compiled.isValid(value)) {
+                return Value.TRUE;
+            }
+            return firstUncheckedError(compiled.validate(value)).orElse(Value.FALSE);
+        } catch (InvalidSchemaException e) {
+            return Value.error(ERROR_INVALID_SCHEMA, e.getMessage());
+        }
     }
 
-    private static Value createValidationResult(boolean valid, List<Error> errors) {
-        val resultBuilder = ObjectValue.builder();
-        resultBuilder.put(FIELD_VALID, Value.of(valid));
+    @Function(docs = """
+            ```validate(value, schema)```: Validates the `value` against the `schema` and
+            returns a report: `{"valid": Boolean, "truncated": Boolean, "errors": [...]}`.
+            Each error has `valuePointer`, `schemaPointer` and `reason`. A schema outside the
+            profile, and a value that a limit keeps from being checked, are errors.
 
-        val errorsBuilder = ArrayValue.builder();
-        for (val error : errors) {
-            val errorBuilder = ObjectValue.builder();
-            errorBuilder.put(FIELD_PATH, Value.of(error.getInstanceLocation().toString()));
-            errorBuilder.put(FIELD_MESSAGE, Value.of(error.getMessage()));
-            errorBuilder.put(FIELD_TYPE, Value.of(error.getKeyword()));
-            errorBuilder.put(FIELD_SCHEMA_PATH, Value.of(error.getEvaluationPath().toString()));
-            errorsBuilder.add(errorBuilder.build());
-        }
-        resultBuilder.put(FIELD_ERRORS, errorsBuilder.build());
-
-        return resultBuilder.build();
+            **Example:**
+            ```sapl
+            policy "example"
+            permit
+              var report = jsonschema.validate({ "name": "" },
+                  { "type": "object", "properties": { "name": { "type": "string", "minLength": 1 } } });
+              report.errors[0].reason == "MIN_LENGTH";
+            ```
+            """, schema = RETURNS_REPORT)
+    public static Value validate(Value value, Value schema) {
+        return validate(value, schema, Value.EMPTY_OBJECT);
     }
 
+    @Function(docs = """
+            ```validate(value, schema, OBJECT schemas)```: Validates the `value` against the
+            `schema` with the variable schemas in `schemas` and returns a report. An error in a
+            variable schema also has `variable` and `referencePointer`.
+
+            **Example:**
+            ```sapl
+            policy "example"
+            permit
+              var report = jsonschema.validate({ "owner": 1 },
+                  { "type": "object", "properties": { "owner": { "$ref": "sapl:variable:id" } } },
+                  { "id": { "type": "string" } });
+              report.errors[0].variable == "id";
+            ```
+            """, schema = RETURNS_REPORT)
+    public static Value validate(Value value, Value schema, ObjectValue schemas) {
+        if (value instanceof ErrorValue) {
+            return value;
+        }
+        if (schema instanceof ErrorValue) {
+            return schema;
+        }
+        try {
+            val report = Schema.compile(schema, schemas, LIMITS).validate(value);
+            return firstUncheckedError(report).orElseGet(() -> reportOf(report));
+        } catch (InvalidSchemaException e) {
+            return Value.error(ERROR_INVALID_SCHEMA, e.getMessage());
+        }
+    }
+
+    private static Optional<Value> firstUncheckedError(ValidationReport report) {
+        return report.errors().stream().filter(error -> LIMIT_REASONS.contains(error.reason())).findFirst()
+                .map(error -> Value.error(ERROR_VALUE_UNCHECKED, error.valuePointer(), error.schemaPointer(),
+                        error.reason()));
+    }
+
+    private static Value reportOf(ValidationReport report) {
+        val errors = ArrayValue.builder();
+        for (val error : report.errors()) {
+            errors.add(errorOf(error));
+        }
+        return ObjectValue.builder().put(FIELD_VALID, Value.of(report.isValid()))
+                .put(FIELD_TRUNCATED, Value.of(report.isTruncated())).put(FIELD_ERRORS, errors.build()).build();
+    }
+
+    private static Value errorOf(ValidationError error) {
+        val builder          = ObjectValue.builder().put(FIELD_VALUE_POINTER, Value.of(error.valuePointer()))
+                .put(FIELD_SCHEMA_POINTER, Value.of(error.schemaPointer()))
+                .put(FIELD_REASON, Value.of(error.reason().name()));
+        val variable         = error.variable();
+        val referencePointer = error.referencePointer();
+        if (variable != null) {
+            builder.put(FIELD_VARIABLE, Value.of(variable));
+        }
+        if (referencePointer != null) {
+            builder.put(FIELD_REFERENCE_POINTER, Value.of(referencePointer));
+        }
+        return builder.build();
+    }
+
+    private static SchemaLimits limitsOfFunctions() {
+        val defaults = SchemaLimits.defaults();
+        return new SchemaLimits(defaults.maxValueDepthLevels(), defaults.maxSchemaNodes(), defaults.maxSchemaValues(),
+                defaults.maxErrors(), LinearRegex.LIMITS);
+    }
 }

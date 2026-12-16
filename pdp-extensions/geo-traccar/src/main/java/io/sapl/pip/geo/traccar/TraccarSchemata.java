@@ -192,23 +192,18 @@ public class TraccarSchemata {
             {
               "$id": "https://traccar.org/geofence-geometry.schema.json",
               "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$defs": {
+                "coordinates": { "type": "object", "required": ["coordinates"], "properties": { "coordinates": { "type": "array" } } },
+                "geometries":  { "type": "object", "required": ["geometries"], "properties": { "geometries": { "type": "array", "items": { "type": "object" } } } }
+              },
               "oneOf": [
-                {
-                  "type": "object",
-                  "required": ["type", "coordinates"],
-                  "properties": {
-                    "type":        { "enum": ["Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon"] },
-                    "coordinates": { "type": "array" }
-                  }
-                },
-                {
-                  "type": "object",
-                  "required": ["type", "geometries"],
-                  "properties": {
-                    "type":        { "enum": ["GeometryCollection"] },
-                    "geometries":  { "type": "array", "items": { "type": "object" } }
-                  }
-                }
+                { "$ref": "#/$defs/coordinates", "type": "object", "required": ["type"], "properties": { "type": { "const": "Point" } } },
+                { "$ref": "#/$defs/coordinates", "type": "object", "required": ["type"], "properties": { "type": { "const": "LineString" } } },
+                { "$ref": "#/$defs/coordinates", "type": "object", "required": ["type"], "properties": { "type": { "const": "Polygon" } } },
+                { "$ref": "#/$defs/coordinates", "type": "object", "required": ["type"], "properties": { "type": { "const": "MultiPoint" } } },
+                { "$ref": "#/$defs/coordinates", "type": "object", "required": ["type"], "properties": { "type": { "const": "MultiLineString" } } },
+                { "$ref": "#/$defs/coordinates", "type": "object", "required": ["type"], "properties": { "type": { "const": "MultiPolygon" } } },
+                { "$ref": "#/$defs/geometries", "type": "object", "required": ["type"], "properties": { "type": { "const": "GeometryCollection" } } }
               ]
             }
             """;

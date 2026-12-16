@@ -80,6 +80,11 @@
 			<artifactId>sapl-parser</artifactId>
 			<version>${project.version}</version>
 		</dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>sapl-schema</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- For file monitoring -->
         <dependency>
             <groupId>commons-io</groupId>

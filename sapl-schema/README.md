@@ -19,11 +19,26 @@
 
 # SAPL profile of JSON Schema 2020-12
 
+The profile is published as a meta-schema at
+[https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json](https://sapl.io/schemas/5.0.0/sapl-schema-profile.schema.json).
+
 A schema describes the JSON values allowed at a place in a policy. Compilation checks the
 whole schema, including unused definitions and referenced variable schemas. An unknown
 keyword, a malformed keyword value or a feature outside this profile fails compilation.
 No resource is fetched. SAPL undefined and error values anywhere in a schema or in a value
 are invalid, even in examples, defaults, extra fields or unchecked array elements.
+
+## Use in SAPL
+
+The functions of the `jsonschema` library check values against schemas of this profile
+with the default limits. `jsonschema.isCompliant(value, schema)` answers with a Boolean
+and `jsonschema.validate(value, schema)` with the validation report as an object:
+`valid`, `truncated` and `errors`, each error with `valuePointer`, `schemaPointer`,
+`reason` and, for an error in a variable schema, `variable` and `referencePointer`. Both
+take an object of variable schemas as an optional third argument. A schema outside the
+profile is an error of the call. So is a value that is invalid with the reason `DEPTH`,
+`REGEX_LIMIT` or `REGEX_FAILURE`, so that a negated check cannot let a value through
+that a limit kept from being checked. An undefined value is not compliant.
 
 ## Vocabulary
 

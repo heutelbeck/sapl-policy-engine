@@ -1,29 +1,24 @@
-The library 'jsonschema': values tested against JSON schemas.
+The library 'jsonschema': values tested against schemas of the SAPL profile of JSON Schema 2020-12.
 
-A schema follows the dialect its '$schema' names, draft 4, 6, 7, 2019-09 or 2020-12, and 2020-12
-without one. The draft decides whether 'format' asserts: drafts 4, 6 and 7 assert it, 2019-09 and
-2020-12 take it as an annotation. A schema may reference only the meta-schemas of these drafts, by
-'http' or 'https', and the external schemas given to the functions by their '$id'. Any other
-reference is refused, so a schema never makes the PDP fetch a URL or read a file or a resource.
-A '$schema' in a subschema is held to the same: one that names no supported draft is an error,
-whether a value reaches the subschema or not. An external schema without a '$schema' follows the
-dialect of the schema that references it. It sees the external schemas only: its reference to a
-schema that only the referencing schema identifies is an error.
+The vocabulary is closed. A keyword outside it, a draft other than 2020-12, a keyword of a kind of
+value without the matching 'type', members of a union whose kinds overlap without different tag
+values, and a recursion that does not enter a field or an element make the schema invalid. An
+invalid schema is an error of the call, whatever the value, and so is an invalid variable schema
+that the schema references. A reference names the root '#', a definition '#/$defs/name', or a
+variable schema 'sapl:variable:name' of the object given as the third argument, with or without a
+definition. No other reference is resolved, so a schema never makes the PDP fetch a URL or read a
+file or a resource. 'format' asserts on texts and names one of date-time, date, time, uuid, ipv4
+and ipv6.
 
-A schema applies at most 128 schemas within one another on a way on which each schema counts
-once, and at most 256 to a value. A schema that references itself for a part of the value applies
-its schemas again for each level of the value, so the deeper value is an error whatever it holds.
+'pattern' uses the syntax of the Rust regex crate, as the operator '=~': a pattern matches any part
+of the text, '$' matches at its end only, and '\d', '\w', '\s' and '\b' follow Unicode. A schema
+with a pattern the regex crate refuses is invalid wherever the pattern stands. A value nested
+deeper than 256 levels, a text beyond the text limit that a pattern would search and a text a
+pattern cannot search make the call an error, never a value that is not compliant. Error messages
+are information only and are not compared.
 
-The keywords 'pattern' and 'patternProperties' use the syntax of the Rust regex crate, as the
-operator '=~': a pattern matches any part of the text, '$' matches at its end only, and '\d', '\w',
-'\s' and '\b' follow Unicode. A schema with a pattern the regex crate refuses is an error wherever
-the pattern stands among its subschemas, even if the value never reaches it. A text beyond the
-text limit that a pattern would search, and a property name beyond it anywhere in the value, make
-the validation an error. Error messages are information only and are not compared.
-
-'validate' states its result by its validity and the instance locations of its errors, as the
-README describes. An invalid schema yields an error. Against a valid schema, an undefined value is
-not valid and has no validation errors.
+'validate' states its result by its validity and the value pointers of its errors. Against a valid
+schema, an undefined value is not valid, with one error at the root.
 
 === a Boolean of type boolean
 jsonschema.isCompliant
@@ -119,49 +114,49 @@ value: true
 === a number at its exclusive maximum
 jsonschema.isCompliant
 10
-{"exclusiveMaximum": 10}
+{"type": "number", "exclusiveMaximum": 10}
 ---
 value: false
 
 === a number below its exclusive maximum
 jsonschema.isCompliant
 9.5
-{"exclusiveMaximum": 10}
+{"type": "number", "exclusiveMaximum": 10}
 ---
 value: true
 
 === a multiple of a decimal
 jsonschema.isCompliant
 0.75
-{"multipleOf": 0.25}
+{"type": "number", "multipleOf": 0.25}
 ---
 value: true
 
 === no multiple of a decimal
 jsonschema.isCompliant
 0.7
-{"multipleOf": 0.25}
+{"type": "number", "multipleOf": 0.25}
 ---
 value: false
 
 === a text at its maximum length
 jsonschema.isCompliant
 "abc"
-{"maxLength": 3}
+{"type": "string", "maxLength": 3}
 ---
 value: true
 
 === a text above its maximum length
 jsonschema.isCompliant
 "abcd"
-{"maxLength": 3}
+{"type": "string", "maxLength": 3}
 ---
 value: false
 
 === a character outside the Basic Multilingual Plane counts once
 jsonschema.isCompliant
 "😀"
-{"maxLength": 1}
+{"type": "string", "maxLength": 1}
 ---
 value: true
 
@@ -182,112 +177,63 @@ value: false
 === items in their places
 jsonschema.isCompliant
 [1, "a"]
-{"prefixItems": [{"type": "integer"}, {"type": "string"}], "items": false}
+{"type": "array", "prefixItems": [{"type": "integer"}, {"type": "string"}], "items": false}
 ---
 value: true
 
 === an item beyond the places
 jsonschema.isCompliant
 [1, "a", 2]
-{"prefixItems": [{"type": "integer"}, {"type": "string"}], "items": false}
----
-value: false
-
-=== an array that contains a match
-jsonschema.isCompliant
-[1, "a"]
-{"contains": {"type": "string"}}
----
-value: true
-
-=== an array without a match
-jsonschema.isCompliant
-[1, 2]
-{"contains": {"type": "string"}}
----
-value: false
-
-=== unique items
-jsonschema.isCompliant
-[1, 2, 3]
-{"uniqueItems": true}
----
-value: true
-
-=== items equal by value are not unique
-jsonschema.isCompliant
-[1, 1.0]
-{"uniqueItems": true}
+{"type": "array", "prefixItems": [{"type": "integer"}, {"type": "string"}], "items": false}
 ---
 value: false
 
 === too few items
 jsonschema.isCompliant
 [1]
-{"minItems": 2}
+{"type": "array", "minItems": 2}
 ---
 value: false
 
 === additional properties forbidden
 jsonschema.isCompliant
 {"a": 1, "b": 2}
-{"properties": {"a": {}}, "additionalProperties": false}
+{"type": "object", "properties": {"a": {}}, "additionalProperties": false}
 ---
 value: false
 
 === no additional properties
 jsonschema.isCompliant
 {"a": 1}
-{"properties": {"a": {}}, "additionalProperties": false}
+{"type": "object", "properties": {"a": {}}, "additionalProperties": false}
 ---
 value: true
 
 === additional properties of a type
 jsonschema.isCompliant
 {"a": 1, "b": "x"}
-{"properties": {"a": {}}, "additionalProperties": {"type": "integer"}}
----
-value: false
-
-=== property names of a length
-jsonschema.isCompliant
-{"ab": 1}
-{"propertyNames": {"maxLength": 1}}
----
-value: false
-
-=== a dependent required property
-jsonschema.isCompliant
-{"card": 1}
-{"dependentRequired": {"card": ["billing"]}}
----
-value: false
-
-=== a dependent schema
-jsonschema.isCompliant
-{"card": 1, "billing": "x"}
-{"dependentSchemas": {"card": {"properties": {"billing": {"type": "integer"}}}}}
+{"type": "object", "properties": {"a": {}}, "additionalProperties": {"type": "integer"}}
 ---
 value: false
 
 === too many properties
 jsonschema.isCompliant
 {"a": 1, "b": 2}
-{"maxProperties": 1}
+{"type": "object", "maxProperties": 1}
 ---
 value: false
 
 === all of two schemas
 jsonschema.isCompliant
 5
-{"allOf": [{"type": "integer"}, {"minimum": 3}]}
+{"allOf": [{"type": "integer"}, {"type": "number", "minimum": 3}]}
 ---
 value: true
 
 === not all of two schemas
 jsonschema.isCompliant
 2
-{"allOf": [{"type": "integer"}, {"minimum": 3}]}
+{"allOf": [{"type": "integer"}, {"type": "number", "minimum": 3}]}
 ---
 value: false
 
@@ -297,41 +243,6 @@ jsonschema.isCompliant
 {"anyOf": [{"type": "integer"}, {"type": "string"}]}
 ---
 value: true
-
-=== one of two schemas that both match
-jsonschema.isCompliant
-5
-{"oneOf": [{"type": "integer"}, {"minimum": 3}]}
----
-value: false
-
-=== one of two schemas that one matches
-jsonschema.isCompliant
-2
-{"oneOf": [{"type": "integer"}, {"minimum": 3}]}
----
-value: true
-
-=== a negated schema
-jsonschema.isCompliant
-"a"
-{"not": {"type": "string"}}
----
-value: false
-
-=== a condition with its consequence
-jsonschema.isCompliant
-{"country": "US", "zip": "12345"}
-{"if": {"properties": {"country": {"const": "US"}}}, "then": {"properties": {"zip": {"pattern": "^[0-9]{5}$"}}}, "else": {"properties": {"zip": {"type": "string"}}}}
----
-value: true
-
-=== a condition with a violated consequence
-jsonschema.isCompliant
-{"country": "US", "zip": "1234"}
-{"if": {"properties": {"country": {"const": "US"}}}, "then": {"properties": {"zip": {"pattern": "^[0-9]{5}$"}}}}
----
-value: false
 
 === a reference to a definition
 jsonschema.isCompliant
@@ -347,13 +258,6 @@ jsonschema.isCompliant
 ---
 value: false
 
-=== a reference to an anchor
-jsonschema.isCompliant
-"x"
-{"$ref": "#text", "$defs": {"t": {"$anchor": "text", "type": "string"}}}
----
-value: true
-
 === a recursive schema
 jsonschema.isCompliant
 {"child": {"child": {}}}
@@ -368,248 +272,31 @@ jsonschema.isCompliant
 ---
 value: false
 
-=== unevaluated properties
-jsonschema.isCompliant
-{"a": 1, "b": 2}
-{"properties": {"a": {}}, "unevaluatedProperties": false}
----
-value: false
-
-=== properties evaluated in a subschema
-jsonschema.isCompliant
-{"a": 1, "b": 2}
-{"allOf": [{"properties": {"b": {}}}], "properties": {"a": {}}, "unevaluatedProperties": false}
----
-value: true
-
-=== unevaluated items
-jsonschema.isCompliant
-[1, 2]
-{"prefixItems": [{}], "unevaluatedItems": false}
----
-value: false
-
 === the schema false
 jsonschema.isCompliant
 1
-{"properties": {"a": false}, "required": ["a"]}
+{"type": ["object", "integer"], "properties": {"a": false}, "required": ["a"]}
 ---
 value: true
 
 === a property against the schema false
 jsonschema.isCompliant
 {"a": 1}
-{"properties": {"a": false}}
+{"type": "object", "properties": {"a": false}}
 ---
 value: false
 
-=== draft 4 with a Boolean exclusive minimum
-jsonschema.isCompliant
-3
-{"$schema": "http://json-schema.org/draft-04/schema#", "minimum": 3, "exclusiveMinimum": true}
----
-value: false
-
-=== draft 6 with a numeric exclusive minimum
-jsonschema.isCompliant
-3
-{"$schema": "http://json-schema.org/draft-06/schema#", "exclusiveMinimum": 3}
----
-value: false
-
-=== draft 7 with a condition
-jsonschema.isCompliant
-"x"
-{"$schema": "http://json-schema.org/draft-07/schema#", "if": {"type": "string"}, "then": {"minLength": 2}}
----
-value: false
-
-=== draft 2019-09 with a dependent requirement
-jsonschema.isCompliant
-{"a": 1}
-{"$schema": "https://json-schema.org/draft/2019-09/schema", "dependentRequired": {"a": ["b"]}}
----
-value: false
-
-=== draft 2020-12 by its URL
+=== the dialect of 2020-12 at the root
 jsonschema.isCompliant
 "ab"
 {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "string", "minLength": 2}
 ---
 value: true
 
-=== draft 7 by https
-jsonschema.isCompliant
-"a"
-{"$schema": "https://json-schema.org/draft-07/schema", "type": "string", "minLength": 2}
----
-value: false
-
-=== draft 2020-12 by http
-jsonschema.isCompliant
-"ab"
-{"$schema": "http://json-schema.org/draft/2020-12/schema", "minLength": 2}
----
-value: true
-
-=== draft 7 ignores prefixItems
+=== items after prefixItems
 jsonschema.isCompliant
 [1, "a"]
-{"$schema": "http://json-schema.org/draft-07/schema#", "prefixItems": [{"type": "string"}]}
----
-value: true
-
-=== draft 2020-12 items after prefixItems
-jsonschema.isCompliant
-[1, "a"]
-{"$schema": "https://json-schema.org/draft/2020-12/schema", "prefixItems": [{"type": "integer"}], "items": {"type": "integer"}}
----
-value: false
-
-=== draft 7 items as an array
-jsonschema.isCompliant
-[1, "a"]
-{"$schema": "http://json-schema.org/draft-07/schema#", "items": [{"type": "integer"}, {"type": "integer"}]}
----
-value: false
-
-=== a value against the meta-schema of draft 7
-jsonschema.isCompliant
-{"type": "string"}
-{"$ref": "http://json-schema.org/draft-07/schema#"}
----
-value: true
-
-=== an invalid schema against the meta-schema of draft 7
-jsonschema.isCompliant
-{"minLength": -1}
-{"$ref": "http://json-schema.org/draft-07/schema#"}
----
-value: false
-
-=== a value against the meta-schema of 2020-12
-jsonschema.isCompliant
-{"type": "string"}
-{"$ref": "https://json-schema.org/draft/2020-12/schema"}
----
-value: true
-
-=== an invalid schema against the meta-schema of 2020-12
-jsonschema.isCompliant
-{"type": 5}
-{"$ref": "https://json-schema.org/draft/2020-12/schema"}
----
-value: false
-
-=== a value against a vocabulary of 2020-12
-jsonschema.isCompliant
-{"$ref": "#"}
-{"$ref": "https://json-schema.org/draft/2020-12/meta/core"}
----
-value: true
-
-=== a value against the meta-schema of draft 7 by https
-jsonschema.isCompliant
-{"minLength": -1}
-{"$ref": "https://json-schema.org/draft-07/schema"}
----
-value: false
-
-=== a value against the meta-schema of draft 4
-jsonschema.isCompliant
-{"type": "string"}
-{"$ref": "http://json-schema.org/draft-04/schema#"}
----
-value: true
-
-=== a format is no assertion in 2020-12
-jsonschema.isCompliant
-"not an email"
-{"format": "email"}
----
-value: true
-
-=== a format asserts in draft 7
-jsonschema.isCompliant
-"not an email"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "email"}
----
-value: false
-
-=== an email in draft 7
-jsonschema.isCompliant
-"a@example.com"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "email"}
----
-value: true
-
-=== a date in draft 7
-jsonschema.isCompliant
-"2024-02-29"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "date"}
----
-value: true
-
-=== no date in draft 7
-jsonschema.isCompliant
-"2023-02-29"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "date"}
----
-value: false
-
-=== a date and time in draft 7
-jsonschema.isCompliant
-"2024-01-01T12:00:00Z"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "date-time"}
----
-value: true
-
-=== an IPv4 address in draft 7
-jsonschema.isCompliant
-"192.168.0.1"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "ipv4"}
----
-value: true
-
-=== no IPv4 address in draft 7
-jsonschema.isCompliant
-"256.1.1.1"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "ipv4"}
----
-value: false
-
-=== a UUID in draft 2019-09 is no assertion
-jsonschema.isCompliant
-"x"
-{"$schema": "https://json-schema.org/draft/2019-09/schema", "format": "uuid"}
----
-value: true
-
-=== an unknown format in draft 7
-jsonschema.isCompliant
-"x"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "no-such-format"}
----
-value: true
-
-=== a format on a number in draft 7
-jsonschema.isCompliant
-5
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "email"}
----
-value: true
-
-=== a regular expression of the regex crate as a format in draft 7
-jsonschema.isCompliant
-"(?i)a"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "regex"}
----
-value: true
-
-=== a look-ahead as a format in draft 7
-jsonschema.isCompliant
-"(?=a)"
-{"$schema": "http://json-schema.org/draft-07/schema#", "format": "regex"}
+{"type": "array", "$schema": "https://json-schema.org/draft/2020-12/schema", "prefixItems": [{"type": "integer"}], "items": {"type": "integer"}}
 ---
 value: false
 
@@ -623,105 +310,105 @@ value: true
 === an anchored pattern
 jsonschema.isCompliant
 "12345"
-{"pattern": "^[0-9]{5}$"}
+{"type": "string", "pattern": "^[0-9]{5}$"}
 ---
 value: true
 
 === a line feed before the end
 jsonschema.isCompliant
 "12345\n"
-{"pattern": "^[0-9]{5}$"}
+{"type": "string", "pattern": "^[0-9]{5}$"}
 ---
 value: false
 
 === a pattern on a value that is no text
 jsonschema.isCompliant
 12345
-{"pattern": "^a$"}
+{"type": ["string", "integer"], "pattern": "^a$"}
 ---
 value: true
 
 === digits of a pattern are ASCII
 jsonschema.isCompliant
 "٣"
-{"pattern": "^\\d$"}
+{"type": "string", "pattern": "^\\d$"}
 ---
 value: true
 
 === a word boundary of a pattern is ASCII
 jsonschema.isCompliant
 "éa"
-{"pattern": "\\ba"}
+{"type": "string", "pattern": "\\ba"}
 ---
 value: false
 
 === white space of a pattern holds no vertical tab
 jsonschema.isCompliant
 "\u000b"
-{"pattern": "\\s"}
+{"type": "string", "pattern": "\\s"}
 ---
 value: true
 
 === a dot of a pattern matches no line feed
 jsonschema.isCompliant
 "\n"
-{"pattern": "."}
+{"type": "string", "pattern": "."}
 ---
 value: false
 
 === a pattern without regard to case
 jsonschema.isCompliant
 "ABC"
-{"pattern": "(?i)^abc$"}
+{"type": "string", "pattern": "(?i)^abc$"}
 ---
 value: true
 
 === a long name of a Unicode category
 jsonschema.isCompliant
 "café"
-{"pattern": "^\\p{Letter}+$"}
+{"type": "string", "pattern": "^\\p{Letter}+$"}
 ---
 value: true
 
 === a long name of a Unicode category that does not match
 jsonschema.isCompliant
 "caf1"
-{"pattern": "^\\p{Letter}+$"}
+{"type": "string", "pattern": "^\\p{Letter}+$"}
 ---
 value: false
 
 === a long name of a Unicode category in a class
 jsonschema.isCompliant
 "a"
-{"pattern": "[\\p{Letter}]"}
+{"type": "string", "pattern": "[\\p{Letter}]"}
 ---
 value: true
 
 === a long name of a negated Unicode category
 jsonschema.isCompliant
 "1"
-{"pattern": "\\P{Letter}"}
+{"type": "string", "pattern": "\\P{Letter}"}
 ---
 value: true
 
 === a short name of a Unicode category
 jsonschema.isCompliant
 "α"
-{"pattern": "^\\pL$"}
+{"type": "string", "pattern": "^\\pL$"}
 ---
 value: true
 
 === a quoted section in a pattern
 jsonschema.isCompliant
 "a.b"
-{"pattern": "^\\Qa.b\\E$"}
+{"type": "string", "pattern": "^\\Qa.b\\E$"}
 ---
 error: The schema holds an invalid regular expression: unrecognized escape sequence
 
 === a POSIX class in a pattern
 jsonschema.isCompliant
 "a"
-{"pattern": "^[[:alpha:]]$"}
+{"type": "string", "pattern": "^[[:alpha:]]$"}
 ---
 value: true
 
@@ -746,13 +433,6 @@ jsonschema.isCompliant
 ---
 error: The schema holds an invalid regular expression: backreferences are not supported
 
-=== a look-behind in a key of patternProperties
-jsonschema.isCompliant
-{"other": 1}
-{"type": "object", "patternProperties": {"(?<=x)y": {"type": "number"}}}
----
-error: The schema holds an invalid regular expression: look-around, including look-ahead and look-behind, is not supported
-
 === a look-ahead in a branch the value does not reach
 jsonschema.isCompliant
 1
@@ -770,30 +450,16 @@ error: The schema holds an invalid regular expression: expression too large
 === an unclosed group in a pattern
 jsonschema.isCompliant
 "a"
-{"pattern": "("}
+{"type": "string", "pattern": "("}
 ---
 error: The schema holds an invalid regular expression: unclosed group
 
 === an invalid pattern in an unreferenced definition
 jsonschema.isCompliant
 "a"
-{"$defs": {"x": {"pattern": "(?=a)"}}}
+{"$defs": {"x": {"type": "string", "pattern": "(?=a)"}}}
 ---
 error: The schema holds an invalid regular expression: look-around, including look-ahead and look-behind, is not supported
-
-=== an invalid pattern in definitions
-jsonschema.isCompliant
-"a"
-{"definitions": {"x": {"pattern": "(?=a)"}}}
----
-error: The schema holds an invalid regular expression: look-around, including look-ahead and look-behind, is not supported
-
-=== an invalid pattern under an unknown keyword
-jsonschema.isCompliant
-"a"
-{"x-unknown": {"pattern": "(?=a)"}}
----
-value: true
 
 === an invalid pattern in a constant
 jsonschema.isCompliant
@@ -812,86 +478,9 @@ value: true
 === a property named pattern
 jsonschema.isCompliant
 {"pattern": 1}
-{"properties": {"pattern": {"type": "integer"}}}
+{"type": "object", "properties": {"pattern": {"type": "integer"}}}
 ---
 value: true
-
-=== an invalid pattern in draft 7
-jsonschema.isCompliant
-"a"
-{"$schema": "http://json-schema.org/draft-07/schema#", "pattern": "(?!admin)"}
----
-error: The schema holds an invalid regular expression: look-around, including look-ahead and look-behind, is not supported
-
-=== a pattern with an inline flag in draft 7
-jsonschema.isCompliant
-"A"
-{"$schema": "http://json-schema.org/draft-07/schema#", "pattern": "(?i)^a$"}
----
-value: true
-
-=== a word boundary in draft 7
-jsonschema.isCompliant
-"éa"
-{"$schema": "http://json-schema.org/draft-07/schema#", "pattern": "\\ba"}
----
-value: false
-
-=== a key of patternProperties without regard to case
-jsonschema.isCompliant
-{"ABC": "x"}
-{"patternProperties": {"(?i)^abc$": {"type": "integer"}}}
----
-value: false
-
-=== a key of patternProperties against an unmatched property
-jsonschema.isCompliant
-{"xyz": "x"}
-{"patternProperties": {"(?i)^abc$": {"type": "integer"}}}
----
-value: true
-
-=== additional properties beside patternProperties
-jsonschema.isCompliant
-{"a1": 1, "b": 2}
-{"patternProperties": {"^a\\d$": {}}, "additionalProperties": false}
----
-value: false
-
-=== additional properties beside patternProperties with ASCII digits
-jsonschema.isCompliant
-{"a٣": 1}
-{"patternProperties": {"^a\\d$": {}}, "additionalProperties": false}
----
-value: true
-
-=== unevaluated properties beside patternProperties
-jsonschema.isCompliant
-{"a1": 1, "b": 2}
-{"patternProperties": {"^a": {}}, "unevaluatedProperties": false}
----
-value: false
-
-=== two keys of patternProperties
-jsonschema.isCompliant
-{"ab": 1}
-{"patternProperties": {"^a": {"type": "integer"}, "b$": {"minimum": 2}}}
----
-value: false
-
-=== a key of patternProperties in draft 7 with a POSIX class
-jsonschema.isCompliant
-{"a": "x"}
-{"$schema": "http://json-schema.org/draft-07/schema#", "patternProperties": {"^[[:alpha:]]$": {"type": "integer"}}}
----
-value: false
-
-=== a pattern in property names
-jsonschema.isCompliant
-{"Ab": 1}
-{"propertyNames": {"pattern": "^[a-z]+$"}}
----
-value: false
 
 === a reference by http
 jsonschema.isCompliant
@@ -956,40 +545,12 @@ jsonschema.isCompliant
 ---
 error: Schema validation failed: the reference 'https://json-schema.org/missing' names neither a built-in meta-schema nor a provided schema.
 
-=== a dialect by http
+=== a dialect named by a URL of a local server
 jsonschema.isCompliant
 "text"
 {"$schema": "http://127.0.0.1:9/schema", "type": "string"}
 ---
 error: Schema validation failed: the reference 'http://127.0.0.1:9/schema' names neither a built-in meta-schema nor a provided schema.
-
-=== a dialect from a file
-jsonschema.isCompliant
-"text"
-{"$schema": "file:///etc/passwd", "type": "string"}
----
-error: Schema validation failed: the reference 'file:///etc/passwd' names neither a built-in meta-schema nor a provided schema.
-
-=== a dialect from the class path
-jsonschema.isCompliant
-"text"
-{"$schema": "classpath:draft-07/schema", "type": "string"}
----
-error: Schema validation failed: the reference 'classpath:draft-07/schema' names neither a built-in meta-schema nor a provided schema.
-
-=== a dialect from a resource
-jsonschema.isCompliant
-"text"
-{"$schema": "resource:draft-07/schema", "type": "string"}
----
-error: Schema validation failed: the reference 'resource:draft-07/schema' names neither a built-in meta-schema nor a provided schema.
-
-=== a dialect from a jar
-jsonschema.isCompliant
-"text"
-{"$schema": "jar:file:///tmp/a.jar!/schema.json", "type": "string"}
----
-error: Schema validation failed: the reference 'jar:file:///tmp/a.jar!/schema.json' names neither a built-in meta-schema nor a provided schema.
 
 === an unresolvable reference into the schema
 jsonschema.isCompliant
@@ -1012,150 +573,6 @@ undefined
 ---
 value: false
 
-=== a reference to an external schema
-jsonschema.isCompliantWithExternalSchemas
-{"shipping": {"city": "Berlin", "zip": "10115"}}
-{"type": "object", "properties": {"shipping": {"$ref": "https://example.com/address"}}}
-[{"$id": "https://example.com/address", "type": "object", "properties": {"city": {"type": "string"}, "zip": {"type": "string", "pattern": "^[0-9]{5}$"}}, "required": ["city", "zip"]}]
----
-value: true
-
-=== a reference to an external schema that fails
-jsonschema.isCompliantWithExternalSchemas
-{"shipping": {"city": "Berlin", "zip": "1011"}}
-{"type": "object", "properties": {"shipping": {"$ref": "https://example.com/address"}}}
-[{"$id": "https://example.com/address", "properties": {"zip": {"pattern": "^[0-9]{5}$"}}}]
----
-value: false
-
-=== an external schema with an invalid pattern
-jsonschema.isCompliantWithExternalSchemas
-"password1"
-{"$ref": "https://example.com/password"}
-[{"$id": "https://example.com/password", "type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}]
----
-error: The schema holds an invalid regular expression: look-around, including look-ahead and look-behind, is not supported
-
-=== an external schema with a pattern with an inline flag
-jsonschema.isCompliantWithExternalSchemas
-"ABC"
-{"$ref": "https://example.com/code"}
-[{"$id": "https://example.com/code", "pattern": "(?i)^abc$"}]
----
-value: true
-
-=== an external schema without a dialect rejects by the dialect of the schema that references it
-jsonschema.isCompliantWithExternalSchemas
-18
-{"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
-[{"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}]
----
-value: false
-
-=== an external schema without a dialect accepts by the dialect of the schema that references it
-jsonschema.isCompliantWithExternalSchemas
-19
-{"$schema": "http://json-schema.org/draft-04/schema#", "$ref": "urn:ward:age"}
-[{"$id": "urn:ward:age", "minimum": 18, "exclusiveMinimum": true}]
----
-value: true
-
-=== an external schema that references a schema in the definitions of the referencing schema
-jsonschema.isCompliantWithExternalSchemas
-{"staff": "alice"}
-{"$defs": {"badge": {"$id": "urn:ward:badge", "type": "string"}}, "$ref": "urn:ward:staff"}
-[{"$id": "urn:ward:staff", "$ref": "urn:ward:badge"}]
----
-error: Schema validation failed: The reference 'urn:ward:badge' names neither a built-in meta-schema nor a provided schema.
-
-=== an external schema that references the referencing schema
-jsonschema.isCompliantWithExternalSchemas
-{"staff": "alice"}
-{"$id": "urn:ward:record", "$defs": {"badge": {"type": "string"}}, "properties": {"staff": {"$ref": "urn:ward:staff"}}}
-[{"$id": "urn:ward:staff", "$ref": "urn:ward:record#/$defs/badge"}]
----
-error: Schema validation failed: The reference 'urn:ward:record#/$defs/badge' names neither a built-in meta-schema nor a provided schema.
-
-=== an external schema that is not referenced
-jsonschema.isCompliantWithExternalSchemas
-1
-{"type": "integer"}
-[{"$id": "https://example.com/x", "type": "string"}]
----
-value: true
-
-=== an external schema without an identifier
-jsonschema.isCompliantWithExternalSchemas
-"x"
-{"$ref": "https://example.com/x"}
-[{"type": "string"}]
----
-error: Schema validation failed: the reference 'https://example.com/x' names neither a built-in meta-schema nor a provided schema.
-
-=== an external schema whose identifier is no text
-jsonschema.isCompliantWithExternalSchemas
-"x"
-{"$ref": "https://example.com/x"}
-[{"$id": 5, "type": "string"}]
----
-error: Schema validation failed: the reference 'https://example.com/x' names neither a built-in meta-schema nor a provided schema.
-
-=== external schemas that are no objects
-jsonschema.isCompliantWithExternalSchemas
-"x"
-{"type": "string"}
-[1, "a", null]
----
-value: true
-
-=== external schemas that are no array
-jsonschema.isCompliantWithExternalSchemas
-"x"
-{"type": "string"}
-{"$id": "https://example.com/x"}
----
-value: true
-
-=== a reference to a definition of an external schema
-jsonschema.isCompliantWithExternalSchemas
-5
-{"$ref": "https://example.com/defs#/$defs/positive"}
-[{"$id": "https://example.com/defs", "$defs": {"positive": {"exclusiveMinimum": 0}}}]
----
-value: true
-
-=== an external schema that references another
-jsonschema.isCompliantWithExternalSchemas
-"x"
-{"$ref": "https://example.com/a"}
-[{"$id": "https://example.com/a", "$ref": "https://example.com/b"}, {"$id": "https://example.com/b", "type": "integer"}]
----
-value: false
-
-=== an external schema that references a foreign schema
-jsonschema.isCompliantWithExternalSchemas
-"x"
-{"$ref": "https://example.com/a"}
-[{"$id": "https://example.com/a", "$ref": "https://evil.example.org/b"}]
----
-error: Schema validation failed: the reference 'https://evil.example.org/b' names neither a built-in meta-schema nor a provided schema.
-
-=== a reference to an external schema by a relative reference
-jsonschema.isCompliantWithExternalSchemas
-5
-{"$id": "https://example.com/root", "$ref": "positive"}
-[{"$id": "https://example.com/positive", "minimum": 0}]
----
-value: true
-
-=== an undefined value with external schemas
-jsonschema.isCompliantWithExternalSchemas
-undefined
-{"type": "string"}
-[]
----
-value: false
-
 === a valid value
 jsonschema.validate
 {"a": 1}
@@ -1173,14 +590,14 @@ validation: false ["","/a","/b"]
 === an error at an item
 jsonschema.validate
 [1, "x", 2]
-{"items": {"type": "integer"}}
+{"type": "array", "items": {"type": "integer"}}
 ---
 validation: false ["/1"]
 
 === an error deep inside
 jsonschema.validate
 {"a": {"b": [1, {"c": "x"}]}}
-{"properties": {"a": {"properties": {"b": {"items": {"properties": {"c": {"type": "integer"}}}}}}}}
+{"type": "object", "properties": {"a": {"type": "object", "properties": {"b": {"type": "array", "items": {"type": ["object", "integer"], "properties": {"c": {"type": "integer"}}}}}}}}
 ---
 validation: false ["/a/b/1/c"]
 
@@ -1198,123 +615,59 @@ jsonschema.validate
 ---
 validation: false [""]
 
-=== an error of a negated schema
-jsonschema.validate
-"x"
-{"not": {"type": "string"}}
----
-validation: false [""]
-
 === an error of additional properties
 jsonschema.validate
 {"a": 1}
-{"additionalProperties": false}
+{"type": "object", "additionalProperties": false}
 ---
-validation: false [""]
+validation: false ["/a"]
 
 === an error of a pattern
 jsonschema.validate
 {"zip": "ABC"}
-{"properties": {"zip": {"pattern": "^[0-9]{5}$"}}}
+{"type": "object", "properties": {"zip": {"type": "string", "pattern": "^[0-9]{5}$"}}}
 ---
 validation: false ["/zip"]
-
-=== an error of a key of patternProperties
-jsonschema.validate
-{"a1": "x"}
-{"patternProperties": {"^a": {"type": "integer"}}}
----
-validation: false ["/a1"]
-
-=== an error of property names
-jsonschema.validate
-{"ab": 1}
-{"propertyNames": {"maxLength": 1}}
----
-validation: false [""]
-
-=== an error of a dependent requirement
-jsonschema.validate
-{"card": 1}
-{"dependentRequired": {"card": ["billing"]}}
----
-validation: false [""]
 
 === an error of a constant
 jsonschema.validate
 {"a": 2}
-{"properties": {"a": {"const": 1}}}
+{"type": "object", "properties": {"a": {"const": 1}}}
 ---
 validation: false ["/a"]
-
-=== an error of a condition
-jsonschema.validate
-{"country": "US", "zip": "1"}
-{"if": {"properties": {"country": {"const": "US"}}}, "then": {"properties": {"zip": {"minLength": 5}}}}
----
-validation: false ["/zip"]
 
 === an error of a reference
 jsonschema.validate
 {"a": -1}
-{"properties": {"a": {"$ref": "#/$defs/p"}}, "$defs": {"p": {"minimum": 0}}}
+{"type": "object", "properties": {"a": {"$ref": "#/$defs/p"}}, "$defs": {"p": {"type": "number", "minimum": 0}}}
 ---
 validation: false ["/a"]
-
-=== an error of contains
-jsonschema.validate
-[1]
-{"contains": {"type": "string"}}
----
-validation: false [""]
-
-=== an error of unique items
-jsonschema.validate
-[1, 1]
-{"uniqueItems": true}
----
-validation: false [""]
 
 === an undefined value validated
 jsonschema.validate
 undefined
 {"type": "string"}
 ---
-validation: false []
+validation: false [""]
 
 === a key with a slash in the location
 jsonschema.validate
 {"a/b": "x"}
-{"properties": {"a/b": {"type": "integer"}}}
+{"type": "object", "properties": {"a/b": {"type": "integer"}}}
 ---
 validation: false ["/a~1b"]
 
 === a key with a tilde in the location
 jsonschema.validate
 {"a~b": "x"}
-{"properties": {"a~b": {"type": "integer"}}}
+{"type": "object", "properties": {"a~b": {"type": "integer"}}}
 ---
 validation: false ["/a~0b"]
-
-=== a format error in draft 7
-jsonschema.validate
-{"mail": "x"}
-{"$schema": "http://json-schema.org/draft-07/schema#", "properties": {"mail": {"format": "email"}}}
----
-validation: false ["/mail"]
-
-=== an error in an external schema
-jsonschema.validateWithExternalSchemas
-{"shipping": {"zip": "1"}}
-{"properties": {"shipping": {"$ref": "https://example.com/address"}}}
-[{"$id": "https://example.com/address", "properties": {"zip": {"pattern": "^[0-9]{5}$"}}}]
----
-validation: false ["/shipping/zip"]
 
 === an invalid pattern in a validation
 jsonschema.validate
 "a"
-{"pattern": "(?=a)"}
+{"type": "string", "pattern": "(?=a)"}
 ---
 error: The schema holds an invalid regular expression: look-around, including look-ahead and look-behind, is not supported
 
@@ -1353,78 +706,6 @@ undefined
 ---
 error: Invalid JSON Schema.
 
-=== compliance with an invalid referenced schema
-jsonschema.isCompliantWithExternalSchemas
-"ok"
-{"$ref": "urn:example:subject"}
-[{"$id": "urn:example:subject", "type": 123}]
----
-error: Invalid JSON Schema.
-
-=== a report against an invalid referenced schema
-jsonschema.validateWithExternalSchemas
-"ok"
-{"$ref": "urn:example:subject"}
-[{"$id": "urn:example:subject", "type": 123}]
----
-error: Invalid JSON Schema.
-
-=== schemas nested by not as deep as allowed
-jsonschema.isCompliant
-1
-{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
----
-value: false
-
-=== schemas nested by allOf as deep as allowed
-jsonschema.isCompliant
-1
-{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
----
-value: true
-
-=== a chain of references as long as allowed
-jsonschema.isCompliant
-1
-{"$defs":{"d0":{"not":{"$ref":"#/$defs/d1"}},"d1":{"not":{"$ref":"#/$defs/d2"}},"d2":{"not":{"$ref":"#/$defs/d3"}},"d3":{"not":{"$ref":"#/$defs/d4"}},"d4":{"not":{"$ref":"#/$defs/d5"}},"d5":{"not":{"$ref":"#/$defs/d6"}},"d6":{"not":{"$ref":"#/$defs/d7"}},"d7":{"not":{"$ref":"#/$defs/d8"}},"d8":{"not":{"$ref":"#/$defs/d9"}},"d9":{"not":{"$ref":"#/$defs/d10"}},"d10":{"not":{"$ref":"#/$defs/d11"}},"d11":{"not":{"$ref":"#/$defs/d12"}},"d12":{"not":{"$ref":"#/$defs/d13"}},"d13":{"not":{"$ref":"#/$defs/d14"}},"d14":{"not":{"$ref":"#/$defs/d15"}},"d15":{"not":{"$ref":"#/$defs/d16"}},"d16":{"not":{"$ref":"#/$defs/d17"}},"d17":{"not":{"$ref":"#/$defs/d18"}},"d18":{"not":{"$ref":"#/$defs/d19"}},"d19":{"not":{"$ref":"#/$defs/d20"}},"d20":{"not":{"$ref":"#/$defs/d21"}},"d21":{"not":{"$ref":"#/$defs/d22"}},"d22":{"not":{"$ref":"#/$defs/d23"}},"d23":{"not":{"$ref":"#/$defs/d24"}},"d24":{"not":{"$ref":"#/$defs/d25"}},"d25":{"not":{"$ref":"#/$defs/d26"}},"d26":{"not":{"$ref":"#/$defs/d27"}},"d27":{"not":{"$ref":"#/$defs/d28"}},"d28":{"not":{"$ref":"#/$defs/d29"}},"d29":{"not":{"$ref":"#/$defs/d30"}},"d30":{"not":{"$ref":"#/$defs/d31"}},"d31":{"not":{"$ref":"#/$defs/d32"}},"d32":{"not":{"$ref":"#/$defs/d33"}},"d33":{"not":{"$ref":"#/$defs/d34"}},"d34":{"not":{"$ref":"#/$defs/d35"}},"d35":{"not":{"$ref":"#/$defs/d36"}},"d36":{"not":{"$ref":"#/$defs/d37"}},"d37":{"not":{"$ref":"#/$defs/d38"}},"d38":{"not":{"$ref":"#/$defs/d39"}},"d39":{"not":{"$ref":"#/$defs/d40"}},"d40":{"not":{"$ref":"#/$defs/d41"}},"d41":{"not":{"$ref":"#/$defs/d42"}},"d42":{"not":{"$ref":"#/$defs/d43"}},"d43":{"not":{"$ref":"#/$defs/d44"}},"d44":{"not":{"$ref":"#/$defs/d45"}},"d45":{"not":{"$ref":"#/$defs/d46"}},"d46":{"not":{"$ref":"#/$defs/d47"}},"d47":{"not":{"$ref":"#/$defs/d48"}},"d48":{"not":{"$ref":"#/$defs/d49"}},"d49":{"not":{"$ref":"#/$defs/d50"}},"d50":{"not":{"$ref":"#/$defs/d51"}},"d51":{"not":{"$ref":"#/$defs/d52"}},"d52":{"not":{"$ref":"#/$defs/d53"}},"d53":{"not":{"$ref":"#/$defs/d54"}},"d54":{"not":{"$ref":"#/$defs/d55"}},"d55":{"not":{"$ref":"#/$defs/d56"}},"d56":{"not":{"$ref":"#/$defs/d57"}},"d57":{"not":{"$ref":"#/$defs/d58"}},"d58":{"not":{"$ref":"#/$defs/d59"}},"d59":{"not":{"$ref":"#/$defs/d60"}},"d60":{"not":{"$ref":"#/$defs/d61"}},"d61":{"not":{"$ref":"#/$defs/d62"}},"d62":{"not":{}}},"$ref":"#/$defs/d0"}
----
-value: false
-
-=== schemas nested by not one deeper than allowed
-jsonschema.isCompliant
-1
-{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{"not":{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
----
-error: Schema validation failed: The schema applies more than 128 schemas within one another.
-
-=== schemas nested by allOf one deeper than allowed
-jsonschema.isCompliant
-1
-{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{"allOf":[{}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
----
-error: Schema validation failed: The schema applies more than 128 schemas within one another.
-
-=== a chain of references just longer than allowed
-jsonschema.isCompliant
-1
-{"$defs":{"d0":{"not":{"$ref":"#/$defs/d1"}},"d1":{"not":{"$ref":"#/$defs/d2"}},"d2":{"not":{"$ref":"#/$defs/d3"}},"d3":{"not":{"$ref":"#/$defs/d4"}},"d4":{"not":{"$ref":"#/$defs/d5"}},"d5":{"not":{"$ref":"#/$defs/d6"}},"d6":{"not":{"$ref":"#/$defs/d7"}},"d7":{"not":{"$ref":"#/$defs/d8"}},"d8":{"not":{"$ref":"#/$defs/d9"}},"d9":{"not":{"$ref":"#/$defs/d10"}},"d10":{"not":{"$ref":"#/$defs/d11"}},"d11":{"not":{"$ref":"#/$defs/d12"}},"d12":{"not":{"$ref":"#/$defs/d13"}},"d13":{"not":{"$ref":"#/$defs/d14"}},"d14":{"not":{"$ref":"#/$defs/d15"}},"d15":{"not":{"$ref":"#/$defs/d16"}},"d16":{"not":{"$ref":"#/$defs/d17"}},"d17":{"not":{"$ref":"#/$defs/d18"}},"d18":{"not":{"$ref":"#/$defs/d19"}},"d19":{"not":{"$ref":"#/$defs/d20"}},"d20":{"not":{"$ref":"#/$defs/d21"}},"d21":{"not":{"$ref":"#/$defs/d22"}},"d22":{"not":{"$ref":"#/$defs/d23"}},"d23":{"not":{"$ref":"#/$defs/d24"}},"d24":{"not":{"$ref":"#/$defs/d25"}},"d25":{"not":{"$ref":"#/$defs/d26"}},"d26":{"not":{"$ref":"#/$defs/d27"}},"d27":{"not":{"$ref":"#/$defs/d28"}},"d28":{"not":{"$ref":"#/$defs/d29"}},"d29":{"not":{"$ref":"#/$defs/d30"}},"d30":{"not":{"$ref":"#/$defs/d31"}},"d31":{"not":{"$ref":"#/$defs/d32"}},"d32":{"not":{"$ref":"#/$defs/d33"}},"d33":{"not":{"$ref":"#/$defs/d34"}},"d34":{"not":{"$ref":"#/$defs/d35"}},"d35":{"not":{"$ref":"#/$defs/d36"}},"d36":{"not":{"$ref":"#/$defs/d37"}},"d37":{"not":{"$ref":"#/$defs/d38"}},"d38":{"not":{"$ref":"#/$defs/d39"}},"d39":{"not":{"$ref":"#/$defs/d40"}},"d40":{"not":{"$ref":"#/$defs/d41"}},"d41":{"not":{"$ref":"#/$defs/d42"}},"d42":{"not":{"$ref":"#/$defs/d43"}},"d43":{"not":{"$ref":"#/$defs/d44"}},"d44":{"not":{"$ref":"#/$defs/d45"}},"d45":{"not":{"$ref":"#/$defs/d46"}},"d46":{"not":{"$ref":"#/$defs/d47"}},"d47":{"not":{"$ref":"#/$defs/d48"}},"d48":{"not":{"$ref":"#/$defs/d49"}},"d49":{"not":{"$ref":"#/$defs/d50"}},"d50":{"not":{"$ref":"#/$defs/d51"}},"d51":{"not":{"$ref":"#/$defs/d52"}},"d52":{"not":{"$ref":"#/$defs/d53"}},"d53":{"not":{"$ref":"#/$defs/d54"}},"d54":{"not":{"$ref":"#/$defs/d55"}},"d55":{"not":{"$ref":"#/$defs/d56"}},"d56":{"not":{"$ref":"#/$defs/d57"}},"d57":{"not":{"$ref":"#/$defs/d58"}},"d58":{"not":{"$ref":"#/$defs/d59"}},"d59":{"not":{"$ref":"#/$defs/d60"}},"d60":{"not":{"$ref":"#/$defs/d61"}},"d61":{"not":{"$ref":"#/$defs/d62"}},"d62":{"not":{"$ref":"#/$defs/d63"}},"d63":{"not":{}}},"$ref":"#/$defs/d0"}
----
-error: Schema validation failed: The schema applies more than 128 schemas within one another.
-
-=== a schema that references itself below items through four allOf and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["o"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
----
-value: true
-
-=== a schema that references itself below items through four allOf and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["o"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$defs": {"a": {"maxLength": 1, "items": {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "#/$defs/a"}]}]}]}]}}}, "$ref": "#/$defs/a"}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 43 levels.
-
 === a tree schema that references itself below the items of a property and a value as deep as allowed
 jsonschema.isCompliant
 {"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[null]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
@@ -1432,166 +713,10 @@ jsonschema.isCompliant
 ---
 value: true
 
-=== a tree schema that references itself below the items of a property and a value one level deeper than allowed
-jsonschema.isCompliant
-{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[{"name":"n","children":[null]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
-{"type":"object","properties":{"name":{"type":"string"},"children":{"type":"array","items":{"anyOf":[{"type":"null"},{"$ref":"#"}]}}}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== a schema of 2019-09 that references itself below items by $recursiveRef and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$schema":"https://json-schema.org/draft/2019-09/schema","$recursiveAnchor":true,"items":{"$recursiveRef":"#"}}
----
-value: true
-
-=== a schema of 2019-09 that references itself below items by $recursiveRef and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$schema":"https://json-schema.org/draft/2019-09/schema","$recursiveAnchor":true,"items":{"$recursiveRef":"#"}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== a schema that references itself below items by $dynamicRef and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$dynamicAnchor":"node","items":{"$dynamicRef":"#node"}}
----
-value: true
-
-=== a schema that references itself below items by $dynamicRef and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$dynamicAnchor":"node","items":{"$dynamicRef":"#node"}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== a schema of draft 7 that references a definition of its own below its items and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"a":{"items":{"$ref":"#/definitions/a"}}},"$ref":"#/definitions/a"}
----
-value: true
-
-=== a schema of draft 7 that references a definition of its own below its items and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"a":{"items":{"$ref":"#/definitions/a"}}},"$ref":"#/definitions/a"}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== an external schema that references itself below items through not twice and a value as deep as allowed
-jsonschema.isCompliantWithExternalSchemas
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$ref":"urn:ward:tree"}
-[{"$id":"urn:ward:tree","items":{"not":{"not":{"$ref":"urn:ward:tree"}}}}]
----
-value: true
-
-=== an external schema that references itself below items through not twice and a value one level deeper than allowed
-jsonschema.isCompliantWithExternalSchemas
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$ref":"urn:ward:tree"}
-[{"$id":"urn:ward:tree","items":{"not":{"not":{"$ref":"urn:ward:tree"}}}}]
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 64 levels.
-
-=== a schema that references itself below additionalProperties and a value as deep as allowed
-jsonschema.isCompliant
-{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
-{"additionalProperties":{"$ref":"#"}}
----
-value: true
-
-=== a schema that references itself below additionalProperties and a value one level deeper than allowed
-jsonschema.isCompliant
-{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":{"k":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
-{"additionalProperties":{"$ref":"#"}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== a schema that references itself below prefixItems and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"prefixItems":[{"$ref":"#"}]}
----
-value: true
-
-=== a schema that references itself below prefixItems and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"prefixItems":[{"$ref":"#"}]}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== a schema that references itself below unevaluatedItems and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"unevaluatedItems":{"$ref":"#"}}
----
-value: true
-
-=== a schema that references itself below unevaluatedItems and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"unevaluatedItems":{"$ref":"#"}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 128 levels.
-
-=== a schema that references itself below items by if and by then and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"items":{"if":{"$ref":"#"},"then":{"$ref":"#"}}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 86 levels.
-
-=== a schema that references itself below items through dependentSchemas and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"items":{"dependentSchemas":{"x":{"$ref":"#"}}}}
----
-value: true
-
-=== a schema that references itself below items through dependentSchemas and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"items":{"dependentSchemas":{"x":{"$ref":"#"}}}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 86 levels.
-
-=== a schema that references itself below the items of its items and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"items":{"items":{"$ref":"#"}}}
----
-value: true
-
-=== a schema that references itself below the items of its items and a value one level deeper than allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"items":{"items":{"$ref":"#"}}}
----
-error: Schema validation failed: The schema applies more than 256 schemas within one another to a value of 171 levels.
-
-=== a dynamic reference below items that lands on the schema another resource binds and a value as deep as allowed
-jsonschema.isCompliant
-[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["o"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
-{"$id": "https://example.com/root", "$ref": "inner", "$defs": {"bound": {"$dynamicAnchor": "T", "allOf": [{}, {"allOf": [{}, {"allOf": [{}, {"$ref": "inner"}]}]}]}, "inner": {"$id": "inner", "$defs": {"named": {"$dynamicAnchor": "T"}}, "items": {"$dynamicRef": "#T"}}}}
----
-value: true
-
 === a schema that is its own reference
 jsonschema.isCompliant
 "text"
 {"$ref":"#"}
----
-error: Schema validation failed: The reference '#' leads back to its own schema without reading further into the value.
-
-=== a negated schema that is its own reference
-jsonschema.isCompliant
-"text"
-{"not":{"$ref":"#"}}
 ---
 error: Schema validation failed: The reference '#' leads back to its own schema without reading further into the value.
 
@@ -1612,84 +737,84 @@ error: Schema validation failed: The reference '#/$defs/a' leads back to its own
 === a decimal above a maximum
 jsonschema.isCompliant
 0.10000000000000000001
-{"maximum":0.1}
+{"type": "number", "maximum": 0.1}
 ---
 value: false
 
 === a decimal at a maximum
 jsonschema.isCompliant
 0.10000000000000000001
-{"maximum":0.10000000000000000001}
+{"type": "number", "maximum": 0.10000000000000000001}
 ---
 value: true
 
 === an integer above a precise maximum just below it
 jsonschema.isCompliant
 1
-{"maximum":0.99999999999999999}
+{"type": "number", "maximum": 0.99999999999999999}
 ---
 value: false
 
 === a decimal below a minimum
 jsonschema.isCompliant
 0.09999999999999999999
-{"minimum":0.1}
+{"type": "number", "minimum": 0.1}
 ---
 value: false
 
 === a decimal below a precise minimum just above it
 jsonschema.isCompliant
 0.1
-{"minimum":0.10000000000000000001}
+{"type": "number", "minimum": 0.10000000000000000001}
 ---
 value: false
 
 === a decimal at a minimum written with another scale
 jsonschema.isCompliant
 0.1
-{"minimum":0.10}
+{"type": "number", "minimum": 0.10}
 ---
 value: true
 
 === an integer below a precise exclusive maximum
 jsonschema.isCompliant
 1
-{"exclusiveMaximum":1.0000000000000000001}
+{"type": "number", "exclusiveMaximum": 1.0000000000000000001}
 ---
 value: true
 
 === a decimal at an exclusive maximum
 jsonschema.isCompliant
 1.0000000000000000001
-{"exclusiveMaximum":1.0000000000000000001}
+{"type": "number", "exclusiveMaximum": 1.0000000000000000001}
 ---
 value: false
 
 === a decimal above an exclusive maximum
 jsonschema.isCompliant
 1.0000000000000000002
-{"exclusiveMaximum":1.0000000000000000001}
+{"type": "number", "exclusiveMaximum": 1.0000000000000000001}
 ---
 value: false
 
 === an integer above a precise exclusive minimum
 jsonschema.isCompliant
 1
-{"exclusiveMinimum":0.99999999999999999}
+{"type": "number", "exclusiveMinimum": 0.99999999999999999}
 ---
 value: true
 
 === a decimal at an exclusive minimum
 jsonschema.isCompliant
 0.99999999999999999
-{"exclusiveMinimum":0.99999999999999999}
+{"type": "number", "exclusiveMinimum": 0.99999999999999999}
 ---
 value: false
 
 === a decimal below an exclusive minimum
 jsonschema.isCompliant
 0.99999999999999998
-{"exclusiveMinimum":0.99999999999999999}
+{"type": "number", "exclusiveMinimum": 0.99999999999999999}
 ---
 value: false
 
@@ -1745,14 +870,14 @@ value: false
 === a negative integer below a maximum beyond 64 bits
 jsonschema.isCompliant
 -9223372036854775810
-{"maximum":-9223372036854775809}
+{"type": "number", "maximum": -9223372036854775809}
 ---
 value: true
 
 === a negative integer above a maximum beyond 64 bits
 jsonschema.isCompliant
 -9223372036854775809
-{"maximum":-9223372036854775810}
+{"type": "number", "maximum": -9223372036854775810}
 ---
 value: false
 
@@ -1773,63 +898,63 @@ value: false
 === an integer above a maximum beyond 64 bits
 jsonschema.isCompliant
 18446744073709551617
-{"maximum":18446744073709551616}
+{"type": "number", "maximum": 18446744073709551616}
 ---
 value: false
 
 === an integer below a minimum beyond 64 bits
 jsonschema.isCompliant
 18446744073709551616
-{"minimum":18446744073709551617}
+{"type": "number", "minimum": 18446744073709551617}
 ---
 value: false
 
 === an exact decimal multiple of one tenth
 jsonschema.isCompliant
 0.3
-{"multipleOf":0.1}
+{"type": "number", "multipleOf": 0.1}
 ---
 value: true
 
 === a precise decimal that is no multiple of one tenth
 jsonschema.isCompliant
 1.0000000000000000001
-{"multipleOf":0.1}
+{"type": "number", "multipleOf": 0.1}
 ---
 value: false
 
 === an integer that is no multiple of a precise divisor near one tenth
 jsonschema.isCompliant
 1
-{"multipleOf":0.10000000000000000001}
+{"type": "number", "multipleOf": 0.10000000000000000001}
 ---
 value: false
 
 === an odd integer beyond 64 bits as a multiple of two
 jsonschema.isCompliant
 18446744073709551617
-{"multipleOf":2}
+{"type": "number", "multipleOf": 2}
 ---
 value: false
 
 === an even integer beyond 64 bits as a multiple of two
 jsonschema.isCompliant
 18446744073709551616
-{"multipleOf":2}
+{"type": "number", "multipleOf": 2}
 ---
 value: true
 
 === a positive number with an exponent of -1000 above a maximum of zero
 jsonschema.isCompliant
 1E-1000
-{"maximum":0}
+{"type": "number", "maximum": 0}
 ---
 value: false
 
 === zero below a minimum with an exponent of -1000
 jsonschema.isCompliant
 0
-{"minimum":1E-1000}
+{"type": "number", "minimum": 1E-1000}
 ---
 value: false
 
@@ -1843,14 +968,14 @@ value: true
 === a negative number with an exponent of -1000 below a minimum of zero
 jsonschema.isCompliant
 -1E-1000
-{"minimum":0}
+{"type": "number", "minimum": 0}
 ---
 value: false
 
 === a number with an exponent of 1000 above a maximum
 jsonschema.isCompliant
 1E+1000
-{"maximum":9E+999}
+{"type": "number", "maximum": 9E+999}
 ---
 value: false
 
@@ -1882,38 +1007,10 @@ jsonschema.isCompliant
 ---
 value: true
 
-=== distinct precise decimals as unique items
-jsonschema.isCompliant
-[1,1.0000000000000000001]
-{"uniqueItems":true}
----
-value: true
-
-=== equal decimals of different scales as unique items
-jsonschema.isCompliant
-[1.2300,1.23]
-{"uniqueItems":true}
----
-value: false
-
-=== adjacent integers beyond 64 bits as unique items
-jsonschema.isCompliant
-[18446744073709551616,18446744073709551617]
-{"uniqueItems":true}
----
-value: true
-
 === a nested precise decimal against a constant
 jsonschema.isCompliant
 {"amount":[1.0000000000000000001]}
 {"const":{"amount":[1]}}
----
-value: false
-
-=== nested equal decimals of different scales as unique items
-jsonschema.isCompliant
-[{"amount":[1.2300]},{"amount":[1.23]}]
-{"uniqueItems":true}
 ---
 value: false
 
@@ -1931,129 +1028,510 @@ jsonschema.isCompliant
 ---
 value: true
 
-=== distinct precise decimals among seventeen unique items
+=== a reference to a variable schema
 jsonschema.isCompliant
-[1,1.0000000000000000001,0,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-{"uniqueItems":true}
+{"shipping": {"city": "Berlin", "zip": "10115"}}
+{"type": "object", "properties": {"shipping": {"$ref": "sapl:variable:address"}}}
+{"address": {"type": "object", "required": ["city", "zip"], "properties": {"city": {"type": "string"}, "zip": {"type": "string", "pattern": "^[0-9]{5}$"}}}}
 ---
 value: true
 
-=== equal decimals of different scales among seventeen unique items
+=== a reference to a variable schema that fails
 jsonschema.isCompliant
-[1.2300,1.23,0,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-{"uniqueItems":true}
+{"shipping": {"city": "Berlin", "zip": "1011"}}
+{"type": "object", "properties": {"shipping": {"$ref": "sapl:variable:address"}}}
+{"address": {"type": "object", "properties": {"zip": {"type": "string", "pattern": "^[0-9]{5}$"}}}}
 ---
 value: false
 
-=== a reference to the class path with its scheme in capitals
-jsonschema.validateWithExternalSchemas
+=== a reference to a definition of a variable schema
+jsonschema.isCompliant
 5
-{"$ref":"CLASSPATH:schemas/only-integers.json"}
-[]
+{"$ref": "sapl:variable:numbers#/$defs/positive"}
+{"numbers": {"$defs": {"positive": {"type": "number", "exclusiveMinimum": 0}}}}
 ---
-error: Schema validation failed: Schema from 'CLASSPATH:schemas/only-integers.json' is not allowed to be loaded.
+value: true
 
-=== a dialect from the class path with its scheme in capitals
-jsonschema.validateWithExternalSchemas
-5
-{"$schema":"CLASSPATH:schemas/only-integers.json"}
-[]
----
-error: Schema validation failed: Schema from 'CLASSPATH:schemas/only-integers.json' is not allowed to be loaded.
-
-=== an external schema that references the class path
-jsonschema.validateWithExternalSchemas
-5
-{"$ref":"https://example.com/amount"}
-[{"$id":"https://example.com/amount","$ref":"classpath:schemas/only-integers.json"}]
----
-error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
-
-=== an external schema that references a local HTTP server
-jsonschema.validateWithExternalSchemas
-5
-{"$ref":"https://example.com/amount"}
-[{"$id":"https://example.com/amount","$ref":"http://127.0.0.1:9/schema"}]
----
-error: Schema validation failed: Schema from 'http://127.0.0.1:9/schema' is not allowed to be loaded.
-
-=== a dialect from the class path in an external schema
-jsonschema.validateWithExternalSchemas
-5
-{"$ref":"https://example.com/amount"}
-[{"$id":"https://example.com/amount","$schema":"classpath:schemas/only-integers.json"}]
----
-error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
-
-=== a relative reference below a base on the class path
-jsonschema.validateWithExternalSchemas
-5
-{"$id":"classpath:schemas/","$ref":"only-integers.json"}
-[]
----
-error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
-
-=== an unresolvable reference into the schema with external schemas
-jsonschema.validateWithExternalSchemas
+=== a variable schema that references another
+jsonschema.isCompliant
 "x"
-{"$ref":"#/$defs/missing"}
-[]
+{"$ref": "sapl:variable:a"}
+{"a": {"$ref": "sapl:variable:b"}, "b": {"type": "integer"}}
 ---
-error: Schema validation failed: Reference /$defs/missing cannot be resolved
+value: false
 
-=== a dialect from the class path in a subschema
-jsonschema.validateWithExternalSchemas
-{"amount":5}
-{"properties":{"amount":{"allOf":[{"$schema":"classpath:schemas/only-integers.json"}]}}}
-[]
----
-error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
-
-=== the dialect of draft 2020-12 in a subschema
+=== a variable schema that is not referenced is not checked
 jsonschema.isCompliant
-{"amount":5}
-{"properties":{"amount":{"allOf":[{"$schema":"https://json-schema.org/draft/2020-12/schema"}]}}}
+1
+{"type": "integer"}
+{"unused": {"type": "nope"}}
 ---
 value: true
 
-=== the dialect of draft 7 in a subschema
+=== a variable schema with a pattern with an inline flag
 jsonschema.isCompliant
-{"amount":5}
-{"properties":{"amount":{"$schema":"http://json-schema.org/draft-07/schema#","type":"integer"}}}
+"ABC"
+{"$ref": "sapl:variable:code"}
+{"code": {"type": "string", "pattern": "(?i)^abc$"}}
 ---
 value: true
 
-=== an unknown dialect in a subschema
+=== an undefined value with variable schemas
 jsonschema.isCompliant
-{"amount":5}
-{"properties":{"amount":{"$schema":"https://example.com/unknown","type":"integer"}}}
+undefined
+{"$ref": "sapl:variable:text"}
+{"text": {"type": "string"}}
 ---
-error: Schema validation failed: Schema from 'https://example.com/unknown' is not allowed to be loaded.
+value: false
 
-=== an unknown dialect in a subschema with an identifier
-jsonschema.isCompliant
-{"amount":5}
-{"properties":{"amount":{"$id":"https://example.com/a","$schema":"https://example.com/unknown","type":"integer"}}}
+=== an error in a variable schema
+jsonschema.validate
+{"shipping": {"zip": "1"}}
+{"type": "object", "properties": {"shipping": {"$ref": "sapl:variable:address"}}}
+{"address": {"type": "object", "properties": {"zip": {"type": "string", "pattern": "^[0-9]{5}$"}}}}
 ---
-error: Schema validation failed: Schema from 'https://example.com/unknown' is not allowed to be loaded.
+validation: false ["/shipping/zip"]
 
-=== the dialect of draft 7 in a subschema with an identifier
+=== a reference to a variable schema that is not given
 jsonschema.isCompliant
-{"amount":5}
-{"properties":{"amount":{"$id":"https://example.com/a","$schema":"http://json-schema.org/draft-07/schema#","type":"integer"}}}
+"x"
+{"$ref": "sapl:variable:missing"}
+{"other": {"type": "string"}}
+---
+error: The schema is invalid.
+
+=== a reference to a variable that holds no schema
+jsonschema.isCompliant
+"x"
+{"$ref": "sapl:variable:number"}
+{"number": 1}
+---
+error: The schema is invalid.
+
+=== a referenced variable schema with a pattern the regex engine refuses
+jsonschema.isCompliant
+"password1"
+{"$ref": "sapl:variable:password"}
+{"password": {"type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}}
+---
+error: The schema is invalid.
+
+=== a referenced variable schema that is no schema of the profile
+jsonschema.isCompliant
+"ok"
+{"$ref": "sapl:variable:subject"}
+{"subject": {"type": 123}}
+---
+error: The schema is invalid.
+
+=== a report against a referenced variable schema that is no schema of the profile
+jsonschema.validate
+"ok"
+{"$ref": "sapl:variable:subject"}
+{"subject": {"type": 123}}
+---
+error: The schema is invalid.
+
+=== a variable schema whose identifier is not the URI of its variable
+jsonschema.isCompliant
+"x"
+{"$ref": "sapl:variable:text"}
+{"text": {"$id": "https://example.com/text", "type": "string"}}
+---
+error: The schema is invalid.
+
+=== a local reference in a variable schema stays in the variable schema
+jsonschema.isCompliant
+{"staff": "alice"}
+{"$defs": {"badge": {"type": "string"}}, "type": "object", "properties": {"staff": {"$ref": "sapl:variable:staff"}}}
+{"staff": {"$ref": "#/$defs/badge"}}
+---
+error: The schema is invalid.
+
+=== a variable schema that references a remote schema
+jsonschema.isCompliant
+"x"
+{"$ref": "sapl:variable:a"}
+{"a": {"$ref": "https://evil.example.org/b"}}
+---
+error: The schema is invalid.
+
+=== two variable schemas that reference each other without entering the value
+jsonschema.isCompliant
+1
+{"$ref": "sapl:variable:a"}
+{"a": {"$ref": "sapl:variable:b"}, "b": {"$ref": "sapl:variable:a"}}
+---
+error: The schema is invalid.
+
+=== two variable schemas that reference each other below items
+jsonschema.isCompliant
+[[1], [[2]]]
+{"$ref": "sapl:variable:a"}
+{"a": {"type": ["array", "integer"], "items": {"$ref": "sapl:variable:b"}}, "b": {"$ref": "sapl:variable:a"}}
 ---
 value: true
 
-=== a dialect from the class path in a definition that is not used
+=== a keyword without the type it applies to
 jsonschema.isCompliant
-{"amount":5}
-{"$defs":{"unused":{"$schema":"classpath:schemas/only-integers.json"}},"type":"object"}
+"abc"
+{"minLength": 1}
 ---
-error: Schema validation failed: Schema from 'classpath:schemas/only-integers.json' is not allowed to be loaded.
+error: The schema is invalid.
 
-=== a dialect that is a number in a subschema
+=== a keyword of a kind the type array names
 jsonschema.isCompliant
-{"amount":5}
-{"properties":{"amount":{"$schema":5}}}
+null
+{"type": ["string", "null"], "minLength": 1}
 ---
-error: Invalid JSON Schema.
+value: true
+
+=== a keyword of a kind applies only to values of its kind
+jsonschema.isCompliant
+""
+{"type": ["string", "null"], "minLength": 1}
+---
+value: false
+
+=== the keyword not is refused
+jsonschema.isCompliant
+1
+{"not": {"type": "string"}}
+---
+error: The schema is invalid.
+
+=== the keyword if is refused
+jsonschema.isCompliant
+1
+{"if": {"type": "integer"}, "then": {"type": "number", "minimum": 0}}
+---
+error: The schema is invalid.
+
+=== the keyword contains is refused
+jsonschema.isCompliant
+[1]
+{"type": "array", "contains": {"type": "integer"}}
+---
+error: The schema is invalid.
+
+=== the keyword uniqueItems is refused
+jsonschema.isCompliant
+[1, 2]
+{"type": "array", "uniqueItems": true}
+---
+error: The schema is invalid.
+
+=== the keyword patternProperties is refused
+jsonschema.isCompliant
+{"a": 1}
+{"type": "object", "patternProperties": {"^a$": {"type": "integer"}}}
+---
+error: The schema is invalid.
+
+=== the keyword propertyNames is refused
+jsonschema.isCompliant
+{"a": 1}
+{"type": "object", "propertyNames": {"maxLength": 3}}
+---
+error: The schema is invalid.
+
+=== the keyword dependentRequired is refused
+jsonschema.isCompliant
+{"a": 1}
+{"type": "object", "dependentRequired": {"a": ["b"]}}
+---
+error: The schema is invalid.
+
+=== the keyword dependentSchemas is refused
+jsonschema.isCompliant
+{"a": 1}
+{"type": "object", "dependentSchemas": {"a": {"type": "object", "required": ["b"]}}}
+---
+error: The schema is invalid.
+
+=== the keyword unevaluatedProperties is refused
+jsonschema.isCompliant
+{"a": 1}
+{"type": "object", "unevaluatedProperties": false}
+---
+error: The schema is invalid.
+
+=== the keyword unevaluatedItems is refused
+jsonschema.isCompliant
+[1]
+{"type": "array", "unevaluatedItems": false}
+---
+error: The schema is invalid.
+
+=== an anchor is refused
+jsonschema.isCompliant
+"x"
+{"$defs": {"a": {"$anchor": "text", "type": "string"}}, "type": "string"}
+---
+error: The schema is invalid.
+
+=== a dynamic reference is refused
+jsonschema.isCompliant
+[1]
+{"$dynamicAnchor": "node", "type": "array", "items": {"$dynamicRef": "#node"}}
+---
+error: The schema is invalid.
+
+=== an unknown keyword is refused
+jsonschema.isCompliant
+"x"
+{"type": "string", "x-label": "name"}
+---
+error: The schema is invalid.
+
+=== an unknown keyword is refused even if it holds a schema
+jsonschema.isCompliant
+"x"
+{"type": "string", "x-extra": {"type": "string", "pattern": "(?=a)"}}
+---
+error: The schema is invalid.
+
+=== the dialect of another draft
+jsonschema.isCompliant
+1
+{"$schema": "http://json-schema.org/draft-07/schema#", "type": "integer"}
+---
+error: The schema is invalid.
+
+=== the dialect in a subschema
+jsonschema.isCompliant
+{"a": 1}
+{"type": "object", "properties": {"a": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "integer"}}}
+---
+error: The schema is invalid.
+
+=== members of a union with the same kind
+jsonschema.isCompliant
+1
+{"anyOf": [{"type": "integer"}, {"type": "number", "minimum": 3}]}
+---
+error: The schema is invalid.
+
+=== members of a union with disjoint kinds
+jsonschema.isCompliant
+"x"
+{"oneOf": [{"type": "integer"}, {"type": "string"}]}
+---
+value: true
+
+=== members of a union that allow objects with different tag values
+jsonschema.isCompliant
+{"kind": "file", "size": 3}
+{"oneOf": [{"type": "object", "required": ["kind"], "properties": {"kind": {"const": "file"}, "size": {"type": "integer"}}}, {"type": "object", "required": ["kind"], "properties": {"kind": {"const": "folder"}}}]}
+---
+value: true
+
+=== the tag value selects the member of a union that the object fails
+jsonschema.validate
+{"kind": "file", "size": "big"}
+{"oneOf": [{"type": "object", "required": ["kind"], "properties": {"kind": {"const": "file"}, "size": {"type": "integer"}}}, {"type": "object", "required": ["kind"], "properties": {"kind": {"const": "folder"}}}]}
+---
+validation: false ["/size"]
+
+=== an object with a tag value no member of a union has
+jsonschema.isCompliant
+{"kind": "link"}
+{"anyOf": [{"type": "object", "required": ["kind"], "properties": {"kind": {"const": "file"}}}, {"type": "object", "required": ["kind"], "properties": {"kind": {"const": "folder"}}}]}
+---
+value: false
+
+=== members of a union that allow objects without a tag field
+jsonschema.isCompliant
+{"a": 1}
+{"anyOf": [{"type": "object", "properties": {"a": {"type": "integer"}}}, {"type": "object", "properties": {"b": {"type": "integer"}}}]}
+---
+error: The schema is invalid.
+
+=== a reference that leads back to its own schema without entering the value
+jsonschema.isCompliant
+1
+{"$defs": {"loop": {"$ref": "#"}}, "$ref": "#/$defs/loop"}
+---
+error: The schema is invalid.
+
+=== a recursion through allOf without entering the value
+jsonschema.isCompliant
+1
+{"allOf": [{"$ref": "#"}]}
+---
+error: The schema is invalid.
+
+=== a date and time
+jsonschema.isCompliant
+"2026-12-16T10:15:30.5+01:00"
+{"type": "string", "format": "date-time"}
+---
+value: true
+
+=== a date and time without seconds
+jsonschema.isCompliant
+"2026-12-16T10:15Z"
+{"type": "string", "format": "date-time"}
+---
+value: false
+
+=== a date
+jsonschema.isCompliant
+"2026-02-28"
+{"type": "string", "format": "date"}
+---
+value: true
+
+=== a day that is not in the month
+jsonschema.isCompliant
+"2026-02-30"
+{"type": "string", "format": "date"}
+---
+value: false
+
+=== a time with its offset
+jsonschema.isCompliant
+"23:59:60Z"
+{"type": "string", "format": "time"}
+---
+value: true
+
+=== a time without an offset
+jsonschema.isCompliant
+"10:15:30"
+{"type": "string", "format": "time"}
+---
+value: false
+
+=== a UUID of any version
+jsonschema.isCompliant
+"0b3e7a52-3f2c-0c1e-9a4f-6f0d1b2c3d4e"
+{"type": "string", "format": "uuid"}
+---
+value: true
+
+=== a UUID without its hyphens
+jsonschema.isCompliant
+"0b3e7a523f2c4c1e9a4f6f0d1b2c3d4e"
+{"type": "string", "format": "uuid"}
+---
+value: false
+
+=== an IPv4 address
+jsonschema.isCompliant
+"192.168.0.1"
+{"type": "string", "format": "ipv4"}
+---
+value: true
+
+=== an IPv4 address with a leading zero
+jsonschema.isCompliant
+"192.168.00.1"
+{"type": "string", "format": "ipv4"}
+---
+value: false
+
+=== an IPv6 address that ends in an IPv4 address
+jsonschema.isCompliant
+"::ffff:192.168.0.1"
+{"type": "string", "format": "ipv6"}
+---
+value: true
+
+=== an IPv6 address with a zone
+jsonschema.isCompliant
+"fe80::1%eth0"
+{"type": "string", "format": "ipv6"}
+---
+value: false
+
+=== a format applies only to texts
+jsonschema.isCompliant
+5
+{"type": ["string", "integer"], "format": "date"}
+---
+value: true
+
+=== an unknown format
+jsonschema.isCompliant
+"a@example.com"
+{"type": "string", "format": "email"}
+---
+error: The schema is invalid.
+
+=== a value as deep as the limit allows
+jsonschema.isCompliant
+<256 times [>1<256 times ]>
+true
+---
+value: true
+
+=== a value one level deeper than the limit allows
+jsonschema.isCompliant
+<257 times [>1<257 times ]>
+true
+---
+error: The value is nested too deeply.
+
+=== a report of a value one level deeper than the limit allows
+jsonschema.validate
+<257 times [>1<257 times ]>
+{"type": "array"}
+---
+error: The value is nested too deeply.
+
+=== a schema that references itself below items and a value one level deeper than the limit allows
+jsonschema.isCompliant
+<257 times [>1<257 times ]>
+{"type": ["array", "integer"], "items": {"$ref": "#"}}
+---
+error: The value is nested too deeply.
+
+=== a text as long as a pattern may search
+jsonschema.isCompliant
+"<65536 times a>"
+{"type": "string", "pattern": "^a+$"}
+---
+value: true
+
+=== a text longer than a pattern may search
+jsonschema.isCompliant
+"<65537 times a>"
+{"type": "string", "pattern": "^a+$"}
+---
+error: The text is longer than a pattern may search.
+
+=== a text longer than a pattern may search where no pattern applies
+jsonschema.isCompliant
+"<65537 times a>"
+{"type": "string", "maxLength": 70000}
+---
+value: true
+
+=== a Boolean schema that allows nothing
+jsonschema.isCompliant
+1
+false
+---
+value: false
+
+=== a Boolean schema that allows everything
+jsonschema.isCompliant
+{"a": [1, null]}
+true
+---
+value: true
+
+=== a schema that is no object and no Boolean
+jsonschema.isCompliant
+1
+[{"type": "integer"}]
+---
+error: The schema is invalid.
+
+=== a null in the place of a schema
+jsonschema.isCompliant
+1
+null
+---
+error: The schema is invalid.
