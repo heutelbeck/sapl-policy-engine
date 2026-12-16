@@ -1,0 +1,440 @@
+# URI references of RFC 3986, section 4.1, with the verdict of the grammar.
+#
+# The same file is read by the tests of the Java engine and of the Rust engine,
+# and both must give every verdict below. Keep the copies in both repositories
+# identical.
+#
+# Format:
+#   A line starting with # is a comment. An empty line is ignored.
+#   Every other line is a case: a verdict, then one space, then the input.
+#   The verdict is accept or refuse. A line holding only the verdict stands
+#   for the empty input.
+#   The input runs to the end of the line. It holds no literal space or tab.
+#   A backslash starts an escape: \u{X} is the character with the hexadecimal
+#   code point X, and \\ is one backslash. No other escape exists.
+#
+# An accepted input has at most one #, and that # starts the fragment.
+
+# RFC 3986, section 1.1.2.
+accept ftp://ftp.is.co.za/rfc/rfc1808.txt
+accept http://www.ietf.org/rfc/rfc2396.txt
+accept ldap://[2001:db8::7]/c=GB?objectClass?one
+accept mailto:John.Doe@example.com
+accept news:comp.infosystems.www.servers.unix
+accept tel:+1-816-555-1212
+accept telnet://192.0.2.16:80/
+accept urn:oasis:names:specification:docbook:dtd:xml:4.1.2
+
+# RFC 3986, sections 3, 4.2 and 6.2.
+accept foo://example.com:8042/over/there?name=ferret#nose
+accept urn:example:animal:ferret:nose
+accept ./this:that
+accept this:that
+accept example://a/b/c/%7Bfoo%7D
+accept eXAMPLE://a/./b/../b/%63/%7bfoo%7d
+accept HTTP://www.EXAMPLE.com/
+
+# RFC 3986, section 5.4: the base and the references resolved against it.
+accept http://a/b/c/d;p?q
+accept g:h
+accept g
+accept ./g
+accept g/
+accept /g
+accept //g
+accept ?y
+accept g?y
+accept #s
+accept g#s
+accept g?y#s
+accept ;x
+accept g;x
+accept g;x?y#s
+accept
+accept .
+accept ./
+accept ..
+accept ../
+accept ../g
+accept ../..
+accept ../../
+accept ../../g
+accept ../../../g
+accept ../../../../g
+accept /./g
+accept /../g
+accept g.
+accept .g
+accept g..
+accept ..g
+accept ./../g
+accept ./g/.
+accept g/./h
+accept g/../h
+accept g;x=1/./y
+accept g;x=1/../y
+accept g?y/./x
+accept g?y/../x
+accept g#s/./x
+accept g#s/../x
+accept http:g
+
+# References of the SAPL schema profile.
+accept https://json-schema.org/draft/2020-12/schema
+accept sapl:variable:subject
+accept sapl:variable:subject#
+accept sapl:variable:subject#/$defs/name
+accept sapl:variable:#/$defs/name
+accept #/$defs/name
+accept #/$defs/name~1with~0tilde
+accept #/$defs/a%2Fb
+accept #/$defs/%25
+accept #/$defs/%C3%A9
+refuse #/$defs/\u{E9}
+refuse sapl:variable:subject#/$defs/a#b
+accept urn:uuid:6e8bc430-9c3a-11d9-9669-0800200c9a66
+accept tag:example.com,2026:schema
+accept data:text/plain;charset=utf-8,hello
+accept mailto:a@b?subject=hi
+accept mailto:a@b@c
+accept file:/etc/hosts
+accept file:///etc/hosts
+accept file://localhost/etc/hosts
+accept file:c:/x
+accept c:/x
+refuse c:\\x
+
+# Scheme: a letter, then letters, digits, plus, hyphen and period.
+accept a:
+accept A:
+accept http:
+accept a+b-c.d:x
+accept z9:x
+accept a.b:c
+accept a-b+c:
+refuse :a
+refuse :
+refuse ::
+refuse :/a
+refuse 1a:b
+refuse 1:2
+refuse +a:b
+refuse -a:b
+refuse .a:b
+refuse -:
+refuse a_b:c
+refuse a%3Ab:c
+refuse \u{E9}:x
+refuse a\u{E9}:x
+accept a:#
+accept a:?
+accept a:?#
+accept a:b:c
+refuse a:[b]
+refuse a:b]
+
+# A colon in the first segment of a relative reference would read as a scheme.
+accept a%3Ab
+accept a/b:c
+accept 1/2:3
+accept ?a:b
+accept #a:b
+accept /a:b
+accept /::
+accept a?b:c
+accept a#b:c
+accept a@b
+accept @a
+accept .//a
+refuse a_b:
+refuse 0:
+refuse %41:b
+
+# Authority: empty, userinfo, host and port.
+accept //
+accept ///
+accept ////
+accept http://
+accept http:///path
+accept http:////a
+accept http://h//a
+accept http://?q
+accept http://#
+accept http://h?q
+accept http://h#f
+accept //:80
+accept //:
+accept //@
+accept //@:
+accept //@h
+accept //user@host
+accept //user:pass@host:8080/p
+accept //u:p:q@h
+accept //::@h
+accept //%41@h
+accept //user%40name@h
+accept //a!$&'()*+,;=@h
+accept //h!$&'()*+,;=
+accept //-._~
+accept //h:
+accept //h:0000000000000000000000000080
+accept //h:65536
+accept //h:99999999999999999999999999999999
+refuse //a@b@c
+refuse //u[@h
+refuse //u]@h
+accept //u/@h
+refuse //h:80:90
+refuse //h:8a
+refuse //h:-1
+refuse //h:+80
+refuse //h:%38%30
+accept //h:80@
+refuse //u@h:80:
+refuse //u@h:x
+refuse //h%
+refuse //h%4
+refuse //h%4g
+accept //h%4a
+accept //h%4A
+refuse //h^
+refuse //h|x
+refuse //h{x}
+refuse //h\\x
+refuse //h"x
+refuse //h<x>
+refuse //h`x
+refuse //ex\u{20}ample.com
+refuse //ex\u{E4}mple.com
+refuse //u\u{E4}@h
+refuse //h]
+refuse //h[::1]
+refuse //u@h[::1]
+
+# Host: IPv4 syntax is a subset of reg-name, so a broken IPv4 is still a valid reg-name.
+accept //192.0.2.16
+accept //999.1.1.1
+accept //256.256.256.256
+accept //1.2.3
+accept //1.2.3.4.5
+accept //01.02.03.04
+accept //0x7f.1
+accept //example.com.
+accept //EXAMPLE.COM
+accept //xn--nxasmq6b.com
+accept //_srv._tcp.example
+accept //-h-
+accept //a..b
+
+# IP literal: IPv6 address.
+accept //[::]
+accept //[::1]
+accept //[1::]
+accept //[0::0]
+accept //[1:2:3:4:5:6:7:8]
+accept //[1:2:3:4:5:6:7::]
+accept //[::2:3:4:5:6:7:8]
+accept //[1::8]
+accept //[1:2:3:4:5:6::8]
+accept //[1::3:4:5:6:7:8]
+accept //[abcd:EF01:2345:6789:abcd:ef01:2345:6789]
+accept //[0:0:0:0:0:0:0:0]
+accept //[0000:0000:0000:0000:0000:0000:0000:0000]
+accept //[::1]:
+accept //[::1]:8080
+accept //u@[::1]:8080
+accept //u:p@[::1]
+accept http://[2001:db8::7]/c=GB?objectClass?one
+refuse //[1:2:3:4:5:6:7:8:9]
+refuse //[1:2:3:4:5:6:7]
+refuse //[1:2:3:4:5:6:7:8::]
+refuse //[::1:2:3:4:5:6:7:8]
+refuse //[1:2:3:4::5:6:7:8]
+refuse //[1::2::3]
+refuse //[::1::]
+refuse //[1::2::]
+refuse //[:::]
+refuse //[:::1]
+refuse //[1:::2]
+refuse //[:1::]
+refuse //[1::2:]
+refuse //[:1:2:3:4:5:6:7:8]
+refuse //[1:2:3:4:5:6:7:8:]
+refuse //[12345::]
+refuse //[::12345]
+refuse //[g::]
+refuse //[::g]
+refuse //[]
+refuse //[:]
+refuse //[1]
+refuse //[::1
+refuse //[::1]]
+refuse //[[::1]]
+refuse //[\u{20}::1]
+refuse //[::1]x
+refuse //[::1]:a
+refuse //[::1]::80
+refuse //[::1]%41
+refuse //u@[::1
+refuse //[::1]@h
+
+# IPv6 address with an embedded IPv4 address in its last 32 bits.
+accept //[::ffff:192.0.2.1]
+accept //[::192.0.2.1]
+accept //[1:2:3:4:5:6:192.0.2.1]
+accept //[1::5:6:192.0.2.1]
+accept //[1:2:3:4:5::192.0.2.1]
+accept //[::255.255.255.255]
+accept //[::0.0.0.0]
+accept //[::25.1.1.1]
+accept //[::250.1.1.1]
+accept //[::1:2.3.4.5]
+refuse //[1:2:3:4:5:6:7:192.0.2.1]
+refuse //[1:2:3:4:5:6::192.0.2.1]
+refuse //[1.2.3.4]
+refuse //[::1.2.3]
+refuse //[::1.2.3.4.5]
+refuse //[::1.2.3.]
+refuse //[::1..3.4]
+refuse //[::256.1.1.1]
+refuse //[::1.2.3.256]
+refuse //[::300.1.1.1]
+refuse //[::01.2.3.4]
+refuse //[::1.2.3.04]
+refuse //[::0250.1.1.1]
+refuse //[::1234.1.1.1]
+refuse //[::1.2.3.4:1]
+refuse //[::1.2.3.4::]
+refuse //[1.2.3.4::]
+refuse //[::a.b.c.d]
+refuse //[::1a.2.3.4]
+refuse //[::1.2.3.4a]
+refuse //[::1:2:3:4:5:6:1.2.3.4]
+
+# Zone identifiers belong to RFC 6874, not to RFC 3986.
+refuse //[fe80::1%25eth0]
+refuse //[fe80::1%eth0]
+refuse //[fe80::1%251]
+refuse //[::ffff:1.2.3.4%25eth0]
+refuse http://[fe80::a%25en1]/
+
+# IP literal: IPvFuture.
+accept //[v1.x]
+accept //[V1.x]
+accept //[vF.a:b]
+accept //[v1a2b.!$&'()*+,;=-._~:]
+accept //[v1.x]:80
+accept //u@[v1.x]
+accept //[v7.fe80::1+eth0]
+refuse //[v.x]
+refuse //[v1x]
+refuse //[v1.]
+refuse //[vg.x]
+refuse //[v1.%41]
+refuse //[v7.fe80::1%25eth0]
+refuse //[v1.x/y]
+refuse //[v1.x@y]
+refuse //[v1.x[]
+refuse //[w1.x]
+refuse //[v1.x
+
+# Path characters.
+accept /
+accept /a//b
+accept a//b
+accept a:/b//c
+accept a:b//c
+accept /!$&'()*+,;=:@-._~
+accept ~
+accept ...
+accept ;
+accept =
+accept *
+accept !
+accept '
+accept (a)
+accept /a/%7e/
+accept %2F
+accept %2f
+accept %00
+accept %FF
+accept http://h/a%20b
+refuse %
+refuse %1
+refuse %1g
+refuse %g1
+refuse a%
+refuse /a%2
+refuse /a%%41
+refuse /a\u{20}b
+refuse /a[b]
+refuse /a]b
+refuse /a\\b
+refuse /a^b
+refuse /a"b
+refuse /a<b
+refuse /a>b
+refuse /a{b}
+refuse /a|b
+refuse /a`b
+refuse /a\u{7F}
+refuse /a\u{0}
+refuse /a\u{9}
+refuse /a\u{A}
+refuse /a\u{D}
+refuse /\u{80}
+refuse /\u{A0}
+refuse /\u{E9}
+refuse /\u{20AC}
+refuse /\u{1F600}
+refuse /\u{FDD0}
+refuse /\u{FFFE}
+refuse /\u{E000}
+refuse \u{E9}
+
+# Query and fragment: slash and question mark are allowed, a second # is not.
+accept ?
+accept ?/
+accept ??
+accept ?a/b?c
+accept ?a=1&b=2
+accept ?:@!$&'()*+,;=
+accept #
+accept #/
+accept #?
+accept #a/b?c
+accept ?#
+accept ?a#b
+accept #%7B%7d
+accept #:@!$&'()*+,;=-._~
+refuse ##
+refuse #a#b
+refuse ?a#b#c
+refuse ?[a]
+refuse ?a[0]=1
+refuse #[a]
+refuse #a]
+refuse ?a\u{20}b
+refuse #a\u{20}b
+refuse ?^
+refuse #|
+refuse ?{}
+refuse #"
+refuse #%
+refuse #%2
+refuse ?%zz
+refuse ?\u{E9}
+refuse #a\u{E9}
+refuse ?\u{E000}
+refuse #\u{E000}
+refuse ?\u{F0000}
+refuse #\u{10FFFD}
+
+# White space and control characters around and inside.
+refuse \u{20}
+refuse \u{9}
+refuse \u{20}http://h
+refuse http://h\u{20}
+refuse http://h/\u{A}
+refuse http://h/\u{0}
+refuse http\u{20}://h

@@ -189,7 +189,10 @@ public class SchemaValidationLibrary {
 
             References take four forms: `#`, `#/$defs/name`, `sapl:variable:name` and
             `sapl:variable:name#/$defs/name`. No other reference is resolved, and nothing
-            is loaded from a file or the network.
+            is loaded from a file or the network. `$id` and every reference are URI
+            references of RFC 3986, as JSON Schema 2020-12 requires, so they hold ASCII
+            characters only. A definition whose name has other characters is referenced
+            with the percent escapes of their UTF-8 bytes, such as `#/$defs/caf%C3%A9`.
 
             `format` is an assertion on strings and names one of `date-time`, `date`,
             `time`, `uuid`, `ipv4` and `ipv6`. The formats of dates and times accept what

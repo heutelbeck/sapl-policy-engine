@@ -131,6 +131,7 @@ A schema follows JSON Schema 2020-12 with a closed vocabulary, so that a schema 
 - The members of a type array, `anyOf` or `oneOf` allow disjoint kinds of values, `integer` and `number` being one kind. Several members may allow objects if each requires the same tag field and gives it a different `const`.
 - Every recursion enters a field or an array element: `{"type": "array", "items": {"$ref": "#"}}` is accepted, `{"$ref": "#"}` is not.
 - `format` is an assertion and names one of `date-time`, `date`, `time`, `uuid`, `ipv4` and `ipv6`.
+- `$id` and `$ref` are URI references of RFC 3986, as JSON Schema 2020-12 requires, so they hold ASCII characters only. A definition whose name has other characters is referenced with the percent escapes of their UTF-8 bytes: the definition `café` is `#/$defs/caf%C3%A9`.
 
 A subscription element nested deeper than 256 levels is an error of the validation, never an element that is valid or not valid.
 

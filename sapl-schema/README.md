@@ -58,7 +58,7 @@ variable schemas.
   `allOf` takes a nonempty array of schemas. A value must satisfy each of them
   together with the schema that names them.
 * The optional root `$schema` must be `https://json-schema.org/draft/2020-12/schema`.
-  A root `$id` is a URI reference with no nonempty fragment. `$defs` maps names to
+  A root `$id` is a URI reference of RFC 3986 with no nonempty fragment. `$defs` maps names to
   schemas. `$comment` is a string for readers of the schema.
 * `type` is a type name or a nonempty array of names. The names are `object`, `array`,
   `string`, `number`, `integer`, `boolean` and `null`. Every number with zero fractional
@@ -130,7 +130,10 @@ tilde as `~0` and a slash as `~1` in a JSON Pointer name, then apply URI fragmen
 given variables. `sapl:variable:customer#/$defs/address` selects one of its root
 definitions. A variable schema with a schema ID must have the URI of its variable as
 that ID. Missing names, variables that hold no schema, anchors, other pointers and
-other URIs fail compilation. Variable schemas are resolved once during compilation.
+other URIs fail compilation. `$id` and `$ref` are URI references of RFC 3986, as JSON
+Schema 2020-12 requires, so a text with a character outside ASCII is none. A definition
+whose name has such characters is referenced with the percent escapes of their UTF-8
+bytes, such as `#/$defs/caf%C3%A9`. Variable schemas are resolved once during compilation.
 A local reference in a variable schema stays in that variable schema.
 
 ## Checking schemas in an editor

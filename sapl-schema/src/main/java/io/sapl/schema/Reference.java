@@ -23,8 +23,6 @@ import static io.sapl.schema.SchemaProblem.INVALID_REFERENCE;
 import static java.lang.Character.digit;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 
@@ -53,8 +51,8 @@ record Reference(@Nullable String variable, @Nullable String definition) {
         if (!(value instanceof TextValue(String id))) {
             throw pointer.problem(INVALID_ID);
         }
-        val uri = uri(id);
-        if (uri == null || uri.getRawFragment() != null && !uri.getRawFragment().isEmpty()) {
+        val fragmentStart = UriReference.fragmentStart(id);
+        if (fragmentStart == UriReference.REFUSED || fragmentStart + 1 < id.length()) {
             throw pointer.problem(INVALID_ID);
         }
         if (variable != null && !id.equals(VARIABLE_URI_PREFIX + variable)) {
@@ -69,7 +67,7 @@ record Reference(@Nullable String variable, @Nullable String definition) {
         if ("#".equals(location)) {
             return new Reference(null, null);
         }
-        if (uri(location) == null) {
+        if (!UriReference.accepts(location)) {
             throw pointer.problem(INVALID_REFERENCE);
         }
         String variable = null;
@@ -125,27 +123,14 @@ record Reference(@Nullable String variable, @Nullable String definition) {
         return name.toString();
     }
 
-    /** @return the URI, or null if the text is none */
-    private static @Nullable URI uri(String text) {
-        try {
-            return new URI(text);
-        } catch (URISyntaxException ignored) {
-            return null;
-        }
-    }
-
     /**
      * @return the token without percent escapes, or null if the token or the
      * bytes its escapes stand for are no UTF-8 text
      */
     private static @Nullable String decode(String token) {
-        // An unpaired surrogate has no bytes of its own and would be read as another character.
-        if (!UTF_8.newEncoder().canEncode(token)) {
-            return null;
-        }
         val bytes  = token.getBytes(UTF_8);
         var length = 0;
-        // URI syntax has already established that every percent escape has two hex digits.
+        // The URI reference syntax has already established that every percent escape has two hex digits.
         var index = 0;
         while (index < bytes.length) {
             if (bytes[index] == '%') {

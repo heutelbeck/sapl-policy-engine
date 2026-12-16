@@ -65,6 +65,7 @@ import static io.sapl.schema.SchemaTestSupport.assertRejected;
 import static io.sapl.schema.SchemaTestSupport.assertRejectedInVariable;
 import static io.sapl.schema.SchemaTestSupport.json;
 import static io.sapl.schema.SchemaTestSupport.requirement;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.Map;
@@ -125,6 +126,9 @@ class SchemaCompilationTests {
                         "/$defs/a/$schema"),
                 arguments("{'$id':123}", INVALID_ID, "/$id"), arguments("{'$id':'a b'}", INVALID_ID, "/$id"),
                 arguments("{'$id':'x#anchor'}", INVALID_ID, "/$id"),
+                arguments("{'$id':'urn:gr\u00F6\u00DFe'}", INVALID_ID, "/$id"),
+                arguments("{'$id':'http://host:8a/'}", INVALID_ID, "/$id"),
+                arguments("{'$id':'http://[fe80::1%25eth0]/'}", INVALID_ID, "/$id"),
                 arguments("{'$defs':{'a':{'$id':'x'}}}", NESTED_ID, "/$defs/a/$id"),
                 arguments("{'$defs':[]}", EXPECTED_OBJECT, "/$defs"),
                 arguments("{'$defs':{'a~/b':{'oops':true}}}", UNKNOWN_KEYWORD, "/$defs/a~0~1b/oops"));
@@ -137,7 +141,10 @@ class SchemaCompilationTests {
                 reference("#/$defs/a/b"), reference("#/$defs/a~2"), reference("#/$defs/~~01"),
                 reference("sapl:variable:"), reference("sapl:variable:a#"), reference("sapl:variable:a/b"),
                 arguments("{'$ref':false}", INVALID_REFERENCE, "/$ref"),
-                arguments("{'$defs':{'\uFFFD':true},'$ref':'#/$defs/%FF'}", INVALID_REFERENCE, "/$ref"));
+                arguments("{'$defs':{'\uFFFD':true},'$ref':'#/$defs/%FF'}", INVALID_REFERENCE, "/$ref"),
+                arguments("{'$defs':{'gr\u00F6\u00DFe':true},'$ref':'#/$defs/gr\u00F6\u00DFe'}", INVALID_REFERENCE,
+                        "/$ref"),
+                arguments("{'$defs':{'a[0]':true},'$ref':'#/$defs/a[0]'}", INVALID_REFERENCE, "/$ref"));
     }
 
     private static Arguments reference(String reference) {
@@ -299,6 +306,16 @@ class SchemaCompilationTests {
             String schemaPointer, String variable) {
         assertRejectedInVariable(json(REFERENCE_TO_VARIABLE_A), variables, SchemaLimits.defaults(), problem,
                 schemaPointer, variable, "/$ref");
+    }
+
+    @Test
+    @DisplayName("A definition whose name is not ASCII is referenced with the percent escapes of its UTF-8 bytes")
+    void resolvesPercentEncodedReferenceToDefinitionWithNameBeyondAscii() {
+        val schema = Schema.compile(
+                json("{'$defs':{'gr\u00F6\u00DFe':{'type':'string'}},'$ref':'#/$defs/gr%C3%B6%C3%9Fe'}"), NO_VARIABLES,
+                SchemaLimits.defaults());
+        assertThat(schema).satisfies(compiled -> assertThat(compiled.isValid(Value.of("x"))).isTrue(),
+                compiled -> assertThat(compiled.isValid(Value.ONE)).isFalse());
     }
 
     @Test
