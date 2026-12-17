@@ -21,6 +21,7 @@ import io.sapl.api.model.*;
 import io.sapl.api.shared.ValueKindNames;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -49,6 +50,37 @@ public class ArithmeticOperators {
             return new TextValue(va + (b instanceof TextValue(var vb) ? vb : b.toString()));
         }
         return onNumbers(a, b, location, (va, vb, at) -> admitted(va.add(vb, MathContext.DECIMAL128), at));
+    }
+
+    /**
+     * Checks an operand of an operation on numbers.
+     *
+     * @param operand the known operand
+     * @param location the location of the operator
+     * @return the error the operation gives for an operand that is no number,
+     * whatever the other operand is, or null for a number
+     */
+    public static @Nullable Value numberOperand(Value operand, SourceLocation location) {
+        if (operand instanceof NumberValue) {
+            return null;
+        }
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, ValueKindNames.inMessage(operand));
+    }
+
+    /**
+     * Checks the left operand of an addition. A text on the left concatenates
+     * any right operand.
+     *
+     * @param operand the known left operand
+     * @param location the location of the operator
+     * @return the error the addition gives for a left operand that is neither a
+     * text nor a number, whatever the right operand is, or null otherwise
+     */
+    public static @Nullable Value leftOperandOfAdd(Value operand, SourceLocation location) {
+        if (operand instanceof TextValue) {
+            return null;
+        }
+        return numberOperand(operand, location);
     }
 
     /**

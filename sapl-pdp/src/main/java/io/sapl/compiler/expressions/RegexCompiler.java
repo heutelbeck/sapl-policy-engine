@@ -24,6 +24,7 @@ import com.heutelbeck.rustregex4j.RegexLimits;
 import io.sapl.api.model.*;
 import io.sapl.api.shared.ValueKindNames;
 import io.sapl.ast.BinaryOperator;
+import io.sapl.compiler.expressions.BinaryOperationCompiler.OperandChecks;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.util.LinearRegex;
 import lombok.experimental.UtilityClass;
@@ -239,7 +240,7 @@ public class RegexCompiler {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             final BinaryOperation matcher = (text, regex, loc) -> matchRegex(text, regex, limits, loc);
-            return matcher.evalEager(input, pattern, location, ctx);
+            return matcher.evalEager(input, pattern, OperandChecks.NONE, location, ctx);
         }
     }
 

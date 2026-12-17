@@ -18,6 +18,7 @@
 package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
+import io.sapl.compiler.expressions.BinaryOperationCompiler.OperandChecks;
 import lombok.val;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
@@ -45,17 +46,20 @@ public interface BinaryOperation {
      * Eager binary evaluation: walks both children to accumulate the
      * maximum subscription set, holds the first {@link ErrorValue},
      * returns it after the full walk. An unbound child makes the result
-     * unbound. On a clean walk with no error, applies the op.
-     * Precedence at the end: error &gt; unbound &gt; applied result.
+     * unbound, unless the other child is a value its check refuses. On a
+     * clean walk with no error, applies the op.
+     * Precedence at the end: error &gt; refused operand &gt; unbound &gt;
+     * applied result.
      *
      * @param left the left operand expression
      * @param right the right operand expression
+     * @param checks the checks that decide the error on one known operand
      * @param location the source location for error reporting
      * @param ctx the evaluation context
      * @return the evaluation result with accumulated subscriptions
      */
-    default StreamEvaluation evalEager(CompiledExpression left, CompiledExpression right, SourceLocation location,
-            EvaluationContext ctx) {
+    default StreamEvaluation evalEager(CompiledExpression left, CompiledExpression right, OperandChecks checks,
+            SourceLocation location, EvaluationContext ctx) {
         val attributeDependencies = new AttributeDependencies();
         val leftResult            = evalChild(left, ctx, attributeDependencies);
         val rightResult           = evalChild(right, ctx, attributeDependencies);
@@ -67,6 +71,17 @@ public interface BinaryOperation {
         }
         if (leftResult instanceof Value leftValue && rightResult instanceof Value rightValue) {
             return new StreamEvaluation(apply(leftValue, rightValue, location), attributeDependencies);
+        }
+        // One operand has no value yet. A known operand of a kind the operator refuses
+        // decides the error alone. Both operands stay subscribed.
+        Value decided = null;
+        if (leftResult instanceof Value leftValue) {
+            decided = checks.left().errorOf(leftValue, location);
+        } else if (rightResult instanceof Value rightValue) {
+            decided = checks.right().errorOf(rightValue, location);
+        }
+        if (decided != null) {
+            return new StreamEvaluation(decided, attributeDependencies);
         }
         return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
     }

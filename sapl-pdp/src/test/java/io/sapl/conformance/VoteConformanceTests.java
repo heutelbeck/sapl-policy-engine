@@ -78,8 +78,7 @@ class VoteConformanceTests {
             "conformance/policy-votes/rounds.cases:149 snapshot office.a=error office.b=false",
             "conformance/policy-votes/rounds.cases:405 snapshot office.a=true office.b=true office.note=\"entry\"",
             "conformance/policy-votes/rounds.cases:441 snapshot office.a=error",
-            "conformance/policy-votes/rounds.cases:441 snapshot office.a=error office.b=false",
-            "conformance/policy-votes/rounds.cases:583 snapshot office.badge=\"invalid\"");
+            "conformance/policy-votes/rounds.cases:441 snapshot office.a=error office.b=false");
 
     @Test
     @DisplayName("documents vote as the corpus states")

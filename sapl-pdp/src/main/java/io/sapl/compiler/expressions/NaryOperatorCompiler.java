@@ -56,15 +56,17 @@ public class NaryOperatorCompiler {
     static final String ERROR_EMPTY_NARY_EXPRESSION = "Empty N-ary expression.";
 
     public CompiledExpression compileXor(ExclusiveDisjunction xd, CompilationContext ctx) {
-        return compile(xd.operands(), ctx, xd.location(), BinaryOperatorType.XOR, BooleanOperators::xor);
+        return compile(xd.operands(), ctx, xd.location(), BinaryOperatorType.XOR, BooleanOperators::xor,
+                BooleanOperators::booleanOperand);
     }
 
     public CompiledExpression compileProduct(Product p, CompilationContext ctx) {
-        return compile(p.operands(), ctx, p.location(), BinaryOperatorType.MUL, ArithmeticOperators::multiply);
+        return compile(p.operands(), ctx, p.location(), BinaryOperatorType.MUL, ArithmeticOperators::multiply,
+                ArithmeticOperators::numberOperand);
     }
 
     private CompiledExpression compile(List<Expression> operands, CompilationContext ctx, SourceLocation location,
-            BinaryOperatorType opType, BinaryOperation op) {
+            BinaryOperatorType opType, BinaryOperation op, OperandCheck check) {
 
         // Compile all operands and categorize by strata
         val values  = new ArrayList<Value>();
@@ -100,7 +102,7 @@ public class NaryOperatorCompiler {
         }
 
         // Has streams: return StreamOperator
-        return new NaryStream(op, valueResult, pures, streams, location);
+        return new NaryStream(op, check, valueResult, pures, streams, location);
     }
 
     /**
@@ -223,9 +225,12 @@ public class NaryOperatorCompiler {
      * 3. Walks every stream operand against the snapshot, accumulating
      * attribute dependencies even past an error
      * 4. Folds stream values with the pre-combined result from values+pures
+     * 5. While an operand has no value, one of a kind the operator refuses
+     * decides the error alone
      */
     record NaryStream(
             BinaryOperation op,
+            OperandCheck check,
             Value valueResult,
             List<PureOperator> pures,
             List<StreamOperator> streams,
@@ -246,6 +251,12 @@ public class NaryOperatorCompiler {
                 return new StreamEvaluation(state.firstError, attributeDependencies);
             }
             if (state.seenUnbound) {
+                // The operands folded before the first one without a value are not yet
+                // checked. The first of them is taken over unchecked.
+                val decided = state.result == null ? null : check.errorOf(state.result, location);
+                if (decided != null) {
+                    return new StreamEvaluation(decided, attributeDependencies);
+                }
                 return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             if (state.result == null) {
@@ -270,8 +281,13 @@ public class NaryOperatorCompiler {
                         firstError = result;
                     }
                 }
-                case Value ignored            -> {
+                case Value value              -> {
                     // After an error or an unbound value the remaining values are not combined.
+                    // After an unbound value, one of a kind the operator refuses decides the
+                    // error alone.
+                    if (firstError == null) {
+                        firstError = check.errorOf(value, location);
+                    }
                 }
                 }
             }

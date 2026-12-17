@@ -24,6 +24,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.shared.ValueKindNames;
 import io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Boolean operations for SAPL expression evaluation.
@@ -74,6 +75,21 @@ public class BooleanOperators {
             return va ^ vb ? Value.TRUE : Value.FALSE;
         }
         return typeMismatch(a instanceof BooleanValue ? b : a, location);
+    }
+
+    /**
+     * Checks an operand of an operation on Boolean values.
+     *
+     * @param operand the known operand
+     * @param location the location of the operator
+     * @return the error the operation gives for an operand that is no Boolean
+     * value, whatever the other operand is, or null for a Boolean value
+     */
+    public static @Nullable Value booleanOperand(Value operand, SourceLocation location) {
+        if (operand instanceof BooleanValue) {
+            return null;
+        }
+        return typeMismatch(operand, location);
     }
 
     /**

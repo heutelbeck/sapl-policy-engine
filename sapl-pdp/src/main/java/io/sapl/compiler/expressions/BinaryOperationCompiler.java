@@ -60,6 +60,17 @@ public class BinaryOperationCompiler {
             // XOR (the only non-short-circuit Boolean operator)
             Map.entry(XOR, BooleanOperators::xor));
 
+    private static final OperandChecks NUMBERS = new OperandChecks(ArithmeticOperators::numberOperand,
+            ArithmeticOperators::numberOperand);
+
+    // The checks of the strict operators whose known operand of a refused kind
+    // decides the error alone. Every other operator waits for both operands.
+    static final Map<BinaryOperatorType, OperandChecks> OPERAND_CHECKS = Map.ofEntries(
+            Map.entry(ADD, new OperandChecks(ArithmeticOperators::leftOperandOfAdd, OperandCheck.NONE)),
+            Map.entry(SUB, NUMBERS), Map.entry(MUL, NUMBERS), Map.entry(DIV, NUMBERS), Map.entry(MOD, NUMBERS),
+            Map.entry(LT, NUMBERS), Map.entry(LE, NUMBERS), Map.entry(GT, NUMBERS), Map.entry(GE, NUMBERS),
+            Map.entry(XOR, new OperandChecks(BooleanOperators::booleanOperand, BooleanOperators::booleanOperand)));
+
     public CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {
         val special = tryCompileSpecialCase(binaryOperation, ctx);
         if (special != null) {
@@ -111,7 +122,8 @@ public class BinaryOperationCompiler {
             return op.apply(lv, rv, loc);
         }
         if (left instanceof StreamOperator || right instanceof StreamOperator) {
-            return new BinaryStream(op, left, right, loc);
+            val checks = OPERAND_CHECKS.getOrDefault(operatorType, OperandChecks.NONE);
+            return new BinaryStream(op, checks, left, right, loc);
         }
         return buildPureBinary(operatorType, op, left, right, loc);
     }
@@ -263,20 +275,34 @@ public class BinaryOperationCompiler {
     }
 
     /**
+     * The checks of the left and the right operand of a strict operator.
+     *
+     * @param left the check of the left operand
+     * @param right the check of the right operand
+     */
+    public record OperandChecks(OperandCheck left, OperandCheck right) {
+        /** Checks of an operator that waits for both operands. */
+        public static final OperandChecks NONE = new OperandChecks(OperandCheck.NONE, OperandCheck.NONE);
+    }
+
+    /**
      * Stream-stratum binary operation. At least one of {@code left} or
      * {@code right} is a {@link StreamOperator}. {@link #evaluate}
      * delegates to {@link BinaryOperation#evalEager} which walks both
      * children to accumulate the maximum subscription set, holds the
      * first error from either side, and returns it after the full walk.
+     * A known operand of a kind the operator refuses decides the error
+     * before the other operand has a value.
      */
     public record BinaryStream(
             BinaryOperation op,
+            OperandChecks checks,
             CompiledExpression left,
             CompiledExpression right,
             SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            return op.evalEager(left, right, location, ctx);
+            return op.evalEager(left, right, checks, location, ctx);
         }
     }
 
