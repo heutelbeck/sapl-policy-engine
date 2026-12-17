@@ -72,9 +72,10 @@ public interface CoverageVoter {
      * vote with the accumulated body coverage.
      */
     static VoteResultWithCoverage finishWithVote(Value bodyValue, AttributeDependencies attributeDependencies,
-            List<Coverage.ConditionHit> hits, long totalConditions, Voter constraintsVoter, VoterMetadata metadata,
-            EvaluationContext ctx) {
-        val policyCoverage = new Coverage.PolicyCoverage(metadata, new Coverage.BodyCoverage(hits, totalConditions));
+            List<Coverage.ConditionHit> schemaHits, List<Coverage.ConditionHit> hits, long totalConditions,
+            Voter constraintsVoter, VoterMetadata metadata, EvaluationContext ctx) {
+        val policyCoverage = new Coverage.PolicyCoverage(metadata,
+                new Coverage.BodyCoverage(schemaHits, hits, totalConditions));
         if (bodyValue instanceof ErrorValue err) {
             return new VoteResultWithCoverage(new VoteResult(Vote.error(err, metadata), attributeDependencies),
                     policyCoverage);
@@ -87,6 +88,21 @@ public interface CoverageVoter {
         mergeAttributeDependencies(attributeDependencies, constraintsResult.attributeDependencies());
         return new VoteResultWithCoverage(new VoteResult(constraintsResult.vote(), attributeDependencies),
                 policyCoverage);
+    }
+
+    /**
+     * Records the hit of a condition. The enforced schemas are one condition of
+     * the body, but each schema they evaluate is a hit of its own. Their value
+     * for the body still comes from the compiled condition.
+     */
+    static void recordHit(IndexedCompiledCondition condition, Value value, EvaluationContext ctx,
+            List<Coverage.ConditionHit> schemaHits, List<Coverage.ConditionHit> hits) {
+        if (condition.statementId() == SchemaValidatorCompiler.SCHEMA_STATEMENT_ID
+                && condition.expression() instanceof PureOperator schemas) {
+            SchemaValidatorCompiler.recordSchemaHits(schemas, ctx, schemaHits);
+        } else {
+            hits.add(new Coverage.ConditionHit(value, condition.location(), condition.statementId()));
+        }
     }
 
     /**
@@ -127,6 +143,7 @@ public interface CoverageVoter {
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
             val   attributeDependencies = new AttributeDependencies();
+            val   schemaHits            = new ArrayList<Coverage.ConditionHit>();
             val   hits                  = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
             val   totalConditions       = (long) bodyConditions.size();
             Value firstError            = null;
@@ -134,22 +151,22 @@ public interface CoverageVoter {
             for (val condition : bodyConditions) {
                 if (!(evalChild(condition.expression(), ctx, attributeDependencies) instanceof Value raw)) {
                     val partial = new Coverage.PolicyCoverage(metadata,
-                            new Coverage.BodyCoverage(hits, totalConditions));
+                            new Coverage.BodyCoverage(schemaHits, hits, totalConditions));
                     return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
-                hits.add(new Coverage.ConditionHit(v, condition.location(), condition.statementId()));
+                recordHit(condition, v, ctx, schemaHits, hits);
                 if (Value.FALSE.equals(v)) {
-                    return finishWithVote(Value.FALSE, attributeDependencies, hits, totalConditions, constraintsVoter,
-                            metadata, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, totalConditions,
+                            constraintsVoter, metadata, ctx);
                 }
                 if (v instanceof ErrorValue && firstError == null) {
                     firstError = v;
                 }
             }
             val bodyValue = firstError != null ? firstError : Value.TRUE;
-            return finishWithVote(bodyValue, attributeDependencies, hits, totalConditions, constraintsVoter, metadata,
-                    ctx);
+            return finishWithVote(bodyValue, attributeDependencies, schemaHits, hits, totalConditions, constraintsVoter,
+                    metadata, ctx);
         }
     }
 
@@ -163,6 +180,7 @@ public interface CoverageVoter {
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
             val   attributeDependencies = new AttributeDependencies();
+            val   schemaHits            = new ArrayList<Coverage.ConditionHit>();
             val   hits                  = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
             val   totalConditions       = (long) bodyConditions.size();
             Value firstError            = null;
@@ -181,10 +199,10 @@ public interface CoverageVoter {
                     continue;
                 }
                 val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
-                hits.add(new Coverage.ConditionHit(v, condition.location(), condition.statementId()));
+                recordHit(condition, v, ctx, schemaHits, hits);
                 if (Value.FALSE.equals(v)) {
-                    return finishWithVote(Value.FALSE, attributeDependencies, hits, totalConditions, constraintsVoter,
-                            metadata, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, totalConditions,
+                            constraintsVoter, metadata, ctx);
                 }
                 if (v instanceof ErrorValue && firstError == null) {
                     firstError = v;
@@ -200,23 +218,23 @@ public interface CoverageVoter {
             for (int i = 0; i < streamValues.size(); i++) {
                 if (!(streamValues.get(i) instanceof Value v)) {
                     val partial = new Coverage.PolicyCoverage(metadata,
-                            new Coverage.BodyCoverage(hits, totalConditions));
+                            new Coverage.BodyCoverage(schemaHits, hits, totalConditions));
                     return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 val condition = bodyConditions.get(firstStream + i);
                 val coerced   = StratifiedBooleanOperationCompiler.asBoolean(v, condition.location());
                 hits.add(new Coverage.ConditionHit(coerced, condition.location(), condition.statementId()));
                 if (Value.FALSE.equals(coerced)) {
-                    return finishWithVote(Value.FALSE, attributeDependencies, hits, totalConditions, constraintsVoter,
-                            metadata, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, totalConditions,
+                            constraintsVoter, metadata, ctx);
                 }
                 if (coerced instanceof ErrorValue && firstError == null) {
                     firstError = coerced;
                 }
             }
             val bodyValue = firstError != null ? firstError : Value.TRUE;
-            return finishWithVote(bodyValue, attributeDependencies, hits, totalConditions, constraintsVoter, metadata,
-                    ctx);
+            return finishWithVote(bodyValue, attributeDependencies, schemaHits, hits, totalConditions, constraintsVoter,
+                    metadata, ctx);
         }
     }
 

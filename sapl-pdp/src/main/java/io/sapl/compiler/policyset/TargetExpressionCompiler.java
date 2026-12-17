@@ -38,6 +38,29 @@ public class TargetExpressionCompiler {
 
     public CompiledExpression compileTargetExpression(Expression targetExpression, CompiledExpression schemaValidator,
             CompilationContext ctx) {
+        val compiledTarget = compileTarget(targetExpression, ctx);
+        if (schemaValidator != null) {
+            if (targetExpression == null) {
+                return schemaValidator;
+            }
+            return StratifiedBooleanOperationCompiler.compile(schemaValidator, compiledTarget,
+                    BinaryOperatorType.LAZY_AND, targetExpression.location());
+        }
+
+        return compiledTarget;
+    }
+
+    /**
+     * Compiles the target of a policy set alone, without its schemas.
+     *
+     * @param targetExpression the target, or null if the set has none
+     * @param ctx the compilation context
+     * @return the compiled target, {@code TRUE} if the set has none
+     * @throws SaplCompilerException if the target is an error known when
+     * compiling, reads a relative value outside of an expression that sets it,
+     * or reads attributes
+     */
+    public CompiledExpression compileTarget(Expression targetExpression, CompilationContext ctx) {
         // A target is a single Boolean condition. Wrapping it in a one-operand n-ary
         // AND coerces a non-Boolean result to a type error (identical to a body
         // condition) while leaving the Boolean structure transparent to the index.
@@ -53,14 +76,6 @@ public class TargetExpressionCompiler {
         if (compiledTarget instanceof StreamOperator) {
             throw new SaplCompilerException(ERROR_TARGET_STREAM_OPERATOR, targetExpression.location());
         }
-        if (schemaValidator != null) {
-            if (targetExpression == null) {
-                return schemaValidator;
-            }
-            return StratifiedBooleanOperationCompiler.compile(schemaValidator, compiledTarget,
-                    BinaryOperatorType.LAZY_AND, targetExpression.location());
-        }
-
         return compiledTarget;
     }
 }

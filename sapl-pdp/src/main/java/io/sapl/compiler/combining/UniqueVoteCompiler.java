@@ -333,7 +333,8 @@ public class UniqueVoteCompiler {
             case Value v        -> targetMatch = v;
             case PureOperator p -> targetMatch = p.evaluate(ctx);
             default             -> {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, Coverage.NO_TARGET_HIT, List.of());
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), Coverage.NO_TARGET_HIT,
+                        List.of());
                 val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_TARGET), voterMetadata);
                 return new VoteResultWithCoverage(new VoteResult(vote, new AttributeDependencies()), coverage);
             }
@@ -341,12 +342,12 @@ public class UniqueVoteCompiler {
             val targetHit = targetLocation == null ? Coverage.BLANK_TARGET_HIT
                     : new Coverage.TargetResult(targetMatch, targetLocation);
             if (targetMatch instanceof ErrorValue err) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, List.of());
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.error(err, voterMetadata), new AttributeDependencies()), coverage);
             }
             if (Value.FALSE.equals(targetMatch)) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, List.of());
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies()), coverage);
             }
@@ -360,14 +361,15 @@ public class UniqueVoteCompiler {
                 StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val vote = voteResult.vote();
                 if (vote == null) {
-                    val partial = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
+                    val partial = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit,
+                            perPolicyCoverage);
                     return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 perPolicyCoverage.add(sub.coverage());
                 combinedVote = UniqueVoteCombiner.combineVotes(combinedVote, vote, voterMetadata);
             }
             val finalVote = combinedVote.finalizeCompleteUniqueVote(defaultDecision, errorHandling);
-            val coverage  = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
+            val coverage  = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, perPolicyCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }
     }

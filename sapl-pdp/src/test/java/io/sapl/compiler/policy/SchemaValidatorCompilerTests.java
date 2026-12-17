@@ -23,8 +23,6 @@ import io.sapl.ast.*;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.expressions.SaplCompilerException;
-import io.sapl.compiler.policy.SchemaValidatorCompiler.CombinedElementValidator;
-import io.sapl.compiler.policy.SchemaValidatorCompiler.ElementSchemaValidator;
 import io.sapl.compiler.policy.SchemaValidatorCompiler.PrecompiledSchemaValidator;
 import io.sapl.compiler.util.LinearRegex;
 import lombok.val;
@@ -146,19 +144,10 @@ class SchemaValidatorCompilerTests {
         }
 
         static Stream<Arguments> validatorsOfSchemas() {
-            return Stream.of(
-                    arguments("several schemas of one element are compiled into one validator of the element",
-                            List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
-                                    enforcedSchema(SubscriptionElement.SUBJECT, NUMBER_SCHEMA)),
-                            ElementSchemaValidator.class),
-                    arguments("schemas of several elements are compiled into one validator of all of them",
-                            List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
-                                    enforcedSchema(SubscriptionElement.ACTION, STRING_SCHEMA)),
-                            CombinedElementValidator.class),
-                    arguments("only enforced schemas restrict the subscription",
-                            List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
-                                    nonEnforcedSchema(SubscriptionElement.ACTION, STRING_SCHEMA)),
-                            PrecompiledSchemaValidator.class));
+            return Stream.of(arguments("only enforced schemas restrict the subscription",
+                    List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
+                            nonEnforcedSchema(SubscriptionElement.ACTION, STRING_SCHEMA)),
+                    PrecompiledSchemaValidator.class));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -316,6 +305,28 @@ class SchemaValidatorCompilerTests {
                     v -> assertThat(v.location()).isSameAs(TEST_LOCATION));
         }
 
+        static Stream<Arguments> pairsOfSchemas() {
+            return Stream.of(
+                    arguments("the same schema for the same element", SubscriptionElement.SUBJECT, STRING_SCHEMA, true),
+                    arguments("the same schema for another element", SubscriptionElement.ACTION, STRING_SCHEMA, false),
+                    arguments("another schema for the same element", SubscriptionElement.SUBJECT, NUMBER_SCHEMA,
+                            false));
+        }
+
+        @MethodSource("pairsOfSchemas")
+        @ParameterizedTest(name = "{0} is equal = {3}")
+        @DisplayName("The same schema for the same element in another document is the same predicate for the index")
+        void whenSchemaIsWrittenInAnotherDocumentThenItIsTheSamePredicate(String label,
+                SubscriptionElement otherElement, Value otherSchema, boolean isSame) {
+            val otherLocation = new SourceLocation("other", "", 20, 40, 3, 1, 3, 21);
+            val validator     = (PureOperator) compileValidator(
+                    List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA)), compilationContext());
+            val other         = (PureOperator) compileValidator(List.of(
+                    new SchemaStatement(otherElement, true, new Literal(otherSchema, otherLocation), otherLocation)),
+                    compilationContext());
+            assertThat(validator.semanticEquals(other)).isEqualTo(isSame);
+        }
+
         @MethodSource("subjects")
         @ParameterizedTest(name = "{0} is valid = {1}")
         @DisplayName("Required fields, formats and nested schemas decide whether the subject is valid")
@@ -414,8 +425,46 @@ class SchemaValidatorCompilerTests {
     }
 
     @Nested
+    @DisplayName("Predicates for the policy index")
+    class IndexPredicateTests {
+
+        @Test
+        @DisplayName("Each enforced schema is a predicate of its own: the schemas of one element by OR, the elements by AND")
+        void whenSchemasOfSeveralElementsAreCompiledThenEachSchemaIsAPredicateOfTheIndex() {
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
+                    enforcedSchema(SubscriptionElement.SUBJECT, NUMBER_SCHEMA),
+                    enforcedSchema(SubscriptionElement.RESOURCE, BOOLEAN_SCHEMA));
+            val validator = (PureOperator) compileValidator(schemas, compilationContext());
+            assertThat(shape(validator.booleanExpression())).isEqualTo(List.of("AND", List.of(
+                    List.of("OR",
+                            List.of(predicate(SubscriptionElement.SUBJECT, STRING_SCHEMA),
+                                    predicate(SubscriptionElement.SUBJECT, NUMBER_SCHEMA))),
+                    predicate(SubscriptionElement.RESOURCE, BOOLEAN_SCHEMA))));
+        }
+
+        private static String predicate(SubscriptionElement element, Value schema) {
+            return element + " " + schema;
+        }
+
+        private static Object shape(BooleanExpression expression) {
+            return switch (expression) {
+            case BooleanExpression.And(var operands)   ->
+                List.of("AND", operands.stream().map(IndexPredicateTests::shape).toList());
+            case BooleanExpression.Or(var operands)    ->
+                List.of("OR", operands.stream().map(IndexPredicateTests::shape).toList());
+            case BooleanExpression.Not(var operand)    -> List.of("NOT", shape(operand));
+            case BooleanExpression.Constant(var value) -> value;
+            case BooleanExpression.Atom(var predicate) -> predicate
+                    .operator() instanceof SchemaValidatorCompiler.PrecompiledSchemaValidator(var element, var source, var ignoredSchema, var ignoredLocation)
+                            ? predicate(element, source)
+                            : predicate.operator().getClass().getSimpleName();
+            };
+        }
+    }
+
+    @Nested
     @DisplayName("Several schemas of one element")
-    class ElementSchemaValidatorTests {
+    class SchemasOfOneElementTests {
 
         // For a subject text longer than the text limit: its type is still checked, a
         // pattern cannot search it.
@@ -462,7 +511,7 @@ class SchemaValidatorCompilerTests {
 
     @Nested
     @DisplayName("Schemas of several elements")
-    class CombinedElementValidatorTests {
+    class SchemasOfSeveralElementsTests {
 
         private static final String COMPLIANT    = "\"1\"";
         private static final String VIOLATING    = "1";

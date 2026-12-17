@@ -25,8 +25,10 @@ import io.sapl.ast.SchemaStatement;
 import io.sapl.ast.SubscriptionElement;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.ExpressionCompiler;
+import io.sapl.compiler.expressions.NaryBooleanCompiler;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.SemanticHashing;
+import io.sapl.compiler.model.Coverage.ConditionHit;
 import io.sapl.schema.InvalidSchemaException;
 import io.sapl.schema.Schema;
 import io.sapl.schema.SchemaLimits;
@@ -76,6 +78,12 @@ public class SchemaValidatorCompiler {
     static final String ERROR_SCHEMA_MUST_BE_OBJECT    = "Schema must be an object, got: %s.";
 
     /**
+     * The statement number of the enforced schemas of a document as a condition
+     * and of each of their hits in the coverage.
+     */
+    public static final long SCHEMA_STATEMENT_ID = -1;
+
+    /**
      * Compiles the schemas of a schema condition and builds one validator of the
      * subscription from the enforced ones.
      *
@@ -119,18 +127,25 @@ public class SchemaValidatorCompiler {
         if (validatorsByElement.isEmpty()) {
             return Value.TRUE;
         }
-        val elementValidators = new ArrayList<PureOperator>();
+        // Each schema is a predicate of its own for the index: the schemas of one
+        // element by Kleene OR, the elements by Kleene AND.
+        val elementConditions = new ArrayList<CompiledExpression>();
+        val elementLocations  = new ArrayList<SourceLocation>();
         for (val validators : validatorsByElement.values()) {
+            val first = validators.getFirst().location();
             if (validators.size() == 1) {
-                elementValidators.add(validators.getFirst());
+                elementConditions.add(validators.getFirst());
             } else {
-                elementValidators.add(new ElementSchemaValidator(validators));
+                elementConditions.add(NaryBooleanCompiler.compileLazyDisjunction(List.copyOf(validators),
+                        validators.stream().map(PrecompiledSchemaValidator::location).toList(), first));
             }
+            elementLocations.add(first);
         }
-        if (elementValidators.size() == 1) {
-            return elementValidators.getFirst();
+        if (elementConditions.size() == 1) {
+            return elementConditions.getFirst();
         }
-        return new CombinedElementValidator(elementValidators);
+        return NaryBooleanCompiler.compileLazyConjunction(elementConditions, elementLocations,
+                elementLocations.getFirst());
     }
 
     /**
@@ -149,6 +164,60 @@ public class SchemaValidatorCompiler {
         for (val schema : schemas) {
             compiledSchema(schema, schema.location(), ctx, limits);
         }
+    }
+
+    /**
+     * Evaluates a validator as {@link #compileValidator(List, CompilationContext)}
+     * built it and records a hit for each enforced schema it evaluates, in the
+     * order of evaluation. As in the compiled validator, the schemas of one
+     * element are evaluated until one accepts it, and the elements until one is
+     * refused. An error ends neither.
+     *
+     * @param validator the validator of the enforced schemas
+     * @param ctx the evaluation context
+     * @param hits receives a hit for each schema that is evaluated
+     * @return the value of the validator
+     */
+    public static Value recordSchemaHits(PureOperator validator, EvaluationContext ctx, List<ConditionHit> hits) {
+        return recordSchemaHits(validator.booleanExpression(), ctx, hits);
+    }
+
+    private static Value recordSchemaHits(BooleanExpression expression, EvaluationContext ctx,
+            List<ConditionHit> hits) {
+        return switch (expression) {
+        case BooleanExpression.Atom(var predicate)  -> {
+            val schema = predicate.operator();
+            val result = schema.evaluate(ctx);
+            hits.add(new ConditionHit(result, schema.location(), SCHEMA_STATEMENT_ID));
+            yield result;
+        }
+        case BooleanExpression.Or(var alternatives) ->
+            recordKleeneSchemaHits(alternatives, Value.TRUE, Value.FALSE, ctx, hits);
+        case BooleanExpression.And(var elements)    ->
+            recordKleeneSchemaHits(elements, Value.FALSE, Value.TRUE, ctx, hits);
+        case BooleanExpression.Not(var operand)     -> {
+            val result = recordSchemaHits(operand, ctx, hits);
+            yield result instanceof BooleanValue(var value) ? Value.of(!value) : result;
+        }
+        case BooleanExpression.Constant(var value)  -> Value.of(value);
+        };
+    }
+
+    // Kleene strong logic: the dominator decides at once, an error is the result
+    // only if no operand dominates.
+    private static Value recordKleeneSchemaHits(List<BooleanExpression> operands, Value dominator, Value identity,
+            EvaluationContext ctx, List<ConditionHit> hits) {
+        Value firstError = null;
+        for (val operand : operands) {
+            val result = recordSchemaHits(operand, ctx, hits);
+            if (dominator.equals(result)) {
+                return dominator;
+            }
+            if (result instanceof ErrorValue && firstError == null) {
+                firstError = result;
+            }
+        }
+        return firstError != null ? firstError : identity;
     }
 
     private static PrecompiledSchemaValidator compileSchemaValidator(SchemaStatement schema, CompilationContext ctx,
@@ -232,93 +301,14 @@ public class SchemaValidatorCompiler {
         public long semanticHash() {
             return SemanticHashing.ordered(KIND, element.hashCode(), schemaSource.hashCode());
         }
-    }
 
-    /**
-     * OR semantics: at least one schema for the same subscription element must
-     * pass.
-     */
-    record ElementSchemaValidator(List<PrecompiledSchemaValidator> validators) implements PureOperator {
-        private static final long KIND = SemanticHashing.kindHash(ElementSchemaValidator.class);
-
+        // The compiled schema follows from its source, and every document compiles its
+        // own. Two validators of the same element against the same source are the same
+        // predicate.
         @Override
-        public Value evaluate(EvaluationContext ctx) {
-            val elementValue = validators.getFirst().getSubscriptionElement(ctx);
-            // Kleene OR: a TRUE from any schema wins even if another errors. Surface an
-            // error only if none pass.
-            ErrorValue firstError = null;
-            for (val validator : validators) {
-                val result = validator.validate(elementValue);
-                if (Value.TRUE.equals(result)) {
-                    return Value.TRUE;
-                }
-                if (result instanceof ErrorValue error && firstError == null) {
-                    firstError = error;
-                }
-            }
-            return firstError != null ? firstError : Value.FALSE;
-        }
-
-        @Override
-        public SourceLocation location() {
-            return validators.getFirst().location();
-        }
-
-        @Override
-        public boolean isDependingOnSubscription() {
-            return true;
-        }
-
-        @Override
-        public long semanticHash() {
-            long hash = KIND;
-            for (val validator : validators) {
-                hash = SemanticHashing.ordered(hash, validator.semanticHash());
-            }
-            return hash;
-        }
-    }
-
-    /**
-     * AND semantics: all element validators must pass.
-     */
-    record CombinedElementValidator(List<PureOperator> elementValidators) implements PureOperator {
-        private static final long KIND = SemanticHashing.kindHash(CombinedElementValidator.class);
-
-        @Override
-        public Value evaluate(EvaluationContext ctx) {
-            // Kleene AND: a FALSE from any element wins even if another errors. Surface an
-            // error only if none fails.
-            ErrorValue firstError = null;
-            for (val validator : elementValidators) {
-                val result = validator.evaluate(ctx);
-                if (Value.FALSE.equals(result)) {
-                    return Value.FALSE;
-                }
-                if (result instanceof ErrorValue error && firstError == null) {
-                    firstError = error;
-                }
-            }
-            return firstError != null ? firstError : Value.TRUE;
-        }
-
-        @Override
-        public SourceLocation location() {
-            return elementValidators.getFirst().location();
-        }
-
-        @Override
-        public boolean isDependingOnSubscription() {
-            return true;
-        }
-
-        @Override
-        public long semanticHash() {
-            long hash = KIND;
-            for (val validator : elementValidators) {
-                hash = SemanticHashing.ordered(hash, validator.semanticHash());
-            }
-            return hash;
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof PrecompiledSchemaValidator(var otherElement, var otherSource, var ignoredSchema, var ignoredLocation)
+                    && element == otherElement && ValueIdentity.areIdentical(schemaSource, otherSource);
         }
     }
 }

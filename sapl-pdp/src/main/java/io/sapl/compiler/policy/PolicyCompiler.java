@@ -396,9 +396,9 @@ public class PolicyCompiler {
     public static @NonNull List<IndexedCompiledCondition> compileConditions(List<Statement> statements,
             CompilationContext ctx) {
         val conditions  = new ArrayList<IndexedCompiledCondition>(statements.size());
-        var statementId = 0;
+        var statementId = 0L;
         if (!statements.isEmpty() && statements.getFirst() instanceof SchemaCondition) {
-            statementId = -1;
+            statementId = SchemaValidatorCompiler.SCHEMA_STATEMENT_ID;
         }
         for (Statement statement : statements) {
             switch (statement) {
@@ -415,8 +415,15 @@ public class PolicyCompiler {
                 statementId++;
             }
             case SchemaCondition(var schemas, var ignored)                          -> {
+                // Every schema is compiled so that an invalid one refuses the document. Only
+                // the enforced schemas form a condition of the body, located at them alone.
                 val conditionExpression = SchemaValidatorCompiler.compileValidator(schemas, ctx);
-                conditions.add(new IndexedCompiledCondition(conditionExpression, statement.location(), statementId));
+                val enforced            = schemas.stream().filter(SchemaStatement::enforced).toList();
+                if (!enforced.isEmpty()) {
+                    val location = SourceLocation.spanning(enforced.getFirst().location(),
+                            enforced.getLast().location());
+                    conditions.add(new IndexedCompiledCondition(conditionExpression, location, statementId));
+                }
                 statementId++;
             }
             }

@@ -53,6 +53,10 @@ public class CoverageExtractor {
     static final String ERROR_PDP_COVERAGE_CONTAINED = "PdpCoverage is the top-level wrapper and cannot appear as a contained document. Got: %s";
     static final String ERROR_PDP_COVERAGE_NESTED    = "PdpCoverage is the top-level wrapper and cannot appear nested in a PolicySetCoverage. Got: %s";
 
+    // Each enforced schema is a condition of its own, with a true and a false
+    // branch as a written condition has.
+    private static final long SCHEMA_STATEMENT_ID = 0;
+
     private static final String TYPE_POLICY = "policy";
     private static final String TYPE_SET    = "set";
 
@@ -127,6 +131,8 @@ public class CoverageExtractor {
         val source   = policySources.getOrDefault(name, "");
         val coverage = new PolicyCoverageData(name, source, TYPE_SET);
 
+        extractSchemaHits(psCoverage.schemaHits(), coverage);
+
         // Extract target hit for the policy set's "for" clause
         extractTargetHit(psCoverage.targetHit(), coverage);
 
@@ -159,7 +165,8 @@ public class CoverageExtractor {
             recordPolicyOutcome(voter, vote, bodyCoverage, setCoverage);
         }
         case PolicySetCoverage nestedSet                 -> {
-            // Extract nested set's target
+            // Extract nested set's schemas and target
+            extractSchemaHits(nestedSet.schemaHits(), setCoverage);
             extractTargetHit(nestedSet.targetHit(), setCoverage);
             // Flatten nested set's policies into parent (don't recurse deeper)
             for (val innerDoc : nestedSet.policyCoverages()) {
@@ -200,8 +207,15 @@ public class CoverageExtractor {
         if (bodyCoverage == null) {
             return;
         }
+        extractSchemaHits(bodyCoverage.schemaHits(), coverage);
         for (val hit : bodyCoverage.hits()) {
             extractConditionHit(hit, coverage);
+        }
+    }
+
+    private static void extractSchemaHits(List<ConditionHit> schemaHits, PolicyCoverageData coverage) {
+        for (val hit : schemaHits) {
+            extractConditionHit(new ConditionHit(hit.result(), hit.location(), SCHEMA_STATEMENT_ID), coverage);
         }
     }
 

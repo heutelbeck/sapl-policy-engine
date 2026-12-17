@@ -36,6 +36,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.compiler.model.Coverage.BlankTargetHit;
 import io.sapl.compiler.model.Coverage.BodyCoverage;
+import io.sapl.compiler.model.Coverage.ConditionHit;
 import io.sapl.compiler.model.Coverage.DocumentCoverage;
 import io.sapl.compiler.model.Coverage.NoTargetHit;
 import io.sapl.compiler.model.Coverage.PdpCoverage;
@@ -242,7 +243,7 @@ class CoverageConformanceTests {
 
     private static String hitsLine(BodyCoverage body) {
         val line = new StringBuilder("hits ").append(body.numberOfConditions());
-        for (val hit : body.hits()) {
+        for (val hit : allHits(body)) {
             val value = hit.result() instanceof ErrorValue ? "error" : written(hit.result());
             line.append(' ').append(hit.statementId()).append('@').append(hit.location().start()).append(':')
                     .append(hit.location().end()).append('=').append(value);
@@ -252,19 +253,36 @@ class CoverageConformanceTests {
 
     private static Value coverageValue(DocumentCoverage coverage) {
         return switch (coverage) {
-        case PolicyCoverage(var voter, var body)                       ->
+        case PolicyCoverage(var voter, var body)                                       ->
             Value.ofArray(Value.of("policy"), Value.of(voter.name()), Value.of(body.numberOfConditions()),
-                    Value.ofArray(body.hits().stream()
+                    Value.ofArray(allHits(body).stream()
                             .map(hit -> (Value) Value.ofArray(Value.of(hit.statementId()),
                                     Value.of(hit.location().start()), Value.of(hit.location().end()),
                                     hitValue(hit.result())))
                             .toList()));
-        case PolicySetCoverage(var voter, var targetHit, var children) ->
-            Value.ofArray(Value.of("set"), Value.of(voter.name()), targetValue(targetHit),
+        case PolicySetCoverage(var voter, var schemaHits, var targetHit, var children) ->
+            Value.ofArray(Value.of("set"), Value.of(voter.name()), schemaValue(schemaHits), targetValue(targetHit),
                     Value.ofArray(children.stream().map(CoverageConformanceTests::coverageValue).toList()));
-        case PdpCoverage(var voter, var documents)                     ->
+        case PdpCoverage(var voter, var documents)                                     ->
             Value.ofArray(documents.stream().map(CoverageConformanceTests::coverageValue).toList());
         };
+    }
+
+    // The hits of the enforced schemas come first, as the schemas are written
+    // before the body.
+    private static List<ConditionHit> allHits(BodyCoverage body) {
+        val hits = new ArrayList<ConditionHit>(body.schemaHits());
+        hits.addAll(body.hits());
+        return hits;
+    }
+
+    // Null for a set without enforced schemas, which then has no schema hit.
+    private static Value schemaValue(List<ConditionHit> schemaHits) {
+        if (schemaHits.isEmpty()) {
+            return Value.NULL;
+        }
+        return Value.ofArray(schemaHits.stream().map(hit -> (Value) Value.ofArray(Value.of(hit.location().start()),
+                Value.of(hit.location().end()), hitValue(hit.result()))).toList());
     }
 
     private static Value targetValue(TargetHit targetHit) {

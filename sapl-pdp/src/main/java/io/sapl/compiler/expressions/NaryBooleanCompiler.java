@@ -103,6 +103,22 @@ public class NaryBooleanCompiler {
         return compile(operands, operandLocations, location, CONJUNCTION, false);
     }
 
+    /**
+     * Compiles the lazy disjunction of compiled operands that are written at
+     * places of their own, as the schemas of one subscription element are. An
+     * operand that is no Boolean is an error at its own place.
+     *
+     * @param operands the compiled operands
+     * @param operandLocations where each operand is written, in the order of
+     * the operands
+     * @param location where the disjunction as a whole is written
+     * @return the compiled disjunction
+     */
+    public static CompiledExpression compileLazyDisjunction(List<CompiledExpression> operands,
+            List<SourceLocation> operandLocations, SourceLocation location) {
+        return compile(operands, operandLocations, location, DISJUNCTION, false);
+    }
+
     private static CompiledExpression compile(List<CompiledExpression> operands, List<SourceLocation> operandLocations,
             SourceLocation location, Connective connective, boolean isEager) {
 

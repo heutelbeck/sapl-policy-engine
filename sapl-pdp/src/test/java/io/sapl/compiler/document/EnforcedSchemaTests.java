@@ -41,6 +41,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.attributes.broker.api.TestAttributeBroker;
 import io.sapl.compiler.expressions.CompilerOptions;
+import io.sapl.compiler.model.Coverage.BodyCoverage;
 import io.sapl.compiler.model.Coverage.ConditionHit;
 import io.sapl.compiler.model.Coverage.PolicyCoverage;
 import io.sapl.util.CoverageEvaluator;
@@ -71,6 +72,22 @@ class EnforcedSchemaTests {
 
     private static final String ENVIRONMENT_SCHEMA = """
             environment enforced schema { "type": "object" }
+            """;
+
+    private static final String NOT_ENFORCED_SCHEMA = """
+            action schema { "type": "string" }
+            """;
+
+    private static final String NUMBER_SCHEMA = """
+            subject enforced schema { "type": "number" }
+            """;
+
+    private static final String TEXT_SCHEMA = """
+            subject enforced schema { "type": "string" }
+            """;
+
+    private static final String RESOURCE_SCHEMA = """
+            resource enforced schema { "type": "object" }
             """;
 
     private static final String POLICY = """
@@ -152,21 +169,68 @@ class EnforcedSchemaTests {
         }
 
         @Test
-        @DisplayName("the written conditions keep their numbers in the coverage and the schema comes before them")
+        @DisplayName("the written conditions keep their numbers in the coverage and the schemas are hits of their own")
         void whenPolicyHasEnforcedSchemaThenWrittenConditionsKeepTheirNumbers() throws InterruptedException {
             val body       = "action == \"read\"; resource == \"data\";";
             val ctx        = subscription(COMPLIANT, "\"data\"");
-            val withSchema = statementNumbers(compile(SUBJECT_SCHEMA + POLICY.formatted(body)), ctx);
+            val withSchema = bodyCoverage(compile(SUBJECT_SCHEMA + POLICY.formatted(body)), ctx);
             val without    = statementNumbers(compile(POLICY.formatted(body)), ctx);
-            assertThat(withSchema).containsExactly(-1L, 0L, 1L).endsWith(without.toArray(Long[]::new));
+            assertThat(withSchema).satisfies(
+                    c -> assertThat(c.hits()).extracting(ConditionHit::statementId).containsExactly(0L, 1L)
+                            .isEqualTo(without),
+                    c -> assertThat(c.schemaHits()).extracting(ConditionHit::statementId).containsExactly(-1L));
+        }
+
+        @Test
+        @DisplayName("a schema that is not enforced is no condition of the body in the coverage")
+        void whenSchemaIsNotEnforcedThenCoverageCountsOnlyTheWrittenConditions() throws InterruptedException {
+            val body     = "action == \"read\"; resource == \"data\";";
+            val compiled = compile(NOT_ENFORCED_SCHEMA + POLICY.formatted(body));
+            val coverage = bodyCoverage(compiled, subscription(COMPLIANT, "\"data\""));
+            assertThat(coverage).satisfies(
+                    c -> assertThat(c.hits()).extracting(ConditionHit::statementId).containsExactly(0L, 1L),
+                    c -> assertThat(c.numberOfConditions()).isEqualTo(2L));
+        }
+
+        @MethodSource("evaluatedSchemas")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("each enforced schema the policy evaluates is a hit at its own place, as far as the schemas decide")
+        void whenPolicyHasSeveralSchemasThenEachEvaluatedSchemaIsAHit(String label, String subjectJson,
+                String resourceJson, List<List<Object>> expected) throws InterruptedException {
+            val schemas  = NOT_ENFORCED_SCHEMA + NUMBER_SCHEMA + TEXT_SCHEMA + RESOURCE_SCHEMA;
+            val compiled = compile(schemas + POLICY.formatted(PURE_BODY));
+            val coverage = bodyCoverage(compiled, subscription(subjectJson, resourceJson));
+            assertThat(coverage.schemaHits()).extracting(hit -> List.<Object>of(
+                    hit.location().documentSource().substring(hit.location().start(), hit.location().end()),
+                    hit.result())).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> evaluatedSchemas() {
+            val number   = NUMBER_SCHEMA.strip();
+            val text     = TEXT_SCHEMA.strip();
+            val resource = RESOURCE_SCHEMA.strip();
+            return Stream.of(
+                    arguments("an accepting first alternative leaves the second unevaluated", "5", "{}",
+                            List.of(List.of(number, Value.TRUE), List.of(resource, Value.TRUE))),
+                    arguments("a refusing first alternative evaluates the second", "\"a\"", "{}",
+                            List.of(List.of(number, Value.FALSE), List.of(text, Value.TRUE),
+                                    List.of(resource, Value.TRUE))),
+                    arguments("a refused element leaves the next element unevaluated", "true", "{}",
+                            List.of(List.of(number, Value.FALSE), List.of(text, Value.FALSE))),
+                    arguments("an accepted element evaluates the next element", "5", "\"data\"",
+                            List.of(List.of(number, Value.TRUE), List.of(resource, Value.FALSE))));
         }
 
         private static List<Long> statementNumbers(CompiledDocument compiled, EvaluationContext ctx)
                 throws InterruptedException {
+            return bodyCoverage(compiled, ctx).hits().stream().map(ConditionHit::statementId).toList();
+        }
+
+        private static BodyCoverage bodyCoverage(CompiledDocument compiled, EvaluationContext ctx)
+                throws InterruptedException {
             try (val broker = new TestAttributeBroker();
                     val results = CoverageEvaluator.evaluate(compiled.coverageVoter(), ctx, broker)) {
-                val coverage = (PolicyCoverage) results.awaitNext().coverage();
-                return coverage.bodyCoverage().hits().stream().map(ConditionHit::statementId).toList();
+                return ((PolicyCoverage) results.awaitNext().coverage()).bodyCoverage();
             }
         }
     }

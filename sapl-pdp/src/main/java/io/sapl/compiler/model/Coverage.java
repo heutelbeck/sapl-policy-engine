@@ -37,14 +37,24 @@ public record Coverage(List<DocumentCoverage> coverage) {
 
     public record PolicyCoverage(VoterMetadata voter, BodyCoverage bodyCoverage) implements DocumentCoverage {}
 
+    /**
+     * Coverage of a policy set.
+     *
+     * @param voter the policy set
+     * @param schemaHits a hit for each enforced schema of the set that was
+     * evaluated, in the order of evaluation
+     * @param targetHit the hit of the target
+     * @param policyCoverages the coverage of the policies the set evaluated
+     */
     public record PolicySetCoverage(
             @NonNull VoterMetadata voter,
+            @NonNull List<ConditionHit> schemaHits,
             @NonNull TargetHit targetHit,
             @NonNull List<DocumentCoverage> policyCoverages) implements DocumentCoverage {
         public PolicySetCoverage with(DocumentCoverage newCoverage) {
             val aggregatedPolicyCoverage = new ArrayList<>(policyCoverages);
             aggregatedPolicyCoverage.add(newCoverage);
-            return new PolicySetCoverage(voter, targetHit, aggregatedPolicyCoverage);
+            return new PolicySetCoverage(voter, schemaHits, targetHit, aggregatedPolicyCoverage);
         }
     }
 
@@ -63,12 +73,21 @@ public record Coverage(List<DocumentCoverage> coverage) {
         }
     }
 
-    public record BodyCoverage(List<ConditionHit> hits, long numberOfConditions) {
+    /**
+     * Coverage of the body of a policy.
+     *
+     * @param schemaHits a hit for each enforced schema of the policy that was
+     * evaluated, in the order of evaluation
+     * @param hits a hit for each other condition that was evaluated
+     * @param numberOfConditions the number of conditions of the body, the
+     * enforced schemas counting as one
+     */
+    public record BodyCoverage(List<ConditionHit> schemaHits, List<ConditionHit> hits, long numberOfConditions) {
         public BodyCoverage with(ConditionHit newHit) {
             val merged = new ArrayList<ConditionHit>(hits.size() + 1);
             merged.addAll(hits);
             merged.add(newHit);
-            return new BodyCoverage(merged, numberOfConditions);
+            return new BodyCoverage(schemaHits, merged, numberOfConditions);
         }
     }
 

@@ -242,7 +242,7 @@ class CoverageAccumulatorTests {
                     cond.statementId()));
         }
 
-        val bodyCoverage   = new BodyCoverage(hits, conditions.length);
+        val bodyCoverage   = new BodyCoverage(List.of(), hits, conditions.length);
         val outcome        = decisionToOutcome(decision);
         val voter          = new PolicyVoterMetadata(policyName, "default", "config", null, outcome, false);
         val policyCoverage = new PolicyCoverage(voter, bodyCoverage);

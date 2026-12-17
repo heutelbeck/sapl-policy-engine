@@ -18,6 +18,7 @@
 package io.sapl.test.coverage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +28,8 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.api.coverage.LineCoverageInfo;
+import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -50,6 +53,12 @@ import lombok.val;
 
 @DisplayName("CoverageExtractor tests")
 class CoverageExtractorTests {
+
+    private static final String TWO_SCHEMAS = """
+            subject enforced schema { "type": "number" }
+            subject enforced schema { "type": "string" }
+            policy "p" permit
+            """;
 
     private static final String CULTIST_POLICY_SOURCE = """
             policy "cultist-access"
@@ -116,6 +125,40 @@ class CoverageExtractorTests {
     }
 
     @Test
+    @DisplayName("each enforced schema of a set is a branch of its line, not a target hit")
+    void whenPolicySetHasSchemaHitsThenEachIsBranchOfItsLine() {
+        val voter    = new PolicySetVoterMetadata("schema-set", "default", "config", null,
+                new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE), Outcome.PERMIT, false);
+        val coverage = new PolicySetCoverage(voter, List.of(new ConditionHit(Value.FALSE, sourceLocation(1), -1),
+                new ConditionHit(Value.TRUE, sourceLocation(2), -1)), Coverage.NO_TARGET_HIT, List.of());
+        val vote     = new Vote(AuthorizationDecision.NOT_APPLICABLE, List.of(), List.of(), voter, Outcome.PERMIT);
+
+        val coverages = CoverageExtractor.extractCoverage(new VoteWithCoverage(vote, coverage),
+                Map.of("schema-set", TWO_SCHEMAS));
+
+        assertThat(coverages).singleElement().satisfies(data -> assertThat(data.wasTargetEvaluated()).isFalse(),
+                data -> assertThat(data.getLineCoverage()).contains(LineCoverageInfo.withBranches(1, 1, 2),
+                        LineCoverageInfo.withBranches(2, 1, 2)));
+    }
+
+    @Test
+    @DisplayName("each enforced schema of a policy is a branch of its line")
+    void whenPolicyHasSchemaHitsThenEachIsBranchOfItsLine() {
+        val schemaHits     = List.of(new ConditionHit(Value.TRUE, sourceLocation(2), -1),
+                new ConditionHit(Value.FALSE, sourceLocation(3), -1));
+        val voter          = new PolicyVoterMetadata("schema-policy", "default", "config", null, Outcome.PERMIT, false);
+        val policyCoverage = new PolicyCoverage(voter, new BodyCoverage(schemaHits, List.of(), 1));
+        val vote           = new Vote(AuthorizationDecision.NOT_APPLICABLE, List.of(), List.of(), voter,
+                Outcome.PERMIT);
+
+        val coverages = CoverageExtractor.extractCoverage(new VoteWithCoverage(vote, policyCoverage),
+                Map.of("schema-policy", "// schemas\n" + TWO_SCHEMAS));
+
+        assertThat(coverages).singleElement().extracting(PolicyCoverageData::getLineCoverage).asInstanceOf(LIST)
+                .contains(LineCoverageInfo.withBranches(2, 1, 2), LineCoverageInfo.withBranches(3, 1, 2));
+    }
+
+    @Test
     @DisplayName("extracts condition hits with correct branch data")
     void whenConditionsPresent_thenExtractsBranchHits() {
         // Same condition (statementId=0) hit with both true and false
@@ -133,7 +176,7 @@ class CoverageExtractorTests {
     @DisplayName("skips error value conditions")
     void whenConditionResultIsError_thenSkipsCondition() {
         val errorHit         = new ConditionHit(Value.error("evaluation failed"), sourceLocation(3), 0);
-        val bodyCoverage     = new BodyCoverage(List.of(errorHit), 1);
+        val bodyCoverage     = new BodyCoverage(List.of(), List.of(errorHit), 1);
         val voter            = new PolicyVoterMetadata("error-policy", "default", "config", null, Outcome.PERMIT,
                 false);
         val policyCoverage   = new PolicyCoverage(voter, bodyCoverage);
@@ -198,7 +241,7 @@ class CoverageExtractorTests {
     @DisplayName("handles condition without location gracefully")
     void whenConditionMissingLocation_thenUsesDefaultLine() {
         val hit              = new ConditionHit(Value.TRUE, null, 0);
-        val bodyCoverage     = new BodyCoverage(List.of(hit), 1);
+        val bodyCoverage     = new BodyCoverage(List.of(), List.of(hit), 1);
         val voter            = new PolicyVoterMetadata("no-loc-policy", "default", "config", null, Outcome.PERMIT,
                 false);
         val policyCoverage   = new PolicyCoverage(voter, bodyCoverage);
@@ -222,7 +265,7 @@ class CoverageExtractorTests {
                     cond.statementId()));
         }
 
-        val bodyCoverage   = new BodyCoverage(hits, conditions.length);
+        val bodyCoverage   = new BodyCoverage(List.of(), hits, conditions.length);
         val voter          = new PolicyVoterMetadata(policyName, "default", "config", null, outcome, false);
         val policyCoverage = new PolicyCoverage(voter, bodyCoverage);
 
@@ -237,7 +280,7 @@ class CoverageExtractorTests {
                 new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE), outcome, false);
         val targetHit = new Coverage.TargetResult(targetMatched ? Value.TRUE : Value.FALSE, sourceLocation(1));
 
-        val setCoverage = new PolicySetCoverage(voter, targetHit, List.of());
+        val setCoverage = new PolicySetCoverage(voter, List.of(), targetHit, List.of());
 
         val vote = new Vote(toAuthorizationDecision(decision), List.of(), List.of(), voter, outcome);
 

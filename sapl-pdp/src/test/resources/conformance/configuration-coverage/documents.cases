@@ -74,29 +74,29 @@ policy "number" permit true; <office.alarm>;
 lazy
 given
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 reads
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 given office.alarm=true office.owner=true
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 reads
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 eager
 given
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 reads
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 given office.alarm=true office.owner=true
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 reads
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","warehouses",[0,42,false],[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
+coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 
 === a first set records the target and only member policies visited before its decision
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
@@ -115,62 +115,62 @@ fixed pending
 coverage []
 reads office.alarm@130
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=true
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=false office.open=true
 fixed {"decision":"PERMIT","obligations":["log"],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130 office.open@177
 first {"decision":"PERMIT","obligations":["log"],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=false office.open=false
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130 office.open@177
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=error office.open=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 eager
 given
 fixed pending
 coverage []
 reads office.alarm@130
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=true
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=false office.open=true
 fixed {"decision":"PERMIT","obligations":["log"],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130 office.open@177
 first {"decision":"PERMIT","obligations":["log"],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,true]]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=false office.open=false
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130 office.open@177
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,false]]],["policy","entry",2,[[0,168,175,true],[1,177,190,false]]],["policy","fallback",0,[]]]],["policy","outside",1,[[0,22,48,false]]]]
 given office.alarm=error office.open=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 reads office.alarm@130
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
+coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 
 === a target that fails or errors contributes its own coverage without visiting members
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
@@ -184,29 +184,29 @@ policy "restrictions" deny <office.audit>;
 lazy
 given
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 reads
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 given office.hold=true office.audit=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 reads
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 eager
 given
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 reads
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 given office.hold=true office.audit=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 reads
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","contractors",[63,83,false],[]],["set","bad",[55,68,"error"],[]]]
+coverage [["set","contractors",null,[63,83,false],[]],["set","bad",null,[55,68,"error"],[]]]
 
 === nested unique includes completed children up to the decisive or pending member
 {"algorithm":{"votingMode":"UNIQUE","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
@@ -224,74 +224,74 @@ fixed pending
 coverage []
 reads office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,"error"]]]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@119 office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,"error"]]]]]]
 given office.open=true office.alarm=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
 reads office.alarm@119 office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@119 office.open@25 office.open@67 office.review@159
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,"error"]]]]]]
 reads office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,"error"]]]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@119 office.open@25 office.open@67 office.review@159
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 eager
 given
 fixed pending
 coverage []
 reads office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,"error"]]]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@119 office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,"error"]]]]]]
 given office.open=true office.alarm=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
 reads office.alarm@119 office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,true]]]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@119 office.open@25 office.open@67 office.review@159
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,false]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,"error"]]]]]]
 reads office.open@67
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,"error"]]]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@119 office.open@25 office.open@67 office.review@159
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,67,80,true]]],["policy","lock",1,[[0,119,133,false]]],["policy","review",1,[[0,159,174,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 
 === nested unanimous includes completed children up to the decisive or pending member
 {"algorithm":{"votingMode":"UNANIMOUS","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
@@ -309,74 +309,74 @@ fixed pending
 coverage []
 reads office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@122 office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
 given office.open=true office.alarm=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
 reads office.alarm@122 office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@122 office.open@25 office.open@70 office.review@162
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
 reads office.alarm@122 office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@122 office.open@25 office.open@70 office.review@162
 first {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 eager
 given
 fixed pending
 coverage []
 reads office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@122 office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,"error"]]]]]]
 given office.open=true office.alarm=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
 reads office.alarm@122 office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,true]]]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@122 office.open@25 office.open@70 office.review@162
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,false]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
 reads office.alarm@122 office.open@70
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,"error"]]],["policy","lock",1,[[0,122,136,true]]]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@122 office.open@25 office.open@70 office.review@162
 first {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,70,83,true]]],["policy","lock",1,[[0,122,136,false]]],["policy","review",1,[[0,162,177,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 
 === nested unanimous strict includes completed children up to the decisive or pending member
 {"algorithm":{"votingMode":"UNANIMOUS_STRICT","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
@@ -394,74 +394,74 @@ fixed pending
 coverage []
 reads office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@129 office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]]]]]
 given office.open=true office.alarm=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
 reads office.alarm@129 office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]]]]]
 reads office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 eager
 given
 fixed pending
 coverage []
 reads office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@129 office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]]]]]
 given office.open=true office.alarm=true
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
 reads office.alarm@129 office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]]]]]
 reads office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 
 === nested priority suspend includes completed children up to the decisive or pending member
 {"algorithm":{"votingMode":"PRIORITY_SUSPEND","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
@@ -479,74 +479,74 @@ fixed pending
 coverage []
 reads office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,"error"]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,"error"]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@129 office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
 given office.open=true office.alarm=true
 fixed pending
 coverage []
 reads office.alarm@129 office.open@77 office.review@169
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 eager
 given
 fixed pending
 coverage []
 reads office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,"error"]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,"error"]]]]
 given office.open=true
 fixed pending
 coverage []
 reads office.alarm@129 office.open@77
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,"error"]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
 given office.open=true office.alarm=true
 fixed pending
 coverage []
 reads office.alarm@129 office.open@77 office.review@169
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,"error"]]]]],["policy","building",1,[[0,25,38,true]]]]
 given office.open=false office.alarm=false office.review=true
 fixed {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"SUSPEND","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,false]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,true]]]]],["policy","building",1,[[0,25,38,false]]]]
 given office.open=error office.alarm=true office.review=false
 fixed {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"DENY","obligations":[],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,"error"]]],["policy","lock",1,[[0,129,143,true]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,"error"]]]]
 given office.open=true office.alarm=false office.review=false
 fixed {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 reads office.alarm@129 office.open@25 office.open@77 office.review@169
 first {"decision":"PERMIT","obligations":["read","visit"],"advice":[]}
-coverage [["set","staff",null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
+coverage [["set","staff",null,null,[["policy","member",1,[[0,77,90,true]]],["policy","lock",1,[[0,129,143,false]]],["policy","review",1,[[0,169,184,false]]]]],["policy","building",1,[[0,25,38,true]]]]
 
 === an empty PDP reports the configured default and no reached documents
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}

@@ -17,7 +17,13 @@
  */
 package io.sapl.compiler.policyset;
 
+import io.sapl.api.model.CompiledExpression;
+import io.sapl.api.model.EvaluationContext;
+import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.ReservedIdentifiers;
+import io.sapl.api.model.SourceLocation;
+import io.sapl.api.model.StreamOperator;
+import io.sapl.api.model.Value;
 import io.sapl.ast.Effect;
 import io.sapl.ast.PolicySet;
 import io.sapl.ast.PolicySetVoterMetadata;
@@ -27,14 +33,23 @@ import io.sapl.compiler.combining.PriorityVoteCompiler;
 import io.sapl.compiler.combining.UnanimousVoteCompiler;
 import io.sapl.compiler.combining.UniqueVoteCompiler;
 import io.sapl.compiler.document.CompiledDocument;
+import io.sapl.compiler.document.VoteResultWithCoverage;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.ExpressionCompiler;
 import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.compiler.model.Coverage;
+import io.sapl.compiler.model.Coverage.ConditionHit;
+import io.sapl.compiler.model.Coverage.PolicySetCoverage;
+import io.sapl.compiler.model.Coverage.TargetHit;
+import io.sapl.compiler.model.Coverage.TargetResult;
+import io.sapl.compiler.policy.CoverageVoter;
 import io.sapl.compiler.policy.PolicyCompiler;
 import io.sapl.compiler.policy.SchemaValidatorCompiler;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
@@ -79,8 +94,10 @@ public class PolicySetCompiler {
 
         val applicabilityAndVoter = PolicySetUtil.compileApplicabilityAndVoter(isApplicable, voterAndCoverage.voter(),
                 metadata);
-        return new CompiledPolicySet(isApplicable, voterAndCoverage.voter(), applicabilityAndVoter,
-                voterAndCoverage.coverageVoter(), metadata);
+        val coverageVoter         = new SchemaAndTargetHits(voterAndCoverage.coverageVoter(), schemaValidator,
+                TargetExpressionCompiler.compileTarget(policySet.target(), ctx), policySet.targetLocation());
+        return new CompiledPolicySet(isApplicable, voterAndCoverage.voter(), applicabilityAndVoter, coverageVoter,
+                metadata);
     }
 
     private static void assertPolicyNamesAreUnique(List<? extends CompiledDocument> compiledDocuments) {
@@ -109,4 +126,47 @@ public class PolicySetCompiler {
         }
     }
 
+    /**
+     * The coverage voter of a policy set with a hit for each enforced schema it
+     * evaluates and the hit of its target alone. The vote and the coverage of
+     * the policies come from the coverage voter of the combining algorithm,
+     * which knows the schemas and the target only together.
+     */
+    record SchemaAndTargetHits(
+            CoverageVoter coverageVoter,
+            CompiledExpression schemaValidator,
+            CompiledExpression target,
+            @Nullable SourceLocation targetLocation) implements CoverageVoter {
+
+        @Override
+        public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
+            val result = coverageVoter.evaluate(ctx);
+            if (!(result
+                    .coverage() instanceof PolicySetCoverage(var voter, var ignoredSchemaHits, var ignoredTargetHit, var policyCoverages))) {
+                return result;
+            }
+            val schemaHits = new ArrayList<ConditionHit>();
+            val schemas    = schemaValidator instanceof PureOperator validator
+                    ? SchemaValidatorCompiler.recordSchemaHits(validator, ctx, schemaHits)
+                    : schemaValidator;
+            return new VoteResultWithCoverage(result.voteResult(),
+                    new PolicySetCoverage(voter, schemaHits, targetHit(schemas, ctx), policyCoverages));
+        }
+
+        // As in the applicability of the set, schemas that refuse the subscription
+        // leave the target unevaluated, also when the set has none.
+        private TargetHit targetHit(CompiledExpression schemas, EvaluationContext ctx) {
+            if (Value.FALSE.equals(schemas)) {
+                return Coverage.NO_TARGET_HIT;
+            }
+            if (targetLocation == null) {
+                return Coverage.BLANK_TARGET_HIT;
+            }
+            return switch (target) {
+            case Value match            -> new TargetResult(match, targetLocation);
+            case PureOperator operator  -> new TargetResult(operator.evaluate(ctx), targetLocation);
+            case StreamOperator ignored -> Coverage.NO_TARGET_HIT;
+            };
+        }
+    }
 }
