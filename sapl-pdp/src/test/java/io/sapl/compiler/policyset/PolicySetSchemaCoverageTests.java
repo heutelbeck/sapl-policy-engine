@@ -33,71 +33,74 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.model.Coverage.BlankTargetHit;
-import io.sapl.compiler.model.Coverage.NoTargetHit;
+import io.sapl.compiler.model.Coverage.NoForExpression;
+import io.sapl.compiler.model.Coverage.ForExpressionNotEvaluated;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
-import io.sapl.compiler.model.Coverage.TargetHit;
-import io.sapl.compiler.model.Coverage.TargetResult;
+import io.sapl.compiler.model.Coverage.ForExpressionHit;
+import io.sapl.compiler.model.Coverage.ForExpressionResult;
 import io.sapl.schema.SchemaLimits;
 import lombok.val;
 
 /**
  * The coverage of a policy set shows each enforced schema it evaluates and its
- * target as hits of their own. The schemas of one element are tried until one
- * accepts it, the elements until one is refused, and the target is evaluated
+ * for-expression as hits of their own. The schemas of one element are tried until one
+ * accepts it, the elements until one is refused, and the for-expression is evaluated
  * only if the schemas do not refuse the subscription.
  */
-@DisplayName("Schema and target hits of a policy set")
+@DisplayName("Schema and for-expression hits of a policy set")
 class PolicySetSchemaCoverageTests {
 
     private static final String BLANK = "blank";
     private static final String ERROR = "error";
     private static final String NONE  = "none";
 
-    private static final String ENFORCED     = "subject enforced schema {\"type\":\"number\"}";
-    private static final String NESTED       = "subject enforced schema {\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}";
-    private static final String NOT_ENFORCED = "action schema {\"type\":\"object\"}";
-    private static final String TARGET       = "action == \"read\"";
-    private static final String TEXT         = "subject enforced schema {\"type\":\"string\"}";
-    private static final String OBJECT       = "action enforced schema {\"type\":\"object\"}";
+    private static final String ENFORCED       = "subject enforced schema {\"type\":\"number\"}";
+    private static final String NESTED         = "subject enforced schema {\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}";
+    private static final String NOT_ENFORCED   = "action schema {\"type\":\"object\"}";
+    private static final String FOR_EXPRESSION = "action == \"read\"";
+    private static final String TEXT           = "subject enforced schema {\"type\":\"string\"}";
+    private static final String OBJECT         = "action enforced schema {\"type\":\"object\"}";
 
     private static final List<String> ALGORITHMS = List.of("first or abstain errors propagate",
             "priority permit or abstain errors propagate", "unanimous or abstain errors propagate",
             "unique or abstain errors propagate");
 
     static Stream<Arguments> cases() {
-        val schemaAndTarget = ENFORCED + "\nset \"s\" %s\nfor " + TARGET + "\npolicy \"p\" permit";
-        val schemaOnly      = ENFORCED + "\nset \"s\" %s\npolicy \"p\" permit";
-        val targetOnly      = "set \"s\" %s\nfor " + TARGET + "\npolicy \"p\" permit";
-        val notEnforcedOnly = NOT_ENFORCED + "\nset \"s\" %s\nfor " + TARGET + "\npolicy \"p\" permit";
-        val mixed           = ENFORCED + "\n" + NOT_ENFORCED + "\nset \"s\" %s\nfor " + TARGET
+        val schemaAndForExpression = ENFORCED + "\nset \"s\" %s\nfor " + FOR_EXPRESSION + "\npolicy \"p\" permit";
+        val schemaOnly             = ENFORCED + "\nset \"s\" %s\npolicy \"p\" permit";
+        val forExpressionOnly      = "set \"s\" %s\nfor " + FOR_EXPRESSION + "\npolicy \"p\" permit";
+        val notEnforcedOnly        = NOT_ENFORCED + "\nset \"s\" %s\nfor " + FOR_EXPRESSION + "\npolicy \"p\" permit";
+        val mixed                  = ENFORCED + "\n" + NOT_ENFORCED + "\nset \"s\" %s\nfor " + FOR_EXPRESSION
                 + "\npolicy \"p\" permit";
-        val nestedAndTarget = NESTED + "\nset \"s\" %s\nfor " + TARGET + "\npolicy \"p\" permit";
-        val alternatives    = ENFORCED + "\n" + TEXT + "\nset \"s\" %s\nfor " + TARGET + "\npolicy \"p\" permit";
-        val elements        = ENFORCED + "\n" + OBJECT + "\nset \"s\" %s\nfor " + TARGET + "\npolicy \"p\" permit";
+        val nestedAndForExpression = NESTED + "\nset \"s\" %s\nfor " + FOR_EXPRESSION + "\npolicy \"p\" permit";
+        val alternatives           = ENFORCED + "\n" + TEXT + "\nset \"s\" %s\nfor " + FOR_EXPRESSION
+                + "\npolicy \"p\" permit";
+        val elements               = ENFORCED + "\n" + OBJECT + "\nset \"s\" %s\nfor " + FOR_EXPRESSION
+                + "\npolicy \"p\" permit";
         // The root array and one level of arrays more below it than the limit allows.
         val arrays  = SchemaLimits.defaults().maxValueDepthLevels() + 2;
         val tooDeep = "[".repeat(arrays) + "]".repeat(arrays);
         return Stream.of(
-                List.<Object>of("schema error still evaluates the target", nestedAndTarget, tooDeep,
-                        List.of(hit(ERROR, NESTED)), hit(Value.TRUE, TARGET)),
-                List.<Object>of("refused schema leaves the target unevaluated", schemaAndTarget, "\"alice\"",
+                List.<Object>of("schema error still evaluates the for-expression", nestedAndForExpression, tooDeep,
+                        List.of(hit(ERROR, NESTED)), hit(Value.TRUE, FOR_EXPRESSION)),
+                List.<Object>of("refused schema leaves the for-expression unevaluated", schemaAndForExpression,
+                        "\"alice\"", List.of(hit(Value.FALSE, ENFORCED)), NONE),
+                List.<Object>of("passed schema and matching for-expression", schemaAndForExpression, "5",
+                        List.of(hit(Value.TRUE, ENFORCED)), hit(Value.TRUE, FOR_EXPRESSION)),
+                List.<Object>of("refused schema without a for-expression", schemaOnly, "\"alice\"",
                         List.of(hit(Value.FALSE, ENFORCED)), NONE),
-                List.<Object>of("passed schema and matching target", schemaAndTarget, "5",
-                        List.of(hit(Value.TRUE, ENFORCED)), hit(Value.TRUE, TARGET)),
-                List.<Object>of("refused schema without a target", schemaOnly, "\"alice\"",
-                        List.of(hit(Value.FALSE, ENFORCED)), NONE),
-                List.<Object>of("passed schema without a target", schemaOnly, "5", List.of(hit(Value.TRUE, ENFORCED)),
-                        BLANK),
-                List.<Object>of("target without a schema", targetOnly, "\"alice\"", List.of(), hit(Value.TRUE, TARGET)),
+                List.<Object>of("passed schema without a for-expression", schemaOnly, "5",
+                        List.of(hit(Value.TRUE, ENFORCED)), BLANK),
+                List.<Object>of("for-expression without a schema", forExpressionOnly, "\"alice\"", List.of(),
+                        hit(Value.TRUE, FOR_EXPRESSION)),
                 List.<Object>of("schema that is not enforced is no hit", notEnforcedOnly, "\"alice\"", List.of(),
-                        hit(Value.TRUE, TARGET)),
+                        hit(Value.TRUE, FOR_EXPRESSION)),
                 List.<Object>of("only the enforced schemas are hits", mixed, "\"alice\"",
                         List.of(hit(Value.FALSE, ENFORCED)), NONE),
                 List.<Object>of("an accepting first alternative leaves the second unevaluated", alternatives, "5",
-                        List.of(hit(Value.TRUE, ENFORCED)), hit(Value.TRUE, TARGET)),
+                        List.of(hit(Value.TRUE, ENFORCED)), hit(Value.TRUE, FOR_EXPRESSION)),
                 List.<Object>of("a refusing first alternative evaluates the second", alternatives, "\"alice\"",
-                        List.of(hit(Value.FALSE, ENFORCED), hit(Value.TRUE, TEXT)), hit(Value.TRUE, TARGET)),
+                        List.of(hit(Value.FALSE, ENFORCED), hit(Value.TRUE, TEXT)), hit(Value.TRUE, FOR_EXPRESSION)),
                 List.<Object>of("a refused element leaves the next element unevaluated", elements, "\"alice\"",
                         List.of(hit(Value.FALSE, ENFORCED)), NONE),
                 List.<Object>of("an accepted element evaluates the next element", elements, "5",
@@ -108,9 +111,9 @@ class PolicySetSchemaCoverageTests {
 
     @MethodSource("cases")
     @ParameterizedTest(name = "{0} under {1}")
-    @DisplayName("the schemas and the target of a set are hits of their own")
-    void whenSetIsEvaluatedThenSchemaAndTargetAreHitsOfTheirOwn(String label, String algorithm, String template,
-            String subject, List<Object> expectedSchemaHits, Object expectedTargetHit) {
+    @DisplayName("the schemas and the for-expression of a set are hits of their own")
+    void whenSetIsEvaluatedThenSchemaAndForExpressionAreHitsOfTheirOwn(String label, String algorithm, String template,
+            String subject, List<Object> expectedSchemaHits, Object expectedForExpressionHit) {
         val source       = template.formatted(algorithm);
         val subscription = parseSubscription(
                 "{ \"subject\": %s, \"action\": \"read\", \"resource\": \"data\" }".formatted(subject));
@@ -118,20 +121,20 @@ class PolicySetSchemaCoverageTests {
                 .evaluate(evaluationContext(subscription)).coverage();
 
         val schemaHits = coverage.schemaHits().stream()
-                .map(hit -> describe(new TargetResult(hit.result(), hit.location()), source)).toList();
-        assertThat(List.of(schemaHits, describe(coverage.targetHit(), source))).containsExactly(expectedSchemaHits,
-                expectedTargetHit);
+                .map(hit -> describe(new ForExpressionResult(hit.result(), hit.location()), source)).toList();
+        assertThat(List.of(schemaHits, describe(coverage.forExpressionHit(), source)))
+                .containsExactly(expectedSchemaHits, expectedForExpressionHit);
     }
 
     private static Object hit(Object match, String text) {
         return List.of(match, text);
     }
 
-    private static Object describe(TargetHit hit, String source) {
+    private static Object describe(ForExpressionHit hit, String source) {
         return switch (hit) {
-        case BlankTargetHit ignored                -> BLANK;
-        case NoTargetHit ignored                   -> NONE;
-        case TargetResult(var match, var location) ->
+        case NoForExpression ignored                      -> BLANK;
+        case ForExpressionNotEvaluated ignored            -> NONE;
+        case ForExpressionResult(var match, var location) ->
             List.of(match instanceof ErrorValue ? ERROR : match, source.substring(location.start(), location.end()));
         };
     }

@@ -34,16 +34,16 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
-import io.sapl.compiler.model.Coverage.BlankTargetHit;
+import io.sapl.compiler.model.Coverage.NoForExpression;
 import io.sapl.compiler.model.Coverage.BodyCoverage;
 import io.sapl.compiler.model.Coverage.ConditionHit;
 import io.sapl.compiler.model.Coverage.DocumentCoverage;
-import io.sapl.compiler.model.Coverage.NoTargetHit;
+import io.sapl.compiler.model.Coverage.ForExpressionNotEvaluated;
 import io.sapl.compiler.model.Coverage.PdpCoverage;
 import io.sapl.compiler.model.Coverage.PolicyCoverage;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
-import io.sapl.compiler.model.Coverage.TargetHit;
-import io.sapl.compiler.model.Coverage.TargetResult;
+import io.sapl.compiler.model.Coverage.ForExpressionHit;
+import io.sapl.compiler.model.Coverage.ForExpressionResult;
 import io.sapl.conformance.ConformanceCorpora.Case;
 import io.sapl.conformance.ConformanceCorpora.Voters;
 import lombok.val;
@@ -253,17 +253,17 @@ class CoverageConformanceTests {
 
     private static Value coverageValue(DocumentCoverage coverage) {
         return switch (coverage) {
-        case PolicyCoverage(var voter, var body)                                       ->
+        case PolicyCoverage(var voter, var body)                                              ->
             Value.ofArray(Value.of("policy"), Value.of(voter.name()), Value.of(body.numberOfConditions()),
                     Value.ofArray(allHits(body).stream()
                             .map(hit -> (Value) Value.ofArray(Value.of(hit.statementId()),
                                     Value.of(hit.location().start()), Value.of(hit.location().end()),
                                     hitValue(hit.result())))
                             .toList()));
-        case PolicySetCoverage(var voter, var schemaHits, var targetHit, var children) ->
-            Value.ofArray(Value.of("set"), Value.of(voter.name()), schemaValue(schemaHits), targetValue(targetHit),
-                    Value.ofArray(children.stream().map(CoverageConformanceTests::coverageValue).toList()));
-        case PdpCoverage(var voter, var documents)                                     ->
+        case PolicySetCoverage(var voter, var schemaHits, var forExpressionHit, var children) -> Value.ofArray(
+                Value.of("set"), Value.of(voter.name()), schemaValue(schemaHits), forExpressionValue(forExpressionHit),
+                Value.ofArray(children.stream().map(CoverageConformanceTests::coverageValue).toList()));
+        case PdpCoverage(var voter, var documents)                                            ->
             Value.ofArray(documents.stream().map(CoverageConformanceTests::coverageValue).toList());
         };
     }
@@ -285,11 +285,11 @@ class CoverageConformanceTests {
                 Value.of(hit.location().end()), hitValue(hit.result()))).toList());
     }
 
-    private static Value targetValue(TargetHit targetHit) {
-        return switch (targetHit) {
-        case BlankTargetHit ignored                -> Value.NULL;
-        case NoTargetHit ignored                   -> Value.of("none");
-        case TargetResult(var match, var location) ->
+    private static Value forExpressionValue(ForExpressionHit forExpressionHit) {
+        return switch (forExpressionHit) {
+        case NoForExpression ignored                      -> Value.NULL;
+        case ForExpressionNotEvaluated ignored            -> Value.of("none");
+        case ForExpressionResult(var match, var location) ->
             Value.ofArray(Value.of(location.start()), Value.of(location.end()), hitValue(match));
         };
     }

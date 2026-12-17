@@ -45,7 +45,7 @@ import java.util.List;
 import static io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling.ABSTAIN;
 import static io.sapl.api.pdp.Decision.INDETERMINATE;
 import static io.sapl.api.pdp.Decision.NOT_APPLICABLE;
-import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_IN_TARGET;
+import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_IN_FOR_EXPRESSION;
 import static io.sapl.compiler.policyset.PolicySetUtil.getFallbackVote;
 
 /**
@@ -93,8 +93,8 @@ public class FirstVoteCompiler {
     private static CoverageVoter compileCoverageVoter(PolicySet policySet, CompiledExpression isApplicable,
             List<CompiledPolicy> compiledPolicies, VoterMetadata voterMetadata,
             CombiningAlgorithm.DefaultDecision defaultDecision, CombiningAlgorithm.ErrorHandling errorHandling) {
-        val targetLocation = policySet.targetLocation();
-        return new FirstPolicySetCoverageVoter(isApplicable, targetLocation, compiledPolicies, voterMetadata,
+        val forExpressionLocation = policySet.forExpressionLocation();
+        return new FirstPolicySetCoverageVoter(isApplicable, forExpressionLocation, compiledPolicies, voterMetadata,
                 defaultDecision, errorHandling);
     }
 
@@ -259,14 +259,14 @@ public class FirstVoteCompiler {
      * {@link Coverage.DocumentCoverage} results. Tail policies that are
      * skipped contribute no attribute dependencies and no coverage.
      * <p>
-     * The target / {@code isApplicable} gate is evaluated inline. For
-     * non-TRUE targets the result is the appropriate non-applicable or
+     * The for-expression / {@code isApplicable} gate is evaluated inline. For
+     * non-TRUE for-expressions the result is the appropriate non-applicable or
      * error vote with an empty body coverage. A {@link StreamOperator}
-     * target indicates an implementation bug and yields an error.
+     * for-expression indicates an implementation bug and yields an error.
      */
     record FirstPolicySetCoverageVoter(
             CompiledExpression isApplicable,
-            @Nullable SourceLocation targetLocation,
+            @Nullable SourceLocation forExpressionLocation,
             List<CompiledPolicy> policies,
             VoterMetadata voterMetadata,
             CombiningAlgorithm.DefaultDecision defaultDecision,
@@ -274,26 +274,26 @@ public class FirstVoteCompiler {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            final Value targetMatch;
+            final Value forExpressionMatch;
             switch (isApplicable) {
-            case Value v        -> targetMatch = v;
-            case PureOperator p -> targetMatch = p.evaluate(ctx);
+            case Value v        -> forExpressionMatch = v;
+            case PureOperator p -> forExpressionMatch = p.evaluate(ctx);
             default             -> {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), Coverage.NO_TARGET_HIT,
-                        List.of());
-                val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_TARGET), voterMetadata);
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(),
+                        Coverage.FOR_EXPRESSION_NOT_EVALUATED, List.of());
+                val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_FOR_EXPRESSION), voterMetadata);
                 return new VoteResultWithCoverage(new VoteResult(vote, new AttributeDependencies()), coverage);
             }
             }
-            val targetHit = targetLocation == null ? Coverage.BLANK_TARGET_HIT
-                    : new Coverage.TargetResult(targetMatch, targetLocation);
-            if (targetMatch instanceof ErrorValue err) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, List.of());
+            val forExpressionHit = forExpressionLocation == null ? Coverage.NO_FOR_EXPRESSION
+                    : new Coverage.ForExpressionResult(forExpressionMatch, forExpressionLocation);
+            if (forExpressionMatch instanceof ErrorValue err) {
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit, List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.error(err, voterMetadata), new AttributeDependencies()), coverage);
             }
-            if (Value.FALSE.equals(targetMatch)) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, List.of());
+            if (Value.FALSE.equals(forExpressionMatch)) {
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit, List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies()), coverage);
             }
@@ -307,7 +307,7 @@ public class FirstVoteCompiler {
                 StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val policyVote = voteResult.vote();
                 if (policyVote == null) {
-                    val partial = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit,
+                    val partial = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
                             perPolicyCoverage);
                     return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
@@ -319,13 +319,14 @@ public class FirstVoteCompiler {
                     val combined  = Vote.combinedVote(policyVote.authorizationDecision(), voterMetadata, allVotes,
                             outcome);
                     val finalVote = finalizeVote(combined, errorHandling, voterMetadata);
-                    val coverage  = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit,
+                    val coverage  = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
                             perPolicyCoverage);
                     return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
                 }
             }
             val fallback = getFallbackVote(allVotes, voterMetadata, defaultDecision);
-            val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, perPolicyCoverage);
+            val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
+                    perPolicyCoverage);
             return new VoteResultWithCoverage(new VoteResult(fallback, attributeDependencies), coverage);
         }
     }

@@ -235,12 +235,12 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public PolicySet visitPolicySet(PolicySetContext ctx) {
-        val name           = unquoteString(ctx.saplName.getText());
-        val documentId     = toDocumentId(name);
-        val algorithm      = toCombiningAlgorithm(ctx.combiningAlgorithm());
-        val target         = ctx.target != null ? expr(ctx.target) : null;
-        val targetLocation = ctx.target != null ? fromContext(ctx.target) : null;
-        val variables      = ctx.valueDefinition().stream().map(this::visitValueDefinition).toList();
+        val name                  = unquoteString(ctx.saplName.getText());
+        val documentId            = toDocumentId(name);
+        val algorithm             = toCombiningAlgorithm(ctx.combiningAlgorithm());
+        val forExpression         = ctx.forExpression != null ? expr(ctx.forExpression) : null;
+        val forExpressionLocation = ctx.forExpression != null ? fromContext(ctx.forExpression) : null;
+        val variables             = ctx.valueDefinition().stream().map(this::visitValueDefinition).toList();
 
         // Save document-level imports for the PolicySet
         val policySetImports = currentImports;
@@ -262,8 +262,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                 ? new SchemaCondition(currentSchemas, schemaBlockLocation)
                 : null;
 
-        return new PolicySet(policySetImports, name, documentId, algorithm, outcome, hasConstraints, target,
-                targetLocation, schemaCondition, variables, policies, fromContext(ctx));
+        return new PolicySet(policySetImports, name, documentId, algorithm, outcome, hasConstraints, forExpression,
+                forExpressionLocation, schemaCondition, variables, policies, fromContext(ctx));
     }
 
     @Override

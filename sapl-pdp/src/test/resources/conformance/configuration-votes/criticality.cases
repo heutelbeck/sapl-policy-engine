@@ -53,7 +53,7 @@ policy "staff" permit true;
 given
 decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
 
-=== a set target error retains the set default and all member effects
+=== an error in the for-expression of a set retains the set default and all member effects
 {"algorithm":{"votingMode":"PRIORITY_SUSPEND","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
 --- document ---
 set "area" unique or suspend errors propagate for subject + 1 > 0

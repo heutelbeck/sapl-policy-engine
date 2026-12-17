@@ -84,13 +84,13 @@ class TestCoverageRecordTests {
         val coverageRecord = new TestCoverageRecord("test");
 
         val coverage1 = new PolicyCoverageData("necronomicon-policy", "", "policy");
-        coverage1.recordTargetHit(true);
+        coverage1.recordForExpressionHit(true);
 
         val coverage2 = new PolicyCoverageData("necronomicon-policy", "", "policy");
-        coverage2.recordTargetHit(false);
+        coverage2.recordForExpressionHit(false);
 
         val coverage3 = new PolicyCoverageData("dagon-policy", "", "policy");
-        coverage3.recordTargetHit(true);
+        coverage3.recordForExpressionHit(true);
 
         coverageRecord.addPolicyCoverage(coverage1);
         coverageRecord.addPolicyCoverage(coverage2);
@@ -116,14 +116,14 @@ class TestCoverageRecordTests {
 
     @Test
     @DisplayName("counts matched policies correctly")
-    void whenPoliciesHaveMixedTargetResults_thenCountsMatchedCorrectly() {
+    void whenPoliciesHaveMixedForExpressionResults_thenCountsMatchedCorrectly() {
         val coverageRecord = new TestCoverageRecord("test");
 
         val matched = new PolicyCoverageData("matched-policy", "", "policy");
-        matched.recordTargetHit(true);
+        matched.recordForExpressionHit(true);
 
         val unmatched = new PolicyCoverageData("unmatched-policy", "", "policy");
-        unmatched.recordTargetHit(false);
+        unmatched.recordForExpressionHit(false);
 
         coverageRecord.addPolicyCoverage(matched);
         coverageRecord.addPolicyCoverage(unmatched);
@@ -170,7 +170,7 @@ class TestCoverageRecordTests {
         record1.recordError();
 
         val coverage1 = new PolicyCoverageData("shared-policy", "", "policy");
-        coverage1.recordTargetHit(true);
+        coverage1.recordForExpressionHit(true);
         coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
         record1.addPolicyCoverage(coverage1);
 
@@ -181,12 +181,12 @@ class TestCoverageRecordTests {
         record2.recordError();
 
         val coverage2 = new PolicyCoverageData("shared-policy", "", "policy");
-        coverage2.recordTargetHit(false);
+        coverage2.recordForExpressionHit(false);
         coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
         record2.addPolicyCoverage(coverage2);
 
         val unique = new PolicyCoverageData("unique-policy", "", "policy");
-        unique.recordTargetHit(true);
+        unique.recordForExpressionHit(true);
         record2.addPolicyCoverage(unique);
 
         record1.merge(record2);

@@ -52,7 +52,7 @@ class PortedDemoTests {
                 time.dayOfWeek("2021-02-08T16:16:33.616Z") =~ "MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY";
             """;
 
-    // Policy set with "for" clause to test target expression coverage
+    // Policy set with "for" clause to test for-expression coverage
     private static final String POLICY_SET_WITH_FOR = """
             set "forbidden-tomes-access"
             first or deny errors abstain

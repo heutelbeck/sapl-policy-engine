@@ -330,7 +330,7 @@ decision {"decision":"PERMIT","obligations":[],"advice":[]}
 given staff.allowed=false staff.hold=false staff.blocked=error
 decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
 
-=== the set target cannot apply its default outside its domain
+=== the for-expression of a set cannot apply its default outside its domain
 subject enforced schema {"type":"string"}
 set "domain" priority permit or suspend errors propagate for action == "different"
 policy "one" permit <staff.allowed>;
@@ -353,7 +353,7 @@ decision {"decision":"DENY","obligations":[],"advice":[]}
 given staff.allowed=error
 decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
 
-=== an enforced set header admits a matching request without an explicit target
+=== an enforced set header admits a matching request without a for-expression
 subject enforced schema {"type":"string"}
 set "staff" first or deny
 policy "admission" permit
@@ -361,7 +361,7 @@ policy "admission" permit
 given
 decision {"decision":"PERMIT","obligations":[],"advice":[]}
 
-=== a failing enforced set header with no explicit target leaves the set outside its own default
+=== a failing enforced set header without a for-expression leaves the set outside its own default
 subject enforced schema {"type":"number"}
 set "staff" first or deny
 policy "admission" permit
@@ -369,7 +369,7 @@ policy "admission" permit
 given
 decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
 
-=== an absent environment fails an enforced set header with no explicit target
+=== an absent environment fails an enforced set header without a for-expression
 environment enforced schema {"type":"object"}
 set "staff" first or deny
 policy "admission" permit
@@ -378,7 +378,7 @@ subscription {"subject":"alice","action":"enter","resource":"office"}
 given
 decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
 
-=== documentation on a set with no explicit target leaves admission independent of validation
+=== documentation on a set without a for-expression leaves admission independent of validation
 subject schema {"type":"number"}
 set "staff" first or deny
 policy "admission" permit
@@ -386,7 +386,7 @@ policy "admission" permit
 given
 decision {"decision":"PERMIT","obligations":[],"advice":[]}
 
-=== an explicit false target rules out a set whose enforced header an absent environment fails
+=== a false for-expression rules out a set whose enforced header an absent environment fails
 environment enforced schema {"type":"object"}
 set "staff" first or deny for action == "manage"
 policy "admission" permit

@@ -47,40 +47,40 @@ class PolicyCoverageDataTests {
             assertThat(c.getDocumentName()).isEqualTo("elder-policy");
             assertThat(c.getDocumentSource()).isEqualTo(CULTIST_POLICY);
             assertThat(c.getDocumentType()).isEqualTo("policy");
-            assertThat(c.getTargetTrueHits()).isZero();
-            assertThat(c.getTargetFalseHits()).isZero();
+            assertThat(c.getForExpressionTrueHits()).isZero();
+            assertThat(c.getForExpressionFalseHits()).isZero();
             assertThat(c.getConditionCount()).isZero();
         });
     }
 
     @Test
-    @DisplayName("records target hit as true")
-    void whenRecordTargetHitTrueThenTrueHitsIncremented() {
+    @DisplayName("records for-expression hit as true")
+    void whenRecordForExpressionHitTrueThenTrueHitsIncremented() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
-        coverage.recordTargetHit(true);
-        coverage.recordTargetHit(true);
+        coverage.recordForExpressionHit(true);
+        coverage.recordForExpressionHit(true);
 
         assertThat(coverage).satisfies(c -> {
-            assertThat(c.getTargetTrueHits()).isEqualTo(2);
-            assertThat(c.getTargetFalseHits()).isZero();
-            assertThat(c.wasTargetMatched()).isTrue();
-            assertThat(c.wasTargetEvaluated()).isTrue();
+            assertThat(c.getForExpressionTrueHits()).isEqualTo(2);
+            assertThat(c.getForExpressionFalseHits()).isZero();
+            assertThat(c.wasForExpressionMatched()).isTrue();
+            assertThat(c.wasForExpressionEvaluated()).isTrue();
         });
     }
 
     @Test
-    @DisplayName("records target hit as false")
-    void whenRecordTargetHitFalseThenFalseHitsIncremented() {
+    @DisplayName("records for-expression hit as false")
+    void whenRecordForExpressionHitFalseThenFalseHitsIncremented() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
-        coverage.recordTargetHit(false);
+        coverage.recordForExpressionHit(false);
 
         assertThat(coverage).satisfies(c -> {
-            assertThat(c.getTargetTrueHits()).isZero();
-            assertThat(c.getTargetFalseHits()).isOne();
-            assertThat(c.wasTargetMatched()).isFalse();
-            assertThat(c.wasTargetEvaluated()).isTrue();
+            assertThat(c.getForExpressionTrueHits()).isZero();
+            assertThat(c.getForExpressionFalseHits()).isOne();
+            assertThat(c.wasForExpressionMatched()).isFalse();
+            assertThat(c.wasForExpressionEvaluated()).isTrue();
         });
     }
 
@@ -124,19 +124,19 @@ class PolicyCoverageDataTests {
     @DisplayName("merges coverage from same document")
     void whenMergeSameDocumentThenCombinesCoverage() {
         val coverage1 = new PolicyCoverageData("ritual-policy", "", "policy");
-        coverage1.recordTargetHit(true);
+        coverage1.recordForExpressionHit(true);
         coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
 
         val coverage2 = new PolicyCoverageData("ritual-policy", "", "policy");
-        coverage2.recordTargetHit(false);
+        coverage2.recordForExpressionHit(false);
         coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
         coverage2.recordConditionHit(1, 5, 5, 0, 0, true);
 
         coverage1.merge(coverage2);
 
         assertThat(coverage1).satisfies(c -> {
-            assertThat(c.getTargetTrueHits()).isOne();
-            assertThat(c.getTargetFalseHits()).isOne();
+            assertThat(c.getForExpressionTrueHits()).isOne();
+            assertThat(c.getForExpressionFalseHits()).isOne();
             assertThat(c.getConditionCount()).isEqualTo(2);
             assertThat(c.getFullyCoveredConditionCount()).isOne();
         });
@@ -192,7 +192,7 @@ class PolicyCoverageDataTests {
     @DisplayName("returns covered lines set")
     void whenGetCoveredLinesThenReturnsCorrectLines() {
         val coverage = new PolicyCoverageData("test", "", "policy");
-        coverage.recordTargetHit(true);
+        coverage.recordForExpressionHit(true);
         coverage.recordConditionHit(0, 3, 3, 0, 0, true);
         coverage.recordConditionHit(1, 5, 5, 0, 0, false);
 
@@ -200,10 +200,10 @@ class PolicyCoverageDataTests {
     }
 
     @Test
-    @DisplayName("covered lines excludes target when not matched")
-    void whenTargetNotMatchedThenLine1NotIncluded() {
+    @DisplayName("covered lines excludes for-expression when not matched")
+    void whenForExpressionNotMatchedThenLine1NotIncluded() {
         val coverage = new PolicyCoverageData("test", "", "policy");
-        coverage.recordTargetHit(false);
+        coverage.recordForExpressionHit(false);
         coverage.recordConditionHit(0, 3, 3, 0, 0, true);
 
         assertThat(coverage.getCoveredLines()).containsExactly(3);
@@ -395,17 +395,17 @@ class PolicyCoverageDataTests {
     }
 
     @Test
-    @DisplayName("target expression uses single-branch semantics")
-    void whenTargetExpressionHitThenSingleBranchSemantics() {
+    @DisplayName("for-expression uses single-branch semantics")
+    void whenForExpressionHitThenSingleBranchSemantics() {
         val source   = "line1\nline2";
         val coverage = new PolicyCoverageData("test", source, "policy");
 
-        // Target on line 1 (uses negative statementId)
-        coverage.recordTargetHit(true, 1, 1);
+        // For-expression on line 1 (uses negative statementId)
+        coverage.recordForExpressionHit(true, 1, 1);
 
         val line1Info = coverage.getLineCoverage().getFirst();
 
-        // Target is single-branch: hit = 1/1 covered
+        // For-expression is single-branch: hit = 1/1 covered
         assertThat(line1Info).satisfies(info -> {
             assertThat(info.coveredBranches()).isEqualTo(1);
             assertThat(info.totalBranches()).isEqualTo(1);

@@ -373,30 +373,31 @@ class AstTransformerTests {
     }
 
     @Nested
-    @DisplayName("target of a policy set")
-    class TargetLocationTests {
+    @DisplayName("for-expression of a policy set")
+    class ForExpressionLocationTests {
 
-        // The coverage marks the target as its author wrote it. The target
+        // The coverage marks the for-expression as its author wrote it. The for-expression
         // expression is located at the operation that can fail, which leaves
         // out parentheses and folded negations.
         @ParameterizedTest(name = "{0}")
         @CsvSource({ "!(subject < 4)", "( subject == 1 )", "!!true", "subject" })
         @DisplayName("is located where it is written, whatever its expression is reduced to")
-        void whenPolicySetHasTargetThenItsLocationCoversWhatIsWritten(String target) {
-            val source    = "set \"s\" first or abstain for %s policy \"p\" permit".formatted(target);
+        void whenPolicySetHasForExpressionThenItsLocationCoversWhatIsWritten(String forExpression) {
+            val source    = "set \"s\" first or abstain for %s policy \"p\" permit".formatted(forExpression);
             val policySet = (PolicySet) SaplTesting.document(source);
-            val location  = policySet.targetLocation();
+            val location  = policySet.forExpressionLocation();
 
             assertThat(location).isNotNull()
-                    .satisfies(l -> assertThat(source.substring(l.start(), l.end())).isEqualTo(target));
+                    .satisfies(l -> assertThat(source.substring(l.start(), l.end())).isEqualTo(forExpression));
         }
 
         @Test
         @DisplayName("has no location when there is none")
-        void whenPolicySetHasNoTargetThenThereIsNoTargetLocation() {
+        void whenPolicySetHasNoForExpressionThenThereIsNoForExpressionLocation() {
             val policySet = (PolicySet) SaplTesting.document("set \"s\" first or abstain policy \"p\" permit");
 
-            assertThat(policySet).extracting(PolicySet::target, PolicySet::targetLocation).containsOnlyNulls();
+            assertThat(policySet).extracting(PolicySet::forExpression, PolicySet::forExpressionLocation)
+                    .containsOnlyNulls();
         }
     }
 

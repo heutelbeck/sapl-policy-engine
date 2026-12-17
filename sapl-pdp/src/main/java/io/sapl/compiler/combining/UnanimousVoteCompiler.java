@@ -45,7 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static io.sapl.compiler.combining.CombiningUtils.classifyPoliciesByEvaluationStrategy;
-import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_IN_TARGET;
+import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_IN_FOR_EXPRESSION;
 
 /**
  * Compiles policy sets using the unanimous combining algorithm.
@@ -85,7 +85,7 @@ public class UnanimousVoteCompiler {
      *
      * @param policySet the policy set
      * @param compiledPolicies the compiled policies of the set
-     * @param isApplicable the compiled target of the set
+     * @param isApplicable the compiled for-expression of the set
      * @param voterMetadata metadata for the combined vote
      * @param defaultDecision the default decision of the algorithm
      * @param errorHandling the error handling of the algorithm
@@ -114,14 +114,14 @@ public class UnanimousVoteCompiler {
     private static CoverageVoter compileCoverageVoter(PolicySet policySet, CompiledExpression isApplicable,
             List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata,
             DefaultDecision defaultDecision, ErrorHandling errorHandling, boolean strictMode) {
-        val targetLocation = policySet.targetLocation();
-        return new UnanimousPolicySetCoverageVoter(isApplicable, targetLocation, compiledPolicies, voterMetadata,
+        val forExpressionLocation = policySet.forExpressionLocation();
+        return new UnanimousPolicySetCoverageVoter(isApplicable, forExpressionLocation, compiledPolicies, voterMetadata,
                 defaultDecision, errorHandling, strictMode);
     }
 
     /**
      * Constructs the snapshot-driven coverage voter for a UNANIMOUS PDP.
-     * Mirrors {@link #compileCoverageVoter} but at PDP level: no target
+     * Mirrors {@link #compileCoverageVoter} but at PDP level: no for-expression
      * gate, output wrapped in {@link Coverage.PdpCoverage}.
      *
      * @param compiledDocuments the compiled documents of the PDP
@@ -265,7 +265,7 @@ public class UnanimousVoteCompiler {
             var combinedVote          = accumulatorVote;
             for (val errorMatch : result.errorMatches()) {
                 val document = errorMatch.document();
-                // A set has no streaming section to dominate a target error, so an erroring
+                // A set has no streaming section to dominate a for-expression error, so an erroring
                 // set is terminal INDETERMINATE.
                 if (document instanceof CompiledPolicySet) {
                     combinedVote = UnanimousVoteCombiner.combineVotes(combinedVote,
@@ -318,12 +318,12 @@ public class UnanimousVoteCompiler {
      * {@link Coverage.PolicySetCoverage} from the per-policy results. Every
      * policy votes, as in the production voter of a policy set.
      * <p>
-     * The target / {@code isApplicable} gate is evaluated inline. Same
+     * The for-expression / {@code isApplicable} gate is evaluated inline. Same
      * dispatch as the production voter.
      */
     record UnanimousPolicySetCoverageVoter(
             CompiledExpression isApplicable,
-            @Nullable SourceLocation targetLocation,
+            @Nullable SourceLocation forExpressionLocation,
             List<? extends CompiledDocument> policies,
             VoterMetadata voterMetadata,
             DefaultDecision defaultDecision,
@@ -332,26 +332,26 @@ public class UnanimousVoteCompiler {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            final Value targetMatch;
+            final Value forExpressionMatch;
             switch (isApplicable) {
-            case Value v        -> targetMatch = v;
-            case PureOperator p -> targetMatch = p.evaluate(ctx);
+            case Value v        -> forExpressionMatch = v;
+            case PureOperator p -> forExpressionMatch = p.evaluate(ctx);
             default             -> {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), Coverage.NO_TARGET_HIT,
-                        List.of());
-                val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_TARGET), voterMetadata);
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(),
+                        Coverage.FOR_EXPRESSION_NOT_EVALUATED, List.of());
+                val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_FOR_EXPRESSION), voterMetadata);
                 return new VoteResultWithCoverage(new VoteResult(vote, new AttributeDependencies()), coverage);
             }
             }
-            val targetHit = targetLocation == null ? Coverage.BLANK_TARGET_HIT
-                    : new Coverage.TargetResult(targetMatch, targetLocation);
-            if (targetMatch instanceof ErrorValue err) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, List.of());
+            val forExpressionHit = forExpressionLocation == null ? Coverage.NO_FOR_EXPRESSION
+                    : new Coverage.ForExpressionResult(forExpressionMatch, forExpressionLocation);
+            if (forExpressionMatch instanceof ErrorValue err) {
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit, List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.error(err, voterMetadata), new AttributeDependencies()), coverage);
             }
-            if (Value.FALSE.equals(targetMatch)) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, List.of());
+            if (Value.FALSE.equals(forExpressionMatch)) {
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit, List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies()), coverage);
             }
@@ -365,7 +365,7 @@ public class UnanimousVoteCompiler {
                 StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val vote = voteResult.vote();
                 if (vote == null) {
-                    val partial = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit,
+                    val partial = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
                             perPolicyCoverage);
                     return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
@@ -373,7 +373,8 @@ public class UnanimousVoteCompiler {
                 combinedVote = UnanimousVoteCombiner.combineVotes(combinedVote, vote, voterMetadata, strictMode);
             }
             val finalVote = combinedVote.finalizeCompleteVote(defaultDecision, errorHandling);
-            val coverage  = new Coverage.PolicySetCoverage(voterMetadata, List.of(), targetHit, perPolicyCoverage);
+            val coverage  = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
+                    perPolicyCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }
     }
@@ -385,7 +386,7 @@ public class UnanimousVoteCompiler {
      * {@link UnanimousVoteCombiner}, and assembles a
      * {@link Coverage.PdpCoverage} from the per-document results. Stops as
      * soon as {@link UnanimousVoteCombiner#indeterminateIsFinal(Vote)} holds,
-     * as the production voter of the PDP does. No target gate.
+     * as the production voter of the PDP does. No for-expression gate.
      */
     record UnanimousPdpCoverageVoter(
             List<? extends CompiledDocument> documents,

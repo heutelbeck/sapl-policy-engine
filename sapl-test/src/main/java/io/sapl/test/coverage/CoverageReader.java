@@ -189,14 +189,14 @@ public class CoverageReader {
             coverage.setSourceHash(node.path("sourceHash").asInt(0));
         }
 
-        val targetTrueHits  = node.path("targetTrueHits").asInt(0);
-        val targetFalseHits = node.path("targetFalseHits").asInt(0);
+        val forExpressionTrueHits  = node.path("forExpressionTrueHits").asInt(0);
+        val forExpressionFalseHits = node.path("forExpressionFalseHits").asInt(0);
 
-        for (int i = 0; i < targetTrueHits; i++) {
-            coverage.recordTargetHit(true);
+        for (int i = 0; i < forExpressionTrueHits; i++) {
+            coverage.recordForExpressionHit(true);
         }
-        for (int i = 0; i < targetFalseHits; i++) {
-            coverage.recordTargetHit(false);
+        for (int i = 0; i < forExpressionFalseHits; i++) {
+            coverage.recordForExpressionHit(false);
         }
 
         parseBranches(node, coverage);

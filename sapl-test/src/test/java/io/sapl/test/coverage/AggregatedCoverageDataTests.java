@@ -87,14 +87,14 @@ class AggregatedCoverageDataTests {
 
         val record1 = new TestCoverageRecord("ritual-test-1");
         val policy1 = new PolicyCoverageData("summoning-policy", null, "policy");
-        policy1.recordTargetHit(true);
+        policy1.recordForExpressionHit(true);
         policy1.recordConditionHit(0, 5, 5, 0, 0, true);
         record1.addPolicyCoverage(policy1);
         record1.recordDecision(Decision.PERMIT);
 
         val record2 = new TestCoverageRecord("ritual-test-2");
         val policy2 = new PolicyCoverageData("summoning-policy", null, "policy");
-        policy2.recordTargetHit(true);
+        policy2.recordForExpressionHit(true);
         policy2.recordConditionHit(0, 5, 5, 0, 0, false);
         record2.addPolicyCoverage(policy2);
         record2.recordDecision(Decision.DENY);
@@ -104,7 +104,7 @@ class AggregatedCoverageDataTests {
 
         assertThat(aggregated.getPolicyCount()).isOne();
         val policy = aggregated.getPolicyCoverageList().getFirst();
-        assertThat(policy.getTargetTrueHits()).isEqualTo(2);
+        assertThat(policy.getForExpressionTrueHits()).isEqualTo(2);
         assertThat(policy.getBranchHits().getFirst().isFullyCovered()).isTrue();
         assertThat(policy.getBranchCoveragePercent()).isEqualTo(100.0);
     }
@@ -116,9 +116,9 @@ class AggregatedCoverageDataTests {
 
         val coverageRecord = new TestCoverageRecord("multi-test");
         val policy1        = new PolicyCoverageData("deep-ones-access", null, "policy");
-        policy1.recordTargetHit(true);
+        policy1.recordForExpressionHit(true);
         val policy2 = new PolicyCoverageData("elder-things-access", null, "policy");
-        policy2.recordTargetHit(false);
+        policy2.recordForExpressionHit(false);
         coverageRecord.addPolicyCoverage(policy1);
         coverageRecord.addPolicyCoverage(policy2);
         coverageRecord.recordDecision(Decision.PERMIT);
@@ -136,7 +136,7 @@ class AggregatedCoverageDataTests {
 
         val coverageRecord = new TestCoverageRecord("coverage-test");
         val policy         = new PolicyCoverageData("arcane-policy", null, "policy");
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
         policy.recordConditionHit(0, 3, 3, 0, 0, true);
         policy.recordConditionHit(0, 3, 3, 0, 0, false);
         policy.recordConditionHit(1, 5, 5, 0, 0, true);
@@ -156,7 +156,7 @@ class AggregatedCoverageDataTests {
         val coverageRecord = new TestCoverageRecord("path-test");
         val policy         = new PolicyCoverageData("shoggoth-policy", null, "policy");
         policy.setFilePath("policies/shoggoth-access.sapl");
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
         coverageRecord.addPolicyCoverage(policy);
         coverageRecord.recordDecision(Decision.PERMIT);
 
@@ -173,14 +173,14 @@ class AggregatedCoverageDataTests {
 
         val record1 = new TestCoverageRecord("no-path-test");
         val policy1 = new PolicyCoverageData("nyarlathotep-policy", null, "policy");
-        policy1.recordTargetHit(true);
+        policy1.recordForExpressionHit(true);
         record1.addPolicyCoverage(policy1);
         record1.recordDecision(Decision.PERMIT);
 
         val record2 = new TestCoverageRecord("with-path-test");
         val policy2 = new PolicyCoverageData("nyarlathotep-policy", null, "policy");
         policy2.setFilePath("policies/nyarlathotep.sapl");
-        policy2.recordTargetHit(false);
+        policy2.recordForExpressionHit(false);
         record2.addPolicyCoverage(policy2);
         record2.recordDecision(Decision.DENY);
 
@@ -198,9 +198,9 @@ class AggregatedCoverageDataTests {
 
         val coverageRecord = new TestCoverageRecord("set-test");
         val policySet      = new PolicyCoverageData("my-set", null, "set");
-        policySet.recordTargetHit(true);
+        policySet.recordForExpressionHit(true);
         val policy = new PolicyCoverageData("my-policy", null, "policy");
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
         coverageRecord.addPolicyCoverage(policySet);
         coverageRecord.addPolicyCoverage(policy);
         coverageRecord.recordDecision(Decision.PERMIT);
@@ -219,10 +219,10 @@ class AggregatedCoverageDataTests {
 
         val coverageRecord = new TestCoverageRecord("standalone-test");
         val policy1        = new PolicyCoverageData("policy1", null, "policy");
-        policy1.recordTargetHit(true);
+        policy1.recordForExpressionHit(true);
         policy1.recordPolicyOutcome(1, 1, 0, 0, true, false);
         val policy2 = new PolicyCoverageData("policy2", null, "policy");
-        policy2.recordTargetHit(false);
+        policy2.recordForExpressionHit(false);
         coverageRecord.addPolicyCoverage(policy1);
         coverageRecord.addPolicyCoverage(policy2);
         coverageRecord.recordDecision(Decision.PERMIT);
@@ -241,7 +241,7 @@ class AggregatedCoverageDataTests {
 
         val coverageRecord = new TestCoverageRecord("condition-test");
         val policy         = new PolicyCoverageData("cond-policy", null, "policy");
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
         policy.recordConditionHit(0, 5, 5, 0, 0, true);
         policy.recordConditionHit(0, 5, 5, 0, 0, false);
         coverageRecord.addPolicyCoverage(policy);
@@ -259,7 +259,7 @@ class AggregatedCoverageDataTests {
 
         val coverageRecord = new TestCoverageRecord("partial-test");
         val policy         = new PolicyCoverageData("partial-policy", null, "policy");
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
         policy.recordConditionHit(0, 5, 5, 0, 0, true);
         policy.recordConditionHit(1, 7, 7, 0, 0, true);
         coverageRecord.addPolicyCoverage(policy);

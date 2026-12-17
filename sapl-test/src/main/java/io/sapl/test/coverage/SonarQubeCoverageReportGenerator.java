@@ -151,7 +151,7 @@ public class SonarQubeCoverageReportGenerator {
         val coverage   = aggregated.computeIfAbsent(uniqueKey,
                 key -> createPolicyCoverageData(policy, documentName, sourceHash));
 
-        aggregateTargetHits(policy, coverage);
+        aggregateForExpressionHits(policy, coverage);
         aggregateBranchHits(policy, coverage);
     }
 
@@ -166,14 +166,14 @@ public class SonarQubeCoverageReportGenerator {
         return data;
     }
 
-    private void aggregateTargetHits(JsonNode policy, PolicyCoverageData coverage) {
-        val targetTrueHits  = getIntOrZero(policy, "targetTrueHits");
-        val targetFalseHits = getIntOrZero(policy, "targetFalseHits");
-        for (var i = 0; i < targetTrueHits; i++) {
-            coverage.recordTargetHit(true);
+    private void aggregateForExpressionHits(JsonNode policy, PolicyCoverageData coverage) {
+        val forExpressionTrueHits  = getIntOrZero(policy, "forExpressionTrueHits");
+        val forExpressionFalseHits = getIntOrZero(policy, "forExpressionFalseHits");
+        for (var i = 0; i < forExpressionTrueHits; i++) {
+            coverage.recordForExpressionHit(true);
         }
-        for (var i = 0; i < targetFalseHits; i++) {
-            coverage.recordTargetHit(false);
+        for (var i = 0; i < forExpressionFalseHits; i++) {
+            coverage.recordForExpressionHit(false);
         }
     }
 
@@ -261,8 +261,8 @@ public class SonarQubeCoverageReportGenerator {
     private Map<Integer, LineAggregate> aggregateCoverageByLine(PolicyCoverageData coverage) {
         val byLine = new TreeMap<Integer, LineAggregate>();
 
-        if (coverage.wasTargetEvaluated()) {
-            byLine.computeIfAbsent(1, l -> new LineAggregate()).accumulate(coverage.wasTargetMatched(), 0, 0);
+        if (coverage.wasForExpressionEvaluated()) {
+            byLine.computeIfAbsent(1, l -> new LineAggregate()).accumulate(coverage.wasForExpressionMatched(), 0, 0);
         }
 
         for (val branch : coverage.getBranchHits()) {

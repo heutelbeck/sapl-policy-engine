@@ -61,7 +61,7 @@ reads office.open@117
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
 coverage [["policy","day",4,[[0,85,89,true],[1,91,115,true],[-1,0,64,true],[2,117,130,"error"]]],["policy","night",3,[[0,50,55,false]]]]
 
-=== a failed schema and a blank target hide the children of a set
+=== a failed schema and a missing for-expression hide the children of a set
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
 --- document ---
 resource enforced schema {"type":"object"}
@@ -98,7 +98,7 @@ reads
 first {"decision":"DENY","obligations":[],"advice":[]}
 coverage [["set","warehouses",[[0,42,false]],"none",[]],["policy","number",3,[[0,65,69,true],[-1,0,41,false]]]]
 
-=== a first set records the target and only member policies visited before its decision
+=== a first set records the for-expression and only member policies visited before its decision
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
 --- document ---
 set "staff" first or deny errors propagate for action == "testAction"
@@ -172,7 +172,7 @@ reads office.alarm@130
 first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
 coverage [["set","staff",null,[47,69,true],[["policy","first",1,[[0,130,144,"error"]]]]],["policy","outside",1,[[0,22,48,false]]]]
 
-=== a target that fails or errors contributes its own coverage without visiting members
+=== a for-expression that fails or errors contributes its own coverage without visiting members
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
 --- document ---
 set "contractors" priority permit or deny errors propagate for subject == "visitor"

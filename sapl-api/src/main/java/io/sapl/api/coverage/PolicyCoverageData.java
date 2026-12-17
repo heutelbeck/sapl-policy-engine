@@ -30,7 +30,7 @@ import lombok.val;
 /**
  * Collects coverage data for a single SAPL policy or policy set.
  * <p>
- * Tracks target expression hits and branch coverage for all condition
+ * Tracks for-expression hits and branch coverage for all condition
  * statements in the policy body. Supports incremental accumulation
  * from multiple test executions.
  */
@@ -47,10 +47,10 @@ public class PolicyCoverageData {
     private final String               documentType;
     private String                     filePath;
     private int                        sourceHash;
-    private int                        targetTrueHits;
-    private int                        targetFalseHits;
-    private int                        targetStartLine;
-    private int                        targetEndLine;
+    private int                        forExpressionTrueHits;
+    private int                        forExpressionFalseHits;
+    private int                        forExpressionStartLine;
+    private int                        forExpressionEndLine;
     private final Map<Long, BranchHit> branchHitsByPosition = new HashMap<>();
 
     /**
@@ -69,43 +69,44 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Records a target expression evaluation result.
+     * Records a for-expression evaluation result.
      *
-     * @param matched true if the target matched (policy applies), false otherwise
+     * @param matched true if the for-expression matched (policy applies), false otherwise
      */
-    public void recordTargetHit(boolean matched) {
+    public void recordForExpressionHit(boolean matched) {
         if (matched) {
-            targetTrueHits++;
+            forExpressionTrueHits++;
         } else {
-            targetFalseHits++;
+            forExpressionFalseHits++;
         }
     }
 
     /**
-     * Records a target expression evaluation result with position data.
+     * Records a for-expression evaluation result with position data.
      * <p>
-     * For policy sets with multiple nested policies, each target expression
+     * For policy sets with multiple nested policies, each for-expression
      * is recorded as a branch hit keyed by its metadata position for unique
      * identification.
      *
-     * @param matched true if the target matched (policy applies), false otherwise
-     * @param startLine the 1-based start line of the target expression
-     * @param endLine the 1-based end line of the target expression
+     * @param matched true if the for-expression matched (policy applies), false otherwise
+     * @param startLine the 1-based start line of the for-expression
+     * @param endLine the 1-based end line of the for-expression
      */
-    public void recordTargetHit(boolean matched, int startLine, int endLine) {
-        recordTargetHit(matched);
-        // Store the primary target position for backwards compatibility.
-        if (this.targetStartLine == 0 && startLine > 0) {
-            this.targetStartLine = startLine;
-            this.targetEndLine   = endLine > 0 ? endLine : startLine;
+    public void recordForExpressionHit(boolean matched, int startLine, int endLine) {
+        recordForExpressionHit(matched);
+        // Store the primary for-expression position for backwards compatibility.
+        if (this.forExpressionStartLine == 0 && startLine > 0) {
+            this.forExpressionStartLine = startLine;
+            this.forExpressionEndLine   = endLine > 0 ? endLine : startLine;
         }
         // Record as branch hit keyed by position. A negative statementId
-        // distinguishes targets from where-clause conditions.
+        // distinguishes for-expressions from where-clause conditions.
         if (startLine > 0) {
-            val actualEndLine     = endLine > 0 ? endLine : startLine;
-            val targetStatementId = -startLine;
-            val key               = positionKey(startLine, 0);
-            val newHit            = BranchHit.of(targetStatementId, startLine, actualEndLine, 0, 0, matched);
+            val actualEndLine            = endLine > 0 ? endLine : startLine;
+            val forExpressionStatementId = -startLine;
+            val key                      = positionKey(startLine, 0);
+            val newHit                   = BranchHit.of(forExpressionStatementId, startLine, actualEndLine, 0, 0,
+                    matched);
             branchHitsByPosition.merge(key, newHit, BranchHit::mergeHitCounts);
         }
     }
@@ -160,7 +161,7 @@ public class PolicyCoverageData {
     /**
      * Merges another PolicyCoverageData into this one.
      * <p>
-     * Combines target hits and branch hits. Both must represent the same document.
+     * Combines for-expression hits and branch hits. Both must represent the same document.
      *
      * @param other the coverage data to merge
      * @throws IllegalArgumentException if document names differ
@@ -170,8 +171,8 @@ public class PolicyCoverageData {
             throw new IllegalArgumentException(
                     ERROR_CANNOT_MERGE_DIFFERENT_DOCUMENTS.formatted(documentName, other.documentName));
         }
-        this.targetTrueHits  += other.targetTrueHits;
-        this.targetFalseHits += other.targetFalseHits;
+        this.forExpressionTrueHits  += other.forExpressionTrueHits;
+        this.forExpressionFalseHits += other.forExpressionFalseHits;
         if (this.filePath == null && other.filePath != null) {
             this.filePath = other.filePath;
         }
@@ -218,34 +219,34 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Checks if the target expression was ever matched.
+     * Checks if the for-expression was ever matched.
      * <p>
      * For policy sets, this tracks the "for" clause match.
      * For standalone policies, use {@link #wasActivated()} instead.
      *
-     * @return true if targetTrueHits is greater than zero
+     * @return true if forExpressionTrueHits is greater than zero
      */
-    public boolean wasTargetMatched() {
-        return targetTrueHits > 0;
+    public boolean wasForExpressionMatched() {
+        return forExpressionTrueHits > 0;
     }
 
     /**
-     * Checks if the target expression was ever evaluated (matched or not).
+     * Checks if the for-expression was ever evaluated (matched or not).
      *
-     * @return true if any target hits recorded
+     * @return true if any for-expression hits recorded
      */
-    public boolean wasTargetEvaluated() {
-        return targetTrueHits > 0 || targetFalseHits > 0;
+    public boolean wasForExpressionEvaluated() {
+        return forExpressionTrueHits > 0 || forExpressionFalseHits > 0;
     }
 
     /**
      * Checks if this policy was activated (returned its declared effect).
      * <p>
      * A policy is "activated" when its conditions pass and it returns PERMIT,
-     * DENY, or SUSPEND (not NOT_APPLICABLE). This is the appropriate "hit" metric
-     * for standalone policies that don't have explicit target expressions.
+     * DENY, or SUSPEND (not NOT_APPLICABLE). This is the "hit" metric of
+     * standalone policies, which have no for-expression.
      * <p>
-     * For policy sets, use {@link #wasTargetMatched()} to check the "for" clause.
+     * For policy sets, use {@link #wasForExpressionMatched()} to check the "for" clause.
      *
      * @return true if policy returned its effect at least once
      */
@@ -339,10 +340,10 @@ public class PolicyCoverageData {
                 }
             }
         }
-        if (wasTargetMatched()) {
-            // Add all lines covered by the target expression.
-            val startLine = targetStartLine > 0 ? targetStartLine : 1;
-            val endLine   = targetEndLine > 0 ? targetEndLine : startLine;
+        if (wasForExpressionMatched()) {
+            // Add all lines covered by the for-expression.
+            val startLine = forExpressionStartLine > 0 ? forExpressionStartLine : 1;
+            val endLine   = forExpressionEndLine > 0 ? forExpressionEndLine : startLine;
             for (int line = startLine; line <= endLine; line++) {
                 lines.add(line);
             }
@@ -357,9 +358,9 @@ public class PolicyCoverageData {
      * conditions appear on the same line, their branch counts are summed to show
      * the total coverage for that line.
      * <p>
-     * Target expressions (negative statementId) use single-branch semantics: they
+     * For-expressions (negative statementId) use single-branch semantics: they
      * are either "hit" (fully covered) or "not hit" (not covered). This reflects
-     * the architectural reality that we can only observe target matches, not
+     * the architectural reality that we can only observe for-expression matches, not
      * mismatches, since non-matching policies are filtered by the PRP before
      * reaching the PDP trace.
      * <p>
@@ -375,13 +376,13 @@ public class PolicyCoverageData {
             return List.of();
         }
 
-        val branchesByLine = aggregateBranchCountsByLine();
-        val targetStart    = targetStartLine > 0 ? targetStartLine : 1;
-        val targetEnd      = targetEndLine > 0 ? targetEndLine : targetStart;
+        val branchesByLine     = aggregateBranchCountsByLine();
+        val forExpressionStart = forExpressionStartLine > 0 ? forExpressionStartLine : 1;
+        val forExpressionEnd   = forExpressionEndLine > 0 ? forExpressionEndLine : forExpressionStart;
 
         val result = new ArrayList<LineCoverageInfo>(lineCount);
         for (int i = 1; i <= lineCount; i++) {
-            result.add(createLineCoverageInfo(i, branchesByLine.get(i), targetStart, targetEnd));
+            result.add(createLineCoverageInfo(i, branchesByLine.get(i), forExpressionStart, forExpressionEnd));
         }
         return result;
     }
@@ -401,15 +402,16 @@ public class PolicyCoverageData {
         return branchesByLine;
     }
 
-    private LineCoverageInfo createLineCoverageInfo(int line, int[] counts, int targetStart, int targetEnd) {
+    private LineCoverageInfo createLineCoverageInfo(int line, int[] counts, int forExpressionStart,
+            int forExpressionEnd) {
         if (counts != null) {
             return LineCoverageInfo.withBranches(line, counts[INDEX_COVERED], counts[INDEX_TOTAL]);
         }
-        if (line >= targetStart && line <= targetEnd) {
-            if (wasTargetMatched()) {
+        if (line >= forExpressionStart && line <= forExpressionEnd) {
+            if (wasForExpressionMatched()) {
                 return LineCoverageInfo.withBranches(line, 1, 1);
             }
-            if (wasTargetEvaluated()) {
+            if (wasForExpressionEvaluated()) {
                 return LineCoverageInfo.withBranches(line, 0, 1);
             }
         }

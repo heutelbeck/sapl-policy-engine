@@ -114,9 +114,9 @@ class BranchHitTests {
     }
 
     @Test
-    @DisplayName("total branch count is 1 for target expressions")
-    void whenGetTotalBranchCountForTargetThenOne() {
-        // Negative statementId (except special constants) = target expression
+    @DisplayName("total branch count is 1 for for-expressions")
+    void whenGetTotalBranchCountForForExpressionThenOne() {
+        // Negative statementId (except special constants) = for-expression
         assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).totalBranchCount()).isEqualTo(1);
         assertThat(new BranchHit(-5, 1, 1, 0, 0, 1, 0).totalBranchCount()).isEqualTo(1);
     }
@@ -192,21 +192,21 @@ class BranchHitTests {
     }
 
     @Test
-    @DisplayName("isTargetExpression returns true for negative IDs except policy constants")
-    void whenCheckingIsTargetExpressionThenCorrectResult() {
-        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isTargetExpression()).isTrue();
-        assertThat(new BranchHit(-100, 1, 1, 0, 0, 0, 0).isTargetExpression()).isTrue();
-        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
-        assertThat(new BranchHit(5, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
-        // Policy outcome constants are NOT target expressions
-        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
-        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 0, 0).isTargetExpression()).isFalse();
+    @DisplayName("isForExpression returns true for negative IDs except policy constants")
+    void whenCheckingIsForExpressionThenCorrectResult() {
+        assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isForExpression()).isTrue();
+        assertThat(new BranchHit(-100, 1, 1, 0, 0, 0, 0).isForExpression()).isTrue();
+        assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 0).isForExpression()).isFalse();
+        assertThat(new BranchHit(5, 1, 1, 0, 0, 0, 0).isForExpression()).isFalse();
+        // Policy outcome constants are NOT for-expressions
+        assertThat(new BranchHit(BranchHit.POLICY_SINGLE_BRANCH_ID, 1, 1, 0, 0, 0, 0).isForExpression()).isFalse();
+        assertThat(new BranchHit(BranchHit.POLICY_TWO_BRANCH_ID, 1, 1, 0, 0, 0, 0).isForExpression()).isFalse();
     }
 
     @Test
-    @DisplayName("isSingleBranch returns true for targets and single-branch policies")
+    @DisplayName("isSingleBranch returns true for for-expressions and single-branch policies")
     void whenCheckingIsSingleBranchThenCorrectResult() {
-        // Target expressions are single-branch
+        // For-expressions are single-branch
         assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isSingleBranch()).isTrue();
         assertThat(new BranchHit(-50, 1, 1, 0, 0, 0, 0).isSingleBranch()).isTrue();
         // Single-branch policy outcome is single-branch
@@ -237,7 +237,7 @@ class BranchHitTests {
         assertThat(new BranchHit(0, 1, 1, 0, 0, 0, 1).isFullyCoveredSemantic()).isFalse();
         assertThat(new BranchHit(0, 1, 1, 0, 0, 1, 1).isFullyCoveredSemantic()).isTrue();
 
-        // Single-branch target: only needs trueHits
+        // Single-branch for-expression: only needs trueHits
         assertThat(new BranchHit(-1, 1, 1, 0, 0, 0, 0).isFullyCoveredSemantic()).isFalse();
         assertThat(new BranchHit(-1, 1, 1, 0, 0, 1, 0).isFullyCoveredSemantic()).isTrue();
 

@@ -172,8 +172,8 @@ public class CoverageWriter {
         if (coverage.getFilePath() != null) {
             map.put("filePath", coverage.getFilePath());
         }
-        map.put("targetTrueHits", coverage.getTargetTrueHits());
-        map.put("targetFalseHits", coverage.getTargetFalseHits());
+        map.put("forExpressionTrueHits", coverage.getForExpressionTrueHits());
+        map.put("forExpressionFalseHits", coverage.getForExpressionFalseHits());
         map.put("branchCoveragePercent", round(coverage.getBranchCoveragePercent()));
         map.put("conditionCount", coverage.getConditionCount());
         map.put("fullyCoveredConditions", coverage.getFullyCoveredConditionCount());

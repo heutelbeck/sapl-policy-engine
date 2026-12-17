@@ -111,8 +111,8 @@ class CoverageExtractorTests {
     }
 
     @Test
-    @DisplayName("extracts target hit from policy set")
-    void whenPolicySetWithTarget_thenExtractsTargetHit() {
+    @DisplayName("extracts for-expression hit from policy set")
+    void whenPolicySetWithForExpression_thenExtractsForExpressionHit() {
         val voteWithCoverage = buildPolicySetVoteWithCoverage("targeted-set", Outcome.PERMIT_OR_DENY, Decision.PERMIT,
                 true);
 
@@ -121,22 +121,24 @@ class CoverageExtractorTests {
         val coverages = CoverageExtractor.extractCoverage(voteWithCoverage, policySources);
 
         assertThat(coverages).hasSize(1);
-        assertThat(coverages.getFirst().wasTargetMatched()).isTrue();
+        assertThat(coverages.getFirst().wasForExpressionMatched()).isTrue();
     }
 
     @Test
-    @DisplayName("each enforced schema of a set is a branch of its line, not a target hit")
+    @DisplayName("each enforced schema of a set is a branch of its line, not a for-expression hit")
     void whenPolicySetHasSchemaHitsThenEachIsBranchOfItsLine() {
         val voter    = new PolicySetVoterMetadata("schema-set", "default", "config", null,
                 new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE), Outcome.PERMIT, false);
-        val coverage = new PolicySetCoverage(voter, List.of(new ConditionHit(Value.FALSE, sourceLocation(1), -1),
-                new ConditionHit(Value.TRUE, sourceLocation(2), -1)), Coverage.NO_TARGET_HIT, List.of());
+        val coverage = new PolicySetCoverage(voter,
+                List.of(new ConditionHit(Value.FALSE, sourceLocation(1), -1),
+                        new ConditionHit(Value.TRUE, sourceLocation(2), -1)),
+                Coverage.FOR_EXPRESSION_NOT_EVALUATED, List.of());
         val vote     = new Vote(AuthorizationDecision.NOT_APPLICABLE, List.of(), List.of(), voter, Outcome.PERMIT);
 
         val coverages = CoverageExtractor.extractCoverage(new VoteWithCoverage(vote, coverage),
                 Map.of("schema-set", TWO_SCHEMAS));
 
-        assertThat(coverages).singleElement().satisfies(data -> assertThat(data.wasTargetEvaluated()).isFalse(),
+        assertThat(coverages).singleElement().satisfies(data -> assertThat(data.wasForExpressionEvaluated()).isFalse(),
                 data -> assertThat(data.getLineCoverage()).contains(LineCoverageInfo.withBranches(1, 1, 2),
                         LineCoverageInfo.withBranches(2, 1, 2)));
     }
@@ -275,12 +277,13 @@ class CoverageExtractorTests {
     }
 
     private VoteWithCoverage buildPolicySetVoteWithCoverage(String setName, Outcome outcome, Decision decision,
-            boolean targetMatched) {
-        val voter     = new PolicySetVoterMetadata(setName, "default", "config", null,
+            boolean forExpressionMatched) {
+        val voter            = new PolicySetVoterMetadata(setName, "default", "config", null,
                 new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE), outcome, false);
-        val targetHit = new Coverage.TargetResult(targetMatched ? Value.TRUE : Value.FALSE, sourceLocation(1));
+        val forExpressionHit = new Coverage.ForExpressionResult(forExpressionMatched ? Value.TRUE : Value.FALSE,
+                sourceLocation(1));
 
-        val setCoverage = new PolicySetCoverage(voter, List.of(), targetHit, List.of());
+        val setCoverage = new PolicySetCoverage(voter, List.of(), forExpressionHit, List.of());
 
         val vote = new Vote(toAuthorizationDecision(decision), List.of(), List.of(), voter, outcome);
 

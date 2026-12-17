@@ -131,7 +131,7 @@ public class SAPLCompletionProvider {
         case EFFECT -> addKeywordCompletions(items, EFFECT_KEYWORDS);
 
         case POLICY_AFTER_EFFECT -> {
-            // After permit/deny/suspend, there can be a target expression or structure keywords.
+            // After permit/deny/suspend, there can be a condition or structure keywords.
             addKeywordCompletions(items, POLICY_STRUCTURE_KEYWORDS);
             addExpressionCompletions(items, document, position, config);
         }
@@ -990,7 +990,7 @@ public class SAPLCompletionProvider {
         POLICY_SET_BODY,
         /** After 'policy "name"', permit/deny/suspend is needed. */
         EFFECT,
-        /** After effect, a target expression or structure keywords follow. */
+        /** After effect, a condition or structure keywords follow. */
         POLICY_AFTER_EFFECT,
         /** After 'where', the body starts. */
         POLICY_BODY_START,

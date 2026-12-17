@@ -205,7 +205,7 @@ Transformation uncertainty applies: if all policies vote `PERMIT` but more than 
 
 #### `unique`
 
-Exactly one policy must have a matching target expression. If no policy matches, the default applies. If more than one policy matches, this is a configuration error and the result is `INDETERMINATE`. With `errors abstain` it is converted to `NOT_APPLICABLE`, and the default decision does not apply.
+Exactly one policy must be applicable. If no policy matches, the default applies. If more than one policy matches, this is a configuration error and the result is `INDETERMINATE`. With `errors abstain` it is converted to `NOT_APPLICABLE`, and the default decision does not apply.
 
 When exactly one policy matches, the result is that policy's vote (`PERMIT`, `DENY`, `SUSPEND`, or `INDETERMINATE` if the policy itself errors). `SUSPEND` and `INDETERMINATE` both count as applicable for the uniqueness check. A failed policy beside a matching policy is therefore a collision, whatever it could have voted, because both could have matched.
 

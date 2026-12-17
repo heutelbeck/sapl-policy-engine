@@ -176,8 +176,8 @@ class DelegatingReactivePolicyDecisionPointTests {
     }
 
     @Test
-    @DisplayName("target expressions restrict policy applicability")
-    void whenPolicyWithTargetExpressionThenOnlyMatchingPoliciesApply() {
+    @DisplayName("conditions restrict policy applicability")
+    void whenPolicyWithConditionThenOnlyMatchingPoliciesApply() {
         loadConfiguration(DENY_UNLESS_PERMIT, """
                 policy "permit investigators"
                 permit

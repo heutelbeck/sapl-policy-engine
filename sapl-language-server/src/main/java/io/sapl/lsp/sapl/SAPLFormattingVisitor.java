@@ -164,8 +164,8 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
         sb.append("set ").append(ctx.saplName.getText()).append('\n');
         sb.append(visitCombiningAlgorithm(ctx.combiningAlgorithm()));
 
-        if (ctx.target != null) {
-            sb.append('\n').append("for ").append(visit(ctx.target));
+        if (ctx.forExpression != null) {
+            sb.append('\n').append("for ").append(visit(ctx.forExpression));
         }
 
         val varDefs = ctx.valueDefinition();

@@ -98,12 +98,12 @@ public class AggregatedCoverageData {
     }
 
     /**
-     * Returns the count of policies that were hit (target matched).
+     * Returns the count of policies that were hit (for-expression matched).
      *
      * @return matched policy count
      */
     public int getMatchedPolicyCount() {
-        return (int) policyCoverageByName.values().stream().filter(PolicyCoverageData::wasTargetMatched).count();
+        return (int) policyCoverageByName.values().stream().filter(PolicyCoverageData::wasForExpressionMatched).count();
     }
 
     /**
@@ -132,7 +132,7 @@ public class AggregatedCoverageData {
      */
     public int getMatchedPolicySetCount() {
         return (int) policyCoverageByName.values().stream().filter(coverage -> "set".equals(coverage.getDocumentType()))
-                .filter(PolicyCoverageData::wasTargetMatched).count();
+                .filter(PolicyCoverageData::wasForExpressionMatched).count();
     }
 
     /**
@@ -188,7 +188,7 @@ public class AggregatedCoverageData {
     /**
      * Calculates condition/branch hit ratio.
      * <p>
-     * Uses semantic coverage: single-branch items (targets, policies without
+     * Uses semantic coverage: single-branch items (for-expressions, policies without
      * conditions) are fully covered when hit once, while two-branch items
      * (where-clause conditions, policies with conditions) need both branches hit.
      *
@@ -241,11 +241,11 @@ public class AggregatedCoverageData {
                 original.getDocumentType());
         clone.setFilePath(original.getFilePath());
 
-        for (int i = 0; i < original.getTargetTrueHits(); i++) {
-            clone.recordTargetHit(true);
+        for (int i = 0; i < original.getForExpressionTrueHits(); i++) {
+            clone.recordForExpressionHit(true);
         }
-        for (int i = 0; i < original.getTargetFalseHits(); i++) {
-            clone.recordTargetHit(false);
+        for (int i = 0; i < original.getForExpressionFalseHits(); i++) {
+            clone.recordForExpressionHit(false);
         }
 
         for (val hit : original.getBranchHits()) {

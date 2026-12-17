@@ -28,7 +28,7 @@ import io.sapl.util.CoverageEvaluator;
 import io.sapl.util.VoterEvaluator;
 import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
-import io.sapl.compiler.model.Coverage.TargetHit;
+import io.sapl.compiler.model.Coverage.ForExpressionHit;
 import lombok.val;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.DisplayName;
@@ -54,21 +54,21 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("FirstApplicableCompiler")
 class FirstVoteCompilerTests {
 
-    // Target hit expectations. We only check type and value, not location.
-    static final TargetHit BLANK        = Coverage.BLANK_TARGET_HIT;
-    static final TargetHit TARGET_TRUE  = new Coverage.TargetResult(Value.TRUE, null);
-    static final TargetHit TARGET_FALSE = new Coverage.TargetResult(Value.FALSE, null);
-    static final TargetHit TARGET_ERROR = new Coverage.TargetResult(Value.error(""), null);
+    // For-expression hit expectations. We only check type and value, not location.
+    static final ForExpressionHit BLANK                = Coverage.NO_FOR_EXPRESSION;
+    static final ForExpressionHit FOR_EXPRESSION_TRUE  = new Coverage.ForExpressionResult(Value.TRUE, null);
+    static final ForExpressionHit FOR_EXPRESSION_FALSE = new Coverage.ForExpressionResult(Value.FALSE, null);
+    static final ForExpressionHit FOR_EXPRESSION_ERROR = new Coverage.ForExpressionResult(Value.error(""), null);
 
     void assertVoteHasAllTheseContributing(Vote vote, List<String> expectedNames) {
         val actual = vote.contributingVotes().stream().map(d -> d.voter().name()).toList();
         assertThat(actual).containsExactlyInAnyOrder(expectedNames.toArray(new String[0]));
     }
 
-    void assertTargetHitMatches(TargetHit actual, TargetHit expected) {
+    void assertForExpressionHitMatches(ForExpressionHit actual, ForExpressionHit expected) {
         assertThat(actual.getClass()).isEqualTo(expected.getClass());
-        if (actual instanceof Coverage.TargetResult actualResult
-                && expected instanceof Coverage.TargetResult expectedResult) {
+        if (actual instanceof Coverage.ForExpressionResult actualResult
+                && expected instanceof Coverage.ForExpressionResult expectedResult) {
             if (expectedResult.match() instanceof ErrorValue) {
                 assertThat(actualResult.match()).isInstanceOf(ErrorValue.class);
             } else {
@@ -143,7 +143,7 @@ class FirstVoteCompilerTests {
                 String policySet,
                 String subscription,
                 Decision expectedDecision,
-                TargetHit expectedTargetHit,
+                ForExpressionHit expectedForExpressionHit,
                 List<String> contributingPolicies) {
 
             @Override
@@ -154,7 +154,7 @@ class FirstVoteCompilerTests {
 
         static Stream<PureTestCase> pureTestCases() {
             return Stream.of(
-                    // No policy set target (BLANK_TARGET_HIT)
+                    // No policy set for-expression (NO_FOR_EXPRESSION)
 
                     new PureTestCase("short-circuit: first policy permits", """
                             set "guild-access"
@@ -191,7 +191,7 @@ class FirstVoteCompilerTests {
                             }
                             """, Decision.DENY, BLANK, List.of("body-not-applicable", "fallback-deny")),
 
-                    new PureTestCase("first policy target false, second applies", """
+                    new PureTestCase("first policy for-expression false, second applies", """
                             set "guild-access"
                             first or abstain errors propagate
 
@@ -209,7 +209,7 @@ class FirstVoteCompilerTests {
                             }
                             """, Decision.DENY, BLANK, List.of("never-matches", "always-deny")),
 
-                    new PureTestCase("runtime target: first policy matches", """
+                    new PureTestCase("runtime for-expression: first policy matches", """
                             set "watch-duties"
                             first or abstain errors propagate
 
@@ -227,7 +227,7 @@ class FirstVoteCompilerTests {
                             }
                             """, Decision.PERMIT, BLANK, List.of("captain-only")),
 
-                    new PureTestCase("runtime target: second policy matches", """
+                    new PureTestCase("runtime for-expression: second policy matches", """
                             set "watch-duties"
                             first or abstain errors propagate
 
@@ -249,7 +249,7 @@ class FirstVoteCompilerTests {
                             }
                             """, Decision.PERMIT, BLANK, List.of("captain-only", "sergeant-fallback")),
 
-                    new PureTestCase("runtime target: no policy matches, falls through to default", """
+                    new PureTestCase("runtime for-expression: no policy matches, falls through to default", """
                             set "watch-duties"
                             first or abstain errors propagate
 
@@ -290,7 +290,7 @@ class FirstVoteCompilerTests {
                             }
                             """, Decision.PERMIT, BLANK, List.of("wizards-reading")),
 
-                    new PureTestCase("target matches but body fails, continues to next policy", """
+                    new PureTestCase("for-expression matches but body fails, continues to next policy", """
                             set "library-access"
                             first or abstain errors propagate
 
@@ -331,7 +331,7 @@ class FirstVoteCompilerTests {
                             }
                             """, Decision.PERMIT, BLANK, List.of("check-allowed")),
 
-                    new PureTestCase("set variable: subscription-dependent used in target", """
+                    new PureTestCase("set variable: subscription-dependent used in for-expression", """
                             set "employee-access"
                             first or abstain errors propagate
 
@@ -458,7 +458,7 @@ class FirstVoteCompilerTests {
                             """, Decision.NOT_APPLICABLE, BLANK, List.of("never-matches-1", "never-matches-2")),
 
                     new PureTestCase("errors in policy body propagates as INDETERMINATE", """
-                            set "errors-target"
+                            set "errors-for-expression"
                             first or abstain errors propagate
 
                             policy "errors-policy"
@@ -476,7 +476,8 @@ class FirstVoteCompilerTests {
                             """, Decision.INDETERMINATE, BLANK, List.of("errors-policy")),
 
                     new PureTestCase(
-                            "short-circuit loop completion: all policies have target=true but body=NOT_APPLICABLE", """
+                            "short-circuit loop completion: all policies have for-expression=true but body=NOT_APPLICABLE",
+                            """
                                     set "all-not-applicable-folded"
                                     first or abstain errors propagate
 
@@ -495,10 +496,10 @@ class FirstVoteCompilerTests {
                                     }
                                     """, Decision.NOT_APPLICABLE, BLANK, List.of("first", "second")),
 
-                    // Policy set target tests (TargetResult)
+                    // Policy set for-expression tests (ForExpressionResult)
 
-                    new PureTestCase("set target: static true, policies evaluated", """
-                            set "static-target-true"
+                    new PureTestCase("set for-expression: static true, policies evaluated", """
+                            set "static-for-expression-true"
                             first or abstain errors propagate
                             for true
 
@@ -510,10 +511,10 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Decision.PERMIT, TARGET_TRUE, List.of("inner")),
+                            """, Decision.PERMIT, FOR_EXPRESSION_TRUE, List.of("inner")),
 
-                    new PureTestCase("set target: static false, NOT_APPLICABLE without evaluating policies", """
-                            set "static-target-false"
+                    new PureTestCase("set for-expression: static false, NOT_APPLICABLE without evaluating policies", """
+                            set "static-for-expression-false"
                             first or abstain errors propagate
                             for false
 
@@ -525,10 +526,10 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Decision.NOT_APPLICABLE, TARGET_FALSE, List.of()),
+                            """, Decision.NOT_APPLICABLE, FOR_EXPRESSION_FALSE, List.of()),
 
-                    new PureTestCase("set target: runtime true, policies evaluated", """
-                            set "runtime-target-true"
+                    new PureTestCase("set for-expression: runtime true, policies evaluated", """
+                            set "runtime-for-expression-true"
                             first or abstain errors propagate
                             for subject == "alice"
 
@@ -540,10 +541,10 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Decision.PERMIT, TARGET_TRUE, List.of("inner")),
+                            """, Decision.PERMIT, FOR_EXPRESSION_TRUE, List.of("inner")),
 
-                    new PureTestCase("set target: runtime false, NOT_APPLICABLE", """
-                            set "runtime-target-false"
+                    new PureTestCase("set for-expression: runtime false, NOT_APPLICABLE", """
+                            set "runtime-for-expression-false"
                             first or abstain errors propagate
                             for subject == "bob"
 
@@ -555,10 +556,10 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Decision.NOT_APPLICABLE, TARGET_FALSE, List.of()),
+                            """, Decision.NOT_APPLICABLE, FOR_EXPRESSION_FALSE, List.of()),
 
-                    new PureTestCase("set target: errors in target, INDETERMINATE", """
-                            set "errors-in-set-target"
+                    new PureTestCase("set for-expression: errors in for-expression, INDETERMINATE", """
+                            set "errors-in-set-for-expression"
                             first or abstain errors propagate
                             for subject.missing.field
 
@@ -570,10 +571,10 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Decision.INDETERMINATE, TARGET_ERROR, List.of()),
+                            """, Decision.INDETERMINATE, FOR_EXPRESSION_ERROR, List.of()),
 
-                    new PureTestCase("set target: non-boolean result, INDETERMINATE", """
-                            set "non-boolean-target"
+                    new PureTestCase("set for-expression: non-boolean result, INDETERMINATE", """
+                            set "non-boolean-for-expression"
                             first or abstain errors propagate
                             for subject
 
@@ -585,7 +586,7 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Decision.INDETERMINATE, TARGET_ERROR, List.of()));
+                            """, Decision.INDETERMINATE, FOR_EXPRESSION_ERROR, List.of()));
         }
 
         @MethodSource
@@ -604,7 +605,7 @@ class FirstVoteCompilerTests {
                     .isEqualTo(testCase.expectedDecision());
             val psCoverage = (PolicySetCoverage) resultWithCoverage.coverage();
             assertThat(psCoverage.policyCoverages()).hasSize(testCase.contributingPolicies().size());
-            assertTargetHitMatches(psCoverage.targetHit(), testCase.expectedTargetHit());
+            assertForExpressionHitMatches(psCoverage.forExpressionHit(), testCase.expectedForExpressionHit());
         }
     }
 
@@ -683,11 +684,11 @@ class FirstVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("classified documents pattern: pure target + streaming policies + constant fallback")
-        void whenPureTargetWithStreamingPoliciesAndConstantFallbackThenAttributeIsEvaluated()
+        @DisplayName("classified documents pattern: pure for-expression + streaming policies + constant fallback")
+        void whenPureForExpressionWithStreamingPoliciesAndConstantFallbackThenAttributeIsEvaluated()
                 throws InterruptedException {
             // Mirrors classified_documents.sapl structure:
-            // - Pure policy set target: action == "read"
+            // - Pure policy set for-expression: action == "read"
             // - Streaming policies with conditions using attributes
             // - Constant permit fallback
             val compiled = compilePolicySet("""
@@ -722,7 +723,7 @@ class FirstVoteCompilerTests {
 
         @Test
         @DisplayName("classified documents pattern: time beyond first window falls to second")
-        void whenPureTargetWithStreamingPoliciesAndTimeBeyondFirstWindowThenSecondPolicyMatches()
+        void whenPureForExpressionWithStreamingPoliciesAndTimeBeyondFirstWindowThenSecondPolicyMatches()
                 throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "classified-documents"
@@ -756,7 +757,7 @@ class FirstVoteCompilerTests {
 
         @Test
         @DisplayName("classified documents pattern: time beyond all windows falls to constant")
-        void whenPureTargetWithStreamingPoliciesAndTimeBeyondAllWindowsThenFallbackMatches()
+        void whenPureForExpressionWithStreamingPoliciesAndTimeBeyondAllWindowsThenFallbackMatches()
                 throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "classified-documents"
@@ -794,7 +795,7 @@ class FirstVoteCompilerTests {
                 String subscription,
                 Map<String, Value[]> attributes,
                 Decision expectedDecision,
-                TargetHit expectedTargetHit,
+                ForExpressionHit expectedForExpressionHit,
                 List<String> contributingPolicies) {
 
             @Override
@@ -805,7 +806,7 @@ class FirstVoteCompilerTests {
 
         static Stream<StreamTestCase> streamTestCases() {
             return Stream.of(
-                    // No policy set target (BLANK_TARGET_HIT)
+                    // No policy set for-expression (NO_FOR_EXPRESSION)
 
                     new StreamTestCase("attribute in body permits", """
                             set "time-based-access"
@@ -826,7 +827,7 @@ class FirstVoteCompilerTests {
                             """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.PERMIT, BLANK,
                             List.of("time-check")),
 
-                    new StreamTestCase("target matches but body fails, continues to next policy", """
+                    new StreamTestCase("for-expression matches but body fails, continues to next policy", """
                             set "library-access"
                             first or abstain errors propagate
 
@@ -890,8 +891,8 @@ class FirstVoteCompilerTests {
                             """, Map.of("test.time", new Value[] { Value.of("night") }), Decision.DENY, BLANK,
                             List.of("time-check", "fallback")),
 
-                    new StreamTestCase("stream path: first policy target false, falls through to second", """
-                            set "stream-target-false"
+                    new StreamTestCase("stream path: first policy for-expression false, falls through to second", """
+                            set "stream-for-expression-false"
                             first or abstain errors propagate
 
                             policy "never-matches"
@@ -911,7 +912,7 @@ class FirstVoteCompilerTests {
                             List.of("never-matches", "fallback")),
 
                     new StreamTestCase("stream path: errors in body propagates as INDETERMINATE", """
-                            set "errors-target-stream"
+                            set "errors-for-expression-stream"
                             first or abstain errors propagate
 
                             policy "errors-policy"
@@ -931,10 +932,10 @@ class FirstVoteCompilerTests {
                             List.of("errors-policy")),
 
                     new StreamTestCase("stream path: non-boolean in body propagates as INDETERMINATE", """
-                            set "non-boolean-target-stream"
+                            set "non-boolean-for-expression-stream"
                             first or abstain errors propagate
 
-                            policy "number-target"
+                            policy "number-for-expression"
                             permit
                               subject;
                               <test.attr>;
@@ -948,12 +949,12 @@ class FirstVoteCompilerTests {
                                 "resource": "data"
                             }
                             """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.INDETERMINATE, BLANK,
-                            List.of("number-target")),
+                            List.of("number-for-expression")),
 
-                    // Policy set target with streaming policies (TargetResult)
+                    // Policy set for-expression with streaming policies (ForExpressionResult)
 
-                    new StreamTestCase("set target: runtime true with streaming policy", """
-                            set "target-with-stream"
+                    new StreamTestCase("set for-expression: runtime true with streaming policy", """
+                            set "for-expression-with-stream"
                             first or abstain errors propagate
                             for subject == "alice"
 
@@ -966,11 +967,11 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.PERMIT, TARGET_TRUE,
+                            """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.PERMIT, FOR_EXPRESSION_TRUE,
                             List.of("stream-policy")),
 
-                    new StreamTestCase("set target: runtime false with streaming policy, NOT_APPLICABLE", """
-                            set "target-with-stream"
+                    new StreamTestCase("set for-expression: runtime false with streaming policy, NOT_APPLICABLE", """
+                            set "for-expression-with-stream"
                             first or abstain errors propagate
                             for subject == "bob"
 
@@ -983,11 +984,11 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.NOT_APPLICABLE, TARGET_FALSE,
-                            List.of()),
+                            """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.NOT_APPLICABLE,
+                            FOR_EXPRESSION_FALSE, List.of()),
 
-                    new StreamTestCase("set target: runtime errors with streaming policy, INDETERMINATE", """
-                            set "target-errors-stream"
+                    new StreamTestCase("set for-expression: runtime errors with streaming policy, INDETERMINATE", """
+                            set "for-expression-errors-stream"
                             first or abstain errors propagate
                             for subject.missing.field
 
@@ -1000,8 +1001,8 @@ class FirstVoteCompilerTests {
                                 "action": "read",
                                 "resource": "data"
                             }
-                            """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.INDETERMINATE, TARGET_ERROR,
-                            List.of()));
+                            """, Map.of("test.attr", new Value[] { Value.TRUE }), Decision.INDETERMINATE,
+                            FOR_EXPRESSION_ERROR, List.of()));
         }
 
         @MethodSource
@@ -1027,7 +1028,7 @@ class FirstVoteCompilerTests {
                             .isEqualTo(testCase.expectedDecision());
                     val psCoverage = (PolicySetCoverage) coverageResult.coverage();
                     assertThat(psCoverage.policyCoverages()).hasSize(testCase.contributingPolicies().size());
-                    assertTargetHitMatches(psCoverage.targetHit(), testCase.expectedTargetHit());
+                    assertForExpressionHitMatches(psCoverage.forExpressionHit(), testCase.expectedForExpressionHit());
                 }
             }
         }

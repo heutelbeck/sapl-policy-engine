@@ -39,7 +39,7 @@ policyElement
 
 policySet
     : SET saplName=STRING combiningAlgorithm
-      (FOR target=expression)?
+      (FOR forExpression=expression)?
       (valueDefinition SEMI)*
       policy+
     ;

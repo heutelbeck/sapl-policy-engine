@@ -28,7 +28,7 @@ import io.sapl.util.CoverageEvaluator;
 import io.sapl.util.VoterEvaluator;
 import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
-import io.sapl.compiler.model.Coverage.TargetHit;
+import io.sapl.compiler.model.Coverage.ForExpressionHit;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -50,15 +50,15 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("PriorityVoteCompiler")
 class PriorityVoteCompilerTests {
 
-    static final TargetHit BLANK        = Coverage.BLANK_TARGET_HIT;
-    static final TargetHit TARGET_TRUE  = new Coverage.TargetResult(Value.TRUE, null);
-    static final TargetHit TARGET_FALSE = new Coverage.TargetResult(Value.FALSE, null);
-    static final TargetHit TARGET_ERROR = new Coverage.TargetResult(Value.error(""), null);
+    static final ForExpressionHit BLANK                = Coverage.NO_FOR_EXPRESSION;
+    static final ForExpressionHit FOR_EXPRESSION_TRUE  = new Coverage.ForExpressionResult(Value.TRUE, null);
+    static final ForExpressionHit FOR_EXPRESSION_FALSE = new Coverage.ForExpressionResult(Value.FALSE, null);
+    static final ForExpressionHit FOR_EXPRESSION_ERROR = new Coverage.ForExpressionResult(Value.error(""), null);
 
-    void assertTargetHitMatches(TargetHit actual, TargetHit expected) {
+    void assertForExpressionHitMatches(ForExpressionHit actual, ForExpressionHit expected) {
         assertThat(actual.getClass()).isEqualTo(expected.getClass());
-        if (actual instanceof Coverage.TargetResult actualResult
-                && expected instanceof Coverage.TargetResult expectedResult) {
+        if (actual instanceof Coverage.ForExpressionResult actualResult
+                && expected instanceof Coverage.ForExpressionResult expectedResult) {
             if (expectedResult.match() instanceof ErrorValue) {
                 assertThat(actualResult.match()).isInstanceOf(ErrorValue.class);
             } else {
@@ -421,7 +421,7 @@ class PriorityVoteCompilerTests {
             assertThat(resultWithCoverage.vote().authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
             val psCoverage = (PolicySetCoverage) resultWithCoverage.coverage();
             assertThat(psCoverage.policyCoverages()).hasSize(3);
-            assertTargetHitMatches(psCoverage.targetHit(), BLANK);
+            assertForExpressionHitMatches(psCoverage.forExpressionHit(), BLANK);
         }
 
         @Test
@@ -471,36 +471,36 @@ class PriorityVoteCompilerTests {
     }
 
     @Nested
-    @DisplayName("Policy set target with coverage")
-    class PolicySetTargetCoverage {
+    @DisplayName("Policy set for-expression with coverage")
+    class PolicySetForExpressionCoverage {
 
-        static Stream<Arguments> targetCases() {
+        static Stream<Arguments> forExpressionCases() {
             return Stream.of(
                     arguments("static TRUE evaluates all policies", "for true", "alice", Decision.PERMIT, 2,
-                            TARGET_TRUE),
+                            FOR_EXPRESSION_TRUE),
                     arguments("static FALSE skips all policies", "for false", "alice", Decision.NOT_APPLICABLE, 0,
-                            TARGET_FALSE),
+                            FOR_EXPRESSION_FALSE),
                     arguments("runtime TRUE evaluates all policies", "for subject == \"alice\"", "alice",
-                            Decision.PERMIT, 2, TARGET_TRUE),
+                            Decision.PERMIT, 2, FOR_EXPRESSION_TRUE),
                     arguments("runtime FALSE skips all policies", "for subject == \"bob\"", "alice",
-                            Decision.NOT_APPLICABLE, 0, TARGET_FALSE),
-                    arguments("target error yields INDETERMINATE", "for subject.missing.field", "simple-string",
-                            Decision.INDETERMINATE, 0, TARGET_ERROR));
+                            Decision.NOT_APPLICABLE, 0, FOR_EXPRESSION_FALSE),
+                    arguments("for-expression error yields INDETERMINATE", "for subject.missing.field", "simple-string",
+                            Decision.INDETERMINATE, 0, FOR_EXPRESSION_ERROR));
         }
 
-        @MethodSource("targetCases")
+        @MethodSource("forExpressionCases")
         @ParameterizedTest(name = "{0}")
-        @DisplayName("target evaluation")
-        void targetEvaluation(String description, String targetClause, String subject, Decision expectedDecision,
-                int expectedPolicyCoverageCount, TargetHit expectedTargetHit) {
+        @DisplayName("for-expression evaluation")
+        void forExpressionEvaluation(String description, String forExpressionClause, String subject,
+                Decision expectedDecision, int expectedPolicyCoverageCount, ForExpressionHit expectedForExpressionHit) {
             val compiled           = compilePolicySet("""
-                    set "with-target"
+                    set "with-for-expression"
                     priority permit or abstain errors propagate
                     %s
 
                     policy "p1" permit
                     policy "p2" deny
-                    """.formatted(targetClause));
+                    """.formatted(forExpressionClause));
             val ctx                = subscriptionContext("""
                     { "subject": "%s", "action": "read", "resource": "data" }
                     """.formatted(subject));
@@ -509,7 +509,7 @@ class PriorityVoteCompilerTests {
             assertThat(resultWithCoverage.vote().authorizationDecision().decision()).isEqualTo(expectedDecision);
             val psCoverage = (PolicySetCoverage) resultWithCoverage.coverage();
             assertThat(psCoverage.policyCoverages()).hasSize(expectedPolicyCoverageCount);
-            assertTargetHitMatches(psCoverage.targetHit(), expectedTargetHit);
+            assertForExpressionHitMatches(psCoverage.forExpressionHit(), expectedForExpressionHit);
         }
     }
 
@@ -545,35 +545,35 @@ class PriorityVoteCompilerTests {
                     priority deny or permit
 
                     policy "p1" deny false;
-                    """, "alice"), arguments("target TRUE", """
+                    """, "alice"), arguments("for-expression TRUE", """
                     set "test"
                     priority permit or abstain errors propagate
                     for true
 
                     policy "p1" permit
                     policy "p2" deny
-                    """, "alice"), arguments("target FALSE", """
+                    """, "alice"), arguments("for-expression FALSE", """
                     set "test"
                     priority permit or abstain errors propagate
                     for false
 
                     policy "p1" permit
                     policy "p2" deny
-                    """, "alice"), arguments("runtime target TRUE", """
+                    """, "alice"), arguments("runtime for-expression TRUE", """
                     set "test"
                     priority permit or abstain errors propagate
                     for subject == "alice"
 
                     policy "p1" permit
                     policy "p2" deny
-                    """, "alice"), arguments("runtime target FALSE", """
+                    """, "alice"), arguments("runtime for-expression FALSE", """
                     set "test"
                     priority permit or abstain errors propagate
                     for subject == "bob"
 
                     policy "p1" permit
                     policy "p2" deny
-                    """, "alice"), arguments("target error", """
+                    """, "alice"), arguments("for-expression error", """
                     set "test"
                     priority permit or abstain errors propagate
                     for subject.missing.field

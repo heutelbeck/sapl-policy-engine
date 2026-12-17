@@ -302,7 +302,7 @@ class PdpCompilerTests {
     }
 
     @Nested
-    @DisplayName("outcome of a policy set whose target fails")
+    @DisplayName("outcome of a policy set whose for-expression fails")
     class PolicySetWouldHaveBeenOutcomeTests {
 
         private static final String ERRORING_DENY_SUSPEND_SET = """
@@ -324,14 +324,14 @@ class PdpCompilerTests {
         private static final AuthorizationSubscription TEXT_SUBJECT_SUBSCRIPTION = AuthorizationSubscription
                 .of(Value.of("alice"), Value.NULL, Value.NULL, Value.NULL);
 
-        // A set whose target fails could have voted any decision of its policies.
+        // A set whose for-expression fails could have voted any decision of its policies.
         // SUSPEND stands above the PERMIT of the other policy under priority suspend
         // and under priority deny, so the error counts.
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        @DisplayName("a policy set whose target fails blocks a concrete PERMIT that its policies could have outvoted")
-        void whenSetWithFailingTargetCouldHaveOutvotedPermitThenIndeterminate(String description, VotingMode votingMode,
-                String policySet) {
+        @DisplayName("a policy set whose for-expression fails blocks a concrete PERMIT that its policies could have outvoted")
+        void whenSetWithFailingForExpressionCouldHaveOutvotedPermitThenIndeterminate(String description,
+                VotingMode votingMode, String policySet) {
             val config = new PDPConfiguration("test-pdp", "config-1",
                     new CombiningAlgorithm(votingMode, ABSTAIN, PROPAGATE), List.of(policySet, VALID_POLICY),
                     new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
@@ -342,7 +342,7 @@ class PdpCompilerTests {
             assertThat(vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
         }
 
-        static Stream<Arguments> whenSetWithFailingTargetCouldHaveOutvotedPermitThenIndeterminate() {
+        static Stream<Arguments> whenSetWithFailingForExpressionCouldHaveOutvotedPermitThenIndeterminate() {
             return Stream.of(
                     arguments("deny and suspend set under priority suspend", PRIORITY_SUSPEND,
                             ERRORING_DENY_SUSPEND_SET),

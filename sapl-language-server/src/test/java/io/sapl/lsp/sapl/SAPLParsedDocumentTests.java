@@ -62,7 +62,6 @@ class SAPLParsedDocumentTests {
     @DisplayName("when lazy operator in condition then parses successfully")
     void whenLazyOperatorInConditionThenParsesSuccessfully() {
         // The eager and the lazy forms of AND and OR are treated identically. There is no validation error.
-        // Note: Standalone policies don't have target expressions in the new grammar
         val content = """
                 policy "test"
                 permit
@@ -99,7 +98,6 @@ class SAPLParsedDocumentTests {
     @Test
     @DisplayName("when policy with body then parses successfully")
     void whenPolicyWithBodyThenParsesSuccessfully() {
-        // Note: Standalone policies don't have target expressions in the new grammar
         // Policy body statements require trailing semicolons
         val content = """
                 policy "complex policy"

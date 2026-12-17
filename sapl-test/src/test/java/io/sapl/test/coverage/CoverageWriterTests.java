@@ -143,7 +143,7 @@ class CoverageWriterTests {
         val writer         = new CoverageWriter(tempDir);
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("elder-policy", "", "policy");
-        coverage.recordTargetHit(true);
+        coverage.recordForExpressionHit(true);
         coverage.recordConditionHit(0, 3, 3, 0, 0, true);
         coverage.recordConditionHit(0, 3, 3, 0, 0, false);
         coverageRecord.addPolicyCoverage(coverage);
@@ -165,8 +165,8 @@ class CoverageWriterTests {
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("necronomicon-policy", "policy \"necronomicon-policy\" permit",
                 "policy");
-        coverage.recordTargetHit(true);
-        coverage.recordTargetHit(false);
+        coverage.recordForExpressionHit(true);
+        coverage.recordForExpressionHit(false);
         coverage.recordConditionHit(0, 5, 5, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
@@ -179,8 +179,8 @@ class CoverageWriterTests {
         val policy = policies.get(0);
         assertThat(policy.get("documentName").asString()).isEqualTo("necronomicon-policy");
         assertThat(policy.get("documentType").asString()).isEqualTo("policy");
-        assertThat(policy.get("targetTrueHits").asInt()).isOne();
-        assertThat(policy.get("targetFalseHits").asInt()).isOne();
+        assertThat(policy.get("forExpressionTrueHits").asInt()).isOne();
+        assertThat(policy.get("forExpressionFalseHits").asInt()).isOne();
         assertThat(policy.get("conditionCount").asInt()).isOne();
     }
 

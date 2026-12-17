@@ -167,7 +167,7 @@ A variable assignment starts with the keyword `var`, followed by an identifier, 
 A variable assignment can optionally include the keyword `schema` followed by one or more schemas of the [SAPL profile of JSON Schema](../2_10_Schemas/), separated by `,`. These schemas are used by policy editors for code completion and do not affect evaluation. A schema outside the profile makes the document refused when it is loaded.
 
 {: .info }
-> Policy sets use a separate `for` target expression to control applicability. Individual policies express all conditions in the body. See [Policy Sets](../2_6_PolicySets/) for details.
+> Policy sets use a separate for-expression to control applicability. Individual policies express all conditions in the body. See [Policy Sets](../2_6_PolicySets/) for details.
 
 #### Policy Evaluation Result
 
@@ -216,4 +216,4 @@ This removes the attribute `someValue` and blackens the value of `anotherValue`.
 
 It is not possible to combine transformation results from multiple policies. If more than one applicable policy evaluates to the same effect (`PERMIT`, `DENY`, or `SUSPEND`) and more than one contains a transformation, the combining algorithm cannot return that decision (*transformation uncertainty*). See [Combining Algorithms](../2_5_CombiningAlgorithms/) for details.
 
-For organizing multiple policies with shared combining algorithms and target expressions, see [Policy Sets](../2_6_PolicySets/).
+For organizing multiple policies with shared combining algorithms and for-expressions, see [Policy Sets](../2_6_PolicySets/).

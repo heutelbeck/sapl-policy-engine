@@ -146,7 +146,7 @@ public class SourceLocationUtil {
     /**
      * Renders the document name for a node inside a policy set. If the node lies
      * within a specific child policy, the name is qualified as
-     * {@code setname->policyname}. Otherwise (set-level nodes such as the target
+     * {@code setname->policyname}. Otherwise (set-level nodes such as the for-expression
      * expression or set value definitions) the plain set name is returned.
      */
     private static String policySetScope(String setName, ParserRuleContext context) {

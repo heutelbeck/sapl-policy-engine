@@ -31,7 +31,7 @@ import io.sapl.compiler.model.Coverage.DocumentCoverage;
 import io.sapl.compiler.model.Coverage.PdpCoverage;
 import io.sapl.compiler.model.Coverage.PolicyCoverage;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
-import io.sapl.compiler.model.Coverage.TargetResult;
+import io.sapl.compiler.model.Coverage.ForExpressionResult;
 import io.sapl.compiler.document.Vote;
 import io.sapl.compiler.document.VoteWithCoverage;
 import lombok.experimental.UtilityClass;
@@ -45,7 +45,7 @@ import java.util.Map;
  * Extracts coverage data from traced authorization decisions.
  * <p>
  * Traverses the typed coverage structure produced by the PDP when running with
- * coverage enabled to extract condition hits and target match information.
+ * coverage enabled to extract condition hits and for-expression match information.
  */
 @UtilityClass
 public class CoverageExtractor {
@@ -133,8 +133,8 @@ public class CoverageExtractor {
 
         extractSchemaHits(psCoverage.schemaHits(), coverage);
 
-        // Extract target hit for the policy set's "for" clause
-        extractTargetHit(psCoverage.targetHit(), coverage);
+        // Extract for-expression hit for the policy set's "for" clause
+        extractForExpressionHit(psCoverage.forExpressionHit(), coverage);
 
         // Extract and merge nested policies' coverage into this set's coverage
         for (val nestedDoc : psCoverage.policyCoverages()) {
@@ -165,9 +165,9 @@ public class CoverageExtractor {
             recordPolicyOutcome(voter, vote, bodyCoverage, setCoverage);
         }
         case PolicySetCoverage nestedSet                 -> {
-            // Extract nested set's schemas and target
+            // Extract nested set's schemas and for-expression
             extractSchemaHits(nestedSet.schemaHits(), setCoverage);
-            extractTargetHit(nestedSet.targetHit(), setCoverage);
+            extractForExpressionHit(nestedSet.forExpressionHit(), setCoverage);
             // Flatten nested set's policies into parent (don't recurse deeper)
             for (val innerDoc : nestedSet.policyCoverages()) {
                 extractNestedDocumentCoverage(innerDoc, vote, setCoverage);
@@ -178,26 +178,27 @@ public class CoverageExtractor {
         }
     }
 
-    private static void extractTargetHit(Coverage.TargetHit targetHit, PolicyCoverageData coverage) {
-        switch (targetHit) {
-        case TargetResult tr when tr.location() != null -> {
+    private static void extractForExpressionHit(Coverage.ForExpressionHit forExpressionHit,
+            PolicyCoverageData coverage) {
+        switch (forExpressionHit) {
+        case ForExpressionResult tr when tr.location() != null -> {
             val matched   = Value.TRUE.equals(tr.match());
             val location  = tr.location();
             val startLine = location.line();
             val endLine   = location.endLine() > 0 ? location.endLine() : startLine;
-            coverage.recordTargetHit(matched, startLine, endLine);
+            coverage.recordForExpressionHit(matched, startLine, endLine);
         }
-        case TargetResult tr                            -> {
-            // Fallback for TargetResult with null location (first case handles non-null)
+        case ForExpressionResult tr                            -> {
+            // Fallback for ForExpressionResult with null location (first case handles non-null)
             val matched = Value.TRUE.equals(tr.match());
-            coverage.recordTargetHit(matched);
+            coverage.recordForExpressionHit(matched);
         }
-        case Coverage.BlankTargetHit ignored            ->
-            // Blank target (no "for" clause) implicitly matches everything.
-            // Record as a target hit since blank target = always applicable.
-            coverage.recordTargetHit(true);
-        case Coverage.NoTargetHit ignored -> {
-            // Target was not evaluated (policy not reached)
+        case Coverage.NoForExpression ignored                  ->
+            // A set without a for-expression matches every subscription its schemas
+            // accept, so it counts as a matched for-expression.
+            coverage.recordForExpressionHit(true);
+        case Coverage.ForExpressionNotEvaluated ignored -> {
+            // The for-expression was not evaluated (set not reached or refused by its schemas)
             // Don't record anything
         }
         }

@@ -44,7 +44,7 @@ import java.util.List;
  * <p>
  * Provides common building blocks used by combining algorithm compilers:
  * <ul>
- * <li><b>Applicability chaining:</b> Wraps vote makers with target
+ * <li><b>Applicability chaining:</b> Wraps vote makers with for-expression
  * expression evaluation.</li>
  * <li><b>Vote maker lifting:</b> Evaluates vote makers in pure context.</li>
  * <li><b>Fallback construction:</b> Builds fallback votes from the
@@ -54,15 +54,15 @@ import java.util.List;
 @UtilityClass
 public class PolicySetUtil {
 
-    public static final String ERROR_STREAM_IN_PURE_CONTEXT        = "Stream vote maker in pure context. Indicates implementation bug.";
-    public static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE = "Unexpected isApplicable type. Indicates implementation bug.";
-    public static final String ERROR_UNEXPECTED_STREAM_IN_TARGET   = "Unexpected Stream Operator in target expression. Indicates implementation bug.";
+    public static final String ERROR_STREAM_IN_PURE_CONTEXT              = "Stream vote maker in pure context. Indicates implementation bug.";
+    public static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE       = "Unexpected isApplicable type. Indicates implementation bug.";
+    public static final String ERROR_UNEXPECTED_STREAM_IN_FOR_EXPRESSION = "Unexpected Stream Operator in for-expression. Indicates implementation bug.";
 
     /**
-     * Wraps a vote maker with applicability checking based on the target
+     * Wraps a vote maker with applicability checking based on the for-expression
      * expression type.
      *
-     * @param isApplicable the compiled target expression determining applicability
+     * @param isApplicable the compiled for-expression determining applicability
      * @param voter the vote maker from the combining algorithm
      * @param voterMetadata the policy set voterMetadata
      * @return a vote maker that combines applicability and vote evaluation

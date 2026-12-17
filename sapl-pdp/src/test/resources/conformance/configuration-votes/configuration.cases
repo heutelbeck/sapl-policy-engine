@@ -567,7 +567,7 @@ decision {"decision":"SUSPEND","obligations":[],"advice":[]}
 given office.open=error office.review=true office.alarm=true
 decision {"decision":"SUSPEND","obligations":[],"advice":[]}
 
-=== an unreferenced policy cannot grant authority after a set target errors
+=== an unreferenced policy cannot grant authority after the for-expression of a set errors
 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
 --- document ---
 set "faulty limits" first or abstain errors propagate for action + 1 > 0

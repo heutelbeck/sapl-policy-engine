@@ -68,8 +68,8 @@ class CoverageReaderTests {
         val coverageRecord = new TestCoverageRecord("elder-ritual-test");
         val policy         = new PolicyCoverageData("elder-access-policy", null, "policy");
         policy.setFilePath("policies/elder-access.sapl");
-        policy.recordTargetHit(true);
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
+        policy.recordForExpressionHit(true);
         policy.recordConditionHit(0, 5, 5, 0, 0, true);
         policy.recordConditionHit(0, 5, 5, 0, 0, false);
         coverageRecord.addPolicyCoverage(policy);
@@ -82,8 +82,8 @@ class CoverageReaderTests {
         val readPolicy = records.getFirst().getPolicyCoverageList().getFirst();
         assertThat(readPolicy.getDocumentName()).isEqualTo("elder-access-policy");
         assertThat(readPolicy.getFilePath()).isEqualTo("policies/elder-access.sapl");
-        assertThat(readPolicy.getTargetTrueHits()).isEqualTo(2);
-        assertThat(readPolicy.getTargetFalseHits()).isZero();
+        assertThat(readPolicy.getForExpressionTrueHits()).isEqualTo(2);
+        assertThat(readPolicy.getForExpressionFalseHits()).isZero();
         assertThat(readPolicy.getBranchHits()).hasSize(1);
         assertThat(readPolicy.getBranchHits().getFirst().isFullyCovered()).isTrue();
     }
@@ -96,14 +96,14 @@ class CoverageReaderTests {
 
         val record1 = new TestCoverageRecord("cthulhu-test-1");
         val policy1 = new PolicyCoverageData("deep-ones-policy", null, "policy");
-        policy1.recordTargetHit(true);
+        policy1.recordForExpressionHit(true);
         policy1.recordConditionHit(0, 3, 3, 0, 0, true);
         record1.addPolicyCoverage(policy1);
         record1.recordDecision(Decision.PERMIT);
 
         val record2 = new TestCoverageRecord("cthulhu-test-2");
         val policy2 = new PolicyCoverageData("deep-ones-policy", null, "policy");
-        policy2.recordTargetHit(true);
+        policy2.recordForExpressionHit(true);
         policy2.recordConditionHit(0, 3, 3, 0, 0, false);
         record2.addPolicyCoverage(policy2);
         record2.recordDecision(Decision.DENY);
@@ -120,7 +120,7 @@ class CoverageReaderTests {
         assertThat(aggregated.getPolicyCount()).isOne();
 
         val policy = aggregated.getPolicyCoverageList().getFirst();
-        assertThat(policy.getTargetTrueHits()).isEqualTo(2);
+        assertThat(policy.getForExpressionTrueHits()).isEqualTo(2);
         assertThat(policy.getBranchHits().getFirst().isFullyCovered()).isTrue();
         assertThat(policy.getBranchCoveragePercent()).isEqualTo(100.0);
     }
@@ -195,13 +195,13 @@ class CoverageReaderTests {
         val coverageRecord = new TestCoverageRecord("multi-policy-test");
         val policy1        = new PolicyCoverageData("miskatonic-access", null, "policy");
         policy1.setFilePath("policies/miskatonic.sapl");
-        policy1.recordTargetHit(true);
+        policy1.recordForExpressionHit(true);
         policy1.recordConditionHit(0, 3, 3, 0, 0, true);
         policy1.recordConditionHit(0, 3, 3, 0, 0, false);
 
         val policy2 = new PolicyCoverageData("arkham-access", null, "policy");
         policy2.setFilePath("policies/arkham.sapl");
-        policy2.recordTargetHit(false);
+        policy2.recordForExpressionHit(false);
         policy2.recordConditionHit(0, 5, 5, 0, 0, true);
 
         coverageRecord.addPolicyCoverage(policy1);
@@ -253,7 +253,7 @@ class CoverageReaderTests {
     private TestCoverageRecord createTestRecord(String identifier) {
         val coverageRecord = new TestCoverageRecord(identifier);
         val policy         = new PolicyCoverageData("test-policy", null, "policy");
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
         policy.recordConditionHit(0, 3, 3, 0, 0, true);
         coverageRecord.addPolicyCoverage(policy);
         coverageRecord.recordDecision(Decision.PERMIT);

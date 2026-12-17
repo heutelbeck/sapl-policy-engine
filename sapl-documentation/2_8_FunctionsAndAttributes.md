@@ -20,7 +20,7 @@ Functions are pure computations. Given the same input arguments, a function alwa
 - **Side-effect-free**: They do not access external resources, databases, or network services.
 - **Without access to environment variables**: Functions cannot read PDP-level configuration.
 
-Because of these properties, functions can be used in **any part** of a SAPL document, including target expressions. The engine can safely evaluate them at any time without concern for ordering, external availability, or subscription lifecycle.
+Because of these properties, functions can be used in **any part** of a SAPL document, including for-expressions. The engine can safely evaluate them at any time without concern for ordering, external availability, or subscription lifecycle.
 
 Functions are organized in **function libraries**. Each library has a name that is a single identifier (e.g., `string` or `filter`). The fully qualified name of a function consists of the library name followed by a period and the function name (e.g., `string.append`). It has at most 255 characters, as does the fully qualified name of an attribute. [Imports](../2_9_Imports/) can shorten these names.
 
@@ -55,7 +55,7 @@ Unlike functions, attribute finders are:
 - **Asynchronous**: They may involve network calls, database queries, or other I/O operations.
 - **Non-deterministic**: The same attribute may return different values at different times (current time, a user's role after a promotion, a sensor reading).
 - **Subscription-based**: They return data streams. The PDP subscribes to them, and the PIP pushes new values whenever the underlying data changes.
-- **Not safe for target expressions**: Because they may be slow and involve external dependencies, attribute finders must not be used in target expressions.
+- **Not safe for for-expressions**: Because they may be slow and involve external dependencies, attribute finders must not be used in for-expressions.
 
 Attribute finders can access environment variables configured at the PDP level, unlike functions.
 
@@ -141,7 +141,7 @@ While there is no grammar-level distinction between body statements, it is good 
 
 For details on how the engine optimizes evaluation order across cost strata, see [Evaluation Semantics](../2_11_EvaluationSemantics/).
 
-> **Policy sets** have a dedicated `FOR` clause that acts as a target expression for filtering which policies in the set are evaluated. See [Policy Sets](../2_6_PolicySets/) for details.
+> **Policy sets** have a dedicated `for` clause, the for-expression, that decides whether the policies in the set are evaluated. See [Policy Sets](../2_6_PolicySets/) for details.
 
 ### Attribute Finder Parameters and Options
 

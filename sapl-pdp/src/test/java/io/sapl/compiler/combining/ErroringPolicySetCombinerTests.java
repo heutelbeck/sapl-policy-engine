@@ -53,9 +53,9 @@ import io.sapl.util.VoterEvaluator;
 import lombok.val;
 
 /**
- * A policy set's target is pure by grammar. There is no stream stratum in a set
- * target, so nothing can dominate a target error the way a stream FALSE
- * dominates a pure error inside a policy body. A set whose target errors is
+ * A policy set's for-expression is pure by grammar. There is no stream stratum in a set
+ * for-expression, so nothing can dominate a for-expression error the way a stream FALSE
+ * dominates a pure error inside a policy body. A set whose for-expression errors is
  * therefore terminally INDETERMINATE, and the index backed PDP combiners must
  * carry that error through verbatim. They must not evaluate the set's inner
  * combining, and the error must not be reduced to NOT_APPLICABLE.
@@ -97,8 +97,8 @@ class ErroringPolicySetCombinerTests {
 
     @MethodSource("scenarios")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("the set target error is carried as INDETERMINATE and its inner combining never runs")
-    void whenSetTargetErrorsThenCombinerYieldsIndeterminate(String label, VotingMode mode, String siblingSource,
+    @DisplayName("an error of the for-expression of a set is carried as INDETERMINATE and its inner combining never runs")
+    void whenSetForExpressionErrorsThenCombinerYieldsIndeterminate(String label, VotingMode mode, String siblingSource,
             @Nullable Value streamAttribute) {
         val pdp     = compileNaivePdp(mode, List.of(ERRORING_SET, siblingSource));
         val baseCtx = evaluationContext(parseSubscription(SUBSCRIPTION));

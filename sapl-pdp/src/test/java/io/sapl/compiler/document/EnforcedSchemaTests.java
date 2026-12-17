@@ -102,9 +102,9 @@ class EnforcedSchemaTests {
             policy "p" \
             permit""";
 
-    private static final String PURE_BODY   = "resource == \"data\";";
-    private static final String STREAM_BODY = "<test.attr>;";
-    private static final String TARGET      = "for resource == \"data\"";
+    private static final String PURE_BODY      = "resource == \"data\";";
+    private static final String STREAM_BODY    = "<test.attr>;";
+    private static final String FOR_EXPRESSION = "for resource == \"data\"";
 
     @Nested
     @DisplayName("of a policy")
@@ -241,25 +241,30 @@ class EnforcedSchemaTests {
 
         @MethodSource("cells")
         @ParameterizedTest(name = "{0}")
-        @DisplayName("the schema combines with the target of the set by Kleene AND")
-        void whenPolicySetHasEnforcedSchemaThenDecisionFollowsSchemaAndTarget(String label, String target,
+        @DisplayName("the schema combines with the for-expression of the set by Kleene AND")
+        void whenPolicySetHasEnforcedSchemaThenDecisionFollowsSchemaAndForExpression(String label, String forExpression,
                 String subjectJson, String resourceJson, Decision expected) {
-            val compiled = compile(SUBJECT_SCHEMA + POLICY_SET.formatted(target));
+            val compiled = compile(SUBJECT_SCHEMA + POLICY_SET.formatted(forExpression));
             assertStreamPathEquivalence(compiled, Map.of(), subscription(subjectJson, resourceJson), expected);
         }
 
         static Stream<Arguments> cells() {
             val data  = "\"data\"";
             val other = "\"other\"";
-            return Stream.of(arguments("no target, compliant", "", COMPLIANT, data, Decision.PERMIT),
-                    arguments("no target, violating", "", VIOLATING, data, Decision.NOT_APPLICABLE),
-                    arguments("no target, not validated", "", UNSEARCHABLE, data, Decision.INDETERMINATE),
-                    arguments("target true, compliant", TARGET, COMPLIANT, data, Decision.PERMIT),
-                    arguments("target true, violating", TARGET, VIOLATING, data, Decision.NOT_APPLICABLE),
-                    arguments("target true, not validated", TARGET, UNSEARCHABLE, data, Decision.INDETERMINATE),
-                    arguments("target false, compliant", TARGET, COMPLIANT, other, Decision.NOT_APPLICABLE),
-                    arguments("target false, violating", TARGET, VIOLATING, other, Decision.NOT_APPLICABLE),
-                    arguments("target false, not validated", TARGET, UNSEARCHABLE, other, Decision.NOT_APPLICABLE));
+            return Stream.of(arguments("no for-expression, compliant", "", COMPLIANT, data, Decision.PERMIT),
+                    arguments("no for-expression, violating", "", VIOLATING, data, Decision.NOT_APPLICABLE),
+                    arguments("no for-expression, not validated", "", UNSEARCHABLE, data, Decision.INDETERMINATE),
+                    arguments("for-expression true, compliant", FOR_EXPRESSION, COMPLIANT, data, Decision.PERMIT),
+                    arguments("for-expression true, violating", FOR_EXPRESSION, VIOLATING, data,
+                            Decision.NOT_APPLICABLE),
+                    arguments("for-expression true, not validated", FOR_EXPRESSION, UNSEARCHABLE, data,
+                            Decision.INDETERMINATE),
+                    arguments("for-expression false, compliant", FOR_EXPRESSION, COMPLIANT, other,
+                            Decision.NOT_APPLICABLE),
+                    arguments("for-expression false, violating", FOR_EXPRESSION, VIOLATING, other,
+                            Decision.NOT_APPLICABLE),
+                    arguments("for-expression false, not validated", FOR_EXPRESSION, UNSEARCHABLE, other,
+                            Decision.NOT_APPLICABLE));
         }
     }
 

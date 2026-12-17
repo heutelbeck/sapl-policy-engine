@@ -123,12 +123,12 @@ class PolicySetCompilerTests {
     }
 
     @Nested
-    @DisplayName("Target relative-accessor guard")
-    class TargetRelativeAccessorGuard {
+    @DisplayName("For-expression relative-accessor guard")
+    class ForExpressionRelativeAccessorGuard {
 
         @Test
         @DisplayName("a top-level relative accessor combined with a subscription reference is rejected")
-        void whenTargetCombinesRelativeAccessorWithSubscriptionReferenceThenRejected() {
+        void whenForExpressionCombinesRelativeAccessorWithSubscriptionReferenceThenRejected() {
             assertThatThrownBy(() -> compilePolicySet("""
                     set "test"
                     first or abstain errors propagate
@@ -137,12 +137,12 @@ class PolicySetCompilerTests {
                     policy "p"
                     permit
                     """)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage(TargetExpressionCompiler.ERROR_TARGET_RELATIVE_ACCESSOR);
+                    .hasMessage(ForExpressionCompiler.ERROR_FOR_EXPRESSION_RELATIVE_ACCESSOR);
         }
 
         @Test
         @DisplayName("a relative accessor bound inside a condition step is allowed")
-        void whenTargetHasRelativeAccessorBoundInConditionStepThenCompiles() {
+        void whenForExpressionHasRelativeAccessorBoundInConditionStepThenCompiles() {
             val compiled = compilePolicySet("""
                     set "test"
                     first or abstain errors propagate

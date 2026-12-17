@@ -49,7 +49,7 @@ class SampleCoverageInformation {
     static List<PolicyCoverageData> policies() {
         val policy = new PolicyCoverageData("policy_1.sapl", POLICY_SOURCE, "set");
 
-        policy.recordTargetHit(true);
+        policy.recordForExpressionHit(true);
 
         policy.recordConditionHit(0, 10, 10, 0, 0, true);
         policy.recordConditionHit(0, 10, 10, 0, 0, false);

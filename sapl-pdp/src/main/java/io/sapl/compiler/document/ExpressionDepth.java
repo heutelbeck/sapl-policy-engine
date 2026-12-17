@@ -98,8 +98,8 @@ final class ExpressionDepth {
         if (set.schemaCondition() != null) {
             checkSchemas(set.schemaCondition());
         }
-        if (set.target() != null) {
-            checked(set.target());
+        if (set.forExpression() != null) {
+            checked(set.forExpression());
         }
         set.variables().forEach(this::checkVariable);
         val shared = Map.copyOf(variables);

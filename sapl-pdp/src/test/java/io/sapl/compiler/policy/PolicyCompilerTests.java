@@ -75,12 +75,12 @@ class PolicyCompilerTests {
     }
 
     @Nested
-    @DisplayName("Target Expression Handling")
-    class TargetExpressionHandlingTests {
+    @DisplayName("Applicability")
+    class ApplicabilityTests {
 
         @Test
-        @DisplayName("No target yields static PERMIT")
-        void whenNoTargetThenStaticPermit() {
+        @DisplayName("No condition yields static PERMIT")
+        void whenNoConditionThenStaticPermit() {
             val policy = """
                     policy "Unseen University Open Door"
                     permit
@@ -131,10 +131,6 @@ class PolicyCompilerTests {
             val compiled = compileToVoter(policy);
             assertThat(compiled).isInstanceOf(PureVoter.class);
         }
-
-        // Note: Target expressions removed from policies. Conditions are in where
-        // clause.
-        // Static errors in body become INDETERMINATE at compile time
     }
 
     @Nested

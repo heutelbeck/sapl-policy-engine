@@ -25,17 +25,17 @@ The name is followed by a [combining algorithm](../2_5_CombiningAlgorithms/) tha
 set "example-policies" priority deny or deny
 ```
 
-### Target Expression
+### For-Expression
 
-After the combining algorithm, an **optional** target expression can be specified. The target expression is a condition for applying the policy set. It starts with the keyword `for` followed by an expression that must evaluate to either `true` or `false`. If the condition evaluates to `true` for a certain authorization subscription, the policy set *matches* this subscription. In case the target expression is missing, the policy set matches any authorization subscription.
+After the combining algorithm, an **optional** for-expression can be specified. The for-expression is a condition for applying the policy set. It starts with the keyword `for` followed by an expression that must evaluate to either `true` or `false`. If the condition evaluates to `true` for a certain authorization subscription, the policy set *matches* this subscription. In case the for-expression is missing, the policy set matches any authorization subscription.
 
-The policy sets' target expression is used to select matching policy sets from a large collection of policy documents before evaluating them. As this needs to be done efficiently, there are no [attribute finder steps](../2_8_FunctionsAndAttributes/#attribute-finders-and-policy-information-points) allowed at this place.
+The for-expression of a policy set is used to select matching policy sets from a large collection of policy documents before evaluating them. As this needs to be done efficiently, there are no [attribute finder steps](../2_8_FunctionsAndAttributes/#attribute-finders-and-policy-information-points) allowed at this place.
 
 ### Variable Assignments
 
-The target expression can be followed by any number of variable assignments. Variable assignments are used to make a value available in all later policies under a certain name. An assignment starts with the keyword `var`, followed by an identifier under which the assigned value should be available, followed by `=` and an expression.
+The for-expression can be followed by any number of variable assignments. Variable assignments are used to make a value available in all later policies under a certain name. An assignment starts with the keyword `var`, followed by an identifier under which the assigned value should be available, followed by `=` and an expression.
 
-Since variable assignments are only evaluated if the policy set's target matches, attribute finders may be used.
+Since variable assignments are only evaluated if the for-expression of the policy set matches, attribute finders may be used.
 
 In case a policy within the policy set assigns a variable already assigned in the policy set, the assignment in the policy overwrites the old. The overwritten value only exists within the particular policy. In other policies, the variable has the value defined in the policy set.
 
@@ -85,14 +85,14 @@ If the blacklist policy came first, VIPs on the blacklist would be denied. The `
 
 ### Policy Set Evaluation Result
 
-Evaluating a policy set against an authorization subscription means assigning a decision value based on the target expression and the contained policies:
+Evaluating a policy set against an authorization subscription means assigning a decision value based on the for-expression and the contained policies:
 
-| **Target Expression**  | **Policy Values** | **Policy Set Value**                                          |
+| **For-Expression**     | **Policy Values** | **Policy Set Value**                                          |
 |:-----------------------|:------------------|:--------------------------------------------------------------|
 | `false` (not matching) | don't care        | `NOT_APPLICABLE`                                              |
 | `true` (matching)      | care              | Result of the **Combining Algorithm** applied to the Policies |
 | *Error*                | don't care        | `INDETERMINATE`                                               |
 
-An error in the target expression always makes the whole set `INDETERMINATE`, regardless of the combining algorithm and its error handling. The combining algorithm's error handling governs errors raised *inside* the policies, not a failure of the set's own target. This separation is deliberate: the target is evaluated independently of, and ahead of, the policies, which is what allows a policy set to participate in the compile-time policy index. Routing a target error through the combining algorithm instead would couple target and body evaluation and remove that ability.
+An error in the for-expression always makes the whole set `INDETERMINATE`, regardless of the combining algorithm and its error handling. The combining algorithm's error handling governs errors raised *inside* the policies, not a failure of the set's own for-expression. This separation is deliberate: the for-expression is evaluated independently of, and ahead of, the policies, which is what allows a policy set to participate in the compile-time policy index. Routing an error of the for-expression through the combining algorithm instead would couple for-expression and body evaluation and remove that ability.
 
 For how combining algorithms resolve multiple votes into a single decision, see [Combining Algorithms](../2_5_CombiningAlgorithms/).

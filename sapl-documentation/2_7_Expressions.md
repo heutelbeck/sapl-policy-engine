@@ -160,7 +160,7 @@ If an argument evaluates to an error, the function is not called and the error i
 
 When evaluating a function expression, the expressions representing the function call arguments are evaluated first. Afterward, the results are passed to the function as arguments. The expression evaluates to the function's return value.
 
-For the conceptual model of functions (purity, determinism, target safety) and how they differ from attribute finders, see [Functions and Attribute Finders](../2_8_FunctionsAndAttributes/).
+For the conceptual model of functions (purity, determinism, safety in for-expressions) and how they differ from attribute finders, see [Functions and Attribute Finders](../2_8_FunctionsAndAttributes/).
 
 ### Relative Expressions
 

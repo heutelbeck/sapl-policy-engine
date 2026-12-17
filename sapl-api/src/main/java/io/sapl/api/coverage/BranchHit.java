@@ -32,7 +32,7 @@ import lombok.val;
  * Special statementId conventions:
  * <ul>
  * <li>Non-negative: where-clause condition (0-based index)</li>
- * <li>Negative (except special constants): target expression</li>
+ * <li>Negative (except special constants): for-expression</li>
  * <li>{@link #POLICY_SINGLE_BRANCH_ID}: policy outcome, single branch (no
  * conditions)</li>
  * <li>{@link #POLICY_TWO_BRANCH_ID}: policy outcome, two branches (has
@@ -61,7 +61,7 @@ public record BranchHit(
     /**
      * StatementId for policy outcome tracking when policy has no conditions.
      * Single-branch: policy either returns its effect or is not applicable
-     * (target didn't match).
+     * (for-expression didn't match).
      */
     public static final int POLICY_SINGLE_BRANCH_ID = Integer.MIN_VALUE;
 
@@ -94,7 +94,7 @@ public record BranchHit(
      * <p>
      * For policies without conditions (single-branch), only
      * {@code effectReturned=true} is meaningful since NOT_APPLICABLE only
-     * happens when the target doesn't match.
+     * happens when the for-expression doesn't match.
      * <p>
      * For policies with conditions (two-branch), both outcomes are possible:
      * effect returned (conditions pass) or NOT_APPLICABLE (conditions fail).
@@ -192,7 +192,7 @@ public record BranchHit(
     /**
      * Total branches for this item.
      * <p>
-     * Returns 1 for single-branch items (targets, policies without conditions).
+     * Returns 1 for single-branch items (for-expressions, policies without conditions).
      * Returns 2 for two-branch items (where-clause conditions, policies with
      * conditions).
      *
@@ -212,14 +212,14 @@ public record BranchHit(
     }
 
     /**
-     * Checks if this is a target expression entry.
+     * Checks if this is a for-expression entry.
      * <p>
-     * Target expressions use negative statementIds (except the special policy
+     * For-expressions use negative statementIds (except the special policy
      * outcome constants).
      *
-     * @return true if this tracks a target expression
+     * @return true if this tracks a for-expression
      */
-    public boolean isTargetExpression() {
+    public boolean isForExpression() {
         return statementId < 0 && !isPolicyOutcome();
     }
 
@@ -227,12 +227,12 @@ public record BranchHit(
      * Checks if this is a single-branch item.
      * <p>
      * Single-branch items only need one hit (trueHits &gt; 0) to be fully covered.
-     * This includes target expressions and policies without conditions.
+     * This includes for-expressions and policies without conditions.
      *
      * @return true if this is single-branch
      */
     public boolean isSingleBranch() {
-        return statementId == POLICY_SINGLE_BRANCH_ID || isTargetExpression();
+        return statementId == POLICY_SINGLE_BRANCH_ID || isForExpression();
     }
 
     /**

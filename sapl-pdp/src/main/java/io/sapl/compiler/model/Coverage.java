@@ -28,8 +28,8 @@ import java.util.List;
 
 public record Coverage(List<DocumentCoverage> coverage) {
 
-    public static final TargetHit NO_TARGET_HIT = new Coverage.NoTargetHit();
-    public static final TargetHit BLANK_TARGET_HIT = new Coverage.BlankTargetHit();
+    public static final ForExpressionHit FOR_EXPRESSION_NOT_EVALUATED = new Coverage.ForExpressionNotEvaluated();
+    public static final ForExpressionHit NO_FOR_EXPRESSION = new Coverage.NoForExpression();
 
     public sealed interface DocumentCoverage permits PolicyCoverage, PolicySetCoverage, PdpCoverage {
         VoterMetadata voter();
@@ -43,26 +43,26 @@ public record Coverage(List<DocumentCoverage> coverage) {
      * @param voter the policy set
      * @param schemaHits a hit for each enforced schema of the set that was
      * evaluated, in the order of evaluation
-     * @param targetHit the hit of the target
+     * @param forExpressionHit the hit of the for-expression
      * @param policyCoverages the coverage of the policies the set evaluated
      */
     public record PolicySetCoverage(
             @NonNull VoterMetadata voter,
             @NonNull List<ConditionHit> schemaHits,
-            @NonNull TargetHit targetHit,
+            @NonNull ForExpressionHit forExpressionHit,
             @NonNull List<DocumentCoverage> policyCoverages) implements DocumentCoverage {
         public PolicySetCoverage with(DocumentCoverage newCoverage) {
             val aggregatedPolicyCoverage = new ArrayList<>(policyCoverages);
             aggregatedPolicyCoverage.add(newCoverage);
-            return new PolicySetCoverage(voter, schemaHits, targetHit, aggregatedPolicyCoverage);
+            return new PolicySetCoverage(voter, schemaHits, forExpressionHit, aggregatedPolicyCoverage);
         }
     }
 
     /**
      * PDP-level coverage: a top-level voter combining several documents
-     * (policies and policy sets). Has no target gate (the PDP applies to
+     * (policies and policy sets). Has no for-expression gate (the PDP applies to
      * every authorization subscription), so unlike
-     * {@link PolicySetCoverage} it carries no {@link TargetHit}.
+     * {@link PolicySetCoverage} it carries no {@link ForExpressionHit}.
      */
     public record PdpCoverage(@NonNull VoterMetadata voter, @NonNull List<DocumentCoverage> documentCoverages)
             implements DocumentCoverage {
@@ -91,14 +91,14 @@ public record Coverage(List<DocumentCoverage> coverage) {
         }
     }
 
-    public sealed interface TargetHit permits BlankTargetHit, NoTargetHit, TargetResult {
+    public sealed interface ForExpressionHit permits NoForExpression, ForExpressionNotEvaluated, ForExpressionResult {
     }
 
-    public record NoTargetHit() implements TargetHit {}
+    public record ForExpressionNotEvaluated() implements ForExpressionHit {}
 
-    public record BlankTargetHit() implements TargetHit {}
+    public record NoForExpression() implements ForExpressionHit {}
 
-    public record TargetResult(Value match, SourceLocation location) implements TargetHit {}
+    public record ForExpressionResult(Value match, SourceLocation location) implements ForExpressionHit {}
 
     public record ConditionHit(Value result, SourceLocation location, long statementId) {}
 }

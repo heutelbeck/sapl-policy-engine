@@ -116,12 +116,12 @@ public class TestCoverageRecord {
     }
 
     /**
-     * Calculates the number of policies that were matched (target evaluated true).
+     * Calculates the number of policies that were matched (for-expression evaluated true).
      *
      * @return matched policy count
      */
     public int getMatchedPolicyCount() {
-        return (int) policyCoverageByName.values().stream().filter(PolicyCoverageData::wasTargetMatched).count();
+        return (int) policyCoverageByName.values().stream().filter(PolicyCoverageData::wasForExpressionMatched).count();
     }
 
     /**

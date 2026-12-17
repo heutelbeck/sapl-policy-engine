@@ -40,8 +40,8 @@ import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.model.Coverage.ConditionHit;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
-import io.sapl.compiler.model.Coverage.TargetHit;
-import io.sapl.compiler.model.Coverage.TargetResult;
+import io.sapl.compiler.model.Coverage.ForExpressionHit;
+import io.sapl.compiler.model.Coverage.ForExpressionResult;
 import io.sapl.compiler.policy.CoverageVoter;
 import io.sapl.compiler.policy.PolicyCompiler;
 import io.sapl.compiler.policy.SchemaValidatorCompiler;
@@ -68,8 +68,8 @@ public class PolicySetCompiler {
                 .toList();
         assertPolicyNamesAreUnique(compiledPolicies);
         val schemaValidator  = SchemaValidatorCompiler.compileValidator(policySet.schemaCondition(), ctx);
-        val isApplicable     = TargetExpressionCompiler.compileTargetExpression(policySet.target(), schemaValidator,
-                ctx);
+        val isApplicable     = ForExpressionCompiler.compileForExpressionWithSchemas(policySet.forExpression(),
+                schemaValidator, ctx);
         val algorithm        = policySet.combiningAlgorithm();
         val defaultDecision  = algorithm.defaultDecision();
         val errorHandling    = algorithm.errorHandling();
@@ -94,8 +94,9 @@ public class PolicySetCompiler {
 
         val applicabilityAndVoter = PolicySetUtil.compileApplicabilityAndVoter(isApplicable, voterAndCoverage.voter(),
                 metadata);
-        val coverageVoter         = new SchemaAndTargetHits(voterAndCoverage.coverageVoter(), schemaValidator,
-                TargetExpressionCompiler.compileTarget(policySet.target(), ctx), policySet.targetLocation());
+        val coverageVoter         = new SchemaAndForExpressionHits(voterAndCoverage.coverageVoter(), schemaValidator,
+                ForExpressionCompiler.compileForExpression(policySet.forExpression(), ctx),
+                policySet.forExpressionLocation());
         return new CompiledPolicySet(isApplicable, voterAndCoverage.voter(), applicabilityAndVoter, coverageVoter,
                 metadata);
     }
@@ -128,21 +129,21 @@ public class PolicySetCompiler {
 
     /**
      * The coverage voter of a policy set with a hit for each enforced schema it
-     * evaluates and the hit of its target alone. The vote and the coverage of
+     * evaluates and the hit of its for-expression alone. The vote and the coverage of
      * the policies come from the coverage voter of the combining algorithm,
-     * which knows the schemas and the target only together.
+     * which knows the schemas and the for-expression only together.
      */
-    record SchemaAndTargetHits(
+    record SchemaAndForExpressionHits(
             CoverageVoter coverageVoter,
             CompiledExpression schemaValidator,
-            CompiledExpression target,
-            @Nullable SourceLocation targetLocation) implements CoverageVoter {
+            CompiledExpression forExpression,
+            @Nullable SourceLocation forExpressionLocation) implements CoverageVoter {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
             val result = coverageVoter.evaluate(ctx);
             if (!(result
-                    .coverage() instanceof PolicySetCoverage(var voter, var ignoredSchemaHits, var ignoredTargetHit, var policyCoverages))) {
+                    .coverage() instanceof PolicySetCoverage(var voter, var ignoredSchemaHits, var ignoredForExpressionHit, var policyCoverages))) {
                 return result;
             }
             val schemaHits = new ArrayList<ConditionHit>();
@@ -150,22 +151,22 @@ public class PolicySetCompiler {
                     ? SchemaValidatorCompiler.recordSchemaHits(validator, ctx, schemaHits)
                     : schemaValidator;
             return new VoteResultWithCoverage(result.voteResult(),
-                    new PolicySetCoverage(voter, schemaHits, targetHit(schemas, ctx), policyCoverages));
+                    new PolicySetCoverage(voter, schemaHits, forExpressionHit(schemas, ctx), policyCoverages));
         }
 
         // As in the applicability of the set, schemas that refuse the subscription
-        // leave the target unevaluated, also when the set has none.
-        private TargetHit targetHit(CompiledExpression schemas, EvaluationContext ctx) {
+        // leave the for-expression unevaluated, also when the set has none.
+        private ForExpressionHit forExpressionHit(CompiledExpression schemas, EvaluationContext ctx) {
             if (Value.FALSE.equals(schemas)) {
-                return Coverage.NO_TARGET_HIT;
+                return Coverage.FOR_EXPRESSION_NOT_EVALUATED;
             }
-            if (targetLocation == null) {
-                return Coverage.BLANK_TARGET_HIT;
+            if (forExpressionLocation == null) {
+                return Coverage.NO_FOR_EXPRESSION;
             }
-            return switch (target) {
-            case Value match            -> new TargetResult(match, targetLocation);
-            case PureOperator operator  -> new TargetResult(operator.evaluate(ctx), targetLocation);
-            case StreamOperator ignored -> Coverage.NO_TARGET_HIT;
+            return switch (forExpression) {
+            case Value match            -> new ForExpressionResult(match, forExpressionLocation);
+            case PureOperator operator  -> new ForExpressionResult(operator.evaluate(ctx), forExpressionLocation);
+            case StreamOperator ignored -> Coverage.FOR_EXPRESSION_NOT_EVALUATED;
             };
         }
     }

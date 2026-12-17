@@ -239,7 +239,7 @@ The language server provides semantic token highlighting for both file types.
 
 #### Validation
 
-**SAPL files** are validated for syntax errors (ANTLR parse errors) and semantic rules such as attribute access being forbidden in target and schema expressions.
+**SAPL files** are validated for syntax errors (ANTLR parse errors) and semantic rules such as attribute access being forbidden in for-expressions and schema expressions.
 
 **SAPLTest files** are validated for syntax errors, duplicate requirement names, and duplicate scenario names within a requirement.
 
