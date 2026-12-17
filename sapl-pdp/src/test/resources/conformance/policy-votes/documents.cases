@@ -1,0 +1,396 @@
+Document-level schema checks and policy-set decisions produced by the Java compiler and live broker.
+
+=== one of the subject schemas must pass, and every other element must pass
+subject enforced schema {"type":"integer"}
+subject enforced schema {"type":"string"}
+action enforced schema {"const":"testAction"}
+resource schema {"type":"array"}
+policy "office domain" permit <office.open>;
+---
+given office.open=true
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given office.open=false
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== a closed employee schema prevents attribute access
+subject enforced schema {"type":"object"}
+policy "employees only" permit <office.open>;
+---
+given office.open=true
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given office.open=error
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== a schema references the schema of a PDP variable by its name
+subject enforced schema {"$ref":"sapl:variable:employee"}
+policy "staff" permit true;
+---
+variables {"employee":{"const":"alice"}}
+subscription {"subject":"alice","action":"enter","resource":"office"}
+given
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== a folded configuration schema can be used as an enforced guard
+subject enforced schema selectedSchema
+policy "staff" permit true;
+---
+variables {"selectedSchema":{"type":"boolean"}}
+given
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== a missing environment is not compliant, so the schema rules the policy out
+environment enforced schema {"type":"object"}
+policy "room" permit <office.open>;
+---
+subscription {"subject":"alice","action":"enter","resource":"office"}
+given office.open=true
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given office.open=false
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== descriptive schemas do not restrict a policy
+subject schema {"type":"integer"}
+policy "descriptive" suspend true; advice "ask"
+---
+given
+decision {"decision":"SUSPEND","obligations":[],"advice":["ask"]}
+
+=== staff votes with first
+set "staff" first or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== staff votes with priority deny
+set "staff" priority deny or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== staff votes with priority permit
+set "staff" priority permit or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== staff votes with priority suspend
+set "staff" priority suspend or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== staff votes with unanimous
+set "staff" unanimous or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== staff votes with unanimous strict
+set "staff" unanimous strict or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== staff votes with unique
+set "staff" unique or deny errors propagate
+policy "assigned" permit <staff.allowed>; obligation "record"
+policy "review" suspend <staff.hold>; advice "contact"
+policy "barred" deny <staff.blocked>; transform "blocked"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["record"],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"blocked"}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== the same effect merges obligations and advice
+set "log" unanimous or abstain errors propagate
+policy "front" permit <staff.allowed>; obligation "log" advice "front"
+policy "back" permit <staff.hold>; obligation "log" advice "back"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":["front"]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":["back"]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":["front"]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"PERMIT","obligations":["log","log"],"advice":["front","back"]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":["back"]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"PERMIT","obligations":["log","log"],"advice":["front","back"]}
+
+=== strict agreement includes the transformed resource and constraints
+set "log" unanimous strict or suspend errors propagate
+policy "front" permit <staff.allowed>; transform "room"
+policy "back" permit <staff.hold>; transform "garden"
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"room"}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"garden"}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"room"}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"garden"}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== first abstains on its first error with the configured error mode
+set "review" first or suspend errors abstain
+policy "one" permit <staff.allowed>;
+policy "two" deny <staff.blocked>;
+---
+given staff.allowed=false staff.hold=false staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=false
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=false staff.blocked=true
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=false
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=true staff.blocked=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=true staff.blocked=true
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given staff.allowed=error staff.hold=false staff.blocked=true
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given staff.allowed=true staff.hold=error staff.blocked=false
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given staff.allowed=false staff.hold=false staff.blocked=error
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== the set target cannot apply its default outside its domain
+subject enforced schema {"type":"string"}
+set "domain" priority permit or suspend errors propagate for action == "different"
+policy "one" permit <staff.allowed>;
+---
+given staff.allowed=true
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given staff.allowed=error
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== set declarations are visible within their member policies
+set "assignment" unique or abstain errors propagate for subject == "testSubject"
+var assigned = <staff.allowed>;
+policy "one" permit assigned; obligation subject
+policy "two" deny !assigned;
+---
+given staff.allowed=true
+decision {"decision":"PERMIT","obligations":["testSubject"],"advice":[]}
+given staff.allowed=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given staff.allowed=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an enforced set header admits a matching request without an explicit target
+subject enforced schema {"type":"string"}
+set "staff" first or deny
+policy "admission" permit
+---
+given
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== a failing enforced set header with no explicit target leaves the set outside its own default
+subject enforced schema {"type":"number"}
+set "staff" first or deny
+policy "admission" permit
+---
+given
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== an absent environment fails an enforced set header with no explicit target
+environment enforced schema {"type":"object"}
+set "staff" first or deny
+policy "admission" permit
+---
+subscription {"subject":"alice","action":"enter","resource":"office"}
+given
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== documentation on a set with no explicit target leaves admission independent of validation
+subject schema {"type":"number"}
+set "staff" first or deny
+policy "admission" permit
+---
+given
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== an explicit false target rules out a set whose enforced header an absent environment fails
+environment enforced schema {"type":"object"}
+set "staff" first or deny for action == "manage"
+policy "admission" permit
+---
+subscription {"subject":"alice","action":"enter","resource":"office"}
+given
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}

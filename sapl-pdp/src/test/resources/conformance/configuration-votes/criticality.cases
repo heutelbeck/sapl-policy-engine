@@ -1,0 +1,91 @@
+The possible effects carried by nested indeterminate decisions.
+
+=== a static critical permit error carries only the priority outcome reached before a later denial
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "access" priority permit or abstain errors propagate
+policy "bad quota" permit 1 / 0 == 0;
+policy "locked" deny true;
+--- document ---
+policy "staff" permit true;
+---
+given
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== a constant unanimous collision also retains the potential of the remaining permits
+{"algorithm":{"votingMode":"PRIORITY_PERMIT","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "access" unanimous strict or abstain errors propagate
+policy "one" deny true; obligation "desk"
+policy "two" deny true; obligation "floor"
+policy "three" permit true;
+--- document ---
+policy "supervisor" suspend true;
+---
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== first remembers a deny tail even if a closed policy makes the tail unreachable
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "doors" first or abstain errors propagate
+policy "error" permit <office.open>;
+policy "skipped deny" deny false;
+--- document ---
+policy "staff" permit true;
+---
+given office.open=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given office.open=true
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== a static set reaching its first error can still have a deny fallback
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "doors" first or deny errors propagate
+policy "error" permit 1/0 == 0;
+policy "skipped" suspend true;
+--- document ---
+policy "staff" permit true;
+---
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a set target error retains the set default and all member effects
+{"algorithm":{"votingMode":"PRIORITY_SUSPEND","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "area" unique or suspend errors propagate for subject + 1 > 0
+policy "admission" permit <office.open>;
+--- document ---
+policy "staff" permit true;
+---
+given office.open=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a priority set propagates the only error when the other policy abstains
+{"algorithm":{"votingMode":"UNANIMOUS","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "entry" priority permit or deny errors propagate
+policy "alarm" deny <office.alarm>;
+policy "inspection" suspend <office.inspection>;
+---
+given office.alarm=error office.inspection=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.alarm=false office.inspection=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.alarm=false office.inspection=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+
+=== an abstaining permit policy adds no possible permit to a failed deny policy
+{"algorithm":{"votingMode":"PRIORITY_PERMIT","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+--- document ---
+set "entry" priority deny or abstain errors propagate
+policy "alarm" deny <office.alarm>;
+policy "exception" permit <office.exception>;
+--- document ---
+policy "inspection" suspend true;
+---
+given office.alarm=error office.exception=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}

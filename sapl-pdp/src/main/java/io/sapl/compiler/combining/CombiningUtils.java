@@ -124,21 +124,6 @@ public class CombiningUtils {
     }
 
     /**
-     * Evaluates the applicability of a document. The expression is a constant
-     * or a pure operator.
-     *
-     * @param isApplicableExpression the compiled applicability expression
-     * @param ctx the evaluation context
-     * @return the value of the expression
-     */
-    public static Value evaluateApplicability(CompiledExpression isApplicableExpression, EvaluationContext ctx) {
-        if (isApplicableExpression instanceof Value v) {
-            return v;
-        }
-        return ((PureOperator) isApplicableExpression).evaluate(ctx);
-    }
-
-    /**
      * Views an array as a list of the element type the caller expects.
      *
      * @param <T> the element type

@@ -1,0 +1,316 @@
+Policy-set decisions with mixed constant, subscription and attribute conditions.
+
+=== a policy outside the subscription domain cannot erase an indeterminate attendance check
+set "office" priority permit or deny errors propagate
+policy "attempt" deny <badge.revoked>;
+policy "different office" suspend action == "close"; <office.review>;
+---
+given badge.revoked=error office.review=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given badge.revoked=true office.review=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given badge.revoked=false office.review=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+
+=== a known role and a streaming schedule are combined before a pure error
+set "office" priority permit or deny errors propagate
+policy "unreadable device type" deny subject + 1 > 0; <office.ready>;
+policy "scheduled review" suspend <office.review>;
+---
+given office.ready=false office.review=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.ready=false office.review=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.ready=false office.review=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=true office.review=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=true office.review=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.ready=true office.review=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=error office.review=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=error office.review=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.ready=error office.review=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a true role with no attendance abstains before a policy with an undefined role
+set "office" priority permit or deny errors propagate
+policy "unknown role" deny subject + 1 > 0; <office.ready>;
+policy "attendance" suspend subject == "testSubject"; <office.review>;
+---
+given office.ready=false office.review=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.ready=false office.review=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.ready=false office.review=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=true office.review=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=true office.review=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.ready=true office.review=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=error office.review=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.ready=error office.review=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.ready=error office.review=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== mixed access requirements and transformation errors with first
+set "office" first or deny errors propagate
+policy "switch" permit subject == "testSubject"; <office.open>; obligation "check door"
+policy "role" deny action + 1 > 0; <access.role>; advice "contact staff"
+policy "logged" permit action == "testAction"; obligation "log"
+policy "staff" suspend subject == "guest"; transform "waiting room"
+---
+given office.open=false access.role=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=false
+decision {"decision":"PERMIT","obligations":["check door"],"advice":[]}
+given office.open=true access.role=true
+decision {"decision":"PERMIT","obligations":["check door"],"advice":[]}
+given office.open=true access.role=error
+decision {"decision":"PERMIT","obligations":["check door"],"advice":[]}
+given office.open=error access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== mixed access requirements and transformation errors with unanimous
+set "office" unanimous or deny errors propagate
+policy "switch" permit subject == "testSubject"; <office.open>; obligation "check door"
+policy "role" deny action + 1 > 0; <access.role>; advice "contact staff"
+policy "logged" permit action == "testAction"; obligation "log"
+policy "staff" suspend subject == "guest"; transform "waiting room"
+---
+given office.open=false access.role=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=false
+decision {"decision":"PERMIT","obligations":["log","check door"],"advice":[]}
+given office.open=true access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== mixed access requirements and transformation errors with unique
+set "office" unique or deny errors propagate
+policy "switch" permit subject == "testSubject"; <office.open>; obligation "check door"
+policy "role" deny action + 1 > 0; <access.role>; advice "contact staff"
+policy "logged" permit action == "testAction"; obligation "log"
+policy "staff" suspend subject == "guest"; transform "waiting room"
+---
+given office.open=false access.role=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== mixed access requirements and transformation errors with priority permit
+set "office" priority permit or deny errors propagate
+policy "switch" permit subject == "testSubject"; <office.open>; obligation "check door"
+policy "role" deny action + 1 > 0; <access.role>; advice "contact staff"
+policy "logged" permit action == "testAction"; obligation "log"
+policy "staff" suspend subject == "guest"; transform "waiting room"
+---
+given office.open=false access.role=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false access.role=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false access.role=error
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true access.role=false
+decision {"decision":"PERMIT","obligations":["log","check door"],"advice":[]}
+given office.open=true access.role=true
+decision {"decision":"PERMIT","obligations":["log","check door"],"advice":[]}
+given office.open=true access.role=error
+decision {"decision":"PERMIT","obligations":["log","check door"],"advice":[]}
+given office.open=error access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== mixed access requirements and transformation errors with unanimous strict
+set "office" unanimous strict or deny errors propagate
+policy "switch" permit subject == "testSubject"; <office.open>; obligation "check door"
+policy "role" deny action + 1 > 0; <access.role>; advice "contact staff"
+policy "logged" permit action == "testAction"; obligation "log"
+policy "staff" suspend subject == "guest"; transform "waiting room"
+---
+given office.open=false access.role=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error access.role=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a constant, a subscription and a streaming obligation with first
+set "office" first or deny errors propagate
+policy "door" permit <office.open>; obligation "door"
+policy "terms" permit true; obligation "terms"
+policy "employee" permit subject == "testSubject"; obligation "employee"
+---
+given office.open=true
+decision {"decision":"PERMIT","obligations":["door"],"advice":[]}
+given office.open=false
+decision {"decision":"PERMIT","obligations":["terms"],"advice":[]}
+given office.open=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a constant, a subscription and a streaming obligation with unanimous
+set "office" unanimous or deny errors propagate
+policy "door" permit <office.open>; obligation "door"
+policy "terms" permit true; obligation "terms"
+policy "employee" permit subject == "testSubject"; obligation "employee"
+---
+given office.open=true
+decision {"decision":"PERMIT","obligations":["terms","employee","door"],"advice":[]}
+given office.open=false
+decision {"decision":"PERMIT","obligations":["terms","employee"],"advice":[]}
+given office.open=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a constant, a subscription and a streaming obligation with priority permit
+set "office" priority permit or deny errors propagate
+policy "door" permit <office.open>; obligation "door"
+policy "terms" permit true; obligation "terms"
+policy "employee" permit subject == "testSubject"; obligation "employee"
+---
+given office.open=true
+decision {"decision":"PERMIT","obligations":["terms","employee","door"],"advice":[]}
+given office.open=false
+decision {"decision":"PERMIT","obligations":["terms","employee"],"advice":[]}
+given office.open=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a constant, a subscription and a streaming obligation with unanimous strict
+set "office" unanimous strict or deny errors propagate
+policy "door" permit <office.open>; obligation "door"
+policy "terms" permit true; obligation "terms"
+policy "employee" permit subject == "testSubject"; obligation "employee"
+---
+given office.open=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a constant, a subscription and a streaming obligation with unique
+set "office" unique or deny errors propagate
+policy "door" permit <office.open>; obligation "door"
+policy "terms" permit true; obligation "terms"
+policy "employee" permit subject == "testSubject"; obligation "employee"
+---
+given office.open=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== two documents agree on the decision but set a distinct resource with priority suspend
+set "office" priority suspend or deny errors propagate
+policy "index" permit subject == "testSubject"; transform "first"
+policy "local" permit <office.open>; transform "second"
+policy "service" suspend <service.held>;
+---
+given office.open=false service.held=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"first"}
+given office.open=false service.held=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true service.held=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true service.held=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+
+=== two documents agree on the decision but set a distinct resource with priority permit
+set "office" priority permit or deny errors propagate
+policy "index" permit subject == "testSubject"; transform "first"
+policy "local" permit <office.open>; transform "second"
+policy "service" suspend <service.held>;
+---
+given office.open=false service.held=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"first"}
+given office.open=false service.held=true
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"first"}
+given office.open=true service.held=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true service.held=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== two documents agree on the decision but set a distinct resource with unanimous
+set "office" unanimous or deny errors propagate
+policy "index" permit subject == "testSubject"; transform "first"
+policy "local" permit <office.open>; transform "second"
+policy "service" suspend <service.held>;
+---
+given office.open=false service.held=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"first"}
+given office.open=false service.held=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true service.held=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true service.held=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== two documents agree on the decision but set a distinct resource with unanimous strict
+set "office" unanimous strict or deny errors propagate
+policy "index" permit subject == "testSubject"; transform "first"
+policy "local" permit <office.open>; transform "second"
+policy "service" suspend <service.held>;
+---
+given office.open=false service.held=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"first"}
+given office.open=false service.held=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true service.held=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true service.held=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}

@@ -1,0 +1,668 @@
+Votes from complete PDP configurations and the production Java combining algorithm.
+
+=== employee entry and alarm configuration under PRIORITY_DENY
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "employee access" first or abstain errors propagate for resource == "testResource"
+policy "badge" permit <office.open>; obligation "log"
+policy "approval" suspend <office.review>; advice "contact"
+--- document ---
+policy "building alarm" deny <office.alarm>; transform "exit"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+snapshot
+vote pending
+reads office.open@109
+snapshot office.open=true
+vote pending
+reads office.alarm@29 office.open@109
+snapshot office.review=true
+vote pending
+reads office.open@109
+snapshot office.open=false office.review=false office.alarm=false
+vote {"decision":"DENY","obligations":[],"advice":[]}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=false office.alarm=true
+vote {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=true office.alarm=false
+vote {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+reads office.alarm@29 office.open@109 office.review@167
+
+=== employee entry and alarm configuration under PRIORITY_PERMIT
+{"algorithm":{"votingMode":"PRIORITY_PERMIT","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "employee access" first or abstain errors propagate for resource == "testResource"
+policy "badge" permit <office.open>; obligation "log"
+policy "approval" suspend <office.review>; advice "contact"
+--- document ---
+policy "building alarm" deny <office.alarm>; transform "exit"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+snapshot
+vote pending
+reads office.open@109
+snapshot office.open=true
+vote pending
+reads office.alarm@29 office.open@109
+snapshot office.review=true
+vote pending
+reads office.open@109
+snapshot office.open=false office.review=false office.alarm=false
+vote {"decision":"DENY","obligations":[],"advice":[]}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=false office.alarm=true
+vote {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=true office.alarm=false
+vote {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+reads office.alarm@29 office.open@109 office.review@167
+
+=== employee entry and alarm configuration under PRIORITY_SUSPEND
+{"algorithm":{"votingMode":"PRIORITY_SUSPEND","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "employee access" first or abstain errors propagate for resource == "testResource"
+policy "badge" permit <office.open>; obligation "log"
+policy "approval" suspend <office.review>; advice "contact"
+--- document ---
+policy "building alarm" deny <office.alarm>; transform "exit"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+snapshot
+vote pending
+reads office.open@109
+snapshot office.open=true
+vote pending
+reads office.alarm@29 office.open@109
+snapshot office.review=true
+vote pending
+reads office.open@109
+snapshot office.open=false office.review=false office.alarm=false
+vote {"decision":"DENY","obligations":[],"advice":[]}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=false office.alarm=true
+vote {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=true office.alarm=false
+vote {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+reads office.alarm@29 office.open@109 office.review@167
+
+=== employee entry and alarm configuration under UNANIMOUS
+{"algorithm":{"votingMode":"UNANIMOUS","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "employee access" first or abstain errors propagate for resource == "testResource"
+policy "badge" permit <office.open>; obligation "log"
+policy "approval" suspend <office.review>; advice "contact"
+--- document ---
+policy "building alarm" deny <office.alarm>; transform "exit"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+snapshot
+vote pending
+reads office.open@109
+snapshot office.open=true
+vote pending
+reads office.alarm@29 office.open@109
+snapshot office.review=true
+vote pending
+reads office.open@109
+snapshot office.open=false office.review=false office.alarm=false
+vote {"decision":"DENY","obligations":[],"advice":[]}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=false office.alarm=true
+vote {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=true office.alarm=false
+vote {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+reads office.alarm@29 office.open@109 office.review@167
+
+=== employee entry and alarm configuration under UNANIMOUS_STRICT
+{"algorithm":{"votingMode":"UNANIMOUS_STRICT","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "employee access" first or abstain errors propagate for resource == "testResource"
+policy "badge" permit <office.open>; obligation "log"
+policy "approval" suspend <office.review>; advice "contact"
+--- document ---
+policy "building alarm" deny <office.alarm>; transform "exit"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+snapshot
+vote pending
+reads office.open@109
+snapshot office.open=true
+vote pending
+reads office.alarm@29 office.open@109
+snapshot office.review=true
+vote pending
+reads office.open@109
+snapshot office.open=false office.review=false office.alarm=false
+vote {"decision":"DENY","obligations":[],"advice":[]}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=false office.alarm=true
+vote {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=true office.alarm=false
+vote {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+reads office.alarm@29 office.open@109 office.review@167
+
+=== employee entry and alarm configuration under UNIQUE
+{"algorithm":{"votingMode":"UNIQUE","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "employee access" first or abstain errors propagate for resource == "testResource"
+policy "badge" permit <office.open>; obligation "log"
+policy "approval" suspend <office.review>; advice "contact"
+--- document ---
+policy "building alarm" deny <office.alarm>; transform "exit"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+snapshot
+vote pending
+reads office.open@109
+snapshot office.open=true
+vote pending
+reads office.alarm@29 office.open@109
+snapshot office.review=true
+vote pending
+reads office.open@109
+snapshot office.open=false office.review=false office.alarm=false
+vote {"decision":"DENY","obligations":[],"advice":[]}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=false office.alarm=true
+vote {"decision":"DENY","obligations":[],"advice":[],"resource":"exit"}
+reads office.alarm@29 office.open@109 office.review@167
+snapshot office.open=false office.review=true office.alarm=false
+vote {"decision":"SUSPEND","obligations":[],"advice":["contact"]}
+reads office.alarm@29 office.open@109 office.review@167
+
+=== configuration with no documents and default DENY
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+---
+given
+decision {"decision":"DENY","obligations":[],"advice":[]}
+
+=== configuration with no documents and default PERMIT
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"PERMIT","errorHandling":"PROPAGATE"}}
+---
+given
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== configuration with no documents and default SUSPEND
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"SUSPEND","errorHandling":"PROPAGATE"}}
+---
+given
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+
+=== configuration with no documents and default ABSTAIN
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"ABSTAIN","errorHandling":"PROPAGATE"}}
+---
+given
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== an indeterminate first set retains the potential of unreached members
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "clearance" first or suspend errors propagate
+policy "badge" permit <office.open>;
+policy "review" suspend <office.review>;
+policy "alarm" deny <office.alarm>;
+--- document ---
+policy "on duty" permit action == "testAction"; obligation "supervise"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an indeterminate unanimous set retains the potential of unreached members
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "clearance" unanimous or suspend errors propagate
+policy "badge" permit <office.open>;
+policy "review" suspend <office.review>;
+policy "alarm" deny <office.alarm>;
+--- document ---
+policy "on duty" permit action == "testAction"; obligation "supervise"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an indeterminate unanimous strict set retains the potential of unreached members
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "clearance" unanimous strict or suspend errors propagate
+policy "badge" permit <office.open>;
+policy "review" suspend <office.review>;
+policy "alarm" deny <office.alarm>;
+--- document ---
+policy "on duty" permit action == "testAction"; obligation "supervise"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an indeterminate unique set retains the potential of unreached members
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "clearance" unique or suspend errors propagate
+policy "badge" permit <office.open>;
+policy "review" suspend <office.review>;
+policy "alarm" deny <office.alarm>;
+--- document ---
+policy "on duty" permit action == "testAction"; obligation "supervise"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an indeterminate priority permit set retains the potential of unreached members
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "clearance" priority permit or suspend errors propagate
+policy "badge" permit <office.open>;
+policy "review" suspend <office.review>;
+policy "alarm" deny <office.alarm>;
+--- document ---
+policy "on duty" permit action == "testAction"; obligation "supervise"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["supervise"],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a default denial from a set is a concrete document vote
+{"algorithm":{"votingMode":"PRIORITY_PERMIT","defaultDecision":"DENY","errorHandling":"PROPAGATE"},"variables":{"employee":"testSubject"}}
+--- document ---
+set "alarm" unique or deny errors propagate
+policy "lock" deny <office.open>;
+--- document ---
+policy "staff" permit subject == employee; obligation "log"
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"PERMIT","obligations":["log"],"advice":[]}
+snapshot office.open=true
+vote {"decision":"PERMIT","obligations":["log"],"advice":[]}
+reads office.open@63
+snapshot office.open=false
+vote {"decision":"PERMIT","obligations":["log"],"advice":[]}
+reads office.open@63
+
+=== a nested set outside the request domain cannot activate the set default
+{"algorithm":{"votingMode":"UNANIMOUS","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "another facility" priority permit or permit errors propagate for resource == "building"
+policy "only" permit <office.open>;
+--- document ---
+policy "working" suspend <office.review>;
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+
+=== an unreferenced policy cannot grant authority after a set target errors
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "faulty limits" first or abstain errors propagate for action + 1 > 0
+policy "denial" deny <office.alarm>;
+--- document ---
+policy "staff" permit <office.open>;
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an inner default does not replace an accepted error
+{"algorithm":{"votingMode":"PRIORITY_PERMIT","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "sensors" first or permit errors abstain
+policy "armed" deny <office.open>;
+--- document ---
+policy "fallback" suspend <office.review>;
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+
+=== a single concrete transformation carries only its winning effect
+{"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"}}
+--- document ---
+set "work" priority permit or abstain errors propagate
+policy "attendance" permit <office.open>; transform "desk"
+policy "alternative" deny <office.alarm>;
+--- document ---
+policy "suspend" suspend <office.review>;
+---
+given office.open=false office.review=false office.alarm=false
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=false office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=false office.review=true office.alarm=true
+decision {"decision":"DENY","obligations":[],"advice":[]}
+given office.open=true office.review=false office.alarm=false
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"desk"}
+given office.open=true office.review=false office.alarm=true
+decision {"decision":"PERMIT","obligations":[],"advice":[],"resource":"desk"}
+given office.open=true office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=true office.review=true office.alarm=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=false
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=false office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=false
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.open=error office.review=true office.alarm=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}

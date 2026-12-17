@@ -22,9 +22,12 @@ import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.compilePolicySet;
 import static io.sapl.util.SaplTesting.evaluationContext;
 import static io.sapl.util.SaplTesting.parseSubscription;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -35,6 +38,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.compiler.expressions.CompilerOptions;
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -84,6 +89,27 @@ class CrossStratumKleeneTests {
         val compiled = compileWithNaiveIndex(algorithm, body);
         val ctx      = subscriptionWithPure("true");
         assertStreamPathEquivalence(compiled, Map.of("test.attr", streamValue), ctx, expected);
+    }
+
+    @MethodSource("algorithms")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a policy whose pure stratum errors decides without reading its constraints")
+    void whenPureStratumErrorsThenConstraintsAreNeverRead(String algorithmName, String algorithm) {
+        val compiled = compileWithNaiveIndex(algorithm, "subject.pure; <test.attr>; obligation <test.note>");
+        val unbound  = subscriptionWithPure("42");
+        val named    = compiled.applicabilityAndVote().evaluate(unbound).attributeDependencies();
+        val bindings = new HashMap<AttributeFinderInvocation, AttributeBinding>();
+        for (val invocation : named.invocations()) {
+            if ("test.attr".equals(invocation.attributeName().full())) {
+                bindings.put(invocation, new AttributeBinding(Value.TRUE, Instant.EPOCH));
+            }
+        }
+        val result = compiled.applicabilityAndVote().evaluate(unbound.withAttributeBindings(bindings));
+        val read   = result.attributeDependencies().invocations().stream()
+                .map(invocation -> invocation.attributeName().full()).toList();
+        assertThat(result.vote()).as("vote of the set").isNotNull()
+                .extracting(vote -> vote.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
+        assertThat(read).as("attributes read").containsExactly("test.attr");
     }
 
     private static CompiledPolicySet compileWithNaiveIndex(String algorithm, String body) {
@@ -159,7 +185,7 @@ class CrossStratumKleeneTests {
         return args.stream();
     }
 
-    private static List<Arguments> algorithms() {
+    static List<Arguments> algorithms() {
         return List.of(arguments("priority", "priority permit or abstain errors propagate"),
                 arguments("unanimous", "unanimous or abstain errors propagate"),
                 arguments("unique", "unique or abstain errors propagate"));

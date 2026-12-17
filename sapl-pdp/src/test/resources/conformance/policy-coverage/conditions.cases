@@ -1,0 +1,279 @@
+Condition coverage in ordinary and low-latency rounds.
+
+=== lazy and eager discovery stop reporting hits at the same missing condition
+policy "door" permit <office.onDuty>; <office.verified>; obligation <office.note>
+---
+given
+lazy pending
+hits 2
+reads office.onDuty@21
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 2 0@21:36=error 1@38:55=error
+eager pending
+hits 2
+reads office.onDuty@21
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 2 0@21:36=error 1@38:55=error
+given office.verified=false
+lazy pending
+hits 2
+reads office.onDuty@21
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=error 1@38:55=false
+eager pending
+hits 2
+reads office.onDuty@21
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=error 1@38:55=false
+given office.onDuty=false office.verified=true
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=false
+reads office.onDuty@21
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=false
+reads office.onDuty@21
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=false
+given office.onDuty=true office.verified=false
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=true 1@38:55=false
+reads office.onDuty@21 office.verified@38
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=true 1@38:55=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=true 1@38:55=false
+reads office.onDuty@21 office.verified@38
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@21:36=true 1@38:55=false
+given office.onDuty=true office.verified=true office.note="log"
+lazy {"decision":"PERMIT","obligations":["log"],"advice":[]}
+hits 2 0@21:36=true 1@38:55=true
+reads office.note@68 office.onDuty@21 office.verified@38
+first {"decision":"PERMIT","obligations":["log"],"advice":[]}
+hits 2 0@21:36=true 1@38:55=true
+eager {"decision":"PERMIT","obligations":["log"],"advice":[]}
+hits 2 0@21:36=true 1@38:55=true
+reads office.note@68 office.onDuty@21 office.verified@38
+first {"decision":"PERMIT","obligations":["log"],"advice":[]}
+hits 2 0@21:36=true 1@38:55=true
+
+=== the authored statement index survives stratum ordering and declarations
+policy "badge" suspend
+  var member = subject;
+  <office.onDuty>;
+  true;
+  member == "testSubject";
+  advice resource
+---
+given
+lazy pending
+hits 3 1@68:72=true 2@76:99=true
+reads office.onDuty@49
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=error
+eager pending
+hits 3 1@68:72=true 2@76:99=true
+reads office.onDuty@49
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=error
+given office.onDuty=true
+lazy {"decision":"SUSPEND","obligations":[],"advice":["testResource"]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=true
+reads office.onDuty@49
+first {"decision":"SUSPEND","obligations":[],"advice":["testResource"]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=true
+eager {"decision":"SUSPEND","obligations":[],"advice":["testResource"]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=true
+reads office.onDuty@49
+first {"decision":"SUSPEND","obligations":[],"advice":["testResource"]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=true
+given office.onDuty=false
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=false
+reads office.onDuty@49
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=false
+reads office.onDuty@49
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@68:72=true 2@76:99=true 0@49:64=false
+
+=== a false before the stream prevents all finder enrollments
+policy "closed" deny <office.open>; false; <office.verified>;
+---
+given
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+reads
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+reads
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+given office.open=true office.verified=true
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+reads
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+reads
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 1@36:41=false
+
+=== a later false may dominate a carried error
+policy "lease" permit subject; <office.open>; <office.valid>;
+---
+given
+lazy pending
+hits 3 0@22:29=error
+reads office.open@31
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=error 2@46:60=error
+eager pending
+hits 3 0@22:29=error
+reads office.open@31
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=error 2@46:60=error
+given office.open=true office.valid=false
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=false
+reads office.open@31 office.valid@46
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=false
+reads office.open@31 office.valid@46
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=false
+given office.open=true office.valid=true
+lazy {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=true
+reads office.open@31 office.valid@46
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=true
+eager {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=true
+reads office.open@31 office.valid@46
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=true 2@46:60=true
+given office.open=error office.valid=true
+lazy {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=error 2@46:60=true
+reads office.open@31 office.valid@46
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=error 2@46:60=true
+eager {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=error 2@46:60=true
+reads office.open@31 office.valid@46
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 3 0@22:29=error 1@31:44=error 2@46:60=true
+
+=== a completed body can still wait for its constraints
+policy "visit" permit action == "testAction";
+  obligation <office.note>
+  advice <office.tip>
+  transform environment
+---
+given
+lazy pending
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"PERMIT","obligations":[],"advice":[],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+eager pending
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"PERMIT","obligations":[],"advice":[],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+given office.note="log"
+lazy pending
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"PERMIT","obligations":["log"],"advice":[],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+eager pending
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"PERMIT","obligations":["log"],"advice":[],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+given office.note="log" office.tip="quiet"
+lazy {"decision":"PERMIT","obligations":["log"],"advice":["quiet"],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"PERMIT","obligations":["log"],"advice":["quiet"],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+eager {"decision":"PERMIT","obligations":["log"],"advice":["quiet"],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"PERMIT","obligations":["log"],"advice":["quiet"],"resource":"testEnvironment"}
+hits 1 0@22:44=true
+given office.note=error office.tip="quiet"
+lazy {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 1 0@22:44=true
+eager {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 1 0@22:44=true
+reads office.note@59 office.tip@82
+first {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+hits 1 0@22:44=true
+
+=== a policy without conditions can decide without a finder
+policy "empty" deny
+---
+given
+lazy {"decision":"DENY","obligations":[],"advice":[]}
+hits 0
+reads
+first {"decision":"DENY","obligations":[],"advice":[]}
+hits 0
+eager {"decision":"DENY","obligations":[],"advice":[]}
+hits 0
+reads
+first {"decision":"DENY","obligations":[],"advice":[]}
+hits 0
+
+=== a badge lookup keeps its receiver and the room passed as its argument
+policy "badge access" permit subject.<office.badge(resource)>; |<office.open>;
+---
+given @subject.<office.badge(resource)>=true ^office.open=true
+lazy {"decision":"PERMIT","obligations":[],"advice":[]}
+hits 2 0@29:61=true 1@63:77=true
+reads ^office.open@63 office.badge@36
+first {"decision":"PERMIT","obligations":[],"advice":[]}
+hits 2 0@29:61=true 1@63:77=true
+eager {"decision":"PERMIT","obligations":[],"advice":[]}
+hits 2 0@29:61=true 1@63:77=true
+reads ^office.open@63 office.badge@36
+first {"decision":"PERMIT","obligations":[],"advice":[]}
+hits 2 0@29:61=true 1@63:77=true
+given @subject.<office.badge(resource)>=false ^office.open=true
+lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@29:61=false
+reads office.badge@36
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@29:61=false
+eager {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@29:61=false
+reads office.badge@36
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@29:61=false
+given @subject.<office.badge(action)>=true ^office.open=false
+lazy pending
+hits 2
+reads office.badge@36
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@29:61=error 1@63:77=false
+eager pending
+hits 2
+reads office.badge@36
+first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+hits 2 0@29:61=error 1@63:77=false

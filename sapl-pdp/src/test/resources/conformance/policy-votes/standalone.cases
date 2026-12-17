@@ -1,0 +1,111 @@
+Results of individual policies after one complete repository publication at subscription start.
+
+=== simple grant
+policy "emergency care" permit true;
+---
+given
+decision {"decision":"PERMIT","obligations":[],"advice":[]}
+
+=== refusal and transformed resource
+policy "suspended patient" deny subject == "testSubject"; obligation "audit" advice "contact" transform {"id":resource}
+---
+given
+decision {"decision":"DENY","obligations":["audit"],"advice":["contact"],"resource":{"id":"testResource"}}
+
+=== pause
+policy "pending confirmation" suspend <office.verified>;
+---
+given office.verified=true
+decision {"decision":"SUSPEND","obligations":[],"advice":[]}
+given office.verified=false
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== conditions and declarations in source order
+policy "active staff" permit
+  var person = subject;
+  var active = <office.active>;
+  active;
+  person == "testSubject";
+  obligation {"staff":person}
+  advice <office.note>
+  transform resource
+---
+given office.active=true office.note="check"
+decision {"decision":"PERMIT","obligations":[{"staff":"testSubject"}],"advice":["check"],"resource":"testResource"}
+given office.active=false office.note=error
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given office.active=true office.note=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a false stream dominates an invalid pure condition
+policy "false wins" permit subject; <office.open>; obligation <office.report>
+---
+given office.open=false office.report=error
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given office.open=true office.report=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== a false pure condition avoids effect sources
+policy "closed" permit subject == null; <office.failed>; obligation <office.report>
+---
+given office.failed=error office.report=error
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== error and false at two streaming conditions
+policy "two checks" deny <office.east>; <office.west>; transform <office.result>
+---
+given office.east=error office.west=false
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+given office.east=error office.west=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given office.east=true office.west=true office.result={"route":2}
+decision {"decision":"DENY","obligations":[],"advice":[],"resource":{"route":2}}
+given office.east=true office.west=true office.result=error
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== relative values in a bound template
+policy "badges" permit true; obligation [11,22] :: (@ + #) transform [1,2] :: (@ + 1)
+---
+given
+decision {"decision":"PERMIT","obligations":[[11,23]],"advice":[],"resource":[2,3]}
+
+=== list of constraints stays ordered
+policy "two receipts" permit <office.open>; obligation "first" obligation <office.receipt> advice "third"
+---
+given office.open=true office.receipt=2
+decision {"decision":"PERMIT","obligations":["first",2],"advice":["third"]}
+given office.open=true office.receipt=undefined
+decision {"decision":"PERMIT","obligations":["first"],"advice":["third"]}
+given office.open=true office.receipt=null
+decision {"decision":"PERMIT","obligations":["first",null],"advice":["third"]}
+given office.open=false office.receipt=2
+decision {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
+
+=== double negation keeps the type check before an equality condition
+policy "boolean subject" deny !(!subject) == "testSubject";
+---
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== double negation keeps the type check when producing an obligation
+policy "checked obligation" deny obligation !(!subject)
+---
+given
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+
+=== an obligation keeps its type guard when a condition uses the same declaration
+policy "verified flag" deny
+    var checked = !(!<room.flag>);
+    checked || <room.other>;
+    obligation checked
+---
+given room.flag=7 room.other=true
+decision {"decision":"INDETERMINATE","obligations":[],"advice":[]}
+given room.flag=false room.other=true
+decision {"decision":"DENY","obligations":[false],"advice":[]}

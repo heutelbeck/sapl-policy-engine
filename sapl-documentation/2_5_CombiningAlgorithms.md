@@ -94,6 +94,16 @@ For example, under `priority deny`:
 
 The same principle applies to the default decision. If no policy gives a concrete vote and every failed policy could only have voted the default decision and has no constraints, the result is the default decision. Each failed policy was then either not applicable or it voted the default decision. Both give the default.
 
+For example, in this policy set the attribute of `attempt` cannot be read, and `different office` is not applicable for the action `read`:
+
+```
+set "office" priority permit or deny errors propagate
+policy "attempt" deny <badge.revoked>;
+policy "different office" suspend action == "close"; <office.review>;
+```
+
+Had the attribute been readable, `attempt` would have voted `DENY` or it would not have been applicable. `DENY` gives `DENY`, and not applicable gives the default `DENY`. The result is `DENY` whichever way the attribute would have turned out, so the error cannot have changed it and does not count. With `or permit` as the default, or with an obligation on `attempt`, the error could have changed the result, and the result is `INDETERMINATE`.
+
 `unanimous` and `unique` apply the principle to their own rules, see [Voting Styles](#voting-styles). `first` does not apply it: the first vote that is not `NOT_APPLICABLE` is the result, also if it is `INDETERMINATE`.
 
 A critical error makes the result `INDETERMINATE`. Under `errors abstain` this result is converted to `NOT_APPLICABLE` at the end, and the default decision does not apply to it. Under `errors propagate` the `INDETERMINATE` reaches the PEP directly.
