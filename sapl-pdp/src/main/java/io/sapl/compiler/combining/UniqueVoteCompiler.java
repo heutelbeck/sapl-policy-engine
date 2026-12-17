@@ -34,6 +34,7 @@ import io.sapl.compiler.document.*;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.index.IndexFactory;
 import io.sapl.compiler.index.PolicyIndex;
+import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.policy.CoverageVoter;
 import io.sapl.compiler.policyset.CompiledPolicySet;
@@ -327,13 +328,23 @@ public class UniqueVoteCompiler {
             ErrorHandling errorHandling) implements CoverageVoter {
 
         @Override
+        public List<? extends CompiledDocument> documents() {
+            return policies;
+        }
+
+        @Override
+        public List<Coverage.CoverageItem> coverageItems() {
+            return policies.stream().flatMap(policy -> policy.coverageItems().stream()).toList();
+        }
+
+        @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
             final Value forExpressionMatch;
             switch (isApplicable) {
             case Value v        -> forExpressionMatch = v;
             case PureOperator p -> forExpressionMatch = p.evaluate(ctx);
             default             -> {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(),
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, null, null, List.of(),
                         Coverage.FOR_EXPRESSION_NOT_EVALUATED, List.of());
                 val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_FOR_EXPRESSION), voterMetadata);
                 return new VoteResultWithCoverage(new VoteResult(vote, new AttributeDependencies()), coverage);
@@ -342,12 +353,14 @@ public class UniqueVoteCompiler {
             val forExpressionHit = forExpressionLocation == null ? Coverage.NO_FOR_EXPRESSION
                     : new Coverage.ForExpressionResult(forExpressionMatch, forExpressionLocation);
             if (forExpressionMatch instanceof ErrorValue err) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit, List.of());
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, null, null, List.of(), forExpressionHit,
+                        List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.error(err, voterMetadata), new AttributeDependencies()), coverage);
             }
             if (Value.FALSE.equals(forExpressionMatch)) {
-                val coverage = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit, List.of());
+                val coverage = new Coverage.PolicySetCoverage(voterMetadata, null, null, List.of(), forExpressionHit,
+                        List.of());
                 return new VoteResultWithCoverage(
                         new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies()), coverage);
             }
@@ -361,7 +374,7 @@ public class UniqueVoteCompiler {
                 StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val vote = voteResult.vote();
                 if (vote == null) {
-                    val partial = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
+                    val partial = new Coverage.PolicySetCoverage(voterMetadata, null, null, List.of(), forExpressionHit,
                             perPolicyCoverage);
                     return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
@@ -369,7 +382,7 @@ public class UniqueVoteCompiler {
                 combinedVote = UniqueVoteCombiner.combineVotes(combinedVote, vote, voterMetadata);
             }
             val finalVote = combinedVote.finalizeCompleteUniqueVote(defaultDecision, errorHandling);
-            val coverage  = new Coverage.PolicySetCoverage(voterMetadata, List.of(), forExpressionHit,
+            val coverage  = new Coverage.PolicySetCoverage(voterMetadata, null, null, List.of(), forExpressionHit,
                     perPolicyCoverage);
             return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }
@@ -389,6 +402,17 @@ public class UniqueVoteCompiler {
             VoterMetadata voterMetadata,
             DefaultDecision defaultDecision,
             ErrorHandling errorHandling) implements CoverageVoter {
+
+        // A PDP is no document and has no coverage items of its own.
+        @Override
+        public List<? extends CompiledDocument> documents() {
+            return documents;
+        }
+
+        @Override
+        public List<Coverage.CoverageItem> coverageItems() {
+            return List.of();
+        }
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {

@@ -20,7 +20,10 @@ package io.sapl.compiler.document;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.ast.Outcome;
 import io.sapl.ast.VoterMetadata;
+import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.policy.CoverageVoter;
+
+import java.util.List;
 
 public interface CompiledDocument {
 
@@ -37,4 +40,14 @@ public interface CompiledDocument {
     Voter applicabilityAndVote();
 
     CoverageVoter coverageVoter();
+
+    /**
+     * The places of this document that a test run counts in its coverage,
+     * whether they are evaluated or not, in the order they are written.
+     *
+     * @return the coverage items of this document
+     */
+    default List<Coverage.CoverageItem> coverageItems() {
+        return coverageVoter().coverageItems();
+    }
 }

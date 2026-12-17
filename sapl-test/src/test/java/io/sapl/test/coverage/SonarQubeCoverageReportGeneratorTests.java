@@ -26,8 +26,6 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import lombok.val;
 
@@ -52,15 +50,14 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenCoverageDataExists_thenGeneratesXml() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"elder-access","documentType":"policy","filePath":"policies/elder.sapl","forExpressionTrueHits":1,"forExpressionFalseHits":0,"branches":[{"statementId":0,"startLine":5,"endLine":5,"trueHits":1,"falseHits":1}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"elder-access","documentType":"policy","filePath":"policies/elder.sapl","items":[{"kind":"CONDITION","startLine":5,"endLine":5,"branches":["TRUE","FALSE"],"hits":{"TRUE":1,"FALSE":1}}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);
         val xml       = generator.generate();
 
         assertThat(xml).contains("<coverage version=\"1\"").contains("<file path=\"policies/elder.sapl\"")
-                .contains("lineNumber=\"1\"").contains("lineNumber=\"5\"").contains("branchesToCover=\"2\"")
-                .contains("coveredBranches=\"2\"");
+                .contains("lineNumber=\"5\"").contains("branchesToCover=\"2\"").contains("coveredBranches=\"2\"");
     }
 
     @Test
@@ -68,8 +65,8 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenMultipleTestRecords_thenAggregatesCoverage() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","forExpressionTrueHits":1,"forExpressionFalseHits":0,"branches":[{"statementId":0,"startLine":3,"endLine":3,"trueHits":1,"falseHits":0}]}]}
-                        {"testIdentifier":"test-2","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","forExpressionTrueHits":0,"forExpressionFalseHits":1,"branches":[{"statementId":0,"startLine":3,"endLine":3,"trueHits":0,"falseHits":1}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","items":[{"kind":"CONDITION","startLine":3,"endLine":3,"branches":["TRUE","FALSE"],"hits":{"TRUE":1}}]}]}
+                        {"testIdentifier":"test-2","policies":[{"documentName":"ritual-policy","documentType":"policy","filePath":"policies/ritual.sapl","items":[{"kind":"CONDITION","startLine":3,"endLine":3,"branches":["TRUE","FALSE"],"hits":{"FALSE":1}}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);
@@ -122,20 +119,19 @@ class SonarQubeCoverageReportGeneratorTests {
         assertThat(Files.readString(outputPath)).contains("<coverage version=\"1\"");
     }
 
-    @ParameterizedTest(name = "for-expression line coverage: trueHits={0}, falseHits={1} -> covered={2}")
-    @CsvSource({ "1, 0, true", "0, 1, false" })
-    void whenForExpressionHits_thenLine1CoverageReflectsHits(int trueHits, int falseHits, boolean covered)
-            throws IOException {
-        writeCoverageNdjson(String.format(
+    @Test
+    @DisplayName("reports the for-expression of a set only on its own line, not on the first line of the file")
+    void whenSetHasItsForExpressionBelowAnImportThenOnlyTheLinesOfItsBranchesAreReported() throws IOException {
+        writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","forExpressionTrueHits":%d,"forExpressionFalseHits":%d}]}
-                        """,
-                trueHits, falseHits));
+                        {"testIdentifier":"guarded > writes","policies":[{"documentName":"guarded","documentType":"set","filePath":"sonarline/s.sapl","items":[{"kind":"POLICY_SET","startLine":3,"endLine":3,"startChar":0,"endChar":0,"branches":["PERMIT","NOT_APPLICABLE"],"hits":{"NOT_APPLICABLE":1}},{"kind":"FOR_EXPRESSION","startLine":5,"endLine":5,"startChar":4,"endChar":20,"branches":["TRUE","FALSE"],"hits":{"FALSE":1}}],"lineCount":6,"sourceHash":2019779946}]}
+                        {"testIdentifier":"guarded > reads","policies":[{"documentName":"guarded","documentType":"set","filePath":"sonarline/s.sapl","items":[{"kind":"POLICY_SET","startLine":3,"endLine":3,"startChar":0,"endChar":0,"branches":["PERMIT","NOT_APPLICABLE"],"hits":{"PERMIT":1}},{"kind":"FOR_EXPRESSION","startLine":5,"endLine":5,"startChar":4,"endChar":20,"branches":["TRUE","FALSE"],"hits":{"TRUE":1}},{"kind":"POLICY","startLine":6,"endLine":6,"startChar":0,"endChar":0,"branches":["PERMIT"],"hits":{"PERMIT":1}}],"lineCount":6,"sourceHash":2019779946}]}
+                        """);
 
-        val generator = new SonarQubeCoverageReportGenerator(tempDir);
-        val xml       = generator.generate();
+        val xml = new SonarQubeCoverageReportGenerator(tempDir).generate();
 
-        assertThat(xml).contains("lineNumber=\"1\" covered=\"" + covered + "\"");
+        assertThat(xml).doesNotContain("lineNumber=\"1\"").contains("lineNumber=\"3\"").contains("lineNumber=\"5\"")
+                .contains("lineNumber=\"6\"");
     }
 
     @Test
@@ -143,7 +139,7 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenConditionsHaveBranches_thenIncludesBranchData() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","forExpressionTrueHits":1,"forExpressionFalseHits":0,"branches":[{"statementId":0,"startLine":7,"endLine":7,"trueHits":3,"falseHits":0}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","items":[{"kind":"CONDITION","startLine":7,"endLine":7,"branches":["TRUE","FALSE"],"hits":{"TRUE":3}}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);
@@ -154,18 +150,33 @@ class SonarQubeCoverageReportGeneratorTests {
     }
 
     @Test
-    @DisplayName("emits at most one lineToCover per line when for-expression and a branch share line 1")
-    void whenForExpressionEvaluatedAndBranchOnLine1_thenSingleLineToCoverForLine1() throws IOException {
+    @DisplayName("reports each line with the same branches and the same covered state as the HTML report")
+    void whenCoverageIsReportedThenSonarAndHtmlAgreeOnEveryLine() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","forExpressionTrueHits":1,"forExpressionFalseHits":0,"branches":[{"statementId":0,"startLine":1,"endLine":1,"trueHits":1,"falseHits":1}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"guarded","documentType":"set","filePath":"guarded.sapl","items":[{"kind":"POLICY","startLine":1,"endLine":1,"startChar":0,"endChar":0,"branches":["PERMIT"],"hits":{"PERMIT":1}},{"kind":"FOR_EXPRESSION","startLine":3,"endLine":4,"startChar":4,"endChar":10,"branches":["TRUE","FALSE"],"hits":{"FALSE":1}}]}]}
                         """);
 
-        val generator    = new SonarQubeCoverageReportGenerator(tempDir);
-        val xml          = generator.generate();
-        val line1Entries = countOccurrences(xml, "lineNumber=\"1\"");
+        val generator = new SonarQubeCoverageReportGenerator(tempDir);
+        val xml       = generator.generate();
 
-        assertThat(line1Entries).isOne();
+        assertThat(xml).contains("lineNumber=\"1\" covered=\"true\" branchesToCover=\"1\" coveredBranches=\"1\"")
+                .contains("lineNumber=\"3\" covered=\"true\" branchesToCover=\"2\" coveredBranches=\"1\"")
+                .contains("lineNumber=\"4\" covered=\"true\" branchesToCover=\"2\" coveredBranches=\"1\"");
+    }
+
+    @Test
+    @DisplayName("reports a branch that no test reached as an uncovered line")
+    void whenBranchWasNeverHitThenItIsReportedAsUncoveredLine() throws IOException {
+        writeCoverageNdjson(
+                """
+                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","items":[{"kind":"CONDITION","startLine":9,"endLine":9,"startChar":4,"endChar":10,"branches":["TRUE","FALSE"],"hits":{}}]}]}
+                        """);
+
+        val generator = new SonarQubeCoverageReportGenerator(tempDir);
+        val xml       = generator.generate();
+
+        assertThat(xml).contains("lineNumber=\"9\" covered=\"false\" branchesToCover=\"2\" coveredBranches=\"0\"");
     }
 
     @Test
@@ -173,7 +184,7 @@ class SonarQubeCoverageReportGeneratorTests {
     void whenTwoConditionsOnSameLine_thenSingleAggregatedLineToCover() throws IOException {
         writeCoverageNdjson(
                 """
-                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","forExpressionTrueHits":1,"forExpressionFalseHits":0,"branches":[{"statementId":0,"startLine":5,"endLine":5,"startChar":4,"endChar":10,"trueHits":1,"falseHits":1},{"statementId":1,"startLine":5,"endLine":5,"startChar":20,"endChar":30,"trueHits":1,"falseHits":0}]}]}
+                        {"testIdentifier":"test-1","policies":[{"documentName":"test","documentType":"policy","filePath":"test.sapl","items":[{"kind":"CONDITION","startLine":5,"endLine":5,"startChar":4,"endChar":10,"branches":["TRUE","FALSE"],"hits":{"TRUE":1,"FALSE":1}},{"kind":"CONDITION","startLine":5,"endLine":5,"startChar":20,"endChar":30,"branches":["TRUE","FALSE"],"hits":{"TRUE":1}}]}]}
                         """);
 
         val generator = new SonarQubeCoverageReportGenerator(tempDir);

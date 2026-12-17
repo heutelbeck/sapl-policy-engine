@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -94,19 +95,16 @@ public class CoverageWriter {
     /**
      * Writes a test coverage record, suppressing IOException.
      * <p>
-     * Use this in contexts where IO errors should not fail the test.
-     * Errors are logged to stderr.
+     * Use this in contexts where IO errors should not fail the test. A failed
+     * write is logged as a warning.
      *
      * @param coverageRecord the coverage record to write
-     * @return true if write succeeded, false otherwise
      */
-    public boolean writeSilently(TestCoverageRecord coverageRecord) {
+    public void writeSilently(TestCoverageRecord coverageRecord) {
         try {
             write(coverageRecord);
-            return true;
         } catch (IOException e) {
             log.warn(WARN_FAILED_TO_WRITE_COVERAGE, e.getMessage());
-            return false;
         }
     }
 
@@ -149,7 +147,9 @@ public class CoverageWriter {
         val metrics = new LinkedHashMap<String, Object>();
         metrics.put("policyCount", coverageRecord.getPolicyCount());
         metrics.put("matchedPolicyCount", coverageRecord.getMatchedPolicyCount());
-        metrics.put("branchCoveragePercent", round(coverageRecord.getOverallBranchCoverage()));
+        for (val metric : CoverageMetric.values()) {
+            metrics.put(metric.parameterName(), round(coverageRecord.ratio(metric)));
+        }
         map.put("metrics", metrics);
 
         // Policy coverage details
@@ -172,31 +172,26 @@ public class CoverageWriter {
         if (coverage.getFilePath() != null) {
             map.put("filePath", coverage.getFilePath());
         }
-        map.put("forExpressionTrueHits", coverage.getForExpressionTrueHits());
-        map.put("forExpressionFalseHits", coverage.getForExpressionFalseHits());
-        map.put("branchCoveragePercent", round(coverage.getBranchCoveragePercent()));
-        map.put("conditionCount", coverage.getConditionCount());
-        map.put("fullyCoveredConditions", coverage.getFullyCoveredConditionCount());
-
-        // Branch hits with full position data for distinguishing same-line conditions
-        val branches = new ArrayList<Map<String, Object>>();
-        for (val hit : coverage.getBranchHits()) {
-            val branchMap = new LinkedHashMap<String, Object>();
-            branchMap.put("statementId", hit.statementId());
-            branchMap.put("startLine", hit.startLine());
-            branchMap.put("endLine", hit.endLine());
-            branchMap.put("startChar", hit.startChar());
-            branchMap.put("endChar", hit.endChar());
-            branchMap.put("trueHits", hit.trueHits());
-            branchMap.put("falseHits", hit.falseHits());
-            branchMap.put("fullyCovered", hit.isFullyCoveredSemantic());
-            branchMap.put("isSingleBranch", hit.isSingleBranch());
-            branchMap.put("isPolicyOutcome", hit.isPolicyOutcome());
-            branchMap.put("totalBranchCount", hit.totalBranchCount());
-            branchMap.put("coveredBranchCount", hit.coveredBranchCount());
-            branches.add(branchMap);
+        for (val metric : List.of(CoverageMetric.OVERALL_COVERAGE_RATIO, CoverageMetric.BRANCH_COVERAGE_RATIO)) {
+            map.put(metric.parameterName(), round(metric.ratioOf(List.of(coverage))));
         }
-        map.put("branches", branches);
+
+        // Items with full position data for distinguishing items on the same line
+        val items = new ArrayList<Map<String, Object>>();
+        for (val item : coverage.getItemHits()) {
+            val itemMap = new LinkedHashMap<String, Object>();
+            itemMap.put("kind", item.kind().name());
+            itemMap.put("startLine", item.startLine());
+            itemMap.put("endLine", item.endLine());
+            itemMap.put("startChar", item.startChar());
+            itemMap.put("endChar", item.endChar());
+            itemMap.put("branches", item.branches().stream().map(Enum::name).toList());
+            val hits = new LinkedHashMap<String, Integer>();
+            item.hits().forEach((result, count) -> hits.put(result.name(), count));
+            itemMap.put("hits", hits);
+            items.add(itemMap);
+        }
+        map.put("items", items);
 
         // Include source if available (compressed for storage)
         if (coverage.getDocumentSource() != null && !coverage.getDocumentSource().isEmpty()) {

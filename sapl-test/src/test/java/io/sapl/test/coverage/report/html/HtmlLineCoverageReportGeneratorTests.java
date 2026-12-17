@@ -17,6 +17,8 @@
  */
 package io.sapl.test.coverage.report.html;
 
+import java.util.Locale;
+import io.sapl.test.coverage.CoverageMetric;
 import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.PATH;
@@ -48,10 +50,6 @@ import lombok.val;
 @DisplayName("HTML coverage report generator")
 class HtmlLineCoverageReportGeneratorTests {
 
-    private static final float POLICY_SET_HIT_RATIO       = 100;
-    private static final float POLICY_HIT_RATIO           = 66.6f;
-    private static final float POLICY_CONDITION_HIT_RATIO = 43.9f;
-
     @Nested
     @DisplayName("report generation")
     class ReportGenerationTests {
@@ -62,8 +60,17 @@ class HtmlLineCoverageReportGeneratorTests {
         @BeforeEach
         void generateReport() throws IOException {
             val generator = new HtmlLineCoverageReportGenerator();
-            generator.generateHtmlReport(SampleCoverageInformation.policies(), tempDir, POLICY_SET_HIT_RATIO,
-                    POLICY_HIT_RATIO, POLICY_CONDITION_HIT_RATIO);
+            generator.generateHtmlReport(SampleCoverageInformation.policies(), tempDir);
+        }
+
+        @Test
+        @DisplayName("shows every coverage metric over the documents")
+        void whenGeneratedThenShowsEveryMetric() throws IOException {
+            val report   = Files.readString(tempDir.resolve("html/report.html"));
+            val policies = SampleCoverageInformation.policies();
+
+            assertThat(CoverageMetric.values()).allSatisfy(metric -> assertThat(report).contains("%s: %s%%"
+                    .formatted(metric.getLabel(), String.format(Locale.ROOT, "%.2f", metric.ratioOf(policies)))));
         }
 
         @Test
@@ -94,6 +101,18 @@ class HtmlLineCoverageReportGeneratorTests {
         }
 
         @Test
+        @DisplayName("every coloured line has a hover with the hits of its items, also a fully covered one")
+        void whenGeneratedThenEveryColouredLineHasAHover() throws IOException {
+            try (val policyReports = Files.walk(tempDir.resolve("html/policies"))) {
+                val page = Files.readString(policyReports.filter(Files::isRegularFile).findFirst().orElseThrow());
+
+                assertThat(page).contains("""
+                        {"c":"coverage-yellow","p":"For-expression, 1 of 2 branches: true 1, false 0"}""", """
+                        {"c":"coverage-green","p":"Condition, 2 of 2 branches: true 1, false 1"}""");
+            }
+        }
+
+        @Test
         @DisplayName("does not include Bootstrap or Popper")
         void whenGeneratedThenNoBootstrapOrPopper() {
             SoftAssertions.assertSoftly(softly -> {
@@ -118,8 +137,7 @@ class HtmlLineCoverageReportGeneratorTests {
         void whenDocumentNameLooksLikePlaceholderThenItIsNotSubstituted() throws IOException {
             val policy    = new PolicyCoverageData("{{lineModelsJson}}", "policy \"x\"\npermit;", "policy");
             val generator = new HtmlLineCoverageReportGenerator();
-            generator.generateHtmlReport(List.of(policy), tempDir, POLICY_SET_HIT_RATIO, POLICY_HIT_RATIO,
-                    POLICY_CONDITION_HIT_RATIO);
+            generator.generateHtmlReport(List.of(policy), tempDir);
 
             String content;
             val    policiesDir = tempDir.resolve("html").resolve("policies");
@@ -143,8 +161,7 @@ class HtmlLineCoverageReportGeneratorTests {
         private void generate(String documentName) throws IOException {
             val policy    = new PolicyCoverageData(documentName, "policy \"x\"\npermit;", "policy");
             val generator = new HtmlLineCoverageReportGenerator();
-            generator.generateHtmlReport(List.of(policy), tempDir, POLICY_SET_HIT_RATIO, POLICY_HIT_RATIO,
-                    POLICY_CONDITION_HIT_RATIO);
+            generator.generateHtmlReport(List.of(policy), tempDir);
         }
 
         @Test
@@ -177,8 +194,7 @@ class HtmlLineCoverageReportGeneratorTests {
             val first     = new PolicyCoverageData("a/b", "policy \"first\"\npermit;", "policy");
             val second    = new PolicyCoverageData("a_b", "policy \"second\"\npermit;", "policy");
             val generator = new HtmlLineCoverageReportGenerator();
-            generator.generateHtmlReport(List.of(first, second), tempDir, POLICY_SET_HIT_RATIO, POLICY_HIT_RATIO,
-                    POLICY_CONDITION_HIT_RATIO);
+            generator.generateHtmlReport(List.of(first, second), tempDir);
 
             val policiesDir = tempDir.resolve("html").resolve("policies");
             try (val generated = Files.walk(policiesDir)) {
@@ -192,8 +208,7 @@ class HtmlLineCoverageReportGeneratorTests {
             val first     = new PolicyCoverageData("a/b", "policy \"first\"\npermit;", "policy");
             val second    = new PolicyCoverageData("a_b", "policy \"second\"\npermit;", "policy");
             val generator = new HtmlLineCoverageReportGenerator();
-            generator.generateHtmlReport(List.of(first, second), tempDir, POLICY_SET_HIT_RATIO, POLICY_HIT_RATIO,
-                    POLICY_CONDITION_HIT_RATIO);
+            generator.generateHtmlReport(List.of(first, second), tempDir);
 
             val reportContent = Files.readString(tempDir.resolve("html").resolve("report.html"));
             val matcher       = Pattern.compile("<a href=\"policies/([^\"]+)\"").matcher(reportContent);

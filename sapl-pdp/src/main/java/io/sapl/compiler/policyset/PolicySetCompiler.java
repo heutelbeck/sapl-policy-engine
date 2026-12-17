@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.policyset;
 
+import io.sapl.api.coverage.CoverageResult;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.PureOperator;
@@ -24,6 +25,7 @@ import io.sapl.api.model.ReservedIdentifiers;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.StreamOperator;
 import io.sapl.api.model.Value;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.ast.Effect;
 import io.sapl.ast.PolicySet;
 import io.sapl.ast.PolicySetVoterMetadata;
@@ -50,8 +52,10 @@ import lombok.val;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @UtilityClass
 public class PolicySetCompiler {
@@ -96,9 +100,45 @@ public class PolicySetCompiler {
                 metadata);
         val coverageVoter         = new SchemaAndForExpressionHits(voterAndCoverage.coverageVoter(), schemaValidator,
                 ForExpressionCompiler.compileForExpression(policySet.forExpression(), ctx),
-                policySet.forExpressionLocation());
+                policySet.forExpressionLocation(), policySet.location(),
+                outcomeResults(isApplicable, defaultDecision, compiledPolicies));
         return new CompiledPolicySet(isApplicable, voterAndCoverage.voter(), applicabilityAndVoter, coverageVoter,
                 metadata);
+    }
+
+    /**
+     * The results the outcome of a policy set has to cover: the effects of its
+     * policies, the result of its default decision and not applicable if its
+     * for-expression or its schemas can refuse a subscription. The default
+     * decision is reached without an error only when no policy votes, so it is
+     * required only if each policy can be not applicable. A default decision
+     * of abstain gives not applicable.
+     */
+    private static Set<CoverageResult> outcomeResults(CompiledExpression isApplicable, DefaultDecision defaultDecision,
+            List<? extends CompiledDocument> policies) {
+        val results                = EnumSet.noneOf(CoverageResult.class);
+        var everyPolicyCanNotApply = true;
+        for (val policy : policies) {
+            results.addAll(Coverage.effectResults(policy.metadata().outcome()));
+            everyPolicyCanNotApply &= canBeNotApplicable(policy);
+        }
+        if (everyPolicyCanNotApply) {
+            results.add(switch (defaultDecision) {
+            case ABSTAIN -> CoverageResult.NOT_APPLICABLE;
+            case DENY    -> CoverageResult.DENY;
+            case PERMIT  -> CoverageResult.PERMIT;
+            case SUSPEND -> CoverageResult.SUSPEND;
+            });
+        }
+        if (!Value.TRUE.equals(isApplicable)) {
+            results.add(CoverageResult.NOT_APPLICABLE);
+        }
+        return results;
+    }
+
+    private static boolean canBeNotApplicable(CompiledDocument policy) {
+        return policy.coverageItems().stream().anyMatch(item -> item instanceof Coverage.OutcomeItem outcome
+                && outcome.branches().contains(CoverageResult.NOT_APPLICABLE));
     }
 
     private static void assertPolicyNamesAreUnique(List<? extends CompiledDocument> compiledDocuments) {
@@ -129,7 +169,8 @@ public class PolicySetCompiler {
 
     /**
      * The coverage voter of a policy set with a hit for each enforced schema it
-     * evaluates and the hit of its for-expression alone. The vote and the coverage of
+     * evaluates and the hit of its for-expression alone, and with where the set
+     * is written and the decision of its vote. The vote and the coverage of
      * the policies come from the coverage voter of the combining algorithm,
      * which knows the schemas and the for-expression only together.
      */
@@ -137,21 +178,41 @@ public class PolicySetCompiler {
             CoverageVoter coverageVoter,
             CompiledExpression schemaValidator,
             CompiledExpression forExpression,
-            @Nullable SourceLocation forExpressionLocation) implements CoverageVoter {
+            @Nullable SourceLocation forExpressionLocation,
+            SourceLocation location,
+            Set<CoverageResult> outcomeResults) implements CoverageVoter {
+
+        @Override
+        public List<? extends CompiledDocument> documents() {
+            return coverageVoter.documents();
+        }
+
+        @Override
+        public List<Coverage.CoverageItem> coverageItems() {
+            val items = new ArrayList<Coverage.CoverageItem>(SchemaValidatorCompiler.schemaItems(schemaValidator));
+            items.add(new Coverage.PolicySetOutcomeItem(location, outcomeResults));
+            if (forExpressionLocation != null) {
+                items.add(new Coverage.ForExpressionItem(forExpressionLocation));
+            }
+            items.addAll(coverageVoter.coverageItems());
+            return CoverageVoter.inWrittenOrder(items);
+        }
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
             val result = coverageVoter.evaluate(ctx);
             if (!(result
-                    .coverage() instanceof PolicySetCoverage(var voter, var ignoredSchemaHits, var ignoredForExpressionHit, var policyCoverages))) {
+                    .coverage() instanceof PolicySetCoverage(var voter, var ignoredLocation, var ignoredDecision, var ignoredSchemaHits, var ignoredForExpressionHit, var policyCoverages))) {
                 return result;
             }
             val schemaHits = new ArrayList<ConditionHit>();
             val schemas    = schemaValidator instanceof PureOperator validator
                     ? SchemaValidatorCompiler.recordSchemaHits(validator, ctx, schemaHits)
                     : schemaValidator;
-            return new VoteResultWithCoverage(result.voteResult(),
-                    new PolicySetCoverage(voter, schemaHits, forExpressionHit(schemas, ctx), policyCoverages));
+            val vote       = result.voteResult().vote();
+            val decision   = vote == null ? null : vote.authorizationDecision().decision();
+            return new VoteResultWithCoverage(result.voteResult(), new PolicySetCoverage(voter, location, decision,
+                    schemaHits, forExpressionHit(schemas, ctx), policyCoverages));
         }
 
         // As in the applicability of the set, schemas that refuse the subscription

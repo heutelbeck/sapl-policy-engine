@@ -86,8 +86,8 @@ public class PolicyCompiler {
         val           applicabilityAndVoter = compileApplicabilityAndVoter(isApplicable, streamingSection, voter,
                 constraintsVoter, metadata);
         CoverageVoter coverageVoter         = ctx.lowLatencyMode()
-                ? new CoverageVoter.Eager(conditions, constraintsVoter, metadata)
-                : new CoverageVoter.Lazy(conditions, constraintsVoter, metadata);
+                ? new CoverageVoter.Eager(conditions, constraintsVoter, metadata, policy.location())
+                : new CoverageVoter.Lazy(conditions, constraintsVoter, metadata, policy.location());
         return new CompiledPolicy(isApplicable, voter, applicabilityAndVoter, coverageVoter, metadata);
     }
 

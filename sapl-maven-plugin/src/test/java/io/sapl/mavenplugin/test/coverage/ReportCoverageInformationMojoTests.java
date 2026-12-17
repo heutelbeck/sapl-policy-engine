@@ -18,8 +18,15 @@
 package io.sapl.mavenplugin.test.coverage;
 
 import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_CANNOT_REPORT_COVERAGE_DISABLED;
+import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_COVERAGE_THRESHOLDS_NOT_MET;
 import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_FAILED_READING_COVERAGE_DATA;
+import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_RATIO_NOT_FULFILLED;
+import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_RATIO_PARAMETER_REPLACED;
 import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED;
+import static io.sapl.api.coverage.CoverageResult.FALSE;
+import static io.sapl.api.coverage.CoverageResult.NOT_APPLICABLE;
+import static io.sapl.api.coverage.CoverageResult.PERMIT;
+import static io.sapl.api.coverage.CoverageResult.TRUE;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -31,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -44,11 +52,15 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.sapl.api.coverage.CoverageItemKind;
+import io.sapl.api.coverage.CoverageResult;
 import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.pdp.Decision;
+import io.sapl.test.coverage.CoverageMetric;
 import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.TestCoverageRecord;
 import lombok.val;
@@ -138,18 +150,73 @@ class ReportCoverageInformationMojoTests {
         assertThatCode(mojo::execute).doesNotThrowAnyException();
     }
 
+    static Stream<Arguments> replacedRatioParameters() {
+        return Stream.of(arguments("policyHitRatio", "documentHitRatio"),
+                arguments("policySetHitRatio", "documentHitRatio"),
+                arguments("policyConditionHitRatio", "overallCoverageRatio"));
+    }
+
+    @MethodSource("replacedRatioParameters")
+    @ParameterizedTest(name = "{0} is replaced by {1}")
+    @DisplayName("fails when a replaced ratio parameter is set, so that its gate is not lost silently")
+    void whenReplacedRatioParameterIsSetThenFails(String parameter, String replacement) throws Exception {
+        writeCoverageData(tempDir.resolve("sapl-coverage"));
+        setField(mojo, parameter, 0.0f);
+
+        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class)
+                .hasMessage(ERROR_RATIO_PARAMETER_REPLACED.formatted(parameter, replacement, replacement));
+    }
+
+    static Stream<Arguments> metricsOfTheCoverageData() {
+        return Stream.of(arguments(CoverageMetric.DOCUMENT_HIT_RATIO, 50.0),
+                arguments(CoverageMetric.OVERALL_COVERAGE_RATIO, 0.0),
+                arguments(CoverageMetric.SCHEMA_COVERAGE_RATIO, 0.0),
+                arguments(CoverageMetric.CONDITION_COVERAGE_RATIO, 0.0),
+                arguments(CoverageMetric.FOR_EXPRESSION_COVERAGE_RATIO, 0.0),
+                arguments(CoverageMetric.POLICY_COVERAGE_RATIO, 0.0),
+                arguments(CoverageMetric.POLICY_SET_COVERAGE_RATIO, 0.0),
+                arguments(CoverageMetric.BRANCH_COVERAGE_RATIO, 50.0));
+    }
+
+    @MethodSource("metricsOfTheCoverageData")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("fails when a metric is below its required ratio")
+    void whenAMetricIsBelowItsRequiredRatioThenFails(CoverageMetric metric, double actual) throws Exception {
+        writeCoverageData(tempDir.resolve("sapl-coverage"));
+        setField(mojo, metric.parameterName(), 100.0f);
+
+        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class)
+                .hasMessage(ERROR_COVERAGE_THRESHOLDS_NOT_MET);
+        verify(log).error(ERROR_RATIO_NOT_FULFILLED.formatted(metric.getLabel(), 100.0f, actual));
+    }
+
+    /**
+     * A policy whose schema only accepted, whose condition was only true and
+     * that never applied, and a set that permitted but never did not apply,
+     * whose for-expression only matched.
+     */
     private void writeCoverageData(Path baseDir) throws IOException {
         val writer         = new CoverageWriter(baseDir);
         val coverageRecord = new TestCoverageRecord("elder-access-test");
 
         val policy = new PolicyCoverageData("elder-access-policy", "policy \"test\"\npermit", "policy");
-        policy.recordForExpressionHit(true);
-        policy.recordConditionHit(0, 2, 2, 0, 0, true);
-        policy.recordConditionHit(0, 2, 2, 0, 0, false);
+        item(policy, CoverageItemKind.SCHEMA, 1, Set.of(TRUE, FALSE), TRUE);
+        item(policy, CoverageItemKind.POLICY, 2, Set.of(PERMIT, NOT_APPLICABLE), NOT_APPLICABLE);
+        item(policy, CoverageItemKind.CONDITION, 3, Set.of(TRUE, FALSE), TRUE);
         coverageRecord.addPolicyCoverage(policy);
+        val set = new PolicyCoverageData("elder-access-set", "set \"test\"", "set");
+        item(set, CoverageItemKind.POLICY_SET, 1, Set.of(PERMIT, NOT_APPLICABLE), PERMIT);
+        item(set, CoverageItemKind.FOR_EXPRESSION, 2, Set.of(TRUE, FALSE), TRUE);
+        coverageRecord.addPolicyCoverage(set);
         coverageRecord.recordDecision(Decision.PERMIT);
 
         writer.write(coverageRecord);
+    }
+
+    private static void item(PolicyCoverageData coverage, CoverageItemKind kind, int line, Set<CoverageResult> branches,
+            CoverageResult result) {
+        coverage.registerItem(kind, line, line, 0, 10, branches);
+        coverage.recordHit(kind, line, line, 0, 10, result);
     }
 
     private static void setField(Object target, String fieldName, Object value) throws Exception {

@@ -17,16 +17,20 @@
  */
 package io.sapl.test.coverage;
 
+import static io.sapl.test.coverage.CoverageItemFixtures.conditionHit;
+import static io.sapl.test.coverage.CoverageItemFixtures.forExpressionHit;
+import static io.sapl.test.coverage.CoverageItemFixtures.policyOutcome;
 import io.sapl.api.coverage.PolicyCoverageData;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -143,9 +147,9 @@ class CoverageWriterTests {
         val writer         = new CoverageWriter(tempDir);
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("elder-policy", "", "policy");
-        coverage.recordForExpressionHit(true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
+        policyOutcome(coverage, 1, 0, true, false);
+        conditionHit(coverage, 3, 3, 0, 0, true);
+        conditionHit(coverage, 3, 3, 0, 0, false);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
@@ -155,7 +159,8 @@ class CoverageWriterTests {
 
         assertThat(metrics.get("policyCount").asInt()).isOne();
         assertThat(metrics.get("matchedPolicyCount").asInt()).isOne();
-        assertThat(metrics.get("branchCoveragePercent").asDouble()).isEqualTo(100.0);
+        assertThat(CoverageMetric.values())
+                .allSatisfy(metric -> assertThat(metrics.get(metric.parameterName()).asDouble()).isEqualTo(100.0));
     }
 
     @Test
@@ -165,9 +170,9 @@ class CoverageWriterTests {
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("necronomicon-policy", "policy \"necronomicon-policy\" permit",
                 "policy");
-        coverage.recordForExpressionHit(true);
-        coverage.recordForExpressionHit(false);
-        coverage.recordConditionHit(0, 5, 5, 0, 0, true);
+        forExpressionHit(coverage, true);
+        forExpressionHit(coverage, false);
+        conditionHit(coverage, 5, 5, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
@@ -179,28 +184,30 @@ class CoverageWriterTests {
         val policy = policies.get(0);
         assertThat(policy.get("documentName").asString()).isEqualTo("necronomicon-policy");
         assertThat(policy.get("documentType").asString()).isEqualTo("policy");
-        assertThat(policy.get("forExpressionTrueHits").asInt()).isOne();
-        assertThat(policy.get("forExpressionFalseHits").asInt()).isOne();
-        assertThat(policy.get("conditionCount").asInt()).isOne();
+        assertThat(policy.get("items")).hasSize(2);
+        val item = policy.get("items").get(0);
+        assertThat(List.<Object>of(item.get("kind").asString(), item.get("branches").get(0).asString(),
+                item.get("branches").get(1).asString(), item.get("hits").get("TRUE").asInt(),
+                item.get("hits").get("FALSE").asInt())).containsExactly("FOR_EXPRESSION", "TRUE", "FALSE", 1, 1);
     }
 
     @Test
-    @DisplayName("serializes branch hits")
-    void whenPolicyHasBranchHits_thenSerializesBranches() throws IOException {
+    @DisplayName("serializes the items")
+    void whenPolicyHasItemHitsThenSerializesItems() throws IOException {
         val writer         = new CoverageWriter(tempDir);
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("policy", "", "policy");
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
-        coverage.recordConditionHit(1, 7, 7, 0, 0, true);
+        conditionHit(coverage, 3, 3, 0, 0, true);
+        conditionHit(coverage, 3, 3, 0, 0, false);
+        conditionHit(coverage, 7, 7, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
 
-        val json     = MAPPER.readTree(Files.readString(writer.getCoverageFilePath()).trim());
-        val branches = json.get("policies").get(0).get("branches");
+        val json  = MAPPER.readTree(Files.readString(writer.getCoverageFilePath()).trim());
+        val items = json.get("policies").get(0).get("items");
 
-        assertThat(branches).hasSize(2);
+        assertThat(items).hasSize(2);
     }
 
     @Test
@@ -222,27 +229,28 @@ class CoverageWriterTests {
     }
 
     @Test
-    @DisplayName("writeSilently returns true on success")
-    void whenWriteSilentlySucceeds_thenReturnsTrue() {
+    @DisplayName("writeSilently appends the record to the coverage file")
+    void whenWriteSilentlySucceedsThenTheRecordIsInTheCoverageFile() throws IOException {
         val writer = new CoverageWriter(tempDir);
 
-        val result = writer.writeSilently(createSimpleRecord("test"));
+        writer.writeSilently(createSimpleRecord("test"));
 
-        assertThat(result).isTrue();
+        assertThat(Files.readAllLines(writer.getCoverageFilePath())).singleElement().satisfies(
+                line -> assertThat(MAPPER.readTree(line).get("testIdentifier").asString()).isEqualTo("test"));
     }
 
     @Test
-    @DisplayName("writeSilently returns false on failure")
-    void whenWriteSilentlyFails_thenReturnsFalse() throws IOException {
+    @DisplayName("writeSilently does not fail the test when the coverage file cannot be written")
+    void whenWriteSilentlyFailsThenNothingIsThrown() throws IOException {
         // Create a file where directory creation should fail
         val blockingFile = tempDir.resolve("blocking-file");
         Files.writeString(blockingFile, "blocking");
         val invalidPath = blockingFile.resolve("cannot-create-under-file");
         val writer      = new CoverageWriter(invalidPath);
 
-        val result = writer.writeSilently(createSimpleRecord("test"));
+        val coverageRecord = createSimpleRecord("test");
 
-        assertThat(result).isFalse();
+        assertThatCode(() -> writer.writeSilently(coverageRecord)).doesNotThrowAnyException();
     }
 
     @Test
@@ -274,23 +282,23 @@ class CoverageWriterTests {
     }
 
     @Test
-    @DisplayName("rounds branch coverage to two decimals")
-    void whenBranchCoverageHasManyDecimals_thenRoundsToTwo() throws IOException {
+    @DisplayName("rounds the branch coverage ratio to two decimals")
+    void whenTheBranchCoverageRatioHasManyDecimalsThenItIsRoundedToTwo() throws IOException {
         val writer         = new CoverageWriter(tempDir);
         val coverageRecord = new TestCoverageRecord("test");
         val coverage       = new PolicyCoverageData("policy", "", "policy");
-        // 3 conditions: 2 fully covered, 1 partially = 5/6 branches = 83.333...%
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
-        coverage.recordConditionHit(1, 5, 5, 0, 0, true);
-        coverage.recordConditionHit(1, 5, 5, 0, 0, false);
-        coverage.recordConditionHit(2, 7, 7, 0, 0, true);
+        // 3 conditions: 2 fully covered, 1 partially = 5 of 6 branches = 83.333...%
+        conditionHit(coverage, 3, 3, 0, 0, true);
+        conditionHit(coverage, 3, 3, 0, 0, false);
+        conditionHit(coverage, 5, 5, 0, 0, true);
+        conditionHit(coverage, 5, 5, 0, 0, false);
+        conditionHit(coverage, 7, 7, 0, 0, true);
         coverageRecord.addPolicyCoverage(coverage);
 
         writer.write(coverageRecord);
 
         val json           = MAPPER.readTree(Files.readString(writer.getCoverageFilePath()).trim());
-        val coverageResult = json.get("policies").get(0).get("branchCoveragePercent").asDouble();
+        val coverageResult = json.get("policies").get(0).get("branchCoverageRatio").asDouble();
 
         assertThat(coverageResult).isEqualTo(83.33);
     }
@@ -349,21 +357,17 @@ class CoverageWriterTests {
         val recordsPerWriter = 50;
         val executor         = Executors.newFixedThreadPool(writerCount);
         try {
-            val errors = new AtomicInteger();
             for (int w = 0; w < writerCount; w++) {
                 final int writerId = w;
                 executor.submit(() -> {
                     val writer = new CoverageWriter(tempDir);
                     for (int r = 0; r < recordsPerWriter; r++) {
-                        if (!writer.writeSilently(createSimpleRecord("writer-" + writerId + "-record-" + r))) {
-                            errors.incrementAndGet();
-                        }
+                        writer.writeSilently(createSimpleRecord("writer-" + writerId + "-record-" + r));
                     }
                 });
             }
             executor.shutdown();
             assertThat(executor.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
-            assertThat(errors).hasValue(0);
 
             val lines = Files.readAllLines(new CoverageWriter(tempDir).getCoverageFilePath());
             assertThat(lines).hasSize(writerCount * recordsPerWriter)

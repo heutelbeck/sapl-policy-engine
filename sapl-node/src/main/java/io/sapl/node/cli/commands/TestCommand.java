@@ -18,6 +18,7 @@
 package io.sapl.node.cli.commands;
 
 import io.sapl.test.coverage.AggregatedCoverageData;
+import io.sapl.test.coverage.CoverageMetric;
 import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.SonarQubeCoverageReportGenerator;
 import io.sapl.test.coverage.report.html.HtmlLineCoverageReportGenerator;
@@ -38,8 +39,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 
 /**
@@ -91,8 +94,8 @@ import java.util.concurrent.Callable;
           # Custom output directory
           sapl test --output ./reports/sapl-coverage
 
-          # Enforce a coverage threshold
-          sapl test --policy-hit-ratio 80
+          # Enforce coverage thresholds
+          sapl test --document-hit-ratio 80 --overall-coverage-ratio 70
 
         See Also: sapl-check(1), sapl-decide(1)
         """ }
@@ -145,14 +148,26 @@ public class TestCommand implements Callable<Integer> {
     @Option(names = "--sonar", negatable = true, defaultValue = "false", fallbackValue = "true", description = "Generate SonarQube coverage report")
     boolean sonar;
 
-    @Option(names = "--policy-set-hit-ratio", defaultValue = "0", description = "Required policy set hit ratio, 0-100 (0 = disabled)")
-    float policySetHitRatio;
+    @Option(names = "--document-hit-ratio", defaultValue = "0", description = "Required document hit ratio, 0-100 (0 = disabled)")
+    float documentHitRatio;
 
-    @Option(names = "--policy-hit-ratio", defaultValue = "0", description = "Required policy hit ratio, 0-100 (0 = disabled)")
-    float policyHitRatio;
+    @Option(names = "--overall-coverage-ratio", defaultValue = "0", description = "Required overall coverage ratio, 0-100 (0 = disabled)")
+    float overallCoverageRatio;
 
-    @Option(names = "--condition-hit-ratio", defaultValue = "0", description = "Required condition hit ratio, 0-100 (0 = disabled)")
-    float conditionHitRatio;
+    @Option(names = "--schema-coverage-ratio", defaultValue = "0", description = "Required schema coverage ratio, 0-100 (0 = disabled)")
+    float schemaCoverageRatio;
+
+    @Option(names = "--condition-coverage-ratio", defaultValue = "0", description = "Required condition coverage ratio, 0-100 (0 = disabled)")
+    float conditionCoverageRatio;
+
+    @Option(names = "--for-expression-coverage-ratio", defaultValue = "0", description = "Required for-expression coverage ratio, 0-100 (0 = disabled)")
+    float forExpressionCoverageRatio;
+
+    @Option(names = "--policy-coverage-ratio", defaultValue = "0", description = "Required policy coverage ratio, 0-100 (0 = disabled)")
+    float policyCoverageRatio;
+
+    @Option(names = "--policy-set-coverage-ratio", defaultValue = "0", description = "Required policy set coverage ratio, 0-100 (0 = disabled)")
+    float policySetCoverageRatio;
 
     @Option(names = "--branch-coverage-ratio", defaultValue = "0", description = "Required branch coverage ratio, 0-100 (0 = disabled)")
     float branchCoverageRatio;
@@ -189,7 +204,9 @@ public class TestCommand implements Callable<Integer> {
         }
 
         val config = TestConfiguration.builder().withSaplDocuments(policies).withSaplTestDocuments(tests)
-                .withBasePath(dir).withFunctionLibraries(SaplExtensions.functionLibraries()).build();
+                .withBasePath(dir).withFunctionLibraries(SaplExtensions.functionLibraries())
+                // The command writes the coverage to its output directory itself.
+                .withCoverageFileWriteDisabled().build();
 
         final PlainTestResults results;
         try {
@@ -214,12 +231,25 @@ public class TestCommand implements Callable<Integer> {
         return checkQualityGate(coverage, out, err);
     }
 
+    private Map<CoverageMetric, Float> requiredRatios() {
+        val required = new EnumMap<CoverageMetric, Float>(CoverageMetric.class);
+        required.put(CoverageMetric.DOCUMENT_HIT_RATIO, documentHitRatio);
+        required.put(CoverageMetric.OVERALL_COVERAGE_RATIO, overallCoverageRatio);
+        required.put(CoverageMetric.SCHEMA_COVERAGE_RATIO, schemaCoverageRatio);
+        required.put(CoverageMetric.CONDITION_COVERAGE_RATIO, conditionCoverageRatio);
+        required.put(CoverageMetric.FOR_EXPRESSION_COVERAGE_RATIO, forExpressionCoverageRatio);
+        required.put(CoverageMetric.POLICY_COVERAGE_RATIO, policyCoverageRatio);
+        required.put(CoverageMetric.POLICY_SET_COVERAGE_RATIO, policySetCoverageRatio);
+        required.put(CoverageMetric.BRANCH_COVERAGE_RATIO, branchCoverageRatio);
+        return required;
+    }
+
     private boolean validateThresholds(PrintWriter err) {
-        val policySetOk = validateThreshold("--policy-set-hit-ratio", policySetHitRatio, err);
-        val policyOk    = validateThreshold("--policy-hit-ratio", policyHitRatio, err);
-        val conditionOk = validateThreshold("--condition-hit-ratio", conditionHitRatio, err);
-        val branchOk    = validateThreshold("--branch-coverage-ratio", branchCoverageRatio, err);
-        return policySetOk && policyOk && conditionOk && branchOk;
+        var allValid = true;
+        for (val entry : requiredRatios().entrySet()) {
+            allValid &= validateThreshold("--" + entry.getKey().optionName(), entry.getValue(), err);
+        }
+        return allValid;
     }
 
     private static boolean validateThreshold(String name, float value, PrintWriter err) {
@@ -395,8 +425,7 @@ public class TestCommand implements Callable<Integer> {
 
         try {
             val generator  = new HtmlLineCoverageReportGenerator();
-            val reportPath = generator.generateHtmlReport(policyCoverageList, output, coverage.getPolicySetHitRatio(),
-                    coverage.getPolicyHitRatio(), coverage.getConditionHitRatio());
+            val reportPath = generator.generateHtmlReport(policyCoverageList, output);
             val out        = spec.commandLine().getOut();
             out.println("HTML coverage report: " + reportPath.toUri());
         } catch (IOException e) {
@@ -417,22 +446,21 @@ public class TestCommand implements Callable<Integer> {
     }
 
     private int checkQualityGate(AggregatedCoverageData coverage, PrintWriter out, PrintWriter err) {
-        val color   = Ansi.AUTO.enabled();
-        val hasGate = policySetHitRatio > 0 || policyHitRatio > 0 || conditionHitRatio > 0 || branchCoverageRatio > 0;
+        val color    = Ansi.AUTO.enabled();
+        val required = requiredRatios();
+        val hasGate  = required.values().stream().anyMatch(ratio -> ratio > 0);
 
         if (hasGate) {
             out.println(styled(color, ANSI_BOLD, "Coverage:"));
         }
 
-        val policySetOk = checkThreshold("Policy Set Hit Ratio", coverage.getPolicySetHitRatio(), policySetHitRatio,
-                color, out);
-        val policyOk    = checkThreshold("Policy Hit Ratio", coverage.getPolicyHitRatio(), policyHitRatio, color, out);
-        val conditionOk = checkThreshold("Condition Hit Ratio", coverage.getConditionHitRatio(), conditionHitRatio,
-                color, out);
-        val branchOk    = checkThreshold("Branch Coverage", coverage.getOverallBranchCoverage(), branchCoverageRatio,
-                color, out);
+        var allMet = true;
+        for (val entry : required.entrySet()) {
+            val metric = entry.getKey();
+            allMet &= checkThreshold(metric.getLabel(), coverage.ratio(metric), entry.getValue(), color, out);
+        }
 
-        if (policySetOk && policyOk && conditionOk && branchOk) {
+        if (allMet) {
             return 0;
         }
         err.println(ERROR_QUALITY_GATE_FAILED);
@@ -446,7 +474,7 @@ public class TestCommand implements Callable<Integer> {
         }
         val passed    = actual >= required;
         val indicator = passed ? styled(color, ANSI_GREEN, "PASS") : styled(color, ANSI_BOLD_RED, "FAIL");
-        out.println("  %-25s %6.2f%% >= %6.2f%%  %s".formatted(label, actual, required, indicator));
+        out.println("  %-30s %6.2f%% >= %6.2f%%  %s".formatted(label, actual, required, indicator));
         return passed;
     }
 

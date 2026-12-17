@@ -17,6 +17,7 @@
  */
 package io.sapl.test.coverage;
 
+import io.sapl.api.coverage.CoverageItemHits;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
@@ -141,8 +142,7 @@ class CoverageAccumulatorTests {
         val coverage       = coverageRecord.getPolicyCoverageList().getFirst();
 
         assertThat(coverageRecord.getPolicyCount()).isOne();
-        // One condition fully covered (true + false branches)
-        assertThat(coverage.getFullyCoveredConditionCount()).isGreaterThanOrEqualTo(1);
+        assertThat(coverage.getItemHits()).anyMatch(CoverageItemHits::isFullyCovered);
     }
 
     @Test
@@ -168,7 +168,7 @@ class CoverageAccumulatorTests {
         val summary = accumulator.getSummary();
 
         assertThat(summary).contains("arkham-test").contains("policies=1").contains("evaluations=1")
-                .contains("branchCoverage=");
+                .contains("branchCoverageRatio=");
     }
 
     @Test
@@ -245,7 +245,7 @@ class CoverageAccumulatorTests {
         val bodyCoverage   = new BodyCoverage(List.of(), hits, conditions.length);
         val outcome        = decisionToOutcome(decision);
         val voter          = new PolicyVoterMetadata(policyName, "default", "config", null, outcome, false);
-        val policyCoverage = new PolicyCoverage(voter, bodyCoverage);
+        val policyCoverage = new PolicyCoverage(voter, sourceLocation(1), decision, bodyCoverage);
 
         val vote = new Vote(toAuthorizationDecision(decision), List.of(), List.of(), voter, outcome);
 

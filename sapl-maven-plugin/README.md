@@ -15,8 +15,8 @@ To integrate the SAPL Maven Plugin in your SAPL Maven project, add the following
   <groupId>io.sapl</groupId>
   <artifactId>sapl-maven-plugin</artifactId>
   <configuration>
-    <policyHitRatio>100</policyHitRatio>
-    <policyConditionHitRatio>50</policyConditionHitRatio>
+    <documentHitRatio>100</documentHitRatio>
+    <overallCoverageRatio>50</overallCoverageRatio>
   </configuration>
   <executions>
     <execution>

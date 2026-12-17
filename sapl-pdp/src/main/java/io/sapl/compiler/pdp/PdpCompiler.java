@@ -78,6 +78,17 @@ public class PdpCompiler {
      */
     private record ErrorPdpCoverageVoter(PdpVoterMetadata voterMetadata, Vote errorVote) implements CoverageVoter {
 
+        // A PDP is no document and has no coverage items of its own.
+        @Override
+        public List<? extends CompiledDocument> documents() {
+            return List.of();
+        }
+
+        @Override
+        public List<Coverage.CoverageItem> coverageItems() {
+            return List.of();
+        }
+
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
             val voteResult = new VoteResult(errorVote, new AttributeDependencies());

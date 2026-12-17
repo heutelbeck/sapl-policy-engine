@@ -28,6 +28,7 @@ import io.sapl.compiler.expressions.ExpressionCompiler;
 import io.sapl.compiler.expressions.NaryBooleanCompiler;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.SemanticHashing;
+import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.model.Coverage.ConditionHit;
 import io.sapl.schema.InvalidSchemaException;
 import io.sapl.schema.Schema;
@@ -180,6 +181,34 @@ public class SchemaValidatorCompiler {
      */
     public static Value recordSchemaHits(PureOperator validator, EvaluationContext ctx, List<ConditionHit> hits) {
         return recordSchemaHits(validator.booleanExpression(), ctx, hits);
+    }
+
+    /**
+     * Lists a coverage item for each enforced schema of a validator, in the
+     * order they are written, whether they are evaluated or not.
+     *
+     * @param validator the compiled validator of the enforced schemas
+     * @return the schema items, none if the validator holds no schema
+     */
+    public static List<Coverage.CoverageItem> schemaItems(CompiledExpression validator) {
+        val items = new ArrayList<Coverage.CoverageItem>();
+        if (validator instanceof PureOperator schemas) {
+            addSchemaItems(schemas.booleanExpression(), items);
+        }
+        return items;
+    }
+
+    private static void addSchemaItems(BooleanExpression expression, List<Coverage.CoverageItem> items) {
+        switch (expression) {
+        case BooleanExpression.Atom(var predicate)  ->
+            items.add(new Coverage.SchemaItem(predicate.operator().location()));
+        case BooleanExpression.Or(var alternatives) -> alternatives.forEach(operand -> addSchemaItems(operand, items));
+        case BooleanExpression.And(var elements)    -> elements.forEach(operand -> addSchemaItems(operand, items));
+        case BooleanExpression.Not(var operand)     -> addSchemaItems(operand, items);
+        case BooleanExpression.Constant ignored     -> {
+            // A constant holds no schema.
+        }
+        }
     }
 
     private static Value recordSchemaHits(BooleanExpression expression, EvaluationContext ctx,

@@ -186,7 +186,8 @@ class CoverageConformanceTests {
             val hitsLine = othersUndefined ? lines.get(4) : lines.get(1);
             val covered  = Covered.of(voters, voters.bound(unbound, assigned, othersUndefined), at, failures);
             compareVote(at, covered, voteLine, failures);
-            if (!(covered.coverage() instanceof PolicyCoverage(var ignored, var body))) {
+            if (!(covered
+                    .coverage() instanceof PolicyCoverage(var ignoredVoter, var ignoredLocation, var ignoredDecision, var body))) {
                 failures.put(at + " hits", "a policy covers no policy");
                 continue;
             }
@@ -253,17 +254,18 @@ class CoverageConformanceTests {
 
     private static Value coverageValue(DocumentCoverage coverage) {
         return switch (coverage) {
-        case PolicyCoverage(var voter, var body)                                              ->
+        case PolicyCoverage(var voter, var ignoredLocation, var ignoredDecision, var body)                                              ->
             Value.ofArray(Value.of("policy"), Value.of(voter.name()), Value.of(body.numberOfConditions()),
                     Value.ofArray(allHits(body).stream()
                             .map(hit -> (Value) Value.ofArray(Value.of(hit.statementId()),
                                     Value.of(hit.location().start()), Value.of(hit.location().end()),
                                     hitValue(hit.result())))
                             .toList()));
-        case PolicySetCoverage(var voter, var schemaHits, var forExpressionHit, var children) -> Value.ofArray(
-                Value.of("set"), Value.of(voter.name()), schemaValue(schemaHits), forExpressionValue(forExpressionHit),
-                Value.ofArray(children.stream().map(CoverageConformanceTests::coverageValue).toList()));
-        case PdpCoverage(var voter, var documents)                                            ->
+        case PolicySetCoverage(var voter, var ignoredLocation, var ignoredDecision, var schemaHits, var forExpressionHit, var children) ->
+            Value.ofArray(Value.of("set"), Value.of(voter.name()), schemaValue(schemaHits),
+                    forExpressionValue(forExpressionHit),
+                    Value.ofArray(children.stream().map(CoverageConformanceTests::coverageValue).toList()));
+        case PdpCoverage(var voter, var documents)                                                                                      ->
             Value.ofArray(documents.stream().map(CoverageConformanceTests::coverageValue).toList());
         };
     }

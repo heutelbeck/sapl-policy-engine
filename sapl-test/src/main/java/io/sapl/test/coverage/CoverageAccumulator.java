@@ -17,11 +17,13 @@
  */
 package io.sapl.test.coverage;
 
+import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.document.VoteWithCoverage;
 import lombok.Getter;
 import lombok.val;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -105,6 +107,34 @@ public class CoverageAccumulator {
     }
 
     /**
+     * Registers the documents a test evaluates with every place they hold for
+     * coverage, so that what no evaluation reaches is reported as not covered.
+     * The name and the source of each document come from the compiled document.
+     * A document whose source has a file path is reported for that file.
+     *
+     * @param documents the compiled documents
+     * @param filePathsBySource the file paths of documents by their source code
+     */
+    public void registerDocuments(List<? extends CompiledDocument> documents, Map<String, String> filePathsBySource) {
+        synchronized (lock) {
+            for (val document : documents) {
+                val coverage = CoverageExtractor.extractCoverageItems(document);
+                val name     = coverage.getDocumentName();
+                policySources.put(name, coverage.getDocumentSource());
+                val filePath = filePathsBySource.get(coverage.getDocumentSource());
+                if (filePath != null) {
+                    policyFilePaths.put(name, filePath);
+                }
+                val registeredFilePath = policyFilePaths.get(name);
+                if (registeredFilePath != null) {
+                    coverage.setFilePath(registeredFilePath);
+                }
+                coverageRecord.addPolicyCoverage(coverage);
+            }
+        }
+    }
+
+    /**
      * Records coverage from a vote with coverage data.
      *
      * @param voteWithCoverage the vote containing coverage information
@@ -167,9 +197,9 @@ public class CoverageAccumulator {
      */
     public String getSummary() {
         synchronized (lock) {
-            return "Coverage[test=%s, policies=%d, evaluations=%d, branchCoverage=%.1f%%]".formatted(testIdentifier,
-                    coverageRecord.getPolicyCount(), coverageRecord.getEvaluationCount(),
-                    coverageRecord.getOverallBranchCoverage());
+            return "Coverage[test=%s, policies=%d, evaluations=%d, branchCoverageRatio=%.1f%%]".formatted(
+                    testIdentifier, coverageRecord.getPolicyCount(), coverageRecord.getEvaluationCount(),
+                    coverageRecord.ratio(CoverageMetric.BRANCH_COVERAGE_RATIO));
         }
     }
 }

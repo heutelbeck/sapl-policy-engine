@@ -126,6 +126,7 @@ public class SaplTestFixture {
             new StringFunctionLibrary(), new GraphFunctionLibrary());
 
     private static final String COMPILER_OPTION_LOW_LATENCY_MODE = "lowLatencyMode";
+    private static final String PDP_ID                           = "default";
 
     static final String ERROR_BUNDLE_NOT_ALLOWED_IN_SINGLE_TEST          = "withBundle not allowed in single test mode.";
     static final String ERROR_BUNDLE_RESOURCE_NOT_FOUND                  = "Bundle resource not found: %s";
@@ -152,11 +153,12 @@ public class SaplTestFixture {
 
     private final boolean singleTestMode;
 
-    private final List<String>        policyDocuments = new ArrayList<>();
-    private final Map<String, String> policyFilePaths = new HashMap<>();
+    private final List<String>        policyDocuments   = new ArrayList<>();
+    private final Map<String, String> policyFilePaths   = new HashMap<>();
+    private final Map<String, String> filePathsBySource = new HashMap<>();
     private CombiningAlgorithm        combiningAlgorithm;
-    private final Map<String, Value>  variables       = new HashMap<>();
-    private final Map<String, Value>  secrets         = new HashMap<>();
+    private final Map<String, Value>  variables         = new HashMap<>();
+    private final Map<String, Value>  secrets           = new HashMap<>();
     private PDPConfiguration          loadedConfiguration;
 
     private FunctionBroker  customFunctionBroker;
@@ -240,8 +242,8 @@ public class SaplTestFixture {
     /**
      * Adds a policy document with its file path for coverage reporting.
      * <p>
-     * The policy name is extracted from the SAPL source code and used to register
-     * the file path for coverage reports.
+     * The coverage of the document compiled from this source is reported for the
+     * file path.
      *
      * @param policyDocument the SAPL policy source code
      * @param filePath the file path for coverage reporting
@@ -250,10 +252,7 @@ public class SaplTestFixture {
     public SaplTestFixture withPolicy(@NonNull String policyDocument, @NonNull String filePath) {
         validatePolicyAddition();
         policyDocuments.add(policyDocument);
-        val policyName = extractPolicyName(policyDocument);
-        if (policyName != null) {
-            policyFilePaths.put(policyName, filePath);
-        }
+        filePathsBySource.put(policyDocument, filePath);
         return this;
     }
 
@@ -284,12 +283,7 @@ public class SaplTestFixture {
      */
     public SaplTestFixture withPolicyFromFile(@NonNull String filePath) {
         try {
-            val content    = Files.readString(Path.of(filePath));
-            val policyName = extractPolicyName(content);
-            if (policyName != null) {
-                policyFilePaths.put(policyName, filePath);
-            }
-            return withPolicy(content);
+            return withPolicy(Files.readString(Path.of(filePath)), filePath);
         } catch (IOException e) {
             throw new IllegalStateException(ERROR_FAILED_READ_POLICY_FILE.formatted(filePath), e);
         }
@@ -310,14 +304,8 @@ public class SaplTestFixture {
             if (is == null) {
                 throw new IllegalStateException(ERROR_RESOURCE_NOT_FOUND.formatted(resourcePath));
             }
-            val content    = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            val policyName = extractPolicyName(content);
-            if (policyName != null) {
-                // Convert resource path to a reasonable file path for SonarQube
-                val filePath = resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath;
-                policyFilePaths.put(policyName, filePath);
-            }
-            return withPolicy(content);
+            // The resource path without a leading slash is the file path for SonarQube.
+            return withPolicy(new String(is.readAllBytes(), StandardCharsets.UTF_8), stripLeadingSlash(resourcePath));
         } catch (IOException e) {
             throw new IllegalStateException(ERROR_FAILED_READ_POLICY_RESOURCE.formatted(resourcePath), e);
         }
@@ -816,7 +804,9 @@ public class SaplTestFixture {
 
         val effectivePolicies = resolvePolicies();
         val components        = buildPdpComponents(pdpBuilder, effectivePolicies);
-        val coverageContext   = createCoverageContext(effectivePolicies);
+        val coverageContext   = createCoverageContext();
+        components.pdpVoterSource().getCurrentConfiguration(PDP_ID).ifPresent(pdp -> coverageContext.accumulator()
+                .registerDocuments(pdp.coverageVoter().documents(), filePathsBySource));
 
         return createDecisionResult(subscription, components, coverageContext);
     }
@@ -860,7 +850,7 @@ public class SaplTestFixture {
         val pdpData            = new PdpData(toObjectValue(effectiveVariables), toObjectValue(effectiveSecrets));
         val compilerOptions    = ObjectValue.builder().put(COMPILER_OPTION_LOW_LATENCY_MODE, Value.of(lowLatencyMode))
                 .build();
-        val configuration      = new PDPConfiguration("default", "test-security-" + System.currentTimeMillis(),
+        val configuration      = new PDPConfiguration(PDP_ID, "test-security-" + System.currentTimeMillis(),
                 effectiveAlgorithm, compilerOptions, effectivePolicies, pdpData);
 
         return pdpBuilder.withFunctionBroker(mockingFunctionBroker).withAttributeBroker(mockingAttributeBroker)
@@ -876,10 +866,9 @@ public class SaplTestFixture {
         return builder.build();
     }
 
-    private CoverageContext createCoverageContext(List<String> effectivePolicies) {
+    private CoverageContext createCoverageContext() {
         val effectiveTestId     = testIdentifier != null ? testIdentifier : generateTestIdentifier();
         val coverageAccumulator = new CoverageAccumulator(effectiveTestId);
-        coverageAccumulator.registerPolicySources(buildPolicySourceMap(effectivePolicies));
         coverageAccumulator.registerPolicyFilePaths(policyFilePaths);
 
         val outputPath     = coverageOutputPath != null ? coverageOutputPath : Path.of("target", "sapl-coverage");
@@ -894,7 +883,7 @@ public class SaplTestFixture {
             CoverageContext coverageContext) {
         val blockingPdp            = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                 components.attributeBroker(), new ThreadLocalRandomIdFactory());
-        val voteWithCoverageStream = blockingPdp.decideWithCoverage(subscription, "default");
+        val voteWithCoverageStream = blockingPdp.decideWithCoverage(subscription, PDP_ID);
 
         return new DecisionResult(voteWithCoverageStream, mockingAttributeBroker, components,
                 coverageContext.accumulator(), coverageContext.writer(), coverageFileWriteEnabled);
@@ -938,55 +927,6 @@ public class SaplTestFixture {
     private String getSimpleClassName(String fullClassName) {
         val lastDot = fullClassName.lastIndexOf('.');
         return lastDot >= 0 ? fullClassName.substring(lastDot + 1) : fullClassName;
-    }
-
-    private Map<String, String> buildPolicySourceMap(List<String> policies) {
-        val sourceMap = new HashMap<String, String>();
-        for (val policySource : policies) {
-            val name = extractPolicyName(policySource);
-            if (name != null) {
-                sourceMap.put(name, policySource);
-            }
-        }
-        return sourceMap;
-    }
-
-    private String extractPolicyName(String policySource) {
-        // Scan lines for the policy/set declaration, since imports and schemas may
-        // precede it.
-        for (val line : policySource.split("\n", -1)) {
-            val trimmedLine = line.trim();
-            var startIndex  = -1;
-            if (trimmedLine.startsWith("policy") && isKeywordBoundary(trimmedLine, 6)) {
-                startIndex = 6;
-            } else if (trimmedLine.startsWith("set") && isKeywordBoundary(trimmedLine, 3)) {
-                startIndex = 3;
-            }
-            if (startIndex < 0) {
-                continue;
-            }
-            val name = extractQuotedName(trimmedLine, startIndex);
-            if (name != null) {
-                return name;
-            }
-        }
-        return null;
-    }
-
-    private boolean isKeywordBoundary(String line, int keywordLength) {
-        return line.length() == keywordLength || !Character.isJavaIdentifierPart(line.charAt(keywordLength));
-    }
-
-    private String extractQuotedName(String declarationLine, int fromIndex) {
-        val quoteStart = declarationLine.indexOf('"', fromIndex);
-        if (quoteStart < 0) {
-            return null;
-        }
-        val quoteEnd = declarationLine.indexOf('"', quoteStart + 1);
-        if (quoteEnd < 0) {
-            return null;
-        }
-        return declarationLine.substring(quoteStart + 1, quoteEnd);
     }
 
     private void validatePolicyAddition() {

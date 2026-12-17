@@ -26,12 +26,14 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.sapl.api.coverage.LineCoverageStatus;
 import io.sapl.api.coverage.PolicyCoverageData;
+import io.sapl.test.coverage.CoverageMetric;
 import io.sapl.test.coverage.report.html.WebDependencyFactory.WebDependency;
 import lombok.val;
 
@@ -57,26 +59,27 @@ public class HtmlLineCoverageReportGenerator {
      *
      * @param policies coverage data for all policies
      * @param baseDir output directory for generated files
-     * @param policySetHitRatio policy set hit ratio percentage
-     * @param policyHitRatio policy hit ratio percentage
-     * @param policyConditionHitRatio condition hit ratio percentage
      * @return path to the main report file
      * @throws IOException if report generation fails
      */
-    public Path generateHtmlReport(Collection<PolicyCoverageData> policies, Path baseDir, float policySetHitRatio,
-            float policyHitRatio, float policyConditionHitRatio) throws IOException {
+    public Path generateHtmlReport(Collection<PolicyCoverageData> policies, Path baseDir) throws IOException {
         val policiesWithSource = policies.stream().filter(p -> p.getDocumentSource() != null).toList();
 
-        val mainReportPath = generateMainReport(policiesWithSource, baseDir, policySetHitRatio, policyHitRatio,
-                policyConditionHitRatio);
+        val mainReportPath = generateMainReport(policies, policiesWithSource, baseDir);
         generatePolicyReports(policiesWithSource, baseDir);
         copyAssets(baseDir, WebDependencyFactory.getWebDependencies());
         return mainReportPath;
     }
 
-    private Path generateMainReport(List<PolicyCoverageData> policies, Path baseDir, float policySetHitRatio,
-            float policyHitRatio, float policyConditionHitRatio) throws IOException {
+    private Path generateMainReport(Collection<PolicyCoverageData> allPolicies, List<PolicyCoverageData> policies,
+            Path baseDir) throws IOException {
         val template = loadTemplate("report.html");
+
+        val metrics = new StringBuilder();
+        for (val metric : CoverageMetric.values()) {
+            metrics.append("\t\t\t\t<p>").append(metric.getLabel()).append(": ")
+                    .append(String.format(Locale.ROOT, "%.2f", metric.ratioOf(allPolicies))).append("%</p>\n");
+        }
 
         val links = new StringBuilder();
         for (val policy : policies) {
@@ -86,10 +89,7 @@ public class HtmlLineCoverageReportGenerator {
                     .append("</a>\n");
         }
 
-        val html = fillTemplate(template,
-                Map.of("policySetHitRatio", String.format("%.2f", policySetHitRatio), "policyHitRatio",
-                        String.format("%.2f", policyHitRatio), "policyConditionHitRatio",
-                        String.format("%.2f", policyConditionHitRatio), "documentLinks", links.toString()));
+        val html = fillTemplate(template, Map.of("metrics", metrics.toString(), "documentLinks", links.toString()));
 
         val outputFile = baseDir.resolve("html").resolve("report.html");
         writeFile(outputFile, html);
@@ -126,10 +126,8 @@ public class HtmlLineCoverageReportGenerator {
 
             if (i < lineCoverage.size()) {
                 val coverage = lineCoverage.get(i);
-                cssClass = getCssClass(coverage.status());
-                if (coverage.status() == LineCoverageStatus.PARTIALLY_COVERED) {
-                    popoverContent = coverage.getSummary();
-                }
+                cssClass       = getCssClass(coverage.status());
+                popoverContent = coverage.getSummary();
             }
             models.add(new HtmlPolicyLineModel(lines.get(i), cssClass, popoverContent));
         }

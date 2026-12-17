@@ -189,7 +189,8 @@ class PolicyBodyCompilationTests {
         val pureValue = evaluatePureSection(pureSection);
         assertThat(pureValue).as("pure section value").isEqualTo(tc.expectedPureValue());
 
-        val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA);
+        val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA,
+                TEST_LOCATION);
 
         try (val broker = new TestAttributeBroker()) {
             // Prime every attribute the test case declares so the gate fires
@@ -299,7 +300,8 @@ class PolicyBodyCompilationTests {
                 assertThat(pureValue).isInstanceOf(ErrorValue.class);
             }
 
-            val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA);
+            val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA,
+                    TEST_LOCATION);
 
             try (val broker = new TestAttributeBroker()) {
                 if (tc.attrName() != null) {
@@ -360,7 +362,8 @@ class PolicyBodyCompilationTests {
             assertThat(pureSection).isEqualTo(Value.TRUE);
             assertThat(streamSection).isInstanceOf(StreamOperator.class);
 
-            val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA);
+            val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA,
+                    TEST_LOCATION);
 
             try (val broker = new TestAttributeBroker()) {
                 // Register a PIP for every attribute the script publishes to so the

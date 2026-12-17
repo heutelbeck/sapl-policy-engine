@@ -106,7 +106,7 @@ Enforce coverage quality gates:
 steps:
   - uses: actions/checkout@v4
   - uses: heutelbeck/setup-sapl@v1
-  - run: sapl test --dir ./policies --policy-hit-ratio 100 --condition-hit-ratio 80
+  - run: sapl test --dir ./policies --document-hit-ratio 100 --overall-coverage-ratio 80
 ```
 
 Generate a SonarQube coverage report:
@@ -128,7 +128,7 @@ The action supports `ubuntu-latest` (x86_64 and ARM64) and `windows-latest`. See
 On any CI system, download the binary from the [releases page](https://github.com/heutelbeck/sapl-policy-engine/releases) and run:
 
 ```bash
-sapl test --dir ./policies --policy-hit-ratio 100
+sapl test --dir ./policies --document-hit-ratio 100
 ```
 
 This fails the build if any policy is not exercised by at least one test. See [Coverage](../5_9_Coverage/) for all available thresholds and report options.

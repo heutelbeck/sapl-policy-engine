@@ -17,35 +17,58 @@
  */
 package io.sapl.api.coverage;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 /**
- * Coverage information for a single metadata line.
+ * Coverage information for a single line of a document.
  *
  * @param line the 1-based line number
  * @param status the coverage status
- * @param coveredBranches number of covered branches on this line
- * @param totalBranches total number of branches on this line
+ * @param coveredBranches the number of branches the items on this line took
+ * @param totalBranches the number of branches of the items on this line
+ * @param items the coverage items on this line
  */
-public record LineCoverageInfo(int line, LineCoverageStatus status, int coveredBranches, int totalBranches) {
+public record LineCoverageInfo(
+        int line,
+        LineCoverageStatus status,
+        int coveredBranches,
+        int totalBranches,
+        List<CoverageItemHits> items) {
 
     /**
-     * Creates coverage info for an irrelevant line (no conditions).
+     * Copies the items so that the record cannot change.
+     */
+    public LineCoverageInfo {
+        items = List.copyOf(items);
+    }
+
+    /**
+     * Creates coverage info for an irrelevant line (no coverage items).
      *
      * @param line the 1-based line number
      * @return coverage info with IRRELEVANT status
      */
     public static LineCoverageInfo irrelevant(int line) {
-        return new LineCoverageInfo(line, LineCoverageStatus.IRRELEVANT, 0, 0);
+        return new LineCoverageInfo(line, LineCoverageStatus.IRRELEVANT, 0, 0, List.of());
     }
 
     /**
-     * Creates coverage info for a line with conditions.
+     * Creates coverage info for a line with coverage items. The line is fully
+     * covered when its items took each of their branches, not covered when
+     * they took none of them.
      *
      * @param line the 1-based line number
-     * @param coveredBranches number of covered branches
-     * @param totalBranches total number of branches
-     * @return coverage info with appropriate status
+     * @param items the coverage items on the line
+     * @return coverage info with the status of the items
      */
-    public static LineCoverageInfo withBranches(int line, int coveredBranches, int totalBranches) {
+    public static LineCoverageInfo of(int line, List<CoverageItemHits> items) {
+        var coveredBranches = 0;
+        var totalBranches   = 0;
+        for (var item : items) {
+            coveredBranches += item.coveredBranchCount();
+            totalBranches   += item.branchCount();
+        }
         var status = LineCoverageStatus.IRRELEVANT;
         if (totalBranches > 0) {
             if (coveredBranches == 0) {
@@ -56,18 +79,20 @@ public record LineCoverageInfo(int line, LineCoverageStatus status, int coveredB
                 status = LineCoverageStatus.PARTIALLY_COVERED;
             }
         }
-        return new LineCoverageInfo(line, status, coveredBranches, totalBranches);
+        return new LineCoverageInfo(line, status, coveredBranches, totalBranches, items);
     }
 
     /**
-     * Returns a summary suitable for display (e.g., "2 of 4 branches covered").
+     * Returns the summaries of the items on the line, one line each, for
+     * example
+     * {@code "Condition, 1 of 2 branches: true 3, false 0, error 2"}.
      *
-     * @return coverage summary string, or null if irrelevant
+     * @return the summary, or null if the line is irrelevant
      */
     public String getSummary() {
         if (status == LineCoverageStatus.IRRELEVANT) {
             return null;
         }
-        return "%d of %d branches covered".formatted(coveredBranches, totalBranches);
+        return items.stream().map(CoverageItemHits::summary).collect(Collectors.joining("\n"));
     }
 }

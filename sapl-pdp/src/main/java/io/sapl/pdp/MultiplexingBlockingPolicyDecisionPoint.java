@@ -387,14 +387,14 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     }
 
     /**
-     * Engine-internal one-shot evaluation that records branch coverage alongside
+     * Engine-internal one-shot evaluation that records the coverage alongside
      * the vote. Not part of the public
      * {@link StreamingPolicyDecisionPoint} contract. Consumed by sapl-test and
      * tooling.
      *
      * @param sub the authorization subscription
      * @param pdpId the id of the PDP configuration
-     * @return the vote with the branch coverage of its evaluation
+     * @return the vote with the coverage of its evaluation
      */
     public VoteWithCoverage decideOnceWithCoverage(AuthorizationSubscription sub, String pdpId) {
         val subscriptionId = idFactory.newRandom();
@@ -432,7 +432,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      *
      * @param sub the authorization subscription
      * @param pdpId the id of the PDP configuration
-     * @return the stream of votes with the branch coverage of each round
+     * @return the stream of votes with the coverage of each round
      */
     public Stream<VoteWithCoverage> decideWithCoverage(AuthorizationSubscription sub, String pdpId) {
         val subscriptionId = idFactory.newRandom();
@@ -484,7 +484,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * for the default PDP id.
      *
      * @param sub the authorization subscription
-     * @return the vote with the branch coverage of its evaluation
+     * @return the vote with the coverage of its evaluation
      */
     public VoteWithCoverage decideOnceWithCoverage(AuthorizationSubscription sub) {
         return decideOnceWithCoverage(sub, DEFAULT_PDP_ID);
@@ -495,7 +495,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * the default PDP id.
      *
      * @param sub the authorization subscription
-     * @return the stream of votes with the branch coverage of each round
+     * @return the stream of votes with the coverage of each round
      */
     public Stream<VoteWithCoverage> decideWithCoverage(AuthorizationSubscription sub) {
         return decideWithCoverage(sub, DEFAULT_PDP_ID);

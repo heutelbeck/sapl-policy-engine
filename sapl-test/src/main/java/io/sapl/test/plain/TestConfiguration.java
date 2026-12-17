@@ -53,7 +53,8 @@ public record TestConfiguration(
         List<Object> policyInformationPoints,
         boolean failFast,
         Duration verificationTimeout,
-        Path basePath) {
+        Path basePath,
+        boolean coverageFileWriteEnabled) {
 
     /**
      * Default timeout for verification (1 second for faster feedback during
@@ -72,17 +73,18 @@ public record TestConfiguration(
      * Builder for TestConfiguration.
      */
     public static class Builder {
-        private final List<SaplDocument>     saplDocuments           = new ArrayList<>();
-        private final List<SaplTestDocument> saplTestDocuments       = new ArrayList<>();
-        private CombiningAlgorithm           defaultAlgorithm        = new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN,
+        private final List<SaplDocument>     saplDocuments            = new ArrayList<>();
+        private final List<SaplTestDocument> saplTestDocuments        = new ArrayList<>();
+        private CombiningAlgorithm           defaultAlgorithm         = new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN,
                 PROPAGATE);
-        private final Map<String, Value>     pdpVariables            = new HashMap<>();
-        private final Map<String, Value>     pdpSecrets              = new HashMap<>();
-        private final List<Object>           functionLibraries       = new ArrayList<>();
-        private final List<Object>           policyInformationPoints = new ArrayList<>();
-        private boolean                      failFast                = false;
-        private Duration                     verificationTimeout     = DEFAULT_VERIFICATION_TIMEOUT;
-        private Path                         basePath                = null;
+        private final Map<String, Value>     pdpVariables             = new HashMap<>();
+        private final Map<String, Value>     pdpSecrets               = new HashMap<>();
+        private final List<Object>           functionLibraries        = new ArrayList<>();
+        private final List<Object>           policyInformationPoints  = new ArrayList<>();
+        private boolean                      failFast                 = false;
+        private Duration                     verificationTimeout      = DEFAULT_VERIFICATION_TIMEOUT;
+        private Path                         basePath                 = null;
+        private boolean                      coverageFileWriteEnabled = true;
 
         /**
          * Adds a SAPL document to test.
@@ -224,12 +226,25 @@ public record TestConfiguration(
         }
 
         /**
+         * Turns off the coverage file that the test fixture writes for each
+         * scenario to {@code target/sapl-coverage/coverage.ndjson}, for a caller
+         * that writes the coverage of the results itself.
+         *
+         * @return this builder for chaining
+         */
+        public Builder withCoverageFileWriteDisabled() {
+            this.coverageFileWriteEnabled = false;
+            return this;
+        }
+
+        /**
          * Builds the configuration.
          */
         public TestConfiguration build() {
             return new TestConfiguration(List.copyOf(saplDocuments), List.copyOf(saplTestDocuments), defaultAlgorithm,
                     Map.copyOf(pdpVariables), Map.copyOf(pdpSecrets), List.copyOf(functionLibraries),
-                    List.copyOf(policyInformationPoints), failFast, verificationTimeout, basePath);
+                    List.copyOf(policyInformationPoints), failFast, verificationTimeout, basePath,
+                    coverageFileWriteEnabled);
         }
     }
 }

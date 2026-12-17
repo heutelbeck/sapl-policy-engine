@@ -27,12 +27,17 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.test.coverage.CoverageMetric;
 import lombok.val;
 import picocli.CommandLine;
 
@@ -51,6 +56,28 @@ class TestCommandTests {
                     - document "greet"
                 scenario "when greeting"
                     when "alice" attempts "greet" on "world"
+                    expect permit;
+            }
+            """;
+
+    /**
+     * Each part of this set takes one of its branches only, and the
+     * policy greet never applies to the scenario of TEST_READING, so that every
+     * metric stays below 100%.
+     */
+    private static final String GUARD_SET = """
+            subject enforced schema { "type": "string" }
+            set "guard"
+            first or abstain errors propagate
+            for action == "read"
+            policy "reader" permit
+                subject == "alice";
+            """;
+
+    private static final String TEST_READING = """
+            requirement "reading permitted" {
+                scenario "when reading"
+                    when "alice" attempts "read" on "world"
                     expect permit;
             }
             """;
@@ -85,8 +112,8 @@ class TestCommandTests {
             val exitCode = cmd.execute("--help");
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).contains("test", "--dir", "--testdir", "--output", "--sonar",
-                    "--policy-hit-ratio");
+            assertThat(out.toString()).contains("test", "--dir", "--testdir", "--output", "--sonar").contains(
+                    Arrays.stream(CoverageMetric.values()).map(metric -> "--" + metric.optionName()).toList());
         }
 
     }
@@ -249,11 +276,11 @@ class TestCommandTests {
             val err      = new StringWriter();
             val cmd      = newCommand(out, err);
             val exitCode = cmd.execute("--dir", tempDir.toString(), "--output", tempDir.resolve("coverage").toString(),
-                    "--no-html", "--policy-hit-ratio", "1");
+                    "--no-html", "--document-hit-ratio", "1");
 
             assertThat(exitCode).as("stdout: %s, stderr: %s", out, err).isZero();
-            assertThat(out.toString()).as("stdout: %s, stderr: %s", out, err).contains("Coverage:", "Policy Hit Ratio",
-                    "PASS");
+            assertThat(out.toString()).as("stdout: %s, stderr: %s", out, err).contains("Coverage:",
+                    "Document Hit Ratio", "PASS");
         }
 
         @Test
@@ -295,16 +322,46 @@ class TestCommandTests {
             assertThat(cmd.execute("--dir", tempDir.toString(), "--no-such-option")).isEqualTo(2);
         }
 
-        @Test
-        @DisplayName("invalid threshold returns exit code 1")
-        void whenInvalidThresholdThenExitCode1(@TempDir Path tempDir) {
+        @EnumSource(CoverageMetric.class)
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("every metric has a threshold that fails the gate when it is not met")
+        void whenAMetricIsBelowItsThresholdThenExitCode4(CoverageMetric metric, @TempDir Path tempDir)
+                throws Exception {
+            Files.writeString(tempDir.resolve("greet.sapl"), POLICY);
+            Files.writeString(tempDir.resolve("guard.sapl"), GUARD_SET);
+            Files.writeString(tempDir.resolve("guard.sapltest"), TEST_READING);
+
             val out      = new StringWriter();
             val err      = new StringWriter();
             val cmd      = newCommand(out, err);
-            val exitCode = cmd.execute("--dir", tempDir.toString(), "--policy-hit-ratio", "101");
+            val exitCode = cmd.execute("--dir", tempDir.toString(), "--output", tempDir.resolve("coverage").toString(),
+                    "--no-html", "--" + metric.optionName(), "100");
+
+            assertThat(exitCode).as("stdout: %s, stderr: %s", out, err).isEqualTo(4);
+            assertThat(out.toString()).contains(metric.getLabel(), "FAIL");
+        }
+
+        @EnumSource(CoverageMetric.class)
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("invalid threshold returns exit code 1")
+        void whenInvalidThresholdThenExitCode1(CoverageMetric metric, @TempDir Path tempDir) {
+            val out      = new StringWriter();
+            val err      = new StringWriter();
+            val cmd      = newCommand(out, err);
+            val option   = "--" + metric.optionName();
+            val exitCode = cmd.execute("--dir", tempDir.toString(), option, "101");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains(ERROR_INVALID_THRESHOLD.formatted("--policy-hit-ratio", 101.0f));
+            assertThat(err.toString()).contains(ERROR_INVALID_THRESHOLD.formatted(option, 101.0f));
+        }
+
+        @ValueSource(strings = { "--condition-hit-ratio" })
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the replaced ratio options are unknown")
+        void whenAReplacedRatioOptionIsGivenThenExitCode2(String option, @TempDir Path tempDir) {
+            val cmd = newCommand(new StringWriter(), new StringWriter());
+
+            assertThat(cmd.execute("--dir", tempDir.toString(), option, "50")).isEqualTo(2);
         }
 
     }
@@ -312,6 +369,23 @@ class TestCommandTests {
     @Nested
     @DisplayName("report generation")
     class ReportGenerationTests {
+
+        @Test
+        @DisplayName("writes the coverage only to the output directory and none to the working directory")
+        void whenTestsRunThenNoCoverageFileIsWrittenToTheWorkingDirectory(@TempDir Path tempDir) throws Exception {
+            Files.writeString(tempDir.resolve("greet.sapl"), POLICY);
+            Files.writeString(tempDir.resolve("greet.sapltest"), TEST_PASSING);
+            val workingDirectoryFile = Path.of("target", "sapl-coverage", "coverage.ndjson");
+            val sizeBefore           = Files.exists(workingDirectoryFile) ? Files.size(workingDirectoryFile) : 0L;
+
+            val exitCode = newCommand(new StringWriter(), new StringWriter()).execute("--dir", tempDir.toString(),
+                    "--output", tempDir.resolve("coverage").toString(), "--no-html");
+
+            val sizeAfter = Files.exists(workingDirectoryFile) ? Files.size(workingDirectoryFile) : 0L;
+            assertThat(exitCode).isZero();
+            assertThat(tempDir.resolve("coverage").resolve("coverage.ndjson")).exists();
+            assertThat(sizeAfter).isEqualTo(sizeBefore);
+        }
 
         @Test
         @DisplayName("--sonar generates SonarQube report")

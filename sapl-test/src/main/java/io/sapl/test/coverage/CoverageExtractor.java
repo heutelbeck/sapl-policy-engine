@@ -17,13 +17,13 @@
  */
 package io.sapl.test.coverage;
 
+import io.sapl.api.coverage.CoverageItemKind;
+import io.sapl.api.coverage.CoverageResult;
 import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.model.BooleanValue;
+import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
-import io.sapl.ast.Effect;
-import io.sapl.ast.Outcome;
-import io.sapl.ast.VoterMetadata;
 import io.sapl.compiler.model.Coverage;
 import io.sapl.compiler.model.Coverage.BodyCoverage;
 import io.sapl.compiler.model.Coverage.ConditionHit;
@@ -32,10 +32,17 @@ import io.sapl.compiler.model.Coverage.PdpCoverage;
 import io.sapl.compiler.model.Coverage.PolicyCoverage;
 import io.sapl.compiler.model.Coverage.PolicySetCoverage;
 import io.sapl.compiler.model.Coverage.ForExpressionResult;
-import io.sapl.compiler.document.Vote;
+import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.document.VoteWithCoverage;
+import io.sapl.compiler.model.Coverage.ConditionItem;
+import io.sapl.compiler.model.Coverage.ForExpressionItem;
+import io.sapl.compiler.model.Coverage.OutcomeItem;
+import io.sapl.compiler.model.Coverage.PolicySetOutcomeItem;
+import io.sapl.compiler.model.Coverage.SchemaItem;
+import io.sapl.compiler.policyset.CompiledPolicySet;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,10 +60,6 @@ public class CoverageExtractor {
     static final String ERROR_PDP_COVERAGE_CONTAINED = "PdpCoverage is the top-level wrapper and cannot appear as a contained document. Got: %s";
     static final String ERROR_PDP_COVERAGE_NESTED    = "PdpCoverage is the top-level wrapper and cannot appear nested in a PolicySetCoverage. Got: %s";
 
-    // Each enforced schema is a condition of its own, with a true and a false
-    // branch as a written condition has.
-    private static final long SCHEMA_STATEMENT_ID = 0;
-
     private static final String TYPE_POLICY = "policy";
     private static final String TYPE_SET    = "set";
 
@@ -71,20 +74,19 @@ public class CoverageExtractor {
     public static List<PolicyCoverageData> extractCoverage(VoteWithCoverage voteWithCoverage,
             Map<String, String> policySources) {
         val docCoverage = voteWithCoverage.coverage();
-        val vote        = voteWithCoverage.vote();
 
         if (docCoverage instanceof PdpCoverage pdpCoverage) {
-            return extractFromContainedDocuments(pdpCoverage.documentCoverages(), vote, policySources);
+            return extractFromContainedDocuments(pdpCoverage.documentCoverages(), policySources);
         }
 
-        return List.of(extractDocumentCoverage(docCoverage, vote, policySources));
+        return List.of(extractDocumentCoverage(docCoverage, policySources));
     }
 
-    private static List<PolicyCoverageData> extractFromContainedDocuments(List<DocumentCoverage> documents, Vote vote,
+    private static List<PolicyCoverageData> extractFromContainedDocuments(List<DocumentCoverage> documents,
             Map<String, String> policySources) {
         val results = new ArrayList<PolicyCoverageData>(documents.size());
         for (val nestedCoverage : documents) {
-            results.add(extractDocumentCoverage(nestedCoverage, vote, policySources));
+            results.add(extractDocumentCoverage(nestedCoverage, policySources));
         }
         return results;
     }
@@ -99,16 +101,16 @@ public class CoverageExtractor {
         return voteWithCoverage.coverage() != null;
     }
 
-    private static PolicyCoverageData extractDocumentCoverage(DocumentCoverage docCoverage, Vote vote,
+    private static PolicyCoverageData extractDocumentCoverage(DocumentCoverage docCoverage,
             Map<String, String> policySources) {
         return switch (docCoverage) {
-        case PolicyCoverage pc     -> extractPolicyCoverage(pc, vote, policySources);
-        case PolicySetCoverage psc -> extractPolicySetCoverage(psc, vote, policySources);
+        case PolicyCoverage pc     -> extractPolicyCoverage(pc, policySources);
+        case PolicySetCoverage psc -> extractPolicySetCoverage(psc, policySources);
         case PdpCoverage pdpc      -> throw new IllegalStateException(ERROR_PDP_COVERAGE_CONTAINED.formatted(pdpc));
         };
     }
 
-    private static PolicyCoverageData extractPolicyCoverage(PolicyCoverage policyCoverage, Vote vote,
+    private static PolicyCoverageData extractPolicyCoverage(PolicyCoverage policyCoverage,
             Map<String, String> policySources) {
         val voter    = policyCoverage.voter();
         val name     = voter.name();
@@ -119,12 +121,12 @@ public class CoverageExtractor {
         extractBodyCoverage(policyCoverage.bodyCoverage(), coverage);
 
         // Record policy outcome
-        recordPolicyOutcome(voter, vote, policyCoverage.bodyCoverage(), coverage);
+        recordPolicyOutcome(policyCoverage, coverage);
 
         return coverage;
     }
 
-    private static PolicyCoverageData extractPolicySetCoverage(PolicySetCoverage psCoverage, Vote vote,
+    private static PolicyCoverageData extractPolicySetCoverage(PolicySetCoverage psCoverage,
             Map<String, String> policySources) {
         val voter    = psCoverage.voter();
         val name     = voter.name();
@@ -132,17 +134,14 @@ public class CoverageExtractor {
         val coverage = new PolicyCoverageData(name, source, TYPE_SET);
 
         extractSchemaHits(psCoverage.schemaHits(), coverage);
-
-        // Extract for-expression hit for the policy set's "for" clause
         extractForExpressionHit(psCoverage.forExpressionHit(), coverage);
 
         // Extract and merge nested policies' coverage into this set's coverage
         for (val nestedDoc : psCoverage.policyCoverages()) {
-            extractNestedDocumentCoverage(nestedDoc, vote, coverage);
+            extractNestedDocumentCoverage(nestedDoc, coverage);
         }
 
-        // Record policy set outcome
-        recordPolicySetOutcome(voter, vote, coverage);
+        recordOutcome(CoverageItemKind.POLICY_SET, psCoverage.location(), psCoverage.decision(), coverage);
 
         return coverage;
     }
@@ -155,52 +154,34 @@ public class CoverageExtractor {
      * coverage is merged into the set's PolicyCoverageData with correct line
      * numbers.
      */
-    private static void extractNestedDocumentCoverage(DocumentCoverage nestedDoc, Vote vote,
-            PolicyCoverageData setCoverage) {
+    private static void extractNestedDocumentCoverage(DocumentCoverage nestedDoc, PolicyCoverageData setCoverage) {
         switch (nestedDoc) {
-        case PolicyCoverage(var voter, var bodyCoverage) -> {
+        case PolicyCoverage policyCoverage -> {
             // Extract body coverage (conditions) into parent set
-            extractBodyCoverage(bodyCoverage, setCoverage);
-            // Record nested policy outcome
-            recordPolicyOutcome(voter, vote, bodyCoverage, setCoverage);
+            extractBodyCoverage(policyCoverage.bodyCoverage(), setCoverage);
+            // Record nested policy outcome at the position of the policy
+            recordPolicyOutcome(policyCoverage, setCoverage);
         }
-        case PolicySetCoverage nestedSet                 -> {
+        case PolicySetCoverage nestedSet   -> {
             // Extract nested set's schemas and for-expression
             extractSchemaHits(nestedSet.schemaHits(), setCoverage);
             extractForExpressionHit(nestedSet.forExpressionHit(), setCoverage);
             // Flatten nested set's policies into parent (don't recurse deeper)
             for (val innerDoc : nestedSet.policyCoverages()) {
-                extractNestedDocumentCoverage(innerDoc, vote, setCoverage);
+                extractNestedDocumentCoverage(innerDoc, setCoverage);
             }
         }
-        case PdpCoverage pdpc                            ->
+        case PdpCoverage pdpc              ->
             throw new IllegalStateException(ERROR_PDP_COVERAGE_NESTED.formatted(pdpc));
         }
     }
 
+    // A for-expression that was not evaluated, or a set without one, gives no
+    // hit.
     private static void extractForExpressionHit(Coverage.ForExpressionHit forExpressionHit,
             PolicyCoverageData coverage) {
-        switch (forExpressionHit) {
-        case ForExpressionResult tr when tr.location() != null -> {
-            val matched   = Value.TRUE.equals(tr.match());
-            val location  = tr.location();
-            val startLine = location.line();
-            val endLine   = location.endLine() > 0 ? location.endLine() : startLine;
-            coverage.recordForExpressionHit(matched, startLine, endLine);
-        }
-        case ForExpressionResult tr                            -> {
-            // Fallback for ForExpressionResult with null location (first case handles non-null)
-            val matched = Value.TRUE.equals(tr.match());
-            coverage.recordForExpressionHit(matched);
-        }
-        case Coverage.NoForExpression ignored                  ->
-            // A set without a for-expression matches every subscription its schemas
-            // accept, so it counts as a matched for-expression.
-            coverage.recordForExpressionHit(true);
-        case Coverage.ForExpressionNotEvaluated ignored -> {
-            // The for-expression was not evaluated (set not reached or refused by its schemas)
-            // Don't record anything
-        }
+        if (forExpressionHit instanceof ForExpressionResult(var match, var location) && location != null) {
+            recordHit(CoverageItemKind.FOR_EXPRESSION, location, expressionResult(match), coverage);
         }
     }
 
@@ -210,87 +191,100 @@ public class CoverageExtractor {
         }
         extractSchemaHits(bodyCoverage.schemaHits(), coverage);
         for (val hit : bodyCoverage.hits()) {
-            extractConditionHit(hit, coverage);
+            extractExpressionHit(CoverageItemKind.CONDITION, hit, coverage);
         }
     }
 
     private static void extractSchemaHits(List<ConditionHit> schemaHits, PolicyCoverageData coverage) {
         for (val hit : schemaHits) {
-            extractConditionHit(new ConditionHit(hit.result(), hit.location(), SCHEMA_STATEMENT_ID), coverage);
+            extractExpressionHit(CoverageItemKind.SCHEMA, hit, coverage);
         }
     }
 
-    private static void extractConditionHit(ConditionHit hit, PolicyCoverageData coverage) {
-        val result = hit.result();
+    private static void extractExpressionHit(CoverageItemKind kind, ConditionHit hit, PolicyCoverageData coverage) {
+        val location = hit.location();
+        if (location != null) {
+            recordHit(kind, location, expressionResult(hit.result()), coverage);
+        } else {
+            coverage.recordHit(kind, 0, 0, 0, 0, expressionResult(hit.result()));
+        }
+    }
 
-        // Only record Boolean results. Skip errors.
-        if (!(result instanceof BooleanValue(boolean boolValue))) {
+    // An expression gives true or false. Any other value is an error.
+    private static CoverageResult expressionResult(Value value) {
+        if (value instanceof BooleanValue(boolean result)) {
+            return CoverageResult.of(result);
+        }
+        return CoverageResult.ERROR;
+    }
+
+    private static void recordHit(CoverageItemKind kind, SourceLocation location, CoverageResult result,
+            PolicyCoverageData coverage) {
+        coverage.recordHit(kind, location.line(), endLine(location), startChar(location), endChar(location), result);
+    }
+
+    private static void recordPolicyOutcome(PolicyCoverage policyCoverage, PolicyCoverageData coverage) {
+        recordOutcome(CoverageItemKind.POLICY, policyCoverage.location(), policyCoverage.decision(), coverage);
+    }
+
+    // The outcome of a document is counted at the position the document starts
+    // at, with the vote of the document itself, not the decision of the PDP. A
+    // document without a decision was not evaluated to the end and gives no
+    // hit.
+    private static void recordOutcome(CoverageItemKind kind, @Nullable SourceLocation location,
+            @Nullable Decision decision, PolicyCoverageData coverage) {
+        if (decision == null) {
             return;
         }
+        val line      = location != null ? location.line() : 1;
+        val startChar = location != null ? startChar(location) : 0;
+        coverage.recordHit(kind, line, line, startChar, startChar, CoverageResult.of(decision));
+    }
 
-        val statementId = (int) hit.statementId();
-        val location    = hit.location();
-
-        if (location != null) {
-            val startLine = location.line();
-            val endLine   = location.endLine() > 0 ? location.endLine() : startLine;
-            val startChar = location.column() > 0 ? location.column() - 1 : 0; // Convert 1-based to 0-based
-            val endChar   = location.endColumn() > 0 ? location.endColumn() - 1 : 0;
-            coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, boolValue);
-        } else {
-            // No location. Use line 0 as fallback.
-            coverage.recordConditionHit(statementId, 0, 0, 0, 0, boolValue);
+    /**
+     * The coverage of a document before any evaluation: each enforced schema,
+     * condition, for-expression and outcome of the document with its branches
+     * and without hits. A report then shows what no evaluation reaches as not covered.
+     *
+     * @param document the compiled document
+     * @return the coverage of the document with each of its items
+     */
+    public static PolicyCoverageData extractCoverageItems(CompiledDocument document) {
+        val items    = document.coverageItems();
+        val source   = items.isEmpty() ? "" : items.getFirst().location().documentSource();
+        val type     = document instanceof CompiledPolicySet ? TYPE_SET : TYPE_POLICY;
+        val coverage = new PolicyCoverageData(document.metadata().name(), source, type);
+        for (val item : items) {
+            val location = item.location();
+            switch (item) {
+            case SchemaItem ignored           -> registerItem(CoverageItemKind.SCHEMA, item, coverage);
+            case ConditionItem ignored        -> registerItem(CoverageItemKind.CONDITION, item, coverage);
+            case ForExpressionItem ignored    -> registerItem(CoverageItemKind.FOR_EXPRESSION, item, coverage);
+            case PolicySetOutcomeItem ignored -> coverage.registerItem(CoverageItemKind.POLICY_SET, location.line(),
+                    location.line(), startChar(location), startChar(location), item.branches());
+            case OutcomeItem ignored          -> coverage.registerItem(CoverageItemKind.POLICY, location.line(),
+                    location.line(), startChar(location), startChar(location), item.branches());
+            }
         }
+        return coverage;
     }
 
-    /**
-     * Records policy outcome for coverage tracking.
-     * <p>
-     * Determines whether the policy returned its effect (PERMIT/DENY/SUSPEND) or
-     * NOT_APPLICABLE, and records this for branch coverage.
-     */
-    private static void recordPolicyOutcome(VoterMetadata voter, Vote vote, BodyCoverage bodyCoverage,
-            PolicyCoverageData coverage) {
-        val outcome       = voter.outcome();
-        val decision      = vote.authorizationDecision().decision();
-        val hasConditions = bodyCoverage != null && bodyCoverage.numberOfConditions() > 0;
-
-        // effectReturned: true if the actual decision matches the policy's
-        // declared outcome
-        val effectReturned = isEffectReturned(outcome, decision);
-
-        // Use line 1 as default location for policy outcome (represents the policy as a
-        // whole)
-        coverage.recordPolicyOutcome(1, 1, 0, 0, effectReturned, hasConditions);
+    private static void registerItem(CoverageItemKind kind, Coverage.CoverageItem item, PolicyCoverageData coverage) {
+        val location = item.location();
+        coverage.registerItem(kind, location.line(), endLine(location), startChar(location), endChar(location),
+                item.branches());
     }
 
-    /**
-     * Records policy set outcome for coverage tracking.
-     */
-    private static void recordPolicySetOutcome(VoterMetadata voter, Vote vote, PolicyCoverageData coverage) {
-        val outcome  = voter.outcome();
-        val decision = vote.authorizationDecision().decision();
-
-        // Policy sets don't have conditions in the same sense, but we track their
-        // outcome
-        val effectReturned = isEffectReturned(outcome, decision);
-
-        // Use line 1 as default location
-        coverage.recordPolicyOutcome(1, 1, 0, 0, effectReturned, false);
+    // Positions are reported with 1-based lines and 0-based characters.
+    private static int endLine(SourceLocation location) {
+        return location.endLine() > 0 ? location.endLine() : location.line();
     }
 
-    /**
-     * Determines if the actual decision matches the expected outcome (effect).
-     * The outcome carries the effect set the policy was configured for. The
-     * decision is what actually came out. They match iff the outcome's effect
-     * set contains the decision-as-effect (and the decision is concrete).
-     */
-    private static boolean isEffectReturned(Outcome outcome, Decision decision) {
-        return switch (decision) {
-        case PERMIT                        -> outcome.contains(Effect.PERMIT);
-        case DENY                          -> outcome.contains(Effect.DENY);
-        case SUSPEND                       -> outcome.contains(Effect.SUSPEND);
-        case INDETERMINATE, NOT_APPLICABLE -> false;
-        };
+    private static int startChar(SourceLocation location) {
+        return location.column() > 0 ? location.column() - 1 : 0;
+    }
+
+    private static int endChar(SourceLocation location) {
+        return location.endColumn() > 0 ? location.endColumn() - 1 : 0;
     }
 }

@@ -31,7 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * Generates SonarQube generic test coverage XML from NDJSON coverage data.
@@ -151,8 +150,7 @@ public class SonarQubeCoverageReportGenerator {
         val coverage   = aggregated.computeIfAbsent(uniqueKey,
                 key -> createPolicyCoverageData(policy, documentName, sourceHash));
 
-        aggregateForExpressionHits(policy, coverage);
-        aggregateBranchHits(policy, coverage);
+        CoverageReader.parseItems(policy, coverage);
     }
 
     private PolicyCoverageData createPolicyCoverageData(JsonNode policy, String documentName, int sourceHash) {
@@ -164,46 +162,6 @@ public class SonarQubeCoverageReportGenerator {
             data.setFilePath(filePath);
         }
         return data;
-    }
-
-    private void aggregateForExpressionHits(JsonNode policy, PolicyCoverageData coverage) {
-        val forExpressionTrueHits  = getIntOrZero(policy, "forExpressionTrueHits");
-        val forExpressionFalseHits = getIntOrZero(policy, "forExpressionFalseHits");
-        for (var i = 0; i < forExpressionTrueHits; i++) {
-            coverage.recordForExpressionHit(true);
-        }
-        for (var i = 0; i < forExpressionFalseHits; i++) {
-            coverage.recordForExpressionHit(false);
-        }
-    }
-
-    private void aggregateBranchHits(JsonNode policy, PolicyCoverageData coverage) {
-        val branches = policy.get("branches");
-        if (branches == null || !branches.isArray()) {
-            return;
-        }
-
-        for (val branch : branches) {
-            aggregateBranch(branch, coverage);
-        }
-    }
-
-    private void aggregateBranch(JsonNode branch, PolicyCoverageData coverage) {
-        val statementId = getIntOrZero(branch, "statementId");
-        val trueHits    = getIntOrZero(branch, "trueHits");
-        val falseHits   = getIntOrZero(branch, "falseHits");
-
-        val startLine = getIntOrZero(branch, "startLine");
-        val endLine   = branch.has("endLine") ? getIntOrZero(branch, "endLine") : startLine;
-        val startChar = getIntOrZero(branch, "startChar");
-        val endChar   = getIntOrZero(branch, "endChar");
-
-        for (var i = 0; i < trueHits; i++) {
-            coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, true);
-        }
-        for (var i = 0; i < falseHits; i++) {
-            coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, false);
-        }
     }
 
     private String generateXml(Map<String, PolicyCoverageData> coverageByPolicy) throws IOException {
@@ -246,43 +204,15 @@ public class SonarQubeCoverageReportGenerator {
         xml.writeCharacters("\n");
 
         // SonarQube rejects duplicate lineToCover lineNumbers, so coverage is
-        // aggregated per line.
-        for (val entry : aggregateCoverageByLine(coverage).entrySet()) {
-            val aggregate = entry.getValue();
-            writeLineCoverage(xml, entry.getKey(), aggregate.covered, aggregate.branchesToCover,
-                    aggregate.coveredBranches);
+        // aggregated per line, the same way as for the HTML report.
+        for (val line : coverage.getLinesWithCoverageItems()) {
+            writeLineCoverage(xml, line.line(), line.coveredBranches() > 0, line.totalBranches(),
+                    line.coveredBranches());
         }
 
         xml.writeCharacters("  ");
         xml.writeEndElement();
         xml.writeCharacters("\n");
-    }
-
-    private Map<Integer, LineAggregate> aggregateCoverageByLine(PolicyCoverageData coverage) {
-        val byLine = new TreeMap<Integer, LineAggregate>();
-
-        if (coverage.wasForExpressionEvaluated()) {
-            byLine.computeIfAbsent(1, l -> new LineAggregate()).accumulate(coverage.wasForExpressionMatched(), 0, 0);
-        }
-
-        for (val branch : coverage.getBranchHits()) {
-            byLine.computeIfAbsent(branch.startLine(), l -> new LineAggregate()).accumulate(branch.isPartiallyCovered(),
-                    branch.totalBranchCount(), branch.coveredBranchCount());
-        }
-
-        return byLine;
-    }
-
-    private static final class LineAggregate {
-        private boolean covered;
-        private int     branchesToCover;
-        private int     coveredBranches;
-
-        private void accumulate(boolean lineCovered, int totalBranches, int hitBranches) {
-            this.covered          = this.covered || lineCovered;
-            this.branchesToCover += totalBranches;
-            this.coveredBranches += hitBranches;
-        }
     }
 
     private void writeLineCoverage(XMLStreamWriter xml, int lineNumber, boolean covered, int branchesToCover,
@@ -333,4 +263,5 @@ public class SonarQubeCoverageReportGenerator {
         val value = node.get(field);
         return value != null && value.isNumber() ? value.asInt() : 0;
     }
+
 }

@@ -19,7 +19,9 @@ package io.sapl.mavenplugin.test.coverage;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -30,6 +32,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
 
 import io.sapl.test.coverage.AggregatedCoverageData;
+import io.sapl.test.coverage.CoverageMetric;
 import io.sapl.test.coverage.CoverageReader;
 import io.sapl.test.coverage.SonarQubeCoverageReportGenerator;
 import io.sapl.test.coverage.report.html.HtmlLineCoverageReportGenerator;
@@ -47,17 +50,15 @@ import lombok.val;
 @Mojo(name = "report-coverage-information", defaultPhase = LifecyclePhase.VERIFY)
 public class ReportCoverageInformationMojo extends AbstractMojo {
 
-    static final String ERROR_BRANCH_COVERAGE_NOT_FULFILLED     = "Branch Coverage not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
     static final String ERROR_CANNOT_REPORT_COVERAGE_DISABLED   = "Cannot report and validate SAPL code coverage requirements if coverage collection is disabled.";
-    static final String ERROR_CONDITION_RATIO_NOT_FULFILLED     = "Condition Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
     static final String ERROR_COVERAGE_COLLECTION_DISABLED      = "Policy coverage collection is disabled.";
     static final String ERROR_COVERAGE_FILE_NOT_FOUND           = "Coverage file not found: %s";
     static final String ERROR_COVERAGE_THRESHOLDS_NOT_MET       = "One or more SAPL coverage thresholds not met. See build log for details.";
     static final String ERROR_FAILED_READING_COVERAGE_DATA      = "Failed reading coverage data from SAPL tests.";
     static final String ERROR_GENERATING_HTML_REPORT            = "Error generating HTML coverage report.";
     static final String ERROR_GENERATING_SONARQUBE_REPORT       = "Error generating SonarQube coverage report.";
-    static final String ERROR_POLICY_RATIO_NOT_FULFILLED        = "Policy Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
-    static final String ERROR_POLICY_SET_RATIO_NOT_FULFILLED    = "Policy Set Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
+    static final String ERROR_RATIO_NOT_FULFILLED               = "%s not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
+    static final String ERROR_RATIO_PARAMETER_REPLACED          = "The parameter '%s' is replaced by '%s'. Set '%s' instead.";
     static final String ERROR_READING_COVERAGE_DATA             = "Error reading coverage data: %s";
     static final String ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED = "SAPL test requirements not passed. Tests must be enabled.";
     static final String ERROR_TESTS_SKIPPED_BUT_ENFORCED        = "Tests were skipped, but the sapl-maven-plugin is configured to enforce tests to be run.";
@@ -73,16 +74,37 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
     private String outputDir;
 
     @Parameter(defaultValue = "0")
-    private float policySetHitRatio;
+    private float documentHitRatio;
 
     @Parameter(defaultValue = "0")
-    private float policyHitRatio;
+    private float overallCoverageRatio;
 
     @Parameter(defaultValue = "0")
-    private float policyConditionHitRatio;
+    private float schemaCoverageRatio;
+
+    @Parameter(defaultValue = "0")
+    private float conditionCoverageRatio;
+
+    @Parameter(defaultValue = "0")
+    private float forExpressionCoverageRatio;
+
+    @Parameter(defaultValue = "0")
+    private float policyCoverageRatio;
+
+    @Parameter(defaultValue = "0")
+    private float policySetCoverageRatio;
 
     @Parameter(defaultValue = "0")
     private float branchCoverageRatio;
+
+    @Parameter
+    private Float policySetHitRatio;
+
+    @Parameter
+    private Float policyHitRatio;
+
+    @Parameter
+    private Float policyConditionHitRatio;
 
     @Parameter(defaultValue = "false")
     private boolean enableSonarReport;
@@ -104,6 +126,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
 
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
+        rejectReplacedRatioParameters();
         if (!coverageEnabled) {
             logCoverageDisabledError();
             throw new MojoFailureException(ERROR_CANNOT_REPORT_COVERAGE_DISABLED);
@@ -126,10 +149,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
 
         logCoverageInfo(coverage);
 
-        val policySetOk = checkPolicySetRatio(coverage);
-        val policyOk    = checkPolicyRatio(coverage);
-        val conditionOk = checkConditionRatio(coverage);
-        val branchOk    = checkBranchCoverage(coverage);
+        val thresholdsMet = checkThresholds(coverage);
 
         getLog().info("");
         getLog().info("");
@@ -139,7 +159,38 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
         getLog().info("");
         getLog().info("");
 
-        validateAllThresholds(policySetOk, policyOk, conditionOk, branchOk);
+        validateAllThresholds(thresholdsMet);
+    }
+
+    // Maven only warns on a parameter it does not know, so a removed one would
+    // drop its gate without failing the build.
+    private void rejectReplacedRatioParameters() throws MojoFailureException {
+        rejectReplacedRatioParameter("policyHitRatio", policyHitRatio, CoverageMetric.DOCUMENT_HIT_RATIO);
+        rejectReplacedRatioParameter("policySetHitRatio", policySetHitRatio, CoverageMetric.DOCUMENT_HIT_RATIO);
+        rejectReplacedRatioParameter("policyConditionHitRatio", policyConditionHitRatio,
+                CoverageMetric.OVERALL_COVERAGE_RATIO);
+    }
+
+    private static void rejectReplacedRatioParameter(String parameter, Float value, CoverageMetric replacement)
+            throws MojoFailureException {
+        if (value != null) {
+            val replacementName = replacement.parameterName();
+            throw new MojoFailureException(
+                    ERROR_RATIO_PARAMETER_REPLACED.formatted(parameter, replacementName, replacementName));
+        }
+    }
+
+    private Map<CoverageMetric, Float> requiredRatios() {
+        val required = new EnumMap<CoverageMetric, Float>(CoverageMetric.class);
+        required.put(CoverageMetric.DOCUMENT_HIT_RATIO, documentHitRatio);
+        required.put(CoverageMetric.OVERALL_COVERAGE_RATIO, overallCoverageRatio);
+        required.put(CoverageMetric.SCHEMA_COVERAGE_RATIO, schemaCoverageRatio);
+        required.put(CoverageMetric.CONDITION_COVERAGE_RATIO, conditionCoverageRatio);
+        required.put(CoverageMetric.FOR_EXPRESSION_COVERAGE_RATIO, forExpressionCoverageRatio);
+        required.put(CoverageMetric.POLICY_COVERAGE_RATIO, policyCoverageRatio);
+        required.put(CoverageMetric.POLICY_SET_COVERAGE_RATIO, policySetCoverageRatio);
+        required.put(CoverageMetric.BRANCH_COVERAGE_RATIO, branchCoverageRatio);
+        return required;
     }
 
     private void logCoverageDisabledError() {
@@ -200,66 +251,24 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
         getLog().info("");
     }
 
-    private boolean checkPolicySetRatio(AggregatedCoverageData coverage) {
-        int setCount = coverage.getPolicySetCount();
-        if (setCount == 0) {
-            getLog().info("No policy sets to evaluate.");
-            return true;
+    private boolean checkThresholds(AggregatedCoverageData coverage) {
+        var allMet = true;
+        for (val entry : requiredRatios().entrySet()) {
+            val metric   = entry.getKey();
+            val required = entry.getValue();
+            val ratio    = coverage.ratio(metric);
+            if (metric == CoverageMetric.DOCUMENT_HIT_RATIO) {
+                getLog().info("%s: %.2f%% (%d of %d hit)".formatted(metric.getLabel(), ratio,
+                        coverage.getMatchedPolicyCount(), coverage.getPolicyCount()));
+            } else {
+                getLog().info("%s: %.2f%%".formatted(metric.getLabel(), ratio));
+            }
+            if (ratio < required) {
+                getLog().error(ERROR_RATIO_NOT_FULFILLED.formatted(metric.getLabel(), required, ratio));
+                allMet = false;
+            }
         }
-
-        float ratio = coverage.getPolicySetHitRatio();
-        getLog().info("Policy Set Hit Ratio: %.2f%% (%d of %d matched)".formatted(ratio,
-                coverage.getMatchedPolicySetCount(), setCount));
-
-        if (ratio < policySetHitRatio) {
-            getLog().error(ERROR_POLICY_SET_RATIO_NOT_FULFILLED.formatted(policySetHitRatio, ratio));
-            return false;
-        }
-        return true;
-    }
-
-    private boolean checkPolicyRatio(AggregatedCoverageData coverage) {
-        int policyCount = coverage.getStandalonePolicyCount();
-        if (policyCount == 0) {
-            getLog().info("No standalone policies to evaluate.");
-            return true;
-        }
-
-        float ratio = coverage.getPolicyHitRatio();
-        getLog().info("Policy Hit Ratio: %.2f%% (%d of %d matched)".formatted(ratio,
-                coverage.getMatchedStandalonePolicyCount(), policyCount));
-
-        if (ratio < policyHitRatio) {
-            getLog().error(ERROR_POLICY_RATIO_NOT_FULFILLED.formatted(policyHitRatio, ratio));
-            return false;
-        }
-        return true;
-    }
-
-    private boolean checkConditionRatio(AggregatedCoverageData coverage) {
-        val ratio = coverage.getConditionHitRatio();
-        getLog().info("Condition Hit Ratio: %.2f%%".formatted(ratio));
-
-        if (ratio < policyConditionHitRatio) {
-            getLog().error(ERROR_CONDITION_RATIO_NOT_FULFILLED.formatted(policyConditionHitRatio, ratio));
-            return false;
-        }
-        return true;
-    }
-
-    private boolean checkBranchCoverage(AggregatedCoverageData coverage) {
-        if (branchCoverageRatio <= 0) {
-            return true;
-        }
-
-        val ratio = coverage.getOverallBranchCoverage();
-        getLog().info("Branch Coverage: %.2f%%".formatted(ratio));
-
-        if (ratio < branchCoverageRatio) {
-            getLog().error(ERROR_BRANCH_COVERAGE_NOT_FULFILLED.formatted(branchCoverageRatio, ratio));
-            return false;
-        }
-        return true;
+        return allMet;
     }
 
     private void generateReports(AggregatedCoverageData coverage, Path baseDir) throws MojoExecutionException {
@@ -295,17 +304,15 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
 
         try {
             val generator = new HtmlLineCoverageReportGenerator();
-            val indexHtml = generator.generateHtmlReport(policies, baseDir, coverage.getPolicySetHitRatio(),
-                    coverage.getPolicyHitRatio(), coverage.getConditionHitRatio());
+            val indexHtml = generator.generateHtmlReport(policies, baseDir);
             getLog().info("HTML coverage report: " + indexHtml.toUri());
         } catch (IOException e) {
             throw new MojoExecutionException(ERROR_GENERATING_HTML_REPORT, e);
         }
     }
 
-    private void validateAllThresholds(boolean policySetOk, boolean policyOk, boolean conditionOk, boolean branchOk)
-            throws MojoFailureException {
-        if (policySetOk && policyOk && conditionOk && branchOk) {
+    private void validateAllThresholds(boolean thresholdsMet) throws MojoFailureException {
+        if (thresholdsMet) {
             getLog().info("All coverage criteria passed.");
             getLog().info("");
         } else {

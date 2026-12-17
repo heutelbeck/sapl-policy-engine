@@ -22,6 +22,8 @@ import io.sapl.api.pdp.Decision;
 import lombok.Getter;
 import lombok.val;
 
+import static io.sapl.test.coverage.CoverageMetric.countHits;
+
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -64,10 +66,21 @@ public class TestCoverageRecord {
      * @param policyCoverage the coverage data from the evaluation
      */
     public void addPolicyCoverage(PolicyCoverageData policyCoverage) {
-        policyCoverageByName.merge(policyCoverage.getDocumentName(), policyCoverage, (existing, incoming) -> {
-            existing.merge(incoming);
-            return existing;
-        });
+        val existing = policyCoverageByName.putIfAbsent(policyCoverage.getDocumentName(), policyCoverage);
+        if (existing != null) {
+            existing.merge(policyCoverage);
+        }
+    }
+
+    /**
+     * Creates coverage of the same document without any hits, to merge copies
+     * of coverage into without sharing the coverage of another record.
+     */
+    static PolicyCoverageData emptyCoverageOf(PolicyCoverageData coverage) {
+        val empty = new PolicyCoverageData(coverage.getDocumentName(), coverage.getDocumentSource(),
+                coverage.getDocumentType());
+        empty.setSourceHash(coverage.getSourceHash());
+        return empty;
     }
 
     /**
@@ -116,29 +129,23 @@ public class TestCoverageRecord {
     }
 
     /**
-     * Calculates the number of policies that were matched (for-expression evaluated true).
+     * Calculates the number of documents that were hit: a policy that was
+     * activated and a policy set whose for-expression matched.
      *
-     * @return matched policy count
+     * @return matched document count
      */
     public int getMatchedPolicyCount() {
-        return (int) policyCoverageByName.values().stream().filter(PolicyCoverageData::wasForExpressionMatched).count();
+        return countHits(policyCoverageByName.values());
     }
 
     /**
-     * Calculates overall branch coverage across all policies.
+     * Calculates a coverage metric over the documents of this record.
      *
-     * @return branch coverage percentage (0.0 to 100.0)
+     * @param metric the metric
+     * @return the percentage from 0 to 100
      */
-    public double getOverallBranchCoverage() {
-        var totalCoveredBranches = 0;
-        var totalBranches        = 0;
-        for (val coverage : policyCoverageByName.values()) {
-            for (val hit : coverage.getBranchHits()) {
-                totalCoveredBranches += hit.coveredBranchCount();
-                totalBranches        += hit.totalBranchCount();
-            }
-        }
-        return totalBranches > 0 ? (totalCoveredBranches * 100.0) / totalBranches : 0.0;
+    public double ratio(CoverageMetric metric) {
+        return metric.ratioOf(policyCoverageByName.values());
     }
 
     /**
@@ -148,7 +155,8 @@ public class TestCoverageRecord {
      */
     public void merge(TestCoverageRecord other) {
         for (val coverage : other.policyCoverageByName.values()) {
-            addPolicyCoverage(coverage);
+            policyCoverageByName.computeIfAbsent(coverage.getDocumentName(), name -> emptyCoverageOf(coverage))
+                    .merge(coverage);
         }
         for (val entry : other.decisionCounts.entrySet()) {
             decisionCounts.merge(entry.getKey(), entry.getValue(), Integer::sum);

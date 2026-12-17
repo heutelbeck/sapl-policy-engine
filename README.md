@@ -162,15 +162,17 @@ scenario "decision changes when emergency status changes"
 ```
 
 ```
-> sapl test --policy-hit-ratio 100 --condition-hit-ratio 100
+> sapl test --document-hit-ratio 100 --overall-coverage-ratio 100
 
   permit_on_emergency.sapltest
     PASS  permit when MQTT status is emergency
     PASS  not-applicable when MQTT status is ok
     PASS  alternating permit and not-applicable with multiple status changes
 
-Tests:    10 passed, 10 total
-Coverage: Policy Hit 100.00%  Condition Hit 100.00%
+Tests:  10 passed, 10 total
+Coverage:
+  Document Hit Ratio             100.00% >= 100.00%  PASS
+  Overall Coverage Ratio         100.00% >= 100.00%  PASS
 ```
 
 ## Scenarios

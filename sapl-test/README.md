@@ -277,12 +277,11 @@ coverage and generate reports in various formats.
 
 Currently, three coverage criteria are supported:
 
-* **PolicySet Hit Coverage**: Measures the percentage of PolicySets that were at least once applicable to an
-  AuthorizationSubscription in the tests.
-* **Policy Hit Coverage**: Measures the percentage of Policies that were at least once applicable to an
-  AuthorizationSubscription in the tests.
-* **Condition Hit Coverage**: Measures the percentage of conditions evaluated to true or false during the tests. The
-  number of conditions times two is compared with the number of positively and negatively evaluated conditions.
+* **Document Hit Coverage**: Measures the percentage of SAPL documents, policies and policy sets alike, that returned
+  their own effect at least once in the tests.
+* **Condition Hit Coverage**: Measures the percentage of enforced schemas, conditions, for-expressions, policies and
+  policy sets whose branches the tests all took: true and false for an expression, the possible
+  decisions for a document. Errors are counted and shown, but never required.
 
 ### Plugin Goals
 
@@ -301,8 +300,8 @@ The SAPL Maven Plugin can be added to the Maven project by adding the following 
     <groupId>io.sapl</groupId>
     <artifactId>sapl-maven-plugin</artifactId>
     <configuration>
-        <policyHitRatio>100</policyHitRatio>
-        <policyConditionHitRatio>50</policyConditionHitRatio>
+        <documentHitRatio>100</documentHitRatio>
+        <overallCoverageRatio>50</overallCoverageRatio>
     </configuration>
     <executions>
         <execution>
@@ -332,12 +331,13 @@ The plugin can be configured via the following parameters:
   SaplUnitTestFixture (defaultValue = policies).
 * **outputDir**: Set this parameter to the path where generated reports should be written (per default, the Maven build
   output directory is used).
-* **policySetHitRatio**: A value between 0 - 100 to define the ratio of PolicySets the tests should cover. If this ratio
-  isn’t fulfilled, the SAPL Maven Plugin is going to stop the Maven lifecycle (defaultValue = 0).
-* **policyHitRatio**: A value between 0 - 100 to define the ratio of Policies the tests should cover. If this ratio
-  isn’t fulfilled, the SAPL Maven Plugin is going to stop the Maven lifecycle (defaultValue = 0).
-* **policyConditionHitRatio**: A value between 0 - 100 to define the ratio of condition results the tests should cover.
-  If this ratio isn’t fulfilled, the SAPL Maven Plugin is going to stop the Maven lifecycle (defaultValue = 0).
+* **documentHitRatio**: A value between 0 - 100 to define the ratio of SAPL documents the tests should hit. If this
+  ratio isn’t fulfilled, the SAPL Maven Plugin is going to stop the Maven lifecycle (defaultValue = 0).
+* **overallCoverageRatio**: A value between 0 - 100 to define the ratio of enforced schemas, conditions,
+  for-expressions, policies and policy sets whose branches the tests all took. If this ratio isn’t
+  fulfilled, the SAPL Maven Plugin is going to stop the Maven lifecycle (defaultValue = 0). The parameters
+  schemaCoverageRatio, conditionCoverageRatio, forExpressionCoverageRatio, policyCoverageRatio, policySetCoverageRatio
+  and branchCoverageRatio set further thresholds, see the [coverage documentation](https://sapl.io/docs/latest/5_9_Coverage/).
 * **enableSonarReport**: When set to true, a coverage report with
   the [SonarQube/SonarCloud Generic Coverage Format](https://docs.sonarsource.com/sonarqube/latest/analyzing-source-code/test-coverage/generic-test-data/)
   is generated. To use this coverage report in the SonarQube/SonarCloud analysis, a workaround currently needs to be
@@ -392,7 +392,7 @@ The plugin can be configured via the following parameters:
   for details (defaultValue = false).
 
 * **enableHtmlReport**: When set to true an HTML coverage report is created. This report is similar to JaCoCo reports
-  showing colorized line coverage and the number of covered branches for conditions in a line. The path to the
+  showing colorized line coverage and, on hover, the branches taken and the count of each result of everything on a line. The path to the
   index.html on the filesystem is printed in the Maven log. Terminals like Powershell allow clicking on these paths and
   opening the report directly in the browser (defaultValue = true).
 * **failOnDisabledTests**: When set to true the Maven build will fail if the build has been run with -DskipTests or

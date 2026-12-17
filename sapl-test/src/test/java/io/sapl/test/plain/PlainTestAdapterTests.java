@@ -30,7 +30,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.stream.Stream;
 
@@ -299,6 +303,54 @@ class PlainTestAdapterTests {
                 .isInstanceOf(ExecutionCompleted.class);
         assertThat(((ExecutionCompleted) events.getLast()).results()).satisfies(r -> assertThat(r.total()).isOne(),
                 r -> assertThat(r.passed()).isOne());
+    }
+
+    @Test
+    @DisplayName("keeps the coverage of scenarios with the same names in different test files")
+    void whenTwoTestFilesHaveScenariosWithTheSameNamesThenTheCoverageOfBothIsKept() {
+        val testCode = """
+                requirement "access" {
+                    given
+                        - document "permit-all"
+                    scenario "permit"
+                        when "alice" attempts "read" on "data"
+                        expect decision is permit;
+                }
+                """;
+        val config   = TestConfiguration.builder().withSaplDocument(PERMIT_ALL_POLICY)
+                .withSaplTestDocument(new SaplTestDocument("first.sapltest", "first", testCode))
+                .withSaplTestDocument(new SaplTestDocument("second.sapltest", "second", testCode)).build();
+
+        val results = ADAPTER.execute(config);
+
+        assertThat(results.coverageByScenarioName()).hasSize(2);
+    }
+
+    @ParameterizedTest(name = "file written: {0}")
+    @ValueSource(booleans = { true, false })
+    @DisplayName("writes the coverage file of the test fixture by default and none when the caller turns it off")
+    void whenScenariosRunThenTheFixtureWritesTheCoverageFileUnlessTurnedOff(boolean fileWritten) throws IOException {
+        val fixtureCoverageFile = Path.of("target", "sapl-coverage", "coverage.ndjson");
+        val sizeBefore          = Files.exists(fixtureCoverageFile) ? Files.size(fixtureCoverageFile) : 0L;
+        val builder             = TestConfiguration.builder().withSaplDocument(PERMIT_ALL_POLICY)
+                .withSaplTestDocument(new SaplTestDocument("test", "test", """
+                        requirement "access" {
+                            given
+                                - document "permit-all"
+                            scenario "permit"
+                                when "alice" attempts "read" on "data"
+                                expect decision is permit;
+                        }
+                        """));
+        if (!fileWritten) {
+            builder.withCoverageFileWriteDisabled();
+        }
+
+        val results = ADAPTER.execute(builder.build());
+
+        val sizeAfter = Files.exists(fixtureCoverageFile) ? Files.size(fixtureCoverageFile) : 0L;
+        assertThat(results.coverageByScenarioName()).hasSize(1);
+        assertThat(sizeAfter > sizeBefore).isEqualTo(fileWritten);
     }
 
     private static PlainTestResults executeWithPermitAllPolicy(String testCode) {

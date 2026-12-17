@@ -18,47 +18,49 @@
 package io.sapl.api.coverage;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.val;
 
 /**
  * Collects coverage data for a single SAPL policy or policy set.
  * <p>
- * Tracks for-expression hits and branch coverage for all condition
- * statements in the policy body. Supports incremental accumulation
- * from multiple test executions.
+ * Holds the hits of every coverage item of the document: its enforced
+ * schemas, conditions, for-expression and the outcomes of the document and of
+ * the policies it contains. Supports incremental accumulation from multiple
+ * test executions.
  */
 @Getter
 public class PolicyCoverageData {
 
     static final String ERROR_CANNOT_MERGE_DIFFERENT_DOCUMENTS = "Cannot merge coverage for different documents: '%s' vs '%s'.";
 
-    private static final int INDEX_COVERED = 0;
-    private static final int INDEX_TOTAL   = 1;
+    private static final String TYPE_SET = "set";
 
-    private final String               documentName;
-    private String                     documentSource;
-    private final String               documentType;
-    private String                     filePath;
-    private int                        sourceHash;
-    private int                        forExpressionTrueHits;
-    private int                        forExpressionFalseHits;
-    private int                        forExpressionStartLine;
-    private int                        forExpressionEndLine;
-    private final Map<Long, BranchHit> branchHitsByPosition = new HashMap<>();
+    private static final Comparator<CoverageItemHits> WRITTEN_ORDER = Comparator
+            .comparingInt(CoverageItemHits::startLine).thenComparingInt(CoverageItemHits::startChar)
+            .thenComparing(CoverageItemHits::kind);
+
+    private final String                              documentName;
+    private String                                    documentSource;
+    private final String                              documentType;
+    private String                                    filePath;
+    private int                                       sourceHash;
+    @Getter(AccessLevel.NONE)
+    private final Map<ItemPosition, CoverageItemHits> itemHitsByPosition = new HashMap<>();
 
     /**
      * Creates coverage data for a policy document.
      *
      * @param documentName the policy or policy set name
-     * @param documentSource the original SAPL metadata code (for HTML report
-     * generation)
+     * @param documentSource the SAPL source code
      * @param documentType "policy" or "set"
      */
     public PolicyCoverageData(String documentName, String documentSource, String documentType) {
@@ -69,101 +71,50 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Records a for-expression evaluation result.
+     * Registers a coverage item before any evaluation, so that a report shows
+     * it as not covered until a hit at its position.
      *
-     * @param matched true if the for-expression matched (policy applies), false otherwise
+     * @param kind the kind of the item
+     * @param startLine the line the item starts at, 1-based
+     * @param endLine the line the item ends at, 1-based
+     * @param startChar the character the item starts at, 0-based
+     * @param endChar the character the item ends at, 0-based
+     * @param branches the results the item has to cover
      */
-    public void recordForExpressionHit(boolean matched) {
-        if (matched) {
-            forExpressionTrueHits++;
-        } else {
-            forExpressionFalseHits++;
-        }
+    public void registerItem(CoverageItemKind kind, int startLine, int endLine, int startChar, int endChar,
+            Set<CoverageResult> branches) {
+        addItemHits(CoverageItemHits.registered(kind, startLine, endLine, startChar, endChar, branches));
     }
 
     /**
-     * Records a for-expression evaluation result with position data.
-     * <p>
-     * For policy sets with multiple nested policies, each for-expression
-     * is recorded as a branch hit keyed by its metadata position for unique
-     * identification.
+     * Records one result of a coverage item.
      *
-     * @param matched true if the for-expression matched (policy applies), false otherwise
-     * @param startLine the 1-based start line of the for-expression
-     * @param endLine the 1-based end line of the for-expression
+     * @param kind the kind of the item
+     * @param startLine the line the item starts at, 1-based
+     * @param endLine the line the item ends at, 1-based
+     * @param startChar the character the item starts at, 0-based
+     * @param endChar the character the item ends at, 0-based
+     * @param result the result the item gave
      */
-    public void recordForExpressionHit(boolean matched, int startLine, int endLine) {
-        recordForExpressionHit(matched);
-        // Store the primary for-expression position for backwards compatibility.
-        if (this.forExpressionStartLine == 0 && startLine > 0) {
-            this.forExpressionStartLine = startLine;
-            this.forExpressionEndLine   = endLine > 0 ? endLine : startLine;
-        }
-        // Record as branch hit keyed by position. A negative statementId
-        // distinguishes for-expressions from where-clause conditions.
-        if (startLine > 0) {
-            val actualEndLine            = endLine > 0 ? endLine : startLine;
-            val forExpressionStatementId = -startLine;
-            val key                      = positionKey(startLine, 0);
-            val newHit                   = BranchHit.of(forExpressionStatementId, startLine, actualEndLine, 0, 0,
-                    matched);
-            branchHitsByPosition.merge(key, newHit, BranchHit::mergeHitCounts);
-        }
+    public void recordHit(CoverageItemKind kind, int startLine, int endLine, int startChar, int endChar,
+            CoverageResult result) {
+        addItemHits(CoverageItemHits.hit(kind, startLine, endLine, startChar, endChar, result));
     }
 
     /**
-     * Records a condition evaluation with full position data.
-     * <p>
-     * This overload captures precise character positions for highlighting
-     * multi-line expressions and distinguishing multiple conditions on the
-     * same line.
+     * Adds the hits of a coverage item to the hits already held for the item
+     * of the same kind at the same position.
      *
-     * @param statementId the 0-based statement index
-     * @param startLine the 1-based start line
-     * @param endLine the 1-based end line
-     * @param startChar character offset within start line (0-based)
-     * @param endChar character offset within end line (0-based)
-     * @param result the evaluation result
+     * @param itemHits the hits of the item
      */
-    public void recordConditionHit(int statementId, int startLine, int endLine, int startChar, int endChar,
-            boolean result) {
-        val key    = positionKey(startLine, startChar);
-        val newHit = BranchHit.of(statementId, startLine, endLine, startChar, endChar, result);
-        branchHitsByPosition.merge(key, newHit, BranchHit::mergeHitCounts);
+    public void addItemHits(CoverageItemHits itemHits) {
+        itemHitsByPosition.merge(ItemPosition.of(itemHits), itemHits, CoverageItemHits::merge);
     }
 
     /**
-     * Records a policy outcome for coverage tracking.
-     * <p>
-     * This tracks whether a policy returned its declared effect
-     * (PERMIT/DENY/SUSPEND)
-     * or returned NOT_APPLICABLE due to condition failures.
-     * <p>
-     * For policies without conditions (single-branch), only
-     * {@code effectReturned=true} is meaningful.
-     * For policies with conditions (two-branch), both outcomes should be tested.
+     * Merges coverage data from another instance for the same document.
      *
-     * @param startLine the 1-based start line of the policy declaration
-     * @param endLine the 1-based end line of the policy declaration
-     * @param startChar character offset within start line (0-based)
-     * @param endChar character offset within end line (0-based)
-     * @param effectReturned true if policy returned its effect, false if
-     * NOT_APPLICABLE
-     * @param hasConditions true if policy has where-clause conditions (two-branch)
-     */
-    public void recordPolicyOutcome(int startLine, int endLine, int startChar, int endChar, boolean effectReturned,
-            boolean hasConditions) {
-        val key    = positionKey(startLine, startChar);
-        val newHit = BranchHit.forPolicyOutcome(startLine, endLine, startChar, endChar, effectReturned, hasConditions);
-        branchHitsByPosition.merge(key, newHit, BranchHit::mergeHitCounts);
-    }
-
-    /**
-     * Merges another PolicyCoverageData into this one.
-     * <p>
-     * Combines for-expression hits and branch hits. Both must represent the same document.
-     *
-     * @param other the coverage data to merge
+     * @param other coverage data to merge
      * @throws IllegalArgumentException if document names differ
      */
     public void merge(PolicyCoverageData other) {
@@ -171,34 +122,25 @@ public class PolicyCoverageData {
             throw new IllegalArgumentException(
                     ERROR_CANNOT_MERGE_DIFFERENT_DOCUMENTS.formatted(documentName, other.documentName));
         }
-        this.forExpressionTrueHits  += other.forExpressionTrueHits;
-        this.forExpressionFalseHits += other.forExpressionFalseHits;
         if (this.filePath == null && other.filePath != null) {
             this.filePath = other.filePath;
         }
-        for (val entry : other.branchHitsByPosition.entrySet()) {
-            branchHitsByPosition.merge(entry.getKey(), entry.getValue(), BranchHit::mergeHitCounts);
-        }
+        other.itemHitsByPosition.values().forEach(this::addItemHits);
     }
 
     /**
      * Sets the file path for this policy document.
-     * <p>
-     * The path should be relative to the project root for SonarQube compatibility.
      *
-     * @param filePath the relative file path (e.g., "policies/access-control.sapl")
+     * @param filePath the file path relative to the policy directory
      */
     public void setFilePath(String filePath) {
         this.filePath = filePath;
     }
 
     /**
-     * Sets the document metadata for this policy.
-     * <p>
-     * Used when the metadata is loaded from a file at report generation time,
-     * rather than being captured during test execution.
+     * Sets the document source after construction.
      *
-     * @param documentSource the SAPL policy metadata code
+     * @param documentSource the SAPL source code
      */
     public void setDocumentSource(String documentSource) {
         this.documentSource = documentSource;
@@ -208,115 +150,38 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Sets the metadata hash for this policy document.
-     * <p>
-     * Used when deserializing from JSON where the full metadata is not available.
+     * Sets the source hash for deduplication when the source is not available.
      *
-     * @param sourceHash the hash code of the original document metadata
+     * @param sourceHash the hash of the document source
      */
     public void setSourceHash(int sourceHash) {
         this.sourceHash = sourceHash;
     }
 
     /**
-     * Checks if the for-expression was ever matched.
-     * <p>
-     * For policy sets, this tracks the "for" clause match.
-     * For standalone policies, use {@link #wasActivated()} instead.
+     * Checks whether the document was hit: it returned one of its own effects
+     * at least once. A policy set counts by its own outcome, not by the
+     * outcomes of its policies.
      *
-     * @return true if forExpressionTrueHits is greater than zero
-     */
-    public boolean wasForExpressionMatched() {
-        return forExpressionTrueHits > 0;
-    }
-
-    /**
-     * Checks if the for-expression was ever evaluated (matched or not).
-     *
-     * @return true if any for-expression hits recorded
-     */
-    public boolean wasForExpressionEvaluated() {
-        return forExpressionTrueHits > 0 || forExpressionFalseHits > 0;
-    }
-
-    /**
-     * Checks if this policy was activated (returned its declared effect).
-     * <p>
-     * A policy is "activated" when its conditions pass and it returns PERMIT,
-     * DENY, or SUSPEND (not NOT_APPLICABLE). This is the "hit" metric of
-     * standalone policies, which have no for-expression.
-     * <p>
-     * For policy sets, use {@link #wasForExpressionMatched()} to check the "for" clause.
-     *
-     * @return true if policy returned its effect at least once
+     * @return true if the document returned one of its effects
      */
     public boolean wasActivated() {
-        return branchHitsByPosition.values().stream().filter(BranchHit::isPolicyOutcome)
-                .anyMatch(hit -> hit.trueHits() > 0);
+        val ownKind = TYPE_SET.equals(documentType) ? CoverageItemKind.POLICY_SET : CoverageItemKind.POLICY;
+        return itemHitsByPosition.values().stream().filter(item -> item.kind() == ownKind)
+                .anyMatch(CoverageItemHits::returnedEffect);
     }
 
     /**
-     * Returns the total number of condition statements tracked.
-     *
-     * @return count of distinct statements
+     * @return the hits of the coverage items in the order they are written
      */
-    public int getConditionCount() {
-        return branchHitsByPosition.size();
+    public List<CoverageItemHits> getItemHits() {
+        return itemHitsByPosition.values().stream().sorted(WRITTEN_ORDER).toList();
     }
 
     /**
-     * Returns the number of fully covered conditions (both branches hit).
+     * Returns the number of lines in the document source.
      *
-     * @return count of fully covered conditions
-     */
-    public int getFullyCoveredConditionCount() {
-        return (int) branchHitsByPosition.values().stream().filter(BranchHit::isFullyCovered).count();
-    }
-
-    /**
-     * Returns the number of partially covered conditions (at least one branch hit).
-     *
-     * @return count of partially covered conditions
-     */
-    public int getPartiallyCoveredConditionCount() {
-        return (int) branchHitsByPosition.values().stream().filter(BranchHit::isPartiallyCovered).count();
-    }
-
-    /**
-     * Calculates the branch coverage percentage.
-     * <p>
-     * Branch coverage = (covered branches / total branches) x 100
-     * where each condition has 2 branches (true and false).
-     * This calculation is independent of metadata code layout.
-     *
-     * @return coverage percentage (0.0 to 100.0), or 0.0 if no conditions
-     */
-    public double getBranchCoveragePercent() {
-        if (branchHitsByPosition.isEmpty()) {
-            return 0.0;
-        }
-        var coveredBranches = 0;
-        var totalBranches   = 0;
-        for (val hit : branchHitsByPosition.values()) {
-            coveredBranches += hit.coveredBranchCount();
-            totalBranches   += hit.totalBranchCount();
-        }
-        return totalBranches > 0 ? (coveredBranches * 100.0) / totalBranches : 0.0;
-    }
-
-    /**
-     * Returns all branch hits as an immutable list.
-     *
-     * @return list of branch hits
-     */
-    public List<BranchHit> getBranchHits() {
-        return List.copyOf(branchHitsByPosition.values());
-    }
-
-    /**
-     * Returns the number of metadata lines in the policy.
-     *
-     * @return line count, or 0 if metadata not available
+     * @return line count, or 0 if source is not available
      */
     public int getLineCount() {
         if (documentSource == null || documentSource.isEmpty()) {
@@ -326,105 +191,51 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Returns lines covered (having at least one branch hit).
+     * Returns line-level coverage for every line of the document, for the
+     * HTML report. Lines without coverage items are irrelevant.
      *
-     * @return set of 1-based line numbers
-     */
-    public Set<Integer> getCoveredLines() {
-        val lines = new HashSet<Integer>();
-        for (val hit : branchHitsByPosition.values()) {
-            if (hit.isPartiallyCovered()) {
-                // Add all lines spanned by this condition.
-                for (int line = hit.startLine(); line <= hit.endLine(); line++) {
-                    lines.add(line);
-                }
-            }
-        }
-        if (wasForExpressionMatched()) {
-            // Add all lines covered by the for-expression.
-            val startLine = forExpressionStartLine > 0 ? forExpressionStartLine : 1;
-            val endLine   = forExpressionEndLine > 0 ? forExpressionEndLine : startLine;
-            for (int line = startLine; line <= endLine; line++) {
-                lines.add(line);
-            }
-        }
-        return lines;
-    }
-
-    /**
-     * Computes line coverage information for all lines in this document.
-     * <p>
-     * Aggregates coverage from all statements that touch each line. When multiple
-     * conditions appear on the same line, their branch counts are summed to show
-     * the total coverage for that line.
-     * <p>
-     * For-expressions (negative statementId) use single-branch semantics: they
-     * are either "hit" (fully covered) or "not hit" (not covered). This reflects
-     * the architectural reality that we can only observe for-expression matches, not
-     * mismatches, since non-matching policies are filtered by the PRP before
-     * reaching the PDP trace.
-     * <p>
-     * Where-clause conditions (non-negative statementId) use two-branch semantics:
-     * each condition has true and false branches that can be independently covered.
-     *
-     * @return list of LineCoverageInfo for each line (1-indexed, list index 0 =
-     * line 1)
+     * @return one entry for each line of the source, in line order
      */
     public List<LineCoverageInfo> getLineCoverage() {
         val lineCount = getLineCount();
         if (lineCount == 0) {
             return List.of();
         }
-
-        val branchesByLine     = aggregateBranchCountsByLine();
-        val forExpressionStart = forExpressionStartLine > 0 ? forExpressionStartLine : 1;
-        val forExpressionEnd   = forExpressionEndLine > 0 ? forExpressionEndLine : forExpressionStart;
-
-        val result = new ArrayList<LineCoverageInfo>(lineCount);
+        val itemsByLine = itemsByLine();
+        val result      = new ArrayList<LineCoverageInfo>(lineCount);
         for (int i = 1; i <= lineCount; i++) {
-            result.add(createLineCoverageInfo(i, branchesByLine.get(i), forExpressionStart, forExpressionEnd));
+            val items = itemsByLine.get(i);
+            result.add(items != null ? LineCoverageInfo.of(i, items) : LineCoverageInfo.irrelevant(i));
         }
         return result;
     }
 
-    private Map<Integer, int[]> aggregateBranchCountsByLine() {
-        val branchesByLine = new HashMap<Integer, int[]>();
-        for (val hit : branchHitsByPosition.values()) {
-            for (int line = hit.startLine(); line <= hit.endLine(); line++) {
-                branchesByLine.compute(line, (ignoredLine, counts) -> {
-                    val result = counts != null ? counts : new int[2];
-                    result[INDEX_COVERED] += hit.coveredBranchCount();
-                    result[INDEX_TOTAL]   += hit.totalBranchCount();
-                    return result;
-                });
-            }
-        }
-        return branchesByLine;
-    }
-
-    private LineCoverageInfo createLineCoverageInfo(int line, int[] counts, int forExpressionStart,
-            int forExpressionEnd) {
-        if (counts != null) {
-            return LineCoverageInfo.withBranches(line, counts[INDEX_COVERED], counts[INDEX_TOTAL]);
-        }
-        if (line >= forExpressionStart && line <= forExpressionEnd) {
-            if (wasForExpressionMatched()) {
-                return LineCoverageInfo.withBranches(line, 1, 1);
-            }
-            if (wasForExpressionEvaluated()) {
-                return LineCoverageInfo.withBranches(line, 0, 1);
-            }
-        }
-        return LineCoverageInfo.irrelevant(line);
-    }
-
     /**
-     * Computes a unique position key for a condition based on its metadata
-     * location.
-     * The key combines line and character position to uniquely identify conditions
-     * even when multiple appear on the same line.
+     * Returns line-level coverage for the lines with coverage items only, for
+     * reports without the source of the document such as the SonarQube report.
+     *
+     * @return one entry for each line with coverage items, in line order
      */
-    private static long positionKey(int startLine, int startChar) {
-        return startLine * 100_000L + startChar;
+    public List<LineCoverageInfo> getLinesWithCoverageItems() {
+        return itemsByLine().entrySet().stream().map(entry -> LineCoverageInfo.of(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    private Map<Integer, List<CoverageItemHits>> itemsByLine() {
+        val itemsByLine = new TreeMap<Integer, List<CoverageItemHits>>();
+        for (val item : getItemHits()) {
+            for (int line = item.startLine(); line <= item.endLine(); line++) {
+                itemsByLine.computeIfAbsent(line, ignoredLine -> new ArrayList<>()).add(item);
+            }
+        }
+        return itemsByLine;
+    }
+
+    // The kind keeps items apart that start at the same position, such as a
+    // policy set and the first schema it holds.
+    private record ItemPosition(CoverageItemKind kind, int startLine, int startChar) {
+        static ItemPosition of(CoverageItemHits item) {
+            return new ItemPosition(item.kind(), item.startLine(), item.startChar());
+        }
     }
 }

@@ -17,6 +17,9 @@
  */
 package io.sapl.test.coverage;
 
+import static io.sapl.test.coverage.CoverageItemFixtures.conditionHit;
+import static io.sapl.test.coverage.CoverageItemFixtures.policyOutcome;
+import static io.sapl.test.coverage.CoverageItemFixtures.policySetOutcome;
 import io.sapl.api.coverage.PolicyCoverageData;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +29,8 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.api.pdp.Decision;
 import lombok.val;
+
+import java.util.List;
 
 @DisplayName("TestCoverageRecord tests")
 class TestCoverageRecordTests {
@@ -84,13 +89,13 @@ class TestCoverageRecordTests {
         val coverageRecord = new TestCoverageRecord("test");
 
         val coverage1 = new PolicyCoverageData("necronomicon-policy", "", "policy");
-        coverage1.recordForExpressionHit(true);
+        policyOutcome(coverage1, 1, 0, true, false);
 
         val coverage2 = new PolicyCoverageData("necronomicon-policy", "", "policy");
-        coverage2.recordForExpressionHit(false);
+        policyOutcome(coverage2, 1, 0, false, false);
 
         val coverage3 = new PolicyCoverageData("dagon-policy", "", "policy");
-        coverage3.recordForExpressionHit(true);
+        policyOutcome(coverage3, 1, 0, true, false);
 
         coverageRecord.addPolicyCoverage(coverage1);
         coverageRecord.addPolicyCoverage(coverage2);
@@ -115,50 +120,55 @@ class TestCoverageRecordTests {
     }
 
     @Test
-    @DisplayName("counts matched policies correctly")
-    void whenPoliciesHaveMixedForExpressionResults_thenCountsMatchedCorrectly() {
+    @DisplayName("counts a policy and a set as matched when it returned its own effect")
+    void whenPoliciesAndSetsAreHitOrMissedThenEachDocumentIsCountedByItsOwnHit() {
         val coverageRecord = new TestCoverageRecord("test");
 
-        val matched = new PolicyCoverageData("matched-policy", "", "policy");
-        matched.recordForExpressionHit(true);
+        val activatedPolicy = new PolicyCoverageData("activated-policy", "", "policy");
+        policyOutcome(activatedPolicy, 2, 0, true, true);
+        val abstainingPolicy = new PolicyCoverageData("abstaining-policy", "", "policy");
+        policyOutcome(abstainingPolicy, 2, 0, false, true);
+        val returningSet = new PolicyCoverageData("returning-set", "", "set");
+        policySetOutcome(returningSet, 1, 0, true);
+        val matchedButAbstainingSet = new PolicyCoverageData("matched-but-abstaining-set", "", "set");
+        policySetOutcome(matchedButAbstainingSet, 1, 0, false);
+        for (val coverage : List.of(activatedPolicy, abstainingPolicy, returningSet, matchedButAbstainingSet)) {
+            coverageRecord.addPolicyCoverage(coverage);
+        }
+        val aggregated = new AggregatedCoverageData();
+        aggregated.merge(coverageRecord);
 
-        val unmatched = new PolicyCoverageData("unmatched-policy", "", "policy");
-        unmatched.recordForExpressionHit(false);
-
-        coverageRecord.addPolicyCoverage(matched);
-        coverageRecord.addPolicyCoverage(unmatched);
-
-        assertThat(coverageRecord.getPolicyCount()).isEqualTo(2);
-        assertThat(coverageRecord.getMatchedPolicyCount()).isOne();
+        assertThat(List.of(coverageRecord.getPolicyCount(), coverageRecord.getMatchedPolicyCount(),
+                aggregated.getMatchedPolicyCount())).containsExactly(4, 2, 2);
     }
 
     @Test
-    @DisplayName("calculates overall branch coverage across all policies")
+    @DisplayName("calculates the branch coverage ratio across all policies")
     void whenMultiplePoliciesWithBranches_thenCalculatesOverallCoverage() {
         val coverageRecord = new TestCoverageRecord("test");
 
         val coverage1 = new PolicyCoverageData("policy1", "", "policy");
-        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage1.recordConditionHit(0, 3, 3, 0, 0, false);
+        conditionHit(coverage1, 3, 3, 0, 0, true);
+        conditionHit(coverage1, 3, 3, 0, 0, false);
 
         val coverage2 = new PolicyCoverageData("policy2", "", "policy");
-        coverage2.recordConditionHit(0, 5, 5, 0, 0, true);
+        conditionHit(coverage2, 5, 5, 0, 0, true);
 
         coverageRecord.addPolicyCoverage(coverage1);
         coverageRecord.addPolicyCoverage(coverage2);
 
-        assertThat(coverageRecord.getOverallBranchCoverage()).isEqualTo(75.0);
+        assertThat(coverageRecord.ratio(CoverageMetric.BRANCH_COVERAGE_RATIO)).isEqualTo(75.0);
     }
 
     @Test
-    @DisplayName("returns zero overall branch coverage when no conditions")
-    void whenNoPoliciesWithConditions_thenZeroCoverage() {
+    @DisplayName("the branch coverage ratio is 100% when there is nothing to cover")
+    void whenNoDocumentHasCoverageItemsThenTheBranchCoverageRatioIsHundred() {
         val coverageRecord = new TestCoverageRecord("test");
 
         val coverage = new PolicyCoverageData("empty-policy", "", "policy");
         coverageRecord.addPolicyCoverage(coverage);
 
-        assertThat(coverageRecord.getOverallBranchCoverage()).isZero();
+        assertThat(coverageRecord.ratio(CoverageMetric.BRANCH_COVERAGE_RATIO)).isEqualTo(100.0);
     }
 
     @Test
@@ -170,8 +180,7 @@ class TestCoverageRecordTests {
         record1.recordError();
 
         val coverage1 = new PolicyCoverageData("shared-policy", "", "policy");
-        coverage1.recordForExpressionHit(true);
-        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
+        conditionHit(coverage1, 3, 3, 0, 0, true);
         record1.addPolicyCoverage(coverage1);
 
         val record2 = new TestCoverageRecord("test2");
@@ -181,12 +190,10 @@ class TestCoverageRecordTests {
         record2.recordError();
 
         val coverage2 = new PolicyCoverageData("shared-policy", "", "policy");
-        coverage2.recordForExpressionHit(false);
-        coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
+        conditionHit(coverage2, 3, 3, 0, 0, false);
         record2.addPolicyCoverage(coverage2);
 
         val unique = new PolicyCoverageData("unique-policy", "", "policy");
-        unique.recordForExpressionHit(true);
         record2.addPolicyCoverage(unique);
 
         record1.merge(record2);
@@ -200,21 +207,21 @@ class TestCoverageRecordTests {
     }
 
     @Test
-    @DisplayName("merged records combine branch coverage correctly")
+    @DisplayName("merged records combine their covered branches")
     void whenMergeRecords_thenBranchCoveragesCombined() {
         val record1   = new TestCoverageRecord("test1");
         val coverage1 = new PolicyCoverageData("policy", "", "policy");
-        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
+        conditionHit(coverage1, 3, 3, 0, 0, true);
         record1.addPolicyCoverage(coverage1);
 
         val record2   = new TestCoverageRecord("test2");
         val coverage2 = new PolicyCoverageData("policy", "", "policy");
-        coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
+        conditionHit(coverage2, 3, 3, 0, 0, false);
         record2.addPolicyCoverage(coverage2);
 
         record1.merge(record2);
 
-        assertThat(record1.getOverallBranchCoverage()).isEqualTo(100.0);
+        assertThat(record1.ratio(CoverageMetric.BRANCH_COVERAGE_RATIO)).isEqualTo(100.0);
     }
 
     @Test
@@ -226,5 +233,23 @@ class TestCoverageRecordTests {
         record1.merge(record2);
 
         assertThat(record1.getTestIdentifier()).isEqualTo("arkham-test-suite");
+    }
+
+    @Test
+    @DisplayName("a merged record keeps its coverage when the record it was merged into gains more")
+    void whenMergedRecordIsFollowedByMoreCoverageThenTheMergedRecordStaysUnchanged() {
+        val merged         = new TestCoverageRecord("merged");
+        val mergedCoverage = new PolicyCoverageData("policy", "", "policy");
+        conditionHit(mergedCoverage, 3, 3, 0, 0, true);
+        merged.addPolicyCoverage(mergedCoverage);
+        val target = new TestCoverageRecord("target");
+        target.merge(merged);
+        val later = new PolicyCoverageData("policy", "", "policy");
+        conditionHit(later, 3, 3, 0, 0, false);
+
+        target.addPolicyCoverage(later);
+
+        assertThat(List.of(merged.ratio(CoverageMetric.BRANCH_COVERAGE_RATIO),
+                target.ratio(CoverageMetric.BRANCH_COVERAGE_RATIO))).containsExactly(50.0, 100.0);
     }
 }

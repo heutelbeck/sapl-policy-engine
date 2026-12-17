@@ -19,6 +19,9 @@ package io.sapl.test.coverage;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import io.sapl.api.coverage.CoverageItemHits;
+import io.sapl.api.coverage.CoverageItemKind;
+import io.sapl.api.coverage.CoverageResult;
 import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.pdp.Decision;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +31,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 
 /**
@@ -189,47 +194,60 @@ public class CoverageReader {
             coverage.setSourceHash(node.path("sourceHash").asInt(0));
         }
 
-        val forExpressionTrueHits  = node.path("forExpressionTrueHits").asInt(0);
-        val forExpressionFalseHits = node.path("forExpressionFalseHits").asInt(0);
-
-        for (int i = 0; i < forExpressionTrueHits; i++) {
-            coverage.recordForExpressionHit(true);
-        }
-        for (int i = 0; i < forExpressionFalseHits; i++) {
-            coverage.recordForExpressionHit(false);
-        }
-
-        parseBranches(node, coverage);
+        parseItems(node, coverage);
 
         return coverage;
     }
 
     /**
-     * Parses branch hit data with full position information.
+     * Adds the coverage items of a document from the coverage file. An item of
+     * an unknown kind is left out, and so is a result of an unknown name.
+     *
+     * @param policyNode the document in the coverage file
+     * @param coverage the coverage of the document
      */
-    private void parseBranches(JsonNode policyNode, PolicyCoverageData coverage) {
-        val branches = policyNode.path("branches");
-        if (!branches.isArray()) {
+    static void parseItems(JsonNode policyNode, PolicyCoverageData coverage) {
+        val items = policyNode.path("items");
+        if (!items.isArray()) {
             return;
         }
-
-        for (val branch : branches) {
-            val statementId = branch.path("statementId").asInt(0);
-            val trueHits    = branch.path("trueHits").asInt(0);
-            val falseHits   = branch.path("falseHits").asInt(0);
-
-            val startLine = branch.path("startLine").asInt(1);
-            val endLine   = branch.has("endLine") ? branch.path("endLine").asInt(startLine) : startLine;
-            val startChar = branch.path("startChar").asInt(0);
-            val endChar   = branch.path("endChar").asInt(0);
-
-            for (int i = 0; i < trueHits; i++) {
-                coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, true);
-            }
-            for (int i = 0; i < falseHits; i++) {
-                coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, false);
+        for (val item : items) {
+            val kind = byName(CoverageItemKind.class, item.path("kind").asString(""));
+            if (kind != null) {
+                coverage.addItemHits(parseItem(kind, item));
             }
         }
+    }
+
+    private static CoverageItemHits parseItem(CoverageItemKind kind, JsonNode item) {
+        val startLine = item.path("startLine").asInt(1);
+        val endLine   = item.path("endLine").asInt(startLine);
+        val branches  = EnumSet.noneOf(CoverageResult.class);
+        for (val branch : item.path("branches")) {
+            val result = byName(CoverageResult.class, branch.asString(""));
+            if (result != null) {
+                branches.add(result);
+            }
+        }
+        val hits = new EnumMap<CoverageResult, Integer>(CoverageResult.class);
+        for (val entry : item.path("hits").properties()) {
+            val result = byName(CoverageResult.class, entry.getKey());
+            val count  = entry.getValue().asInt(0);
+            if (result != null && count > 0) {
+                hits.put(result, count);
+            }
+        }
+        return new CoverageItemHits(kind, startLine, endLine, item.path("startChar").asInt(0),
+                item.path("endChar").asInt(0), branches, hits);
+    }
+
+    private static <E extends Enum<E>> E byName(Class<E> type, String name) {
+        for (val constant : type.getEnumConstants()) {
+            if (constant.name().equals(name)) {
+                return constant;
+            }
+        }
+        return null;
     }
 
     /**
@@ -240,4 +258,5 @@ public class CoverageReader {
     public static CoverageReader createDefault() {
         return new CoverageReader(Path.of("target", "sapl-coverage"));
     }
+
 }

@@ -17,6 +17,9 @@
  */
 package io.sapl.test.coverage;
 
+import static io.sapl.test.coverage.CoverageMetric.countHits;
+import static io.sapl.test.coverage.TestCoverageRecord.emptyCoverageOf;
+
 import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.pdp.Decision;
 import lombok.Getter;
@@ -63,11 +66,8 @@ public class AggregatedCoverageData {
         }
 
         for (val coverage : coverageRecord.getPolicyCoverageList()) {
-            val key = uniqueKeyFor(coverage);
-            policyCoverageByName.merge(key, clonePolicyCoverage(coverage), (existing, incoming) -> {
-                existing.merge(incoming);
-                return existing;
-            });
+            policyCoverageByName.computeIfAbsent(uniqueKeyFor(coverage), key -> emptyCoverageOf(coverage))
+                    .merge(coverage);
         }
     }
 
@@ -81,29 +81,13 @@ public class AggregatedCoverageData {
     }
 
     /**
-     * Calculates overall branch coverage percentage.
+     * Returns the count of documents that were hit: documents that returned their
+     * own effect at least once.
      *
-     * @return branch coverage (0.0 to 100.0)
-     */
-    public double getOverallBranchCoverage() {
-        var coveredBranches = 0;
-        var totalBranches   = 0;
-        for (val coverage : policyCoverageByName.values()) {
-            for (val hit : coverage.getBranchHits()) {
-                coveredBranches += hit.coveredBranchCount();
-                totalBranches   += hit.totalBranchCount();
-            }
-        }
-        return totalBranches > 0 ? (coveredBranches * 100.0) / totalBranches : 0.0;
-    }
-
-    /**
-     * Returns the count of policies that were hit (for-expression matched).
-     *
-     * @return matched policy count
+     * @return matched document count
      */
     public int getMatchedPolicyCount() {
-        return (int) policyCoverageByName.values().stream().filter(PolicyCoverageData::wasForExpressionMatched).count();
+        return countHits(policyCoverageByName.values());
     }
 
     /**
@@ -116,99 +100,13 @@ public class AggregatedCoverageData {
     }
 
     /**
-     * Returns the count of policy sets in the coverage data.
+     * Calculates a coverage metric over the documents of all records.
      *
-     * @return policy set count
+     * @param metric the metric
+     * @return the percentage from 0 to 100
      */
-    public int getPolicySetCount() {
-        return (int) policyCoverageByName.values().stream().filter(coverage -> "set".equals(coverage.getDocumentType()))
-                .count();
-    }
-
-    /**
-     * Returns the count of policy sets that were matched.
-     *
-     * @return matched policy set count
-     */
-    public int getMatchedPolicySetCount() {
-        return (int) policyCoverageByName.values().stream().filter(coverage -> "set".equals(coverage.getDocumentType()))
-                .filter(PolicyCoverageData::wasForExpressionMatched).count();
-    }
-
-    /**
-     * Returns the count of standalone policies (not in a set).
-     *
-     * @return standalone policy count
-     */
-    public int getStandalonePolicyCount() {
-        return (int) policyCoverageByName.values().stream()
-                .filter(coverage -> "policy".equals(coverage.getDocumentType())).count();
-    }
-
-    /**
-     * Returns the count of standalone policies that were activated.
-     * <p>
-     * A policy is "activated" when it returned its declared effect
-     * (PERMIT/DENY/SUSPEND) rather than NOT_APPLICABLE.
-     *
-     * @return activated standalone policy count
-     */
-    public int getMatchedStandalonePolicyCount() {
-        return (int) policyCoverageByName.values().stream()
-                .filter(coverage -> "policy".equals(coverage.getDocumentType()))
-                .filter(PolicyCoverageData::wasActivated).count();
-    }
-
-    /**
-     * Calculates policy set hit ratio.
-     *
-     * @return ratio (0.0 to 100.0), or 100.0 if no policy sets
-     */
-    public float getPolicySetHitRatio() {
-        val total = getPolicySetCount();
-        if (total == 0) {
-            return 100.0f;
-        }
-        return (getMatchedPolicySetCount() * 100.0f) / total;
-    }
-
-    /**
-     * Calculates standalone policy hit ratio.
-     *
-     * @return ratio (0.0 to 100.0), or 100.0 if no policies
-     */
-    public float getPolicyHitRatio() {
-        val total = getStandalonePolicyCount();
-        if (total == 0) {
-            return 100.0f;
-        }
-        return (getMatchedStandalonePolicyCount() * 100.0f) / total;
-    }
-
-    /**
-     * Calculates condition/branch hit ratio.
-     * <p>
-     * Uses semantic coverage: single-branch items (for-expressions, policies without
-     * conditions) are fully covered when hit once, while two-branch items
-     * (where-clause conditions, policies with conditions) need both branches hit.
-     *
-     * @return ratio (0.0 to 100.0), or 100.0 if no conditions
-     */
-    public float getConditionHitRatio() {
-        var totalConditions   = 0;
-        var coveredConditions = 0;
-        for (val coverage : policyCoverageByName.values()) {
-            for (val hit : coverage.getBranchHits()) {
-                totalConditions++;
-                if (hit.isFullyCoveredSemantic()) {
-                    coveredConditions++;
-                }
-            }
-        }
-        if (totalConditions == 0) {
-            return 100.0f;
-        }
-        return (coveredConditions * 100.0f) / totalConditions;
+    public double ratio(CoverageMetric metric) {
+        return metric.ratioOf(policyCoverageByName.values());
     }
 
     /**
@@ -233,32 +131,4 @@ public class AggregatedCoverageData {
         return coverage.getDocumentName() + "#" + coverage.getSourceHash();
     }
 
-    /**
-     * Creates a deep copy of PolicyCoverageData for safe aggregation.
-     */
-    private PolicyCoverageData clonePolicyCoverage(PolicyCoverageData original) {
-        val clone = new PolicyCoverageData(original.getDocumentName(), original.getDocumentSource(),
-                original.getDocumentType());
-        clone.setFilePath(original.getFilePath());
-
-        for (int i = 0; i < original.getForExpressionTrueHits(); i++) {
-            clone.recordForExpressionHit(true);
-        }
-        for (int i = 0; i < original.getForExpressionFalseHits(); i++) {
-            clone.recordForExpressionHit(false);
-        }
-
-        for (val hit : original.getBranchHits()) {
-            for (int i = 0; i < hit.trueHits(); i++) {
-                clone.recordConditionHit(hit.statementId(), hit.startLine(), hit.endLine(), hit.startChar(),
-                        hit.endChar(), true);
-            }
-            for (int i = 0; i < hit.falseHits(); i++) {
-                clone.recordConditionHit(hit.statementId(), hit.startLine(), hit.endLine(), hit.startChar(),
-                        hit.endChar(), false);
-            }
-        }
-
-        return clone;
-    }
 }

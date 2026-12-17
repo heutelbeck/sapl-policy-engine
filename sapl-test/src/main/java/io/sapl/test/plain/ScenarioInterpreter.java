@@ -124,8 +124,10 @@ public class ScenarioInterpreter {
             fixture.withDefaultFunctionLibraries();
             applyConfiguredExtensions(fixture);
 
-            // Configure coverage for test identification
             fixture.withTestIdentifier(requirementName + " > " + scenarioName);
+            if (!config.coverageFileWriteEnabled()) {
+                fixture.withCoverageFileWriteDisabled();
+            }
 
             // Load configuration if specified, otherwise apply document selection
             applyConfigurationOrDocuments(fixture, mergedGiven, documentSpec);

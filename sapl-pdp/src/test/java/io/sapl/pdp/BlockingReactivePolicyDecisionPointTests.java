@@ -334,7 +334,7 @@ class BlockingReactivePolicyDecisionPointTests {
     }
 
     @Test
-    @DisplayName("decideOnceWithCoverage returns vote with branch coverage")
+    @DisplayName("decideOnceWithCoverage returns vote with coverage")
     void whenDecideOnceWithCoverageThenIncludesCoverage() {
         loadConfiguration(DENY_UNLESS_PERMIT, """
                 policy "permit cultists"

@@ -17,6 +17,8 @@
  */
 package io.sapl.test.coverage.report.html;
 
+import static io.sapl.test.coverage.CoverageItemFixtures.conditionHit;
+import static io.sapl.test.coverage.CoverageItemFixtures.forExpressionHit;
 import java.util.List;
 
 import io.sapl.api.coverage.PolicyCoverageData;
@@ -49,12 +51,12 @@ class SampleCoverageInformation {
     static List<PolicyCoverageData> policies() {
         val policy = new PolicyCoverageData("policy_1.sapl", POLICY_SOURCE, "set");
 
-        policy.recordForExpressionHit(true);
+        forExpressionHit(policy, true);
 
-        policy.recordConditionHit(0, 10, 10, 0, 0, true);
-        policy.recordConditionHit(0, 10, 10, 0, 0, false);
+        conditionHit(policy, 10, 10, 0, 0, true);
+        conditionHit(policy, 10, 10, 0, 0, false);
 
-        policy.recordConditionHit(1, 12, 12, 0, 0, true);
+        conditionHit(policy, 12, 12, 0, 0, true);
 
         return List.of(policy);
     }

@@ -125,7 +125,8 @@ public class PlainTestAdapter {
 
         for (val result : results) {
             if (result.coverage() != null) {
-                coverage.put(result.fullName(), result.coverage());
+                // Scenarios in different test files may have the same names.
+                coverage.put(result.saplTestDocumentId() + " > " + result.fullName(), result.coverage());
             }
         }
 

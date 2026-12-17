@@ -17,18 +17,43 @@
  */
 package io.sapl.test.coverage;
 
+import static io.sapl.api.coverage.CoverageItemKind.CONDITION;
+import static io.sapl.api.coverage.CoverageItemKind.POLICY;
+import static io.sapl.api.coverage.CoverageItemKind.POLICY_SET;
+import static io.sapl.api.coverage.CoverageItemKind.SCHEMA;
+import static io.sapl.api.coverage.CoverageResult.DENY;
+import static io.sapl.api.coverage.CoverageResult.ERROR;
+import static io.sapl.api.coverage.CoverageResult.FALSE;
+import static io.sapl.api.coverage.CoverageResult.INDETERMINATE;
+import static io.sapl.api.coverage.CoverageResult.NOT_APPLICABLE;
+import static io.sapl.api.coverage.CoverageResult.PERMIT;
+import static io.sapl.api.coverage.CoverageResult.TRUE;
+import static io.sapl.api.coverage.LineCoverageStatus.FULLY_COVERED;
+import static io.sapl.api.coverage.LineCoverageStatus.IRRELEVANT;
+import static io.sapl.api.coverage.LineCoverageStatus.NOT_COVERED;
+import static io.sapl.api.coverage.LineCoverageStatus.PARTIALLY_COVERED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import io.sapl.api.coverage.BranchHit;
-import io.sapl.api.coverage.LineCoverageStatus;
+import io.sapl.api.coverage.CoverageItemHits;
+import io.sapl.api.coverage.CoverageResult;
+import io.sapl.api.coverage.LineCoverageInfo;
 import io.sapl.api.coverage.PolicyCoverageData;
 import lombok.val;
 
-@DisplayName("PolicyCoverageData tests")
+@DisplayName("Coverage data of a document")
 class PolicyCoverageDataTests {
 
     private static final String CULTIST_POLICY = """
@@ -38,377 +63,246 @@ class PolicyCoverageDataTests {
                 resource.artifact == "necronomicon";
             """;
 
-    @Test
-    @DisplayName("initializes with document metadata")
-    void whenCreatedThenHasCorrectMetadata() {
-        val coverage = new PolicyCoverageData("elder-policy", CULTIST_POLICY, "policy");
+    private static final Set<CoverageResult> TRUE_AND_FALSE = Set.of(TRUE, FALSE);
 
-        assertThat(coverage).satisfies(c -> {
-            assertThat(c.getDocumentName()).isEqualTo("elder-policy");
-            assertThat(c.getDocumentSource()).isEqualTo(CULTIST_POLICY);
-            assertThat(c.getDocumentType()).isEqualTo("policy");
-            assertThat(c.getForExpressionTrueHits()).isZero();
-            assertThat(c.getForExpressionFalseHits()).isZero();
-            assertThat(c.getConditionCount()).isZero();
-        });
+    private static PolicyCoverageData cultistPolicy() {
+        val coverage = new PolicyCoverageData("cultist-access", CULTIST_POLICY, "policy");
+        coverage.registerItem(POLICY, 1, 1, 0, 0, Set.of(PERMIT, NOT_APPLICABLE));
+        coverage.registerItem(CONDITION, 3, 3, 4, 29, TRUE_AND_FALSE);
+        coverage.registerItem(CONDITION, 4, 4, 4, 39, TRUE_AND_FALSE);
+        return coverage;
     }
 
-    @Test
-    @DisplayName("records for-expression hit as true")
-    void whenRecordForExpressionHitTrueThenTrueHitsIncremented() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
+    @Nested
+    @DisplayName("Document")
+    class Document {
 
-        coverage.recordForExpressionHit(true);
-        coverage.recordForExpressionHit(true);
+        @Test
+        @DisplayName("new coverage data carries the document and no items")
+        void whenCreatedThenHasDocumentAndNoItems() {
+            val coverage = new PolicyCoverageData("elder-policy", CULTIST_POLICY, "policy");
 
-        assertThat(coverage).satisfies(c -> {
-            assertThat(c.getForExpressionTrueHits()).isEqualTo(2);
-            assertThat(c.getForExpressionFalseHits()).isZero();
-            assertThat(c.wasForExpressionMatched()).isTrue();
-            assertThat(c.wasForExpressionEvaluated()).isTrue();
-        });
+            assertThat(coverage).satisfies(c -> assertThat(c.getDocumentName()).isEqualTo("elder-policy"),
+                    c -> assertThat(c.getDocumentSource()).isEqualTo(CULTIST_POLICY),
+                    c -> assertThat(c.getDocumentType()).isEqualTo("policy"), c -> assertThat(c.getFilePath()).isNull(),
+                    c -> assertThat(c.getItemHits()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("the file path can be set")
+        void whenSetFilePathThenFilePathIsStored() {
+            val coverage = new PolicyCoverageData("arkham-access", "", "policy");
+
+            coverage.setFilePath("policies/arkham/access-control.sapl");
+
+            assertThat(coverage.getFilePath()).isEqualTo("policies/arkham/access-control.sapl");
+        }
+
+        static Stream<Arguments> lineCountCases() {
+            return Stream.of(arguments("source", CULTIST_POLICY, 4), arguments("empty source", "", 0),
+                    arguments("no source", null, 0));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("lineCountCases")
+        @DisplayName("the line count is the number of lines of the source")
+        void whenSourceGivenThenLineCountKnown(String description, String source, int lineCount) {
+            assertThat(new PolicyCoverageData("test", source, "policy").getLineCount()).isEqualTo(lineCount);
+        }
     }
 
-    @Test
-    @DisplayName("records for-expression hit as false")
-    void whenRecordForExpressionHitFalseThenFalseHitsIncremented() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
+    @Nested
+    @DisplayName("Covering items")
+    class CoveringItems {
 
-        coverage.recordForExpressionHit(false);
+        @Test
+        @DisplayName("a registered item counts as not covered until a hit at its position")
+        void whenItemIsRegisteredThenItCountsAsNotCoveredUntilHit() {
+            val coverage = cultistPolicy();
+            val before   = branchCoverageRatio(coverage);
+            coverage.recordHit(CONDITION, 3, 3, 4, 29, TRUE);
 
-        assertThat(coverage).satisfies(c -> {
-            assertThat(c.getForExpressionTrueHits()).isZero();
-            assertThat(c.getForExpressionFalseHits()).isOne();
-            assertThat(c.wasForExpressionMatched()).isFalse();
-            assertThat(c.wasForExpressionEvaluated()).isTrue();
-        });
+            assertThat(List.of(before, branchCoverageRatio(coverage))).containsExactly(0.0, 100.0 / 6);
+        }
+
+        @Test
+        @DisplayName("errors are counted but cover nothing")
+        void whenConditionOnlyFailsThenItIsCountedButNotCovered() {
+            val coverage = cultistPolicy();
+            coverage.recordHit(CONDITION, 3, 3, 4, 29, ERROR);
+            coverage.recordHit(POLICY, 1, 1, 0, 0, INDETERMINATE);
+
+            assertThat(coverage).satisfies(c -> assertThat(branchCoverageRatio(c)).isZero(),
+                    c -> assertThat(c.getItemHits()).noneMatch(CoverageItemHits::isFullyCovered),
+                    c -> assertThat(c.getLineCoverage().get(2).status()).isEqualTo(NOT_COVERED),
+                    c -> assertThat(c.getLineCoverage().get(2).getSummary())
+                            .isEqualTo("Condition, 0 of 2 branches: true 0, false 0, error 1"));
+        }
+
+        @Test
+        @DisplayName("items on one line with different character positions are counted separately")
+        void whenTwoConditionsOnSameLineThenCountedSeparately() {
+            val coverage = new PolicyCoverageData("test", "", "policy");
+            coverage.recordHit(CONDITION, 5, 5, 0, 20, TRUE);
+            coverage.recordHit(CONDITION, 5, 5, 25, 50, FALSE);
+
+            assertThat(coverage.getItemHits()).extracting(CoverageItemHits::startChar).containsExactly(0, 25);
+        }
+
+        @Test
+        @DisplayName("the coverage does not depend on whether items share a line")
+        void whenSameItemsDifferentLayoutThenSameCoverage() {
+            val separateLines = new PolicyCoverageData("test", "", "policy");
+            separateLines.registerItem(CONDITION, 5, 5, 0, 20, TRUE_AND_FALSE);
+            separateLines.registerItem(CONDITION, 6, 6, 0, 30, TRUE_AND_FALSE);
+            separateLines.recordHit(CONDITION, 5, 5, 0, 20, TRUE);
+            val sameLine = new PolicyCoverageData("test", "", "policy");
+            sameLine.registerItem(CONDITION, 5, 5, 0, 20, TRUE_AND_FALSE);
+            sameLine.registerItem(CONDITION, 5, 5, 25, 50, TRUE_AND_FALSE);
+            sameLine.recordHit(CONDITION, 5, 5, 0, 20, TRUE);
+
+            assertThat(List.of(sameLine.getItemHits().size(), branchCoverageRatio(sameLine)))
+                    .isEqualTo(List.of(separateLines.getItemHits().size(), branchCoverageRatio(separateLines)));
+        }
+
+        @Test
+        @DisplayName("items are returned in the order they are written")
+        void whenItemsRecordedOutOfOrderThenReturnedInWrittenOrder() {
+            val coverage = new PolicyCoverageData("test", "", "policy");
+            coverage.recordHit(CONDITION, 4, 4, 4, 30, TRUE);
+            coverage.recordHit(POLICY, 2, 2, 0, 0, PERMIT);
+            coverage.recordHit(SCHEMA, 1, 1, 0, 40, TRUE);
+
+            assertThat(coverage.getItemHits()).extracting(CoverageItemHits::kind).containsExactly(SCHEMA, POLICY,
+                    CONDITION);
+        }
     }
 
-    @Test
-    @DisplayName("records condition hits and accumulates branches")
-    void whenRecordConditionHitsThenBranchesAccumulated() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
+    @Nested
+    @DisplayName("Hit documents")
+    class HitDocuments {
 
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
-        coverage.recordConditionHit(1, 5, 5, 0, 0, true);
+        static Stream<Arguments> policyCases() {
+            return Stream.of(arguments("never reached", List.of(), false),
+                    arguments("only not applicable", List.of(NOT_APPLICABLE), false),
+                    arguments("only failed", List.of(INDETERMINATE), false),
+                    arguments("returned its effect", List.of(NOT_APPLICABLE, PERMIT), true));
+        }
 
-        assertThat(coverage).satisfies(c -> {
-            assertThat(c.getConditionCount()).isEqualTo(2);
-            assertThat(c.getFullyCoveredConditionCount()).isOne();
-            assertThat(c.getPartiallyCoveredConditionCount()).isEqualTo(2);
-        });
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("policyCases")
+        @DisplayName("a policy is hit when it returned its effect")
+        void whenPolicyGaveResultsThenHitKnown(String description, List<CoverageResult> results, boolean hit) {
+            val coverage = cultistPolicy();
+            results.forEach(result -> coverage.recordHit(POLICY, 1, 1, 0, 0, result));
+
+            assertThat(coverage.wasActivated()).isEqualTo(hit);
+        }
+
+        @Test
+        @DisplayName("a policy set is hit by its own outcome, not by the outcomes of its policies")
+        void whenOnlyAPolicyOfTheSetReturnedItsEffectThenTheSetIsNotHit() {
+            val coverage = new PolicyCoverageData("guarded", "", "set");
+            coverage.recordHit(POLICY_SET, 1, 1, 0, 0, NOT_APPLICABLE);
+            coverage.recordHit(POLICY, 3, 3, 0, 0, PERMIT);
+
+            assertThat(coverage.wasActivated()).isFalse();
+        }
     }
 
-    @Test
-    @DisplayName("calculates branch coverage percentage")
-    void whenCalculateBranchCoverageThenCorrectPercentage() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
+    @Nested
+    @DisplayName("Merging")
+    class Merging {
 
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, false);
-        coverage.recordConditionHit(1, 5, 5, 0, 0, true);
+        @Test
+        @DisplayName("merging coverage of the same document sums the hits of each item")
+        void whenMergeSameDocumentThenHitsSummed() {
+            val first  = cultistPolicy();
+            val second = cultistPolicy();
+            first.recordHit(CONDITION, 3, 3, 4, 29, TRUE);
+            second.recordHit(CONDITION, 3, 3, 4, 29, TRUE);
+            second.recordHit(CONDITION, 3, 3, 4, 29, FALSE);
+            second.setFilePath("policies/cultist.sapl");
 
-        assertThat(coverage.getBranchCoveragePercent()).isEqualTo(75.0);
+            first.merge(second);
+
+            assertThat(first).satisfies(c -> assertThat(c.getItemHits()).hasSize(3),
+                    c -> assertThat(c.getItemHits().get(1).hitCount(TRUE)).isEqualTo(2),
+                    c -> assertThat(c.getItemHits().get(1).hitCount(FALSE)).isOne(),
+                    c -> assertThat(c.getFilePath()).isEqualTo("policies/cultist.sapl"));
+        }
+
+        @Test
+        @DisplayName("coverage of different documents cannot be merged")
+        void whenMergeDifferentDocumentsThenThrows() {
+            val first  = new PolicyCoverageData("first", "", "policy");
+            val second = new PolicyCoverageData("second", "", "policy");
+
+            assertThatThrownBy(() -> first.merge(second)).isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
-    @Test
-    @DisplayName("returns zero branch coverage when no conditions")
-    void whenNoConditionsThenZeroBranchCoverage() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
+    @Nested
+    @DisplayName("Lines")
+    class Lines {
 
-        assertThat(coverage.getBranchCoveragePercent()).isZero();
+        @Test
+        @DisplayName("a line sums the branches of all items on it and lists each item")
+        void whenTwoConditionsOnSameLineThenLineSumsThem() {
+            val coverage = new PolicyCoverageData("test", "line1\nline2\nline3\nline4\nline5", "policy");
+            coverage.registerItem(CONDITION, 5, 5, 0, 10, TRUE_AND_FALSE);
+            coverage.registerItem(CONDITION, 5, 5, 15, 25, TRUE_AND_FALSE);
+            coverage.recordHit(CONDITION, 5, 5, 0, 10, TRUE);
+            coverage.recordHit(CONDITION, 5, 5, 15, 25, TRUE);
+            coverage.recordHit(CONDITION, 5, 5, 15, 25, FALSE);
+
+            assertThat(coverage.getLineCoverage().get(4)).satisfies(
+                    info -> assertThat(info.coveredBranches()).isEqualTo(3),
+                    info -> assertThat(info.totalBranches()).isEqualTo(4),
+                    info -> assertThat(info.status()).isEqualTo(PARTIALLY_COVERED),
+                    info -> assertThat(info.getSummary()).isEqualTo(
+                            "Condition, 1 of 2 branches: true 1, false 0\nCondition, 2 of 2 branches: true 1, false 1"));
+        }
+
+        @Test
+        @DisplayName("a policy set that returned only one of its effects is partially covered")
+        void whenSetReturnedOneOfTwoEffectsThenItsLineIsPartiallyCovered() {
+            val coverage = new PolicyCoverageData("guarded", "set \"guarded\"", "set");
+            coverage.registerItem(POLICY_SET, 1, 1, 0, 0, Set.of(PERMIT, DENY));
+            coverage.recordHit(POLICY_SET, 1, 1, 0, 0, PERMIT);
+
+            assertThat(coverage.getLineCoverage()).singleElement().satisfies(
+                    info -> assertThat(info.status()).isEqualTo(PARTIALLY_COVERED),
+                    info -> assertThat(info.getSummary()).isEqualTo("Policy set, 1 of 2 branches: PERMIT 1, DENY 0"));
+        }
+
+        @Test
+        @DisplayName("lines without items are irrelevant, also above the document")
+        void whenSetIsBelowAnImportThenOnlyTheLinesOfItsItemsAreMarked() {
+            val source   = "import standard.length\n\nset \"guarded\"\nfirst or abstain errors propagate\npolicy \"reads\" permit";
+            val coverage = new PolicyCoverageData("guarded", source, "set");
+            coverage.registerItem(POLICY_SET, 3, 3, 0, 0, Set.of(PERMIT));
+            coverage.registerItem(POLICY, 5, 5, 0, 0, Set.of(PERMIT));
+            coverage.recordHit(POLICY_SET, 3, 3, 0, 0, PERMIT);
+            coverage.recordHit(POLICY, 5, 5, 0, 0, PERMIT);
+
+            assertThat(coverage.getLineCoverage()).extracting(LineCoverageInfo::status).containsExactly(IRRELEVANT,
+                    IRRELEVANT, FULLY_COVERED, IRRELEVANT, FULLY_COVERED);
+        }
+
+        @Test
+        @DisplayName("the branch lines are only the lines with items, without the source")
+        void whenNoSourceThenBranchLinesStillKnown() {
+            val coverage = new PolicyCoverageData("test", null, "policy");
+            coverage.recordHit(CONDITION, 7, 8, 4, 10, TRUE);
+
+            assertThat(coverage).satisfies(c -> assertThat(c.getLineCoverage()).isEmpty(),
+                    c -> assertThat(c.getLinesWithCoverageItems()).extracting(LineCoverageInfo::line).containsExactly(7,
+                            8));
+        }
     }
 
-    @Test
-    @DisplayName("merges coverage from same document")
-    void whenMergeSameDocumentThenCombinesCoverage() {
-        val coverage1 = new PolicyCoverageData("ritual-policy", "", "policy");
-        coverage1.recordForExpressionHit(true);
-        coverage1.recordConditionHit(0, 3, 3, 0, 0, true);
-
-        val coverage2 = new PolicyCoverageData("ritual-policy", "", "policy");
-        coverage2.recordForExpressionHit(false);
-        coverage2.recordConditionHit(0, 3, 3, 0, 0, false);
-        coverage2.recordConditionHit(1, 5, 5, 0, 0, true);
-
-        coverage1.merge(coverage2);
-
-        assertThat(coverage1).satisfies(c -> {
-            assertThat(c.getForExpressionTrueHits()).isOne();
-            assertThat(c.getForExpressionFalseHits()).isOne();
-            assertThat(c.getConditionCount()).isEqualTo(2);
-            assertThat(c.getFullyCoveredConditionCount()).isOne();
-        });
-    }
-
-    @Test
-    @DisplayName("merge throws on different document names")
-    void whenMergeDifferentDocumentsThenThrows() {
-        val coverage1 = new PolicyCoverageData("cthulhu-policy", "", "policy");
-        val coverage2 = new PolicyCoverageData("dagon-policy", "", "policy");
-
-        assertThatThrownBy(() -> coverage1.merge(coverage2)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    @DisplayName("returns branch hits as immutable list")
-    void whenGetBranchHitsThenReturnsImmutableList() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(1, 5, 5, 0, 0, false);
-
-        val hits = coverage.getBranchHits();
-
-        assertThat(hits).hasSize(2);
-        assertThatThrownBy(hits::clear).isInstanceOf(UnsupportedOperationException.class);
-    }
-
-    @Test
-    @DisplayName("calculates line count from source")
-    void whenGetLineCountThenCountsSourceLines() {
-        val coverage = new PolicyCoverageData("test", CULTIST_POLICY, "policy");
-
-        assertThat(coverage.getLineCount()).isEqualTo(4);
-    }
-
-    @Test
-    @DisplayName("returns zero line count for empty source")
-    void whenEmptySourceThenZeroLineCount() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
-
-        assertThat(coverage.getLineCount()).isZero();
-    }
-
-    @Test
-    @DisplayName("returns zero line count for null source")
-    void whenNullSourceThenZeroLineCount() {
-        val coverage = new PolicyCoverageData("test", null, "policy");
-
-        assertThat(coverage.getLineCount()).isZero();
-    }
-
-    @Test
-    @DisplayName("returns covered lines set")
-    void whenGetCoveredLinesThenReturnsCorrectLines() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
-        coverage.recordForExpressionHit(true);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-        coverage.recordConditionHit(1, 5, 5, 0, 0, false);
-
-        assertThat(coverage.getCoveredLines()).containsExactlyInAnyOrder(1, 3, 5);
-    }
-
-    @Test
-    @DisplayName("covered lines excludes for-expression when not matched")
-    void whenForExpressionNotMatchedThenLine1NotIncluded() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
-        coverage.recordForExpressionHit(false);
-        coverage.recordConditionHit(0, 3, 3, 0, 0, true);
-
-        assertThat(coverage.getCoveredLines()).containsExactly(3);
-    }
-
-    @Test
-    @DisplayName("file path is null by default")
-    void whenCreatedThenFilePathIsNull() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
-
-        assertThat(coverage.getFilePath()).isNull();
-    }
-
-    @Test
-    @DisplayName("file path can be set")
-    void whenSetFilePathThenFilePathIsStored() {
-        val coverage = new PolicyCoverageData("arkham-access", "", "policy");
-
-        coverage.setFilePath("policies/arkham/access-control.sapl");
-
-        assertThat(coverage.getFilePath()).isEqualTo("policies/arkham/access-control.sapl");
-    }
-
-    @Test
-    @DisplayName("conditions on same line with different character positions are tracked separately")
-    void whenTwoConditionsOnSameLineThenTrackedSeparately() {
-        val coverage = new PolicyCoverageData("test", "", "policy");
-
-        // Two conditions on line 5, at different character positions
-        coverage.recordConditionHit(0, 5, 5, 0, 20, true);   // condition at chars 0-20
-        coverage.recordConditionHit(1, 5, 5, 25, 50, false); // condition at chars 25-50
-
-        // Should be 2 separate conditions, not merged
-        assertThat(coverage).satisfies(c -> {
-            assertThat(c.getConditionCount()).isEqualTo(2);
-            assertThat(c.getBranchCoveragePercent()).isEqualTo(50.0); // 2 of 4 branches
-        });
-    }
-
-    @Test
-    @DisplayName("coverage ratio is independent of code layout - same line vs separate lines")
-    void whenSameConditionsDifferentLayoutThenSameCoverageRatio() {
-        // Layout 1: conditions on separate lines
-        val coverageSeparateLines = new PolicyCoverageData("test", "", "policy");
-        coverageSeparateLines.recordConditionHit(0, 5, 5, 0, 20, true);   // line 5
-        coverageSeparateLines.recordConditionHit(1, 6, 6, 0, 30, false);  // line 6
-
-        // Layout 2: same conditions on same line
-        val coverageSameLine = new PolicyCoverageData("test", "", "policy");
-        coverageSameLine.recordConditionHit(0, 5, 5, 0, 20, true);   // line 5, chars 0-20
-        coverageSameLine.recordConditionHit(1, 5, 5, 25, 50, false); // line 5, chars 25-50
-
-        // Both should have same coverage ratio
-        assertThat(coverageSeparateLines.getConditionCount()).isEqualTo(coverageSameLine.getConditionCount());
-        assertThat(coverageSeparateLines.getBranchCoveragePercent())
-                .isEqualTo(coverageSameLine.getBranchCoveragePercent());
-    }
-
-    @Test
-    @DisplayName("line coverage shows aggregated branches for same-line conditions")
-    void whenTwoConditionsOnSameLineThenLineCoverageShowsAggregatedBranches() {
-        val source   = "line1\nline2\nline3\nline4\nline5";
-        val coverage = new PolicyCoverageData("test", source, "policy");
-
-        // Condition 0: true hit only (1/2 branches)
-        coverage.recordConditionHit(0, 5, 5, 0, 10, true);
-        // Condition 1: both branches hit (2/2 branches)
-        coverage.recordConditionHit(1, 5, 5, 15, 25, true);
-        coverage.recordConditionHit(1, 5, 5, 15, 25, false);
-
-        val line5Info = coverage.getLineCoverage().get(4); // 0-indexed
-
-        // Line 5 should show 3 of 4 branches covered (1+2 covered, 2+2 total)
-        assertThat(line5Info).satisfies(info -> {
-            assertThat(info.coveredBranches()).isEqualTo(3);
-            assertThat(info.totalBranches()).isEqualTo(4);
-            assertThat(info.status()).isEqualTo(LineCoverageStatus.PARTIALLY_COVERED);
-        });
-    }
-
-    @Test
-    @DisplayName("records single-branch policy outcome for policy without conditions")
-    void whenRecordPolicyOutcomeWithoutConditionsThenSingleBranch() {
-        val coverage = new PolicyCoverageData("simple-permit", "policy \"test\" permit", "policy");
-
-        coverage.recordPolicyOutcome(1, 1, 0, 20, true, false);
-
-        val hits = coverage.getBranchHits();
-        assertThat(hits).hasSize(1);
-
-        assertThat(hits.getFirst()).satisfies(hit -> {
-            assertThat(hit.statementId()).isEqualTo(BranchHit.POLICY_SINGLE_BRANCH_ID);
-            assertThat(hit.isSingleBranch()).isTrue();
-            assertThat(hit.trueHits()).isOne();
-            assertThat(hit.falseHits()).isZero();
-            assertThat(hit.totalBranchCount()).isEqualTo(1);
-            assertThat(hit.coveredBranchCount()).isEqualTo(1);
-        });
-    }
-
-    @Test
-    @DisplayName("records two-branch policy outcome for policy with conditions")
-    void whenRecordPolicyOutcomeWithConditionsThenTwoBranch() {
-        val coverage = new PolicyCoverageData("conditional-permit", "policy \"test\" permit x > 0;", "policy");
-
-        coverage.recordPolicyOutcome(1, 1, 0, 30, true, true);
-
-        val hits = coverage.getBranchHits();
-        assertThat(hits).hasSize(1);
-
-        assertThat(hits.getFirst()).satisfies(hit -> {
-            assertThat(hit.statementId()).isEqualTo(BranchHit.POLICY_TWO_BRANCH_ID);
-            assertThat(hit.isSingleBranch()).isFalse();
-            assertThat(hit.trueHits()).isOne();
-            assertThat(hit.falseHits()).isZero();
-            assertThat(hit.totalBranchCount()).isEqualTo(2);
-            assertThat(hit.coveredBranchCount()).isEqualTo(1);
-        });
-    }
-
-    @Test
-    @DisplayName("merges policy outcome hits for same policy")
-    void whenRecordMultiplePolicyOutcomesThenMerged() {
-        val coverage = new PolicyCoverageData("test-policy", "policy \"test\" permit x > 0;", "policy");
-
-        // First evaluation: effect returned
-        coverage.recordPolicyOutcome(1, 1, 0, 30, true, true);
-        // Second evaluation: NOT_APPLICABLE
-        coverage.recordPolicyOutcome(1, 1, 0, 30, false, true);
-
-        val hits = coverage.getBranchHits();
-        assertThat(hits).hasSize(1);
-
-        assertThat(hits.getFirst()).satisfies(hit -> {
-            assertThat(hit.trueHits()).isOne();
-            assertThat(hit.falseHits()).isOne();
-            assertThat(hit.isFullyCovered()).isTrue();
-            assertThat(hit.coveredBranchCount()).isEqualTo(2);
-        });
-    }
-
-    @Test
-    @DisplayName("single-branch policy is fully covered with one true hit")
-    void whenSingleBranchPolicyHitOnceThenFullyCovered() {
-        val source   = "policy \"permit-all\" permit";
-        val coverage = new PolicyCoverageData("permit-all", source, "policy");
-
-        coverage.recordPolicyOutcome(1, 1, 0, 25, true, false);
-
-        // 100% coverage: 1 branch covered of 1 total
-        assertThat(coverage.getBranchCoveragePercent()).isEqualTo(100.0);
-    }
-
-    @Test
-    @DisplayName("two-branch policy needs both outcomes for full coverage")
-    void whenTwoBranchPolicyOnlyOneOutcomeThenPartiallyCovered() {
-        val source   = "policy \"conditional\" permit x;";
-        val coverage = new PolicyCoverageData("conditional", source, "policy");
-
-        coverage.recordPolicyOutcome(1, 1, 0, 35, true, true);
-
-        // 50% coverage: 1 branch covered of 2 total
-        assertThat(coverage.getBranchCoveragePercent()).isEqualTo(50.0);
-
-        // Add NOT_APPLICABLE outcome
-        coverage.recordPolicyOutcome(1, 1, 0, 35, false, true);
-
-        // 100% coverage: 2 branches covered of 2 total
-        assertThat(coverage.getBranchCoveragePercent()).isEqualTo(100.0);
-    }
-
-    @Test
-    @DisplayName("line coverage includes policy outcome with correct branch semantics")
-    void whenLineCoverageWithPolicyOutcomeThenCorrectBranchCounts() {
-        val source   = "line1\nline2";
-        val coverage = new PolicyCoverageData("test", source, "policy");
-
-        // Single-branch policy on line 1
-        coverage.recordPolicyOutcome(1, 1, 0, 10, true, false);
-
-        val line1Info = coverage.getLineCoverage().getFirst();
-
-        // Single-branch: 1/1 = fully covered
-        assertThat(line1Info).satisfies(info -> {
-            assertThat(info.coveredBranches()).isEqualTo(1);
-            assertThat(info.totalBranches()).isEqualTo(1);
-            assertThat(info.status()).isEqualTo(LineCoverageStatus.FULLY_COVERED);
-        });
-    }
-
-    @Test
-    @DisplayName("for-expression uses single-branch semantics")
-    void whenForExpressionHitThenSingleBranchSemantics() {
-        val source   = "line1\nline2";
-        val coverage = new PolicyCoverageData("test", source, "policy");
-
-        // For-expression on line 1 (uses negative statementId)
-        coverage.recordForExpressionHit(true, 1, 1);
-
-        val line1Info = coverage.getLineCoverage().getFirst();
-
-        // For-expression is single-branch: hit = 1/1 covered
-        assertThat(line1Info).satisfies(info -> {
-            assertThat(info.coveredBranches()).isEqualTo(1);
-            assertThat(info.totalBranches()).isEqualTo(1);
-        });
+    private static double branchCoverageRatio(PolicyCoverageData coverage) {
+        return CoverageMetric.BRANCH_COVERAGE_RATIO.ratioOf(List.of(coverage));
     }
 }

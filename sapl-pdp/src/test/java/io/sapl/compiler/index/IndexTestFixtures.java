@@ -126,7 +126,7 @@ public class IndexTestFixtures {
     private static CompiledPolicy stubCompiledPolicy(String name, CompiledExpression isApplicable) {
         val metadata      = stubMetadata(name);
         val voter         = Vote.abstain(metadata);
-        val coverageVoter = new CoverageVoter.Lazy(List.of(), voter, metadata);
+        val coverageVoter = new CoverageVoter.Lazy(List.of(), voter, metadata, TEST_LOCATION);
         return new CompiledPolicy(isApplicable, voter, voter, coverageVoter, metadata);
     }
 

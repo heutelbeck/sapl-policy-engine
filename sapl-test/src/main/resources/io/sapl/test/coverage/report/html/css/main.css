@@ -124,7 +124,7 @@
 	color: #fff;
 	border-radius: 0.25rem;
 	font-size: 0.875rem;
-	white-space: nowrap;
+	white-space: pre;
 	pointer-events: none;
 	opacity: 0;
 	transition: opacity 0.15s;

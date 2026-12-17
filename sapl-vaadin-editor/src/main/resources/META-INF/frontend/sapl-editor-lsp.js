@@ -9,7 +9,7 @@
 import { LitElement, html, css } from 'lit';
 import { EditorView, basicSetup } from 'codemirror';
 import { EditorState, Compartment, StateField, StateEffect } from '@codemirror/state';
-import { keymap, Decoration, lineNumbers, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor, rectangularSelection, crosshairCursor, highlightActiveLine, tooltips, ViewPlugin } from '@codemirror/view';
+import { keymap, Decoration, lineNumbers, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor, rectangularSelection, crosshairCursor, highlightActiveLine, tooltips, hoverTooltip, ViewPlugin } from '@codemirror/view';
 import { indentWithTab, defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { StreamLanguage, bracketMatching, foldService, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
@@ -90,7 +90,7 @@ const coverageField = StateField.define({
     update: (decorations, transaction) => {
         for (const effect of transaction.effects) {
             if (effect.is(setCoverageEffect)) {
-                return effect.value;
+                return effect.value.decorations;
             }
             if (effect.is(clearCoverageEffect)) {
                 return Decoration.none;
@@ -100,6 +100,51 @@ const coverageField = StateField.define({
         return decorations.map(transaction.changes);
     },
     provide: field => EditorView.decorations.from(field)
+});
+
+// The summary of each covered line, by line number. An edit clears the coverage,
+// so the line numbers stay valid while summaries are shown.
+const coverageSummaryField = StateField.define({
+    create: () => new Map(),
+    update: (summaries, transaction) => {
+        for (const effect of transaction.effects) {
+            if (effect.is(setCoverageEffect)) {
+                return effect.value.summaries;
+            }
+            if (effect.is(clearCoverageEffect)) {
+                return new Map();
+            }
+        }
+        return summaries;
+    }
+});
+
+// Shows the summary of a covered line in a tooltip of the editor while the pointer
+// rests on the line. A title attribute would open a native tooltip of the window
+// system, which can appear outside the browser window.
+const coverageSummaryTooltip = hoverTooltip((view, pos) => {
+    const line = view.state.doc.lineAt(pos);
+    const summary = view.state.field(coverageSummaryField).get(line.number);
+    if (!summary) return null;
+    return {
+        pos: line.from,
+        end: line.to,
+        above: true,
+        create: () => {
+            const dom = document.createElement('div');
+            dom.className = 'cm-coverage-summary';
+            dom.textContent = summary;
+            return { dom };
+        }
+    };
+});
+
+const coverageSummaryTheme = EditorView.baseTheme({
+    '.cm-tooltip .cm-coverage-summary': {
+        whiteSpace: 'pre-line',
+        padding: '2px 6px',
+        fontFamily: 'monospace'
+    }
 });
 
 // Tooltips are mounted under document.body so completion lists, their documentation
@@ -633,6 +678,9 @@ class SaplEditorLsp extends LitElement {
         const extensions = [
             ...this._getBaseExtensions(true),
             coverageField,
+            coverageSummaryField,
+            coverageSummaryTooltip,
+            coverageSummaryTheme,
             foldRangesField,
             foldingCompartment.of([]),
             EditorView.updateListener.of(update => {
@@ -1322,7 +1370,8 @@ class SaplEditorLsp extends LitElement {
      * @param {Array} data - Array of {line, status, summary} objects
      *   - line: 1-based line number
      *   - status: 'covered' | 'partial' | 'uncovered' | 'ignored'
-     *   - summary: optional tooltip text (e.g., "2 of 4 branches covered")
+     *   - summary: optional tooltip text, one line per coverage item of the line
+     *     (e.g., "Condition, 1 of 2 branches: true 3, false 0, error 2")
      */
     setCoverageData(data) {
         this._lastCoveragePayload = data;
@@ -1330,6 +1379,7 @@ class SaplEditorLsp extends LitElement {
 
         const doc = this._editor.state.doc;
         const decorations = [];
+        const summaries = new Map();
 
         for (const item of data) {
             const lineNum = item.line;
@@ -1341,22 +1391,19 @@ class SaplEditorLsp extends LitElement {
             const line = doc.line(lineNum);
             const cssClass = `coverage-${item.status}`;
 
-            // Create line decoration with optional tooltip
-            const spec = { class: cssClass };
-            if (item.summary) {
-                spec.attributes = { title: item.summary };
-            }
-
             decorations.push(
-                Decoration.line(spec).range(line.from)
+                Decoration.line({ class: cssClass }).range(line.from)
             );
+            if (item.summary) {
+                summaries.set(lineNum, item.summary);
+            }
         }
 
         // Sort by position (required by CodeMirror)
         decorations.sort((a, b) => a.from - b.from);
 
         this._editor.dispatch({
-            effects: setCoverageEffect.of(Decoration.set(decorations))
+            effects: setCoverageEffect.of({ decorations: Decoration.set(decorations), summaries })
         });
     }
 
