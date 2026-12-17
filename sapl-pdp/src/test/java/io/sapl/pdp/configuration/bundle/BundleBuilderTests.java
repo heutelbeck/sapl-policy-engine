@@ -585,6 +585,17 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when policies hold bidirectional control characters then the error names each of them")
+        void whenPoliciesHoldBidirectionalControlsThenErrorNamesEachDocument() {
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON)
+                    .withPolicy("override.sapl", "policy \"a\u202Eb\" permit")
+                    .withPolicy("isolate.sapl", "policy \"p\" permit // \u2067x\u2069");
+
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessageContaining("override.sapl").hasMessageContaining("isolate.sapl");
+        }
+
+        @Test
         @DisplayName("when building with mix of valid and invalid policies then error reports only invalid")
         void whenBuildingWithMixOfValidAndInvalidPoliciesThenErrorReportsOnlyInvalid() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("good.sapl", """

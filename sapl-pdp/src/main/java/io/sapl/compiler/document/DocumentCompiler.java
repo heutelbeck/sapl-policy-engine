@@ -36,7 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-import static io.sapl.compiler.util.TrojanSourceUtil.assertNoTrojanSourceCharacters;
+import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrors;
 
 @UtilityClass
 public class DocumentCompiler {
@@ -54,6 +54,9 @@ public class DocumentCompiler {
      */
     public static final int MAX_DOCUMENT_SIZE_BYTES = 2 * 1024 * 1024;
 
+    /** The most problems that the report of a document holds. */
+    public static final int MAX_REPORTED_PROBLEMS = 100;
+
     /** The deepest nesting of parentheses, brackets and braces in a SAPL document. */
     static final int MAX_NESTING_DEPTH = 32;
 
@@ -62,7 +65,7 @@ public class DocumentCompiler {
     public static CompiledDocument compileDocument(String saplDocument, CompilationContext ctx) {
         val parsedDocument = parseDocument(saplDocument);
         if (parsedDocument.isInvalid()) {
-            throw new SaplCompilerException(ERROR_PARSING_FAILED.formatted(parsedDocument.errors()));
+            throw new SaplCompilerException(ERROR_PARSING_FAILED.formatted(parsedDocument.errorMessage()));
         }
         if (parsedDocument.saplDocument() == null) {
             throw new SaplCompilerException(ERROR_PARSING_AST_NULL);
@@ -74,7 +77,11 @@ public class DocumentCompiler {
         if (saplDefinition.getBytes(StandardCharsets.UTF_8).length > MAX_DOCUMENT_SIZE_BYTES) {
             return rejectedDocument(saplDefinition, ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES));
         }
-        assertNoTrojanSourceCharacters(saplDefinition);
+        val bidirectionalControls = bidirectionalControlErrors(saplDefinition);
+        if (!bidirectionalControls.isEmpty()) {
+            return new Document(null, null, saplDefinition, List.of(), bidirectionalControls,
+                    buildErrorMessage(List.of(), bidirectionalControls));
+        }
         val result = parseWithErrors(saplDefinition);
         try {
             return validateAndTransform(saplDefinition, result);
@@ -88,8 +95,7 @@ public class DocumentCompiler {
         val validationErrors = result.syntaxErrors().isEmpty() ? validator.validate(result.parseTree())
                 : List.<ValidationError>of();
 
-        SaplDocument ast          = null;
-        Exception    astException = null;
+        SaplDocument ast = null;
         if (result.syntaxErrors().isEmpty() && validationErrors.isEmpty()) {
             try {
                 // A fresh transformer per call. The transformer carries per-document
@@ -106,10 +112,9 @@ public class DocumentCompiler {
                 } else {
                     validationErrors.add(new ValidationError(e.getMessage(), 0, 0, ""));
                 }
-                astException = e;
             }
         }
-        val errorMessage = buildErrorMessage(result.syntaxErrors(), validationErrors, astException);
+        val errorMessage = buildErrorMessage(result.syntaxErrors(), validationErrors);
         return new Document(result.parseTree(), ast, saplDefinition, result.syntaxErrors(), validationErrors,
                 errorMessage);
     }
@@ -118,8 +123,7 @@ public class DocumentCompiler {
         return new Document(null, null, source, List.of(message), List.of(), message);
     }
 
-    private String buildErrorMessage(List<String> syntaxErrors, List<ValidationError> validationErrors,
-            Exception astException) {
+    private String buildErrorMessage(List<String> syntaxErrors, List<ValidationError> validationErrors) {
         if (syntaxErrors.isEmpty() && validationErrors.isEmpty()) {
             return NO_ERRORS;
         }
@@ -127,9 +131,6 @@ public class DocumentCompiler {
         val messages = new ArrayList<String>();
         messages.addAll(syntaxErrors);
         messages.addAll(validationErrors.stream().map(ValidationError::toString).toList());
-        if (astException != null) {
-            messages.add(astException.getMessage());
-        }
 
         return String.join("\n", messages);
     }
@@ -146,7 +147,8 @@ public class DocumentCompiler {
             @Override
             public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
                     int charPositionInLine, String message, RecognitionException exception) {
-                syntaxErrors.add(ERROR_SYNTAX.formatted(line, charPositionInLine, message));
+                // ANTLR counts the characters of a line from 0.
+                syntaxErrors.add(ERROR_SYNTAX.formatted(line, charPositionInLine + 1, message));
             }
         };
 

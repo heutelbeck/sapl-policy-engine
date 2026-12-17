@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.sapl.compiler.document.DocumentCompiler;
+import io.sapl.compiler.util.TrojanSourceUtil;
 import io.sapl.lsp.core.ParsedDocument.ParseError;
 
 import lombok.experimental.UtilityClass;
@@ -37,10 +38,8 @@ import lombok.val;
 @UtilityClass
 public class ParsedDocumentGuards {
 
-    private static final int MAX_TROJAN_DIAGNOSTICS = 100;
-    static final String      ERROR_NESTING_TOO_DEEP = "Document nesting is too deep to parse.";
-    static final String      ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
-    static final String      ERROR_TROJAN           = "Bidirectional unicode control character detected (possible trojan source).";
+    static final String ERROR_NESTING_TOO_DEEP = "Document nesting is too deep to parse.";
+    static final String ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
 
     /**
      * Checks whether a document is larger than the compiler accepts.
@@ -80,27 +79,9 @@ public class ParsedDocumentGuards {
     }
 
     private static void addTrojanDiagnostics(String content, List<ParseError> diagnostics) {
-        val limit = Math.min(content.length(), DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES);
-        var line  = 1;
-        var col   = 0;
-        var found = 0;
-        for (var i = 0; i < limit && found < MAX_TROJAN_DIAGNOSTICS; i++) {
-            val c = content.charAt(i);
-            if (c == '\n') {
-                line++;
-                col = 0;
-                continue;
-            }
-            if (isBidiControl(c)) {
-                diagnostics.add(new ParseError(line, col, ERROR_TROJAN, String.valueOf(c)));
-                found++;
-            }
-            col++;
+        // The compiler counts columns from 1, the positions of the protocol from 0.
+        for (val error : TrojanSourceUtil.bidirectionalControlErrors(content)) {
+            diagnostics.add(new ParseError(error.line(), error.column() - 1, error.message(), error.offendingText()));
         }
-    }
-
-    private static boolean isBidiControl(char c) {
-        return c == '\u202A' || c == '\u202B' || c == '\u202C' || c == '\u202D' || c == '\u202E' || c == '\u2066'
-                || c == '\u2067' || c == '\u2068' || c == '\u2069';
     }
 }

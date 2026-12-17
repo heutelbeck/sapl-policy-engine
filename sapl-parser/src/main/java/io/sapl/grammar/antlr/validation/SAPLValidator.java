@@ -145,8 +145,7 @@ public class SAPLValidator {
             Integer.parseInt(text);
         } catch (NumberFormatException e) {
             val start = signedNumber.getStart();
-            errorConsumer.accept(new ValidationError(describeNumberThatIsNoIndex(text), start.getLine(),
-                    start.getCharPositionInLine(), text));
+            errorConsumer.accept(ValidationError.startingAt(describeNumberThatIsNoIndex(text), start, 0, text));
         }
     }
 
@@ -178,8 +177,8 @@ public class SAPLValidator {
         val firstSegment = importStatement.libSteps.getFirst().getStart();
         val nameInSource = firstSegment.getInputStream().getText(
                 Interval.of(firstSegment.getStartIndex(), importStatement.functionName.getStop().getStopIndex()));
-        errorConsumer.accept(new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), firstSegment.getLine(),
-                firstSegment.getCharPositionInLine(), nameInSource));
+        errorConsumer.accept(ValidationError.startingAt(ERROR_INVALID_IMPORT.formatted(importedName), firstSegment, 0,
+                nameInSource));
     }
 
     private void validatePolicy(PolicyContext policy, Consumer<ValidationError> errorConsumer) {

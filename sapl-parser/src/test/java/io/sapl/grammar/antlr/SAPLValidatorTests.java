@@ -75,22 +75,22 @@ class SAPLValidatorTests {
         return Stream.of(arguments("three segments", """
                 import a.b.c
                 policy "test" permit
-                """, "a.b.c", "a.b.c", 1, 7), arguments("four segments with alias after a valid import", """
+                """, "a.b.c", "a.b.c", 1, 8), arguments("four segments with alias after a valid import", """
                 import filter.blacken
                 import a.b.c.deep as d
                 policy "test" permit
-                """, "a.b.c.deep", "a.b.c.deep", 2, 7), arguments("five segments with alias", """
+                """, "a.b.c.deep", "a.b.c.deep", 2, 8), arguments("five segments with alias", """
                 import very.deeply.nested.module.function as shortName
                 policy "test" permit
-                """, "very.deeply.nested.module.function", "very.deeply.nested.module.function", 1, 7),
+                """, "very.deeply.nested.module.function", "very.deeply.nested.module.function", 1, 8),
                 arguments("escaped identifiers", """
                         import `set`.`policy`.name
                         policy "test" permit
-                        """, "`set`.`policy`.name", "`set`.`policy`.name", 1, 7),
+                        """, "`set`.`policy`.name", "`set`.`policy`.name", 1, 8),
                 arguments("spaces around the separator", """
                         import  some . nested.name
                         policy "test" permit
-                        """, "some.nested.name", "some . nested.name", 1, 8));
+                        """, "some.nested.name", "some . nested.name", 1, 9));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -199,7 +199,7 @@ class SAPLValidatorTests {
 
         assertThat(errors).isNotEmpty().first().satisfies(error -> {
             assertThat(error.line()).isGreaterThan(0);
-            assertThat(error.charPositionInLine()).isGreaterThanOrEqualTo(0);
+            assertThat(error.column()).isGreaterThan(0);
             assertThat(error.offendingText()).isNotEmpty();
         });
     }
@@ -229,27 +229,27 @@ class SAPLValidatorTests {
     }
 
     static Stream<Arguments> escapesThatDenoteNoText() {
-        return Stream.of(arguments("the first half alone", "\"\\uD83D\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D", 19),
-                arguments("the second half alone", "\"\\uDE00\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uDE00", 19),
+        return Stream.of(arguments("the first half alone", "\"\\uD83D\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D", 20),
+                arguments("the second half alone", "\"\\uDE00\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uDE00", 20),
                 arguments("the first half before a character", "\"\\uD83Dx\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D",
-                        19),
-                arguments("the first half twice", "\"\\uD83D\\uD83D\\uDE00\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D",
-                        19),
-                arguments("the halves in the wrong order", "\"\\uDE00\\uD83D\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uDE00",
-                        19),
-                arguments("half a pair in single quotes", "'a\\uD83D'", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D", 20),
-                arguments("half a pair in a name in backticks", "subject.`\\uD83D`", ERROR_LONE_SURROGATE_ESCAPE,
-                        "\\uD83D", 27),
-                arguments("a bidirectional embedding", "\"a\\u202Ab\"", ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202A",
                         20),
+                arguments("the first half twice", "\"\\uD83D\\uD83D\\uDE00\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D",
+                        20),
+                arguments("the halves in the wrong order", "\"\\uDE00\\uD83D\"", ERROR_LONE_SURROGATE_ESCAPE, "\\uDE00",
+                        20),
+                arguments("half a pair in single quotes", "'a\\uD83D'", ERROR_LONE_SURROGATE_ESCAPE, "\\uD83D", 21),
+                arguments("half a pair in a name in backticks", "subject.`\\uD83D`", ERROR_LONE_SURROGATE_ESCAPE,
+                        "\\uD83D", 28),
+                arguments("a bidirectional embedding", "\"a\\u202Ab\"", ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202A",
+                        21),
                 arguments("a bidirectional isolate in lower case", "\"\\u2069\"", ERROR_ESCAPED_BIDIRECTIONAL_CONTROL,
-                        "\\u2069", 19),
+                        "\\u2069", 20),
                 arguments("a bidirectional control after an escaped backslash", "\"a\\\\\\u202Eb\"",
-                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202E", 22),
+                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202E", 23),
                 arguments("a bidirectional control in a name in backticks", "subject.`a\\u202Ab`",
-                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202A", 28),
+                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u202A", 29),
                 arguments("a bidirectional control in the key of an object", "{ \"k\\u2069\": 1 }",
-                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u2069", 22));
+                        ERROR_ESCAPED_BIDIRECTIONAL_CONTROL, "\\u2069", 23));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -278,19 +278,19 @@ class SAPLValidatorTests {
     }
 
     static Stream<Arguments> subscriptsThatAreNoIndex() {
-        return Stream.of(tooLarge("an index above the largest", "subject[2147483648]", "2147483648", 26),
-                tooLarge("an index below the smallest", "subject[-2147483649]", "-2147483649", 26),
-                notWhole("an index with a fraction", "subject[1.5]", "1.5", 26),
-                notWhole("an index with an exponent", "subject[1e2]", "1e2", 26),
-                notWhole("a negative index with a fraction", "subject[-2.0]", "-2.0", 26),
-                notWhole("a fraction that is also too large", "subject[2147483648.5]", "2147483648.5", 26),
-                tooLarge("a recursive index", "subject..[2147483648]", "2147483648", 28),
-                tooLarge("the start of a slice", "subject[2147483648:]", "2147483648", 26),
-                tooLarge("the end of a slice", "subject[:2147483648]", "2147483648", 27),
-                tooLarge("the step of a slice", "subject[::2147483648]", "2147483648", 28),
-                tooLarge("an index of a union", "subject[0, 2147483648]", "2147483648", 29),
-                tooLarge("an index in a filter target", "subject |- { @[2147483648] : f.g }", "2147483648", 33),
-                notWhole("an index in a condition", "subject[?(@[1.5] > 0)]", "1.5", 30));
+        return Stream.of(tooLarge("an index above the largest", "subject[2147483648]", "2147483648", 27),
+                tooLarge("an index below the smallest", "subject[-2147483649]", "-2147483649", 27),
+                notWhole("an index with a fraction", "subject[1.5]", "1.5", 27),
+                notWhole("an index with an exponent", "subject[1e2]", "1e2", 27),
+                notWhole("a negative index with a fraction", "subject[-2.0]", "-2.0", 27),
+                notWhole("a fraction that is also too large", "subject[2147483648.5]", "2147483648.5", 27),
+                tooLarge("a recursive index", "subject..[2147483648]", "2147483648", 29),
+                tooLarge("the start of a slice", "subject[2147483648:]", "2147483648", 27),
+                tooLarge("the end of a slice", "subject[:2147483648]", "2147483648", 28),
+                tooLarge("the step of a slice", "subject[::2147483648]", "2147483648", 29),
+                tooLarge("an index of a union", "subject[0, 2147483648]", "2147483648", 30),
+                tooLarge("an index in a filter target", "subject |- { @[2147483648] : f.g }", "2147483648", 34),
+                notWhole("an index in a condition", "subject[?(@[1.5] > 0)]", "1.5", 31));
     }
 
     private static Arguments tooLarge(String description, String expression, String subscript, int column) {
@@ -314,11 +314,11 @@ class SAPLValidatorTests {
     }
 
     static Stream<Arguments> attributeFindersInFilterTargets() {
-        return Stream.of(arguments("an attribute finder step", "subject |- { @.<a.b> : f.g }", "<", 33),
-                arguments("an attribute finder step after a key", "subject |- { @.x.<a.b> : f.g }", "<", 35),
-                arguments("a head attribute finder step", "subject |- { @.|<a.b> : f.g }", "|<", 33),
-                arguments("an attribute finder step with each", "subject |- { each @.<a.b> : f.g }", "<", 38),
-                arguments("in the second statement", "subject |- { @.x : f.g, @.<a.b> : f.g }", "<", 44));
+        return Stream.of(arguments("an attribute finder step", "subject |- { @.<a.b> : f.g }", "<", 34),
+                arguments("an attribute finder step after a key", "subject |- { @.x.<a.b> : f.g }", "<", 36),
+                arguments("a head attribute finder step", "subject |- { @.|<a.b> : f.g }", "|<", 34),
+                arguments("an attribute finder step with each", "subject |- { each @.<a.b> : f.g }", "<", 39),
+                arguments("in the second statement", "subject |- { @.x : f.g, @.<a.b> : f.g }", "<", 45));
     }
 
     @ParameterizedTest(name = "{0}")

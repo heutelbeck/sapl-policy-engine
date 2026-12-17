@@ -20,6 +20,8 @@ package io.sapl.compiler.document;
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.val;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +41,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -79,6 +82,15 @@ class DocumentCompilerTests {
             val document = DocumentCompiler.parseDocument("xyz");
 
             assertThat(document.isInvalid()).isTrue();
+        }
+
+        @Test
+        @DisplayName("a syntax error names its line and its column counted from 1")
+        void whenSyntaxErrorThenItsColumnCountsFromOne() {
+            val document = DocumentCompiler.parseDocument("policy \"p\" permit ;;");
+
+            assertThat(document.syntaxErrors()).first().asString()
+                    .startsWith(DocumentCompiler.ERROR_SYNTAX.formatted(1, 19, ""));
         }
 
         @Test
@@ -189,6 +201,29 @@ class DocumentCompilerTests {
                     .isInstanceOf(SaplCompilerException.class);
         }
 
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusedDocuments")
+        @DisplayName("reports each problem of a refused document once")
+        void whenDocumentIsRefusedThenEachProblemIsReportedOnce(String description, String policyDefinition) {
+            val document = DocumentCompiler.parseDocument(policyDefinition);
+            val problems = Stream.concat(document.syntaxErrors().stream(),
+                    document.validationErrors().stream().map(ValidationError::message)).toList();
+
+            assertThatThrownBy(() -> DocumentCompiler.compileDocument(policyDefinition, ctx))
+                    .isInstanceOf(SaplCompilerException.class)
+                    .satisfies(refusal -> assertThat(problems).isNotEmpty().allSatisfy(
+                            problem -> assertThat(refusal.getMessage().split(Pattern.quote(problem), -1)).hasSize(2)));
+        }
+
+        static Stream<Arguments> refusedDocuments() {
+            return Stream.of(arguments("syntax error", "xyz"),
+                    arguments("validation error", "policy \"p\" permit var subject = {};"),
+                    arguments("expression too deep",
+                            "policy \"x\" permit %s;"
+                                    .formatted("1" + " + 1".repeat(ExpressionDepth.MAX_EXPRESSION_DEPTH))),
+                    arguments("document too large", "a".repeat(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES + 1)));
+        }
+
         @Test
         @DisplayName("compiles policy set successfully")
         void whenValidPolicySetThenCompiles() {
@@ -275,12 +310,14 @@ class DocumentCompilerTests {
 
         @ValueSource(chars = { LRI, RLI, PDI, RLO })
         @ParameterizedTest(name = "rejects input containing {0}")
-        @DisplayName("parseDocument rejects trojan source characters")
-        void whenTrojanCharacterInParseDocumentThenThrows(char trojanChar) {
-            val malicious = "policy \"te" + trojanChar + "st\" permit";
+        @DisplayName("parseDocument refuses the document with an error at each bidirectional control")
+        void whenTrojanCharacterInParseDocumentThenDocumentIsRefusedAtEachOne(char trojanChar) {
+            val malicious = "policy \"te" + trojanChar + "st\" permit // " + trojanChar;
+            val document  = DocumentCompiler.parseDocument(malicious);
 
-            assertThatThrownBy(() -> DocumentCompiler.parseDocument(malicious))
-                    .isInstanceOf(SaplCompilerException.class);
+            assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isTrue(),
+                    d -> assertThat(d.syntaxErrors()).isEmpty(), d -> assertThat(d.validationErrors()).hasSize(2)
+                            .isEqualTo(TrojanSourceUtil.bidirectionalControlErrors(malicious)));
         }
 
         @ValueSource(chars = { LRI, RLI, PDI, RLO })

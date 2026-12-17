@@ -17,22 +17,36 @@
  */
 package io.sapl.compiler.util;
 
-import io.sapl.compiler.expressions.SaplCompilerException;
-import lombok.val;
+import static io.sapl.compiler.document.DocumentCompiler.MAX_REPORTED_PROBLEMS;
+import static io.sapl.compiler.util.TrojanSourceUtil.ERROR_BIDIRECTIONAL_CONTROL;
+import static io.sapl.compiler.util.TrojanSourceUtil.ERROR_TOO_MANY_PROBLEMS;
+import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrors;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
+
 import org.apache.commons.io.IOUtils;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
+import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.grammar.antlr.validation.ValidationError;
+import lombok.val;
 
-import static org.assertj.core.api.Assertions.*;
-
-@DisplayName("TrojanSourceUtil")
+@DisplayName("Bidirectional control characters of a document")
 class TrojanSourceUtilTests {
 
     private static final char LRE = '\u202A';
@@ -45,31 +59,43 @@ class TrojanSourceUtilTests {
     private static final char FSI = '\u2068';
     private static final char PDI = '\u2069';
 
-    @Nested
-    @DisplayName("assertNoTrojanSourceCharacters")
-    class AssertNoTrojanSourceCharactersTests {
+    @Test
+    @DisplayName("a document without them has no error")
+    void whenDocumentHoldsNoBidirectionalControlThenThereIsNoError() {
+        assertThat(bidirectionalControlErrors("policy \"test\" permit // \u200E \u2029 \uD83D\uDE00")).isEmpty();
+    }
 
-        @Test
-        @DisplayName("accepts null input")
-        void whenNullThenNoException() {
-            assertThatCode(() -> TrojanSourceUtil.assertNoTrojanSourceCharacters(null)).doesNotThrowAnyException();
-        }
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("bidirectionalControls")
+    @DisplayName("each one is an error that names the character")
+    void whenDocumentHoldsBidirectionalControlThenTheErrorNamesIt(char control, String name) {
+        val errors = bidirectionalControlErrors("policy \"te" + control + "st\" permit");
+        assertThat(errors).containsExactly(new ValidationError(
+                ERROR_BIDIRECTIONAL_CONTROL.formatted((int) control, name), 1, 11, String.valueOf(control)));
+    }
 
-        @Test
-        @DisplayName("accepts valid policy without trojan characters")
-        void whenValidPolicyThenNoException() {
-            assertThatCode(() -> TrojanSourceUtil.assertNoTrojanSourceCharacters("policy \"test\" permit"))
-                    .doesNotThrowAnyException();
-        }
+    static Stream<Arguments> bidirectionalControls() {
+        return Stream.of(arguments('\u202A', "left-to-right embedding"), arguments('\u202B', "right-to-left embedding"),
+                arguments('\u202C', "pop directional formatting"), arguments('\u202D', "left-to-right override"),
+                arguments('\u202E', "right-to-left override"), arguments('\u2066', "left-to-right isolate"),
+                arguments('\u2067', "right-to-left isolate"), arguments('\u2068', "first strong isolate"),
+                arguments('\u2069', "pop directional isolate"));
+    }
 
-        @ParameterizedTest(name = "rejects input containing {0}")
-        @DisplayName("rejects input containing trojan source characters")
-        @ValueSource(chars = { LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI })
-        void whenTrojanCharacterThenThrows(char trojanChar) {
-            val malicious = "policy \"te" + trojanChar + "st\" permit";
-            assertThatThrownBy(() -> TrojanSourceUtil.assertNoTrojanSourceCharacters(malicious))
-                    .isInstanceOf(SaplCompilerException.class).hasMessage(TrojanSourceUtil.ERROR_TROJAN_SOURCE);
-        }
+    @Test
+    @DisplayName("every one is reported at its line and its column, counted in characters from 1")
+    void whenDocumentHoldsSeveralBidirectionalControlsThenEachIsReportedWhereItStands() {
+        val errors = bidirectionalControlErrors("policy \"p\"\npermit\n    true; // \uD83D\uDE00\u2067admin\u2069");
+        assertThat(errors).extracting(ValidationError::line, ValidationError::column).containsExactly(tuple(3, 15),
+                tuple(3, 21));
+    }
+
+    @Test
+    @DisplayName("after the most problems a report holds, a notice says that the report stops")
+    void whenDocumentHoldsMoreBidirectionalControlsThanAreReportedThenANoticeFollows() {
+        val errors = bidirectionalControlErrors("// " + "\u202E".repeat(MAX_REPORTED_PROBLEMS + 1));
+        assertThat(errors).hasSize(MAX_REPORTED_PROBLEMS + 1).last().isEqualTo(new ValidationError(
+                ERROR_TOO_MANY_PROBLEMS.formatted(MAX_REPORTED_PROBLEMS), 1, MAX_REPORTED_PROBLEMS + 4, "\u202E"));
     }
 
     @Nested

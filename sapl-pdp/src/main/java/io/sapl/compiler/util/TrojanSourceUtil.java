@@ -17,50 +17,91 @@
  */
 package io.sapl.compiler.util;
 
-import io.sapl.compiler.expressions.SaplCompilerException;
-import lombok.NoArgsConstructor;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.NonNull;
+import static io.sapl.compiler.document.DocumentCompiler.MAX_REPORTED_PROBLEMS;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jspecify.annotations.NonNull;
+
+import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.grammar.antlr.validation.ValidationError;
+import lombok.NoArgsConstructor;
+import lombok.experimental.UtilityClass;
+import lombok.val;
 
 /**
- * Utility for detecting and preventing trojan source attacks.
+ * Finds the bidirectional control characters of a document.
  * <p>
- * Trojan source attacks use bidirectional unicode control characters to make
- * malicious code appear benign in editors while executing differently.
+ * Embedding, override and isolate controls can make a document display
+ * differently from how it is evaluated, the trojan source attack. A document
+ * that holds one is refused before it is parsed, with an error at each of them.
+ * The stream of a test definition is guarded while it is read.
  *
  * @see <a href="https://trojansource.codes/">Trojan Source</a>
  */
 @UtilityClass
 public class TrojanSourceUtil {
 
-    static final String ERROR_TROJAN_SOURCE = "Illegal bidirectional unicode control characters detected. This is indicative of a potential trojan source attack.";
-
-    private static final char EMBEDDING_RANGE_START = '\u202A';
-    private static final char EMBEDDING_RANGE_END   = '\u202E';
-    private static final char ISOLATE_RANGE_START   = '\u2066';
-    private static final char ISOLATE_RANGE_END     = '\u2069';
+    static final String ERROR_BIDIRECTIONAL_CONTROL = "Bidirectional control character. The character U+%04X (%s) can make a document display differently from how it is evaluated. Remove it.";
+    static final String ERROR_TOO_MANY_PROBLEMS     = "Too many problems. Only the first %d problems are reported. Resolve them and check the document again.";
+    static final String ERROR_TROJAN_SOURCE         = "Illegal bidirectional unicode control characters detected. This is indicative of a potential trojan source attack.";
 
     /**
-     * Asserts that the given source string does not contain trojan source
-     * characters.
+     * The errors of the bidirectional control characters of a document, one at
+     * each, with its line and its column counted in characters from 1. After
+     * {@link io.sapl.compiler.document.DocumentCompiler#MAX_REPORTED_PROBLEMS}
+     * errors, a notice at the next one says that the report stops.
      *
-     * @param source the source string to validate
-     * @throws SaplCompilerException if trojan source characters are detected
+     * @param source the text of the document
+     * @return the errors, empty if the document holds no such character
      */
-    public static void assertNoTrojanSourceCharacters(String source) {
-        if (source == null) {
-            return;
-        }
-        for (int i = 0; i < source.length(); i++) {
-            char c = source.charAt(i);
-            if ((c >= EMBEDDING_RANGE_START && c <= EMBEDDING_RANGE_END)
-                    || (c >= ISOLATE_RANGE_START && c <= ISOLATE_RANGE_END)) {
-                throw new SaplCompilerException(ERROR_TROJAN_SOURCE);
+    public static List<ValidationError> bidirectionalControlErrors(String source) {
+        val errors = new ArrayList<ValidationError>();
+        var line   = 1;
+        var column = 1;
+        for (var offset = 0; offset < source.length();) {
+            val codePoint = source.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (codePoint == '\n') {
+                line++;
+                column = 1;
+                continue;
             }
+            val name = nameOf(codePoint);
+            if (name != null && errors.size() == MAX_REPORTED_PROBLEMS) {
+                errors.add(new ValidationError(ERROR_TOO_MANY_PROBLEMS.formatted(MAX_REPORTED_PROBLEMS), line, column,
+                        Character.toString(codePoint)));
+                return errors;
+            }
+            if (name != null) {
+                errors.add(new ValidationError(ERROR_BIDIRECTIONAL_CONTROL.formatted(codePoint, name), line, column,
+                        Character.toString(codePoint)));
+            }
+            column++;
         }
+        return errors;
+    }
+
+    /**
+     * The Unicode name of a bidirectional embedding, override or isolate control
+     * in lower case, or null for any other character.
+     */
+    private static String nameOf(int codePoint) {
+        return switch (codePoint) {
+        case '\u202A' -> "left-to-right embedding";
+        case '\u202B' -> "right-to-left embedding";
+        case '\u202C' -> "pop directional formatting";
+        case '\u202D' -> "left-to-right override";
+        case '\u202E' -> "right-to-left override";
+        case '\u2066' -> "left-to-right isolate";
+        case '\u2067' -> "right-to-left isolate";
+        case '\u2068' -> "first strong isolate";
+        case '\u2069' -> "pop directional isolate";
+        default       -> null;
+        };
     }
 
     /**

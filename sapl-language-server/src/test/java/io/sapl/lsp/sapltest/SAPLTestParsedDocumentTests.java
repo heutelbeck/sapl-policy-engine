@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapltest;
 
+import io.sapl.lsp.core.ParsedDocument.ValidationError;
+import io.sapl.test.grammar.antlr.validation.SAPLTestValidator;
 import lombok.val;
 import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +52,24 @@ class SAPLTestParsedDocumentTests {
         assertThat(document.getParseTree()).isNotNull();
         assertThat(document.getSaplTestParseTree()).isNotNull();
         assertThat(document.getTokens()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("validation error is placed at the position of the protocol, counted from 0")
+    void whenTestDefinitionHasValidationErrorThenItIsPlacedAtTheProtocolPosition() {
+        val content = """
+                requirement "A" {
+                    scenario "s" when "u" attempts "r" on "d" expect permit;
+                }
+                requirement "A" {
+                    scenario "t" when "u" attempts "r" on "d" expect permit;
+                }
+                """;
+
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
+
+        assertThat(document.getValidationErrors())
+                .containsExactly(new ValidationError(4, 12, SAPLTestValidator.MSG_DUPLICATE_REQUIREMENT_NAME, "\"A\""));
     }
 
     @Test

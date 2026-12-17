@@ -266,6 +266,34 @@ class AstTransformerTests {
     }
 
     @Nested
+    @DisplayName("imports under the same name")
+    class ImportNameTests {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("importsUnderTheSameName")
+        @DisplayName("a second import under a taken name is refused with what to do about it")
+        void whenTwoImportsTakeTheSameNameThenDocumentIsRefusedWithTheRemedy(String description, String definition,
+                String expectedMessage) {
+            assertThat(DocumentCompiler.parseDocument(definition).validationErrors())
+                    .extracting(ValidationError::message).containsExactly(expectedMessage);
+        }
+
+        static Stream<Arguments> importsUnderTheSameName() {
+            return Stream.of(
+                    arguments("two functions of the same name", "import time.now import clock.now policy \"p\" permit",
+                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("now", "time.now", "clock.now", "clockNow")),
+                    arguments("an alias that is the name of another import",
+                            "import a.f as g import b.g policy \"p\" permit",
+                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("g", "a.f", "b.g", "bG")),
+                    arguments("the same import twice", "import a.f import a.f policy \"p\" permit",
+                            AstTransformer.ERROR_DUPLICATE_IMPORT.formatted("a.f")),
+                    arguments("the same import under its own name and as an alias of it",
+                            "import a.f import a.f as f policy \"p\" permit",
+                            AstTransformer.ERROR_DUPLICATE_IMPORT.formatted("a.f")));
+        }
+    }
+
+    @Nested
     @DisplayName("qualified names of functions and attribute finders")
     class QualifiedNameTests {
 
@@ -278,7 +306,7 @@ class AstTransformerTests {
                     policy "p" permit\s""" + use + ";");
 
             assertThat(document.validationErrors())
-                    .containsExactly(new ValidationError(ERROR_INVALID_IMPORT.formatted("a.b.c"), 1, 7, "a.b.c"));
+                    .containsExactly(new ValidationError(ERROR_INVALID_IMPORT.formatted("a.b.c"), 1, 8, "a.b.c"));
         }
 
         static Stream<Arguments> usesOfAnImportWithThreeSegments() {

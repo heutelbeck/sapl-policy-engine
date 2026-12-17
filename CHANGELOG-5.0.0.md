@@ -166,6 +166,8 @@
 - `Matchers.textMatching` and `text with regex` match the whole text.
 - `Secrets` prints the names of the secrets with every value as `REDACTED`, instead of `SECRETS REDACTED` or `NO SECRETS`.
 - `PolicyCoverageData.recordConditionHit`, `BranchHit.of` and the constructor of `BranchHit` take the whole position of a condition. The forms that take only a line and `BranchHit.mergeByLine` are removed.
+- The component `charPositionInLine` of the `ValidationError` of a SAPL document is `column` and counts from 1.
+- The component `charPositionInLine` of the `ValidationError` of a test definition is `column` and counts from 1. A syntax error of a test definition names its column counted from 1, like its line.
 - A database extension of the attribute repository names in `AttributeRepositoryProvider.mostValueBytes()` the most bytes of a value its database holds.
 - A PIP with a method annotated with both `@Attribute` and `@EnvironmentAttribute` is refused. Such a method was only ever an environment attribute. Declare one method for the attribute and one for the environment attribute.
 - A function library with functions of one name that a call could not tell apart is refused: two functions with the same number of parameters before any variable arguments, and two functions that both take variable arguments. Before, the library was loaded and such a call was an error.
@@ -191,6 +193,9 @@
 - The schemas of `<traccar.server>`, `<traccar.device>`, `<traccar.devices>` and `<traccar.traccarPosition>` allow `null` for the members that Traccar answers as `null`. One trailing slash of the `baseUrl` of a Traccar server is ignored.
 - A slice with a negative step and a start or end outside the array selects as in Python: `[10::-2]` of ten elements begins at the last element, and `[:-11:-1]` reaches the first. A step near the largest index no longer wraps around. The slices in filters follow the same rules.
 - An error of a function carries the location of the call.
+- A document with bidirectional control characters is refused with an error at each of them that names the character, its line and its column, instead of one error without a position. A bundle names every document that holds such a character.
+- A syntax error or validation error of a document names its column counted from 1, like its line. Before, most of them counted the column from 0.
+- Two imports under the same name are an import conflict whose error proposes an alias, as `import clock.now as clockNow`. The same import written twice is a `Duplicate import` to remove.
 - The error for a call that matches no function, or several equally well, names the function and the number of arguments. It no longer shows the values of the arguments.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.
 - A policy whose body holds a condition that is always an error, such as `42;`, and an attribute condition that is `false` is NOT_APPLICABLE under every combining algorithm. Under `priority`, `unique` and `unanimous` it was INDETERMINATE.

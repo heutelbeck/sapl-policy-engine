@@ -38,6 +38,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -58,7 +59,9 @@ import static io.sapl.grammar.antlr.validation.SAPLValidator.describeNumberThatI
  */
 public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
-    static final String ERROR_IMPORT_CONFLICT              = "Import conflict: '%s' already imported as '%s' from '%s'.";
+    static final String ERROR_DUPLICATE_IMPORT             = "Duplicate import. '%s' is already imported. Remove this import.";
+    static final String ERROR_IMPORT_CONFLICT              = "Import conflict. The name '%1$s' already stands for '%2$s'. "
+            + "Import '%3$s' under another name, for example: import %3$s as %4$s";
     static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
     static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
     static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
@@ -170,15 +173,31 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         for (val imp : imports) {
             val shortName = imp.effectiveName();
             val existing  = importedBy.get(shortName);
+            if (existing != null && existing.fullName().equals(imp.fullName())) {
+                throw new SaplCompilerException(ERROR_DUPLICATE_IMPORT.formatted(imp.fullName()), imp.location());
+            }
             if (existing != null) {
                 throw new SaplCompilerException(
-                        ERROR_IMPORT_CONFLICT.formatted(shortName, existing.fullName(), imp.fullName()),
+                        ERROR_IMPORT_CONFLICT.formatted(shortName, existing.fullName(), imp.fullName(), aliasFor(imp)),
                         imp.location());
             }
             map.put(shortName, List.of(imp.libraryName(), imp.functionName()));
             importedBy.put(shortName, imp);
         }
         return map;
+    }
+
+    /**
+     * An alias that a conflicting import could take: its library followed by its
+     * name with a capital first letter, as {@code clockNow} for
+     * {@code clock.now}.
+     */
+    private static String aliasFor(Import imp) {
+        val name = imp.functionName();
+        if (name.isEmpty()) {
+            return imp.libraryName();
+        }
+        return imp.libraryName() + name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
     }
 
     @Override

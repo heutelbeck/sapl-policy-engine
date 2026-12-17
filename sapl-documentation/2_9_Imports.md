@@ -66,7 +66,7 @@ Each imported name must be unique within a document. The compiler reports an err
 
 ```sapl
 import time.now
-import clock.now      // Error: Import conflict: 'now' already imported
+import clock.now      // Error: Import conflict. The name 'now' already stands for 'time.now'.
 ```
 
 **Solution:** Use an alias for one of the imports:
@@ -75,6 +75,8 @@ import clock.now      // Error: Import conflict: 'now' already imported
 import time.now
 import clock.now as systemNow   // OK
 ```
+
+Importing the same function or attribute finder twice is an error of its own, `Duplicate import`. Remove the second import.
 
 ### Unresolved References
 

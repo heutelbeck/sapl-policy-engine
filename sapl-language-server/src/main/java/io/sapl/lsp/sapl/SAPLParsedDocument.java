@@ -86,10 +86,10 @@ public final class SAPLParsedDocument implements ParsedDocument {
         var validator            = new SAPLValidator();
         var saplValidationErrors = validator.validate(saplParseTree);
 
-        // Convert SAPL validation errors to generic ValidationError
+        // Convert SAPL validation errors to generic ValidationError. Their columns
+        // count from 1, the positions of the protocol from 0.
         this.validationErrors = saplValidationErrors.stream()
-                .map(e -> new ValidationError(e.line(), e.charPositionInLine(), e.message(), e.offendingText()))
-                .toList();
+                .map(e -> new ValidationError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
     }
 
     private static SaplContext parseWithNestingGuard(SAPLParser parser, List<ParseError> errors) {

@@ -29,6 +29,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.lsp.core.ParsedDocument.ParseError;
 import lombok.val;
 
 @DisplayName("ParsedDocumentGuards")
@@ -46,12 +48,13 @@ class ParsedDocumentGuardsTests {
 
         @MethodSource("bidiControlCharacters")
         @ParameterizedTest(name = "{0} is flagged as a trojan-source diagnostic")
-        @DisplayName("every Trojan-Source bidi control character produces a diagnostic")
+        @DisplayName("every bidi control character produces the diagnostic of the compiler at its position")
         void whenBidiControlCharacterPresentThenDiagnosticEmitted(String name, char control) {
-            val content     = "permit" + control + "where true";
+            val content     = "permit\n  " + control + "where true";
             val diagnostics = ParsedDocumentGuards.preParseDiagnostics(content);
+            val expected    = TrojanSourceUtil.bidirectionalControlErrors(content).getFirst();
             assertThat(diagnostics).singleElement()
-                    .satisfies(error -> assertThat(error.message()).isEqualTo(ParsedDocumentGuards.ERROR_TROJAN));
+                    .isEqualTo(new ParseError(2, 2, expected.message(), String.valueOf(control)));
         }
 
         @Test

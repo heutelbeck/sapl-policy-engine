@@ -17,8 +17,6 @@
  */
 package io.sapl.test.grammar.antlr.validation;
 
-import lombok.val;
-import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -26,10 +24,10 @@ import org.antlr.v4.runtime.Token;
  *
  * @param message the error message describing the validation failure
  * @param line the line number where the error occurred (1-based)
- * @param charPositionInLine the character position within the line (0-based)
+ * @param column the column where the error occurred (1-based)
  * @param offendingText the text that caused the validation error
  */
-public record ValidationError(String message, int line, int charPositionInLine, String offendingText) {
+public record ValidationError(String message, int line, int column, String offendingText) {
 
     /**
      * Creates a ValidationError from a token.
@@ -39,31 +37,13 @@ public record ValidationError(String message, int line, int charPositionInLine, 
      * @return a new ValidationError
      */
     public static ValidationError fromToken(String message, Token token) {
-        return new ValidationError(message, token.getLine(), token.getCharPositionInLine(), token.getText());
-    }
-
-    /**
-     * Creates a ValidationError from a parser rule context.
-     *
-     * @param message the error message
-     * @param context the offending context (may be null)
-     * @return a new ValidationError
-     */
-    public static ValidationError fromContext(String message, ParserRuleContext context) {
-        if (context == null) {
-            return new ValidationError(message, 0, 0, "");
-        }
-        val start   = context.getStart();
-        val stop    = context.getStop();
-        val text    = start != null && stop != null ? context.getText() : "";
-        val line    = start != null ? start.getLine() : 0;
-        val charPos = start != null ? start.getCharPositionInLine() : 0;
-        return new ValidationError(message, line, charPos, text);
+        // ANTLR counts the characters of a line from 0.
+        return new ValidationError(message, token.getLine(), token.getCharPositionInLine() + 1, token.getText());
     }
 
     @Override
     public String toString() {
-        return "line %d:%d %s".formatted(line, charPositionInLine, message);
+        return "line %d:%d %s".formatted(line, column, message);
     }
 
 }

@@ -109,8 +109,7 @@ class StringEscapes {
 
     private static ValidationError error(String message, Token literal, int position) {
         val escape = literal.getText().substring(position, position + UNICODE_ESCAPE_LENGTH);
-        return new ValidationError(message.formatted(escape), literal.getLine(),
-                literal.getCharPositionInLine() + position, escape);
+        return ValidationError.startingAt(message.formatted(escape), literal, position, escape);
     }
 
 }

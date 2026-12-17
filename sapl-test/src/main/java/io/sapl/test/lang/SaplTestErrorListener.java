@@ -29,12 +29,15 @@ import java.util.List;
  */
 class SaplTestErrorListener extends BaseErrorListener {
 
+    static final String ERROR_SYNTAX = "%s at line %d:%d";
+
     private final List<String> errors = new ArrayList<>();
 
     @Override
     public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine,
             String message, RecognitionException exception) {
-        errors.add(message + " at line " + line + ":" + charPositionInLine);
+        // ANTLR counts the characters of a line from 0.
+        errors.add(ERROR_SYNTAX.formatted(message, line, charPositionInLine + 1));
     }
 
     public boolean hasErrors() {

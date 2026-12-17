@@ -40,7 +40,7 @@ class ValidationErrorTests {
 
         assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(13);
-        assertThat(error.charPositionInLine()).isEqualTo(42);
+        assertThat(error.column()).isEqualTo(42);
         assertThat(error.offendingText()).isEqualTo("Cthulhu");
     }
 
@@ -73,44 +73,8 @@ class ValidationErrorTests {
 
         assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(1);
-        assertThat(error.charPositionInLine()).isEqualTo(12);
+        assertThat(error.column()).isEqualTo(13);
         assertThat(error.offendingText()).isEqualTo("\"Arkham\"");
-    }
-
-    @Test
-    @DisplayName("creating from context extracts context information")
-    void whenCreatingFromContextThenExtractsContextInformation() {
-        val document = """
-                requirement "Miskatonic" {
-                    scenario "library access"
-                        when "student" attempts "read" on "tome"
-                        expect permit;
-                }
-                """;
-        val lexer    = new SAPLTestLexer(CharStreams.fromString(document));
-        val tokens   = new CommonTokenStream(lexer);
-        val parser   = new SAPLTestParser(tokens);
-        val context  = parser.saplTest();
-
-        val scenarioContext = context.requirement(0).scenario(0);
-
-        val error = ValidationError.fromContext(MESSAGE, scenarioContext);
-
-        assertThat(error.message()).isEqualTo(MESSAGE);
-        assertThat(error.line()).isEqualTo(2);
-        assertThat(error.charPositionInLine()).isEqualTo(4);
-        assertThat(error.offendingText()).isNotEmpty();
-    }
-
-    @Test
-    @DisplayName("creating from context with null start token returns default values")
-    void whenCreatingFromContextWithNullStartTokenThenReturnsDefaultValues() {
-        val error = ValidationError.fromContext(MESSAGE, null);
-
-        assertThat(error.message()).isEqualTo(MESSAGE);
-        assertThat(error.line()).isZero();
-        assertThat(error.charPositionInLine()).isZero();
-        assertThat(error.offendingText()).isEmpty();
     }
 
     @Test

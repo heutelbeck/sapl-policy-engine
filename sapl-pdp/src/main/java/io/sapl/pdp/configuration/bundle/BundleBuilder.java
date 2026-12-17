@@ -877,7 +877,7 @@ public final class BundleBuilder {
         for (val entry : policies.entrySet()) {
             val document = DocumentCompiler.parseDocument(entry.getValue());
             if (document.isInvalid()) {
-                errors.add("  %s: %s".formatted(entry.getKey(), document.errors()));
+                errors.add("  %s: %s".formatted(entry.getKey(), document.errorMessage()));
             }
         }
         if (!errors.isEmpty()) {
