@@ -254,10 +254,12 @@ public class UnanimousVoteCompiler {
                             Vote.error(errorMatch.error(), document.metadata()), voterMetadata, strictMode);
                     continue;
                 }
-                // The body voter abstains exactly when the streaming section is FALSE, which
-                // dominates the pure error and yields NOT_APPLICABLE. Otherwise the error
-                // stands and the policy is INDETERMINATE. The pure section is not re-evaluated.
-                val sub  = document.voter().evaluate(ctx);
+                // The voter of the whole body abstains exactly when the streaming section is
+                // FALSE, which dominates the pure error and yields NOT_APPLICABLE. Otherwise
+                // the error stands and the policy is INDETERMINATE. It evaluates the pure
+                // section once more and never the constraints, which cannot count for a
+                // policy whose body is not TRUE.
+                val sub  = document.applicabilityAndVote().evaluate(ctx);
                 val vote = sub.vote();
                 StreamOperator.mergeDependencies(deps, sub.dependencies());
                 if (vote == null) {

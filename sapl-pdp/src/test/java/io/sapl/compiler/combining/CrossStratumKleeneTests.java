@@ -22,11 +22,14 @@ import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.compilePolicySet;
 import static io.sapl.util.SaplTesting.evaluationContext;
 import static io.sapl.util.SaplTesting.parseSubscription;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +41,9 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
+import io.sapl.attributes.broker.api.TestAttributeBroker;
 import io.sapl.compiler.policyset.CompiledPolicySet;
+import io.sapl.util.VoterEvaluator;
 import lombok.val;
 
 /**
@@ -62,6 +67,8 @@ class CrossStratumKleeneTests {
     private static final String PURE_FIRST   = "subject.pure; <test.attr>;";
     private static final String STREAM_FIRST = "<test.attr>; subject.pure;";
 
+    private static final Duration DECISION_TIMEOUT = Duration.ofSeconds(5);
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("cells")
     @DisplayName("decision follows the Kleene truth table for both condition orders")
@@ -70,6 +77,26 @@ class CrossStratumKleeneTests {
         val compiled = compileWithNaiveIndex(algorithm, body);
         val ctx      = subscriptionWithPure(pureJson);
         assertStreamPathEquivalence(compiled, Map.of("test.attr", streamValue), ctx, expected);
+    }
+
+    @MethodSource("algorithms")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a policy whose pure stratum errors decides without waiting for its constraints")
+    void whenPureStratumErrorsThenSetDecidesWithoutWaitingForConstraints(String algorithmName, String algorithm)
+            throws InterruptedException, TimeoutException {
+        val compiled = compileWithNaiveIndex(algorithm, "subject.pure; <test.attr>; obligation <test.note>");
+        try (val broker = new TestAttributeBroker()) {
+            broker.register("test.attr", Value.TRUE);
+            // The attribute of the obligation never has a value.
+            broker.register("test.note");
+            try (val stream = VoterEvaluator.evaluate(compiled.applicabilityAndVote(), subscriptionWithPure("42"),
+                    broker)) {
+                val vote = stream.awaitNext(DECISION_TIMEOUT);
+                assertThat(vote).as("vote of the set").isNotNull()
+                        .extracting(decided -> decided.authorizationDecision().decision())
+                        .isEqualTo(Decision.INDETERMINATE);
+            }
+        }
     }
 
     private static CompiledPolicySet compileWithNaiveIndex(String algorithm, String body) {
@@ -107,9 +134,7 @@ class CrossStratumKleeneTests {
                 new Cell("pureError", "42", Value.FALSE, "streamFalse", Decision.NOT_APPLICABLE),
                 new Cell("pureError", "42", streamError, "streamError", Decision.INDETERMINATE));
         val orders      = List.of(arguments("pureFirst", PURE_FIRST), arguments("streamFirst", STREAM_FIRST));
-        val algorithms  = List.of(arguments("priority", "priority permit or abstain errors propagate"),
-                arguments("unanimous", "unanimous or abstain errors propagate"),
-                arguments("unique", "unique or abstain errors propagate"));
+        val algorithms  = algorithms();
         val args        = new ArrayList<Arguments>();
         for (val cell : table) {
             for (val order : orders) {
@@ -124,5 +149,11 @@ class CrossStratumKleeneTests {
             }
         }
         return args.stream();
+    }
+
+    static List<Arguments> algorithms() {
+        return List.of(arguments("priority", "priority permit or abstain errors propagate"),
+                arguments("unanimous", "unanimous or abstain errors propagate"),
+                arguments("unique", "unique or abstain errors propagate"));
     }
 }
