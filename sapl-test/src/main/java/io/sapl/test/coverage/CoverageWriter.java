@@ -78,7 +78,7 @@ public class CoverageWriter {
     public void write(TestCoverageRecord coverageRecord) throws IOException {
         Files.createDirectories(outputDirectory);
 
-        val json  = MAPPER.writeValueAsString(toSerializableMap(coverageRecord));
+        val json  = toJson(coverageRecord);
         val bytes = (json + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);
         val file  = getCoverageFilePath();
 
@@ -127,9 +127,17 @@ public class CoverageWriter {
     }
 
     /**
-     * Converts a TestCoverageRecord to a serializable map structure.
+     * Converts a coverage record into the JSON of one line of the coverage
+     * file, so that a record kept elsewhere uses the same format.
+     *
+     * @param coverageRecord the coverage record
+     * @return the record as one line of JSON without a line separator
      */
-    private Map<String, Object> toSerializableMap(TestCoverageRecord coverageRecord) {
+    public static String toJson(TestCoverageRecord coverageRecord) {
+        return MAPPER.writeValueAsString(toSerializableMap(coverageRecord));
+    }
+
+    private static Map<String, Object> toSerializableMap(TestCoverageRecord coverageRecord) {
         val map = new LinkedHashMap<String, Object>();
         map.put("testIdentifier", coverageRecord.getTestIdentifier());
         map.put("timestamp", coverageRecord.getTimestamp().toString());
@@ -165,7 +173,7 @@ public class CoverageWriter {
     /**
      * Converts a PolicyCoverageData to a serializable map structure.
      */
-    private Map<String, Object> toSerializableMap(PolicyCoverageData coverage) {
+    private static Map<String, Object> toSerializableMap(PolicyCoverageData coverage) {
         val map = new LinkedHashMap<String, Object>();
         map.put("documentName", coverage.getDocumentName());
         map.put("documentType", coverage.getDocumentType());

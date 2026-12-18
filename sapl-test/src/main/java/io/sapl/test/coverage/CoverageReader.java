@@ -79,7 +79,7 @@ public class CoverageReader {
                 continue;
             }
             try {
-                records.add(parseRecord(line));
+                records.add(fromJson(line));
             } catch (RuntimeException | IOException e) {
                 log.warn(WARN_SKIPPING_BAD_RECORD, e.getMessage());
             }
@@ -121,9 +121,14 @@ public class CoverageReader {
     }
 
     /**
-     * Parses a single JSON line into a TestCoverageRecord.
+     * Reads one line of the coverage file, also when the line is kept outside
+     * the file.
+     *
+     * @param json one line of JSON as {@link CoverageWriter#toJson} writes it
+     * @return the coverage record
+     * @throws IOException if the line is no valid record
      */
-    private TestCoverageRecord parseRecord(String json) throws IOException {
+    public static TestCoverageRecord fromJson(String json) throws IOException {
         val node           = MAPPER.readTree(json);
         val testId         = node.path("testIdentifier").asString("unnamed-test");
         val coverageRecord = new TestCoverageRecord(testId);
@@ -137,7 +142,7 @@ public class CoverageReader {
     /**
      * Parses decision counts and records them.
      */
-    private void parseDecisions(JsonNode node, TestCoverageRecord coverageRecord) {
+    private static void parseDecisions(JsonNode node, TestCoverageRecord coverageRecord) {
         val decisions   = node.path("decisions");
         val evaluations = node.path("evaluationCount").asInt(0);
 
@@ -166,7 +171,7 @@ public class CoverageReader {
     /**
      * Parses policy coverage data.
      */
-    private void parsePolicies(JsonNode node, TestCoverageRecord coverageRecord) {
+    private static void parsePolicies(JsonNode node, TestCoverageRecord coverageRecord) {
         val policies = node.path("policies");
         if (!policies.isArray()) {
             return;
@@ -181,7 +186,7 @@ public class CoverageReader {
     /**
      * Parses a single policy coverage entry.
      */
-    private PolicyCoverageData parsePolicyCoverage(JsonNode node) {
+    private static PolicyCoverageData parsePolicyCoverage(JsonNode node) {
         val documentName = node.path("documentName").asString("unknown");
         val documentType = node.path("documentType").asString("policy");
         val filePath     = node.has("filePath") ? node.path("filePath").asString() : null;

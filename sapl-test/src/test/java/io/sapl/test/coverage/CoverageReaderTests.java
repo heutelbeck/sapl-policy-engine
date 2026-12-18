@@ -124,6 +124,20 @@ class CoverageReaderTests {
     }
 
     @Test
+    @DisplayName("roundtrip: a record kept as one line outside the file reads back with the same content")
+    void whenRecordIsKeptAsOneLine_thenReadingItBackPreservesTheContent() throws IOException {
+        val original = createTestRecord("dagon-shrine-test");
+        val policy   = new PolicyCoverageData("dagon-policy", null, "policy");
+        conditionHit(policy, 2, 2, 0, 10, true);
+        original.addPolicyCoverage(policy);
+        val line = CoverageWriter.toJson(original);
+
+        val read = CoverageReader.fromJson(line);
+
+        assertThat(withoutTimestamp(CoverageWriter.toJson(read))).isEqualTo(withoutTimestamp(line));
+    }
+
+    @Test
     @DisplayName("reads empty file returns empty list")
     void whenFileEmpty_thenEmptyList() throws IOException {
         val reader = new CoverageReader(tempDir);
@@ -246,6 +260,10 @@ class CoverageReaderTests {
 
         assertThatCode(reader::readAggregated).doesNotThrowAnyException();
         assertThat(reader.readAggregated().getTestCount()).isOne();
+    }
+
+    private static String withoutTimestamp(String line) {
+        return line.replaceFirst("\"timestamp\":\"[^\"]*\",", "");
     }
 
     private TestCoverageRecord createTestRecord(String identifier) {
