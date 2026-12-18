@@ -45,6 +45,9 @@ public class EqualityGroup {
     @Getter(AccessLevel.NONE)
     private final BitSet formulasUsingKeys = new BitSet();
 
+    @Getter(AccessLevel.NONE)
+    private final Map<Integer, Map<IndexPredicate, Set<Value>>> equalityConstantsPerFormula = new HashMap<>();
+
     void addKeys(Set<String> keys, int formulaIndex, IndexPredicate predicate) {
         formulasUsingKeys.set(formulaIndex);
         for (val key : keys) {
@@ -54,6 +57,8 @@ public class EqualityGroup {
 
     void addEquals(Value constant, int formulaIndex, IndexPredicate predicate) {
         equalsFormulas.computeIfAbsent(constant, k -> new BitSet()).set(formulaIndex);
+        equalityConstantsPerFormula.computeIfAbsent(formulaIndex, k -> new HashMap<>())
+                .computeIfAbsent(predicate, k -> new HashSet<>()).add(constant);
         tentativePredicates.add(predicate);
     }
 
@@ -70,11 +75,13 @@ public class EqualityGroup {
      * Compacts the equality/inequality constraints for a specific formula bucket
      * into the concrete branch-to-formulas mapping the builder needs.
      * <p>
-     * A formula's equality ({@code ==}, {@code in}) and inequality ({@code !=})
-     * constraints on this operand are intersected: a formula belongs in the branch
-     * for value {@code v} only when {@code v} satisfies its equality constraint (it
-     * has none, or {@code v} is one of its equality constants) and {@code v} is not
-     * one of its excluded constants. A formula carrying any equality constraint can
+     * A formula's equality ({@code ==}, {@code in}, {@code has}) and inequality
+     * ({@code !=}) constraints on this operand are intersected, since grouped
+     * predicates are conjuncts of their formula: a formula belongs in the branch
+     * for value {@code v} only when {@code v} satisfies each of its equality
+     * predicates (it has none, or {@code v} is a constant of every one of them) and
+     * {@code v} is not one of its excluded constants. A formula whose equality
+     * predicates admit no common value belongs in no branch. A formula carrying any equality constraint can
      * never reach the default branch, since the default stands for an operand value
      * distinct from every named constant.
      *
@@ -84,10 +91,10 @@ public class EqualityGroup {
      * affected set
      */
     CompactedBranches compact(BitSet formulasInBucket) {
-        val equalsInBucket  = intersectWithBucket(equalsFormulas, formulasInBucket);
+        val equalsInBucket  = admittedInBucket(formulasInBucket);
         val excludeInBucket = intersectWithBucket(excludeFormulas, formulasInBucket);
 
-        val equalityConstrained = union(equalsInBucket.values());
+        val equalityConstrained = formulasWithEquality(formulasInBucket);
         val excludeConstrained  = union(excludeInBucket.values());
 
         // Formulas with no equality constraint on this operand satisfy the equality
@@ -138,6 +145,39 @@ public class EqualityGroup {
         keyFormulasInBucket.and(formulasInBucket);
         return new CompactedBranches(branchFormulas, defaultFormulas, unconstrainedFormulas, affectedFormulas,
                 keyFormulasInBucket);
+    }
+
+    private Map<Value, BitSet> admittedInBucket(BitSet formulasInBucket) {
+        val admitted = intersectWithBucket(equalsFormulas, formulasInBucket);
+        for (val entry : admitted.entrySet()) {
+            val formulas = entry.getValue();
+            for (var formula = formulas.nextSetBit(0); formula >= 0; formula = formulas.nextSetBit(formula + 1)) {
+                if (!admits(formula, entry.getKey())) {
+                    formulas.clear(formula);
+                }
+            }
+        }
+        admitted.values().removeIf(BitSet::isEmpty);
+        return admitted;
+    }
+
+    private boolean admits(int formula, Value value) {
+        for (val constants : equalityConstantsPerFormula.get(formula).values()) {
+            if (!constants.contains(value)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private BitSet formulasWithEquality(BitSet formulasInBucket) {
+        val result = new BitSet();
+        for (val formula : equalityConstantsPerFormula.keySet()) {
+            if (formulasInBucket.get(formula)) {
+                result.set(formula);
+            }
+        }
+        return result;
     }
 
     private static Map<Value, BitSet> intersectWithBucket(Map<Value, BitSet> source, BitSet formulasInBucket) {
