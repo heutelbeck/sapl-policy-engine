@@ -171,7 +171,7 @@ class IndexDifferentialTests {
             """)
     void whenDynamicPredicateOccursInBothPolaritiesThenIndexesAgreeWithNaive(String condition, String subject,
             boolean action, Decision expected) {
-        val documents = policies("policy \"p\" permit " + condition);
+        val documents = policies("policy \"p\" permit " + condition + ";");
         val ctx       = subscriptionContext("""
                 {"subject":%s,"action":%s,"resource":null}""".formatted(subject, action));
         val oracle    = NaivePolicyIndex.create(documents).matchKleene(ctx);
@@ -184,10 +184,10 @@ class IndexDifferentialTests {
     @Test
     @DisplayName("merging complementary predicates keeps each policy's error and an independent match")
     void whenPoliciesShareAContradictionThenEachKeepsItsOwnError() {
-        val documents = policies("policy \"first\" permit subject && !subject", """
+        val documents = policies("policy \"first\" permit subject && !subject;", """
                 policy "second" permit
                     subject && !subject;
-                """, "policy \"read\" permit action == \"a\"");
+                """, "policy \"read\" permit action == \"a\";");
         val ctx       = subscriptionContext(wrap("1"));
         val oracle    = NaivePolicyIndex.create(documents).matchKleene(ctx);
         assertThat(matchedKleene(oracle)).containsExactly("read");
@@ -229,9 +229,9 @@ class IndexDifferentialTests {
     @DisplayName("a policy whose operand is true stays applicable when a disjunction shares the operand that fails")
     void whenADisjunctionSharesItsOperandsAndOneFailsThenEveryTrueOperandStaysApplicable(String subject,
             String applicable, String failing) {
-        val documents = policies("policy \"operand-a\" permit subject.a", "policy \"operand-b\" permit subject.b",
-                "policy \"operand-c\" permit subject.c",
-                "policy \"disjunction\" permit subject.a || subject.b || subject.c");
+        val documents = policies("policy \"operand-a\" permit subject.a;", "policy \"operand-b\" permit subject.b;",
+                "policy \"operand-c\" permit subject.c;",
+                "policy \"disjunction\" permit subject.a || subject.b || subject.c;");
         assertIndexesClassify(documents, subscriptionContext(wrap(subject)), names(applicable), names(failing));
     }
 
@@ -318,8 +318,8 @@ class IndexDifferentialTests {
         @Test
         @DisplayName("an undefined operand makes every equality on it false, not an error")
         void whenOperandUndefinedThenAllEqualitiesFalse() {
-            val documents = policies("policy \"a\" permit subject.r1 == \"v\"",
-                    "policy \"b\" permit subject.r1 == \"w\"", "policy \"c\" permit subject.r1 != \"v\"");
+            val documents = policies("policy \"a\" permit subject.r1 == \"v\";",
+                    "policy \"b\" permit subject.r1 == \"w\";", "policy \"c\" permit subject.r1 != \"v\";");
             val ctx       = subscriptionContext(wrap("{}"));
             assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("c");
             assertAgreesWithNaiveKleene("undefined operand", documents, ctx);
@@ -328,8 +328,8 @@ class IndexDifferentialTests {
         @Test
         @DisplayName("a matching value selects exactly the matching equality branch")
         void whenOperandMatchesThenOnlyThatBranchMatches() {
-            val documents = policies("policy \"a\" permit subject.r1 == \"v\"",
-                    "policy \"b\" permit subject.r1 == \"w\"", "policy \"c\" permit subject.r1 in [\"w\", \"x\"]");
+            val documents = policies("policy \"a\" permit subject.r1 == \"v\";",
+                    "policy \"b\" permit subject.r1 == \"w\";", "policy \"c\" permit subject.r1 in [\"w\", \"x\"];");
             val ctx       = subscriptionContext(wrap("{\"r1\": \"w\"}"));
             assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx)))
                     .containsExactlyInAnyOrder("b", "c");
@@ -339,7 +339,7 @@ class IndexDifferentialTests {
         @Test
         @DisplayName("a true equality dominates an erroring division in a decomposed OR")
         void whenOrHasTrueEqualityAndErrorThenMatches() {
-            val documents = policies("policy \"p\" permit (10 / subject.n1 > 0) || subject.r1 == \"v\"");
+            val documents = policies("policy \"p\" permit (10 / subject.n1 > 0) || subject.r1 == \"v\";");
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"v\"}"));
             assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
             assertAgreesWithNaiveKleene("true dominates error in OR", documents, ctx);
@@ -348,7 +348,7 @@ class IndexDifferentialTests {
         @Test
         @DisplayName("an erroring division with no dominating sibling makes the policy an error match")
         void whenOrHasErrorAndNoDominatorThenErrorMatch() {
-            val documents = policies("policy \"p\" permit (10 / subject.n1 > 0) || subject.r1 == \"v\"");
+            val documents = policies("policy \"p\" permit (10 / subject.n1 > 0) || subject.r1 == \"v\";");
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"other\"}"));
             assertThat(erroredKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
             assertAgreesWithNaiveKleene("error with no dominator in OR", documents, ctx);
@@ -357,7 +357,7 @@ class IndexDifferentialTests {
         @Test
         @DisplayName("a non-Boolean bare field condition makes the policy an error match")
         void whenBareFieldNonBooleanThenErrorMatch() {
-            val documents = policies("policy \"p\" permit subject.b1");
+            val documents = policies("policy \"p\" permit subject.b1;");
             val ctx       = subscriptionContext(wrap("{\"b1\": \"not a boolean\"}"));
             assertThat(erroredKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
             assertAgreesWithNaiveKleene("non-Boolean bare field", documents, ctx);
@@ -366,8 +366,8 @@ class IndexDifferentialTests {
         @Test
         @DisplayName("a shared erroring division drops one policy and error-matches another in one evaluation")
         void whenSharedErrorThenEachSiblingResolvesIndependently() {
-            val documents = policies("policy \"drops\" permit (10 / subject.n1 > 0); subject.r1 == \"v\"",
-                    "policy \"errors\" permit (10 / subject.n1 > 0); subject.r2 == \"w\"");
+            val documents = policies("policy \"drops\" permit (10 / subject.n1 > 0); subject.r1 == \"v\";",
+                    "policy \"errors\" permit (10 / subject.n1 > 0); subject.r2 == \"w\";");
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"other\", \"r2\": \"w\"}"));
             val naive     = NaivePolicyIndex.create(documents).matchKleene(ctx);
             assertThat(matchedKleene(naive)).isEmpty();
@@ -380,16 +380,16 @@ class IndexDifferentialTests {
         void whenErrorPredicateSpansTwoClausesThenSharedSiblingNotDropped() {
             val sources = new ArrayList<String>();
             sources.add("policy \"f\" permit (10 / subject.n1 > 0 && subject.r2 == \"w\") "
-                    + "|| (10 / subject.n1 > 0 && subject.r3 == \"z\") || subject.r1 == \"v\"");
-            sources.add("policy \"k\" permit subject.r1 == \"v\"");
-            sources.add("policy \"h\" permit subject.r2 == \"w\" || subject.r1 == \"v\"");
+                    + "|| (10 / subject.n1 > 0 && subject.r3 == \"z\") || subject.r1 == \"v\";");
+            sources.add("policy \"k\" permit subject.r1 == \"v\";");
+            sources.add("policy \"h\" permit subject.r2 == \"w\" || subject.r1 == \"v\";");
             // Distinct fillers force the predicate order error < r2 < shared, so the
             // shared conjunction is orphaned before it is evaluated.
             for (var j = 0; j < 6; j++) {
-                sources.add("policy \"ew%d\" permit 10 / subject.n1 > 0 && subject.w%d == \"q\"".formatted(j, j));
+                sources.add("policy \"ew%d\" permit 10 / subject.n1 > 0 && subject.w%d == \"q\";".formatted(j, j));
             }
             for (var j = 0; j < 3; j++) {
-                sources.add("policy \"xv%d\" permit subject.r2 == \"w\" && subject.v%d == \"q\"".formatted(j, j));
+                sources.add("policy \"xv%d\" permit subject.r2 == \"w\" && subject.v%d == \"q\";".formatted(j, j));
             }
             val documents = policies(sources.toArray(String[]::new));
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"v\", \"r2\": \"w\", \"r3\": \"other\"}"));
@@ -408,7 +408,7 @@ class IndexDifferentialTests {
             for (var c = 0; c < conditionCount; c++) {
                 body.add(randomCondition(random));
             }
-            policies.add(compilePolicyFull("policy \"p%d\" permit %s".formatted(p, String.join("; ", body))));
+            policies.add(compilePolicyFull("policy \"p%d\" permit %s;".formatted(p, String.join("; ", body))));
         }
         return policies;
     }

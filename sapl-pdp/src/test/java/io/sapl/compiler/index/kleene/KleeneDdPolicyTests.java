@@ -55,27 +55,27 @@ class KleeneDdPolicyTests {
     @DisplayName("nested conditions and repeated role constraints agree with direct policy evaluation")
     void whenCompiledPoliciesContainConjunctionsAndErrorsThenReferenceMatchesNaive(String scenario, String subject) {
         val documents = policies("""
-                policy "doctor" permit subject.role == "doctor"
+                policy "doctor" permit subject.role == "doctor";
                 """, """
-                policy "nurse" permit subject.role == "nurse"
+                policy "nurse" permit subject.role == "nurse";
                 """, """
                 policy "contradictoryRole" permit
                     subject.role == "doctor";
-                    subject.role == "nurse"
+                    subject.role == "nurse";
                 """, """
                 policy "overlappingMembership" permit
                     subject.role in ["doctor", "nurse"];
-                    subject.role in ["nurse", "admin"]
+                    subject.role in ["nurse", "admin"];
                 """, """
-                policy "dominatedOr" permit (10 / subject.n > 0) || subject.flag
+                policy "dominatedOr" permit (10 / subject.n > 0) || subject.flag;
                 """, """
-                policy "dominatedAnd" permit (10 / subject.n > 0); subject.flag
+                policy "dominatedAnd" permit (10 / subject.n > 0); subject.flag;
                 """, """
-                policy "complement" permit (10 / subject.n > 0) || !(10 / subject.n > 0)
+                policy "complement" permit (10 / subject.n > 0) || !(10 / subject.n > 0);
                 """, """
-                policy "negated" permit !(subject.flag || subject.role == "doctor")
+                policy "negated" permit !(subject.flag || subject.role == "doctor");
                 """, """
-                policy "doctorAgain" deny subject.role == "doctor"
+                policy "doctorAgain" deny subject.role == "doctor";
                 """);
         val context   = subscriptionContext(request(subject));
         val expected  = classify(documents, NaivePolicyIndex.create(documents).matchKleene(context));
@@ -88,11 +88,11 @@ class KleeneDdPolicyTests {
     @DisplayName("the reference and current backends agree on shared role predicates and error-dominating alternatives")
     void whenComparedOnASharedCorpusThenAllIndexesReturnTheSameClassifications(String scenario, String subject) {
         val documents = policies("""
-                policy "doctor" permit subject.role == "doctor"
+                policy "doctor" permit subject.role == "doctor";
                 """, """
-                policy "nurse" permit subject.role == "nurse"
+                policy "nurse" permit subject.role == "nurse";
                 """, """
-                policy "alternative" permit subject.flag || (10 / subject.n > 0)
+                policy "alternative" permit subject.flag || (10 / subject.n > 0);
                 """);
         val context   = subscriptionContext(request(subject));
         val expected  = classify(documents, NaivePolicyIndex.create(documents).matchKleene(context));

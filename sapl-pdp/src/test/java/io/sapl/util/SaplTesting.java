@@ -124,7 +124,14 @@ public class SaplTesting {
     }
 
     public static SaplDocument document(String documentSource) {
-        val parsed = DocumentCompiler.parseDocument(documentSource);
+        return refusingErrors(DocumentCompiler.parseDocument(documentSource)).saplDocument();
+    }
+
+    /**
+     * Refuses a parsed document with a syntax or validation error, so that no test
+     * runs on a tree the parser recovered from a mistake.
+     */
+    private static Document refusingErrors(Document parsed) {
         if (!parsed.syntaxErrors().isEmpty()) {
             throw new IllegalArgumentException("Syntax errors(s): " + String.join("; ", parsed.syntaxErrors()));
         }
@@ -132,7 +139,7 @@ public class SaplTesting {
             throw new IllegalArgumentException("Validation errors(s): "
                     + parsed.validationErrors().stream().map(Object::toString).collect(Collectors.joining("; ")));
         }
-        return parsed.saplDocument();
+        return parsed;
     }
 
     @SneakyThrows(JacksonException.class)
@@ -141,7 +148,7 @@ public class SaplTesting {
     }
 
     public static Policy parsePolicy(String policySource) {
-        val document = DocumentCompiler.parseDocument(policySource);
+        val document = refusingErrors(DocumentCompiler.parseDocument(policySource));
         val element  = document.sapl().policyElement();
         if (element instanceof PolicyOnlyElementContext policyOnly) {
             return (Policy) TRANSFORMER.visit(policyOnly.policy());
