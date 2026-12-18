@@ -42,6 +42,9 @@ import lombok.Getter;
 @Getter
 public final class SAPLTestParsedDocument implements ParsedDocument {
 
+    /** The deepest nesting of parentheses, brackets and braces in a SAPLtest document. */
+    static final int MAX_NESTING_DEPTH = 32;
+
     private final String                uri;
     private final String                content;
     private final CommonTokenStream     tokenStream;
@@ -79,8 +82,14 @@ public final class SAPLTestParsedDocument implements ParsedDocument {
         parser.addErrorListener(new ErrorCollector(errors));
 
         // Parse
-        this.saplTestParseTree = parseWithNestingGuard(parser, errors);
-        this.parseErrors       = List.copyOf(errors);
+        tokenStream.fill();
+        if (isNestedTooDeeply(tokenStream.getTokens())) {
+            errors.add(ParsedDocumentGuards.nestingTooDeep());
+            this.saplTestParseTree = emptyDocument();
+        } else {
+            this.saplTestParseTree = parseWithNestingGuard(parser, errors);
+        }
+        this.parseErrors = List.copyOf(errors);
 
         // Semantic validation
         var validator            = new SAPLTestValidator();
@@ -97,10 +106,31 @@ public final class SAPLTestParsedDocument implements ParsedDocument {
             return parser.saplTest();
         } catch (StackOverflowError e) {
             errors.add(ParsedDocumentGuards.nestingTooDeep());
-            var emptyParser = new SAPLTestParser(new CommonTokenStream(new SAPLTestLexer(CharStreams.fromString(""))));
-            emptyParser.removeErrorListeners();
-            return emptyParser.saplTest();
+            return emptyDocument();
         }
+    }
+
+    private static SaplTestContext emptyDocument() {
+        var emptyParser = new SAPLTestParser(new CommonTokenStream(new SAPLTestLexer(CharStreams.fromString(""))));
+        emptyParser.removeErrorListeners();
+        return emptyParser.saplTest();
+    }
+
+    // The same limit as the test parser of sapl-test, checked before parsing, so that
+    // deep input never reaches the recursion of the parser.
+    private static boolean isNestedTooDeeply(List<Token> tokens) {
+        var depth = 0;
+        for (var token : tokens) {
+            switch (token.getType()) {
+            case SAPLTestLexer.LPAREN, SAPLTestLexer.LBRACKET, SAPLTestLexer.LBRACE -> depth++;
+            case SAPLTestLexer.RPAREN, SAPLTestLexer.RBRACKET, SAPLTestLexer.RBRACE -> depth = Math.max(0, depth - 1);
+            default                                                                 -> { /* not a bracket */ }
+            }
+            if (depth > MAX_NESTING_DEPTH) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

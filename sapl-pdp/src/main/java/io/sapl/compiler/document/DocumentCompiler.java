@@ -58,7 +58,7 @@ public class DocumentCompiler {
     public static final int MAX_REPORTED_PROBLEMS = 100;
 
     /** The deepest nesting of parentheses, brackets and braces in a SAPL document. */
-    static final int MAX_NESTING_DEPTH = 32;
+    public static final int MAX_NESTING_DEPTH = 32;
 
     private final SAPLValidator validator = new SAPLValidator();
 
@@ -173,7 +173,14 @@ public class DocumentCompiler {
         return new ParseResult(tree, syntaxErrors);
     }
 
-    private static boolean isNestedTooDeeply(List<Token> tokens) {
+    /**
+     * Checks the nesting of parentheses, brackets and braces before parsing, so that
+     * deep input never reaches the recursion of the parser.
+     *
+     * @param tokens the tokens of a SAPL document
+     * @return true if the nesting exceeds {@link #MAX_NESTING_DEPTH}
+     */
+    public static boolean isNestedTooDeeply(List<Token> tokens) {
         var depth = 0;
         for (val token : tokens) {
             switch (token.getType()) {

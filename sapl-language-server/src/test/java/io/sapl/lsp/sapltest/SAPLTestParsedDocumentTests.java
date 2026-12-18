@@ -18,6 +18,7 @@
 package io.sapl.lsp.sapltest;
 
 import io.sapl.lsp.core.ParsedDocument.ValidationError;
+import io.sapl.lsp.core.ParsedDocumentGuards;
 import io.sapl.test.grammar.antlr.validation.SAPLTestValidator;
 import lombok.val;
 import org.antlr.v4.runtime.Token;
@@ -184,6 +185,22 @@ class SAPLTestParsedDocumentTests {
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("nesting beyond the limit of the test parser is reported without parsing")
+    void whenNestingExceedsTheTestParserLimitThenReportsNestingTooDeep() {
+        val atLimit = new SAPLTestParsedDocument(TEST_URI, nestedTest(SAPLTestParsedDocument.MAX_NESTING_DEPTH));
+        val beyond  = new SAPLTestParsedDocument(TEST_URI, nestedTest(SAPLTestParsedDocument.MAX_NESTING_DEPTH + 1));
+
+        assertThat(atLimit.hasErrors()).isFalse();
+        assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+    }
+
+    // The braces of the requirement are the first level of nesting.
+    private static String nestedTest(int depth) {
+        return "requirement \"x\" { scenario \"s\" when \"u\" attempts \"r\" on " + "[".repeat(depth - 1) + "1"
+                + "]".repeat(depth - 1) + " expect permit; }";
     }
 
     @Test

@@ -28,6 +28,7 @@ import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
+import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
@@ -79,8 +80,14 @@ public final class SAPLParsedDocument implements ParsedDocument {
         parser.addErrorListener(new ErrorCollector(errors));
 
         // Parse
-        this.saplParseTree = parseWithNestingGuard(parser, errors);
-        this.parseErrors   = List.copyOf(errors);
+        tokenStream.fill();
+        if (DocumentCompiler.isNestedTooDeeply(tokenStream.getTokens())) {
+            errors.add(ParsedDocumentGuards.nestingTooDeep());
+            this.saplParseTree = emptyDocument();
+        } else {
+            this.saplParseTree = parseWithNestingGuard(parser, errors);
+        }
+        this.parseErrors = List.copyOf(errors);
 
         // Semantic validation
         var validator            = new SAPLValidator();
@@ -97,10 +104,14 @@ public final class SAPLParsedDocument implements ParsedDocument {
             return parser.sapl();
         } catch (StackOverflowError e) {
             errors.add(ParsedDocumentGuards.nestingTooDeep());
-            var emptyParser = new SAPLParser(new CommonTokenStream(new SAPLLexer(CharStreams.fromString(""))));
-            emptyParser.removeErrorListeners();
-            return emptyParser.sapl();
+            return emptyDocument();
         }
+    }
+
+    private static SaplContext emptyDocument() {
+        var emptyParser = new SAPLParser(new CommonTokenStream(new SAPLLexer(CharStreams.fromString(""))));
+        emptyParser.removeErrorListeners();
+        return emptyParser.sapl();
     }
 
     @Override

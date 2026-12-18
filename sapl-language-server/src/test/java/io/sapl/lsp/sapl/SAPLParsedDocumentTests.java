@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.sapl.compiler.document.DocumentCompiler;
+import io.sapl.lsp.core.ParsedDocumentGuards;
 
 @DisplayName("SAPLParsedDocument")
 class SAPLParsedDocumentTests {
@@ -151,6 +152,20 @@ class SAPLParsedDocumentTests {
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("when nesting exceeds the limit of the compiler then reports it without parsing")
+    void whenNestingExceedsTheCompilerLimitThenReportsNestingTooDeep() {
+        val atLimit = new SAPLParsedDocument("test.sapl", nestedPolicy(DocumentCompiler.MAX_NESTING_DEPTH));
+        val beyond  = new SAPLParsedDocument("test.sapl", nestedPolicy(DocumentCompiler.MAX_NESTING_DEPTH + 1));
+
+        assertThat(atLimit.hasErrors()).isFalse();
+        assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+    }
+
+    private static String nestedPolicy(int depth) {
+        return "policy \"test\" permit " + "(".repeat(depth) + "true" + ")".repeat(depth) + ";";
     }
 
     @Test
