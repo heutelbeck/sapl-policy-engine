@@ -175,9 +175,9 @@ class IndexDifferentialTests {
         val ctx       = subscriptionContext("""
                 {"subject":%s,"action":%s,"resource":null}""".formatted(subject, action));
         val oracle    = NaivePolicyIndex.create(documents).matchKleene(ctx);
-        assertThat(oracle.trueMatches()).hasSize(expected == Decision.PERMIT ? 1 : 0);
-        assertThat(oracle.errorMatches()).hasSize(expected == Decision.INDETERMINATE ? 1 : 0);
-
+        assertThat(Classification.of(oracle))
+                .isEqualTo(new Classification(expected == Decision.PERMIT ? Set.of("p") : Set.of(),
+                        expected == Decision.INDETERMINATE ? Set.of("p") : Set.of()));
         assertComplementMatches(documents, ctx, oracle);
     }
 
@@ -190,8 +190,7 @@ class IndexDifferentialTests {
                 """, "policy \"read\" permit action == \"a\";");
         val ctx       = subscriptionContext(wrap("1"));
         val oracle    = NaivePolicyIndex.create(documents).matchKleene(ctx);
-        assertThat(matchedKleene(oracle)).containsExactly("read");
-        assertThat(erroredKleene(oracle)).containsExactlyInAnyOrder("first", "second");
+        assertThat(Classification.of(oracle)).isEqualTo(new Classification(Set.of("read"), Set.of("first", "second")));
         assertComplementMatches(documents, ctx, oracle);
     }
 
@@ -221,12 +220,12 @@ class IndexDifferentialTests {
     }
 
     @ParameterizedTest(name = "subject {0}")
+    @DisplayName("a policy whose operand is true stays applicable when a disjunction shares the operand that fails")
     @CsvSource(delimiter = '|', textBlock = """
             {"a":"text","b":true,"c":true} | operand-b,operand-c,disjunction | operand-a
             {"a":true,"b":"text","c":true} | operand-a,operand-c,disjunction | operand-b
             {"a":true,"b":true,"c":"text"} | operand-a,operand-b,disjunction | operand-c
             """)
-    @DisplayName("a policy whose operand is true stays applicable when a disjunction shares the operand that fails")
     void whenADisjunctionSharesItsOperandsAndOneFailsThenEveryTrueOperandStaysApplicable(String subject,
             String applicable, String failing) {
         val documents = policies("policy \"operand-a\" permit subject.a;", "policy \"operand-b\" permit subject.b;",
@@ -236,6 +235,7 @@ class IndexDifferentialTests {
     }
 
     @ParameterizedTest(name = "subject {0}")
+    @DisplayName("a has condition keeps its key type error beside equality conditions on the same operand")
     @CsvSource(delimiter = '|', textBlock = """
             {}                | visitor           |
             {"key":3}         | badge             | directory
@@ -244,7 +244,6 @@ class IndexDifferentialTests {
             {"key":"staff"}   | directory,visitor |
             {"key":"unknown"} | visitor           |
             """)
-    @DisplayName("a has condition keeps its key type error beside equality conditions on the same operand")
     void whenKeyMembershipSharesAnOperandWithEqualityThenEachPolicyKeepsItsOwnResult(String subject, String applicable,
             String failing) {
         val documents = policies("""
@@ -292,12 +291,15 @@ class IndexDifferentialTests {
         assertAll(Stream.of(CanonicalPolicyIndex.create(documents), SmtddPolicyIndex.create(documents, 0))
                 .map(index -> () -> {
                     for (val actual : List.of(index.matchKleene(ctx), collectKleeneWhile(index, ctx))) {
-                        assertThat(actual.trueMatches()).as("%s true matches", index.getClass().getSimpleName())
-                                .containsExactlyInAnyOrderElementsOf(oracle.trueMatches());
-                        assertThat(actual.errorMatches()).as("%s errors", index.getClass().getSimpleName())
-                                .usingRecursiveFieldByFieldElementComparatorOnFields("document", "error.message",
-                                        "error.location")
-                                .containsExactlyInAnyOrderElementsOf(oracle.errorMatches());
+                        assertThat(actual).satisfies(
+                                matches -> assertThat(matches.trueMatches())
+                                        .as("%s true matches", index.getClass().getSimpleName())
+                                        .containsExactlyInAnyOrderElementsOf(oracle.trueMatches()),
+                                matches -> assertThat(matches.errorMatches())
+                                        .as("%s errors", index.getClass().getSimpleName())
+                                        .usingRecursiveFieldByFieldElementComparatorOnFields("document",
+                                                "error.message", "error.location")
+                                        .containsExactlyInAnyOrderElementsOf(oracle.errorMatches()));
                     }
                 }));
     }

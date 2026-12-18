@@ -152,25 +152,7 @@ public sealed interface SmtddNode {
             SmtddNode defaultChild,
             SmtddNode errorChild,
             BitSet affectedFormulas,
-            BitSet keyFormulas) implements SmtddNode {
-
-        /**
-         * Constructs a branch containing ordinary equality constraints.
-         *
-         * @param operand the shared operand
-         * @param branches children by constant value
-         * @param defaultChild child for an unlisted value
-         * @param errorChild child for an operand error
-         * @param affectedFormulas formulas referencing the operand
-         */
-        public EqualityBranch(PureOperator operand,
-                Map<Value, SmtddNode> branches,
-                SmtddNode defaultChild,
-                SmtddNode errorChild,
-                BitSet affectedFormulas) {
-            this(operand, branches, defaultChild, errorChild, affectedFormulas, new BitSet());
-        }
-    }
+            BitSet keyFormulas) implements SmtddNode {}
 
     /**
      * Standard ternary decision node for non-groupable predicates.

@@ -60,6 +60,16 @@ class SmtddUniqueTable {
         return terminals.computeIfAbsent(candidate, k -> k);
     }
 
+    /**
+     * Returns the binary decision of a literal, which leads to {@code matched}
+     * where its predicate is true, or where it is false if the literal is
+     * negated. Both polarities route errors to EMPTY.
+     *
+     * @param level predicate index in the binary variable order
+     * @param matched terminal reached when the literal holds
+     * @param negated whether the literal is the negation of its predicate
+     * @return the interned decision node
+     */
     SmtddNode literal(int level, Terminal matched, boolean negated) {
         if (negated) {
             negativeLevels.set(level);
@@ -71,9 +81,12 @@ class SmtddUniqueTable {
 
     /**
      * Returns the canonical binary decision node for the given children.
-     * Both literal polarities route errors to EMPTY. At a level used in both
-     * polarities, even identical children can hide an error. The evaluator records
-     * the affected formulas for reclassification only when it visits the decision.
+     * Structurally equal decisions are interned to the same instance. If all
+     * three children are the same object, the redundant node is collapsed and the
+     * shared child is returned directly, except at a level used in both
+     * polarities. Both literal polarities route errors to EMPTY, so there even
+     * identical children can hide an error. The evaluator records the affected
+     * formulas for reclassification only when it visits the decision.
      *
      * @param level predicate index in the binary variable order
      * @param trueChild child when predicate is true

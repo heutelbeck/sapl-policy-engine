@@ -133,10 +133,10 @@ public class SaplTesting {
      */
     private static Document refusingErrors(Document parsed) {
         if (!parsed.syntaxErrors().isEmpty()) {
-            throw new IllegalArgumentException("Syntax errors(s): " + String.join("; ", parsed.syntaxErrors()));
+            throw new IllegalArgumentException("Syntax error(s): " + String.join("; ", parsed.syntaxErrors()));
         }
         if (!parsed.validationErrors().isEmpty()) {
-            throw new IllegalArgumentException("Validation errors(s): "
+            throw new IllegalArgumentException("Validation error(s): "
                     + parsed.validationErrors().stream().map(Object::toString).collect(Collectors.joining("; ")));
         }
         return parsed;

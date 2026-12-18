@@ -455,8 +455,8 @@ class CanonicalPolicyIndexTests {
     @DisplayName("error handling with shared predicates")
     class ErrorWithSharedPredicates {
 
-        @ParameterizedTest(name = "unknown operand {0}")
         @ValueSource(longs = { 1L, 2L, 3L })
+        @ParameterizedTest(name = "unknown operand {0}")
         @DisplayName("each true literal retains its own match when a shared disjunction needs reclassification")
         void whenADisjunctionSharesThreeLiteralsThenAllTrueOperandsRemainMatched(long unknown) {
             val formulas     = new LinkedHashMap<DisjunctiveFormula, List<CompiledDocument>>();
@@ -477,10 +477,12 @@ class CanonicalPolicyIndexTests {
             }
             formulas.put(new DisjunctiveFormula(alternatives), List.of(stubDocument("disjunction")));
             val result = CanonicalPolicyIndex.createFromFormulas(formulas).matchKleene(evaluationContext());
-            assertThat(result.trueMatches()).extracting(document -> document.metadata().name())
-                    .containsExactlyInAnyOrderElementsOf(expected);
-            assertThat(result.errorMatches()).extracting(match -> match.document().metadata().name())
-                    .containsExactly("operand-" + unknown);
+            assertThat(result).satisfies(
+                    matches -> assertThat(matches.trueMatches()).extracting(document -> document.metadata().name())
+                            .containsExactlyInAnyOrderElementsOf(expected),
+                    matches -> assertThat(matches.errorMatches())
+                            .extracting(match -> match.document().metadata().name())
+                            .containsExactly("operand-" + unknown));
         }
 
         @Test

@@ -156,7 +156,7 @@ class SmtddNodeAndUniqueTableTests {
             branches.put(Value.of("alpha"), matchedA);
             branches.put(Value.of("beta"), matchedB);
             val node = new EqualityBranch(stubOperand(42L), branches, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY,
-                    bitsetOf(0, 1));
+                    bitsetOf(0, 1), new BitSet());
             val tree = node.toTree();
             assertThat(tree).contains("EQ(").contains("alpha").contains("beta").doesNotContain("default:");
         }
@@ -170,7 +170,8 @@ class SmtddNodeAndUniqueTableTests {
             val branches   = new HashMap<Value, SmtddNode>();
             branches.put(Value.of("x"), matchedA);
             branches.put(Value.of("y"), SmtddUniqueTable.EMPTY);
-            val node = new EqualityBranch(stubOperand(42L), branches, matchedDef, matchedDef, bitsetOf(0));
+            val node = new EqualityBranch(stubOperand(42L), branches, matchedDef, matchedDef, bitsetOf(0),
+                    new BitSet());
             assertThat(node.toTree()).contains("default:");
         }
 
