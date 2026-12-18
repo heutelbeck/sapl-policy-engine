@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.policyset;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.pdp.Decision;
 import io.sapl.ast.Outcome;
 import io.sapl.compiler.expressions.SaplCompilerException;
@@ -119,6 +120,26 @@ class PolicySetCompilerTests {
             val compiled = compilePolicySet(source.toString());
 
             assertThat(compiled.metadata().outcome()).isEqualTo(expected);
+        }
+    }
+
+    @Nested
+    @DisplayName("For-expression static error")
+    class ForExpressionStaticError {
+
+        @Test
+        @DisplayName("a for-expression that fails when compiling is rejected with the message of its error")
+        void whenForExpressionFailsWhenCompilingThenRejectedWithTheMessageOfItsError() {
+            val error = (ErrorValue) compileExpression("1 / 0");
+            assertThatThrownBy(() -> compilePolicySet("""
+                    set "test"
+                    first or abstain errors propagate
+                    for 1 / 0 == 1
+
+                    policy "p"
+                    permit
+                    """)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(ForExpressionCompiler.ERROR_FOR_EXPRESSION_STATIC.formatted(error.message()));
         }
     }
 

@@ -33,7 +33,7 @@ import java.util.List;
 @UtilityClass
 public class ForExpressionCompiler {
     static final String ERROR_FOR_EXPRESSION_RELATIVE_ACCESSOR = "The for-expression contains a top-level relative value accessor (@ or #) outside of any expression that may set its value.";
-    static final String ERROR_FOR_EXPRESSION_STATIC            = "The for-expression statically evaluates to an error: %s.";
+    static final String ERROR_FOR_EXPRESSION_STATIC            = "The for-expression statically evaluates to an error: %s";
     static final String ERROR_FOR_EXPRESSION_STREAM_OPERATOR   = "The for-expression must not contain attributes operators <>!.";
 
     public CompiledExpression compileForExpressionWithSchemas(Expression forExpression,
@@ -70,7 +70,8 @@ public class ForExpressionCompiler {
         val compiledForExpression = NaryBooleanCompiler.compileLazyConjunction(
                 List.of(ExpressionCompiler.compile(forExpression, ctx)), forExpression.location());
         if (compiledForExpression instanceof ErrorValue error) {
-            throw new SaplCompilerException(ERROR_FOR_EXPRESSION_STATIC.formatted(error), forExpression.location());
+            throw new SaplCompilerException(ERROR_FOR_EXPRESSION_STATIC.formatted(error.message()),
+                    forExpression.location());
         }
         if (compiledForExpression instanceof PureOperator po && po.isRelativeExpression()) {
             throw new SaplCompilerException(ERROR_FOR_EXPRESSION_RELATIVE_ACCESSOR, forExpression.location());
