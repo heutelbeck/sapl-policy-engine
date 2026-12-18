@@ -17,6 +17,7 @@
  */
 package io.sapl.test.lang;
 
+import io.sapl.test.TestFailure.SyntaxDiagnostic;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
@@ -31,13 +32,13 @@ class SaplTestErrorListener extends BaseErrorListener {
 
     static final String ERROR_SYNTAX = "%s at line %d:%d";
 
-    private final List<String> errors = new ArrayList<>();
+    private final List<SyntaxDiagnostic> errors = new ArrayList<>();
 
     @Override
     public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine,
             String message, RecognitionException exception) {
         // ANTLR counts the characters of a line from 0.
-        errors.add(ERROR_SYNTAX.formatted(message, line, charPositionInLine + 1));
+        errors.add(new SyntaxDiagnostic(message, line, charPositionInLine + 1));
     }
 
     public boolean hasErrors() {
@@ -45,7 +46,12 @@ class SaplTestErrorListener extends BaseErrorListener {
     }
 
     public List<String> getErrors() {
-        return errors;
+        return errors.stream().map(error -> ERROR_SYNTAX.formatted(error.message(), error.line(), error.column()))
+                .toList();
+    }
+
+    public List<SyntaxDiagnostic> getDiagnostics() {
+        return List.copyOf(errors);
     }
 
 }

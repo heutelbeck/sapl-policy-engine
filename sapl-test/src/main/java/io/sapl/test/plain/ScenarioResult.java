@@ -17,7 +17,11 @@
  */
 package io.sapl.test.plain;
 
+import io.sapl.test.TestFailure;
+import io.sapl.test.TestFailure.ExecutionError;
+import io.sapl.test.TestFailureError;
 import io.sapl.test.coverage.TestCoverageRecord;
+import io.sapl.test.lang.SaplTestSyntaxException;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
@@ -32,7 +36,10 @@ import java.time.Duration;
  * @param status the execution status
  * @param duration the execution duration
  * @param failureMessage failure description if failed/error, null if passed
- * @param failureCause the exception that caused failure, null if passed
+ * @param failureCause the exception that caused failure, null if passed or
+ * if nothing but the failed expectation caused it
+ * @param failure why the scenario did not pass, as data to traverse, null if
+ * passed
  * @param coverage coverage data for this scenario, null if coverage disabled
  */
 public record ScenarioResult(
@@ -43,6 +50,7 @@ public record ScenarioResult(
         Duration duration,
         @Nullable String failureMessage,
         @Nullable Throwable failureCause,
+        @Nullable TestFailure failure,
         @Nullable TestCoverageRecord coverage) {
 
     /**
@@ -50,25 +58,51 @@ public record ScenarioResult(
      */
     public static ScenarioResult passed(String testDocId, String requirement, String scenario, Duration duration,
             @Nullable TestCoverageRecord coverage) {
-        return new ScenarioResult(testDocId, requirement, scenario, TestStatus.PASSED, duration, null, null, coverage);
-    }
-
-    /**
-     * Creates a failed scenario result.
-     */
-    public static ScenarioResult failed(String testDocId, String requirement, String scenario, Duration duration,
-            String message, @Nullable TestCoverageRecord coverage) {
-        return new ScenarioResult(testDocId, requirement, scenario, TestStatus.FAILED, duration, message, null,
+        return new ScenarioResult(testDocId, requirement, scenario, TestStatus.PASSED, duration, null, null, null,
                 coverage);
     }
 
     /**
-     * Creates an error scenario result.
+     * Creates the result of a scenario whose expectation was not met.
+     *
+     * @param testDocId the ID of the test document
+     * @param requirement the name of the requirement
+     * @param scenario the name of the scenario
+     * @param duration the execution duration
+     * @param message the failure as text
+     * @param failure the failure as data
+     * @param coverage the coverage, null if coverage is disabled
+     * @return the failed result
+     */
+    public static ScenarioResult failed(String testDocId, String requirement, String scenario, Duration duration,
+            String message, TestFailure failure, @Nullable TestCoverageRecord coverage) {
+        return new ScenarioResult(testDocId, requirement, scenario, TestStatus.FAILED, duration, message, null, failure,
+                coverage);
+    }
+
+    /**
+     * Creates the result of a scenario that could not run to its end.
+     *
+     * @param testDocId the ID of the test document
+     * @param requirement the name of the requirement
+     * @param scenario the name of the scenario
+     * @param duration the execution duration
+     * @param cause what went wrong
+     * @param coverage the coverage, null if coverage is disabled
+     * @return the error result
      */
     public static ScenarioResult error(String testDocId, String requirement, String scenario, Duration duration,
             Throwable cause, @Nullable TestCoverageRecord coverage) {
         return new ScenarioResult(testDocId, requirement, scenario, TestStatus.ERROR, duration, cause.getMessage(),
-                cause, coverage);
+                cause, failureOf(cause), coverage);
+    }
+
+    private static TestFailure failureOf(Throwable cause) {
+        return switch (cause) {
+        case SaplTestSyntaxException syntax -> new TestFailure.SyntaxError(syntax.diagnostics());
+        case TestFailureError error         -> error.failure();
+        default                             -> ExecutionError.of(cause);
+        };
     }
 
     /**

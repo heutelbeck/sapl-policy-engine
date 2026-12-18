@@ -22,6 +22,8 @@ import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.Value;
 import io.sapl.api.shared.FullyQualifiedName;
+import io.sapl.test.TestFailure.Target;
+import io.sapl.test.TestFailure.VerificationFailure;
 import io.sapl.test.verification.FunctionInvocationRecord;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
@@ -289,7 +291,8 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
         val matchingCount = countMatchingInvocations(functionName, matchers);
         if (!times.verify(matchingCount)) {
-            throw new MockVerificationError(buildVerificationMessage(functionName, times, matchingCount));
+            throw new MockVerificationError(buildVerificationMessage(functionName, times, matchingCount),
+                    new VerificationFailure(Target.FUNCTION, functionName, times, matchingCount, null));
         }
     }
 

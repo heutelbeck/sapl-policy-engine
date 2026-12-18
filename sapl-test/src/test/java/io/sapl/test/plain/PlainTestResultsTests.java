@@ -17,7 +17,11 @@
  */
 package io.sapl.test.plain;
 
+import io.sapl.test.TestFailure;
+import io.sapl.test.TestFailure.Target;
+import io.sapl.test.TestFailure.VerificationFailure;
 import io.sapl.test.coverage.TestCoverageRecord;
+import io.sapl.test.verification.Times;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +34,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("PlainTestResults tests")
 class PlainTestResultsTests {
 
-    private static final Duration DURATION = Duration.ofMillis(50);
+    private static final Duration    DURATION = Duration.ofMillis(50);
+    private static final TestFailure FAILURE  = new VerificationFailure(Target.FUNCTION, "time.now", Times.once(), 0,
+            null);
 
     @Test
     @DisplayName("from factory counts passed scenarios correctly")
@@ -53,7 +59,7 @@ class PlainTestResultsTests {
     @DisplayName("from factory counts failed scenarios correctly")
     void whenScenariosHaveFailures_thenCountsAreCorrect() {
         var results = List.of(ScenarioResult.passed("doc", "req1", "s1", DURATION, null),
-                ScenarioResult.failed("doc", "req1", "s2", DURATION, "failed", null));
+                ScenarioResult.failed("doc", "req1", "s2", DURATION, "failed", FAILURE, null));
 
         var plainResults = PlainTestResults.from(results, Map.of());
 
@@ -87,7 +93,7 @@ class PlainTestResultsTests {
     @DisplayName("from factory counts mixed results correctly")
     void whenScenariosHaveMixedResults_thenCountsAreCorrect() {
         var results = List.of(ScenarioResult.passed("doc", "req1", "s1", DURATION, null),
-                ScenarioResult.failed("doc", "req1", "s2", DURATION, "failed", null),
+                ScenarioResult.failed("doc", "req1", "s2", DURATION, "failed", FAILURE, null),
                 ScenarioResult.error("doc", "req1", "s3", DURATION, new RuntimeException("error"), null));
 
         var plainResults = PlainTestResults.from(results, Map.of());

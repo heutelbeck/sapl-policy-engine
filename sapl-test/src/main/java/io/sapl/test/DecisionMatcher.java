@@ -20,6 +20,8 @@ package io.sapl.test;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
+import io.sapl.test.DecisionExpectation.Check;
+import io.sapl.test.TestFailure.Part;
 import lombok.NonNull;
 
 import java.util.ArrayList;
@@ -49,6 +51,9 @@ import lombok.val;
  * </ul>
  */
 public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
+
+    static final String EXPECTED_ADVICE_PREDICATE     = "Advice matching a predicate.";
+    static final String EXPECTED_OBLIGATION_PREDICATE = "An obligation matching a predicate.";
 
     private final Decision               expectedDecision;
     private final List<Value>            expectedObligations  = new ArrayList<>();
@@ -229,6 +234,40 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
             joiner.add(" containing " + advicePredicates.size() + " advice predicate(s)");
         }
         return joiner.toString();
+    }
+
+    /**
+     * The matcher as checks of the parts of a decision: the decision, the
+     * resource, each obligation and each advice it expects.
+     *
+     * @return the expectation of this matcher
+     */
+    public DecisionExpectation expectation() {
+        val checks = new ArrayList<Check>();
+        checks.add(new Check(Part.DECISION, null, expectedDecision.name(), null,
+                decision -> decision.decision() == expectedDecision));
+        if (expectedResource != null) {
+            val resource = expectedResource;
+            checks.add(new Check(Part.RESOURCE, null, resource.toString(), null,
+                    decision -> resource.equals(decision.resource())));
+        }
+        for (val obligation : expectedObligations) {
+            checks.add(new Check(Part.OBLIGATION, null, obligation.toString(), null,
+                    decision -> !doesNotContainValue(decision.obligations(), obligation)));
+        }
+        for (val predicate : obligationPredicates) {
+            checks.add(new Check(Part.OBLIGATION, null, EXPECTED_OBLIGATION_PREDICATE, null,
+                    decision -> anyValueMatchesPredicate(decision.obligations(), predicate)));
+        }
+        for (val advice : expectedAdvice) {
+            checks.add(new Check(Part.ADVICE, null, advice.toString(), null,
+                    decision -> !doesNotContainValue(decision.advice(), advice)));
+        }
+        for (val predicate : advicePredicates) {
+            checks.add(new Check(Part.ADVICE, null, EXPECTED_ADVICE_PREDICATE, null,
+                    decision -> anyValueMatchesPredicate(decision.advice(), predicate)));
+        }
+        return new DecisionExpectation(describe(), null, checks);
     }
 
     /**

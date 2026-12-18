@@ -23,6 +23,7 @@ import io.github.classgraph.Resource;
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.ReservedIdentifiers;
+import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -31,6 +32,7 @@ import io.sapl.api.pdp.configuration.PdpData;
 import static io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision.ABSTAIN;
 import static io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling.PROPAGATE;
 import static io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode.UNIQUE;
+import static java.util.stream.Collectors.joining;
 
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
@@ -46,7 +48,15 @@ import io.sapl.pdp.configuration.bundle.BundleParser;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.interceptors.ReportTextRenderUtil;
 import io.sapl.pdp.interceptors.VoteReport;
+import io.sapl.test.DecisionExpectation.Check;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatcher;
+import io.sapl.test.TestFailure.DecisionMismatch;
+import io.sapl.test.TestFailure.ExecutionError;
+import io.sapl.test.TestFailure.LastVote;
+import io.sapl.test.TestFailure.NoDecision;
+import io.sapl.test.TestFailure.Part;
+import io.sapl.test.TestFailure.PartMismatch;
+import io.sapl.test.TestFailure.Reason;
 import io.sapl.test.coverage.CoverageAccumulator;
 import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.TestCoverageRecord;
@@ -58,6 +68,7 @@ import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -72,6 +83,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -1109,9 +1121,13 @@ public class SaplTestFixture {
         static final String ERROR_DECISION_NOT_EQUAL               = "Expected: %s%nActual:   %s";
         static final String ERROR_DECISION_NOT_MATCHING            = "Expected: %s%nActual:   %s%nReason:   %s";
         static final String ERROR_DECISION_NOT_MATCHING_PREDICATE  = "Decision did not match predicate.%nActual: %s";
+        static final String ERROR_FIELD_NOT_MATCHING               = "The field '%s' of the %s does not match %s.";
+        static final String ERROR_PART_NOT_MATCHING                = "The %s does not match %s.";
         static final String ERROR_STREAM_COMPLETED_BEFORE_DECISION = "Stream completed before expected decision arrived.";
         static final String ERROR_TIMEOUT_AWAITING_DECISION        = "Timed out awaiting the expected decision. The decision stream stayed open but never emitted within the timeout.";
         static final String ERROR_TIMEOUT_BEFORE_DECISION          = "Timeout reached before expected decision arrived.";
+
+        static final String EXPECTED_PREDICATE = "A decision matching a predicate.";
 
         private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
 
@@ -1123,6 +1139,7 @@ public class SaplTestFixture {
         private final CoverageWriter              coverageWriter;
         private final boolean                     coverageFileWriteEnabled;
         private final AtomicReference<TracedVote> lastTracedVote = new AtomicReference<>();
+        private int                               decisionsReceived;
 
         DecisionResult(Stream<VoteWithCoverage> voteWithCoverageStream,
                 MockingAttributeBroker attributeBroker,
@@ -1145,7 +1162,17 @@ public class SaplTestFixture {
          * @return this decision result for chaining
          */
         public DecisionResult expectDecision(@NonNull AuthorizationDecision expected) {
-            actions.add(new ExpectDecision(expected::equals,
+            val checks      = List.of(
+                    new Check(Part.DECISION, null, expected.decision().name(), null,
+                            actual -> actual.decision() == expected.decision()),
+                    new Check(Part.OBLIGATION, null, expected.obligations().toString(), null,
+                            actual -> expected.obligations().equals(actual.obligations())),
+                    new Check(Part.ADVICE, null, expected.advice().toString(), null,
+                            actual -> expected.advice().equals(actual.advice())),
+                    new Check(Part.RESOURCE, null, expected.resource().toString(), null,
+                            actual -> expected.resource().equals(actual.resource())));
+            val expectation = new DecisionExpectation(expected.toString(), null, checks);
+            actions.add(new ExpectDecision(expectation.expected(), null, expected::equals, expectation::mismatches,
                     actual -> ERROR_DECISION_NOT_EQUAL.formatted(expected, actual)));
             return this;
         }
@@ -1157,8 +1184,24 @@ public class SaplTestFixture {
          * @return this decision result for chaining
          */
         public DecisionResult expectDecisionMatches(@NonNull DecisionMatcher matcher) {
-            actions.add(new ExpectDecision(matcher::test, actual -> ERROR_DECISION_NOT_MATCHING
-                    .formatted(matcher.describe(), actual, matcher.describeMismatch(actual))));
+            val expectation = matcher.expectation();
+            actions.add(new ExpectDecision(expectation.expected(), null, matcher::test, expectation::mismatches,
+                    actual -> ERROR_DECISION_NOT_MATCHING.formatted(matcher.describe(), actual,
+                            matcher.describeMismatch(actual))));
+            return this;
+        }
+
+        /**
+         * Expects the next decision to meet every check of an expectation. A
+         * decision that misses a check fails with the checks it missed.
+         *
+         * @param expectation the checks of the next decision
+         * @return this decision result for chaining
+         */
+        public DecisionResult expectDecision(@NonNull DecisionExpectation expectation) {
+            actions.add(new ExpectDecision(expectation.expected(), expectation.location(), expectation::isMetBy,
+                    expectation::mismatches, actual -> ERROR_DECISION_NOT_MATCHING.formatted(expectation.expected(),
+                            actual, reasons(expectation.mismatches(actual)))));
             return this;
         }
 
@@ -1172,7 +1215,8 @@ public class SaplTestFixture {
          * @return this decision result for chaining
          */
         public DecisionResult expectDecisionMatches(@NonNull Predicate<AuthorizationDecision> predicate) {
-            actions.add(new ExpectDecision(predicate, ERROR_DECISION_NOT_MATCHING_PREDICATE::formatted));
+            actions.add(new ExpectDecision(EXPECTED_PREDICATE, null, predicate, actual -> List.of(),
+                    ERROR_DECISION_NOT_MATCHING_PREDICATE::formatted));
             return this;
         }
 
@@ -1295,17 +1339,17 @@ public class SaplTestFixture {
                 }
                 writeCoverage();
                 return TestResult.success(coverageRecord);
+            } catch (TestFailureError e) {
+                writeCoverage();
+                throw enhanceWithVoteTrace(e);
             } catch (AssertionError e) {
                 writeCoverage();
                 throw enhanceWithVoteTrace(e);
-            } catch (TimeoutException e) {
-                writeCoverage();
-                throw enhanceWithVoteTrace(new AssertionError(ERROR_TIMEOUT_AWAITING_DECISION, e));
             } catch (IllegalStateException | IllegalArgumentException e) {
                 // Usage errors (e.g. emit on an unknown mockId) must fail loudly, not be
                 // folded into a discarded TestResult that leaves the test silently green.
                 writeCoverage();
-                throw enhanceWithVoteTrace(new AssertionError(e.getMessage(), e));
+                throw enhanceWithVoteTrace(new TestFailureError(e.getMessage(), ExecutionError.of(e), e));
             } catch (Exception e) {
                 writeCoverage();
                 return TestResult.failure(e, coverageRecord);
@@ -1314,7 +1358,8 @@ public class SaplTestFixture {
             }
         }
 
-        private void recordCoverage(VoteWithCoverage voteWithCoverage) {
+        private void receiveDecision(VoteWithCoverage voteWithCoverage) {
+            decisionsReceived++;
             lastTracedVote.set(TracedVote.of(voteWithCoverage.vote(), Instant.now()));
             if (coverageAccumulator != null) {
                 coverageAccumulator.recordCoverage(voteWithCoverage);
@@ -1335,49 +1380,90 @@ public class SaplTestFixture {
         }
 
         private AssertionError enhanceWithVoteTrace(AssertionError original) {
-            val tracedVote = lastTracedVote.get();
-            if (tracedVote == null) {
+            val lastVote = lastVote();
+            if (lastVote == null) {
                 return original;
             }
-            val report     = VoteReport.from(tracedVote, "test", AuthorizationSubscription.of("", "", ""));
-            val textReport = ReportTextRenderUtil.textReport(report);
-            val jsonTrace  = ValueJsonMarshaller.toPrettyString(tracedVote.vote().toTrace());
+            return new AssertionError(withVoteTrace(original.getMessage(), lastVote), original);
+        }
 
-            val enhanced = original.getMessage() + "\n\n" + textReport + "\n=== Full Vote Trace (JSON) ===\n"
-                    + jsonTrace;
+        private TestFailureError enhanceWithVoteTrace(TestFailureError original) {
+            val lastVote = lastVote();
+            if (lastVote == null) {
+                return original;
+            }
+            val failure = switch (original.failure()) {
+            case DecisionMismatch mismatch -> mismatch.withLastVote(lastVote);
+            case NoDecision none           -> none.withLastVote(lastVote);
+            case TestFailure other         -> other;
+            };
+            return new TestFailureError(withVoteTrace(original.getMessage(), lastVote), failure, original.getCause());
+        }
 
-            return new AssertionError(enhanced, original);
+        private @Nullable LastVote lastVote() {
+            val tracedVote = lastTracedVote.get();
+            if (tracedVote == null) {
+                return null;
+            }
+            val report = VoteReport.from(tracedVote, "test", AuthorizationSubscription.of("", "", ""));
+            return new LastVote(ReportTextRenderUtil.textReport(report), tracedVote.vote().toTrace());
+        }
+
+        private static String withVoteTrace(String message, LastVote lastVote) {
+            return message + "\n\n" + lastVote.report() + "\n=== Full Vote Trace (JSON) ===\n"
+                    + ValueJsonMarshaller.toPrettyString(lastVote.trace());
+        }
+
+        private static String reasons(List<PartMismatch> mismatches) {
+            return mismatches.stream().map(mismatch -> {
+                val part = mismatch.part().name().toLowerCase(Locale.ROOT);
+                return mismatch.field() == null ? ERROR_PART_NOT_MATCHING.formatted(part, mismatch.expected())
+                        : ERROR_FIELD_NOT_MATCHING.formatted(mismatch.field(), part, mismatch.expected());
+            }).collect(joining(" "));
         }
 
         private sealed interface Action {
             void execute(DecisionResult ctx, Stream<VoteWithCoverage> stream, long deadlineNanos)
-                    throws InterruptedException, TimeoutException;
+                    throws InterruptedException;
         }
 
         private record ExpectDecision(
+                String expected,
+                @Nullable SourceLocation location,
                 Predicate<AuthorizationDecision> matcher,
+                Function<AuthorizationDecision, List<PartMismatch>> mismatches,
                 Function<AuthorizationDecision, String> describeMismatch) implements Action {
             @Override
             public void execute(DecisionResult ctx, Stream<VoteWithCoverage> stream, long deadlineNanos)
-                    throws InterruptedException, TimeoutException {
-                val remaining = remainingTimeout(deadlineNanos);
-                val emission  = stream.awaitNext(remaining);
-                if (emission == null) {
-                    throw new AssertionError(ERROR_STREAM_COMPLETED_BEFORE_DECISION);
+                    throws InterruptedException {
+                val decisionNumber = ctx.decisionsReceived + 1;
+                val remaining      = deadlineNanos - System.nanoTime();
+                if (remaining <= 0L) {
+                    throw noDecision(ERROR_TIMEOUT_BEFORE_DECISION, decisionNumber, Reason.TIMEOUT, null);
                 }
-                ctx.recordCoverage(emission);
+                final VoteWithCoverage emission;
+                try {
+                    emission = stream.awaitNext(Duration.ofNanos(remaining));
+                } catch (TimeoutException e) {
+                    throw noDecision(ERROR_TIMEOUT_AWAITING_DECISION, decisionNumber, Reason.TIMEOUT, e);
+                }
+                if (emission == null) {
+                    throw noDecision(ERROR_STREAM_COMPLETED_BEFORE_DECISION, decisionNumber, Reason.STREAM_COMPLETED,
+                            null);
+                }
+                ctx.receiveDecision(emission);
                 val decision = emission.vote().authorizationDecision();
                 if (!matcher.test(decision)) {
-                    throw new AssertionError(describeMismatch.apply(decision));
+                    val failure = new DecisionMismatch(decisionNumber, expected, location, decision,
+                            mismatches.apply(decision), null);
+                    throw new TestFailureError(describeMismatch.apply(decision), failure, null);
                 }
             }
 
-            private static Duration remainingTimeout(long deadlineNanos) {
-                val remaining = deadlineNanos - System.nanoTime();
-                if (remaining <= 0L) {
-                    throw new AssertionError(ERROR_TIMEOUT_BEFORE_DECISION);
-                }
-                return Duration.ofNanos(remaining);
+            private TestFailureError noDecision(String message, int decisionNumber, Reason reason,
+                    @Nullable Throwable cause) {
+                return new TestFailureError(message, new NoDecision(decisionNumber, expected, location, reason, null),
+                        cause);
             }
         }
 

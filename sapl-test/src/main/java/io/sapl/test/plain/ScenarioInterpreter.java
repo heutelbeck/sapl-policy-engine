@@ -17,32 +17,37 @@
  */
 package io.sapl.test.plain;
 
-import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
 import io.sapl.api.pdp.Decision;
-import io.sapl.test.DecisionMatcher;
+import io.sapl.test.DecisionExpectation;
+import io.sapl.test.DecisionExpectation.Check;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatchers;
 import io.sapl.test.SaplTestFixture;
+import io.sapl.test.TestFailure.Part;
+import io.sapl.test.TestFailureError;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.*;
+import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.misc.Interval;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
-import static io.sapl.test.Matchers.*;
+import static io.sapl.test.Matchers.args;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -82,7 +87,6 @@ public class ScenarioInterpreter {
     static final String ERROR_UNKNOWN_DECISION_TYPE                = "Unknown decision type: %s.";
     static final String ERROR_UNKNOWN_DEFAULT_DECISION             = "Unknown default decision: %s";
     static final String ERROR_UNKNOWN_ERROR_HANDLING               = "Unknown error handling: %s";
-    static final String ERROR_UNKNOWN_MATCHER_TYPE                 = "Unknown matcher type: %s.";
     static final String ERROR_UNKNOWN_VOTING_MODE                  = "Unknown voting mode: %s";
 
     private final TestConfiguration config;
@@ -168,16 +172,23 @@ public class ScenarioInterpreter {
             if (testResult.passed()) {
                 return ScenarioResult.passed(testDoc.id(), requirementName, scenarioName, duration,
                         testResult.coverage());
-            } else {
-                return ScenarioResult.failed(testDoc.id(), requirementName, scenarioName, duration,
-                        testResult.failureMessage(), testResult.coverage());
             }
-        } catch (AssertionError e) {
+            // The fixture reports an exception it did not expect as a failed result,
+            // but the scenario could not run to its end.
+            val failureCause = testResult.failureCause();
+            val cause        = failureCause != null ? failureCause
+                    : new IllegalStateException(testResult.failureMessage());
+            return ScenarioResult.error(testDoc.id(), requirementName, scenarioName, duration, cause,
+                    testResult.coverage());
+        } catch (TestFailureError e) {
             val duration = Duration.ofNanos(System.nanoTime() - startTime);
             val coverage = decisionResult != null ? decisionResult.getCoverageRecord() : null;
-            return ScenarioResult.failed(testDoc.id(), requirementName, scenarioName, duration, e.getMessage(),
-                    coverage);
-        } catch (Exception e) {
+            if (e.failure().isExpectationFailure()) {
+                return ScenarioResult.failed(testDoc.id(), requirementName, scenarioName, duration, e.getMessage(),
+                        e.failure(), coverage);
+            }
+            return ScenarioResult.error(testDoc.id(), requirementName, scenarioName, duration, e, coverage);
+        } catch (AssertionError | Exception e) {
             val duration = Duration.ofNanos(System.nanoTime() - startTime);
             val coverage = decisionResult != null ? decisionResult.getCoverageRecord() : null;
             return ScenarioResult.error(testDoc.id(), requirementName, scenarioName, duration, e, coverage);
@@ -596,53 +607,36 @@ public class ScenarioInterpreter {
         }
     }
 
-    /**
-     * Executes a single expectation.
-     */
     private void executeExpectation(SaplTestFixture.DecisionResult decisionResult, ExpectationContext expectation) {
         switch (expectation) {
-        case SingleExpectationContext single      -> {
-            // expect permit|deny|... [with obligations ...] [with resource ...] [with
-            // advice ...]
-            val matcher = buildDecisionMatcher(single.authorizationDecision());
-            decisionResult.expectDecisionMatches(matcher);
-        }
+        case SingleExpectationContext single      ->
+            decisionResult.expectDecision(decisionExpectation(single, single.authorizationDecision()));
         case MatcherExpectationContext matcherExp ->
-            // expect decision any, is permit, with obligation ..., etc.
-            applyCombinedMatchers(decisionResult, matcherExp.matchers);
-        case StreamExpectationContext streamExp -> {
-            // expect - permit once - deny 2 times - ...
+            decisionResult.expectDecision(matcherExpectation(matcherExp, matcherExp.matchers));
+        case StreamExpectationContext streamExp   -> {
             for (val expectStep : streamExp.expectStep()) {
                 executeExpectStep(decisionResult, expectStep);
             }
         }
-        default                                 -> { /* NO-OP */ }
+        default                                   -> { /* NO-OP */ }
         }
     }
 
-    /**
-     * Executes a single expect step in stream expectations.
-     */
     private void executeExpectStep(SaplTestFixture.DecisionResult decisionResult, ExpectStepContext step) {
         switch (step) {
         case NextDecisionStepContext nextStep           -> {
-            // permit once, deny 2 times
-            val decision = parseDecisionType(nextStep.expectedDecision);
-            val times    = parseNumericAmount(nextStep.amount);
-            val matcher  = createBasicDecisionMatcher(decision);
+            val expectation = new DecisionExpectation(sourceText(nextStep), fromContext(nextStep),
+                    List.of(decisionCheck(nextStep.expectedDecision, nextStep.expectedDecision)));
+            val times       = parseNumericAmount(nextStep.amount);
             for (int i = 0; i < times; i++) {
-                decisionResult.expectDecisionMatches(matcher);
+                decisionResult.expectDecision(expectation);
             }
         }
-        case NextWithDecisionStepContext nextWithStep   -> {
-            // permit with obligation {...}
-            val matcher = buildDecisionMatcher(nextWithStep.expectedDecision);
-            decisionResult.expectDecisionMatches(matcher);
-        }
+        case NextWithDecisionStepContext nextWithStep   ->
+            decisionResult.expectDecision(decisionExpectation(nextWithStep, nextWithStep.expectedDecision));
         case NextWithMatcherStepContext nextMatcherStep ->
-            // decision any, is permit, with obligation ...
-            applyCombinedMatchers(decisionResult, nextMatcherStep.matchers);
-        default -> { /* NO-OP */ }
+            decisionResult.expectDecision(matcherExpectation(nextMatcherStep, nextMatcherStep.matchers));
+        default                                         -> { /* NO-OP */ }
         }
     }
 
@@ -665,157 +659,78 @@ public class ScenarioInterpreter {
         }
     }
 
-    /**
-     * Builds a DecisionMatcher from an authorizationDecision context.
-     */
-    private DecisionMatcher buildDecisionMatcher(AuthorizationDecisionContext ctx) {
-        val decision = parseDecisionType(ctx.decision);
-        val matcher  = createBasicDecisionMatcher(decision);
-
-        // Add obligations if present
-        if (ctx.obligations != null && !ctx.obligations.isEmpty()) {
-            for (val obligationCtx : ctx.obligations) {
-                val obligation = ValueConverter.convert(obligationCtx);
-                matcher.containsObligation(obligation);
-            }
+    // The decision is the one written, and each obligation, the resource and each
+    // advice written is part of it.
+    private DecisionExpectation decisionExpectation(ParserRuleContext expectation, AuthorizationDecisionContext ctx) {
+        val checks = new ArrayList<Check>();
+        checks.add(decisionCheck(ctx.decision, ctx.decision));
+        for (val obligationCtx : ctx.obligations) {
+            val obligation = ValueConverter.convert(obligationCtx);
+            checks.add(new Check(Part.OBLIGATION, null, sourceText(obligationCtx), fromContext(obligationCtx),
+                    decision -> decision.obligations().contains(obligation)));
         }
-
-        // Add resource if present
         if (ctx.resource != null) {
             val resource = ValueConverter.convert(ctx.resource);
-            matcher.withResource(resource);
+            checks.add(new Check(Part.RESOURCE, null, sourceText(ctx.resource), fromContext(ctx.resource),
+                    decision -> resource.equals(decision.resource())));
         }
-
-        // Add advice if present
-        if (ctx.advice != null && !ctx.advice.isEmpty()) {
-            for (val adviceCtx : ctx.advice) {
-                val advice = ValueConverter.convert(adviceCtx);
-                matcher.containsAdvice(advice);
-            }
+        for (val adviceCtx : ctx.advice) {
+            val advice = ValueConverter.convert(adviceCtx);
+            checks.add(new Check(Part.ADVICE, null, sourceText(adviceCtx), fromContext(adviceCtx),
+                    decision -> decision.advice().contains(advice)));
         }
-
-        return matcher;
+        return new DecisionExpectation(sourceText(expectation), fromContext(expectation), checks);
     }
 
-    /**
-     * Applies a decision matcher expectation to the result.
-     * Handles both DecisionMatcher-based and Predicate-based matching.
-     */
-    private void applyDecisionMatcherExpectation(SaplTestFixture.DecisionResult decisionResult,
-            AuthorizationDecisionMatcherContext ctx) {
-        switch (ctx) {
-        case AnyDecisionMatcherContext anyDecisionMatcherContext ->
-            // "any" matches any decision. Use predicate for flexibility.
-            decisionResult.expectDecisionMatches(Objects::nonNull);
-        case IsDecisionMatcherContext isCtx             -> {
-            // is permit|deny|...
-            val decision = parseDecisionType(isCtx.decision);
-            val matcher  = createBasicDecisionMatcher(decision);
-            decisionResult.expectDecisionMatches(matcher);
-        }
-        case HasObligationOrAdviceMatcherContext hasCtx -> {
-            val isObligation = "obligation".equalsIgnoreCase(hasCtx.matcherType.getText());
-            if (isObligation) {
-                decisionResult.expectDecisionMatches(decision -> decision != null
-                        && DecisionMatcherHelper.matchesObligationConstraint(decision, hasCtx.extendedMatcher));
-            } else {
-                decisionResult.expectDecisionMatches(decision -> decision != null
-                        && DecisionMatcherHelper.matchesAdviceConstraint(decision, hasCtx.extendedMatcher));
-            }
-        }
-        case HasResourceMatcherContext resCtx           -> {
-            // with resource [equals|matching]
-            if (resCtx.defaultMatcher != null) {
-                decisionResult.expectDecisionMatches(decision -> decision != null
-                        && !Value.UNDEFINED.equals(decision.resource())
-                        && DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), resCtx.defaultMatcher));
-            } else {
-                // Just "with resource". Check that resource is present (not UNDEFINED).
-                decisionResult.expectDecisionMatches(
-                        decision -> decision != null && !Value.UNDEFINED.equals(decision.resource()));
-            }
-        }
-        default                                         -> throw new IllegalArgumentException(
-                ERROR_UNKNOWN_DECISION_MATCHER.formatted(ctx.getClass().getSimpleName()));
-        }
-    }
-
-    /**
-     * Combines multiple matchers into a single expectation that checks ONE
-     * decision.
-     * This ensures that 'expect is permit, with obligation' checks a single
-     * decision
-     * for BOTH conditions, rather than expecting two separate decisions.
-     */
-    private void applyCombinedMatchers(SaplTestFixture.DecisionResult decisionResult,
+    // One decision meets all matchers, so 'is permit, with obligation' checks both on
+    // the same decision rather than on two decisions.
+    private DecisionExpectation matcherExpectation(ParserRuleContext expectation,
             List<AuthorizationDecisionMatcherContext> matchers) {
-        if (matchers.isEmpty()) {
-            return;
-        }
-        if (matchers.size() == 1) {
-            // Single matcher. Use existing logic.
-            applyDecisionMatcherExpectation(decisionResult, matchers.get(0));
-            return;
-        }
-        // Multiple matchers. Combine into a single predicate.
-        decisionResult.expectDecisionMatches(decision -> {
-            if (decision == null) {
-                return false;
+        val checks = new ArrayList<Check>();
+        for (val matcher : matchers) {
+            switch (matcher) {
+            case AnyDecisionMatcherContext ignored          -> { /* Any decision meets it. */ }
+            case IsDecisionMatcherContext isCtx             -> checks.add(decisionCheck(isCtx, isCtx.decision));
+            case HasObligationOrAdviceMatcherContext hasCtx -> checks.add(constraintCheck(hasCtx));
+            case HasResourceMatcherContext resCtx           -> checks.add(resourceCheck(resCtx));
+            default                                         -> throw new IllegalArgumentException(
+                    ERROR_UNKNOWN_DECISION_MATCHER.formatted(matcher.getClass().getSimpleName()));
             }
-            for (val matcher : matchers) {
-                if (!matchesSingleMatcher(decision, matcher)) {
-                    return false;
-                }
-            }
-            return true;
-        });
+        }
+        return new DecisionExpectation(sourceText(expectation), fromContext(expectation), checks);
     }
 
-    /**
-     * Checks if a decision matches a single matcher context.
-     * Used by applyCombinedMatchers to evaluate each matcher independently.
-     */
-    private boolean matchesSingleMatcher(AuthorizationDecision decision, AuthorizationDecisionMatcherContext ctx) {
-        return switch (ctx) {
-        case AnyDecisionMatcherContext ignored          -> true;
-        case IsDecisionMatcherContext isCtx             -> {
-            val expectedDecision = parseDecisionType(isCtx.decision);
-            yield decision.decision() == expectedDecision;
-        }
-        case HasObligationOrAdviceMatcherContext hasCtx -> {
-            val isObligation = "obligation".equalsIgnoreCase(hasCtx.matcherType.getText());
-            if (isObligation) {
-                yield DecisionMatcherHelper.matchesObligationConstraint(decision, hasCtx.extendedMatcher);
-            } else {
-                yield DecisionMatcherHelper.matchesAdviceConstraint(decision, hasCtx.extendedMatcher);
-            }
-        }
-        case HasResourceMatcherContext resCtx           -> {
-            if (Value.UNDEFINED.equals(decision.resource())) {
-                yield false; // "with resource" requires resource to be present (not UNDEFINED)
-            }
-            if (resCtx.defaultMatcher != null) {
-                yield DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), resCtx.defaultMatcher);
-            }
-            // Just "with resource" means the resource is present.
-            yield true;
-        }
-        default                                         ->
-            throw new IllegalArgumentException(ERROR_UNKNOWN_MATCHER_TYPE.formatted(ctx.getClass().getSimpleName()));
-        };
+    private Check decisionCheck(ParserRuleContext written, AuthorizationDecisionTypeContext ctx) {
+        val expected = parseDecisionType(ctx);
+        return new Check(Part.DECISION, null, expected.name(), fromContext(written),
+                decision -> decision.decision() == expected);
     }
 
-    /**
-     * Creates a basic DecisionMatcher for the given decision type.
-     */
-    private DecisionMatcher createBasicDecisionMatcher(Decision decision) {
-        return switch (decision) {
-        case PERMIT         -> isPermit();
-        case DENY           -> isDeny();
-        case SUSPEND        -> isSuspend();
-        case INDETERMINATE  -> isIndeterminate();
-        case NOT_APPLICABLE -> isNotApplicable();
-        };
+    private static Check constraintCheck(HasObligationOrAdviceMatcherContext ctx) {
+        val extended = ctx.extendedMatcher;
+        val field    = extended instanceof KeyValueObjectMatcherContext keyValue ? unquoteString(keyValue.key.getText())
+                : null;
+        if ("obligation".equalsIgnoreCase(ctx.matcherType.getText())) {
+            return new Check(Part.OBLIGATION, field, sourceText(ctx), fromContext(ctx),
+                    decision -> DecisionMatcherHelper.matchesObligationConstraint(decision, extended));
+        }
+        return new Check(Part.ADVICE, field, sourceText(ctx), fromContext(ctx),
+                decision -> DecisionMatcherHelper.matchesAdviceConstraint(decision, extended));
+    }
+
+    // 'with resource' alone requires a resource, with a matcher the resource must
+    // also match it.
+    private static Check resourceCheck(HasResourceMatcherContext ctx) {
+        val matcher = ctx.defaultMatcher;
+        return new Check(Part.RESOURCE, null, sourceText(ctx), fromContext(ctx),
+                decision -> !Value.UNDEFINED.equals(decision.resource()) && (matcher == null
+                        || DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), matcher)));
+    }
+
+    private static String sourceText(ParserRuleContext ctx) {
+        val start = ctx.getStart();
+        val stop  = ctx.getStop();
+        return start.getInputStream().getText(Interval.of(start.getStartIndex(), stop.getStopIndex()));
     }
 
     /**
@@ -850,31 +765,38 @@ public class ScenarioInterpreter {
      */
     private void executeVerifyBlock(SaplTestFixture fixture, VerifyBlockContext verifyBlock) {
         for (val verifyStep : verifyBlock.verifyStep()) {
-            switch (verifyStep) {
-            case FunctionVerificationContext funcVerify  -> {
-                val functionName = buildFunctionName(funcVerify.functionFullName);
-                val parameters   = buildFunctionParameters(funcVerify.functionParameters());
-                val times        = buildTimes(funcVerify.timesCalled);
-                fixture.getMockingFunctionBroker().verify(functionName, parameters, times);
+            try {
+                executeVerifyStep(fixture, verifyStep);
+            } catch (MockVerificationError error) {
+                throw new MockVerificationError(error, fromContext(verifyStep));
             }
-            case AttributeVerificationContext attrVerify -> {
-                val attrRef = attrVerify.attributeReference();
-                val times   = buildTimes(attrVerify.timesCalled);
+        }
+    }
 
-                if (attrRef instanceof EnvironmentAttributeReferenceContext envAttr) {
-                    val attributeName = buildAttributeName(envAttr.attributeFullName);
-                    val parameters    = buildAttributeParameters(envAttr.attributeParameters());
-                    fixture.getMockingAttributeBroker().verifyEnvironmentAttribute(attributeName, parameters, times);
-                } else if (attrRef instanceof EntityAttributeReferenceContext entityAttr) {
-                    val attributeName = buildAttributeName(entityAttr.attributeFullName);
-                    val entityMatcher = MatcherConverter.convert(entityAttr.entityMatcher);
-                    val parameters    = buildAttributeParameters(entityAttr.attributeParameters());
-                    fixture.getMockingAttributeBroker().verifyAttribute(attributeName, entityMatcher, parameters,
-                            times);
-                }
+    private void executeVerifyStep(SaplTestFixture fixture, VerifyStepContext verifyStep) {
+        switch (verifyStep) {
+        case FunctionVerificationContext funcVerify  -> {
+            val functionName = buildFunctionName(funcVerify.functionFullName);
+            val parameters   = buildFunctionParameters(funcVerify.functionParameters());
+            val times        = buildTimes(funcVerify.timesCalled);
+            fixture.getMockingFunctionBroker().verify(functionName, parameters, times);
+        }
+        case AttributeVerificationContext attrVerify -> {
+            val attrRef = attrVerify.attributeReference();
+            val times   = buildTimes(attrVerify.timesCalled);
+
+            if (attrRef instanceof EnvironmentAttributeReferenceContext envAttr) {
+                val attributeName = buildAttributeName(envAttr.attributeFullName);
+                val parameters    = buildAttributeParameters(envAttr.attributeParameters());
+                fixture.getMockingAttributeBroker().verifyEnvironmentAttribute(attributeName, parameters, times);
+            } else if (attrRef instanceof EntityAttributeReferenceContext entityAttr) {
+                val attributeName = buildAttributeName(entityAttr.attributeFullName);
+                val entityMatcher = MatcherConverter.convert(entityAttr.entityMatcher);
+                val parameters    = buildAttributeParameters(entityAttr.attributeParameters());
+                fixture.getMockingAttributeBroker().verifyAttribute(attributeName, entityMatcher, parameters, times);
             }
-            default                                      -> { /* NO-OP */ }
-            }
+        }
+        default                                      -> { /* NO-OP */ }
         }
     }
 

@@ -17,6 +17,8 @@
  */
 package io.sapl.test.verification;
 
+import java.io.Serializable;
+
 /**
  * Verification mode for asserting invocation counts.
  * <p>
@@ -30,7 +32,7 @@ package io.sapl.test.verification;
  * <li>{@link #between(int, int)}: invocations within range (inclusive)</li>
  * </ul>
  */
-public sealed interface Times {
+public sealed interface Times extends Serializable {
 
     String ERROR_AT_LEAST_NON_NEGATIVE = "AtLeast count must be non-negative, was: %d.";
     String ERROR_AT_MOST_NON_NEGATIVE  = "AtMost count must be non-negative, was: %d.";

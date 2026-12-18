@@ -17,6 +17,10 @@
  */
 package io.sapl.test.plain;
 
+import io.sapl.test.TestFailure.Target;
+import io.sapl.test.TestFailure.VerificationFailure;
+import io.sapl.test.verification.Times;
+
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,7 +56,8 @@ class ScenarioResultTests {
     @DisplayName("failed factory creates failed result with message")
     void whenCreatingFailedThenStatusIsFailed() {
         val message = "assertion failed";
-        val result  = ScenarioResult.failed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, message, null);
+        val failure = new VerificationFailure(Target.FUNCTION, "time.now", Times.once(), 0, null);
+        val result  = ScenarioResult.failed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, message, failure, null);
 
         assertThat(result).satisfies(r -> {
             assertThat(r.status()).isEqualTo(TestStatus.FAILED);
@@ -61,6 +66,7 @@ class ScenarioResultTests {
             assertThat(r.isError()).isFalse();
             assertThat(r.failureMessage()).isEqualTo(message);
             assertThat(r.failureCause()).isNull();
+            assertThat(r.failure()).isEqualTo(failure);
         });
     }
 

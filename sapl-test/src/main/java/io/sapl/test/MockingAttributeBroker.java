@@ -25,6 +25,8 @@ import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatcher;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatchers;
+import io.sapl.test.TestFailure.Target;
+import io.sapl.test.TestFailure.VerificationFailure;
 import io.sapl.test.verification.AttributeInvocationRecord;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
@@ -369,7 +371,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
         val matched = countMatchingInvocations(attributeName, null, matchers, true);
         if (!times.verify(matched)) {
-            throw new MockVerificationError(buildVerificationMessage(attributeName, times, matched));
+            throw new MockVerificationError(buildVerificationMessage(attributeName, times, matched),
+                    new VerificationFailure(Target.ATTRIBUTE, attributeName, times, matched, null));
         }
     }
 
@@ -392,7 +395,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
         val matched = countMatchingInvocations(attributeName, entityMatcher, matchers, false);
         if (!times.verify(matched)) {
-            throw new MockVerificationError(buildVerificationMessage(attributeName, times, matched));
+            throw new MockVerificationError(buildVerificationMessage(attributeName, times, matched),
+                    new VerificationFailure(Target.ATTRIBUTE, attributeName, times, matched, null));
         }
     }
 

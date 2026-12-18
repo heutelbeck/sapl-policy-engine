@@ -17,17 +17,47 @@
  */
 package io.sapl.test.verification;
 
+import io.sapl.api.SaplVersion;
+import io.sapl.api.model.SourceLocation;
+import io.sapl.test.TestFailure.VerificationFailure;
+import io.sapl.test.TestFailureError;
+import org.jspecify.annotations.Nullable;
+
 import java.io.Serial;
 
-import io.sapl.api.SaplVersion;
-import lombok.experimental.StandardException;
-
 /**
- * Exception thrown when mock invocation verification fails.
+ * A function or attribute was not invoked as often as a verification
+ * expects.
  */
-@StandardException
-public class MockVerificationError extends AssertionError {
-
+public class MockVerificationError extends TestFailureError {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
+
+    private final VerificationFailure verification;
+
+    /**
+     * @param message the failure as text
+     * @param verification the failure as data
+     */
+    public MockVerificationError(String message, VerificationFailure verification) {
+        this(message, verification, null);
+    }
+
+    /**
+     * The same failure at the place the verification is written.
+     *
+     * @param original the failure without its place
+     * @param location where the verification is written
+     */
+    public MockVerificationError(MockVerificationError original, SourceLocation location) {
+        this(original.getMessage(),
+                new VerificationFailure(original.verification.target(), original.verification.name(),
+                        original.verification.expected(), original.verification.invocations(), location),
+                original);
+    }
+
+    private MockVerificationError(String message, VerificationFailure verification, @Nullable Throwable cause) {
+        super(message, verification, cause);
+        this.verification = verification;
+    }
 }

@@ -18,6 +18,7 @@
 package io.sapl.test.lang;
 
 import io.sapl.compiler.util.InputStreamUtil;
+import io.sapl.test.TestFailure.SyntaxDiagnostic;
 import io.sapl.compiler.util.TrojanSourceUtil;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
@@ -27,6 +28,7 @@ import lombok.val;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
+import org.jspecify.annotations.Nullable;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -94,14 +96,18 @@ public class SaplTestParser {
         parser.addErrorListener(errorListener);
 
         tokenStream.fill();
-        if (isNestedTooDeeply(tokenStream.getTokens())) {
-            throw new SaplTestException(ERROR_NESTING_TOO_DEEP);
+        val tooDeep = firstTokenNestedTooDeeply(tokenStream.getTokens());
+        if (tooDeep != null) {
+            val diagnostic = new SyntaxDiagnostic(ERROR_NESTING_TOO_DEEP, tooDeep.getLine(),
+                    tooDeep.getCharPositionInLine() + 1);
+            throw new SaplTestSyntaxException(ERROR_NESTING_TOO_DEEP, List.of(diagnostic), null);
         }
 
         val parseTree = parsed(parser);
 
         if (errorListener.hasErrors()) {
-            throw new SaplTestException(ERROR_PARSING_ERRORS.formatted(errorListener.getErrors()));
+            throw new SaplTestSyntaxException(ERROR_PARSING_ERRORS.formatted(errorListener.getErrors()),
+                    errorListener.getDiagnostics(), null);
         }
 
         return parseTree;
@@ -111,11 +117,12 @@ public class SaplTestParser {
         try {
             return parser.saplTest();
         } catch (StackOverflowError e) {
-            throw new SaplTestException(ERROR_NESTING_TOO_DEEP, e);
+            throw new SaplTestSyntaxException(ERROR_NESTING_TOO_DEEP,
+                    List.of(new SyntaxDiagnostic(ERROR_NESTING_TOO_DEEP, 0, 0)), e);
         }
     }
 
-    private static boolean isNestedTooDeeply(List<Token> tokens) {
+    private static @Nullable Token firstTokenNestedTooDeeply(List<Token> tokens) {
         var depth = 0;
         for (val token : tokens) {
             switch (token.getType()) {
@@ -124,10 +131,10 @@ public class SaplTestParser {
             default                                                                 -> { /* not a bracket */ }
             }
             if (depth > MAX_NESTING_DEPTH) {
-                return true;
+                return token;
             }
         }
-        return false;
+        return null;
     }
 
 }
