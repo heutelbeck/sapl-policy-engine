@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * cause the callback to fire once more so the consumer observes the
  * new mailbox state, provided the gate is open after the new bindings.
  * <p>
- * State mutations and reads are guarded by the broker's intrinsic lock.
+ * State mutations and reads are guarded by a private lock of the broker.
  * Callbacks fire outside the lock so consumer-side close, evaluation,
  * or follow-on broker operations don't re-enter under the lock.
  */
@@ -91,6 +91,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     private final Map<String, @Nullable Value>                     registeredPips       = new HashMap<>();
     private final List<AttributeInvocationRecord>                  invocations          = new CopyOnWriteArrayList<>();
     private final AtomicLong                                       sequenceCounter      = new AtomicLong(0);
+    private final Object                                           lock                 = new Object();
     private AttributeBroker                                        delegate;
 
     /**
@@ -110,8 +111,10 @@ public final class MockingAttributeBroker implements AttributeBroker {
      *
      * @param attributeName the fully qualified attribute name
      */
-    public synchronized void register(String attributeName) {
-        registeredPips.put(attributeName, null);
+    public void register(String attributeName) {
+        synchronized (lock) {
+            registeredPips.put(attributeName, null);
+        }
     }
 
     /**
@@ -122,8 +125,10 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @param attributeName the fully qualified attribute name
      * @param initialValue the value bound before the first publication
      */
-    public synchronized void register(String attributeName, Value initialValue) {
-        registeredPips.put(attributeName, initialValue);
+    public void register(String attributeName, Value initialValue) {
+        synchronized (lock) {
+            registeredPips.put(attributeName, initialValue);
+        }
     }
 
     /**
@@ -135,9 +140,11 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @throws IllegalArgumentException if the mock ID is blank or already
      * registered, or the arguments were not created via args()
      */
-    public synchronized void mockEnvironmentAttribute(@NonNull String mockId, @NonNull String attributeName,
+    public void mockEnvironmentAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull SaplTestFixture.Parameters arguments) {
-        mockEnvironmentAttribute(mockId, attributeName, arguments, null);
+        synchronized (lock) {
+            mockEnvironmentAttribute(mockId, attributeName, arguments, null);
+        }
     }
 
     /**
@@ -151,13 +158,15 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @throws IllegalArgumentException if the mock ID is blank or already
      * registered, or the arguments were not created via args()
      */
-    public synchronized void mockEnvironmentAttribute(@NonNull String mockId, @NonNull String attributeName,
+    public void mockEnvironmentAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull SaplTestFixture.Parameters arguments, Value initialValue) {
-        validateMockId(mockId);
-        if (!(arguments instanceof ArgumentMatchers(List<ArgumentMatcher> matchers))) {
-            throw new IllegalArgumentException(ERROR_ARGUMENTS_MUST_USE_ARGS);
+        synchronized (lock) {
+            validateMockId(mockId);
+            if (!(arguments instanceof ArgumentMatchers(List<ArgumentMatcher> matchers))) {
+                throw new IllegalArgumentException(ERROR_ARGUMENTS_MUST_USE_ARGS);
+            }
+            registerMock(attributeName, new AttributeMock(mockId, null, matchers, true), initialValue);
         }
-        registerMock(attributeName, new AttributeMock(mockId, null, matchers, true), initialValue);
     }
 
     /**
@@ -171,9 +180,11 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @throws IllegalArgumentException if the mock ID is blank or already
      * registered, or the arguments were not created via args()
      */
-    public synchronized void mockAttribute(@NonNull String mockId, @NonNull String attributeName,
+    public void mockAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull ArgumentMatcher entityMatcher, @NonNull SaplTestFixture.Parameters arguments) {
-        mockAttribute(mockId, attributeName, entityMatcher, arguments, null);
+        synchronized (lock) {
+            mockAttribute(mockId, attributeName, entityMatcher, arguments, null);
+        }
     }
 
     /**
@@ -189,13 +200,15 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @throws IllegalArgumentException if the mock ID is blank or already
      * registered, or the arguments were not created via args()
      */
-    public synchronized void mockAttribute(@NonNull String mockId, @NonNull String attributeName,
+    public void mockAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull ArgumentMatcher entityMatcher, @NonNull SaplTestFixture.Parameters arguments, Value initialValue) {
-        validateMockId(mockId);
-        if (!(arguments instanceof ArgumentMatchers(List<ArgumentMatcher> matchers))) {
-            throw new IllegalArgumentException(ERROR_ARGUMENTS_MUST_USE_ARGS);
+        synchronized (lock) {
+            validateMockId(mockId);
+            if (!(arguments instanceof ArgumentMatchers(List<ArgumentMatcher> matchers))) {
+                throw new IllegalArgumentException(ERROR_ARGUMENTS_MUST_USE_ARGS);
+            }
+            registerMock(attributeName, new AttributeMock(mockId, entityMatcher, matchers, false), initialValue);
         }
-        registerMock(attributeName, new AttributeMock(mockId, entityMatcher, matchers, false), initialValue);
     }
 
     /**
@@ -207,7 +220,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
      */
     public void emit(@NonNull String mockId, @NonNull Value value) {
         List<SubscriptionImpl> toFire;
-        synchronized (this) {
+        synchronized (lock) {
             if (!mocksById.containsKey(mockId)) {
                 throw new IllegalStateException(ERROR_NO_MOCK_FOR_ID.formatted(mockId));
             }
@@ -236,7 +249,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
         SubscriptionImpl sub;
         boolean          fireImmediately;
-        synchronized (this) {
+        synchronized (lock) {
             sub = new SubscriptionImpl(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
                     listener);
             // bindKeys may synchronously fire delegate callbacks that walk subs to find
@@ -257,18 +270,20 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     @Override
-    public synchronized void close() {
-        for (val sub : subs) {
-            sub.closed = true;
+    public void close() {
+        synchronized (lock) {
+            for (val sub : subs) {
+                sub.closed = true;
+            }
+            subs.clear();
+            for (val fwd : forwards.values()) {
+                fwd.delegateSub.close();
+            }
+            forwards.clear();
+            mailbox.clear();
+            keyToMockId.clear();
+            registeredPips.clear();
         }
-        subs.clear();
-        for (val fwd : forwards.values()) {
-            fwd.delegateSub.close();
-        }
-        forwards.clear();
-        mailbox.clear();
-        keyToMockId.clear();
-        registeredPips.clear();
     }
 
     /**
@@ -277,8 +292,10 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @param mockId the ID of the mock
      * @return true if a mock is registered with the ID
      */
-    public synchronized boolean hasMock(String mockId) {
-        return mocksById.containsKey(mockId);
+    public boolean hasMock(String mockId) {
+        synchronized (lock) {
+            return mocksById.containsKey(mockId);
+        }
     }
 
     /**
@@ -287,19 +304,23 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * @param attributeName the fully qualified attribute name
      * @return true if a mock is registered for the attribute
      */
-    public synchronized boolean hasMockForAttribute(String attributeName) {
-        val list = mocksByName.get(attributeName);
-        return list != null && !list.isEmpty();
+    public boolean hasMockForAttribute(String attributeName) {
+        synchronized (lock) {
+            val list = mocksByName.get(attributeName);
+            return list != null && !list.isEmpty();
+        }
     }
 
     /**
      * Removes all mocks and all recorded invocations.
      */
-    public synchronized void clearAllMocks() {
-        mocksById.clear();
-        mocksByName.clear();
-        currentValueByMockId.clear();
-        clearInvocations();
+    public void clearAllMocks() {
+        synchronized (lock) {
+            mocksById.clear();
+            mocksByName.clear();
+            currentValueByMockId.clear();
+            clearInvocations();
+        }
     }
 
     /**
@@ -494,7 +515,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     private void onDelegateForwardUpdate(AttributeFinderInvocation key,
             Map<AttributeFinderInvocation, AttributeBinding> snap) {
         List<SubscriptionImpl> toFire;
-        synchronized (this) {
+        synchronized (lock) {
             val incoming = snap.get(key);
             if (incoming != null) {
                 mailbox.put(key, incoming);
@@ -649,7 +670,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
 
         @Override
         public void close() {
-            synchronized (MockingAttributeBroker.this) {
+            synchronized (lock) {
                 closed = true;
                 subs.remove(this);
                 releaseKeys(attributeDependencies);
@@ -681,7 +702,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         void requestNotification() {
             Map<AttributeFinderInvocation, AttributeBinding> snapshot;
             AttributeBindingsListener                        cb;
-            synchronized (MockingAttributeBroker.this) {
+            synchronized (lock) {
                 if (closed) {
                     return;
                 }
@@ -693,7 +714,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
                 throw new IllegalStateException(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted(id));
             }
             boolean refire;
-            synchronized (MockingAttributeBroker.this) {
+            synchronized (lock) {
                 if (closed) {
                     return;
                 }

@@ -117,15 +117,15 @@ class SaplTestFixtureTests {
                         (Consumer<SaplTestFixture>) f -> f
                                 .withCombiningAlgorithm(new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE))),
                 arguments("withConfigurationFromDirectory",
-                        (Consumer<SaplTestFixture>) f -> f.withConfigurationFromDirectory("/some/path")),
-                arguments("withConfigFile", (Consumer<SaplTestFixture>) f -> f.withConfigFile("/some/pdp.json")),
+                        (Consumer<SaplTestFixture>) f -> f.withConfigurationFromDirectory("some/path")),
+                arguments("withConfigFile", (Consumer<SaplTestFixture>) f -> f.withConfigFile("some/pdp.json")),
                 arguments("withConfigFileFromResource",
                         (Consumer<SaplTestFixture>) f -> f.withConfigFileFromResource("/some/pdp.json")),
-                arguments("withBundle", (Consumer<SaplTestFixture>) f -> f.withBundle("/some/bundle.saplbundle")),
+                arguments("withBundle", (Consumer<SaplTestFixture>) f -> f.withBundle("some/bundle.saplbundle")),
                 arguments("withBundleFromResource",
                         (Consumer<SaplTestFixture>) f -> f.withBundleFromResource("/some/bundle.saplbundle")),
                 arguments("withVerifiedBundle",
-                        (Consumer<SaplTestFixture>) f -> f.withVerifiedBundle("/some/bundle.saplbundle",
+                        (Consumer<SaplTestFixture>) f -> f.withVerifiedBundle("some/bundle.saplbundle",
                                 securityPolicy)),
                 arguments("withConfigurationFromResources",
                         (Consumer<SaplTestFixture>) f -> f.withConfigurationFromResources("/policies")));
@@ -237,7 +237,7 @@ class SaplTestFixtureTests {
     void whenReadingPolicyFromNonExistentFileThenThrowsException() {
         var fixture = SaplTestFixture.createSingleTest();
 
-        val path = "/non/existent/path.sapl";
+        val path = "non/existent/path.sapl";
 
         assertThatThrownBy(() -> fixture.withPolicyFromFile(path)).isInstanceOf(RuntimeException.class)
                 .hasMessage(SaplTestFixture.ERROR_FAILED_READ_POLICY_FILE.formatted(path));

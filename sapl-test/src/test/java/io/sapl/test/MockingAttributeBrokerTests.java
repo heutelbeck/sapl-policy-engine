@@ -42,6 +42,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -364,7 +366,7 @@ class MockingAttributeBrokerTests {
             broker.open("sub-1", Set.of(envInvocation("a.attr")), bindings -> Set.of(envInvocation("a.attr")));
             broker.open("sub-2", Set.of(envInvocation("b.attr")), bindings -> Set.of(envInvocation("b.attr")));
             val seqs = broker.getInvocations().stream().mapToLong(r -> r.sequenceNumber()).toArray();
-            assertThat(seqs[1]).isGreaterThan(seqs[0]);
+            assertThat(seqs).hasSize(2).isSorted().doesNotHaveDuplicates();
         }
 
         @Test
@@ -530,37 +532,43 @@ class MockingAttributeBrokerTests {
      * subscription's attribute dependencies.
      */
     private static final class FakeDelegateBroker implements AttributeBroker {
-
+        private final Object                                           lock       = new Object();
         private final Map<AttributeFinderInvocation, AttributeBinding> mailbox    = new HashMap<>();
         private final Map<String, FakeSubscription>                    subs       = new HashMap<>();
         final AtomicInteger                                            openCount  = new AtomicInteger(0);
         final AtomicInteger                                            closeCount = new AtomicInteger(0);
 
         @Override
-        public synchronized AttributeDependenciesSubscription open(String authorizationSubscriptionId,
+        public AttributeDependenciesSubscription open(String authorizationSubscriptionId,
                 Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
-            openCount.incrementAndGet();
-            val sub = new FakeSubscription(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
-                    listener);
-            subs.put(authorizationSubscriptionId, sub);
-            if (initialAttributeDependencies.stream().allMatch(mailbox::containsKey)) {
-                notifySync(sub);
+            synchronized (lock) {
+                openCount.incrementAndGet();
+                val sub = new FakeSubscription(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
+                        listener);
+                subs.put(authorizationSubscriptionId, sub);
+                if (initialAttributeDependencies.stream().allMatch(mailbox::containsKey)) {
+                    notifySync(sub);
+                }
+                return sub;
             }
-            return sub;
         }
 
         @Override
-        public synchronized void close() {
-            subs.clear();
-            mailbox.clear();
+        public void close() {
+            synchronized (lock) {
+                subs.clear();
+                mailbox.clear();
+            }
         }
 
-        synchronized void publish(AttributeFinderInvocation invocation, Value value) {
-            mailbox.put(invocation, new AttributeBinding(value, REFERENCE));
-            for (val sub : subs.values()) {
-                if (sub.attributeDependencies.contains(invocation)
-                        && sub.attributeDependencies.stream().allMatch(mailbox::containsKey)) {
-                    notifySync(sub);
+        void publish(AttributeFinderInvocation invocation, Value value) {
+            synchronized (lock) {
+                mailbox.put(invocation, new AttributeBinding(value, REFERENCE));
+                for (val sub : subs.values()) {
+                    if (sub.attributeDependencies.contains(invocation)
+                            && sub.attributeDependencies.stream().allMatch(mailbox::containsKey)) {
+                        notifySync(sub);
+                    }
                 }
             }
         }
@@ -591,7 +599,7 @@ class MockingAttributeBrokerTests {
 
             @Override
             public void close() {
-                synchronized (FakeDelegateBroker.this) {
+                synchronized (lock) {
                     closeCount.incrementAndGet();
                     subs.remove(id);
                 }
@@ -693,6 +701,26 @@ class MockingAttributeBrokerTests {
 
             // Recreate broker for @AfterEach safety.
             broker = new MockingAttributeBroker();
+        }
+    }
+
+    @Nested
+    @DisplayName("Lock")
+    class Lock {
+
+        @Test
+        @DisplayName("code that holds the monitor of the broker does not block the broker")
+        void whenOutsideCodeHoldsTheBrokerMonitorThenTheBrokerStillAnswers() throws Exception {
+            broker.register("test.attr");
+            val executor = Executors.newSingleThreadExecutor();
+            try {
+                synchronized (broker) {
+                    val answer = executor.submit(() -> broker.hasMockForAttribute("test.attr"));
+                    assertThat(answer.get(5, TimeUnit.SECONDS)).isFalse();
+                }
+            } finally {
+                executor.shutdownNow();
+            }
         }
     }
 }

@@ -266,7 +266,7 @@ class FixtureCoverageIntegrationTests {
                 return List.of();
             }
             try (val stream = Files.list(directory)) {
-                return stream.filter(p -> p.getFileName().toString().endsWith(".ndjson")).toList();
+                return stream.filter(p -> p.toString().endsWith(".ndjson")).toList();
             }
         } catch (IOException e) {
             return List.of();
