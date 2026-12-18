@@ -20,11 +20,8 @@ package io.sapl.lsp.sapl;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.RecognitionException;
-import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
@@ -33,6 +30,7 @@ import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
 import io.sapl.grammar.antlr.validation.SAPLValidator;
+import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
 import io.sapl.lsp.core.ParsedDocument;
 import io.sapl.lsp.core.ParsedDocumentGuards;
 import lombok.Getter;
@@ -67,25 +65,21 @@ public final class SAPLParsedDocument implements ParsedDocument {
         var errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
         var toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
 
-        // Create lexer
-        var charStream = CharStreams.fromString(toParse);
-        var lexer      = new SAPLLexer(charStream);
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(new ErrorCollector(errors));
-
-        // Create parser
+        var lexer = new SAPLLexer(CharStreams.fromString(toParse));
         this.tokenStream = new CommonTokenStream(lexer);
-        var parser = new SAPLParser(tokenStream);
-        parser.removeErrorListeners();
-        parser.addErrorListener(new ErrorCollector(errors));
+        var parser   = new SAPLParser(tokenStream);
+        var reporter = SyntaxErrorReporter.attachTo(lexer, parser);
 
-        // Parse
         tokenStream.fill();
         if (DocumentCompiler.isNestedTooDeeply(tokenStream.getTokens())) {
             errors.add(ParsedDocumentGuards.nestingTooDeep());
             this.saplParseTree = emptyDocument();
         } else {
             this.saplParseTree = parseWithNestingGuard(parser, errors);
+            // Their columns count from 1, the positions of the protocol from 0.
+            reporter.syntaxErrors().stream()
+                    .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText()))
+                    .forEach(errors::add);
         }
         this.parseErrors = List.copyOf(errors);
 
@@ -130,26 +124,6 @@ public final class SAPLParsedDocument implements ParsedDocument {
         // concurrent provider requests cannot fill it at the same time.
         tokenStream.fill();
         return tokenStream.getTokens();
-    }
-
-    /**
-     * ANTLR error listener that collects errors into a list.
-     */
-    private static class ErrorCollector extends BaseErrorListener {
-
-        private final List<ParseError> errors;
-
-        ErrorCollector(List<ParseError> errors) {
-            this.errors = errors;
-        }
-
-        @Override
-        public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine,
-                String message, RecognitionException e) {
-            var symbolText = offendingSymbol instanceof Token token ? token.getText() : "";
-            errors.add(new ParseError(line, charPositionInLine, message, symbolText));
-        }
-
     }
 
 }
