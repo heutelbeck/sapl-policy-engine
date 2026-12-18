@@ -78,8 +78,8 @@ public record DisjunctiveFormula(List<ConjunctiveClause> clauses) {
     }
 
     /**
-     * Returns a reduced copy of this formula with unsatisfiable, duplicate, and
-     * subsumed clauses removed.
+     * Reduces this formula for two-valued predicates, removing unsatisfiable,
+     * duplicate, and subsumed clauses.
      * <ul>
      * <li>Unsatisfiable: a clause containing both {@code p} and {@code !p}</li>
      * <li>Duplicate: identical clauses (by set equality)</li>
@@ -90,10 +90,13 @@ public record DisjunctiveFormula(List<ConjunctiveClause> clauses) {
      * @return reduced formula
      */
     public DisjunctiveFormula reduce() {
+        return reduceBySubsumption(clauses.stream().filter(clause -> !clause.isUnsatisfiable()).toList());
+    }
+
+    static DisjunctiveFormula reduceBySubsumption(List<ConjunctiveClause> clauses) {
         val unique  = new ArrayList<>(new HashSet<>(clauses));
         val reduced = new ArrayList<ConjunctiveClause>(unique.size());
-        unique.stream().filter(candidate -> !candidate.isUnsatisfiable() && !isSubsumed(candidate, unique))
-                .forEach(reduced::add);
+        unique.stream().filter(candidate -> !isSubsumed(candidate, unique)).forEach(reduced::add);
         return new DisjunctiveFormula(reduced);
     }
 
