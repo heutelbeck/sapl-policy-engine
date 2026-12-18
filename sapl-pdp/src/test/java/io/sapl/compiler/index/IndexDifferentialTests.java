@@ -33,10 +33,12 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.pdp.Decision;
@@ -191,6 +193,98 @@ class IndexDifferentialTests {
         assertThat(matchedKleene(oracle)).containsExactly("read");
         assertThat(erroredKleene(oracle)).containsExactlyInAnyOrder("first", "second");
         assertComplementMatches(documents, ctx, oracle);
+    }
+
+    @ParameterizedTest(name = "{0} with role {1} is applicable: {2}")
+    @DisplayName("every equality condition on the same operand must hold for the policy to be applicable")
+    @CsvSource(delimiter = '|', textBlock = """
+            subject.role == "doctor"; subject.role == "nurse";                       | doctor | false
+            subject.role == "doctor"; subject.role == "nurse";                       | nurse  | false
+            subject.role == "doctor" && subject.role == "nurse";                     | doctor | false
+            subject.role in ["doctor", "nurse"]; subject.role in ["nurse", "admin"]; | nurse  | true
+            subject.role in ["doctor", "nurse"]; subject.role in ["nurse", "admin"]; | doctor | false
+            subject.role in ["doctor", "nurse"]; subject.role in ["nurse", "admin"]; | admin  | false
+            subject.role == "admin"; subject.role in ["doctor", "nurse"];            | nurse  | false
+            subject.role == "admin"; subject.role in ["doctor", "nurse"];            | admin  | false
+            subject.role == "doctor"; subject.role != "nurse";                       | doctor | true
+            subject.role == "doctor"; subject.role != "doctor";                      | doctor | false
+            {"nurse":true} has subject.role; subject.role in ["doctor", "nurse"];    | doctor | false
+            {"nurse":true} has subject.role; subject.role in ["doctor", "nurse"];    | nurse  | true
+            {"doctor":true} has subject.role; {"nurse":true} has subject.role;       | doctor | false
+            {"doctor":true} has subject.role; subject.role == "nurse";               | doctor | false
+            """)
+    void whenAConjunctionHoldsSeveralEqualitiesOnOneOperandThenIndexesRequireAllOfThem(String body, String role,
+            boolean applicable) {
+        val documents = policies("policy \"p\" permit " + body);
+        val ctx       = subscriptionContext(wrap("{\"role\": \"%s\"}".formatted(role)));
+        assertIndexesClassify(documents, ctx, applicable ? Set.of("p") : Set.of(), Set.of());
+    }
+
+    @ParameterizedTest(name = "subject {0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {"a":"text","b":true,"c":true} | operand-b,operand-c,disjunction | operand-a
+            {"a":true,"b":"text","c":true} | operand-a,operand-c,disjunction | operand-b
+            {"a":true,"b":true,"c":"text"} | operand-a,operand-b,disjunction | operand-c
+            """)
+    @DisplayName("a policy whose operand is true stays applicable when a disjunction shares the operand that fails")
+    void whenADisjunctionSharesItsOperandsAndOneFailsThenEveryTrueOperandStaysApplicable(String subject,
+            String applicable, String failing) {
+        val documents = policies("policy \"operand-a\" permit subject.a", "policy \"operand-b\" permit subject.b",
+                "policy \"operand-c\" permit subject.c",
+                "policy \"disjunction\" permit subject.a || subject.b || subject.c");
+        assertIndexesClassify(documents, subscriptionContext(wrap(subject)), names(applicable), names(failing));
+    }
+
+    @ParameterizedTest(name = "subject {0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {}                | visitor           |
+            {"key":3}         | badge             | directory
+            {"key":null}      | visitor           | directory
+            {"key":false}     | visitor           | directory
+            {"key":"staff"}   | directory,visitor |
+            {"key":"unknown"} | visitor           |
+            """)
+    @DisplayName("a has condition keeps its key type error beside equality conditions on the same operand")
+    void whenKeyMembershipSharesAnOperandWithEqualityThenEachPolicyKeepsItsOwnResult(String subject, String applicable,
+            String failing) {
+        val documents = policies("""
+                policy "directory" permit {"operator":true,"staff":false} has subject.key;
+                """, """
+                policy "badge" permit subject.key == 3;
+                """, """
+                policy "visitor" permit subject.key != 3;
+                """, """
+                policy "restricted" permit {"staff":false} has subject.key && subject.enabled == true;
+                """);
+        assertIndexesClassify(documents, subscriptionContext(wrap(subject)), names(applicable), names(failing));
+    }
+
+    private static Set<String> names(String commaSeparated) {
+        return commaSeparated == null ? Set.of() : Set.of(commaSeparated.split(","));
+    }
+
+    private record Classification(Set<String> applicable, Set<String> failing) {
+        static Classification of(PolicyMatches matches) {
+            return new Classification(matchedKleene(matches), erroredKleene(matches));
+        }
+    }
+
+    /**
+     * Asserts the applicable and failing policies the domain expects, first
+     * against the naive index as the oracle, then against both search paths of
+     * every other index.
+     */
+    private static void assertIndexesClassify(List<CompiledDocument> documents, EvaluationContext ctx,
+            Set<String> applicable, Set<String> failing) {
+        val expected = new Classification(applicable, failing);
+        assertThat(Classification.of(NaivePolicyIndex.create(documents).matchKleene(ctx))).as("naive oracle")
+                .isEqualTo(expected);
+        assertAll(Stream.of(CanonicalPolicyIndex.create(documents), SmtddPolicyIndex.create(documents, 0))
+                .flatMap(index -> Stream.<Executable>of(
+                        () -> assertThat(Classification.of(index.matchKleene(ctx)))
+                                .as("%s matchKleene", index.getClass().getSimpleName()).isEqualTo(expected),
+                        () -> assertThat(Classification.of(collectKleeneWhile(index, ctx)))
+                                .as("%s matchKleeneWhile", index.getClass().getSimpleName()).isEqualTo(expected))));
     }
 
     private static void assertComplementMatches(List<CompiledDocument> documents, EvaluationContext ctx,
