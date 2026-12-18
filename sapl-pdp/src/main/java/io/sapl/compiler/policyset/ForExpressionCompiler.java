@@ -64,9 +64,11 @@ public class ForExpressionCompiler {
         // A for-expression is a single Boolean condition. Wrapping it in a one-operand n-ary
         // AND coerces a non-Boolean result to a type error (identical to a body
         // condition) while leaving the Boolean structure transparent to the index.
-        val compiledForExpression = forExpression == null ? Value.TRUE
-                : NaryBooleanCompiler.compileLazyConjunction(List.of(ExpressionCompiler.compile(forExpression, ctx)),
-                        forExpression.location());
+        if (forExpression == null) {
+            return Value.TRUE;
+        }
+        val compiledForExpression = NaryBooleanCompiler.compileLazyConjunction(
+                List.of(ExpressionCompiler.compile(forExpression, ctx)), forExpression.location());
         if (compiledForExpression instanceof ErrorValue error) {
             throw new SaplCompilerException(ERROR_FOR_EXPRESSION_STATIC.formatted(error), forExpression.location());
         }

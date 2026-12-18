@@ -132,31 +132,53 @@ public interface CoverageVoter {
     }
 
     /**
-     * Body value resolved to {@link Value#TRUE}: dispatch to
-     * {@code constraintsVoter}, merge its attribute dependencies, wrap as
-     * {@link VoteResultWithCoverage}. Body value resolved to
-     * {@link ErrorValue}: emit error vote with the accumulated body
-     * coverage. Body value resolved to {@link Value#FALSE}: emit abstain
-     * vote with the accumulated body coverage. The coverage holds where the
-     * policy is written and the decision of its vote.
+     * The voter of a single policy. Its body conditions, the voter of its
+     * constraints, its metadata and where it is written are fixed when the
+     * policy compiles.
      */
-    static VoteResultWithCoverage finishWithVote(Value bodyValue, AttributeDependencies attributeDependencies,
-            List<Coverage.ConditionHit> schemaHits, List<Coverage.ConditionHit> hits, long totalConditions,
-            Voter constraintsVoter, VoterMetadata metadata, SourceLocation location, EvaluationContext ctx) {
-        final Vote vote;
-        if (bodyValue instanceof ErrorValue err) {
-            vote = Vote.error(err, metadata);
-        } else if (Value.FALSE.equals(bodyValue)) {
-            vote = Vote.abstain(metadata);
-        } else {
-            val constraintsResult = constraintsVoter.evaluate(ctx);
-            mergeAttributeDependencies(attributeDependencies, constraintsResult.attributeDependencies());
-            vote = constraintsResult.vote();
+    interface PolicyBodyVoter extends CoverageVoter {
+
+        List<IndexedCompiledCondition> bodyConditions();
+
+        Voter constraintsVoter();
+
+        VoterMetadata metadata();
+
+        SourceLocation location();
+
+        /**
+         * Body value resolved to {@link Value#TRUE}: dispatch to
+         * {@code constraintsVoter}, merge its attribute dependencies, wrap as
+         * {@link VoteResultWithCoverage}. Body value resolved to
+         * {@link ErrorValue}: emit error vote with the accumulated body
+         * coverage. Body value resolved to {@link Value#FALSE}: emit abstain
+         * vote with the accumulated body coverage. The coverage holds where the
+         * policy is written and the decision of its vote.
+         *
+         * @param bodyValue the value the body resolved to
+         * @param attributeDependencies the attribute dependencies gathered so far
+         * @param schemaHits the hits of the enforced schemas
+         * @param hits the hits of the conditions
+         * @param ctx the evaluation context
+         * @return the vote with the coverage of the body
+         */
+        default VoteResultWithCoverage finishWithVote(Value bodyValue, AttributeDependencies attributeDependencies,
+                List<Coverage.ConditionHit> schemaHits, List<Coverage.ConditionHit> hits, EvaluationContext ctx) {
+            final Vote vote;
+            if (bodyValue instanceof ErrorValue err) {
+                vote = Vote.error(err, metadata());
+            } else if (Value.FALSE.equals(bodyValue)) {
+                vote = Vote.abstain(metadata());
+            } else {
+                val constraintsResult = constraintsVoter().evaluate(ctx);
+                mergeAttributeDependencies(attributeDependencies, constraintsResult.attributeDependencies());
+                vote = constraintsResult.vote();
+            }
+            val decision       = vote == null ? null : vote.authorizationDecision().decision();
+            val policyCoverage = new Coverage.PolicyCoverage(metadata(), location(), decision,
+                    new Coverage.BodyCoverage(schemaHits, hits, bodyConditions().size()));
+            return new VoteResultWithCoverage(new VoteResult(vote, attributeDependencies), policyCoverage);
         }
-        val decision       = vote == null ? null : vote.authorizationDecision().decision();
-        val policyCoverage = new Coverage.PolicyCoverage(metadata, location, decision,
-                new Coverage.BodyCoverage(schemaHits, hits, totalConditions));
-        return new VoteResultWithCoverage(new VoteResult(vote, attributeDependencies), policyCoverage);
     }
 
     /**
@@ -206,7 +228,7 @@ public interface CoverageVoter {
             List<IndexedCompiledCondition> bodyConditions,
             Voter constraintsVoter,
             VoterMetadata metadata,
-            SourceLocation location) implements CoverageVoter {
+            SourceLocation location) implements PolicyBodyVoter {
 
         @Override
         public List<? extends CompiledDocument> documents() {
@@ -239,16 +261,14 @@ public interface CoverageVoter {
                 val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
                 recordHit(condition, v, ctx, schemaHits, hits);
                 if (Value.FALSE.equals(v)) {
-                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, totalConditions,
-                            constraintsVoter, metadata, location, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, ctx);
                 }
                 if (v instanceof ErrorValue && firstError == null) {
                     firstError = v;
                 }
             }
             val bodyValue = firstError != null ? firstError : Value.TRUE;
-            return finishWithVote(bodyValue, attributeDependencies, schemaHits, hits, totalConditions, constraintsVoter,
-                    metadata, location, ctx);
+            return finishWithVote(bodyValue, attributeDependencies, schemaHits, hits, ctx);
         }
     }
 
@@ -256,7 +276,7 @@ public interface CoverageVoter {
             List<IndexedCompiledCondition> bodyConditions,
             Voter constraintsVoter,
             VoterMetadata metadata,
-            SourceLocation location) implements CoverageVoter {
+            SourceLocation location) implements PolicyBodyVoter {
 
         @Override
         public List<? extends CompiledDocument> documents() {
@@ -296,8 +316,7 @@ public interface CoverageVoter {
                 val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
                 recordHit(condition, v, ctx, schemaHits, hits);
                 if (Value.FALSE.equals(v)) {
-                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, totalConditions,
-                            constraintsVoter, metadata, location, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, ctx);
                 }
                 if (v instanceof ErrorValue && firstError == null) {
                     firstError = v;
@@ -320,16 +339,14 @@ public interface CoverageVoter {
                 val coerced   = StratifiedBooleanOperationCompiler.asBoolean(v, condition.location());
                 hits.add(new Coverage.ConditionHit(coerced, condition.location(), condition.statementId()));
                 if (Value.FALSE.equals(coerced)) {
-                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, totalConditions,
-                            constraintsVoter, metadata, location, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, schemaHits, hits, ctx);
                 }
                 if (coerced instanceof ErrorValue && firstError == null) {
                     firstError = coerced;
                 }
             }
             val bodyValue = firstError != null ? firstError : Value.TRUE;
-            return finishWithVote(bodyValue, attributeDependencies, schemaHits, hits, totalConditions, constraintsVoter,
-                    metadata, location, ctx);
+            return finishWithVote(bodyValue, attributeDependencies, schemaHits, hits, ctx);
         }
     }
 

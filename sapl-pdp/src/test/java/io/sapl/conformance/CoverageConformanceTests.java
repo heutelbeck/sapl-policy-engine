@@ -182,8 +182,8 @@ class CoverageConformanceTests {
         val unbound  = evaluationContext(DEFAULT_SUBSCRIPTION);
         for (val othersUndefined : List.of(false, true)) {
             val at       = coverageCase.origin() + " " + given + (othersUndefined ? " first" : " fixed");
-            val voteLine = othersUndefined ? lines.get(3) : lines.get(0);
-            val hitsLine = othersUndefined ? lines.get(4) : lines.get(1);
+            val voteLine = lines.get(othersUndefined ? 3 : 0);
+            val hitsLine = lines.get(othersUndefined ? 4 : 1);
             val covered  = Covered.of(voters, voters.bound(unbound, assigned, othersUndefined), at, failures);
             compareVote(at, covered, voteLine, failures);
             if (!(covered
@@ -208,8 +208,8 @@ class CoverageConformanceTests {
         val unbound  = evaluationContext(DEFAULT_SUBSCRIPTION);
         for (val othersUndefined : List.of(false, true)) {
             val at           = coverageCase.origin() + " " + given + (othersUndefined ? " first" : " fixed");
-            val voteLine     = othersUndefined ? lines.get(4) : lines.get(1);
-            val coverageLine = othersUndefined ? lines.get(5) : lines.get(2);
+            val voteLine     = lines.get(othersUndefined ? 4 : 1);
+            val coverageLine = lines.get(othersUndefined ? 5 : 2);
             val covered      = Covered.of(voters, voters.bound(unbound, assigned, othersUndefined), at, failures);
             compareVote(at, covered, voteLine, failures);
             val yielded = coverageValue(covered.coverage());

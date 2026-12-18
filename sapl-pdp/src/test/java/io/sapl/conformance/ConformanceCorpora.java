@@ -78,6 +78,7 @@ import java.util.stream.Stream;
 class ConformanceCorpora {
 
     static final String     DOCUMENT_SEPARATOR = "--- document ---";
+    static final String     ERROR_FIELD        = "The corpus entry has no field '%s' of the expected kind.";
     static final String     HEADING            = "=== ";
     static final JsonMapper MAPPER             = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
@@ -198,9 +199,12 @@ class ConformanceCorpora {
     }
 
     static CompiledPdp compiledConfiguration(Case configurationCase, boolean lowLatency) {
-        val split     = configurationCase.document().split("\n", 2);
-        val header    = (ObjectValue) json(split[0]);
-        val algorithm = combiningAlgorithm((ObjectValue) header.get("algorithm"));
+        val split  = configurationCase.document().split("\n", 2);
+        val header = (ObjectValue) json(split[0]);
+        if (!(header.get("algorithm") instanceof ObjectValue algorithmField)) {
+            throw new IllegalArgumentException(ERROR_FIELD.formatted("algorithm"));
+        }
+        val algorithm = combiningAlgorithm(algorithmField);
         val variables = header.get("variables") instanceof ObjectValue object ? object : Value.EMPTY_OBJECT;
         val documents = new ArrayList<String>();
         if (split.length > 1) {
@@ -274,7 +278,10 @@ class ConformanceCorpora {
     }
 
     private static String text(ObjectValue object, String key) {
-        return ((TextValue) object.get(key)).value();
+        if (object.get(key) instanceof TextValue(var value)) {
+            return value;
+        }
+        throw new IllegalArgumentException(ERROR_FIELD.formatted(key));
     }
 
     /**

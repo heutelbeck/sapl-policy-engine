@@ -62,7 +62,8 @@ public class TrojanSourceUtil {
         val errors = new ArrayList<ValidationError>();
         var line   = 1;
         var column = 1;
-        for (var offset = 0; offset < source.length();) {
+        var offset = 0;
+        while (offset < source.length()) {
             val codePoint = source.codePointAt(offset);
             offset += Character.charCount(codePoint);
             if (codePoint == '\n') {
