@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -80,6 +81,18 @@ class TrojanSourceUtilTests {
                 arguments('\u202E', "right-to-left override"), arguments('\u2066', "left-to-right isolate"),
                 arguments('\u2067', "right-to-left isolate"), arguments('\u2068', "first strong isolate"),
                 arguments('\u2069', "pop directional isolate"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            a line feed                  | policy "p"\\npermit "\u202E"
+            a carriage return            | policy "p"\\rpermit "\u202E"
+            a carriage return and a feed | policy "p"\\r\\npermit "\u202E"
+            """)
+    @DisplayName("a carriage return, a line feed and both together each end a line, as the parser counts them")
+    void whenLinesEndInAnyLineBreakThenTheErrorIsReportedOnTheLineTheParserCounts(String lineBreak, String document) {
+        assertThat(bidirectionalControlErrors(document.translateEscapes()))
+                .extracting(ValidationError::line, ValidationError::column).containsExactly(tuple(2, 9));
     }
 
     @Test

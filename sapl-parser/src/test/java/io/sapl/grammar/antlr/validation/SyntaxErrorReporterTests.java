@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,7 +35,10 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CodePointBuffer;
+import org.antlr.v4.runtime.CodePointCharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
@@ -104,8 +108,11 @@ class SyntaxErrorReporterTests {
                 arguments("a misspelled keyword policy", "polcy \"p\" permit", ERROR_MISSING_POLICY_HEADER, 1, 1),
                 arguments("a second policy outside a policy set", "policy \"a\" permit\npolicy \"b\" deny",
                         ERROR_SECOND_POLICY, 2, 1),
-                arguments("the keyword where of SAPL 3", "policy \"p\" permit where subject.a == 1;",
-                        ERROR_WHERE_KEYWORD, 1, 19),
+                arguments("the keyword where of SAPL 3 directly after the effect",
+                        "policy \"p\" permit where subject.a == 1;", ERROR_WHERE_AFTER_EFFECT, 1, 19),
+                arguments("the keyword where of SAPL 3 after a condition",
+                        "policy \"p\"\npermit action == \"read\"\nwhere\n    subject.role == \"doctor\";",
+                        ERROR_WHERE_AFTER_CONDITION, 3, 1),
                 arguments("a keyword as the name of a variable", "policy \"p\" permit var for = 1;",
                         ERROR_KEYWORD_AS_NAME.formatted("for"), 1, 23),
                 arguments("a subscription element as the name of a variable", "policy \"p\" permit var subject = 1;",
@@ -308,7 +315,16 @@ class SyntaxErrorReporterTests {
                 arguments("an unknown character", "policy \"p\" permit subject.a ~ 1;",
                         ERROR_UNEXPECTED_CHARACTER.formatted("~", SaplSyntax.SAPL.languageName()), 1, 29),
                 arguments("a key with letters beyond ASCII", "policy \"p\" permit subject.gr\u00F6\u00DFe > 180;",
-                        ERROR_INVALID_NAME.formatted("gr\u00F6\u00DFe"), 1, 27),
+                        ERROR_INVALID_KEY.formatted("gr\u00F6\u00DFe", "subject[\"gr\u00F6\u00DFe\"]"), 1, 27),
+                arguments("a key with letters beyond ASCII after a subscript",
+                        "policy \"p\" permit subject.roles[0].\u00E9t\u00E9 > 180;",
+                        ERROR_INVALID_KEY.formatted("\u00E9t\u00E9", "subject.roles[0][\"\u00E9t\u00E9\"]"), 1, 36),
+                arguments("a key with letters beyond ASCII after a recursive descent",
+                        "policy \"p\" permit subject..\u00E9t\u00E9 > 180;",
+                        ERROR_INVALID_NAME.formatted("\u00E9t\u00E9"), 1, 28),
+                arguments("a key with letters beyond ASCII after a dot and a space",
+                        "policy \"p\" permit subject. \u00E9t\u00E9 > 180;",
+                        ERROR_INVALID_NAME.formatted("\u00E9t\u00E9"), 1, 28),
                 arguments("a variable name with letters beyond ASCII", "policy \"p\" permit var gr\u00F6\u00DFe = 1;",
                         ERROR_INVALID_NAME.formatted("gr\u00F6\u00DFe"), 1, 23),
                 arguments("a variable name that starts with a letter beyond ASCII",
@@ -388,6 +404,36 @@ class SyntaxErrorReporterTests {
                 .noneMatch(error -> PARSER_GENERATOR_WORDING.matcher(error.message()).find());
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("documentsWithWideCharacters")
+    @DisplayName("a document read in UTF-16 code units, as the language server reads it, gets the same errors with columns in code units")
+    void whenDocumentIsReadInCodeUnitsThenItGetsTheSameErrorsWithColumnsInCodeUnits(String description,
+            String document) {
+        val inCodeUnits = syntaxErrorsOf(document).stream().map(error -> new SyntaxError(error.message(), error.line(),
+                document.offsetByCodePoints(0, error.column() - 1) + 1, error.offendingText())).toList();
+        assertThat(syntaxErrorsOf(inCodeUnits(document))).isNotEmpty().isEqualTo(inCodeUnits);
+    }
+
+    static Stream<Arguments> documentsWithWideCharacters() {
+        val wide   = "\uD83D\uDE00";
+        val letter = "\uD840\uDC00";
+        return Stream.of(arguments("an unknown wide character", "policy \"p\" permit " + wide + ";"),
+                arguments("an unknown wide character after a name", "policy \"p\" permit subject.a" + wide + " == 1;"),
+                arguments("a name of a letter beyond the Basic Multilingual Plane",
+                        "policy \"p\" permit subject." + letter + " == 1;"),
+                arguments("a name with a letter beyond the Basic Multilingual Plane inside",
+                        "policy \"p\" permit subject.a" + letter + "b == 1;"),
+                arguments("a name with a letter beyond ASCII after a wide character",
+                        "policy \"" + wide + "\" permit subject.gr\u00F6\u00DFe == 1;"),
+                arguments("an invalid escape after a wide character in a string",
+                        "policy \"" + wide + "\" permit \"" + wide + "\\q\";"),
+                arguments("an invalid escape after a wide character in a name in backticks",
+                        "policy \"" + wide + "\" permit `" + wide + "\\q` == 1;"),
+                arguments("a string not closed after a wide character", "policy \"" + wide + "\" permit \"" + wide),
+                arguments("a typographic quote around a wide character",
+                        "policy \"" + wide + "\" permit \u201C" + wide + "\u201D;"));
+    }
+
     // Each cut of the document before one of its tokens, and the document without
     // one of its tokens.
     private static List<String> brokenVariantsOf(String document) {
@@ -406,7 +452,16 @@ class SyntaxErrorReporterTests {
     }
 
     private static List<SyntaxError> syntaxErrorsOf(String document) {
-        val lexer       = new SAPLLexer(CharStreams.fromString(document));
+        return syntaxErrorsOf(CharStreams.fromString(document));
+    }
+
+    /** The document as the language server reads it, one index per UTF-16 code unit. */
+    private static CharStream inCodeUnits(String document) {
+        return CodePointCharStream.fromBuffer(CodePointBuffer.withChars(CharBuffer.wrap(document.toCharArray())));
+    }
+
+    private static List<SyntaxError> syntaxErrorsOf(CharStream document) {
+        val lexer       = new SAPLLexer(document);
         val tokenStream = new CommonTokenStream(lexer);
         val parser      = new SAPLParser(tokenStream);
         val reporter    = SyntaxErrorReporter.attachTo(lexer, parser);

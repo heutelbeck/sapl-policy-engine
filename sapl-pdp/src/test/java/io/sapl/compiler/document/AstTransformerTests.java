@@ -331,6 +331,21 @@ class AstTransformerTests {
     }
 
     @Nested
+    @DisplayName("schema statements")
+    class SchemaStatementTests {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = { "first schema {} policy \"p\" permit | 1",
+                "subject schema {}\\nfirst schema {} policy \"p\" permit | 2" })
+        @DisplayName("a schema for something that is not an element of the subscription is refused at that name")
+        void whenSchemaIsForNoSubscriptionElementThenDocumentIsRefusedAtTheName(String definition, int line) {
+            assertThat(DocumentCompiler.parseDocument(definition.translateEscapes()).validationErrors())
+                    .extracting(ValidationError::message, ValidationError::line, ValidationError::column)
+                    .containsExactly(tuple(AstTransformer.ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT, line, 1));
+        }
+    }
+
+    @Nested
     @DisplayName("qualified names of functions and attribute finders")
     class QualifiedNameTests {
 

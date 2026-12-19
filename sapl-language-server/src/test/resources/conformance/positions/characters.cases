@@ -1,0 +1,54 @@
+Places after characters that take more than one UTF-8 byte or more than one UTF-16 code unit,
+and after characters that are more than one code point or invisible.
+
+=== a character beyond the Basic Multilingual Plane before a syntax error
+policy "<U+1F600>" permit subject.a == ;
+---
+error '==' offset=31 line=1 code-points=29 utf-16=30 utf-8=32
+
+=== a character beyond the Basic Multilingual Plane before a variable
+policy "<U+1F600>" permit var name = 1; name == 1;
+---
+variable 'name' offset=25 line=1 code-points=23 utf-16=24 utf-8=26
+variable 'name' offset=35 line=1 code-points=33 utf-16=34 utf-8=36
+end '' offset=45 line=1 code-points=43 utf-16=44 utf-8=46
+
+=== characters beyond the Basic Multilingual Plane before a function
+policy "<U+1F600><U+1F600><U+1F600><U+1F600><U+1F600><U+1F600><U+1F600><U+1F600>" permit standard.length("a") > 0;
+---
+function 'length' offset=58 line=1 code-points=35 utf-16=43 utf-8=59
+end '' offset=74 line=1 code-points=51 utf-16=59 utf-8=75
+
+=== characters beyond the Basic Multilingual Plane before the name a completion is asked for
+policy "<U+1F600><U+1F600><U+1F600><U+1F600><U+1F600><U+1F600><U+1F600><U+1F600>" permit su
+---
+cursor '' offset=51 line=1 code-points=28 utf-16=36 utf-8=52
+
+=== a CJK character beyond the Basic Multilingual Plane before a syntax error
+policy "<U+20000>" permit subject.a == ;
+---
+error '==' offset=31 line=1 code-points=29 utf-16=30 utf-8=32
+
+=== a letter with a combining accent before a variable
+policy "e<U+0301>" permit var name = 1; name == 1;
+---
+variable 'name' offset=24 line=1 code-points=24 utf-16=24 utf-8=25
+variable 'name' offset=34 line=1 code-points=34 utf-16=34 utf-8=35
+end '' offset=44 line=1 code-points=44 utf-16=44 utf-8=45
+
+=== a tab before a syntax error
+policy "p"<U+0009>permit subject.a == ;
+---
+error '==' offset=28 line=1 code-points=29 utf-16=29 utf-8=29
+
+=== a byte order mark at the start
+<U+FEFF>policy "p" permit subject.a == ;
+---
+error '<U+FEFF>' offset=0 line=1 code-points=1 utf-16=1 utf-8=1
+error '==' offset=31 line=1 code-points=30 utf-16=30 utf-8=32
+
+=== characters beyond the Basic Multilingual Plane on the last line
+policy "p"
+permit "<U+1F600>" == "<U+1F600>";
+---
+end '' offset=35 line=2 code-points=19 utf-16=21 utf-8=25

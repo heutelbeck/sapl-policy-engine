@@ -24,6 +24,7 @@ import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
@@ -36,6 +37,9 @@ import lombok.val;
 
 /** The syntax of SAPL documents. */
 final class SaplSyntax extends Syntax {
+
+    /** A path before a key is quoted in a hint up to this many characters. */
+    private static final int MAX_QUOTED_PATH_CHARACTERS = 100;
 
     static final SaplSyntax SAPL = new SaplSyntax();
 
@@ -120,6 +124,35 @@ final class SaplSyntax extends Syntax {
             return admittedAfter(slicing.arraySlicingStep());
         }
         return expected;
+    }
+
+    /**
+     * After a dot the name is a key, and a key of any text can be selected as a
+     * string. The hint quotes the path before the dot, unless it is too long to
+     * quote or spans several lines, where it would not read as an example.
+     */
+    @Override
+    String invalidName(CharStream source, List<Token> tokensBefore, int nameStart, String name) {
+        val window    = new ArrayList<Token>();
+        var truncated = false;
+        for (var index = tokensBefore.size() - 1; index >= 0 && !truncated; index--) {
+            val token = tokensBefore.get(index);
+            truncated = token.getStartIndex() < nameStart - MAX_QUOTED_PATH_CHARACTERS;
+            // The beginning of the name in ASCII letters is a token of its own.
+            val beforeTheName = token.getStartIndex() < nameStart;
+            if (!truncated && beforeTheName && token.getChannel() == Token.DEFAULT_CHANNEL) {
+                window.addFirst(token);
+            }
+        }
+        if (window.isEmpty() || window.getLast().getType() != DOT || window.getLast().getStopIndex() != nameStart - 1) {
+            return super.invalidName(source, tokensBefore, nameStart, name);
+        }
+        val tokens  = new DocumentTokens(window, source);
+        val pathEnd = window.size() - 2;
+        val path    = pathEndingAt(tokens, pathEnd);
+        val cut     = truncated && pathEnd >= 0 && path.equals(tokens.text(window.getFirst(), tokens.at(pathEnd)));
+        val quoted  = cut || path.contains("\n") || path.contains("\r") ? "" : path;
+        return ERROR_INVALID_KEY.formatted(name, "%s[\"%s\"]".formatted(quoted, name));
     }
 
     @Override

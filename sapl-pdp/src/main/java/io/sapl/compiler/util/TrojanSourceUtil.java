@@ -51,7 +51,8 @@ public class TrojanSourceUtil {
 
     /**
      * The errors of the bidirectional control characters of a document, one at
-     * each, with its line and its column counted in characters from 1. After
+     * each, with its line and its column counted in characters from 1. A
+     * carriage return, a line feed and both together each end a line. After
      * {@link io.sapl.compiler.document.DocumentCompiler#MAX_REPORTED_PROBLEMS}
      * errors, a notice at the next one says that the report stops.
      *
@@ -66,7 +67,8 @@ public class TrojanSourceUtil {
         while (offset < source.length()) {
             val codePoint = source.codePointAt(offset);
             offset += Character.charCount(codePoint);
-            if (codePoint == '\n') {
+            val beforeLineFeed = codePoint == '\r' && offset < source.length() && source.charAt(offset) == '\n';
+            if (!beforeLineFeed && (codePoint == '\n' || codePoint == '\r')) {
                 line++;
                 column = 1;
                 continue;

@@ -80,9 +80,17 @@ public class ParsedDocumentGuards {
     }
 
     private static void addTrojanDiagnostics(String content, List<ParseError> diagnostics) {
-        // The compiler counts columns from 1, the positions of the protocol from 0.
-        for (val error : TrojanSourceUtil.bidirectionalControlErrors(content)) {
-            diagnostics.add(new ParseError(error.line(), error.column() - 1, error.message(), error.offendingText()));
+        val errors = TrojanSourceUtil.bidirectionalControlErrors(content);
+        if (errors.isEmpty()) {
+            return;
+        }
+        // The compiler counts columns in characters from 1, the positions of the
+        // protocol in UTF-16 code units from 0.
+        val lines = DocumentLines.of(content);
+        for (val error : errors) {
+            val line = lines.line(error.line() - 1);
+            diagnostics.add(new ParseError(error.line(), line.offsetByCodePoints(0, error.column() - 1),
+                    error.message(), error.offendingText()));
         }
     }
 }

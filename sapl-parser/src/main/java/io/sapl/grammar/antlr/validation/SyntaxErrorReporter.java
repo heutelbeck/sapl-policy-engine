@@ -106,7 +106,7 @@ public final class SyntaxErrorReporter {
                     int charPositionInLine, String message, RecognitionException e) {
                 if (e instanceof LexerNoViableAltException noToken) {
                     val error = LexerErrors.diagnose(lexer.getInputStream(), noToken.getStartIndex(),
-                            lexer.getInputStream().index(), line, charPositionInLine, syntax);
+                            lexer.getInputStream().index(), line, charPositionInLine, syntax, stream.getTokens());
                     if (error != null) {
                         reporter.found.add(error);
                     }

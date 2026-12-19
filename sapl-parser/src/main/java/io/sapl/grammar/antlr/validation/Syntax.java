@@ -19,10 +19,12 @@ package io.sapl.grammar.antlr.validation;
 
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.ERROR_EXPECTED_END;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.ERROR_EXPECTED_ONE_OF;
+import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.ERROR_INVALID_NAME;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
@@ -137,6 +139,21 @@ public abstract class Syntax {
      */
     IntervalSet acceptedAt(ParserRuleContext context, IntervalSet expected) {
         return expected;
+    }
+
+    /**
+     * The message for a name with a letter beyond ASCII. By default it names only
+     * the characters a name can have.
+     *
+     * @param source the characters of the document
+     * @param tokensBefore the tokens the lexer read before the name, of all
+     * channels
+     * @param nameStart the offset of the first character of the name
+     * @param name the name as written
+     * @return the message
+     */
+    String invalidName(CharStream source, List<Token> tokensBefore, int nameStart, String name) {
+        return ERROR_INVALID_NAME.formatted(name);
     }
 
     /**

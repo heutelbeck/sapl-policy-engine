@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapl;
 
+import static io.sapl.lsp.core.TokenPositions.rangeOf;
+
 import java.util.List;
 
 import org.eclipse.lsp4j.Position;
@@ -52,12 +54,8 @@ class SAPLFormattingProvider {
         val visitor   = new SAPLFormattingVisitor(saplDocument.getTokenStream());
         val formatted = visitor.visitSapl(saplDocument.getSaplParseTree());
 
-        val content  = document.getContent();
-        val lines    = content.split("\n", -1);
-        val lastLine = lines.length - 1;
-        val lastChar = lines[lastLine].length();
-
-        val range = new Range(new Position(0, 0), new Position(lastLine, lastChar));
+        val end   = rangeOf(document.getTokens().getLast()).getStart();
+        val range = new Range(new Position(0, 0), end);
         return List.of(new TextEdit(range, formatted));
     }
 

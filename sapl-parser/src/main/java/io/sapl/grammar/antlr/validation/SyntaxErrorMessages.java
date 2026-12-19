@@ -53,6 +53,7 @@ class SyntaxErrorMessages {
             Unknown escape '%s'. To write a backslash, use '\\\\'. The escape sequences are \\" \\' \\\\ \\/ \\b \\f \\n \\r \\t and \\uXXXX.""";
     static final String ERROR_INVALID_ESCAPE_IN_NAME                = """
             Unknown escape '%s'. To write a backslash, use '\\\\'. The escape sequences are \\` \\" \\' \\\\ \\/ \\b \\f \\n \\r \\t and \\uXXXX.""";
+    static final String ERROR_INVALID_KEY                           = "Invalid name '%s'. Names consist of the letters a-z and A-Z, digits, '_' and '$'. Write the key as a string: %s";
     static final String ERROR_INVALID_NAME                          = "Invalid name '%s'. Names consist of the letters a-z and A-Z, digits, '_' and '$'.";
     static final String ERROR_INVALID_OBJECT_KEY                    = "Invalid object key. An object key must be a string or a name, for example: { \"type\": \"log\" }";
     static final String ERROR_INVALID_SUBSCRIPT                     = "Invalid subscript. Possible are an index [0], a key [\"name\"], all elements [*], a slice [0:2], an expression [(i)] and a condition [?(@ > 1)].";
@@ -133,7 +134,8 @@ class SyntaxErrorMessages {
     static final String ERROR_UNQUOTED_POLICY_SET_NAME              = "Unquoted policy set name. Put the name in quotation marks: set \"%s\"";
     static final String ERROR_VARIABLE_WITHOUT_VALUE                = "Missing value. The variable '%1$s' needs a value: var %1$s = <value>;";
     static final String ERROR_VARIABLE_WITH_COMPARISON              = "Wrong operator '=='. A variable is defined with a single '=': %s";
-    static final String ERROR_WHERE_KEYWORD                         = "SAPL 3 keyword 'where'. Since SAPL 4 all conditions follow the effect directly, each terminated by ';'. Replace 'where' by ';'.";
+    static final String ERROR_WHERE_AFTER_CONDITION                 = "SAPL 3 keyword 'where'. Since SAPL 4 all conditions follow the effect directly, each terminated by ';'. Replace 'where' by ';'.";
+    static final String ERROR_WHERE_AFTER_EFFECT                    = "SAPL 3 keyword 'where'. Since SAPL 4 all conditions follow the effect directly, each terminated by ';'. Remove 'where'.";
     static final String ERROR_WRONG_KEY_SEPARATOR                   = "Wrong separator '='. Key and value of an object entry are separated by ':'.";
 
 }

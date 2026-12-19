@@ -79,7 +79,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     static final String ERROR_UNKNOWN_PATH_SUBSCRIPT       = "Unknown subscript type in filter path: %s.";
     static final String ERROR_UNKNOWN_RECURSIVE_KEY_STEP   = "Unknown recursive key step type.";
     static final String ERROR_UNKNOWN_STEP_TYPE            = "Unknown step type: %s.";
-    static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = "Unknown subscription element.";
+    static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = """
+            Unknown subscription element. A schema statement starts with 'subject', 'action', 'resource' or 'environment', \
+            for example: subject schema { "type": "object" }""";
     static final String ERROR_UNKNOWN_SUBSCRIPT_TYPE       = "Unknown subscript type: %s.";
     static final String ERROR_UNKNOWN_VOTING_MODE          = "Unknown voting mode.";
     static final String ERROR_UNRESOLVED_REFERENCE         = "Name '%1$s' not imported. Write it together with its library as 'library.%1$s', or import it at the top of the document.";

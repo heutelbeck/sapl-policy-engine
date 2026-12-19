@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapl;
 
+import static io.sapl.lsp.core.TokenPositions.linePartsOf;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -26,6 +28,7 @@ import org.eclipse.lsp4j.SemanticTokens;
 
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.lsp.core.ParsedDocument;
+import lombok.val;
 
 /**
  * Provides semantic tokens for syntax highlighting in SAPL documents.
@@ -69,14 +72,8 @@ class SAPLSemanticTokensProvider {
      * @param tokenType the mapped semantic token type index
      */
     private void addTokenInfos(List<SemanticTokenInfo> semanticInfos, Token token, int tokenType) {
-        var startLine = token.getLine() - 1; // Convert to 0-based
-        var lines     = token.getText().split("\n", -1);
-        for (var i = 0; i < lines.length; i++) {
-            var column = i == 0 ? token.getCharPositionInLine() : 0;
-            var length = lines[i].endsWith("\r") ? lines[i].length() - 1 : lines[i].length();
-            if (length > 0) {
-                semanticInfos.add(new SemanticTokenInfo(startLine + i, column, length, tokenType, 0));
-            }
+        for (val part : linePartsOf(token)) {
+            semanticInfos.add(new SemanticTokenInfo(part.line(), part.column(), part.length(), tokenType, 0));
         }
     }
 

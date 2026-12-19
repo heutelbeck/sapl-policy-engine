@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapl;
 
+import static io.sapl.lsp.core.DocumentLines.lexerInput;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,7 +67,7 @@ public final class SAPLParsedDocument implements ParsedDocument {
         var errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
         var toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
 
-        var lexer = new SAPLLexer(CharStreams.fromString(toParse));
+        var lexer = new SAPLLexer(lexerInput(toParse));
         this.tokenStream = new CommonTokenStream(lexer);
         var parser   = new SAPLParser(tokenStream);
         var reporter = SyntaxErrorReporter.attachTo(lexer, parser);

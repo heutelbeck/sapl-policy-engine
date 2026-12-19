@@ -1,0 +1,45 @@
+Places on later lines. A carriage return, a line feed and a carriage return directly followed by
+a line feed each end a line.
+
+=== lines that end with a carriage return and a line feed before a syntax error
+policy "p"<U+000D>
+permit<U+000D>
+    subject.a == ;
+---
+error '==' offset=34 line=3 code-points=15 utf-16=15 utf-8=15
+
+=== lines that end with a carriage return before a syntax error
+policy "p"<U+000D>permit<U+000D>    subject.a == ;
+---
+error '==' offset=32 line=3 code-points=15 utf-16=15 utf-8=15
+
+=== lines that end with a carriage return and a line feed around variables
+policy "p"<U+000D>
+permit var name = 1;<U+000D>
+    name == 1;
+---
+variable 'name' offset=23 line=2 code-points=12 utf-16=12 utf-8=12
+variable 'name' offset=38 line=3 code-points=5 utf-16=5 utf-8=5
+end '' offset=48 line=3 code-points=15 utf-16=15 utf-8=15
+
+=== lines that end with a carriage return around variables
+policy "p"<U+000D>permit var name = 1;<U+000D>    name == 1;
+---
+variable 'name' offset=22 line=2 code-points=12 utf-16=12 utf-8=12
+variable 'name' offset=36 line=3 code-points=5 utf-16=5 utf-8=5
+end '' offset=46 line=3 code-points=15 utf-16=15 utf-8=15
+
+=== a line that ends with a carriage return before the name a completion is asked for
+policy "p"<U+000D>permit<U+000D>su
+---
+cursor '' offset=20 line=3 code-points=3 utf-16=3 utf-8=3
+
+=== a character beyond the Basic Multilingual Plane and a carriage return before a syntax error
+policy "<U+1F600>"<U+000D>permit "<U+1F600>" == ;
+---
+error '==' offset=28 line=2 code-points=12 utf-16=13 utf-8=15
+
+=== a line break at the end of the document
+policy "p" permit<U+000D><U+000A>
+---
+end '' offset=19 line=2 code-points=1 utf-16=1 utf-8=1

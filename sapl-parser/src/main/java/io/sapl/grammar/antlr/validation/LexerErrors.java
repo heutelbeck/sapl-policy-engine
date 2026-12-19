@@ -19,7 +19,10 @@ package io.sapl.grammar.antlr.validation;
 
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 
+import java.util.List;
+
 import org.antlr.v4.runtime.CharStream;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 
 import io.sapl.grammar.antlr.validation.LocatedError.Finder;
@@ -34,11 +37,31 @@ import lombok.val;
 @UtilityClass
 class LexerErrors {
 
-    private static final String COMMENT_START                = "/*";
-    private static final String ESCAPED_CHARACTERS           = "\"'\\/bfnrt";
-    private static final String ESCAPED_CHARACTERS_IN_A_NAME = "`\"'\\/bfnrt";
-    private static final String PLACEHOLDER_CONTENT          = "text";
-    private static final int    UNICODE_ESCAPE_DIGITS        = 4;
+    private static final String COMMENT_START         = "/*";
+    private static final String PLACEHOLDER_CONTENT   = "text";
+    private static final int    UNICODE_ESCAPE_DIGITS = 4;
+
+    private static final Enclosure STRING        = new Enclosure("\"'\\/bfnrt", ERROR_UNCLOSED_STRING,
+            ERROR_INVALID_ESCAPE);
+    private static final Enclosure NAME_IN_TICKS = new Enclosure("`\"'\\/bfnrt", ERROR_UNCLOSED_NAME,
+            ERROR_INVALID_ESCAPE_IN_NAME);
+
+    /**
+     * What a string or a name in backticks allows and how its errors read.
+     *
+     * @param escaped the characters that may follow a backslash
+     * @param unclosed the error where it is not closed
+     * @param invalidEscape the error at a broken escape
+     */
+    private record Enclosure(String escaped, String unclosed, String invalidEscape) {}
+
+    /**
+     * A character of the stream.
+     *
+     * @param codePoint the character
+     * @param width the number of indexes of the stream it takes
+     */
+    private record StreamCharacter(int codePoint, int width) {}
 
     /**
      * The error where the lexer found no token.
@@ -49,20 +72,24 @@ class LexerErrors {
      * @param line the line of the start (1-based)
      * @param charPositionInLine the position of the start in its line (0-based)
      * @param syntax the syntax of the document
+     * @param tokensBefore the tokens the lexer read before, of all channels
      * @return the error, or null for a bidirectional control character, which is
      * reported before the document is parsed
      */
     static LocatedError diagnose(CharStream input, int start, int failedAt, int line, int charPositionInLine,
-            Syntax syntax) {
+            Syntax syntax, List<Token> tokensBefore) {
         val text      = input.getText(Interval.of(start, Math.max(start, failedAt)));
-        val codePoint = text.codePointAt(0);
+        val first     = characterAt(input, start);
+        val codePoint = first.codePoint();
         val column    = charPositionInLine + 1;
+        // A stream that reads UTF-16 code units, as the language server does, holds a
+        // character beyond the Basic Multilingual Plane at two indexes.
+        val inCodeUnits = text.length() == Math.max(start, failedAt) - start + 1;
         if (isBidirectionalControl(codePoint)) {
             return null;
         }
         if (codePoint == '"' || codePoint == '\'') {
-            return reachingTheEnd(input, failedAt, unclosedOrEscape(text, start, line, column, ESCAPED_CHARACTERS,
-                    ERROR_UNCLOSED_STRING, ERROR_INVALID_ESCAPE));
+            return reachingTheEnd(input, failedAt, unclosedOrEscape(text, inCodeUnits, start, line, column, STRING));
         }
         if (text.startsWith(COMMENT_START)) {
             // Where '/' is no token of its own, a block comment that is not closed fails
@@ -71,8 +98,8 @@ class LexerErrors {
                     new SyntaxError(ERROR_UNCLOSED_COMMENT, line, column, COMMENT_START));
         }
         if (codePoint == '`' && syntax.hasNamesInBackticks()) {
-            return reachingTheEnd(input, failedAt, unclosedOrEscape(text, start, line, column,
-                    ESCAPED_CHARACTERS_IN_A_NAME, ERROR_UNCLOSED_NAME, ERROR_INVALID_ESCAPE_IN_NAME));
+            return reachingTheEnd(input, failedAt,
+                    unclosedOrEscape(text, inCodeUnits, start, line, column, NAME_IN_TICKS));
         }
         val character = Character.toString(codePoint);
         if (isTypographicQuote(codePoint)) {
@@ -84,7 +111,7 @@ class LexerErrors {
                     ERROR_INVISIBLE_CHARACTER.formatted(codePoint, nameOfInvisible(codePoint)));
         }
         if (Character.isLetter(codePoint)) {
-            return invalidName(input, start, line, column);
+            return invalidName(input, start, first.width(), line, column, syntax, tokensBefore);
         }
         return at(start, line, column, character,
                 ERROR_UNEXPECTED_CHARACTER.formatted(character, syntax.languageName()));
@@ -94,25 +121,42 @@ class LexerErrors {
      * A name with a letter beyond ASCII, marked from its first character. The
      * lexer has already read the part of the name before that letter.
      */
-    private static LocatedError invalidName(CharStream input, int failedAt, int line, int column) {
+    private static LocatedError invalidName(CharStream input, int failedAt, int width, int line, int column,
+            Syntax syntax, List<Token> tokensBefore) {
         var first = failedAt;
-        while (first > 0 && isPartOfAName(codePointAt(input, first - 1))) {
-            first--;
+        while (first > 0) {
+            val before = first - indexesBefore(input, first);
+            if (!isPartOfAName(characterAt(input, before).codePoint())) {
+                break;
+            }
+            first = before;
         }
-        var end = failedAt + 1;
-        while (end < input.size() && isPartOfAName(codePointAt(input, end))) {
-            end++;
+        var end = failedAt + width;
+        while (end < input.size()) {
+            val next = characterAt(input, end);
+            if (!isPartOfAName(next.codePoint())) {
+                break;
+            }
+            end += next.width();
         }
         val name = input.getText(Interval.of(first, end - 1));
-        return at(first, line, column - (failedAt - first), name, ERROR_INVALID_NAME.formatted(name));
+        return at(first, line, column - (failedAt - first), name, syntax.invalidName(input, tokensBefore, first, name));
     }
 
     private static boolean isPartOfAName(int codePoint) {
         return Character.isLetterOrDigit(codePoint) || codePoint == '_' || codePoint == '$';
     }
 
-    private static int codePointAt(CharStream input, int index) {
-        return input.getText(Interval.of(index, index)).codePointAt(0);
+    private static StreamCharacter characterAt(CharStream input, int index) {
+        val last = Math.min(index + 1, input.size() - 1);
+        val text = input.getText(Interval.of(index, last));
+        // Only a split surrogate pair occupies two stream indexes for one code point.
+        val width = last > index && text.codePointCount(0, text.length()) == 1 ? 2 : 1;
+        return new StreamCharacter(text.codePointAt(0), width);
+    }
+
+    private static int indexesBefore(CharStream input, int index) {
+        return index >= 2 && characterAt(input, index - 2).width() == 2 ? 2 : 1;
     }
 
     /**
@@ -131,8 +175,8 @@ class LexerErrors {
      * A string or a name in backticks that the lexer could not read: either an
      * escape in it is broken, or it is not closed on its line.
      */
-    private static LocatedError unclosedOrEscape(String text, int start, int line, int column, String escaped,
-            String unclosed, String invalidEscape) {
+    private static LocatedError unclosedOrEscape(String text, boolean inCodeUnits, int start, int line, int column,
+            Enclosure enclosure) {
         var offset = 1;
         while (offset < text.length()) {
             if (text.charAt(offset) != '\\' || offset + 1 >= text.length()) {
@@ -144,29 +188,39 @@ class LexerErrors {
                 if (!hasUnicodeDigits(text, offset + 2)) {
                     val written = text.substring(offset, Math.min(text.length(), offset + 2 + UNICODE_ESCAPE_DIGITS))
                             .strip();
-                    return atEscape(text, offset, start, line, column, written, ERROR_INCOMPLETE_UNICODE_ESCAPE);
+                    return atEscape(indexesOf(text, offset, inCodeUnits), start, line, column, written,
+                            ERROR_INCOMPLETE_UNICODE_ESCAPE);
                 }
                 offset += 2 + UNICODE_ESCAPE_DIGITS;
-            } else if (escaped.indexOf(escape) >= 0) {
+            } else if (enclosure.escaped().indexOf(escape) >= 0) {
                 offset += 2;
             } else if (escape == '\n' || escape == '\r') {
                 break;
             } else {
                 val written = text.substring(offset, offset + 2);
-                return atEscape(text, offset, start, line, column, written, invalidEscape.formatted(written));
+                return atEscape(indexesOf(text, offset, inCodeUnits), start, line, column, written,
+                        enclosure.invalidEscape().formatted(written));
             }
         }
-        return at(start, line, column, text.stripTrailing(), unclosed);
+        return at(start, line, column, text.stripTrailing(), enclosure.unclosed());
     }
 
     /**
-     * An error at an escape inside a string or a name. The offsets of the document
-     * count characters, the offset in the text counts its UTF-16 units.
+     * The number of indexes of the stream the first UTF-16 units of a text take.
+     * A stream that reads characters holds a character beyond the Basic
+     * Multilingual Plane at one index, a stream that reads UTF-16 code units at
+     * two.
      */
-    private static LocatedError atEscape(String text, int offset, int start, int line, int column, String written,
-            String message) {
-        val characters = text.codePointCount(0, offset);
-        return at(start + characters, line, column + characters, written, message);
+    private static int indexesOf(String text, int units, boolean inCodeUnits) {
+        return inCodeUnits ? units : text.codePointCount(0, units);
+    }
+
+    /**
+     * An error at an escape inside a string or a name, the given number of
+     * indexes of the stream after its start.
+     */
+    private static LocatedError atEscape(int indexes, int start, int line, int column, String written, String message) {
+        return at(start + indexes, line, column + indexes, written, message);
     }
 
     private static boolean hasUnicodeDigits(String text, int from) {

@@ -35,7 +35,7 @@ public final class DocumentTokens {
     private final List<Token> visible;
     private final CharStream  source;
 
-    private DocumentTokens(List<Token> visible, CharStream source) {
+    DocumentTokens(List<Token> visible, CharStream source) {
         this.visible = visible;
         this.source  = source;
     }

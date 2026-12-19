@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapltest;
 
+import static io.sapl.lsp.core.TokenPositions.end;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,10 +52,9 @@ class SAPLTestFoldingRangeProvider {
             val token = tokenStream.get(i);
             if (token.getType() == SAPLTestLexer.ML_COMMENT) {
                 val startLine = token.getLine() - 1;
-                val text      = token.getText();
-                val lineCount = text.split("\n", -1).length - 1;
-                if (lineCount > 0) {
-                    val range = new FoldingRange(startLine, startLine + lineCount);
+                val endLine   = end(token).getLine();
+                if (endLine > startLine) {
+                    val range = new FoldingRange(startLine, endLine);
                     range.setKind(FoldingRangeKind.Comment);
                     ranges.add(range);
                 }

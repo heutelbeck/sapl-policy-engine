@@ -54,6 +54,7 @@ import io.sapl.grammar.antlr.SAPLParser.StatementContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionContext;
 import io.sapl.lsp.configuration.ConfigurationManager;
 import io.sapl.lsp.configuration.LSPConfiguration;
+import io.sapl.lsp.core.DocumentLines;
 import io.sapl.lsp.core.ParsedDocument;
 import io.sapl.lsp.sapl.completion.ContextAnalyzer;
 import io.sapl.lsp.sapl.completion.LibraryProposalsGenerator;
@@ -110,7 +111,8 @@ public class SAPLCompletionProvider {
         val items   = new ArrayList<CompletionItem>();
         val context = analyzeContext(document, position);
         val config  = configurationManager.getConfigurationForUri(document.getUri());
-        var prefix  = extractPrefix(document.getContent(), position);
+        val cursor  = CompletionCursor.at(document.getContent(), position);
+        val prefix  = cursor.prefix();
 
         log.debug("Completion context: {}, prefix: '{}'", context, prefix);
 
@@ -125,7 +127,7 @@ public class SAPLCompletionProvider {
 
         case POLICY_SET_BODY -> {
             addKeywordCompletions(items, POLICY_SET_BODY_KEYWORDS);
-            addExpressionCompletions(items, document, position, config);
+            addExpressionCompletions(items, document, cursor, config);
         }
 
         case EFFECT -> addKeywordCompletions(items, EFFECT_KEYWORDS);
@@ -133,23 +135,23 @@ public class SAPLCompletionProvider {
         case POLICY_AFTER_EFFECT -> {
             // After permit/deny/suspend, there can be a condition or structure keywords.
             addKeywordCompletions(items, POLICY_STRUCTURE_KEYWORDS);
-            addExpressionCompletions(items, document, position, config);
+            addExpressionCompletions(items, document, cursor, config);
         }
 
         case POLICY_BODY_START -> {
             // At the start of the where clause, var or an expression can follow.
             addKeywordCompletions(items, BODY_STATEMENT_KEYWORDS);
-            addExpressionCompletions(items, document, position, config);
+            addExpressionCompletions(items, document, cursor, config);
         }
 
         case POLICY_BODY_AFTER_STATEMENT -> {
             // After a statement in the body, it can continue with var, expression, or end body.
             addKeywordCompletions(items, BODY_STATEMENT_KEYWORDS);
             addKeywordCompletions(items, Set.of("obligation", "advice", "transform"));
-            addExpressionCompletions(items, document, position, config);
+            addExpressionCompletions(items, document, cursor, config);
         }
 
-        case EXPRESSION -> addExpressionCompletions(items, document, position, config);
+        case EXPRESSION -> addExpressionCompletions(items, document, cursor, config);
 
         case ENVIRONMENT_ATTRIBUTE -> addAttributeCompletions(items, config, true);
 
@@ -159,7 +161,7 @@ public class SAPLCompletionProvider {
 
         default ->
             // An unknown context gets expression completions only (safe default).
-            addExpressionCompletions(items, document, position, config);
+            addExpressionCompletions(items, document, cursor, config);
         }
 
         // Filter items by prefix for expression contexts only (not structural)
@@ -202,44 +204,36 @@ public class SAPLCompletionProvider {
                 || BODY_STATEMENT_KEYWORDS.contains(text) || EXPRESSION_KEYWORDS.contains(text);
     }
 
-    /**
-     * Extracts the identifier prefix before the cursor position.
-     * Returns the word characters (including dots for qualified names) before the
-     * cursor, but only if it starts with a letter or underscore.
-     * A prefix that starts with a dot (like after time.now().) returns empty
-     * since the dot is a trigger character, not part of an identifier.
-     */
-    private String extractPrefix(String content, Position position) {
-        val lines = content.split("\n", -1);
-        if (position.getLine() >= lines.length) {
-            return "";
-        }
+    private record CompletionCursor(String prefix, int offset, Range editRange) {
 
-        val line   = lines[position.getLine()];
-        val column = Math.min(position.getCharacter(), line.length());
-
-        // Scan backwards to find the start of the identifier
-        var start = column;
-        while (start > 0) {
-            val ch = line.charAt(start - 1);
-            if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '.') {
-                start--;
-            } else {
-                break;
+        static CompletionCursor at(String content, Position position) {
+            val lines  = DocumentLines.of(content);
+            val offset = lines.offsetOf(position);
+            if (position.getLine() >= lines.lineCount()) {
+                return new CompletionCursor("", offset, new Range(position, position));
             }
+
+            val line   = lines.line(position.getLine());
+            val column = Math.min(position.getCharacter(), line.length());
+            var start  = column;
+            while (start > 0) {
+                val ch = line.charAt(start - 1);
+                if (!Character.isLetterOrDigit(ch) && ch != '_' && ch != '.') {
+                    break;
+                }
+                start--;
+            }
+
+            // A leading dot triggers completion and belongs only to the replacement range.
+            val prefix = line.substring(start, column);
+            val range  = new Range(new Position(position.getLine(), start), position);
+            return new CompletionCursor(prefix.startsWith(".") ? prefix.substring(1) : prefix, offset, range);
         }
 
-        var prefix = line.substring(start, column);
-
-        // If prefix starts with a dot, it's a trigger character context, not a filter
-        // prefix
-        // For example, after "time.now()." the prefix should be empty
-        // But for "time.now().ye" the prefix should be "ye"
-        if (prefix.startsWith(".")) {
-            prefix = prefix.substring(1);
+        Position position() {
+            return editRange.getEnd();
         }
 
-        return prefix;
     }
 
     /**
@@ -269,14 +263,14 @@ public class SAPLCompletionProvider {
      * This includes expression keywords, variables, functions, and schema
      * extensions after function/attribute calls.
      */
-    private void addExpressionCompletions(List<CompletionItem> items, ParsedDocument document, Position position,
+    private void addExpressionCompletions(List<CompletionItem> items, ParsedDocument document, CompletionCursor cursor,
             LSPConfiguration config) {
         // Check if we're in a schema extension context (after function/attribute call)
-        addSchemaExtensionCompletions(items, document, position, config);
+        addSchemaExtensionCompletions(items, document, cursor.position(), config);
 
         // Standard expression completions
         addKeywordCompletions(items, EXPRESSION_KEYWORDS);
-        addVariableCompletions(items, document, position, config);
+        addVariableCompletions(items, document, cursor, config);
         addFunctionCompletions(items, config);
     }
 
@@ -723,7 +717,7 @@ public class SAPLCompletionProvider {
      * - In-scope value definitions from policy body and set header
      * - Schema path expansions for all of the above
      */
-    private void addVariableCompletions(List<CompletionItem> items, ParsedDocument document, Position position,
+    private void addVariableCompletions(List<CompletionItem> items, ParsedDocument document, CompletionCursor cursor,
             LSPConfiguration config) {
         val saplParseTree = getSaplContext(document);
         if (saplParseTree == null) {
@@ -732,22 +726,15 @@ public class SAPLCompletionProvider {
             return;
         }
 
-        val cursorOffset    = calculateCursorOffset(document.getContent(), position);
-        val inSchemaContext = isInSchemaContext(document, position);
-        val proposals       = VariablesProposalsGenerator.variableProposalsForContext(saplParseTree, cursorOffset,
+        val inSchemaContext = isInSchemaContext(document, cursor.position());
+        val proposals       = VariablesProposalsGenerator.variableProposalsForContext(saplParseTree, cursor.offset(),
                 config, inSchemaContext);
-
-        // Calculate the range for text edits (from start of identifier to cursor)
-        val editRange = calculateCompletionRange(document.getContent(), position);
 
         for (val proposal : proposals) {
             val item = new CompletionItem(proposal);
             item.setKind(CompletionItemKind.Variable);
 
-            // Use TextEdit with proper range to avoid duplication when prefix is already
-            // typed
-            val textEdit = new TextEdit(editRange, proposal);
-            item.setTextEdit(Either.forLeft(textEdit));
+            item.setTextEdit(Either.forLeft(new TextEdit(cursor.editRange(), proposal)));
 
             // Distinguish between base variables and schema expansions
             if (proposal.contains(".") || proposal.contains("[")) {
@@ -762,35 +749,6 @@ public class SAPLCompletionProvider {
 
             items.add(item);
         }
-    }
-
-    /**
-     * Calculates the range for completion text edits.
-     * The range starts at the beginning of the identifier being typed (including
-     * dots for
-     * qualified names) and ends at the cursor position.
-     */
-    private Range calculateCompletionRange(String content, Position position) {
-        val lines = content.split("\n", -1);
-        if (position.getLine() >= lines.length) {
-            return new Range(position, position);
-        }
-
-        val line = lines[position.getLine()];
-
-        // Scan backwards to find the start of the identifier (including dots)
-        var start = Math.min(position.getCharacter(), line.length());
-        while (start > 0) {
-            val ch = line.charAt(start - 1);
-            if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '.') {
-                start--;
-            } else {
-                break;
-            }
-        }
-
-        val startPosition = new Position(position.getLine(), start);
-        return new Range(startPosition, position);
     }
 
     /**
@@ -826,19 +784,6 @@ public class SAPLCompletionProvider {
             return sapl;
         }
         return null;
-    }
-
-    /**
-     * Calculates the character offset for a position in the document content.
-     */
-    private int calculateCursorOffset(String content, Position position) {
-        val lines  = content.split("\n", -1);
-        var offset = 0;
-        for (var lineNumber = 0; lineNumber < position.getLine() && lineNumber < lines.length; lineNumber++) {
-            offset += lines[lineNumber].length() + 1; // +1 for newline
-        }
-        offset += position.getCharacter();
-        return offset;
     }
 
     /**

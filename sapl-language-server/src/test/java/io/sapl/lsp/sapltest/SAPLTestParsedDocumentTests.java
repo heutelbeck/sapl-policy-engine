@@ -223,12 +223,12 @@ class SAPLTestParsedDocumentTests {
     }
 
     @Test
-    @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
-    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+    @DisplayName("a syntax error names its column in UTF-16 code units, as the clients count it, also after characters beyond the Basic Multilingual Plane")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCodeUnits() {
         val content = "requirement \"\uD83D\uDE00\" { scenario \"s\" when \"alice\" attempts \"read\" on \"file\" expect allow; }";
 
         assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
-                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(1, 77));
+                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(1, 78));
     }
 
     static Stream<Arguments> faultyDocuments() {

@@ -355,11 +355,14 @@ final class SaplRefusal {
         if (type == ID && "and".equals(refused.getText())) {
             return atRefused(ERROR_UNKNOWN_OPERATOR.formatted("and", "&&"));
         }
+        if (type == ID && "where".equals(refused.getText())) {
+            return atRefused(ERROR_WHERE_AFTER_CONDITION);
+        }
         if ((type == SCHEMA || type == ENFORCED) && isSubscriptionElement(previous.getType())) {
             return atRefused(ERROR_MISPLACED_SCHEMA);
         }
         if (previousIsWord("where") && isEffect(tokens.before(previous))) {
-            return Optional.of(diagnosis(previous, ERROR_WHERE_KEYWORD));
+            return Optional.of(diagnosis(previous, ERROR_WHERE_AFTER_EFFECT));
         }
         if (previousIsWord("not") && startsAValue(type)) {
             return Optional.of(diagnosis(previous, ERROR_UNKNOWN_OPERATOR.formatted("not", "!")));

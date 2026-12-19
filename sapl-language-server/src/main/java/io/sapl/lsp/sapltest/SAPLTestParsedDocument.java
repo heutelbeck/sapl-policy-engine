@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapltest;
 
+import static io.sapl.lsp.core.DocumentLines.lexerInput;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,7 +69,7 @@ public final class SAPLTestParsedDocument implements ParsedDocument {
         var errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
         var toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
 
-        var lexer = new SAPLTestLexer(CharStreams.fromString(toParse));
+        var lexer = new SAPLTestLexer(lexerInput(toParse));
         this.tokenStream = new CommonTokenStream(lexer);
         var parser   = new SAPLTestParser(tokenStream);
         var reporter = SAPLTestSyntax.attachTo(lexer, parser);

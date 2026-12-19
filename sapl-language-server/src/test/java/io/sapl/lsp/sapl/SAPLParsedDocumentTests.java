@@ -84,12 +84,12 @@ class SAPLParsedDocumentTests {
     }
 
     @Test
-    @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
-    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+    @DisplayName("a syntax error names its column in UTF-16 code units, as the clients count it, also after characters beyond the Basic Multilingual Plane")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCodeUnits() {
         val document = new SAPLParsedDocument("test.sapl", "policy \"\uD83D\uDE00\" permit subject.a = 1;");
 
         assertThat(document.getParseErrors()).extracting(ParseError::line, ParseError::charPositionInLine)
-                .containsExactly(tuple(1, 28));
+                .containsExactly(tuple(1, 29));
     }
 
     @Test

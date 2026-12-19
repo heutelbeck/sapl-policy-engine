@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapltest;
 
+import static io.sapl.lsp.core.TokenPositions.linePartsOf;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -26,6 +28,7 @@ import org.eclipse.lsp4j.SemanticTokens;
 
 import io.sapl.lsp.core.ParsedDocument;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
+import lombok.val;
 
 /**
  * Provides semantic tokens for syntax highlighting in SAPLTest documents.
@@ -69,31 +72,9 @@ public class SAPLTestSemanticTokensProvider {
      * @param tokenType the semantic token type index
      */
     private void addTokenInfos(List<SemanticTokenInfo> semanticInfos, Token token, int tokenType) {
-        var startLine = token.getLine() - 1; // Convert to 0-based
-        var startCol  = token.getCharPositionInLine();
-        var text      = token.getText();
-
-        var lineStart = 0;
-        var line      = startLine;
-        for (var i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                var lineLength = (i > lineStart && text.charAt(i - 1) == '\r') ? i - lineStart - 1 : i - lineStart;
-                if (lineLength > 0 && line == startLine) {
-                    semanticInfos.add(new SemanticTokenInfo(line, startCol, lineLength, tokenType, 0));
-                } else if (lineLength > 0) {
-                    semanticInfos.add(new SemanticTokenInfo(line, 0, lineLength, tokenType, 0));
-                }
-                line++;
-                lineStart = i + 1;
-            }
+        for (val part : linePartsOf(token)) {
+            semanticInfos.add(new SemanticTokenInfo(part.line(), part.column(), part.length(), tokenType, 0));
         }
-
-        var lastLineLength = text.length() - lineStart;
-        if (lastLineLength <= 0) {
-            return;
-        }
-        var column = line == startLine ? startCol : 0;
-        semanticInfos.add(new SemanticTokenInfo(line, column, lastLineLength, tokenType, 0));
     }
 
     /**
