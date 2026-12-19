@@ -18,6 +18,7 @@
 package io.sapl.pdp.configuration;
 
 import static io.sapl.api.semver.Version.tryParse;
+import static io.sapl.api.shared.BlankText.isBlank;
 import static io.sapl.pdp.SaplBuildInfo.version;
 import static java.util.List.copyOf;
 
@@ -76,6 +77,7 @@ public class PdpVoterSource implements AutoCloseable {
 
     private static final String OPERATION_LOAD_CONFIGURATION = "load configuration '%s' for pdpId '%s'";
 
+    static final String ERROR_CONFIGURATION_ID_BLANK                = "The configuration for pdpId '%s' was rejected because its configuration id is missing or blank.";
     static final String ERROR_CONFIGURATION_REJECTED                = "Configuration '%s' for pdpId '%s' was rejected. %s";
     static final String ERROR_ENGINE_VERSION_INVALID                = "Cannot validate requiredEngineVersion '%s' because the running sapl-pdp build version '%s' is not a valid semantic version. Check the engine build metadata.";
     static final String ERROR_ENGINE_VERSION_MISMATCH               = "The running sapl-pdp version '%s' does not satisfy requiredEngineVersion '%s'. Deploy this configuration on an engine within the required range.";
@@ -266,7 +268,11 @@ public class PdpVoterSource implements AutoCloseable {
                 pdpConfiguration.pdpId()))) {
             return;
         }
-        val pdpId        = pdpConfiguration.pdpId();
+        val pdpId = pdpConfiguration.pdpId();
+        if (pdpConfiguration.configurationId() == null || isBlank(pdpConfiguration.configurationId())) {
+            reportConfigurationErrorLocked(pdpId, ERROR_CONFIGURATION_ID_BLANK.formatted(pdpId));
+            return;
+        }
         val versionError = engineVersionError(version(), pdpConfiguration.requiredEngineVersion());
         if (versionError != null) {
             reportConfigurationErrorLocked(pdpId,

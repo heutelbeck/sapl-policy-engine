@@ -19,9 +19,12 @@ package io.sapl.pdp.configuration;
 
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -38,6 +41,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
+import io.sapl.pdp.plugins.MutablePluginsSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.pdp.plugins.StaticPluginsSource;
 import io.sapl.util.SaplTesting;
@@ -61,6 +65,42 @@ class PdpVoterSourceCompilationDiagnosticsTests {
     @BeforeEach
     void clearRejectionLog() {
         getTestLogger(PdpVoterSource.class).clear();
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("An invalid configuration id is rejected before the configuration can be retained")
+    void whenConfigurationIdIsInvalidThenTheRejectionIsRecorded(String description, String id, boolean previous) {
+        val clock = Clock.fixed(Instant.parse("2026-10-31T12:00:00Z"), ZoneOffset.UTC);
+        try (val plugins = new MutablePluginsSource(new PluginsBundle(SaplTesting.FUNCTION_BROKER));
+                val source = new PdpVoterSource(plugins, clock, null)) {
+            if (previous) {
+                source.loadConfiguration(configuration("active", VALID_POLICY));
+            }
+            val original = source.getCurrentConfiguration(PDP_ID);
+            val invalid  = configuration(id, VALID_POLICY);
+
+            assertThatCode(() -> source.loadConfiguration(invalid)).doesNotThrowAnyException();
+
+            val status = source.getPdpStatus(PDP_ID).orElseThrow();
+            assertThat(status).returns(previous ? PdpState.STALE : PdpState.ERROR, PdpStatus::state)
+                    .returns(clock.instant(), PdpStatus::lastFailedLoad).extracting(PdpStatus::lastError).asString()
+                    .isNotBlank();
+            assertThat(getTestLogger(PdpVoterSource.class).getLoggingEvents()).singleElement()
+                    .satisfies(event -> assertThat(event.getFormattedMessage()).contains(status.lastError()));
+            assertThat(source.getCurrentConfiguration(PDP_ID)).isEqualTo(original);
+            plugins.publish(new PluginsBundle(SaplTesting.FUNCTION_BROKER));
+            assertThat(source.getPdpStatus(PDP_ID)).contains(status);
+            source.loadConfiguration(configuration("valid", VALID_POLICY));
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state).returns("valid",
+                    PdpStatus::configurationId);
+        }
+    }
+
+    static Stream<Arguments> whenConfigurationIdIsInvalidThenTheRejectionIsRecorded() {
+        return Stream.of(arguments("Blank initial id", " ", false), arguments("Absent initial id", null, false),
+                arguments("Empty initial id", "", false), arguments("Blank replacement id", " ", true),
+                arguments("Non-breaking space in a replacement id", "\u00A0", true));
     }
 
     @ParameterizedTest(name = "{0}")
