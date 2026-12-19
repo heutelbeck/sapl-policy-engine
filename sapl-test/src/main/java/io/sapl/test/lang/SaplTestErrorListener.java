@@ -17,41 +17,48 @@
  */
 package io.sapl.test.lang;
 
-import io.sapl.test.TestFailure.SyntaxDiagnostic;
-import org.antlr.v4.runtime.BaseErrorListener;
-import org.antlr.v4.runtime.RecognitionException;
-import org.antlr.v4.runtime.Recognizer;
-
-import java.util.ArrayList;
 import java.util.List;
 
+import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
+import io.sapl.test.TestFailure.SyntaxDiagnostic;
+import io.sapl.test.grammar.antlr.SAPLTestLexer;
+import io.sapl.test.grammar.antlr.SAPLTestParser;
+import io.sapl.test.grammar.antlr.validation.SAPLTestSyntax;
+
 /**
- * ANTLR error listener that collects syntax errors during parsing.
+ * Collects the syntax errors of a SAPLtest document while it is lexed and
+ * parsed, each in plain words.
  */
-class SaplTestErrorListener extends BaseErrorListener {
+class SaplTestErrorListener {
 
     static final String ERROR_SYNTAX = "%s at line %d:%d";
 
-    private final List<SyntaxDiagnostic> errors = new ArrayList<>();
+    private final SyntaxErrorReporter reporter;
 
-    @Override
-    public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine,
-            String message, RecognitionException exception) {
-        // ANTLR counts the characters of a line from 0.
-        errors.add(new SyntaxDiagnostic(message, line, charPositionInLine + 1));
+    private SaplTestErrorListener(SyntaxErrorReporter reporter) {
+        this.reporter = reporter;
     }
 
-    public boolean hasErrors() {
-        return !errors.isEmpty();
+    /**
+     * Attaches to the lexer and the parser of a document, before its tokens are
+     * read.
+     */
+    static SaplTestErrorListener attachTo(SAPLTestLexer lexer, SAPLTestParser parser) {
+        return new SaplTestErrorListener(SAPLTestSyntax.attachTo(lexer, parser));
     }
 
-    public List<String> getErrors() {
-        return errors.stream().map(error -> ERROR_SYNTAX.formatted(error.message(), error.line(), error.column()))
-                .toList();
+    boolean hasErrors() {
+        return !reporter.syntaxErrors().isEmpty();
     }
 
-    public List<SyntaxDiagnostic> getDiagnostics() {
-        return List.copyOf(errors);
+    List<String> getErrors() {
+        return getDiagnostics().stream()
+                .map(error -> ERROR_SYNTAX.formatted(error.message(), error.line(), error.column())).toList();
+    }
+
+    List<SyntaxDiagnostic> getDiagnostics() {
+        return reporter.syntaxErrors().stream()
+                .map(error -> new SyntaxDiagnostic(error.message(), error.line(), error.column())).toList();
     }
 
 }

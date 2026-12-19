@@ -18,12 +18,11 @@
 package io.sapl.grammar.antlr.validation;
 
 import static io.sapl.grammar.antlr.SAPLLexer.*;
-import static io.sapl.grammar.antlr.validation.DocumentTokens.*;
+import static io.sapl.grammar.antlr.validation.DocumentTokens.adjacent;
+import static io.sapl.grammar.antlr.validation.SaplTokens.*;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 
 import org.antlr.v4.runtime.Token;
@@ -34,9 +33,9 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 /**
- * Checks on the tokens of a document. Some mistakes show in the tokens next to
- * each other more reliably than in the grammar: numbers in a form SAPL does not
- * know, brackets that do not match, and a block comment that is not closed.
+ * Checks on the tokens of a SAPL document. Some mistakes show in the tokens next
+ * to each other more reliably than in the grammar: numbers in a form SAPL does
+ * not know, and a block comment that is not closed.
  */
 @UtilityClass
 class TokenChecks {
@@ -51,7 +50,6 @@ class TokenChecks {
         val errors  = new ArrayList<LocatedError>();
         val visible = visibleUpToUnclosedComment(tokens, errors);
         checkNumbers(tokens, visible, errors);
-        checkBrackets(visible, errors);
         return errors;
     }
 
@@ -106,7 +104,7 @@ class TokenChecks {
         if (current.getType() == DOT && following.getType() == NUMBER) {
             val before = tokens.at(index - 1);
             if (before != null && adjacent(before, current) && endsAValue(before.getType())) {
-                val path = tokens.pathEndingAt(index - 1);
+                val path = pathEndingAt(tokens, index - 1);
                 return part(current, both,
                         ERROR_INDEX_AFTER_DOT.formatted("%s[%s]".formatted(path, following.getText())));
             }
@@ -162,86 +160,6 @@ class TokenChecks {
         // Only zeros stand before the point or the end of the number, as in 00.5 and
         // 00. One of them is kept.
         return number.substring(Math.max(0, leadingZeros - 1));
-    }
-
-    /**
-     * Every bracket is closed by its own kind, in the reverse order of opening, and
-     * before the statement around it ends.
-     */
-    private static void checkBrackets(List<Token> visible, List<LocatedError> errors) {
-        val   open     = new ArrayDeque<Token>();
-        Token previous = null;
-        for (val current : visible) {
-            val type = current.getType();
-            if (opensBracket(type)) {
-                open.push(current);
-            } else if (closesBracket(type)) {
-                checkClosing(current, previous, open, errors);
-            } else if (type == SEMI && !open.isEmpty()) {
-                errors.add(missingClosing(open.peek(), previous));
-                open.clear();
-            }
-            previous = current;
-        }
-        if (!open.isEmpty()) {
-            val innermost = open.peek();
-            errors.add(LocatedError.at(innermost, innermost.getText(),
-                    ERROR_UNCLOSED_BRACKET.formatted(innermost.getText(), closing(innermost.getType())),
-                    Finder.TOKEN_CHECKS, Reach.PARSER_ERRORS_TO_THE_END));
-        }
-    }
-
-    private static void checkClosing(Token current, Token previous, Deque<Token> open, List<LocatedError> errors) {
-        val opening = opening(current.getType());
-        if (open.stream().anyMatch(bracket -> bracket.getType() == opening)) {
-            if (open.peek().getType() != opening) {
-                // The brackets opened inside the matching one were not closed.
-                errors.add(missingClosing(open.peek(), previous));
-            }
-            Token closed;
-            do {
-                closed = open.pop();
-            } while (closed.getType() != opening);
-        } else if (!open.isEmpty()) {
-            val innermost = open.pop();
-            errors.add(part(current, current.getText(),
-                    ERROR_MISMATCHED_BRACKET.formatted(current.getText(), innermost.getText(), innermost.getLine(),
-                            innermost.getCharPositionInLine() + 1, closing(innermost.getType()))));
-        } else {
-            errors.add(part(current, current.getText(),
-                    ERROR_UNMATCHED_CLOSING_BRACKET.formatted(current.getText(), opening(current.getText()))));
-        }
-    }
-
-    /** A bracket still open where the construct around it ends, marked at the last token before the gap. */
-    private static LocatedError missingClosing(Token innermost, Token lastInside) {
-        return part(lastInside, lastInside.getText(),
-                ERROR_MISSING_CLOSING_BRACKET.formatted(closing(innermost.getType()), innermost.getText(),
-                        innermost.getLine(), innermost.getCharPositionInLine() + 1));
-    }
-
-    private static String closing(int openingType) {
-        return switch (openingType) {
-        case LPAREN   -> ")";
-        case LBRACKET -> "]";
-        default       -> "}";
-        };
-    }
-
-    private static String opening(String closing) {
-        return switch (closing) {
-        case ")" -> "(";
-        case "]" -> "[";
-        default  -> "{";
-        };
-    }
-
-    private static int opening(int closingType) {
-        return switch (closingType) {
-        case RPAREN   -> LPAREN;
-        case RBRACKET -> LBRACKET;
-        default       -> LBRACE;
-        };
     }
 
 }

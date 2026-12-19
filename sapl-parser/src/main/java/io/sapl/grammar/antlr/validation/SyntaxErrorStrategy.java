@@ -34,15 +34,17 @@ import lombok.val;
 
 /**
  * Recovers from syntax errors as ANTLR does, but reports each in the words of
- * SAPL instead of the words of the parser generator.
+ * the language instead of the words of the parser generator.
  */
 final class SyntaxErrorStrategy extends DefaultErrorStrategy {
 
+    private final Syntax                 syntax;
     private final BufferedTokenStream    stream;
     private final Consumer<LocatedError> report;
     private DocumentTokens               tokens;
 
-    SyntaxErrorStrategy(BufferedTokenStream stream, Consumer<LocatedError> report) {
+    SyntaxErrorStrategy(Syntax syntax, BufferedTokenStream stream, Consumer<LocatedError> report) {
+        this.syntax = syntax;
         this.stream = stream;
         this.report = report;
     }
@@ -82,16 +84,17 @@ final class SyntaxErrorStrategy extends DefaultErrorStrategy {
         if (tokens == null) {
             tokens = DocumentTokens.of(stream);
         }
-        val diagnosis = diagnose(new Refusal(tokens, refused, expected, context));
+        val diagnosis = diagnose(new Refusal(syntax.expectation(expected), tokens, refused, expected, context));
+        val reach     = diagnosis.leavesTheRestUnread() ? Reach.ALL_ERRORS_TO_THE_END : Reach.PART;
         report.accept(LocatedError.at(diagnosis.marked(), diagnosis.offendingText(), diagnosis.message(), Finder.PARSER,
-                Reach.PART));
+                reach));
         // Keeps the count of syntax errors of the parser right. It has no listeners.
         recognizer.notifyErrorListeners(diagnosis.marked(), diagnosis.message(), e);
     }
 
-    private static Diagnosis diagnose(Refusal refusal) {
+    private Diagnosis diagnose(Refusal refusal) {
         try {
-            return refusal.diagnose();
+            return syntax.diagnose(refusal);
         } catch (RuntimeException unknownShape) {
             // A rule that meets a parse tree of a shape it does not know must not end
             // the parse. The plain message still names the refused token and the place.

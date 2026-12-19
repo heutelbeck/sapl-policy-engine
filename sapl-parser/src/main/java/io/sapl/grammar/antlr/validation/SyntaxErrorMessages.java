@@ -85,6 +85,8 @@ class SyntaxErrorMessages {
     static final String ERROR_MISSING_FILTER_TARGET_AFTER_EACH      = "Missing '@'. After 'each' the target of the filter statement must follow, which begins with '@'. The filter function is then applied to every element of the target, for example: each @.names : filter.blacken";
     static final String ERROR_MISSING_IN                            = "Missing 'in'. '%s' must be followed by 'in'.";
     static final String ERROR_MISSING_KEY                           = "Missing key. After '.' a key must follow, for example: %1$s.name, %1$s.`first name` or %1$s.*";
+    static final String ERROR_MISSING_KEY_AFTER_DOT                 = "Missing key after the dot. Write a key such as .name, .`first name` or .*";
+    static final String ERROR_MISSING_KEY_AFTER_DOUBLE_DOT          = "Missing key after '..'. Write a key, '*' or a subscript such as ..name";
     static final String ERROR_MISSING_OPERATOR                      = "Missing operator. Two values follow each other. Add an operator such as '==' between them, or end the first statement with ';'.";
     static final String ERROR_MISSING_OR                            = "Missing 'or'. After the voting mode '%1$s' the keyword 'or' and a default decision must follow, for example: %1$s or deny";
     static final String ERROR_MISSING_POLICY_HEADER                 = "Missing policy header. A document starts with 'policy' or 'set', optionally preceded by imports and schemas. A policy starts like this: policy \"name\" permit";
@@ -119,7 +121,7 @@ class SyntaxErrorMessages {
     static final String ERROR_UNCLOSED_NAME                         = "Unclosed name. Add the closing backtick.";
     static final String ERROR_UNCLOSED_STRING                       = "Unclosed string. Add the closing quotation mark.";
     static final String ERROR_UNEXPECTED                            = "Unexpected '%s'. %s";
-    static final String ERROR_UNEXPECTED_CHARACTER                  = "Unknown character '%s'. It is not part of the SAPL syntax. If it belongs to a text, put the text in quotation marks.";
+    static final String ERROR_UNEXPECTED_CHARACTER                  = "Unknown character '%s'. It is not part of the %s syntax. If it belongs to a text, put the text in quotation marks.";
     static final String ERROR_UNEXPECTED_END                        = "Unexpected end of document. %s";
     static final String ERROR_UNKNOWN_EFFECT                        = "Unknown effect '%s'. Did you mean '%s'? The effects are 'permit', 'deny' and 'suspend'.";
     static final String ERROR_UNKNOWN_ERROR_HANDLING                = "Unknown error handling '%s'. After 'errors' either 'abstain' or 'propagate' must follow.";

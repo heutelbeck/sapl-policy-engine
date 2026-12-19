@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.test.TestFailure.SyntaxDiagnostic;
 import lombok.val;
 
 @DisplayName("SaplTestParser tests")
@@ -87,6 +88,23 @@ class SaplTestParserTests {
                 """;
 
         assertThatThrownBy(() -> SaplTestParser.parse(invalidTestDefinition)).isInstanceOf(SaplTestException.class);
+    }
+
+    @Test
+    @DisplayName("when syntax error then the refusal carries the diagnostics of the shared translation")
+    void whenSyntaxErrorThenTheRefusalCarriesTheSharedDiagnostics() {
+        val testDefinition = """
+                requirement "broken" {
+                    scenario "unquoted subject"
+                        when alice attempts "read" on "file"
+                        expect permit;
+                }
+                """;
+        val expected       = SaplTestErrorListenerTests.sharedSyntaxErrorsOf(testDefinition).stream()
+                .map(error -> new SyntaxDiagnostic(error.message(), error.line(), error.column())).toList();
+
+        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition)).isInstanceOfSatisfying(
+                SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics()).isEqualTo(expected));
     }
 
     @Test

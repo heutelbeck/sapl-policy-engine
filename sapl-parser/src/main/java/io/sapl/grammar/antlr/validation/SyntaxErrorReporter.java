@@ -17,18 +17,19 @@
  */
 package io.sapl.grammar.antlr.validation;
 
-import static io.sapl.grammar.antlr.validation.DocumentTokens.startsAPart;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
 
 import org.antlr.v4.runtime.BaseErrorListener;
+import org.antlr.v4.runtime.Lexer;
+import org.antlr.v4.runtime.Parser;
 import org.antlr.v4.runtime.BufferedTokenStream;
 import org.antlr.v4.runtime.LexerNoViableAltException;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
 
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
@@ -37,30 +38,35 @@ import io.sapl.grammar.antlr.validation.LocatedError.Reach;
 import lombok.val;
 
 /**
- * Collects the syntax errors of a SAPL document while it is lexed and parsed,
- * and reports each in the words of SAPL.
+ * Collects the syntax errors of a document while it is lexed and parsed, and
+ * reports each in the words of its language.
  * <p>
  * One mistake often makes the lexer and the parser stumble again right after
  * it. What they find there would only repeat the first error in other words.
- * So a document is cut into parts, which start after each ';' and at each
- * keyword that starts an import, a schema, a policy set, a policy, an
- * obligation, an advice or a transformation, and each part reports only its
- * first error. At the same place an error of the lexer comes before one of the
- * checks on the tokens, which comes before one of the parser.
+ * So a document is cut into parts, which start after each ';' and where the
+ * syntax of the language says, and each part reports only its first error. In
+ * SAPL a part also starts at each keyword that starts an import, a schema, a
+ * policy set, a policy, an obligation, an advice or a transformation. Within a
+ * part an error of the lexer comes before one of the checks on the tokens,
+ * which comes before one of the parser.
  */
 public final class SyntaxErrorReporter {
 
-    static final String ERROR_UNBUFFERED_TOKEN_STREAM = "The parser of a SAPL document must read a buffered token stream.";
+    static final String ERROR_UNBUFFERED_TOKEN_STREAM = "The parser of a document must read a buffered token stream.";
 
+    private static final String STATEMENT_END = ";";
+
+    private final Syntax              syntax;
     private final BufferedTokenStream stream;
     private final List<LocatedError>  found = new ArrayList<>();
 
-    private SyntaxErrorReporter(BufferedTokenStream stream) {
+    private SyntaxErrorReporter(Syntax syntax, BufferedTokenStream stream) {
+        this.syntax = syntax;
         this.stream = stream;
     }
 
     /**
-     * Attaches a reporter to the lexer and the parser of a document. Call it
+     * Attaches a reporter to the lexer and the parser of a SAPL document. Call it
      * before the tokens are read.
      *
      * @param lexer the lexer of the document
@@ -70,10 +76,25 @@ public final class SyntaxErrorReporter {
      * token stream
      */
     public static SyntaxErrorReporter attachTo(SAPLLexer lexer, SAPLParser parser) {
+        return attachTo(lexer, parser, SaplSyntax.SAPL);
+    }
+
+    /**
+     * Attaches a reporter to the lexer and the parser of a document in a language
+     * parsed with ANTLR. Call it before the tokens are read.
+     *
+     * @param lexer the lexer of the document
+     * @param parser the parser of the document, reading the tokens of the lexer
+     * @param syntax what the reporter needs to know about the language
+     * @return the reporter that collects the syntax errors
+     * @throws IllegalArgumentException if the parser does not read a buffered
+     * token stream
+     */
+    public static SyntaxErrorReporter attachTo(Lexer lexer, Parser parser, Syntax syntax) {
         if (!(parser.getTokenStream() instanceof BufferedTokenStream stream)) {
             throw new IllegalArgumentException(ERROR_UNBUFFERED_TOKEN_STREAM);
         }
-        val reporter = new SyntaxErrorReporter(stream);
+        val reporter = new SyntaxErrorReporter(syntax, stream);
         lexer.removeErrorListeners();
         lexer.addErrorListener(new BaseErrorListener() {
             @Override
@@ -81,7 +102,7 @@ public final class SyntaxErrorReporter {
                     int charPositionInLine, String message, RecognitionException e) {
                 if (e instanceof LexerNoViableAltException noToken) {
                     val error = LexerErrors.diagnose(lexer.getInputStream(), noToken.getStartIndex(),
-                            lexer.getInputStream().index(), line, charPositionInLine);
+                            lexer.getInputStream().index(), line, charPositionInLine, syntax);
                     if (error != null) {
                         reporter.found.add(error);
                     }
@@ -89,7 +110,7 @@ public final class SyntaxErrorReporter {
             }
         });
         parser.removeErrorListeners();
-        parser.setErrorHandler(new SyntaxErrorStrategy(stream, reporter.found::add));
+        parser.setErrorHandler(new SyntaxErrorStrategy(syntax, stream, reporter.found::add));
         return reporter;
     }
 
@@ -102,7 +123,10 @@ public final class SyntaxErrorReporter {
     public List<SyntaxError> syntaxErrors() {
         val tokens = DocumentTokens.of(stream);
         val all    = new ArrayList<>(found);
-        all.addAll(TokenChecks.check(tokens));
+        all.addAll(syntax.furtherTokenChecks(tokens));
+        val unreadRest = firstStartOfUnreadRest(all);
+        all.addAll(BracketChecks.check(visibleBefore(tokens, unreadRest), syntax.bracketsAroundStatements(),
+                unreadRest == Integer.MAX_VALUE));
         all.sort(Comparator.comparingInt(LocatedError::start));
 
         var noErrorsAfter       = Integer.MAX_VALUE;
@@ -138,13 +162,26 @@ public final class SyntaxErrorReporter {
         return first.start() <= second.start() ? first : second;
     }
 
+    /**
+     * Where the rest of the document is not read as written, as after a block
+     * comment that is not closed.
+     */
+    private static int firstStartOfUnreadRest(List<LocatedError> errors) {
+        return errors.stream().filter(error -> error.reach() == Reach.ALL_ERRORS_TO_THE_END)
+                .mapToInt(LocatedError::start).min().orElse(Integer.MAX_VALUE);
+    }
+
+    private static List<Token> visibleBefore(DocumentTokens tokens, int offset) {
+        return tokens.visible().stream().filter(token -> token.getStartIndex() < offset).toList();
+    }
+
     /** The offsets at which the parts of a document start, in ascending order. */
-    private static int[] partStarts(DocumentTokens tokens) {
+    private int[] partStarts(DocumentTokens tokens) {
         return tokens.visible().stream().mapToInt(token -> {
-            if (token.getType() == SAPLLexer.SEMI) {
+            if (STATEMENT_END.equals(token.getText())) {
                 return token.getStopIndex() + 1;
             }
-            return startsAPart(token.getType()) ? token.getStartIndex() : -1;
+            return syntax.startsAPart(token) ? token.getStartIndex() : -1;
         }).filter(start -> start >= 0).toArray();
     }
 

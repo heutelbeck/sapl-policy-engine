@@ -1,0 +1,36 @@
+requirement "Miskatonic University Access Control" {
+    given
+        - documents "base_policy", "library_policy"
+        - variables { "institution": "Miskatonic", "founded": 1797 }
+        - priority deny or deny errors propagate
+        - function library.checkAccess() maps to true
+        - attribute "statusMock" <student.status> emits "enrolled"
+
+    scenario "student accesses restricted section"
+        given
+            - function library.hasPermission(any, "restricted") maps to true
+        when subject { "name": "Herbert West", "role": "student", "department": "medicine" }
+            attempts action { "type": "read", "section": "restricted" }
+            on resource { "title": "Necronomicon", "location": "restricted_vault" }
+            in environment { "time": "night", "supervised": false }
+        expect decision is permit,
+            with obligation containing key "type" with value matching text "log",
+            with advice
+        verify
+            - function library.checkAccess() is called once;
+
+    scenario "outsider denied access"
+        when subject { "name": "Unknown Visitor", "role": "visitor" }
+            attempts "browse" on "restricted_section"
+        expect deny with obligations { "type": "alert", "level": "high" };
+}
+
+requirement "R'lyeh Deep One Protocol" {
+    given
+        - document "deep_one_policy"
+        - function depth.check() maps to true
+
+    scenario "deep access denied"
+        when "explorer" attempts "descend" on "rlyeh_coordinates"
+        expect decision is deny, with resource matching object where { "warning" is text and "depth" is number };
+}

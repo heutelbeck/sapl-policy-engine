@@ -34,6 +34,7 @@ import lombok.val;
 @UtilityClass
 class LexerErrors {
 
+    private static final String COMMENT_START                = "/*";
     private static final String ESCAPED_CHARACTERS           = "\"'\\/bfnrt";
     private static final String ESCAPED_CHARACTERS_IN_A_NAME = "`\"'\\/bfnrt";
     private static final String PLACEHOLDER_CONTENT          = "text";
@@ -47,10 +48,12 @@ class LexerErrors {
      * @param failedAt the offset of the character the lexer stumbled over
      * @param line the line of the start (1-based)
      * @param charPositionInLine the position of the start in its line (0-based)
+     * @param syntax the syntax of the document
      * @return the error, or null for a bidirectional control character, which is
      * reported before the document is parsed
      */
-    static LocatedError diagnose(CharStream input, int start, int failedAt, int line, int charPositionInLine) {
+    static LocatedError diagnose(CharStream input, int start, int failedAt, int line, int charPositionInLine,
+            Syntax syntax) {
         val text      = input.getText(Interval.of(start, Math.max(start, failedAt)));
         val codePoint = text.codePointAt(0);
         val column    = charPositionInLine + 1;
@@ -58,12 +61,18 @@ class LexerErrors {
             return null;
         }
         if (codePoint == '"' || codePoint == '\'') {
-            return unclosedOrEscape(text, start, line, column, ESCAPED_CHARACTERS, ERROR_UNCLOSED_STRING,
-                    ERROR_INVALID_ESCAPE);
+            return reachingTheEnd(input, failedAt, unclosedOrEscape(text, start, line, column, ESCAPED_CHARACTERS,
+                    ERROR_UNCLOSED_STRING, ERROR_INVALID_ESCAPE));
         }
-        if (codePoint == '`') {
-            return unclosedOrEscape(text, start, line, column, ESCAPED_CHARACTERS_IN_A_NAME, ERROR_UNCLOSED_NAME,
-                    ERROR_INVALID_ESCAPE_IN_NAME);
+        if (text.startsWith(COMMENT_START)) {
+            // Where '/' is no token of its own, a block comment that is not closed fails
+            // in the lexer.
+            return new LocatedError(start, Finder.LEXER, Reach.ALL_ERRORS_TO_THE_END,
+                    new SyntaxError(ERROR_UNCLOSED_COMMENT, line, column, COMMENT_START));
+        }
+        if (codePoint == '`' && syntax.hasNamesInBackticks()) {
+            return reachingTheEnd(input, failedAt, unclosedOrEscape(text, start, line, column,
+                    ESCAPED_CHARACTERS_IN_A_NAME, ERROR_UNCLOSED_NAME, ERROR_INVALID_ESCAPE_IN_NAME));
         }
         val character = Character.toString(codePoint);
         if (isTypographicQuote(codePoint)) {
@@ -74,7 +83,20 @@ class LexerErrors {
             return at(start, line, column, character,
                     ERROR_INVISIBLE_CHARACTER.formatted(codePoint, nameOfInvisible(codePoint)));
         }
-        return at(start, line, column, character, ERROR_UNEXPECTED_CHARACTER.formatted(character));
+        return at(start, line, column, character,
+                ERROR_UNEXPECTED_CHARACTER.formatted(character, syntax.languageName()));
+    }
+
+    /**
+     * Where a string may span lines, the lexer reads one that is not closed up to
+     * the end of the document, and drops what it read. Then the rest of the
+     * document is not read as written.
+     */
+    private static LocatedError reachingTheEnd(CharStream input, int failedAt, LocatedError error) {
+        if (failedAt < input.size()) {
+            return error;
+        }
+        return new LocatedError(error.start(), error.finder(), Reach.ALL_ERRORS_TO_THE_END, error.error());
     }
 
     /**

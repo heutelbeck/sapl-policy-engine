@@ -1,0 +1,30 @@
+/* Streams of decisions, attribute mocks and checks of calls. */
+requirement "Streams and checks" {
+    given
+        - unanimous strict or abstain errors abstain
+        - secrets { "apiKey": "key" }
+        - configuration "config"
+        - low-latency-mode true
+        - attribute "clock" <time.now> emits "2026-01-01T00:00:00Z"
+        - attribute "role" "alice".<user.role>
+        - function time.dayOfWeek(matching text) maps to error("broken")
+
+    // A scenario with a stream of decisions.
+    scenario "a stream of decisions"
+        when subject "alice" attempts action "read" on resource "file" in environment { "zone": "eu" } with secrets { "token": "t" }
+        expect permit
+        then
+            - attribute "clock" emits "2026-01-02T00:00:00Z"
+        expect
+            - deny 2 times
+            - decision is permit, with resource equals { "id": 1 }
+        verify
+            - attribute <time.now> is called once
+            - function time.dayOfWeek(any) is never called;
+
+    scenario 'text matchers'
+        when "bob" attempts "write" on [1, 2.5, -3, null, undefined, true, false]
+        expect decision with obligation matching object where { "type" is text starting with "log" case-insensitive and "level" is number 3 },
+            with advice containing key "hint" with value matching text with regex "^a",
+            with resource matching array where [ text null-or-blank, boolean true ];
+}
