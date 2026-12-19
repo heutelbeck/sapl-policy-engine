@@ -43,7 +43,7 @@ import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrors;
 public class DocumentCompiler {
     static final String ERROR_COMPILATION_TOO_DEEP = "Compilation of SAPL document failed: expression tree is too deep.";
     static final String ERROR_DOCUMENT_TOO_LARGE   = "Parsing of SAPL document failed: document exceeds the maximum size of %d bytes.";
-    static final String ERROR_NESTING_TOO_DEEP     = "Parsing of SAPL document failed: document nesting is too deep.";
+    static final String ERROR_NESTING_TOO_DEEP     = "Nesting too deep. At most %d levels of parentheses, brackets and braces are allowed.";
     static final String ERROR_PARSING_AST_NULL     = "Parsing of SAPL document failed: AST was null.";
     static final String ERROR_PARSING_FAILED       = "Parsing of SAPL document failed: %s";
     static final String ERROR_SYNTAX               = "Syntax error at line %d, column %d: %s";
@@ -88,7 +88,7 @@ public class DocumentCompiler {
             return validateAndTransform(saplDefinition, result);
         } catch (StackOverflowError e) {
             // Validation and transformation overflow at depths the parser still handles.
-            return rejectedDocument(saplDefinition, ERROR_NESTING_TOO_DEEP);
+            return rejectedDocument(saplDefinition, nestingTooDeep());
         }
     }
 
@@ -147,7 +147,7 @@ public class DocumentCompiler {
         SAPLParser.SaplContext tree = null;
         tokenStream.fill();
         if (isNestedTooDeeply(tokenStream.getTokens())) {
-            return new ParseResult(null, List.of(ERROR_NESTING_TOO_DEEP));
+            return new ParseResult(null, List.of(nestingTooDeep()));
         }
         val syntaxErrors = new ArrayList<String>();
         try {
@@ -155,12 +155,16 @@ public class DocumentCompiler {
         } catch (StackOverflowError e) {
             // Deeply nested input overflows the recursive-descent parser. Report it as a
             // syntax error.
-            syntaxErrors.add(ERROR_NESTING_TOO_DEEP);
+            syntaxErrors.add(nestingTooDeep());
         }
         for (val error : reporter.syntaxErrors()) {
             syntaxErrors.add(ERROR_SYNTAX.formatted(error.line(), error.column(), error.message()));
         }
         return new ParseResult(tree, syntaxErrors);
+    }
+
+    private static String nestingTooDeep() {
+        return ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH);
     }
 
     /**

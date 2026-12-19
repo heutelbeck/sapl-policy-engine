@@ -40,7 +40,7 @@ import java.util.List;
 public class SaplTestParser {
 
     static final String ERROR_FAILED_TO_READ_TEST_DEFINITION = "Failed to read test definition.";
-    static final String ERROR_NESTING_TOO_DEEP               = "The nesting of the test definition is too deep.";
+    static final String ERROR_NESTING_TOO_DEEP               = "Nesting too deep. At most %d levels of parentheses, brackets and braces are allowed.";
     static final String ERROR_PARSING_ERRORS                 = "Parsing errors: %s";
 
     static final int MAX_NESTING_DEPTH = 32;
@@ -93,9 +93,9 @@ public class SaplTestParser {
         tokenStream.fill();
         val tooDeep = firstTokenNestedTooDeeply(tokenStream.getTokens());
         if (tooDeep != null) {
-            val diagnostic = new SyntaxDiagnostic(ERROR_NESTING_TOO_DEEP, tooDeep.getLine(),
+            val diagnostic = new SyntaxDiagnostic(nestingTooDeep(), tooDeep.getLine(),
                     tooDeep.getCharPositionInLine() + 1);
-            throw new SaplTestSyntaxException(ERROR_NESTING_TOO_DEEP, List.of(diagnostic), null);
+            throw new SaplTestSyntaxException(nestingTooDeep(), List.of(diagnostic), null);
         }
 
         val parseTree = parsed(parser);
@@ -112,8 +112,8 @@ public class SaplTestParser {
         try {
             return parser.saplTest();
         } catch (StackOverflowError e) {
-            throw new SaplTestSyntaxException(ERROR_NESTING_TOO_DEEP,
-                    List.of(new SyntaxDiagnostic(ERROR_NESTING_TOO_DEEP, 0, 0)), e);
+            throw new SaplTestSyntaxException(nestingTooDeep(), List.of(new SyntaxDiagnostic(nestingTooDeep(), 0, 0)),
+                    e);
         }
     }
 
@@ -130,6 +130,10 @@ public class SaplTestParser {
             }
         }
         return null;
+    }
+
+    private static String nestingTooDeep() {
+        return ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH);
     }
 
 }

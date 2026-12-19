@@ -38,7 +38,7 @@ import lombok.val;
 @UtilityClass
 public class ParsedDocumentGuards {
 
-    static final String ERROR_NESTING_TOO_DEEP = "Document nesting is too deep to parse.";
+    static final String ERROR_NESTING_TOO_DEEP = "Nesting too deep. At most %d levels of parentheses, brackets and braces are allowed.";
     static final String ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
 
     /**
@@ -55,10 +55,11 @@ public class ParsedDocumentGuards {
      * Creates the diagnostic for a document whose nesting exceeds the parser
      * limit.
      *
+     * @param limit the deepest nesting the parser accepts
      * @return the parse error reported at the start of the document
      */
-    public static ParseError nestingTooDeep() {
-        return new ParseError(1, 0, ERROR_NESTING_TOO_DEEP, "");
+    public static ParseError nestingTooDeep(int limit) {
+        return new ParseError(1, 0, ERROR_NESTING_TOO_DEEP.formatted(limit), "");
     }
 
     /**

@@ -231,6 +231,12 @@ final class SaplRefusal {
         case POLICY             -> atRefused(ERROR_SECOND_POLICY);
         case IMPORT             -> atRefused(ERROR_MISPLACED_IMPORT);
         default                 -> {
+            // A name and an effect start a policy of their own, written without 'policy'.
+            // Only a policy set accepts a further policy.
+            if (type == STRING && isEffect(tokens.after(refused))) {
+                yield atRefused(expected.contains(POLICY) ? ERROR_MISSING_POLICY_KEYWORD.formatted(refused.getText())
+                        : ERROR_SECOND_POLICY);
+            }
             if ((type == VAR || startsAValue(type)) && policyHasParts()) {
                 yield atRefused(ERROR_MISPLACED_STATEMENT);
             }

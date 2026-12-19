@@ -84,6 +84,15 @@ class SAPLParsedDocumentTests {
     }
 
     @Test
+    @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+        val document = new SAPLParsedDocument("test.sapl", "policy \"\uD83D\uDE00\" permit subject.a = 1;");
+
+        assertThat(document.getParseErrors()).extracting(ParseError::line, ParseError::charPositionInLine)
+                .containsExactly(tuple(1, 28));
+    }
+
+    @Test
     @DisplayName("when lazy operator in condition then parses successfully")
     void whenLazyOperatorInConditionThenParsesSuccessfully() {
         // The eager and the lazy forms of AND and OR are treated identically. There is no validation error.
@@ -185,7 +194,8 @@ class SAPLParsedDocumentTests {
         val beyond  = new SAPLParsedDocument("test.sapl", nestedPolicy(DocumentCompiler.MAX_NESTING_DEPTH + 1));
 
         assertThat(atLimit.hasErrors()).isFalse();
-        assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+        assertThat(beyond.getParseErrors())
+                .containsExactly(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
     }
 
     @ParameterizedTest(name = "{0}")

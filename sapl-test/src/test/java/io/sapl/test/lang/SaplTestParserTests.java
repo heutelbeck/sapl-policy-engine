@@ -119,6 +119,16 @@ class SaplTestParserTests {
     }
 
     @Test
+    @DisplayName("when a line holds a character beyond the Basic Multilingual Plane then the column counts characters")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+        val testDefinition = "requirement \"\uD83D\uDE00\" { scenario \"s\" when \"alice\" attempts \"read\" on \"file\" expect allow; }";
+
+        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition))
+                .isInstanceOfSatisfying(SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics())
+                        .extracting(SyntaxDiagnostic::line, SyntaxDiagnostic::column).containsExactly(tuple(1, 78)));
+    }
+
+    @Test
     @DisplayName("when empty input then throws parse exception")
     void whenEmptyInputThenThrowsParseException() {
         assertThatThrownBy(() -> SaplTestParser.parse("")).isInstanceOf(SaplTestException.class);
@@ -171,7 +181,7 @@ class SaplTestParserTests {
         val nested = "[".repeat(depth) + "]".repeat(depth);
 
         assertThatThrownBy(() -> SaplTestParser.parse(nested)).isInstanceOf(SaplTestException.class)
-                .hasMessage(SaplTestParser.ERROR_NESTING_TOO_DEEP);
+                .hasMessage(SaplTestParser.ERROR_NESTING_TOO_DEEP.formatted(SaplTestParser.MAX_NESTING_DEPTH));
     }
 
 }

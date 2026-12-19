@@ -100,6 +100,15 @@ class DocumentCompilerTests {
                     DocumentCompiler.ERROR_SYNTAX.formatted(1, 19, sharedSyntaxErrorsOf(source).getFirst().message()));
         }
 
+        @Test
+        @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
+        void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+            val source = "policy \"\uD83D\uDE00\" permit subject.a = 1;";
+
+            assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).containsExactly(
+                    DocumentCompiler.ERROR_SYNTAX.formatted(1, 29, sharedSyntaxErrorsOf(source).getFirst().message()));
+        }
+
         @ParameterizedTest(name = "{0}")
         @MethodSource("documentsWithLineBreaks")
         @DisplayName("a syntax error names its line, counting a carriage return, a line feed and both together each as one line break")
@@ -432,7 +441,8 @@ class DocumentCompilerTests {
 
             assertThat(document).satisfies(d -> {
                 assertThat(d.isInvalid()).isTrue();
-                assertThat(d.errorMessage()).contains(DocumentCompiler.ERROR_NESTING_TOO_DEEP);
+                assertThat(d.errorMessage()).contains(
+                        DocumentCompiler.ERROR_NESTING_TOO_DEEP.formatted(DocumentCompiler.MAX_NESTING_DEPTH));
             });
         }
 
@@ -464,7 +474,10 @@ class DocumentCompilerTests {
             assertThat(documents).satisfies(
                     d -> assertThat(d).hasSize(60)
                             .allSatisfy(document -> assertThat(document.errorMessage()).containsAnyOf(
-                                    DocumentCompiler.NO_ERRORS, DocumentCompiler.ERROR_NESTING_TOO_DEEP, tooDeep)),
+                                    DocumentCompiler.NO_ERRORS,
+                                    DocumentCompiler.ERROR_NESTING_TOO_DEEP
+                                            .formatted(DocumentCompiler.MAX_NESTING_DEPTH),
+                                    tooDeep)),
                     d -> assertThat(d.getFirst().isInvalid()).isFalse());
         }
 
@@ -484,7 +497,7 @@ class DocumentCompilerTests {
 
             assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo(DocumentCompiler.NO_ERRORS);
             assertThat(DocumentCompiler.parseDocument(beyond).errorMessage())
-                    .isEqualTo(DocumentCompiler.ERROR_NESTING_TOO_DEEP);
+                    .isEqualTo(DocumentCompiler.ERROR_NESTING_TOO_DEEP.formatted(DocumentCompiler.MAX_NESTING_DEPTH));
         }
 
         static Stream<Arguments> depths() {

@@ -209,7 +209,8 @@ class SAPLTestParsedDocumentTests {
         val beyond  = new SAPLTestParsedDocument(TEST_URI, nestedTest(SAPLTestParsedDocument.MAX_NESTING_DEPTH + 1));
 
         assertThat(atLimit.hasErrors()).isFalse();
-        assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+        assertThat(beyond.getParseErrors())
+                .containsExactly(ParsedDocumentGuards.nestingTooDeep(SAPLTestParsedDocument.MAX_NESTING_DEPTH));
     }
 
     @Test
@@ -219,6 +220,15 @@ class SAPLTestParsedDocumentTests {
 
         assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
                 .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(4, 11));
+    }
+
+    @Test
+    @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+        val content = "requirement \"\uD83D\uDE00\" { scenario \"s\" when \"alice\" attempts \"read\" on \"file\" expect allow; }";
+
+        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
+                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(1, 77));
     }
 
     static Stream<Arguments> faultyDocuments() {

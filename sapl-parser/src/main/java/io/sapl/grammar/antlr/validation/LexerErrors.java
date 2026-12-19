@@ -83,8 +83,36 @@ class LexerErrors {
             return at(start, line, column, character,
                     ERROR_INVISIBLE_CHARACTER.formatted(codePoint, nameOfInvisible(codePoint)));
         }
+        if (Character.isLetter(codePoint)) {
+            return invalidName(input, start, line, column);
+        }
         return at(start, line, column, character,
                 ERROR_UNEXPECTED_CHARACTER.formatted(character, syntax.languageName()));
+    }
+
+    /**
+     * A name with a letter beyond ASCII, marked from its first character. The
+     * lexer has already read the part of the name before that letter.
+     */
+    private static LocatedError invalidName(CharStream input, int failedAt, int line, int column) {
+        var first = failedAt;
+        while (first > 0 && isPartOfAName(codePointAt(input, first - 1))) {
+            first--;
+        }
+        var end = failedAt + 1;
+        while (end < input.size() && isPartOfAName(codePointAt(input, end))) {
+            end++;
+        }
+        val name = input.getText(Interval.of(first, end - 1));
+        return at(first, line, column - (failedAt - first), name, ERROR_INVALID_NAME.formatted(name));
+    }
+
+    private static boolean isPartOfAName(int codePoint) {
+        return Character.isLetterOrDigit(codePoint) || codePoint == '_' || codePoint == '$';
+    }
+
+    private static int codePointAt(CharStream input, int index) {
+        return input.getText(Interval.of(index, index)).codePointAt(0);
     }
 
     /**
