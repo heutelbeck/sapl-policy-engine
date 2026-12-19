@@ -105,7 +105,7 @@ import javax.net.ssl.SSLException;
  * @see RemotePolicyDecisionPoint#builder()
  */
 @Slf4j
-public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePolicyDecisionPoint {
+public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePolicyDecisionPoint, AutoCloseable {
 
     private static final String DECIDE                = "/api/pdp/decide";
     private static final String DECIDE_ONCE           = "/api/pdp/decide-once";
@@ -123,6 +123,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String WARN_INSECURE_TRANSPORT           = "Connecting to the remote PDP over a plaintext http connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl in production.";
     static final int    RETRY_ESCALATION_THRESHOLD        = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
+    private final RemotePdpLifecycle  lifecycle = new RemotePdpLifecycle();
     private final WebClient           client;
     private final SubscriptionSealing sealing;
 
@@ -255,7 +256,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .defer(() -> streamSse(DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
                         .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> afterFailure(error, AuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
     }
 
     @Override
@@ -269,7 +271,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return client.post().uri(DECIDE_ONCE).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(sealed).retrieve().bodyToMono(type).timeout(Duration.ofMillis(timeoutMillis))
                 .doOnError(this::logStreamError).onErrorReturn(AuthorizationDecision.INDETERMINATE)
-                .defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
+                .transform(lifecycle::untilClosed).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
@@ -286,7 +288,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .defer(() -> streamSse(MULTI_DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
                         .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> afterFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
     }
 
     @Override
@@ -303,7 +306,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .defer(() -> streamSse(MULTI_DECIDE_ALL, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
                         .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> afterFailure(error, MultiAuthorizationDecision.indeterminate()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
     }
 
     /**
@@ -326,8 +330,24 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return client.post().uri(MULTI_DECIDE_ALL_ONCE).accept(MediaType.APPLICATION_JSON)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type)
                 .timeout(Duration.ofMillis(timeoutMillis)).doOnError(this::logStreamError)
-                .onErrorReturn(MultiAuthorizationDecision.indeterminate())
+                .onErrorReturn(MultiAuthorizationDecision.indeterminate()).transform(lifecycle::untilClosed)
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
+    }
+
+    /**
+     * Ends open streams and cancels outstanding requests and retries. The
+     * underlying connection provider remains available to other clients.
+     */
+    @Override
+    public void close() {
+        lifecycle.close();
+    }
+
+    /**
+     * Closes this client.
+     */
+    public void dispose() {
+        close();
     }
 
     private <T> Flux<T> streamSse(String path, ParameterizedTypeReference<ServerSentEvent<T>> type,

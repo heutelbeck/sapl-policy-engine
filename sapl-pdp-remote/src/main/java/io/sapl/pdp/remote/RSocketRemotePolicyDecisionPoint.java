@@ -117,6 +117,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
 
     static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
+    private final RemotePdpLifecycle               lifecycle = new RemotePdpLifecycle();
     private final @Nullable RSocketClientResources clientResources;
     private final RSocketPool                      pool;
     private final SubscriptionSealing              sealing;
@@ -204,7 +205,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
                 .concatWith(Flux.error(new StreamEndedException()))
                 .onErrorResume(error -> afterFailure(error, AuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
     }
 
     @Override
@@ -229,7 +231,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 // hanging the caller. Mirrors the HTTP client.
                 .timeout(Duration.ofMillis(timeoutMillis))
                 .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
-                .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
+                .onErrorReturn(AuthorizationDecision.INDETERMINATE).transform(lifecycle::untilClosed)
+                .defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
@@ -257,7 +260,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
                 .concatWith(Flux.error(new StreamEndedException()))
                 .onErrorResume(error -> afterFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
     }
 
     @Override
@@ -285,7 +289,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
                 .concatWith(Flux.error(new StreamEndedException()))
                 .onErrorResume(error -> afterFailure(error, MultiAuthorizationDecision.indeterminate()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
     }
 
     /**
@@ -318,7 +323,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 // Bound the wait so a silent server fails closed. Mirrors the HTTP client.
                 .timeout(Duration.ofMillis(timeoutMillis))
                 .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
-                .onErrorReturn(MultiAuthorizationDecision.indeterminate())
+                .onErrorReturn(MultiAuthorizationDecision.indeterminate()).transform(lifecycle::untilClosed)
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
     }
 
@@ -379,6 +384,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      * Dispose the RSocket connections and release their shared event loops.
      */
     public void dispose() {
+        lifecycle.close();
         pool.dispose();
         if (clientResources != null) {
             clientResources.close();
