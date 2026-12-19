@@ -25,8 +25,10 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,12 +126,8 @@ public class PolicyDecisionPointBuilder {
     private final JsonMapper mapper;
     private Clock            clock;
 
-    // Observability timestamp source (decision trace, attribute freshness),
-    // distinct from the temporal
-    // clock. Null defaults to the temporal clock. ownsTimestampSource gates
-    // closing.
     private InstantSource timestampSource;
-    private boolean       ownsTimestampSource = false;
+    private boolean       coarseTimestamps;
 
     private boolean includeDefaultFunctionLibraries       = true;
     private boolean includeDefaultPolicyInformationPoints = true;
@@ -271,8 +269,8 @@ public class PolicyDecisionPointBuilder {
      * @return this builder
      */
     public PolicyDecisionPointBuilder withTimestampSource(InstantSource source) {
-        this.timestampSource     = source;
-        this.ownsTimestampSource = false;
+        this.timestampSource  = source;
+        this.coarseTimestamps = false;
         return this;
     }
 
@@ -287,8 +285,8 @@ public class PolicyDecisionPointBuilder {
      * @return this builder
      */
     public PolicyDecisionPointBuilder withCoarseTimestamps() {
-        this.timestampSource     = new CoarseClock();
-        this.ownsTimestampSource = true;
+        this.timestampSource  = null;
+        this.coarseTimestamps = true;
         return this;
     }
 
@@ -928,25 +926,27 @@ public class PolicyDecisionPointBuilder {
      */
     public PDPComponents build() {
         requireConsistentAttributeRepositories();
-        // Default the timestamp source to the temporal clock unless the caller opted
-        // into a separate one.
-        val resolvedTimestampSource = timestampSource != null ? timestampSource : clock;
-        val ownsResolvedSource      = ownsTimestampSource;
-        val resolvedBroker          = resolveAttributeBroker(resolvedTimestampSource);
-        val attributeBroker         = resolvedBroker.broker();
-        val pluginsSource           = resolvePluginsSource();
-        val ownsPluginsSource       = externalPluginsSource == null;
-        val voterSource             = new PdpVoterSource(pluginsSource, clock, extensionsProcessor,
-                resolvedBroker.attributeRepositoryRegistry());
-        // Wrap the configured source so secrets are unsealed at the source
-        // boundary. Downstream, the compiler included, only ever sees cleartext.
-        val effectiveSource = configurationSource != null
-                ? new SecretsUnsealingSource(configurationSource, unsealingKeyring(), acceptsUnsealedSecrets())
-                : null;
-        val blockingPdp     = new MultiplexingBlockingPolicyDecisionPoint(voterSource, attributeBroker,
-                resolveIdFactory(), resolvedTimestampSource);
-
+        val resources = new BuildResources();
         try {
+            val source                  = timestampSource != null ? timestampSource : clock;
+            val ownsResolvedSource      = coarseTimestamps;
+            val resolvedTimestampSource = ownsResolvedSource ? resources.own(new CoarseClock()) : source;
+            val resolvedBroker          = resolveAttributeBroker(resolvedTimestampSource, resources);
+            val attributeBroker         = resolvedBroker.broker();
+            val ownsPluginsSource       = externalPluginsSource == null;
+            val pluginsSource           = resolvePluginsSource();
+            if (ownsPluginsSource) {
+                resources.own(pluginsSource);
+            }
+            val voterSource     = resources.own(new PdpVoterSource(pluginsSource, clock, extensionsProcessor,
+                    resolvedBroker.attributeRepositoryRegistry()));
+            val effectiveSource = configurationSource != null
+                    ? resources.own(new SecretsUnsealingSource(configurationSource, unsealingKeyring(),
+                            acceptsUnsealedSecrets()))
+                    : null;
+            val blockingPdp     = new MultiplexingBlockingPolicyDecisionPoint(voterSource, attributeBroker,
+                    resolveIdFactory(), resolvedTimestampSource);
+
             val configurations = new ArrayList<>(initialConfigurations.values());
             if (!policyDocuments.isEmpty()) {
                 configurations.add(embeddedConfiguration());
@@ -978,33 +978,28 @@ public class PolicyDecisionPointBuilder {
                     plugins.lifecycleListeners(), pluginsSource, ownsPluginsSource,
                     resolvedBroker.ownedAttributeRepositoryRegistry());
         } catch (RuntimeException | Error e) {
-            // A failed build never transfers ownership to PDPComponents, so close what this
-            // builder created.
-            closeQuietly(voterSource);
-            if (effectiveSource != null) {
-                closeQuietly(effectiveSource);
-            }
-            if (ownsPluginsSource) {
-                closeQuietly(pluginsSource);
-            }
-            if (ownsResolvedSource && resolvedTimestampSource instanceof AutoCloseable closeableSource) {
-                closeQuietly(closeableSource);
-            }
-            if (externalAttributeBroker == null) {
-                closeQuietly(attributeBroker);
-            }
-            if (resolvedBroker.ownedAttributeRepositoryRegistry() != null) {
-                closeQuietly(resolvedBroker.ownedAttributeRepositoryRegistry());
-            }
+            resources.closeAfterFailure();
             throw e;
         }
     }
 
-    private void closeQuietly(AutoCloseable resource) {
-        try {
-            resource.close();
-        } catch (Exception e) {
-            log.warn(WARN_ERROR_CLOSING_RESOURCE, resource.getClass().getSimpleName(), e.getMessage());
+    private static final class BuildResources {
+        private final Deque<AutoCloseable> owned = new ArrayDeque<>();
+
+        private <T extends AutoCloseable> T own(T resource) {
+            owned.push(resource);
+            return resource;
+        }
+
+        private void closeAfterFailure() {
+            for (val resource : owned) {
+                try {
+                    resource.close();
+                } catch (Exception | Error failure) {
+                    log.warn(WARN_ERROR_CLOSING_RESOURCE, resource.getClass().getSimpleName(),
+                            failure.getClass().getSimpleName());
+                }
+            }
         }
     }
 
@@ -1117,30 +1112,17 @@ public class PolicyDecisionPointBuilder {
         }
     }
 
-    private ResolvedBroker resolveAttributeBroker(InstantSource timestampSource) {
+    private ResolvedBroker resolveAttributeBroker(InstantSource timestampSource, BuildResources resources) {
         if (externalAttributeBroker != null) {
             return new ResolvedBroker(externalAttributeBroker, externalAttributeRepositoryRegistry, null);
         }
-        if (noRepositories) {
-            return new ResolvedBroker(attributeBrokerOn(timestampSource, null), null, null);
-        }
-        if (externalAttributeRepositoryRegistry != null) {
-            return new ResolvedBroker(attributeBrokerOn(timestampSource, externalAttributeRepositoryRegistry),
-                    externalAttributeRepositoryRegistry, null);
-        }
-        val ownedRegistry = AttributeRepositoryRegistry.builder().build();
-        try {
-            return new ResolvedBroker(attributeBrokerOn(timestampSource, ownedRegistry), ownedRegistry, ownedRegistry);
-        } catch (RuntimeException e) {
-            closeQuietly(ownedRegistry);
-            throw e;
-        }
-    }
-
-    private PolicyInformationPointAttributeBroker attributeBrokerOn(InstantSource timestampSource,
-            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry) {
-        return buildPolicyInformationPointAttributeBroker(clock, timestampSource, mapper,
-                includeDefaultPolicyInformationPoints, policyInformationPoints, attributeRepositoryRegistry);
+        val ownedRegistry = !noRepositories && externalAttributeRepositoryRegistry == null
+                ? resources.own(AttributeRepositoryRegistry.builder().build())
+                : null;
+        val registry      = ownedRegistry != null ? ownedRegistry : externalAttributeRepositoryRegistry;
+        val broker        = createAttributeBroker(clock, timestampSource, mapper, includeDefaultPolicyInformationPoints,
+                policyInformationPoints, registry, resources);
+        return new ResolvedBroker(broker, registry, ownedRegistry);
     }
 
     /**
@@ -1213,11 +1195,24 @@ public class PolicyDecisionPointBuilder {
     public static PolicyInformationPointAttributeBroker buildPolicyInformationPointAttributeBroker(Clock clock,
             InstantSource timestampSource, JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips,
             @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry) {
-        val broker    = new PolicyInformationPointAttributeBroker(attributeRepositoryRegistry, timestampSource);
-        val scheduler = new RealTimeScheduler(clock);
+        val resources = new BuildResources();
+        try {
+            return createAttributeBroker(clock, timestampSource, mapper, includeDefaults, additionalPips,
+                    attributeRepositoryRegistry, resources);
+        } catch (RuntimeException | Error e) {
+            resources.closeAfterFailure();
+            throw e;
+        }
+    }
 
+    private static PolicyInformationPointAttributeBroker createAttributeBroker(Clock clock,
+            InstantSource timestampSource, JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips,
+            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry, BuildResources resources) {
+        val broker = resources
+                .own(new PolicyInformationPointAttributeBroker(attributeRepositoryRegistry, timestampSource));
         if (includeDefaults) {
-            val httpClient  = httpClientOfDefaultPips();
+            val scheduler   = resources.own(new RealTimeScheduler(clock));
+            val httpClient  = resources.own(httpClientOfDefaultPips());
             val webClient   = new BlockingWebClient(mapper, httpClient);
             val keyProvider = new JWTKeyProvider(httpClient, clock);
 

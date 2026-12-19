@@ -179,7 +179,7 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
      */
     @Override
     public void close() {
-        scheduler.shutdown();
+        scheduler.close();
     }
 
 }

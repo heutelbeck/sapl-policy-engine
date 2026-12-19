@@ -33,6 +33,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -65,6 +67,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.pdp.configuration.UnknownProvenance;
 import io.sapl.api.shared.FullyQualifiedName;
+import io.sapl.attributes.broker.pip.PipLoadException;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryRegistry;
@@ -126,6 +129,75 @@ class PolicyDecisionPointBuilderTests {
         try (val httpClient = PolicyDecisionPointBuilder.httpClientOfDefaultPips()) {
             assertThat(httpClient.connectTimeout()).contains(Duration.ofSeconds(10));
         }
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("the coarse clock runs only for the lifetime of the built PDP")
+    void whenCoarseTimestampsSelectedThenUpdaterRunsOnlyWhilePdpIsOpen() throws InterruptedException {
+        val existing    = coarseClockUpdaters();
+        val builder     = PolicyDecisionPointBuilder.withoutDefaults().withCoarseTimestamps();
+        val beforeBuild = coarseClockUpdaters();
+
+        try (val components = builder.build()) {
+            assertThat(beforeBuild).isSubsetOf(existing);
+            assertThat(components.timestampSource()).isInstanceOf(CoarseClock.class);
+            assertThat(coarseClockUpdaters()).filteredOn(thread -> !existing.contains(thread)).hasSize(1);
+        }
+        assertNoNewUpdaters(existing);
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("replacing coarse timestamps with a supplied clock leaves no updater running")
+    void whenCoarseTimestampsReplacedThenNoUpdaterRemains() throws InterruptedException {
+        val existing = coarseClockUpdaters();
+        val clock    = Clock.systemUTC();
+        val builder  = PolicyDecisionPointBuilder.withoutDefaults().withCoarseTimestamps().withTimestampSource(clock);
+
+        try (val components = builder.build()) {
+            assertThat(components.timestampSource()).isSameAs(clock);
+        }
+        assertNoNewUpdaters(existing);
+    }
+
+    @Timeout(10)
+    @MethodSource("failedBuilds")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a failed build stops its coarse clock updater")
+    void whenBuildFailsThenCoarseClockStops(String description, PolicyDecisionPointBuilder builder,
+            Class<? extends RuntimeException> failure) throws InterruptedException {
+        val existing = coarseClockUpdaters();
+        builder.withCoarseTimestamps();
+
+        assertThatThrownBy(builder::build).isInstanceOf(failure);
+        assertNoNewUpdaters(existing);
+    }
+
+    static Stream<Arguments> failedBuilds() {
+        return Stream.of(
+                arguments("invalid PIP",
+                        PolicyDecisionPointBuilder.withoutDefaults().withPolicyInformationPoint(new Object()),
+                        PipLoadException.class),
+                arguments("invalid function library",
+                        PolicyDecisionPointBuilder.withoutDefaults().withFunctionLibrary(new Object()),
+                        IllegalStateException.class),
+                arguments("invalid policy", PolicyDecisionPointBuilder.withoutDefaults().withPolicy("invalid sapl"),
+                        PDPConfigurationException.class));
+    }
+
+    private static List<Thread> coarseClockUpdaters() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> "CoarseClock-updater".equals(thread.getName())).toList();
+    }
+
+    private static void assertNoNewUpdaters(List<Thread> existing) throws InterruptedException {
+        for (val thread : coarseClockUpdaters()) {
+            if (!existing.contains(thread)) {
+                thread.join(Duration.ofSeconds(2));
+            }
+        }
+        assertThat(coarseClockUpdaters()).isSubsetOf(existing);
     }
 
     @Test
