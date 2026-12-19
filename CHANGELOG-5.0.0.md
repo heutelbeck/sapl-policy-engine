@@ -255,3 +255,4 @@
 - The documentation of the JWT PIP no longer lists HS256, HS384 and HS512 as verified. A token signed with them was never trusted.
 - `sapl test --output` writes the HTML coverage report also when the node is started with `java -jar`. Before, the command ended with an error after the tests.
 - A `functionCacheSize` of `0` turns the cache of function results off, as its documentation says. Before, the default size was used.
+- HTTP Basic authentication with SAPL Node now works with non-ASCII passwords. The remote PDP client sends credentials in UTF-8.

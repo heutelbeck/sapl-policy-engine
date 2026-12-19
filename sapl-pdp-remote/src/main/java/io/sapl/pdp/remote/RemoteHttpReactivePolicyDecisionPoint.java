@@ -18,6 +18,7 @@
 package io.sapl.pdp.remote;
 
 import java.io.Serial;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Supplier;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
@@ -183,7 +184,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         enforceTransportSecurity(baseUrl, false);
         client  = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
-                .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)).build();
+                .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, StandardCharsets.UTF_8)).build();
         sealing = SubscriptionSealing.REFUSING_SECRETS;
     }
 
@@ -467,8 +468,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          * @throws IllegalStateException if an authentication method is already set
          */
         public RemoteHttpPolicyDecisionPointBuilder basicAuth(String clientKey, String clientSecret) {
-            setApplyAuthenticationFunction(
-                    builder -> builder.defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)));
+            setApplyAuthenticationFunction(builder -> builder
+                    .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, StandardCharsets.UTF_8)));
             return this;
         }
 

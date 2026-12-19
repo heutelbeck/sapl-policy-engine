@@ -52,7 +52,10 @@ import reactor.test.StepVerifier;
 
 import javax.net.ssl.SSLException;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,6 +150,26 @@ class RemoteHttpReactivePolicyDecisionPointTests {
     }
 
     @Test
+    @Timeout(10)
+    @DisplayName("HTTP Basic sends a non-ASCII password in UTF-8")
+    void whenPasswordContainsNonAsciiThenBasicUsesUtf8() throws InterruptedException {
+        server.enqueue(new MockResponse().setResponseCode(HttpStatus.NO_CONTENT.value()));
+        val client  = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
+                .basicAuth("user", "caf\u00e9").allowInsecureTransport().build();
+        val request = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
+
+        StepVerifier.create(client.decideOnce(request)).expectNext(AuthorizationDecision.INDETERMINATE)
+                .verifyComplete();
+        assertUtf8Credentials(server);
+    }
+
+    private static void assertUtf8Credentials(MockWebServer node) throws InterruptedException {
+        val expected = Base64.getEncoder().encodeToString("user:caf\u00e9".getBytes(StandardCharsets.UTF_8));
+        assertThat(node.takeRequest(2, TimeUnit.SECONDS)).isNotNull()
+                .extracting(request -> request.getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Basic " + expected);
+    }
+
+    @Test
     @DisplayName("a client built via a public constructor round-trips SAPL values in decisions")
     void whenBuiltViaPublicConstructorThenSaplValuesRoundTrip() throws Exception {
         // Without SaplJacksonModule the WebClient cannot deserialize SAPL Value types
@@ -165,11 +188,12 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
         try {
             val sslContext   = SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build();
-            val constructed  = new RemoteHttpReactivePolicyDecisionPoint(tlsServer.url("/").toString(), "secret", "key",
-                    sslContext);
+            val constructed  = new RemoteHttpReactivePolicyDecisionPoint(tlsServer.url("/").toString(), "user",
+                    "caf\u00e9", sslContext);
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
 
             StepVerifier.create(constructed.decideOnce(subscription)).expectNext(decision).verifyComplete();
+            assertUtf8Credentials(tlsServer);
         } finally {
             tlsServer.shutdown();
         }
