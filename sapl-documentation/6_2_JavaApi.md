@@ -211,20 +211,22 @@ import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 
 // HTTP
-ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
+ReactivePolicyDecisionPoint httpPdp = RemotePolicyDecisionPoint.builder().http()
         .baseUrl("https://localhost:8443")
         .basicAuth("clientKey", "clientSecret")
         .build();
 
 // RSocket (high-throughput binary transport)
-ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().rsocket()
+ReactivePolicyDecisionPoint rsocketPdp = RemotePolicyDecisionPoint.builder().rsocket()
         .host("localhost").port(7000)
         .secure()
         .apiKey("sapl_7f3a...")
         .build();
 ```
 
-Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` for authentication. TLS differs by transport. The HTTP builder gets TLS from an `https://` base URL (it defaults to `https://localhost:8443`); use `secure(SslContext)` or `withUnsecureSSL()` only to customize certificate trust. The RSocket builder has no URL scheme, so it enables TLS via `secure()` (or `secure(SslContext)` / `withUnsecureSSL()`); it defaults `port` to `7000` and also accepts `socketPath(...)` and `keepAlive(...)`.
+Both examples assume the server has TLS enabled. Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` for authentication. The HTTP builder uses TLS with an `https://` base URL and defaults to `https://localhost:8443`. The RSocket builder enables TLS with `secure()`. Set the port explicitly to match SAPL Node, which listens on port 7000 by default. The builder also accepts `socketPath(...)` and `keepAlive(...)`.
+
+Both builders accept `secure(SslContext)` to customize certificate trust. The option `withUnsecureSSL()` disables server certificate verification and leaves the connection vulnerable to impersonation.
 
 The RSocket builder returns an `RSocketRemotePolicyDecisionPoint`. By default it speaks the SAPL binary format and falls back to protobuf for a server that does not speak it. The client decides this once per server and keeps protobuf for as long as it lives. A new client tries the SAPL binary format again. `binaryFormat()` pins the client to the SAPL binary format without the fallback, and `protobufFormat()` pins it to protobuf. `connections(n)` sets the number of connections to the server, 1 by default and at least 1. Requests go to the connection with the fewest in flight, a lost connection is reopened in the background, and a one-shot request whose connection ended before it answered is sent again on another connection. See [Data Formats](../6_1_HTTPApi/#data-formats) for the details.
 

@@ -259,3 +259,4 @@
 - Remote PDP client logs report the type of failure without exposing exception messages, subscription secrets or server response text.
 - If a subscription cannot be encoded as JSON, the HTTP decision stream returns INDETERMINATE once and ends without retrying.
 - Closing an HTTP or RSocket PDP client ends its open decision streams and cancels pending requests and reconnects.
+- The Java RSocket client example enables TLS and sets the default SAPL Node port explicitly.

@@ -24,11 +24,11 @@ package io.sapl.pdp.remote;
  *
  * <pre>{@code
  * // HTTP/HTTPS transport
- * var pdp = RemotePolicyDecisionPoint.builder().http().baseUrl("https://localhost:8443")
+ * var httpPdp = RemotePolicyDecisionPoint.builder().http().baseUrl("https://localhost:8443")
  *         .basicAuth("clientKey", "clientSecret").build();
  *
- * // RSocket with the SAPL binary format (high performance)
- * var pdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001)
+ * // RSocket over TLS with the SAPL binary format
+ * var rsocketPdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7000).secure()
  *         .basicAuth("clientKey", "clientSecret").build();
  * }</pre>
  */
