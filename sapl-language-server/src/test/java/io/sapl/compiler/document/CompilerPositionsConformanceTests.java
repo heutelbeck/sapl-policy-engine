@@ -19,6 +19,8 @@ package io.sapl.compiler.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.SyntaxError;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -31,8 +33,8 @@ class CompilerPositionsConformanceTests {
     @DisplayName("each syntax error is reported at its line and column in code points")
     void whenCorpusMarksSyntaxErrorThenCompilerReportsItsLineAndColumn(String origin, String source, int line,
             int column) {
-        assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).as(origin).anySatisfy(
-                error -> assertThat(error).startsWith(DocumentCompiler.ERROR_SYNTAX.formatted(line, column, "")));
+        assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).as(origin).extracting(SyntaxError::start)
+                .contains(new SourcePosition(line, column));
     }
 
 }

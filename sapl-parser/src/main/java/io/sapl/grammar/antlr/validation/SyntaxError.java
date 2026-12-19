@@ -18,12 +18,28 @@
 package io.sapl.grammar.antlr.validation;
 
 /**
- * A syntax error in a SAPL document, with a message that says what is wrong
- * and what to do about it.
+ * A syntax error in a SAPL or SAPLtest document.
  *
- * @param message the message of the error
- * @param line the line of the error (1-based)
- * @param column the column of the error (1-based)
- * @param offendingText the text that the error marks
+ * @param code the kebab-case problem code
+ * @param start the inclusive start in one-based lines and input stream columns
+ * @param end the exclusive end in the same units as {@link SourcePosition}
+ * @param message the explanation for the author
  */
-public record SyntaxError(String message, int line, int column, String offendingText) {}
+public record SyntaxError(String code, SourcePosition start, SourcePosition end, String message)
+        implements DocumentError {
+
+    static final String ERROR_SYNTAX = "Syntax error at line %s, column %s: %s";
+
+    static SyntaxError at(Problem problem, SourcePosition start, SourcePosition end) {
+        return new SyntaxError(problem.code(), start, end, problem.message());
+    }
+
+    @Override
+    public String toString() {
+        return switch (code) {
+        case "document-too-large", "nesting-too-deep" -> message;
+        default                                       -> ERROR_SYNTAX.formatted(start.line(), start.column(), message);
+        };
+    }
+
+}

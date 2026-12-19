@@ -18,9 +18,8 @@
 package io.sapl.lsp.sapltest;
 
 import io.sapl.grammar.antlr.validation.SyntaxError;
-import io.sapl.lsp.core.ParsedDocument.ParseError;
-import io.sapl.lsp.core.ParsedDocument.ValidationError;
-import io.sapl.lsp.core.ParsedDocumentGuards;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.validation.SAPLTestSyntax;
@@ -45,7 +44,6 @@ import java.util.stream.Stream;
 import io.sapl.compiler.document.DocumentCompiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SAPLTest parsed document tests")
@@ -108,8 +106,8 @@ class SAPLTestParsedDocumentTests {
     }
 
     @Test
-    @DisplayName("validation error is placed at the position of the protocol, counted from 0")
-    void whenTestDefinitionHasValidationErrorThenItIsPlacedAtTheProtocolPosition() {
+    @DisplayName("validation preserves the one-based range of the duplicate name")
+    void whenTestDefinitionHasValidationErrorThenPreserveTheRegion() {
         val content = """
                 requirement "A" {
                     scenario "s" when "u" attempts "r" on "d" expect permit;
@@ -122,8 +120,8 @@ class SAPLTestParsedDocumentTests {
         val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         val error = new SAPLTestValidator().validate(document.getSaplTestParseTree()).getFirst();
-        assertThat(document.getValidationErrors())
-                .containsExactly(new ValidationError(4, 12, error.message(), "\"A\""));
+        assertThat(document.getValidationErrors()).containsExactly(new ValidationError("duplicate-requirement-name",
+                new SourcePosition(4, 13), new SourcePosition(4, 16), error.message()));
     }
 
     @Test
@@ -279,20 +277,20 @@ class SAPLTestParsedDocumentTests {
                 }
                 """);
 
-        assertThat(document.getParseErrors()).extracting(ParseError::offendingSymbol).containsExactly("\u202E");
-        assertThat(document.getValidationErrors()).extracting(ValidationError::offendingText)
-                .containsExactly("\\u2069");
+        assertThat(document.getParseErrors()).extracting(SyntaxError::code)
+                .containsExactly("bidirectional-control-character");
+        assertThat(document.getValidationErrors()).extracting(ValidationError::code)
+                .containsExactly("escaped-bidirectional-control");
     }
 
     @Test
     @DisplayName("nesting beyond the limit of the test parser is reported without parsing")
     void whenNestingExceedsTheTestParserLimitThenReportsNestingTooDeep() {
-        val atLimit = new SAPLTestParsedDocument(TEST_URI, nestedTest(SAPLTestParsedDocument.MAX_NESTING_DEPTH));
-        val beyond  = new SAPLTestParsedDocument(TEST_URI, nestedTest(SAPLTestParsedDocument.MAX_NESTING_DEPTH + 1));
+        val atLimit = new SAPLTestParsedDocument(TEST_URI, nestedTest(DocumentCompiler.MAX_NESTING_DEPTH));
+        val beyond  = new SAPLTestParsedDocument(TEST_URI, nestedTest(DocumentCompiler.MAX_NESTING_DEPTH + 1));
 
         assertThat(atLimit.hasErrors()).isFalse();
-        assertThat(beyond.getParseErrors())
-                .containsExactly(ParsedDocumentGuards.nestingTooDeep(SAPLTestParsedDocument.MAX_NESTING_DEPTH));
+        assertThat(beyond.getParseErrors()).extracting(SyntaxError::code).containsExactly("nesting-too-deep");
     }
 
     @Test
@@ -300,8 +298,8 @@ class SAPLTestParsedDocumentTests {
     void whenLinesEndWithCarriageReturnThenTheSyntaxErrorIsOnItsLine() {
         val content = "requirement \"r\" {\r  scenario \"s\"\r    when \"alice\" attempts \"read\" on \"file\"\r    expect allow;\r}";
 
-        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
-                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(4, 11));
+        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors()).extracting(SyntaxError::start)
+                .containsExactly(new SourcePosition(4, 12));
     }
 
     @Test
@@ -309,8 +307,8 @@ class SAPLTestParsedDocumentTests {
     void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCodeUnits() {
         val content = "requirement \"\uD83D\uDE00\" { scenario \"s\" when \"alice\" attempts \"read\" on \"file\" expect allow; }";
 
-        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
-                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(1, 78));
+        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors()).extracting(SyntaxError::start)
+                .containsExactly(new SourcePosition(1, 79));
     }
 
     static Stream<Arguments> faultyDocuments() {
@@ -332,8 +330,7 @@ class SAPLTestParsedDocumentTests {
     @MethodSource("faultyDocuments")
     @DisplayName("syntax errors carry the messages of the translation shared with the test runner")
     void whenSyntaxErrorsThenReportsTheSharedMessagesAtTheirPlaces(String description, String content) {
-        val expected = sharedSyntaxErrorsOf(content).stream()
-                .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
+        val expected = sharedSyntaxErrorsOf(content);
 
         assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors()).isNotEmpty().isEqualTo(expected);
     }

@@ -19,6 +19,8 @@ package io.sapl.grammar.antlr.validation;
 
 import org.antlr.v4.runtime.Token;
 
+import lombok.val;
+
 /**
  * A syntax error with the place in the document where it starts, what found
  * it, and how far the errors it causes reach.
@@ -48,18 +50,19 @@ record LocatedError(int start, Finder finder, Reach reach, SyntaxError error) {
     }
 
     /**
-     * An error that marks a token.
+     * An error that marks one or more tokens.
      *
      * @param marked the token the error marks
-     * @param offendingText the text the error marks
-     * @param message the message of the error
+     * @param last the last token the error marks
+     * @param problem the problem and its explanation
      * @param finder what found the error
      * @param reach how far the errors that follow from it reach
      * @return the error
      */
-    static LocatedError at(Token marked, String offendingText, String message, Finder finder, Reach reach) {
-        return new LocatedError(marked.getStartIndex(), finder, reach,
-                new SyntaxError(message, marked.getLine(), marked.getCharPositionInLine() + 1, offendingText));
+    static LocatedError at(Token marked, Token last, Problem problem, Finder finder, Reach reach) {
+        val start = SourcePosition.startOf(marked);
+        val end   = SourcePosition.endOf(last);
+        return new LocatedError(marked.getStartIndex(), finder, reach, SyntaxError.at(problem, start, end));
     }
 
 }

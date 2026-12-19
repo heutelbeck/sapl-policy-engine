@@ -63,7 +63,7 @@ class TokenChecks {
             val slash = visible.get(index);
             val star  = visible.get(index + 1);
             if (slash.getType() == SLASH && star.getType() == STAR && adjacent(slash, star)) {
-                errors.add(LocatedError.at(slash, "/*", ERROR_UNCLOSED_COMMENT, Finder.TOKEN_CHECKS,
+                errors.add(LocatedError.at(slash, star, ERROR_UNCLOSED_COMMENT, Finder.TOKEN_CHECKS,
                         Reach.ALL_ERRORS_TO_THE_END));
                 return visible.subList(0, index);
             }
@@ -90,31 +90,31 @@ class TokenChecks {
     }
 
     private static LocatedError numberError(DocumentTokens tokens, int index, Token current, Token following) {
-        val both = tokens.text(current, following);
         if (current.getType() == NUMBER && following.getType() == ID) {
-            return part(current, both, ERROR_NUMBER_WITH_LETTERS.formatted(both));
+            return part(current, following, ERROR_NUMBER_WITH_LETTERS.formatted(tokens.text(current, following)));
         }
         if (current.getType() == NUMBER && following.getType() == NUMBER && "0".equals(current.getText())) {
-            val literal = leadingZeroLiteral(tokens, index, current);
-            return part(current, literal, ERROR_LEADING_ZERO.formatted(withoutLeadingZeros(literal)));
+            val last    = tokens.at(afterNumber(tokens.visible(), index + 1) - 1);
+            val literal = tokens.text(current, last);
+            return part(current, last, ERROR_LEADING_ZERO.formatted(withoutLeadingZeros(literal)));
         }
         if (current.getType() == NUMBER && following.getType() == DOT && !keyFollows(tokens.at(index + 2), following)) {
-            return part(current, both, ERROR_NUMBER_ENDS_WITH_POINT.formatted(current.getText()));
+            return part(current, following, ERROR_NUMBER_ENDS_WITH_POINT.formatted(current.getText()));
         }
         if (current.getType() == DOT && following.getType() == NUMBER) {
             val before = tokens.at(index - 1);
             if (before != null && adjacent(before, current) && endsAValue(before.getType())) {
                 val path = pathEndingAt(tokens, index - 1);
-                return part(current, both,
+                return part(current, following,
                         ERROR_INDEX_AFTER_DOT.formatted("%s[%s]".formatted(path, following.getText())));
             }
-            return part(current, both, ERROR_NUMBER_STARTS_WITH_POINT.formatted(following.getText()));
+            return part(current, following, ERROR_NUMBER_STARTS_WITH_POINT.formatted(following.getText()));
         }
         return null;
     }
 
-    private static LocatedError part(Token marked, String text, String message) {
-        return LocatedError.at(marked, text, message, Finder.TOKEN_CHECKS, Reach.PART);
+    private static LocatedError part(Token marked, Token last, Problem problem) {
+        return LocatedError.at(marked, last, problem, Finder.TOKEN_CHECKS, Reach.PART);
     }
 
     /** Whether a key follows a dot directly, as in {@code subject.name}. */
@@ -124,19 +124,6 @@ class TokenChecks {
         }
         val type = afterDot.getType();
         return isName(type) || type == STAR || type == LT || type == PIPE_LT;
-    }
-
-    /** The numbers that follow each other directly from a position, as written. */
-    private static String leadingZeroLiteral(DocumentTokens tokens, int index, Token first) {
-        val literal = new StringBuilder(first.getText());
-        var current = first;
-        var next    = tokens.at(index + 1);
-        while (next != null && next.getType() == NUMBER && adjacent(current, next)) {
-            literal.append(next.getText());
-            current = next;
-            next    = tokens.at(tokens.indexOf(next) + 1);
-        }
-        return literal.toString();
     }
 
     private static int afterNumber(List<Token> visible, int index) {

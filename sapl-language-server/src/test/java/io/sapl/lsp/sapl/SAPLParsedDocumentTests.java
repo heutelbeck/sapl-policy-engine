@@ -17,9 +17,7 @@
  */
 package io.sapl.lsp.sapl;
 
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
@@ -39,8 +37,8 @@ import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
 import io.sapl.grammar.antlr.validation.SyntaxError;
 import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
-import io.sapl.lsp.core.ParsedDocument.ParseError;
-import io.sapl.lsp.core.ParsedDocumentGuards;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.ValidationError;
 
 @DisplayName("SAPLParsedDocument")
 class SAPLParsedDocumentTests {
@@ -79,8 +77,7 @@ class SAPLParsedDocumentTests {
     void whenLinesEndWithCarriageReturnThenTheSyntaxErrorIsOnItsLine() {
         val document = new SAPLParsedDocument("test.sapl", "policy \"p\"\rpermit\r    action = \"read\";");
 
-        assertThat(document.getParseErrors()).extracting(ParseError::line, ParseError::charPositionInLine)
-                .containsExactly(tuple(3, 11));
+        assertThat(document.getParseErrors()).extracting(SyntaxError::start).containsExactly(new SourcePosition(3, 12));
     }
 
     @Test
@@ -88,8 +85,7 @@ class SAPLParsedDocumentTests {
     void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCodeUnits() {
         val document = new SAPLParsedDocument("test.sapl", "policy \"\uD83D\uDE00\" permit subject.a = 1;");
 
-        assertThat(document.getParseErrors()).extracting(ParseError::line, ParseError::charPositionInLine)
-                .containsExactly(tuple(1, 29));
+        assertThat(document.getParseErrors()).extracting(SyntaxError::start).containsExactly(new SourcePosition(1, 30));
     }
 
     @Test
@@ -161,8 +157,8 @@ class SAPLParsedDocumentTests {
 
         val document = new SAPLParsedDocument("test.sapl", content);
 
-        assertThat(document.getValidationErrors()).first()
-                .satisfies(error -> assertThat(error.message()).isEqualTo(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA));
+        assertThat(document.getValidationErrors()).extracting(ValidationError::code)
+                .containsExactly("attribute-in-schema");
     }
 
     @Test
@@ -194,16 +190,14 @@ class SAPLParsedDocumentTests {
         val beyond  = new SAPLParsedDocument("test.sapl", nestedPolicy(DocumentCompiler.MAX_NESTING_DEPTH + 1));
 
         assertThat(atLimit.hasErrors()).isFalse();
-        assertThat(beyond.getParseErrors())
-                .containsExactly(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
+        assertThat(beyond.getParseErrors()).extracting(SyntaxError::code).containsExactly("nesting-too-deep");
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("faultyDocuments")
     @DisplayName("when syntax errors then reports the messages of the translation shared with the compiler")
     void whenSyntaxErrorsThenReportsTheSharedMessagesAtTheirPlaces(String description, String content) {
-        val expected = sharedSyntaxErrorsOf(content).stream()
-                .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
+        val expected = sharedSyntaxErrorsOf(content);
 
         assertThat(new SAPLParsedDocument("test.sapl", content).getParseErrors()).isNotEmpty().isEqualTo(expected);
     }

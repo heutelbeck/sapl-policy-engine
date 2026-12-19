@@ -33,7 +33,9 @@ import com.heutelbeck.rustregex4j.RegexError;
 
 import io.sapl.compiler.util.LinearRegex;
 import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.validation.Problem;
 import io.sapl.grammar.antlr.validation.StringEscapes;
+import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser.CountedAmountContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.MultipleAmountContext;
@@ -50,12 +52,18 @@ import lombok.val;
  */
 public class SAPLTestValidator {
 
-    static final String ERROR_DUPLICATE_REQUIREMENT_NAME  = "Requirement name must be unique.";
-    static final String ERROR_DUPLICATE_SCENARIO_NAME     = "Scenario name must be unique within a requirement.";
-    static final String ERROR_INVALID_MULTIPLE_AMOUNT     = "The repetition count must be an integer between 1 and %s.";
-    static final String ERROR_INVALID_REGEX               = "Invalid regular expression '%s': %s";
-    static final String ERROR_INVALID_STRING_LENGTH       = "The string length must be an integer between 1 and %s.";
-    static final String ERROR_INVALID_VERIFICATION_AMOUNT = "The verification count must be an integer between 0 and %s.";
+    static final Problem ERROR_DUPLICATE_REQUIREMENT_NAME  = new Problem("duplicate-requirement-name",
+            "Requirement name must be unique.");
+    static final Problem ERROR_DUPLICATE_SCENARIO_NAME     = new Problem("duplicate-scenario-name",
+            "Scenario name must be unique within a requirement.");
+    static final Problem ERROR_INVALID_MULTIPLE_AMOUNT     = new Problem("invalid-multiple-amount",
+            "The repetition count must be an integer between 1 and %s.");
+    static final Problem ERROR_INVALID_REGEX               = new Problem("invalid-regex",
+            "Invalid regular expression '%s': %s");
+    static final Problem ERROR_INVALID_STRING_LENGTH       = new Problem("invalid-string-length",
+            "The string length must be an integer between 1 and %s.");
+    static final Problem ERROR_INVALID_VERIFICATION_AMOUNT = new Problem("invalid-verification-amount",
+            "The verification count must be an integer between 0 and %s.");
 
     /**
      * Validates a SAPLTest document parse tree.
@@ -150,7 +158,7 @@ public class SAPLTestValidator {
         return token == null || token.getTokenIndex() < 0;
     }
 
-    private static void validateCount(Token token, int minimum, String message,
+    private static void validateCount(Token token, int minimum, Problem problem,
             Consumer<ValidationError> errorConsumer) {
         if (isMissing(token)) {
             return;
@@ -162,25 +170,19 @@ public class SAPLTestValidator {
         } catch (NumberFormatException e) {
             // The lexer accepts unsigned integers of any length.
         }
-        errorConsumer.accept(ValidationError.fromToken(message.formatted(Integer.MAX_VALUE), token));
+        errorConsumer.accept(ValidationError.fromToken(problem.formatted(Integer.MAX_VALUE), token));
     }
 
     private static void validateString(TerminalNode node, boolean checkRegex, Consumer<ValidationError> errorConsumer) {
         val token    = node.getSymbol();
-        val controls = TrojanSourceUtil.bidirectionalControlErrors(token.getText());
+        val controls = TrojanSourceUtil.bidirectionalControlErrors(token);
         if (!controls.isEmpty()) {
-            for (val control : controls) {
-                val column = control.column() + (control.line() == 1 ? token.getCharPositionInLine() : 0);
-                errorConsumer.accept(new ValidationError(control.message(), token.getLine() + control.line() - 1,
-                        column, control.offendingText()));
-            }
+            controls.forEach(errorConsumer);
             return;
         }
         val problem = StringEscapes.problemOf(token);
         if (problem.isPresent()) {
-            val error = problem.get();
-            errorConsumer
-                    .accept(new ValidationError(error.message(), error.line(), error.column(), error.offendingText()));
+            errorConsumer.accept(problem.get());
         } else if (checkRegex && node.getParent() instanceof StringMatchesRegexContext) {
             validateRegex(token, errorConsumer);
         }

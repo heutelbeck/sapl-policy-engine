@@ -27,15 +27,18 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
-import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
 import io.sapl.grammar.antlr.validation.SAPLValidator;
 import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
+import io.sapl.grammar.antlr.validation.NestingGuard;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.lsp.core.ParsedDocument;
 import io.sapl.lsp.core.ParsedDocumentGuards;
 import lombok.Getter;
+import lombok.val;
 
 /**
  * Represents a parsed SAPL document with its AST and any parse errors.
@@ -47,7 +50,7 @@ public final class SAPLParsedDocument implements ParsedDocument {
     private final String                content;
     private final CommonTokenStream     tokenStream;
     private final SaplContext           saplParseTree;
-    private final List<ParseError>      parseErrors;
+    private final List<SyntaxError>     parseErrors;
     private final List<ValidationError> validationErrors;
 
     /**
@@ -60,52 +63,37 @@ public final class SAPLParsedDocument implements ParsedDocument {
         this.uri     = uri;
         this.content = content;
 
-        // The editor parses untrusted text on every keystroke, so the compile-path
-        // guards
-        // apply here: oversized documents are skipped, and trojan-source characters and
-        // excessive nesting become error diagnostics.
-        var errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
-        var toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
-
-        var lexer = new SAPLLexer(lexerInput(toParse));
+        val errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
+        val toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
+        val lexer   = new SAPLLexer(lexerInput(toParse));
         this.tokenStream = new CommonTokenStream(lexer);
-        var parser   = new SAPLParser(tokenStream);
-        var reporter = SyntaxErrorReporter.attachTo(lexer, parser);
+        val parser   = new SAPLParser(tokenStream);
+        val reporter = SyntaxErrorReporter.attachTo(lexer, parser);
 
         tokenStream.fill();
-        if (DocumentCompiler.isNestedTooDeeply(tokenStream.getTokens())) {
-            errors.add(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
+        val nesting = NestingGuard.check(tokenStream.getTokens());
+        if (nesting.isPresent()) {
+            errors.add(nesting.get());
             this.saplParseTree = emptyDocument();
         } else {
             this.saplParseTree = parseWithNestingGuard(parser, errors);
-            // Their columns count from 1, the positions of the protocol from 0.
-            reporter.syntaxErrors().stream()
-                    .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText()))
-                    .forEach(errors::add);
+            errors.addAll(reporter.syntaxErrors());
         }
-        this.parseErrors = List.copyOf(errors);
-
-        // Semantic validation
-        var validator            = new SAPLValidator();
-        var saplValidationErrors = validator.validate(saplParseTree);
-
-        // Convert SAPL validation errors to generic ValidationError. Their columns
-        // count from 1, the positions of the protocol from 0.
-        this.validationErrors = saplValidationErrors.stream()
-                .map(e -> new ValidationError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
+        this.parseErrors      = List.copyOf(errors);
+        this.validationErrors = List.copyOf(new SAPLValidator().validate(saplParseTree));
     }
 
-    private static SaplContext parseWithNestingGuard(SAPLParser parser, List<ParseError> errors) {
+    private static SaplContext parseWithNestingGuard(SAPLParser parser, List<SyntaxError> errors) {
         try {
             return parser.sapl();
         } catch (StackOverflowError e) {
-            errors.add(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
+            errors.add(NestingGuard.overflow());
             return emptyDocument();
         }
     }
 
     private static SaplContext emptyDocument() {
-        var emptyParser = new SAPLParser(new CommonTokenStream(new SAPLLexer(CharStreams.fromString(""))));
+        val emptyParser = new SAPLParser(new CommonTokenStream(new SAPLLexer(CharStreams.fromString(""))));
         emptyParser.removeErrorListeners();
         return emptyParser.sapl();
     }

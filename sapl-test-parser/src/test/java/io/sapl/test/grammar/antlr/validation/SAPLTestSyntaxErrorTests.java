@@ -40,6 +40,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.grammar.antlr.validation.Problem;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.SyntaxError;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
@@ -53,7 +55,7 @@ class SAPLTestSyntaxErrorTests {
      * SAPLtest shares with SAPL. Their texts are proven with SAPL documents. Here
      * only their place is.
      */
-    private static final String SHARED_MESSAGE = null;
+    private static final Problem SHARED_MESSAGE = null;
 
     private static final Path VALID_DOCUMENTS = Path.of("src/test/resources/sapltest/valid");
 
@@ -267,13 +269,14 @@ class SAPLTestSyntaxErrorTests {
     @MethodSource("faultyDocuments")
     @DisplayName("a mistake is reported once, with its message, at its place")
     void whenDocumentHasMistakeThenItIsReportedOnceWithItsMessageAtItsPlace(String description, String document,
-            String message, int line, int column) {
+            Problem problem, int line, int column) {
         val errors = syntaxErrorsOf(document);
 
         assertThat(errors).hasSize(1).first().satisfies(error -> {
-            assertThat(error).extracting(SyntaxError::line, SyntaxError::column).containsExactly(line, column);
-            if (message != null) {
-                assertThat(error.message()).isEqualTo(message);
+            assertThat(error.start()).isEqualTo(new SourcePosition(line, column));
+            if (problem != null) {
+                assertThat(error).extracting(SyntaxError::code, SyntaxError::message).containsExactly(problem.code(),
+                        problem.message());
             } else {
                 assertThat(error.message()).isNotBlank().doesNotContainPattern(WORDING_OF_THE_PARSER_GENERATOR);
             }

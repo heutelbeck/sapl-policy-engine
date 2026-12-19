@@ -17,7 +17,6 @@
  */
 package io.sapl.grammar.antlr.validation;
 
-import static io.sapl.grammar.antlr.validation.StringEscapes.positionOf;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 
 import java.util.List;
@@ -54,7 +53,7 @@ class LexerErrors {
      * @param unclosed the error where it is not closed
      * @param invalidEscape the error at a broken escape
      */
-    private record Enclosure(String escaped, String unclosed, String invalidEscape) {}
+    private record Enclosure(String escaped, Problem unclosed, Problem invalidEscape) {}
 
     /**
      * A character of the stream.
@@ -82,7 +81,7 @@ class LexerErrors {
         val text      = input.getText(Interval.of(start, Math.max(start, failedAt)));
         val first     = characterAt(input, start);
         val codePoint = first.codePoint();
-        val column    = charPositionInLine + 1;
+        val position  = new SourcePosition(line, charPositionInLine + 1);
         // A stream that reads UTF-16 code units, as the language server does, holds a
         // character beyond the Basic Multilingual Plane at two indexes.
         val inCodeUnits = text.length() == Math.min(input.size(), failedAt + 1) - start;
@@ -90,31 +89,32 @@ class LexerErrors {
             return null;
         }
         if (codePoint == '"' || codePoint == '\'') {
-            return reachingTheEnd(input, failedAt, unclosedOrEscape(text, inCodeUnits, start, line, column, STRING));
+            return reachingTheEnd(input, failedAt, unclosedOrEscape(input, text, inCodeUnits, start, position, STRING));
         }
         if (text.startsWith(COMMENT_START)) {
             // Where '/' is no token of its own, a block comment that is not closed fails
             // in the lexer.
             return new LocatedError(start, Finder.LEXER, Reach.ALL_ERRORS_TO_THE_END,
-                    new SyntaxError(ERROR_UNCLOSED_COMMENT, line, column, COMMENT_START));
+                    SyntaxError.at(ERROR_UNCLOSED_COMMENT, position,
+                            new SourcePosition(line, position.column() + COMMENT_START.length())));
         }
         if (codePoint == '`' && syntax.hasNamesInBackticks()) {
             return reachingTheEnd(input, failedAt,
-                    unclosedOrEscape(text, inCodeUnits, start, line, column, NAME_IN_TICKS));
+                    unclosedOrEscape(input, text, inCodeUnits, start, position, NAME_IN_TICKS));
         }
         val character = Character.toString(codePoint);
         if (isTypographicQuote(codePoint)) {
             val content = contentAfterTypographicQuote(input, start + 1);
-            return at(start, line, column, character, ERROR_TYPOGRAPHIC_QUOTE.formatted(content));
+            return at(start, position, first.width(), ERROR_TYPOGRAPHIC_QUOTE.formatted(content));
         }
         if (isInvisible(codePoint)) {
-            return at(start, line, column, character,
+            return at(start, position, first.width(),
                     ERROR_INVISIBLE_CHARACTER.formatted(codePoint, nameOfInvisible(codePoint)));
         }
         if (Character.isLetter(codePoint)) {
-            return invalidName(input, start, first.width(), line, column, syntax, tokensBefore);
+            return invalidName(input, start, first.width(), line, position.column(), syntax, tokensBefore);
         }
-        return at(start, line, column, character,
+        return at(start, position, first.width(),
                 ERROR_UNEXPECTED_CHARACTER.formatted(character, syntax.languageName()));
     }
 
@@ -141,7 +141,8 @@ class LexerErrors {
             end += next.width();
         }
         val name = input.getText(Interval.of(first, end - 1));
-        return at(first, line, column - (failedAt - first), name, syntax.invalidName(input, tokensBefore, first, name));
+        return at(first, new SourcePosition(line, column - (failedAt - first)), end - first,
+                syntax.invalidName(input, tokensBefore, first, name));
     }
 
     private static boolean isPartOfAName(int codePoint) {
@@ -176,50 +177,46 @@ class LexerErrors {
      * A string or a name in backticks that the lexer could not read: either an
      * escape in it is broken, or it is not closed on its line.
      */
-    private static LocatedError unclosedOrEscape(String text, boolean inCodeUnits, int start, int line, int column,
-            Enclosure enclosure) {
+    private static LocatedError unclosedOrEscape(CharStream input, String text, boolean inCodeUnits, int start,
+            SourcePosition position, Enclosure enclosure) {
         var offset = 1;
-        while (offset < text.length()) {
-            if (text.charAt(offset) != '\\' || offset + 1 >= text.length()) {
+        while (offset + 1 < text.length()) {
+            if (text.charAt(offset) != '\\') {
                 offset++;
                 continue;
             }
             val escape = text.charAt(offset + 1);
             if (escape == 'u') {
-                if (!hasUnicodeDigits(text, offset + 2)) {
-                    val written = text.substring(offset, Math.min(text.length(), offset + 2 + UNICODE_ESCAPE_DIGITS))
-                            .strip();
-                    return atEscape(positionOf(text, offset, inCodeUnits, line, column), start, written,
-                            ERROR_INCOMPLETE_UNICODE_ESCAPE);
+                val digits = unicodeDigits(text, offset + 2);
+                if (digits < UNICODE_ESCAPE_DIGITS) {
+                    val at    = position.after(text, offset, inCodeUnits);
+                    val index = start + (inCodeUnits ? offset : text.codePointCount(0, offset));
+                    return at(index, at, 2 + digits, ERROR_INCOMPLETE_UNICODE_ESCAPE);
                 }
                 offset += 2 + UNICODE_ESCAPE_DIGITS;
             } else if (enclosure.escaped().indexOf(escape) >= 0) {
                 offset += 2;
             } else if (escape == '\n' || escape == '\r') {
-                return at(start, line, column, text.stripTrailing(), enclosure.unclosed());
+                break;
             } else {
                 val written = text.substring(offset, offset + 2);
-                return atEscape(positionOf(text, offset, inCodeUnits, line, column), start, written,
+                val at      = position.after(text, offset, inCodeUnits);
+                val index   = start + (inCodeUnits ? offset : text.codePointCount(0, offset));
+                return at(index, at, 1 + characterAt(input, index + 1).width(),
                         enclosure.invalidEscape().formatted(written));
             }
         }
-        return at(start, line, column, text.stripTrailing(), enclosure.unclosed());
+        val end = position.after(text, text.stripTrailing().length(), inCodeUnits);
+        return new LocatedError(start, Finder.LEXER, Reach.PART, SyntaxError.at(enclosure.unclosed(), position, end));
     }
 
-    private static LocatedError atEscape(StringEscapes.Position position, int start, String written, String message) {
-        return at(start + position.offset(), position.line(), position.column(), written, message);
-    }
-
-    private static boolean hasUnicodeDigits(String text, int from) {
-        if (from + UNICODE_ESCAPE_DIGITS > text.length()) {
-            return false;
+    private static int unicodeDigits(String text, int from) {
+        var count = 0;
+        while (count < UNICODE_ESCAPE_DIGITS && from + count < text.length()
+                && Character.digit(text.charAt(from + count), 16) >= 0) {
+            count++;
         }
-        for (var index = from; index < from + UNICODE_ESCAPE_DIGITS; index++) {
-            if (Character.digit(text.charAt(index), 16) < 0) {
-                return false;
-            }
-        }
-        return true;
+        return count;
     }
 
     /**
@@ -247,8 +244,9 @@ class LexerErrors {
         return PLACEHOLDER_CONTENT;
     }
 
-    private static LocatedError at(int start, int line, int column, String text, String message) {
-        return new LocatedError(start, Finder.LEXER, Reach.PART, new SyntaxError(message, line, column, text));
+    private static LocatedError at(int offset, SourcePosition start, int width, Problem problem) {
+        val end = new SourcePosition(start.line(), start.column() + width);
+        return new LocatedError(offset, Finder.LEXER, Reach.PART, SyntaxError.at(problem, start, end));
     }
 
     private static boolean isTypographicQuote(int codePoint) {

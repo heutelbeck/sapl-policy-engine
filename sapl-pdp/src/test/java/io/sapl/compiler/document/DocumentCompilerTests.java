@@ -23,6 +23,8 @@ import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.util.TrojanSourceUtil;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.validation.NestingGuard;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.SyntaxError;
 import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
 import io.sapl.grammar.antlr.validation.ValidationError;
@@ -79,7 +81,7 @@ class DocumentCompilerTests {
             val document = DocumentCompiler.parseDocument("policy \"test\" permit");
 
             assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isFalse(),
-                    d -> assertThat(d.errorMessage()).isEqualTo(DocumentCompiler.NO_ERRORS));
+                    d -> assertThat(d.errorMessage()).isEqualTo(Document.NO_ERRORS));
         }
 
         @Test
@@ -90,37 +92,23 @@ class DocumentCompilerTests {
             assertThat(document.isInvalid()).isTrue();
         }
 
-        @Test
-        @DisplayName("a syntax error names its line and its column counted from 1")
-        void whenSyntaxErrorThenItsColumnCountsFromOne() {
-            val source   = "policy \"p\" permit ;;";
-            val document = DocumentCompiler.parseDocument(source);
-
-            assertThat(document.syntaxErrors()).containsExactly(
-                    DocumentCompiler.ERROR_SYNTAX.formatted(1, 19, sharedSyntaxErrorsOf(source).getFirst().message()));
-        }
-
-        @Test
-        @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
-        void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
-            val source = "policy \"\uD83D\uDE00\" permit subject.a = 1;";
-
-            assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).containsExactly(
-                    DocumentCompiler.ERROR_SYNTAX.formatted(1, 29, sharedSyntaxErrorsOf(source).getFirst().message()));
-        }
-
         @ParameterizedTest(name = "{0}")
-        @MethodSource("documentsWithLineBreaks")
-        @DisplayName("a syntax error names its line, counting a carriage return, a line feed and both together each as one line break")
-        void whenLinesEndInAnyLineBreakThenTheSyntaxErrorNamesItsLine(String description, String source) {
-            assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).containsExactly(
-                    DocumentCompiler.ERROR_SYNTAX.formatted(3, 12, sharedSyntaxErrorsOf(source).getFirst().message()));
+        @MethodSource("syntaxErrorPositions")
+        @DisplayName("syntax errors use one-based lines and code point columns")
+        void whenDocumentHasASyntaxErrorThenTheMessageIncludesItsPosition(String description, String source, int line,
+                int column) {
+            val document = DocumentCompiler.parseDocument(source);
+            assertThat(document.syntaxErrors()).singleElement().hasToString(document.errorMessage())
+                    .extracting(SyntaxError::start).isEqualTo(new SourcePosition(line, column));
         }
 
-        static Stream<Arguments> documentsWithLineBreaks() {
-            return Stream.of(arguments("carriage returns", "policy \"p\"\rpermit\r    action = \"read\";"),
-                    arguments("line feeds", "policy \"p\"\npermit\n    action = \"read\";"),
-                    arguments("carriage returns with line feeds", "policy \"p\"\r\npermit\r\n    action = \"read\";"));
+        static Stream<Arguments> syntaxErrorPositions() {
+            return Stream.of(arguments("one-based columns", "policy \"p\" permit ;;", 1, 19),
+                    arguments("supplementary character", "policy \"\uD83D\uDE00\" permit subject.a = 1;", 1, 29),
+                    arguments("carriage returns", "policy \"p\"\rpermit\r    action = \"read\";", 3, 12),
+                    arguments("line feeds", "policy \"p\"\npermit\n    action = \"read\";", 3, 12),
+                    arguments("carriage returns with line feeds", "policy \"p\"\r\npermit\r\n    action = \"read\";", 3,
+                            12));
         }
 
         @Test
@@ -129,17 +117,18 @@ class DocumentCompilerTests {
             val document = DocumentCompiler
                     .parseDocument("set \"s\"\rfirst or abstain\rvar `@` = 1;\rpolicy \"p\" permit");
 
-            assertThat(document.validationErrors()).extracting(ValidationError::line).containsExactly(3);
+            assertThat(document.validationErrors()).extracting(error -> error.start().line()).containsExactly(3);
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("faultyDocuments")
         @DisplayName("syntax errors carry the messages of the translation shared with the language server")
         void whenSyntaxErrorsThenTheyCarryTheSharedMessagesAtTheirPlaces(String description, String source) {
-            val expected = sharedSyntaxErrorsOf(source).stream()
-                    .map(e -> DocumentCompiler.ERROR_SYNTAX.formatted(e.line(), e.column(), e.message())).toList();
-
-            assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).isNotEmpty().isEqualTo(expected);
+            val expected = sharedSyntaxErrorsOf(source);
+            val text     = expected.stream().map(SyntaxError::toString).collect(Collectors.joining("\n"));
+            assertThat(DocumentCompiler.parseDocument(source)).satisfies(
+                    document -> assertThat(document.syntaxErrors()).isNotEmpty().isEqualTo(expected),
+                    document -> assertThat(document.errorMessage()).isEqualTo(text));
         }
 
         static Stream<Arguments> faultyDocuments() {
@@ -266,7 +255,7 @@ class DocumentCompilerTests {
         @DisplayName("reports each problem of a refused document once")
         void whenDocumentIsRefusedThenEachProblemIsReportedOnce(String description, String policyDefinition) {
             val document = DocumentCompiler.parseDocument(policyDefinition);
-            val problems = Stream.concat(document.syntaxErrors().stream(),
+            val problems = Stream.concat(document.syntaxErrors().stream().map(SyntaxError::message),
                     document.validationErrors().stream().map(ValidationError::message)).toList();
 
             assertThatThrownBy(() -> DocumentCompiler.compileDocument(policyDefinition, ctx))
@@ -416,11 +405,11 @@ class DocumentCompilerTests {
 
             val document = DocumentCompiler.parseDocument(oversized);
 
-            assertThat(document).satisfies(d -> {
-                assertThat(d.isInvalid()).isTrue();
-                assertThat(d.errorMessage()).isEqualTo(
-                        DocumentCompiler.ERROR_DOCUMENT_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES));
-            });
+            val message = DocumentCompiler.ERROR_DOCUMENT_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES);
+            assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isTrue(),
+                    d -> assertThat(d.errorMessage()).isEqualTo(message),
+                    d -> assertThat(d.syntaxErrors()).containsExactly(new SyntaxError("document-too-large",
+                            SourcePosition.START, new SourcePosition(1, OVER_SIZE_LIMIT + 1), message)));
         }
 
         @Test
@@ -441,8 +430,7 @@ class DocumentCompilerTests {
 
             assertThat(document).satisfies(d -> {
                 assertThat(d.isInvalid()).isTrue();
-                assertThat(d.errorMessage()).contains(
-                        DocumentCompiler.ERROR_NESTING_TOO_DEEP.formatted(DocumentCompiler.MAX_NESTING_DEPTH));
+                assertThat(d.errorMessage()).contains(NestingGuard.overflow().message());
             });
         }
 
@@ -471,14 +459,12 @@ class DocumentCompilerTests {
 
             val tooDeep = ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(ExpressionDepth.MAX_EXPRESSION_DEPTH);
             assertThat(failures).isEmpty();
-            assertThat(documents).satisfies(
-                    d -> assertThat(d).hasSize(60)
-                            .allSatisfy(document -> assertThat(document.errorMessage()).containsAnyOf(
-                                    DocumentCompiler.NO_ERRORS,
-                                    DocumentCompiler.ERROR_NESTING_TOO_DEEP
-                                            .formatted(DocumentCompiler.MAX_NESTING_DEPTH),
-                                    tooDeep)),
-                    d -> assertThat(d.getFirst().isInvalid()).isFalse());
+            assertThat(documents)
+                    .satisfies(
+                            d -> assertThat(d).hasSize(60)
+                                    .allSatisfy(document -> assertThat(document.errorMessage()).containsAnyOf(
+                                            Document.NO_ERRORS, NestingGuard.overflow().message(), tooDeep)),
+                            d -> assertThat(d.getFirst().isInvalid()).isFalse());
         }
 
         static Stream<Arguments> nestingsAtTheLimit() {
@@ -495,9 +481,9 @@ class DocumentCompilerTests {
             val beyond  = "policy \"x\" permit var y = " + start.repeat(depth + 1) + content + end.repeat(depth + 1)
                     + ";";
 
-            assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo(DocumentCompiler.NO_ERRORS);
+            assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo(Document.NO_ERRORS);
             assertThat(DocumentCompiler.parseDocument(beyond).errorMessage())
-                    .isEqualTo(DocumentCompiler.ERROR_NESTING_TOO_DEEP.formatted(DocumentCompiler.MAX_NESTING_DEPTH));
+                    .isEqualTo(NestingGuard.overflow().message());
         }
 
         static Stream<Arguments> depths() {

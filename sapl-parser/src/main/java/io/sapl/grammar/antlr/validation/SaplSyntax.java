@@ -132,7 +132,7 @@ final class SaplSyntax extends Syntax {
      * quote or spans several lines, where it would not read as an example.
      */
     @Override
-    String invalidName(CharStream source, List<Token> tokensBefore, int nameStart, String name) {
+    Problem invalidName(CharStream source, List<Token> tokensBefore, int nameStart, String name) {
         val window    = new ArrayList<Token>();
         var truncated = false;
         for (var index = tokensBefore.size() - 1; index >= 0 && !truncated; index--) {

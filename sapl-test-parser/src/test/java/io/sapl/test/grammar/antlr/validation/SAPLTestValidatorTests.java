@@ -36,8 +36,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.heutelbeck.rustregex4j.RegexError;
 
 import io.sapl.compiler.util.LinearRegex;
-import io.sapl.compiler.util.TrojanSourceUtil;
-import io.sapl.grammar.antlr.validation.SAPLValidator;
+import io.sapl.grammar.antlr.validation.Problem;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
@@ -221,8 +222,8 @@ class SAPLTestValidatorTests {
 
         val errors = validate(document);
 
-        assertThat(errors).hasSize(1).first()
-                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_REQUIREMENT_NAME));
+        assertThat(errors).hasSize(1).first().satisfies(
+                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_REQUIREMENT_NAME.message()));
     }
 
     @MethodSource
@@ -242,8 +243,8 @@ class SAPLTestValidatorTests {
 
         val errors = validate(document);
 
-        assertThat(errors).hasSize(1).first()
-                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_SCENARIO_NAME));
+        assertThat(errors).hasSize(1).first().satisfies(
+                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_SCENARIO_NAME.message()));
     }
 
     static Stream<Arguments> whenDuplicateScenarioNamesThenError() {
@@ -270,7 +271,7 @@ class SAPLTestValidatorTests {
     private static String invalidRegexMessage(String regex) {
         val reason = LinearRegex.compileWholeText(regex) instanceof RegexError error ? LinearRegex.describe(error)
                 : null;
-        return SAPLTestValidator.ERROR_INVALID_REGEX.formatted(regex, reason);
+        return SAPLTestValidator.ERROR_INVALID_REGEX.formatted(regex, reason).message();
     }
 
     @MethodSource
@@ -332,7 +333,7 @@ class SAPLTestValidatorTests {
         val errors = validate(document);
 
         assertThat(errors).hasSize(1).first().satisfies(e -> assertThat(e.message())
-                .isEqualTo(SAPLTestValidator.ERROR_INVALID_STRING_LENGTH.formatted(Integer.MAX_VALUE)));
+                .isEqualTo(SAPLTestValidator.ERROR_INVALID_STRING_LENGTH.formatted(Integer.MAX_VALUE).message()));
     }
 
     @Test
@@ -356,11 +357,12 @@ class SAPLTestValidatorTests {
     @MethodSource
     @ParameterizedTest(name = "{0}")
     @DisplayName("counts and lengths above the integer limit are reported at the number")
-    void whenCountOrLengthOverflowsThenErrorAtNumber(String expectation, String message) {
+    void whenCountOrLengthOverflowsThenErrorAtNumber(String expectation, Problem problem) {
         val errors = validate(documentWithExpectation(expectation));
 
-        assertThat(errors).containsExactly(new ValidationError(message.formatted(Integer.MAX_VALUE), 3,
-                expectation.indexOf("2147483648") + 1, "2147483648"));
+        val column = expectation.indexOf("2147483648") + 1;
+        assertThat(errors).containsExactly(new ValidationError(problem.code(), new SourcePosition(3, column),
+                new SourcePosition(3, column + 10), problem.message().formatted(Integer.MAX_VALUE)));
     }
 
     static Stream<Arguments> whenCountOrLengthOverflowsThenErrorAtNumber() {
@@ -386,24 +388,21 @@ class SAPLTestValidatorTests {
     @MethodSource
     @ParameterizedTest(name = "{0}")
     @DisplayName("a string marks the first unsafe character or escape at its source position")
-    void whenStringContainsInvalidUnicodeThenErrorAtSource(String description, String written, String message) {
+    void whenStringContainsInvalidUnicodeThenErrorAtSource(String description, String written, String code) {
         val document = documentWithExpectation("permit with resource 'first\r\n\uD83D\uDE00" + written + "'");
 
-        assertThat(validate(document)).containsExactly(new ValidationError(message, 4, 2, written));
+        assertThat(validate(document)).singleElement()
+                .extracting(ValidationError::code, ValidationError::start, ValidationError::end)
+                .containsExactly(code, new SourcePosition(4, 2), new SourcePosition(4, 2 + written.length()));
     }
 
     static Stream<Arguments> whenStringContainsInvalidUnicodeThenErrorAtSource() {
-        return Stream.of(
-                arguments("high surrogate", "\\uD800", SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE.formatted("\\uD800")),
-                arguments("low surrogate", "\\uDC00", SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE.formatted("\\uDC00")),
-                arguments("escaped override", "\\u202E",
-                        SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL.formatted("\\u202E")),
-                arguments("escaped isolate", "\\u2066",
-                        SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL.formatted("\\u2066")),
-                arguments("raw override", "\u202E",
-                        TrojanSourceUtil.bidirectionalControlErrors("\u202E").getFirst().message()),
-                arguments("raw isolate", "\u2069",
-                        TrojanSourceUtil.bidirectionalControlErrors("\u2069").getFirst().message()));
+        return Stream.of(arguments("high surrogate", "\\uD800", "lone-surrogate-escape"),
+                arguments("low surrogate", "\\uDC00", "lone-surrogate-escape"),
+                arguments("escaped override", "\\u202E", "escaped-bidirectional-control"),
+                arguments("escaped isolate", "\\u2066", "escaped-bidirectional-control"),
+                arguments("raw override", "\u202E", "bidirectional-control-character"),
+                arguments("raw isolate", "\u2069", "bidirectional-control-character"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -418,8 +417,7 @@ class SAPLTestValidatorTests {
     void whenRegexContainsLoneSurrogateThenOnlyEscapeError() {
         val document = documentWithRegexLiteral("\"\\uD800\"");
 
-        assertThat(validate(document)).extracting(ValidationError::message)
-                .containsExactly(SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE.formatted("\\uD800"));
+        assertThat(validate(document)).extracting(ValidationError::code).containsExactly("lone-surrogate-escape");
     }
 
     @Test
@@ -455,7 +453,7 @@ class SAPLTestValidatorTests {
         val errors = validate(document);
 
         assertThat(errors).hasSize(1).first().satisfies(e -> assertThat(e.message())
-                .isEqualTo(SAPLTestValidator.ERROR_INVALID_MULTIPLE_AMOUNT.formatted(Integer.MAX_VALUE)));
+                .isEqualTo(SAPLTestValidator.ERROR_INVALID_MULTIPLE_AMOUNT.formatted(Integer.MAX_VALUE).message()));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -491,8 +489,8 @@ class SAPLTestValidatorTests {
 
         val errors = validate(document);
 
-        assertThat(errors).hasSize(2)
-                .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_REQUIREMENT_NAME));
+        assertThat(errors).hasSize(2).allSatisfy(
+                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_REQUIREMENT_NAME.message()));
     }
 
     @Test
@@ -514,8 +512,8 @@ class SAPLTestValidatorTests {
 
         val errors = validate(document);
 
-        assertThat(errors).hasSize(2)
-                .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_SCENARIO_NAME));
+        assertThat(errors).hasSize(2).allSatisfy(
+                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_SCENARIO_NAME.message()));
     }
 
     @Test

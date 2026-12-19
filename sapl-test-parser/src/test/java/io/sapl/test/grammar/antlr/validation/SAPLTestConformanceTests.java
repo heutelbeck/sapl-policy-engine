@@ -18,7 +18,7 @@
 package io.sapl.test.grammar.antlr.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,7 +30,6 @@ import java.util.regex.Pattern;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,6 +37,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.validation.DocumentError;
+import io.sapl.grammar.antlr.validation.NestingGuard;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import lombok.val;
@@ -45,10 +46,9 @@ import lombok.val;
 @DisplayName("Shared SAPLtest documents")
 class SAPLTestConformanceTests {
 
-    private static final int     MAX_NESTING_DEPTH = 32;
-    private static final Path    CORPUS            = Path.of("src/test/resources/conformance/sapltest");
-    private static final Pattern PLACEHOLDER       = Pattern.compile("<(?:U\\+([^>]*)|(\\d+) times ([^>]*))>");
-    private static final Pattern FINDING           = Pattern
+    private static final Path    CORPUS      = Path.of("src/test/resources/conformance/sapltest");
+    private static final Pattern PLACEHOLDER = Pattern.compile("<(?:U\\+([^>]*)|(\\d+) times ([^>]*))>");
+    private static final Pattern FINDING     = Pattern
             .compile("[a-z]+(?:-[a-z]+)* [1-9]\\d*:[1-9]\\d*-[1-9]\\d*:[1-9]\\d*");
 
     private record CorpusCase(String title, String source, List<String> expected, List<String> mutations) {}
@@ -65,7 +65,7 @@ class SAPLTestConformanceTests {
     @ValueSource(strings = { "===bad\nx\n---\naccepted", "=== missing\nx", "=== unknown\nx\n---\nother",
             "=== placeholder\n<U+FFFFF0>\n---\naccepted", "=== extra\nx\n---\naccepted\nextra" })
     void whenCaseIsMalformedThenRefuseIt(String text) {
-        assertThatIllegalArgumentException().isThrownBy(() -> readCases(text));
+        assertThatThrownBy(() -> readCases(text)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -165,18 +165,16 @@ class SAPLTestConformanceTests {
     private static List<String> report(String document, boolean semantic) {
         val controls = TrojanSourceUtil.bidirectionalControlErrors(document);
         if (!controls.isEmpty()) {
-            return controls.stream().map(error -> ReportedProblem.region("bidirectional-control-character",
-                    error.line(), error.column(), error.offendingText())).toList();
+            return controls.stream().map(SAPLTestConformanceTests::region).toList();
         }
         val lexer    = new SAPLTestLexer(CharStreams.fromString(document));
         val tokens   = new CommonTokenStream(lexer);
         val parser   = new SAPLTestParser(tokens);
         val reporter = SAPLTestSyntax.attachTo(lexer, parser);
         tokens.fill();
-        val excess = excessNesting(tokens.getTokens());
-        if (excess != null) {
-            return List.of(ReportedProblem.region("nesting-too-deep", excess.getLine(),
-                    excess.getCharPositionInLine() + 1, excess.getText()));
+        val nesting = NestingGuard.check(tokens.getTokens());
+        if (nesting.isPresent()) {
+            return List.of(region(nesting.get()));
         }
         val tree   = parser.saplTest();
         val syntax = reporter.syntaxErrors();
@@ -184,30 +182,16 @@ class SAPLTestConformanceTests {
             assertThat(syntax).isEmpty();
         }
         if (!syntax.isEmpty()) {
-            return syntax.stream().map(
-                    error -> ReportedProblem.mark(error.message(), error.line(), error.column(), error.offendingText()))
-                    .toList();
+            return syntax.stream().map(SAPLTestConformanceTests::region).toList();
         }
         val validator = new SAPLTestValidator();
         val errors    = semantic ? validator.validate(tree) : validator.validateLiterals(tree);
-        return errors.stream().map(
-                error -> ReportedProblem.mark(error.message(), error.line(), error.column(), error.offendingText()))
-                .toList();
+        return errors.stream().map(SAPLTestConformanceTests::region).toList();
     }
 
-    private static Token excessNesting(List<Token> tokens) {
-        var depth = 0;
-        for (val token : tokens) {
-            depth = switch (token.getType()) {
-            case SAPLTestLexer.LPAREN, SAPLTestLexer.LBRACKET, SAPLTestLexer.LBRACE -> depth + 1;
-            case SAPLTestLexer.RPAREN, SAPLTestLexer.RBRACKET, SAPLTestLexer.RBRACE -> Math.max(0, depth - 1);
-            default                                                                 -> depth;
-            };
-            if (depth > MAX_NESTING_DEPTH) {
-                return token;
-            }
-        }
-        return null;
+    private static String region(DocumentError error) {
+        return "%s %s:%s-%s:%s".formatted(error.code(), error.start().line(), error.start().column(),
+                error.end().line(), error.end().column());
     }
 
     @Test

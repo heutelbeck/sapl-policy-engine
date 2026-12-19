@@ -23,7 +23,6 @@ import static io.sapl.grammar.antlr.SAPLLexer.NUMBER;
 import static io.sapl.grammar.antlr.SAPLLexer.RBRACKET;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
@@ -61,7 +60,7 @@ class SyntaxErrorReporterTests {
                     + "|missing .* at '|\\bSTRING\\b|\\bNUMBER\\b|\\bID\\b|\\bBACKTICK_ID\\b");
 
     /** The message for a refused token where the parser accepts the given tokens. */
-    private static String unexpected(String refused, int... expected) {
+    private static Problem unexpected(String refused, int... expected) {
         return ERROR_UNEXPECTED.formatted(refused, SaplSyntax.SAPL.alternativesInWords(new IntervalSet(expected)));
     }
 
@@ -364,9 +363,11 @@ class SyntaxErrorReporterTests {
     @MethodSource("faultyDocuments")
     @DisplayName("each mistake is reported once with a message that says what to do")
     void whenDocumentHasMistakeThenItIsReportedOnceWithItsMessageAtItsPlace(String mistake, String document,
-            String message, int line, int column) {
-        assertThat(syntaxErrorsOf(document)).extracting(SyntaxError::message, SyntaxError::line, SyntaxError::column)
-                .containsExactly(tuple(message, line, column));
+            Problem problem, int line, int column) {
+        assertThat(syntaxErrorsOf(document)).singleElement()
+                .hasToString(SyntaxError.ERROR_SYNTAX.formatted(line, column, problem.message()))
+                .extracting(SyntaxError::code, SyntaxError::message, SyntaxError::start)
+                .containsExactly(problem.code(), problem.message(), new SourcePosition(line, column));
     }
 
     static Stream<Path> validDocuments() throws IOException {
@@ -403,9 +404,13 @@ class SyntaxErrorReporterTests {
     @DisplayName("a document read in UTF-16 code units, as the language server reads it, gets the same errors with columns in code units")
     void whenDocumentIsReadInCodeUnitsThenItGetsTheSameErrorsWithColumnsInCodeUnits(String description,
             String document) {
-        val inCodeUnits = syntaxErrorsOf(document).stream().map(error -> new SyntaxError(error.message(), error.line(),
-                document.offsetByCodePoints(0, error.column() - 1) + 1, error.offendingText())).toList();
+        val inCodeUnits = syntaxErrorsOf(document).stream().map(error -> new SyntaxError(error.code(),
+                inCodeUnits(document, error.start()), inCodeUnits(document, error.end()), error.message())).toList();
         assertThat(syntaxErrorsOf(inCodeUnits(document))).isNotEmpty().isEqualTo(inCodeUnits);
+    }
+
+    private static SourcePosition inCodeUnits(String document, SourcePosition position) {
+        return new SourcePosition(position.line(), document.offsetByCodePoints(0, position.column() - 1) + 1);
     }
 
     static Stream<Arguments> documentsWithWideCharacters() {

@@ -39,10 +39,11 @@ import io.sapl.ast.PolicySet;
 import io.sapl.ast.UnaryOperator;
 import io.sapl.ast.UnaryOperatorType;
 import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.util.SaplTesting;
 
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.invalidImport;
 import static io.sapl.util.SaplTesting.array;
 import static io.sapl.util.SaplTesting.assertEvaluatesTo;
 import static io.sapl.util.SaplTesting.obj;
@@ -218,7 +219,7 @@ class AstTransformerTests {
         void whenVariableHasReservedNameThenDocumentIsRefusedAtTheName(String description, String definition,
                 String message, int column) {
             assertThat(DocumentCompiler.parseDocument(definition).validationErrors())
-                    .extracting(ValidationError::message, ValidationError::line, ValidationError::column)
+                    .extracting(ValidationError::message, e -> e.start().line(), e -> e.start().column())
                     .containsExactly(tuple(message, 1, column));
         }
 
@@ -307,7 +308,7 @@ class AstTransformerTests {
         void whenTwoImportsTakeTheSameNameThenDocumentIsRefusedWithTheRemedyAtTheName(String description,
                 String definition, String expectedMessage, int line, int column) {
             assertThat(DocumentCompiler.parseDocument(definition).validationErrors())
-                    .extracting(ValidationError::message, ValidationError::line, ValidationError::column)
+                    .extracting(ValidationError::message, e -> e.start().line(), e -> e.start().column())
                     .containsExactly(tuple(expectedMessage, line, column));
         }
 
@@ -340,7 +341,7 @@ class AstTransformerTests {
         @DisplayName("a schema for something that is not an element of the subscription is refused at that name")
         void whenSchemaIsForNoSubscriptionElementThenDocumentIsRefusedAtTheName(String definition, int line) {
             assertThat(DocumentCompiler.parseDocument(definition.translateEscapes()).validationErrors())
-                    .extracting(ValidationError::message, ValidationError::line, ValidationError::column)
+                    .extracting(ValidationError::message, e -> e.start().line(), e -> e.start().column())
                     .containsExactly(tuple(AstTransformer.ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT, line, 1));
         }
     }
@@ -357,8 +358,8 @@ class AstTransformerTests {
                     import a.b.c
                     policy "p" permit\s""" + use + ";");
 
-            assertThat(document.validationErrors())
-                    .containsExactly(new ValidationError(ERROR_INVALID_IMPORT.formatted("a.b.c"), 1, 8, "a.b.c"));
+            assertThat(document.validationErrors()).containsExactly(new ValidationError("name-too-long",
+                    new SourcePosition(1, 8), new SourcePosition(1, 13), invalidImport("a.b.c").message()));
         }
 
         static Stream<Arguments> usesOfAnImportWithThreeSegments() {
@@ -377,7 +378,7 @@ class AstTransformerTests {
             val transformer = new AstTransformer();
 
             assertThatThrownBy(() -> transformer.visitSapl(parseTree)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage(ERROR_INVALID_IMPORT.formatted("a.b.c"));
+                    .hasMessage(invalidImport("a.b.c").message());
         }
 
         @ParameterizedTest(name = "{0}")

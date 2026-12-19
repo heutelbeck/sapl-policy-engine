@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.grammar.antlr;
+package io.sapl.grammar.antlr.validation;
 
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
@@ -38,8 +38,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.sapl.grammar.antlr.validation.SAPLValidator;
-import io.sapl.grammar.antlr.validation.ValidationError;
+import io.sapl.grammar.antlr.SAPLLexer;
+import io.sapl.grammar.antlr.SAPLParser;
 import lombok.val;
 
 @DisplayName("SAPLValidator")
@@ -68,7 +68,7 @@ class SAPLValidatorTests {
         val errors = validatePolicy(policy);
 
         assertThat(errors).as("Should detect attribute in schema: %s", description).extracting(ValidationError::message)
-                .contains(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA);
+                .contains(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA.message());
     }
 
     static Stream<Arguments> importsWithMoreThanTwoSegments() {
@@ -99,7 +99,7 @@ class SAPLValidatorTests {
     void whenImportHasMoreThanTwoSegmentsThenValidationErrorNamesImportAndLocation(String description, String document,
             String importedName, String highlightedText, int line, int column) {
         assertThat(validatePolicy(document)).containsExactly(
-                new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), line, column, highlightedText));
+                expectedError(ERROR_INVALID_IMPORT.formatted(importedName), line, column, highlightedText));
     }
 
     // Valid Policy Tests (no validation errors expected)
@@ -197,11 +197,7 @@ class SAPLValidatorTests {
 
         val errors = validatePolicy(policy);
 
-        assertThat(errors).isNotEmpty().first().satisfies(error -> {
-            assertThat(error.line()).isGreaterThan(0);
-            assertThat(error.column()).isGreaterThan(0);
-            assertThat(error.offendingText()).isNotEmpty();
-        });
+        assertThat(errors).containsExactly(expectedError(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, 1, 16, "<time.now>"));
     }
 
     @Test
@@ -214,18 +210,18 @@ class SAPLValidatorTests {
 
         val errors = validatePolicy(policy);
 
-        assertThat(errors).isNotEmpty().first().extracting(ValidationError::toString).asString()
-                .matches("line \\d+:\\d+ .*");
+        assertThat(errors).singleElement().hasToString(
+                ValidationError.ERROR_AT_POSITION.formatted(1, 16, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA.message()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("escapesThatDenoteNoText")
     @DisplayName("an escape that denotes half a surrogate pair or a bidirectional control is refused where it stands")
-    void whenEscapeDenotesNoTextThenValidationError(String description, String expression, String message,
+    void whenEscapeDenotesNoTextThenValidationError(String description, String expression, Problem message,
             String escape, int column) {
         val errors = validatePolicy("policy \"p\" permit " + expression + ";");
 
-        assertThat(errors).containsExactly(new ValidationError(message.formatted(escape), 1, column, escape));
+        assertThat(errors).containsExactly(expectedError(message.formatted(escape), 1, column, escape));
     }
 
     static Stream<Arguments> escapesThatDenoteNoText() {
@@ -271,10 +267,10 @@ class SAPLValidatorTests {
     @MethodSource("subscriptsThatAreNoIndex")
     @DisplayName("an index, a slice bound or a slice step that is no 32 bit integer is refused where it stands")
     void whenSubscriptIsNoIndexThenValidationError(String description, String expression, String subscript, int column,
-            String expectedMessage) {
+            Problem expectedMessage) {
         val errors = validatePolicy("policy \"p\" permit " + expression + ";");
 
-        assertThat(errors).containsExactly(new ValidationError(expectedMessage, 1, column, subscript));
+        assertThat(errors).containsExactly(expectedError(expectedMessage, 1, column, subscript));
     }
 
     static Stream<Arguments> subscriptsThatAreNoIndex() {
@@ -305,20 +301,19 @@ class SAPLValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("attributeFindersInFilterTargets")
     @DisplayName("an attribute finder step in the target of a filter statement is refused where it stands")
-    void whenFilterTargetHasAttributeFinderStepThenValidationError(String description, String expression,
-            String finderStart, int column) {
+    void whenFilterTargetHasAttributeFinderStepThenValidationError(String description, String expression, String finder,
+            int column) {
         val errors = validatePolicy("policy \"p\" permit " + expression + ";");
 
-        assertThat(errors)
-                .containsExactly(new ValidationError(ERROR_ATTRIBUTE_IN_FILTER_TARGET, 1, column, finderStart));
+        assertThat(errors).containsExactly(expectedError(ERROR_ATTRIBUTE_IN_FILTER_TARGET, 1, column, finder));
     }
 
     static Stream<Arguments> attributeFindersInFilterTargets() {
-        return Stream.of(arguments("an attribute finder step", "subject |- { @.<a.b> : f.g }", "<", 34),
-                arguments("an attribute finder step after a key", "subject |- { @.x.<a.b> : f.g }", "<", 36),
-                arguments("a head attribute finder step", "subject |- { @.|<a.b> : f.g }", "|<", 34),
-                arguments("an attribute finder step with each", "subject |- { each @.<a.b> : f.g }", "<", 39),
-                arguments("in the second statement", "subject |- { @.x : f.g, @.<a.b> : f.g }", "<", 45));
+        return Stream.of(arguments("an attribute finder step", "subject |- { @.<a.b> : f.g }", "<a.b>", 34),
+                arguments("an attribute finder step after a key", "subject |- { @.x.<a.b> : f.g }", "<a.b>", 36),
+                arguments("a head attribute finder step", "subject |- { @.|<a.b> : f.g }", "|<a.b>", 34),
+                arguments("an attribute finder step with each", "subject |- { each @.<a.b> : f.g }", "<a.b>", 39),
+                arguments("in the second statement", "subject |- { @.x : f.g, @.<a.b> : f.g }", "<a.b>", 45));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -337,6 +332,11 @@ class SAPLValidatorTests {
                 arguments("an attribute finder on the filtered value", "subject.<a.b> |- { @.x : f.g }"),
                 arguments("an attribute finder in an argument", "subject |- { @.x : f.g(<a.b>) }"),
                 arguments("an attribute finder in an expression of the target", "subject |- { @[(<a.b>)] : f.g }"));
+    }
+
+    private static ValidationError expectedError(Problem problem, int line, int column, String text) {
+        return new ValidationError(problem.code(), new SourcePosition(line, column),
+                new SourcePosition(line, column + text.length()), problem.message());
     }
 
     private List<ValidationError> validatePolicy(String input) {

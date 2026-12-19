@@ -27,7 +27,9 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
-import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.validation.NestingGuard;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.ValidationError;
 import io.sapl.lsp.core.ParsedDocument;
 import io.sapl.lsp.core.ParsedDocumentGuards;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
@@ -44,14 +46,11 @@ import lombok.val;
 @Getter
 public final class SAPLTestParsedDocument implements ParsedDocument {
 
-    /** The deepest nesting of parentheses, brackets and braces in a SAPLtest document. */
-    static final int MAX_NESTING_DEPTH = 32;
-
     private final String                uri;
     private final String                content;
     private final CommonTokenStream     tokenStream;
     private final SaplTestContext       saplTestParseTree;
-    private final List<ParseError>      parseErrors;
+    private final List<SyntaxError>     parseErrors;
     private final List<ValidationError> validationErrors;
 
     /**
@@ -64,68 +63,43 @@ public final class SAPLTestParsedDocument implements ParsedDocument {
         this.uri     = uri;
         this.content = content;
 
-        // The editor parses untrusted text on every keystroke, so the compile-path
-        // guards
-        // apply here: oversized documents are skipped, and trojan-source characters and
-        // excessive nesting become error diagnostics.
-        val guardErrors = ParsedDocumentGuards.preParseDiagnostics(content);
-        val errors      = new ArrayList<>(guardErrors);
-        var toParse     = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
-
-        var lexer = new SAPLTestLexer(lexerInput(toParse));
+        val errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
+        val toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
+        val lexer   = new SAPLTestLexer(lexerInput(toParse));
         this.tokenStream = new CommonTokenStream(lexer);
-        var parser   = new SAPLTestParser(tokenStream);
-        var reporter = SAPLTestSyntax.attachTo(lexer, parser);
+        val parser   = new SAPLTestParser(tokenStream);
+        val reporter = SAPLTestSyntax.attachTo(lexer, parser);
 
         tokenStream.fill();
-        if (isNestedTooDeeply(tokenStream.getTokens())) {
-            errors.add(ParsedDocumentGuards.nestingTooDeep(MAX_NESTING_DEPTH));
+        val nesting = NestingGuard.check(tokenStream.getTokens());
+        if (nesting.isPresent()) {
+            errors.add(nesting.get());
             this.saplTestParseTree = emptyDocument();
         } else {
             this.saplTestParseTree = parseWithNestingGuard(parser, errors);
-            // Their columns count from 1, the positions of the protocol from 0.
-            reporter.syntaxErrors().stream()
-                    .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText()))
-                    .forEach(errors::add);
+            errors.addAll(reporter.syntaxErrors());
         }
         this.parseErrors = List.copyOf(errors);
-
-        // The guard already reports raw controls in UTF-16 columns, including those in strings.
-        this.validationErrors = new SAPLTestValidator().validate(saplTestParseTree).stream().filter(
-                e -> guardErrors.isEmpty() || TrojanSourceUtil.bidirectionalControlErrors(e.offendingText()).isEmpty())
-                .map(e -> new ValidationError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
+        // The document guard already reports raw controls, including those in strings.
+        this.validationErrors = new SAPLTestValidator().validate(saplTestParseTree).stream()
+                .filter(error -> !"bidirectional-control-character".equals(error.code())
+                        && !"too-many-problems".equals(error.code()))
+                .toList();
     }
 
-    private static SaplTestContext parseWithNestingGuard(SAPLTestParser parser, List<ParseError> errors) {
+    private static SaplTestContext parseWithNestingGuard(SAPLTestParser parser, List<SyntaxError> errors) {
         try {
             return parser.saplTest();
         } catch (StackOverflowError e) {
-            errors.add(ParsedDocumentGuards.nestingTooDeep(MAX_NESTING_DEPTH));
+            errors.add(NestingGuard.overflow());
             return emptyDocument();
         }
     }
 
     private static SaplTestContext emptyDocument() {
-        var emptyParser = new SAPLTestParser(new CommonTokenStream(new SAPLTestLexer(CharStreams.fromString(""))));
+        val emptyParser = new SAPLTestParser(new CommonTokenStream(new SAPLTestLexer(CharStreams.fromString(""))));
         emptyParser.removeErrorListeners();
         return emptyParser.saplTest();
-    }
-
-    // The same limit as the test parser of sapl-test, checked before parsing, so that
-    // deep input never reaches the recursion of the parser.
-    private static boolean isNestedTooDeeply(List<Token> tokens) {
-        var depth = 0;
-        for (var token : tokens) {
-            switch (token.getType()) {
-            case SAPLTestLexer.LPAREN, SAPLTestLexer.LBRACKET, SAPLTestLexer.LBRACE -> depth++;
-            case SAPLTestLexer.RPAREN, SAPLTestLexer.RBRACKET, SAPLTestLexer.RBRACE -> depth = Math.max(0, depth - 1);
-            default                                                                 -> { /* not a bracket */ }
-            }
-            if (depth > MAX_NESTING_DEPTH) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override

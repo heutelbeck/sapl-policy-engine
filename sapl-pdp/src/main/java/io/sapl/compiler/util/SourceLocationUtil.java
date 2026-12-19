@@ -22,6 +22,7 @@ import io.sapl.grammar.antlr.SAPLParser.PolicyContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicySetElementContext;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.antlr.v4.runtime.CharStream;
@@ -68,18 +69,18 @@ public class SourceLocationUtil {
             return null;
         }
 
-        val start     = startToken.getStartIndex();
-        val end       = stopToken != null ? stopToken.getStopIndex() + 1 : start + startToken.getText().length();
-        val line      = startToken.getLine();
-        val column    = startToken.getCharPositionInLine() + 1;
-        val endLine   = stopToken != null ? stopToken.getLine() : line;
-        val endColumn = stopToken != null ? stopToken.getCharPositionInLine() + stopToken.getText().length() + 1
-                : column + startToken.getText().length();
+        val start       = startToken.getStartIndex();
+        val last        = stopToken != null ? stopToken : startToken;
+        val end         = last.getStopIndex() + 1;
+        val line        = startToken.getLine();
+        val column      = startToken.getCharPositionInLine() + 1;
+        val endPosition = SourcePosition.endOf(last);
 
         val documentSource = getDocumentSource(context);
         val documentName   = getDocumentName(context);
 
-        return new SourceLocation(documentName, documentSource, start, end, line, column, endLine, endColumn);
+        return new SourceLocation(documentName, documentSource, start, end, line, column, endPosition.line(),
+                endPosition.column());
     }
 
     /**
@@ -94,16 +95,17 @@ public class SourceLocationUtil {
             return null;
         }
 
-        val start     = token.getStartIndex();
-        val end       = token.getStopIndex() + 1;
-        val line      = token.getLine();
-        val column    = token.getCharPositionInLine() + 1;
-        val endColumn = column + token.getText().length();
+        val start       = token.getStartIndex();
+        val end         = token.getStopIndex() + 1;
+        val line        = token.getLine();
+        val column      = token.getCharPositionInLine() + 1;
+        val endPosition = SourcePosition.endOf(token);
 
         val documentSource = context != null ? getDocumentSource(context) : null;
         val documentName   = context != null ? getDocumentName(context) : null;
 
-        return new SourceLocation(documentName, documentSource, start, end, line, column, line, endColumn);
+        return new SourceLocation(documentName, documentSource, start, end, line, column, endPosition.line(),
+                endPosition.column());
     }
 
     /**

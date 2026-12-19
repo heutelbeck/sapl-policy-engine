@@ -66,7 +66,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.lsp.core.DocumentLines;
-import io.sapl.lsp.core.ParsedDocument.ParseError;
+import io.sapl.grammar.antlr.validation.DocumentError;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.lsp.sapltest.SAPLTestParsedDocument;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
@@ -213,9 +215,8 @@ class PositionsConformanceTests {
         val tooLarge = new SAPLTestParsedDocument(TEST_URI, atLimit + " ");
         assertThat(valid.hasErrors()).isFalse();
         assertThat(tooLarge.getParseErrors()).first()
-                .satisfies(error -> assertThat(error)
-                        .extracting(ParseError::line, ParseError::charPositionInLine, ParseError::offendingSymbol)
-                        .containsExactly(1, 0, ""));
+                .extracting(SyntaxError::code, SyntaxError::start, SyntaxError::end).containsExactly(
+                        "document-too-large", SourcePosition.START, new SourcePosition(1, atLimit.length() + 2));
     }
 
     static Stream<Arguments> saplTestCases() {
@@ -250,26 +251,26 @@ class PositionsConformanceTests {
             open(TEST_URI, "sapltest", document);
             assertThat(publishedDiagnostics()).extracting(Diagnostic::getRange)
                     .contains(new Range(start.position(), end.position()));
-            checkParserRange(document, start, end, lines);
+            checkParserRange(document, start, end);
         }
     }
 
-    private static void checkParserRange(String document, Mark start, Mark end, DocumentLines lines) {
-        val lexer    = new SAPLTestLexer(CharStreams.fromString(document));
-        val parser   = new SAPLTestParser(new CommonTokenStream(lexer));
-        val reporter = SAPLTestSyntax.attachTo(lexer, parser);
-        val tree     = parser.saplTest();
-        val text     = document.substring(lines.offsetOf(start.position()), lines.offsetOf(end.position()));
+    private static void checkParserRange(String document, Mark start, Mark end) {
+        val                           lexer    = new SAPLTestLexer(CharStreams.fromString(document));
+        val                           parser   = new SAPLTestParser(new CommonTokenStream(lexer));
+        val                           reporter = SAPLTestSyntax.attachTo(lexer, parser);
+        val                           tree     = parser.saplTest();
+        List<? extends DocumentError> errors;
         if ("validation".equals(start.role())) {
             assertThat(reporter.syntaxErrors()).isEmpty();
-            assertThat(new SAPLTestValidator().validate(tree))
-                    .extracting(e -> e.line(), e -> e.column(), e -> e.offendingText())
-                    .containsExactly(tuple(start.line(), start.codePointColumn(), text));
+            errors = new SAPLTestValidator().validate(tree);
         } else {
             assertThat(start.role()).isEqualTo("error");
-            assertThat(reporter.syntaxErrors()).extracting(e -> e.line(), e -> e.column(), e -> e.offendingText())
-                    .containsExactly(tuple(start.line(), start.codePointColumn(), text));
+            errors = reporter.syntaxErrors();
         }
+        assertThat(errors).extracting(DocumentError::start, DocumentError::end)
+                .containsExactly(tuple(new SourcePosition(start.line(), start.codePointColumn()),
+                        new SourcePosition(end.line(), end.codePointColumn())));
     }
 
     private static List<CorpusCase> readCases() {

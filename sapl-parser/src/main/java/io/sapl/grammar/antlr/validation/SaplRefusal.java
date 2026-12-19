@@ -38,6 +38,7 @@ import io.sapl.grammar.antlr.SAPLParser.ComparisonContext;
 import io.sapl.grammar.antlr.SAPLParser.EqualityContext;
 import io.sapl.grammar.antlr.SAPLParser.FilterStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionIdentifierContext;
+import io.sapl.grammar.antlr.SAPLParser.HasExpressionContext;
 import io.sapl.grammar.antlr.validation.Refusal.Diagnosis;
 import lombok.val;
 
@@ -186,7 +187,7 @@ final class SaplRefusal {
             return atRefused(ERROR_TOO_MANY_SLICE_PARTS);
         }
         if (type == RBRACE && previousIs(LBRACE) && expectsOnly(EACH, AT)) {
-            return Optional.of(new Diagnosis(previous, tokens.text(previous, refused), ERROR_EMPTY_FILTER_BLOCK));
+            return Optional.of(new Diagnosis(previous, refused, ERROR_EMPTY_FILTER_BLOCK));
         }
         return Optional.empty();
     }
@@ -195,21 +196,21 @@ final class SaplRefusal {
         val recursive = previousIs(DOTDOT);
         val path      = pathBeforePrevious();
         if (recursive) {
-            return new Diagnosis(previous, tokens.text(previous, refused),
+            return new Diagnosis(previous, refused,
                     ERROR_STRING_AFTER_RECURSIVE_DESCENT.formatted("%s..[%s]".formatted(path, refused.getText())));
         }
-        return new Diagnosis(previous, tokens.text(previous, refused),
+        return new Diagnosis(previous, refused,
                 ERROR_STRING_AFTER_DOT.formatted("%s[%s]".formatted(path, refused.getText())));
     }
 
     private Diagnosis wrongInSubscript() {
         if (refused.getType() == RBRACKET && previous != null) {
-            return new Diagnosis(previous, tokens.text(previous, refused), ERROR_EMPTY_SUBSCRIPT);
+            return new Diagnosis(previous, refused, ERROR_EMPTY_SUBSCRIPT);
         }
         val closing = closingAfter(tokens, tokens.indexOf(refused), RBRACKET);
         if (closing > 0 && startsAValue(refused.getType())) {
             val expression = tokens.text(refused, tokens.at(closing - 1));
-            return diagnosis(refused, expression, ERROR_EXPRESSION_IN_SUBSCRIPT.formatted(expression));
+            return new Diagnosis(refused, tokens.at(closing - 1), ERROR_EXPRESSION_IN_SUBSCRIPT.formatted(expression));
         }
         return diagnosis(refused, ERROR_INVALID_SUBSCRIPT);
     }
@@ -245,7 +246,7 @@ final class SaplRefusal {
         };
     }
 
-    private String misplacedPart() {
+    private Problem misplacedPart() {
         if (expected.contains(ADVICE) || expected.contains(TRANSFORM)) {
             return ERROR_MISPLACED_PART_AFTER_ADVICE.formatted(refused.getText());
         }
@@ -310,19 +311,20 @@ final class SaplRefusal {
         val firstType  = first.getType();
         val secondType = second.getType();
         if (firstType == EQ && secondType == ASSIGN) {
-            return Optional.of(unknownOperator(first, "===", "=="));
+            return Optional.of(unknownOperator(first, second, "=="));
         }
         if (firstType == NEQ && secondType == ASSIGN) {
-            return Optional.of(unknownOperator(first, "!==", "!="));
+            return Optional.of(unknownOperator(first, second, "!="));
         }
         if (firstType == LT && secondType == GT) {
-            return Optional.of(unknownOperator(first, "<>", "!="));
+            return Optional.of(unknownOperator(first, second, "!="));
         }
         return Optional.empty();
     }
 
-    private static Diagnosis unknownOperator(Token marked, String found, String replacement) {
-        return new Diagnosis(marked, found, ERROR_UNKNOWN_OPERATOR.formatted(found, replacement));
+    private static Diagnosis unknownOperator(Token first, Token second, String replacement) {
+        return new Diagnosis(first, second,
+                ERROR_UNKNOWN_OPERATOR.formatted(first.getText() + second.getText(), replacement));
     }
 
     /** A wrong token where a value must stand. */
@@ -335,7 +337,7 @@ final class SaplRefusal {
             return Optional.of(diagnosis(previous, ERROR_TRAILING_COMMA));
         }
         if (type == RPAREN && previousIs(LPAREN)) {
-            return Optional.of(new Diagnosis(previous, tokens.text(previous, refused), ERROR_EMPTY_PARENTHESES));
+            return Optional.of(new Diagnosis(previous, refused, ERROR_EMPTY_PARENTHESES));
         }
         return Optional.empty();
     }
@@ -382,6 +384,16 @@ final class SaplRefusal {
             return operator;
         }
         val type = refused.getType();
+        if (type == IN) {
+            return comparisonEndingAtPrevious(ComparisonContext.class)
+                    .filter(comparison -> comparison.addition().size() == 2)
+                    .map(comparison -> refusal.unexpectedToken(ERROR_CHAINED_COMPARISON.code()));
+        }
+        if (type == HAS) {
+            return comparisonEndingAtPrevious(HasExpressionContext.class)
+                    .filter(expression -> expression.comparison().size() == 2)
+                    .map(expression -> refusal.unexpectedToken(ERROR_CHAINED_COMPARISON.code()));
+        }
         if (type == LT || type == LE || type == GT || type == GE) {
             return comparisonEndingAtPrevious(ComparisonContext.class)
                     .filter(comparison -> comparison.addition().size() == 2)
@@ -782,20 +794,16 @@ final class SaplRefusal {
         return Refusal.closest(word, DECISIONS);
     }
 
-    private Optional<Diagnosis> atRefused(String message) {
-        return refusal.atRefused(message);
+    private Optional<Diagnosis> atRefused(Problem problem) {
+        return refusal.atRefused(problem);
     }
 
-    private Optional<Diagnosis> atPrevious(String message) {
-        return refusal.atPrevious(message);
+    private Optional<Diagnosis> atPrevious(Problem problem) {
+        return refusal.atPrevious(problem);
     }
 
-    private static Diagnosis diagnosis(Token marked, String message) {
-        return Refusal.at(marked, message);
-    }
-
-    private static Diagnosis diagnosis(Token marked, String offendingText, String message) {
-        return new Diagnosis(marked, offendingText, message);
+    private static Diagnosis diagnosis(Token marked, Problem problem) {
+        return Refusal.at(marked, problem);
     }
 
 }

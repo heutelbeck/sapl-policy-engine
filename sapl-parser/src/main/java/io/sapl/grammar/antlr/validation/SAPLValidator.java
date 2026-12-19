@@ -25,7 +25,6 @@ import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.RuleContext;
-import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.IterativeParseTreeWalker;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
 import org.antlr.v4.runtime.tree.TerminalNode;
@@ -56,13 +55,20 @@ import lombok.val;
  */
 public class SAPLValidator {
 
-    public static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET      = "Attribute finder in filter target. A target selects parts of the value that is being filtered. Remove the attribute finder.";
-    public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute finder in schema. Schemas are evaluated without access to policy information points. Remove the attribute finder.";
-    public static final String ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = "Escaped bidirectional control character. The escape '%s' denotes a character that can make a text display differently from how it is evaluated. Remove it.";
-    public static final String ERROR_INDEX_NOT_WHOLE                 = "Invalid index '%s'. An index is a whole number, written without fraction and exponent.";
-    public static final String ERROR_INDEX_TOO_LARGE                 = "Index too large. The index '%s' must be between %d and %d.";
-    public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
-    public static final String ERROR_LONE_SURROGATE_ESCAPE           = "Incomplete surrogate pair. The escape '%s' is one half of a surrogate pair and not a character on its own. Add the second half, for example '\\uD83D\\uDE00', or remove it.";
+    static final Problem ERROR_ATTRIBUTE_IN_FILTER_TARGET      = new Problem("attribute-in-filter-target",
+            "Attribute finder in filter target. A target selects parts of the value that is being filtered. Remove the attribute finder.");
+    static final Problem ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = new Problem("attribute-in-schema",
+            "Attribute finder in schema. Schemas are evaluated without access to policy information points. Remove the attribute finder.");
+    static final Problem ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = new Problem("escaped-bidirectional-control",
+            "Escaped bidirectional control character. The escape '%s' denotes a character that can make a text display differently from how it is evaluated. Remove it.");
+    static final Problem ERROR_INDEX_NOT_WHOLE                 = new Problem("index-not-an-integer",
+            "Invalid index '%s'. An index is a whole number, written without fraction and exponent.");
+    static final Problem ERROR_INDEX_TOO_LARGE                 = new Problem("index-not-an-integer",
+            "Index too large. The index '%s' must be between %s and %s.");
+    static final Problem ERROR_INVALID_IMPORT                  = new Problem("name-too-long",
+            "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.");
+    static final Problem ERROR_LONE_SURROGATE_ESCAPE           = new Problem("lone-surrogate-escape",
+            "Incomplete surrogate pair. The escape '%s' is one half of a surrogate pair and not a character on its own. Add the second half, for example '\\uD83D\\uDE00', or remove it.");
 
     /**
      * Validates a SAPL document parse tree.
@@ -82,7 +88,7 @@ public class SAPLValidator {
         }
 
         for (val schema : sapl.schemaStatement()) {
-            validateNoAttributes(schema.schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errors::add);
+            validateNoAttributes(schema.schemaExpression, errors::add);
         }
 
         switch (sapl.policyElement()) {
@@ -131,7 +137,7 @@ public class SAPLValidator {
      * @return the message for a number with a fraction or an exponent, or the
      * message for a whole number outside of 32 bit
      */
-    public static String describeNumberThatIsNoIndex(String number) {
+    public static Problem describeNumberThatIsNoIndex(String number) {
         val digits = number.startsWith("-") ? number.substring(1) : number;
         if (digits.chars().allMatch(character -> character >= '0' && character <= '9')) {
             return ERROR_INDEX_TOO_LARGE.formatted(number, Integer.MIN_VALUE, Integer.MAX_VALUE);
@@ -144,8 +150,8 @@ public class SAPLValidator {
         try {
             Integer.parseInt(text);
         } catch (NumberFormatException e) {
-            val start = signedNumber.getStart();
-            errorConsumer.accept(ValidationError.startingAt(describeNumberThatIsNoIndex(text), start, 0, text));
+            errorConsumer.accept(ValidationError.fromTokens(describeNumberThatIsNoIndex(text), signedNumber.getStart(),
+                    signedNumber.getStop()));
         }
     }
 
@@ -157,11 +163,13 @@ public class SAPLValidator {
         }
         for (val step : filterStatement.target.step()) {
             if (step instanceof AttributeFinderDotStepContext finder) {
-                errorConsumer.accept(ValidationError.fromToken(ERROR_ATTRIBUTE_IN_FILTER_TARGET,
-                        finder.attributeFinderStep().LT().getSymbol()));
+                val attribute = finder.attributeFinderStep();
+                errorConsumer.accept(ValidationError.fromTokens(ERROR_ATTRIBUTE_IN_FILTER_TARGET, attribute.getStart(),
+                        attribute.getStop()));
             } else if (step instanceof HeadAttributeFinderDotStepContext finder) {
-                errorConsumer.accept(ValidationError.fromToken(ERROR_ATTRIBUTE_IN_FILTER_TARGET,
-                        finder.headAttributeFinderStep().PIPE_LT().getSymbol()));
+                val attribute = finder.headAttributeFinderStep();
+                errorConsumer.accept(ValidationError.fromTokens(ERROR_ATTRIBUTE_IN_FILTER_TARGET, attribute.getStart(),
+                        attribute.getStop()));
             }
         }
     }
@@ -175,10 +183,23 @@ public class SAPLValidator {
         val importedName = Stream.concat(importStatement.libSteps.stream(), Stream.of(importStatement.functionName))
                 .map(RuleContext::getText).collect(Collectors.joining("."));
         val firstSegment = importStatement.libSteps.getFirst().getStart();
-        val nameInSource = firstSegment.getInputStream().getText(
-                Interval.of(firstSegment.getStartIndex(), importStatement.functionName.getStop().getStopIndex()));
-        errorConsumer.accept(ValidationError.startingAt(ERROR_INVALID_IMPORT.formatted(importedName), firstSegment, 0,
-                nameInSource));
+        errorConsumer.accept(ValidationError.fromTokens(invalidImport(importedName), firstSegment,
+                importStatement.functionName.getStop()));
+    }
+
+    /**
+     * @param importedName the name with more than two segments
+     * @return the problem with this import
+     */
+    public static Problem invalidImport(String importedName) {
+        return ERROR_INVALID_IMPORT.formatted(importedName);
+    }
+
+    /**
+     * @return the problem with an attribute finder in a filter target
+     */
+    public static Problem attributeInFilterTarget() {
+        return ERROR_ATTRIBUTE_IN_FILTER_TARGET;
     }
 
     private void validatePolicy(PolicyContext policy, Consumer<ValidationError> errorConsumer) {
@@ -200,12 +221,11 @@ public class SAPLValidator {
     private void validateValueDefinition(ValueDefinitionContext valueDefinition,
             Consumer<ValidationError> errorConsumer) {
         for (val schemaExpression : valueDefinition.schemaVarExpression) {
-            validateNoAttributes(schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errorConsumer);
+            validateNoAttributes(schemaExpression, errorConsumer);
         }
     }
 
-    private void validateNoAttributes(ParserRuleContext expression, String errorMessage,
-            Consumer<ValidationError> errorConsumer) {
+    private void validateNoAttributes(ParserRuleContext expression, Consumer<ValidationError> errorConsumer) {
         if (expression == null) {
             return;
         }
@@ -213,22 +233,29 @@ public class SAPLValidator {
         ParseTreeWalker.DEFAULT.walk(new SAPLParserBaseListener() {
             @Override
             public void enterBasicEnvironmentAttribute(BasicEnvironmentAttributeContext context) {
-                errorConsumer.accept(ValidationError.fromToken(errorMessage, context.LT().getSymbol()));
+                report(context, context.GT());
             }
 
             @Override
             public void enterBasicEnvironmentHeadAttribute(BasicEnvironmentHeadAttributeContext context) {
-                errorConsumer.accept(ValidationError.fromToken(errorMessage, context.PIPE_LT().getSymbol()));
+                report(context, context.GT());
             }
 
             @Override
             public void enterAttributeFinderStep(AttributeFinderStepContext context) {
-                errorConsumer.accept(ValidationError.fromToken(errorMessage, context.LT().getSymbol()));
+                report(context, context.GT());
             }
 
             @Override
             public void enterHeadAttributeFinderStep(HeadAttributeFinderStepContext context) {
-                errorConsumer.accept(ValidationError.fromToken(errorMessage, context.PIPE_LT().getSymbol()));
+                report(context, context.GT());
+            }
+
+            private void report(ParserRuleContext context, TerminalNode closing) {
+                val last = closing != null && closing.getSymbol().getTokenIndex() >= 0 ? closing.getSymbol()
+                        : context.getStop();
+                errorConsumer.accept(
+                        ValidationError.fromTokens(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, context.getStart(), last));
             }
         }, expression);
     }

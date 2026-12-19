@@ -87,10 +87,9 @@ final class SyntaxErrorStrategy extends DefaultErrorStrategy {
         val accepted  = syntax.acceptedAt(context, expected);
         val diagnosis = diagnose(new Refusal(syntax.expectation(accepted), tokens, refused, accepted, context));
         val reach     = diagnosis.leavesTheRestUnread() ? Reach.ALL_ERRORS_TO_THE_END : Reach.PART;
-        report.accept(LocatedError.at(diagnosis.marked(), diagnosis.offendingText(), diagnosis.message(), Finder.PARSER,
-                reach));
+        report.accept(LocatedError.at(diagnosis.marked(), diagnosis.last(), diagnosis.problem(), Finder.PARSER, reach));
         // Keeps the count of syntax errors of the parser right. It has no listeners.
-        recognizer.notifyErrorListeners(diagnosis.marked(), diagnosis.message(), e);
+        recognizer.notifyErrorListeners(diagnosis.marked(), diagnosis.problem().message(), e);
     }
 
     private Diagnosis diagnose(Refusal refusal) {

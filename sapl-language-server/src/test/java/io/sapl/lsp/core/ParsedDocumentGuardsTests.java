@@ -30,7 +30,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.compiler.util.TrojanSourceUtil;
-import io.sapl.lsp.core.ParsedDocument.ParseError;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.SyntaxError;
 import lombok.val;
 
 @DisplayName("ParsedDocumentGuards")
@@ -53,8 +54,8 @@ class ParsedDocumentGuardsTests {
             val content     = "permit\n  " + control + "where true";
             val diagnostics = ParsedDocumentGuards.preParseDiagnostics(content);
             val expected    = TrojanSourceUtil.bidirectionalControlErrors(content).getFirst();
-            assertThat(diagnostics).singleElement()
-                    .isEqualTo(new ParseError(2, 2, expected.message(), String.valueOf(control)));
+            assertThat(diagnostics).singleElement().isEqualTo(new SyntaxError("bidirectional-control-character",
+                    new SourcePosition(2, 3), new SourcePosition(2, 4), expected.message()));
         }
 
         @Test

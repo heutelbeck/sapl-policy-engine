@@ -68,26 +68,26 @@ public final class Refusal {
     }
 
     /**
-     * What is marked and what the message says.
+     * What is marked and what the problem is.
      *
      * @param marked the token where the error is reported
-     * @param offendingText the text the error marks
-     * @param message the message of the error
+     * @param last the last token the error marks
+     * @param problem the problem and its explanation
      * @param leavesTheRestUnread whether the parser no longer reads the rest of
      * the document as written, so that what it finds there only follows from
      * this error
      */
-    public record Diagnosis(Token marked, String offendingText, String message, boolean leavesTheRestUnread) {
+    public record Diagnosis(Token marked, Token last, Problem problem, boolean leavesTheRestUnread) {
 
         /**
          * An error after which the parser reads on as written.
          *
          * @param marked the token where the error is reported
-         * @param offendingText the text the error marks
-         * @param message the message of the error
+         * @param last the last token the error marks
+         * @param problem the problem and its explanation
          */
-        public Diagnosis(Token marked, String offendingText, String message) {
-            this(marked, offendingText, message, false);
+        public Diagnosis(Token marked, Token last, Problem problem) {
+            this(marked, last, problem, false);
         }
 
         /**
@@ -95,7 +95,7 @@ public final class Refusal {
          * as written
          */
         public Diagnosis leavingTheRestUnread() {
-            return new Diagnosis(marked, offendingText, message, true);
+            return new Diagnosis(marked, last, problem, true);
         }
 
     }
@@ -182,28 +182,28 @@ public final class Refusal {
     }
 
     /**
-     * @param message the message
+     * @param problem the problem
      * @return the error marked at the refused token
      */
-    public Optional<Diagnosis> atRefused(String message) {
-        return Optional.of(at(refused, message));
+    public Optional<Diagnosis> atRefused(Problem problem) {
+        return Optional.of(at(refused, problem));
     }
 
     /**
-     * @param message the message
+     * @param problem the problem
      * @return the error marked at the token before the refused one
      */
-    public Optional<Diagnosis> atPrevious(String message) {
-        return Optional.of(at(previous, message));
+    public Optional<Diagnosis> atPrevious(Problem problem) {
+        return Optional.of(at(previous, problem));
     }
 
     /**
      * @param marked the token to mark
-     * @param message the message
+     * @param problem the problem
      * @return the error marked at the token
      */
-    public static Diagnosis at(Token marked, String message) {
-        return new Diagnosis(marked, DocumentTokens.textOf(marked), message);
+    public static Diagnosis at(Token marked, Problem problem) {
+        return new Diagnosis(marked, marked, problem);
     }
 
     /**
@@ -216,7 +216,11 @@ public final class Refusal {
         if (refused.getType() == Token.EOF) {
             return at(refused, ERROR_UNEXPECTED_END.formatted(expectation));
         }
-        return at(refused, ERROR_UNEXPECTED.formatted(refused.getText(), expectation));
+        return unexpectedToken(ERROR_UNEXPECTED.code());
+    }
+
+    Diagnosis unexpectedToken(String code) {
+        return at(refused, new Problem(code, ERROR_UNEXPECTED.message().formatted(refused.getText(), expectation)));
     }
 
     /**

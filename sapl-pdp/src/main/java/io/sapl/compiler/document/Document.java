@@ -21,9 +21,13 @@ import io.sapl.ast.SaplDocument;
 import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicySetElementContext;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
+import io.sapl.grammar.antlr.validation.SyntaxError;
 import io.sapl.grammar.antlr.validation.ValidationError;
 
 import java.util.List;
+import java.util.stream.Stream;
+
+import static java.util.stream.Collectors.joining;
 
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 
@@ -35,25 +39,36 @@ import static io.sapl.compiler.util.StringsUtil.unquoteString;
  * @param source the original source text
  * @param syntaxErrors list of syntax errors from parsing
  * @param validationErrors list of semantic validation errors
- * @param errorMessage combined error message if any errors exist
  */
 public record Document(
         SaplContext sapl,
         SaplDocument saplDocument,
         String source,
-        List<String> syntaxErrors,
-        List<ValidationError> validationErrors,
-        String errorMessage) {
+        List<SyntaxError> syntaxErrors,
+        List<ValidationError> validationErrors) {
+
+    static final String NO_ERRORS = "OK";
 
     /**
-     * Returns true if the document has any syntax or validation errors.
+     * @return syntax errors followed by validation errors, one per line, or {@code OK} for a valid document
+     */
+    public String errorMessage() {
+        if (!isInvalid()) {
+            return NO_ERRORS;
+        }
+        return Stream.concat(syntaxErrors.stream(), validationErrors.stream()).map(Object::toString)
+                .collect(joining("\n"));
+    }
+
+    /**
+     * @return true if the document has any syntax or validation errors.
      */
     public boolean isInvalid() {
         return !syntaxErrors.isEmpty() || !validationErrors.isEmpty();
     }
 
     /**
-     * Returns the document type based on the parse tree content.
+     * @return the document type based on the parse tree content.
      */
     public DocumentType type() {
         if (isInvalid() || sapl == null) {

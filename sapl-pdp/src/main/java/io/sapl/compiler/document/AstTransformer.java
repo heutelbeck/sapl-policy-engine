@@ -27,7 +27,6 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
 import io.sapl.ast.*;
-import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.grammar.antlr.SAPLParser;
 import io.sapl.grammar.antlr.SAPLParser.*;
 import io.sapl.grammar.antlr.SAPLParserBaseVisitor;
@@ -48,8 +47,8 @@ import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
 import static io.sapl.api.model.ReservedIdentifiers.SUBSCRIPTION_IDENTIFIERS;
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
-import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.attributeInFilterTarget;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.invalidImport;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.describeNumberThatIsNoIndex;
 
 /**
@@ -65,8 +64,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     static final String ERROR_IMPORT_CONFLICT              = "Import conflict. The name '%1$s' already stands for '%2$s'. "
             + "Import '%3$s' under another name, for example: import %3$s as %4$s";
     static final String ERROR_INVALID_QUALIFIED_NAME       = "Name too long. A function or attribute finder is named 'library.name'. '%s' has %s parts.";
-    static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Number too long. The number has %d characters. At most %d characters are allowed.";
-    static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Number out of range. '%s' is outside the range of numbers. A number is less than 1e%d in magnitude and has at most %d digits after its decimal point.";
+    static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Number too long. The number has %s characters. At most %s characters are allowed.";
+    static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Number out of range. '%s' is outside the range of numbers. A number is less than 1e%s in magnitude and has at most %s digits after its decimal point.";
     static final String ERROR_RESERVED_RELATIVE_NAME       = "Reserved name '%s'. The name is bound while a filter, a condition step or a subtemplate is evaluated. Choose another name for the variable.";
     static final String ERROR_RESERVED_SUBSCRIPTION_NAME   = "Reserved name '%s'. The name is bound by the authorization subscription. Choose another name for the variable.";
     static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context %s. The visitor method is not implemented.";
@@ -118,8 +117,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         }
         val result = tree.accept(this);
         if (result == null && tree instanceof ParserRuleContext ctx) {
-            throw new SaplCompilerException(ERROR_UNHANDLED_CONTEXT.formatted(ctx.getClass().getSimpleName()),
-                    fromContext(ctx));
+            throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
+                    ERROR_UNHANDLED_CONTEXT.formatted(ctx.getClass().getSimpleName()), fromContext(ctx));
         }
         return result;
     }
@@ -190,13 +189,13 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
             val shortName = imp.effectiveName();
             val existing  = importedBy.get(shortName);
             if (existing != null && existing.fullName().equals(imp.fullName())) {
-                throw new SaplCompilerException(ERROR_DUPLICATE_IMPORT.formatted(imp.fullName()),
-                        importedName(statement));
+                throw new DocumentValidationException("duplicate-import",
+                        ERROR_DUPLICATE_IMPORT.formatted(imp.fullName()), importedName(statement));
             }
             if (existing != null) {
                 val takesTheName = statement.functionAlias != null ? fromContext(statement.functionAlias)
                         : importedName(statement);
-                throw new SaplCompilerException(
+                throw new DocumentValidationException("import-conflict",
                         ERROR_IMPORT_CONFLICT.formatted(shortName, existing.fullName(), imp.fullName(), aliasFor(imp)),
                         takesTheName);
             }
@@ -230,7 +229,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         if (ctx.libSteps.size() != 1) {
             val importedName = Stream.concat(ctx.libSteps.stream(), Stream.of(ctx.functionName))
                     .map(RuleContext::getText).collect(Collectors.joining("."));
-            throw new SaplCompilerException(ERROR_INVALID_IMPORT.formatted(importedName), fromContext(ctx));
+            throw new DocumentValidationException(invalidImport(importedName), fromContext(ctx));
         }
         val libraryName  = idText(ctx.libSteps.getFirst());
         val functionName = idText(ctx.functionName);
@@ -342,10 +341,12 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     public VariableDefinition visitValueDefinition(ValueDefinitionContext ctx) {
         val name = unquoteString(ctx.name.getText());
         if (SUBSCRIPTION_IDENTIFIERS.contains(name)) {
-            throw new SaplCompilerException(ERROR_RESERVED_SUBSCRIPTION_NAME.formatted(name), fromContext(ctx.name));
+            throw new DocumentValidationException("reserved-variable-name",
+                    ERROR_RESERVED_SUBSCRIPTION_NAME.formatted(name), fromContext(ctx.name));
         }
         if (RESERVED_IDENTIFIERS.contains(name)) {
-            throw new SaplCompilerException(ERROR_RESERVED_RELATIVE_NAME.formatted(name), fromContext(ctx.name));
+            throw new DocumentValidationException("reserved-variable-name",
+                    ERROR_RESERVED_RELATIVE_NAME.formatted(name), fromContext(ctx.name));
         }
         val value   = expr(ctx.eval);
         val schemas = ctx.schemaVarExpression.stream().map(this::expr).toList();
@@ -618,8 +619,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (filterCtx) {
         case FilterSimpleContext simple   -> buildSimpleFilter(base, simple, ctx);
         case FilterExtendedContext extend -> buildExtendedFilter(base, extend);
-        default                           -> throw new SaplCompilerException(
-                ERROR_UNKNOWN_FILTER_TYPE.formatted(filterCtx.getClass().getSimpleName()), fromContext(ctx));
+        default                           ->
+            throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
+                    ERROR_UNKNOWN_FILTER_TYPE.formatted(filterCtx.getClass().getSimpleName()), fromContext(ctx));
         };
     }
 
@@ -762,18 +764,18 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     public AstNode visitNumberLiteral(NumberLiteralContext ctx) {
         val text = ctx.NUMBER().getText();
         if (text.length() > MAX_NUMBER_LITERAL_LENGTH) {
-            throw new SaplCompilerException(
+            throw new DocumentValidationException("number-too-long",
                     ERROR_NUMBER_LITERAL_TOO_LONG.formatted(text.length(), MAX_NUMBER_LITERAL_LENGTH),
                     fromContext(ctx));
         }
         try {
             val value = Value.of(new BigDecimal(text));
             if (value instanceof ErrorValue) {
-                throw new SaplCompilerException(outOfRange(text), fromContext(ctx));
+                throw new DocumentValidationException("number-out-of-range", outOfRange(text), fromContext(ctx));
             }
             return new Literal(value, fromContext(ctx));
         } catch (NumberFormatException e) {
-            throw new SaplCompilerException(outOfRange(text), e, fromContext(ctx));
+            throw new DocumentValidationException("number-out-of-range", outOfRange(text), e, fromContext(ctx));
         }
     }
 
@@ -827,11 +829,12 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         // document is parsed. This guard keeps a transformer run without the validator
         // from building a path with it.
         case AttributeFinderDotStepContext c     ->
-            throw new SaplCompilerException(ERROR_ATTRIBUTE_IN_FILTER_TARGET, loc);
+            throw new DocumentValidationException(attributeInFilterTarget(), loc);
         case HeadAttributeFinderDotStepContext c ->
-            throw new SaplCompilerException(ERROR_ATTRIBUTE_IN_FILTER_TARGET, loc);
+            throw new DocumentValidationException(attributeInFilterTarget(), loc);
         default                                  ->
-            throw new SaplCompilerException(ERROR_UNKNOWN_PATH_ELEMENT.formatted(ctx.getClass().getSimpleName()), loc);
+            throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
+                    ERROR_UNKNOWN_PATH_ELEMENT.formatted(ctx.getClass().getSimpleName()), loc);
         };
     }
 
@@ -854,8 +857,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
             new IndexUnionPath(c.indexUnionStep().indices.stream().map(this::parseSignedNumber).toList(), loc);
         case AttributeUnionSubscriptContext c -> new AttributeUnionPath(
                 c.attributeUnionStep().attributes.stream().map(t -> unquoteString(t.getText())).toList(), loc);
-        default                               -> throw new SaplCompilerException(
-                ERROR_UNKNOWN_PATH_SUBSCRIPT.formatted(ctx.getClass().getSimpleName()), loc);
+        default                               ->
+            throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
+                    ERROR_UNKNOWN_PATH_SUBSCRIPT.formatted(ctx.getClass().getSimpleName()), loc);
         };
     }
 
@@ -863,7 +867,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (ctx) {
         case RecursiveIdKeyStepContext c     -> new RecursiveKeyPath(idText(c.saplId()), loc);
         case RecursiveStringKeyStepContext c -> new RecursiveKeyPath(unquoteString(c.STRING().getText()), loc);
-        default                              -> throw new SaplCompilerException(ERROR_UNKNOWN_RECURSIVE_KEY_STEP, loc);
+        default                              -> throw new DocumentValidationException(
+                DocumentValidationException.INVALID_PARSE_TREE, ERROR_UNKNOWN_RECURSIVE_KEY_STEP, loc);
         };
     }
 
@@ -881,7 +886,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (ctx) {
         case StringPairKeyContext s -> unquoteString(s.STRING().getText());
         case IdPairKeyContext i     -> idText(i.saplId());
-        default                     -> throw new SaplCompilerException(ERROR_UNKNOWN_PAIR_KEY_TYPE, fromContext(ctx));
+        default                     -> throw new DocumentValidationException(
+                DocumentValidationException.INVALID_PARSE_TREE, ERROR_UNKNOWN_PAIR_KEY_TYPE, fromContext(ctx));
         };
     }
 
@@ -893,7 +899,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
-            throw new SaplCompilerException(describeNumberThatIsNoIndex(text), e, fromContext(ctx));
+            val problem = describeNumberThatIsNoIndex(text);
+            throw new DocumentValidationException(problem.code(), problem.message(), e, fromContext(ctx));
         }
     }
 
@@ -901,7 +908,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         val parts = ctx.idFragment.stream().map(this::idText).toList();
         val loc   = fromContext(ctx);
         if (parts.size() > 2) {
-            throw new SaplCompilerException(
+            throw new DocumentValidationException("name-too-long",
                     ERROR_INVALID_QUALIFIED_NAME.formatted(String.join(".", parts), countInWords(parts.size())), loc);
         }
         if (parts.size() == 2) {
@@ -913,7 +920,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         if (resolved != null) {
             return new QualifiedName(resolved);
         }
-        throw new SaplCompilerException(ERROR_UNRESOLVED_REFERENCE.formatted(parts.getFirst()), loc);
+        throw new DocumentValidationException("name-not-imported",
+                ERROR_UNRESOLVED_REFERENCE.formatted(parts.getFirst()), loc);
     }
 
     /** A small count as a word, as in "three parts", a larger one in digits. */
@@ -930,8 +938,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         case ActionIdContext ignored      -> SubscriptionElement.ACTION;
         case ResourceIdContext ignored    -> SubscriptionElement.RESOURCE;
         case EnvironmentIdContext ignored -> SubscriptionElement.ENVIRONMENT;
-        default                           ->
-            throw new SaplCompilerException(ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT, fromContext(ctx));
+        default                           -> throw new DocumentValidationException("schema-statement-malformed",
+                ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT, fromContext(ctx));
         };
     }
 
@@ -940,7 +948,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         case PermitEffectContext ignored  -> Effect.PERMIT;
         case DenyEffectContext ignored    -> Effect.DENY;
         case SuspendEffectContext ignored -> Effect.SUSPEND;
-        default                           -> throw new SaplCompilerException(ERROR_UNKNOWN_EFFECT, fromContext(ctx));
+        default                           ->
+            throw new DocumentValidationException("effect-missing", ERROR_UNKNOWN_EFFECT, fromContext(ctx));
         };
     }
 
@@ -961,8 +970,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         case UnanimousContext ignored       -> VotingMode.UNANIMOUS;
         case UnanimousStrictContext ignored -> VotingMode.UNANIMOUS_STRICT;
         case UniqueContext ignored          -> VotingMode.UNIQUE;
-        default                             ->
-            throw new SaplCompilerException(ERROR_UNKNOWN_VOTING_MODE, fromContext(ctx));
+        default                             -> throw new DocumentValidationException("combining-algorithm-malformed",
+                ERROR_UNKNOWN_VOTING_MODE, fromContext(ctx));
         };
     }
 
@@ -972,8 +981,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         case AbstainDefaultContext ignored -> DefaultDecision.ABSTAIN;
         case PermitDefaultContext ignored  -> DefaultDecision.PERMIT;
         case SuspendDefaultContext ignored -> DefaultDecision.SUSPEND;
-        default                            ->
-            throw new SaplCompilerException(ERROR_UNKNOWN_DEFAULT_VOTE, fromContext(ctx));
+        default                            -> throw new DocumentValidationException("combining-algorithm-malformed",
+                ERROR_UNKNOWN_DEFAULT_VOTE, fromContext(ctx));
         };
     }
 
@@ -981,8 +990,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (ctx) {
         case AbstainErrorsContext ignored   -> ErrorHandling.ABSTAIN;
         case PropagateErrorsContext ignored -> ErrorHandling.PROPAGATE;
-        default                             ->
-            throw new SaplCompilerException(ERROR_UNKNOWN_ERROR_HANDLING, fromContext(ctx));
+        default                             -> throw new DocumentValidationException("combining-algorithm-malformed",
+                ERROR_UNKNOWN_ERROR_HANDLING, fromContext(ctx));
         };
     }
 
@@ -1042,7 +1051,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
             new RecursiveIndexStep(base, parseSignedNumber(c.recursiveIndexStep().signedNumber()), loc);
         case BracketStepContext c                 -> buildSubscriptStep(base, c.subscript());
         default                                   ->
-            throw new SaplCompilerException(ERROR_UNKNOWN_STEP_TYPE.formatted(ctx.getClass().getSimpleName()), loc);
+            throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
+                    ERROR_UNKNOWN_STEP_TYPE.formatted(ctx.getClass().getSimpleName()), loc);
         };
 
     }
@@ -1067,8 +1077,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
             new IndexUnionStep(base, c.indexUnionStep().indices.stream().map(this::parseSignedNumber).toList(), loc);
         case AttributeUnionSubscriptContext c -> new AttributeUnionStep(base,
                 c.attributeUnionStep().attributes.stream().map(t -> unquoteString(t.getText())).toList(), loc);
-        default                               -> throw new SaplCompilerException(
-                ERROR_UNKNOWN_SUBSCRIPT_TYPE.formatted(ctx.getClass().getSimpleName()), loc);
+        default                               ->
+            throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
+                    ERROR_UNKNOWN_SUBSCRIPT_TYPE.formatted(ctx.getClass().getSimpleName()), loc);
         };
     }
 
@@ -1076,7 +1087,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (ctx) {
         case RecursiveIdKeyStepContext c     -> new RecursiveKeyStep(base, idText(c.saplId()), loc);
         case RecursiveStringKeyStepContext c -> new RecursiveKeyStep(base, unquoteString(c.STRING().getText()), loc);
-        default                              -> throw new SaplCompilerException(ERROR_UNKNOWN_RECURSIVE_KEY_STEP, loc);
+        default                              -> throw new DocumentValidationException(
+                DocumentValidationException.INVALID_PARSE_TREE, ERROR_UNKNOWN_RECURSIVE_KEY_STEP, loc);
         };
     }
 

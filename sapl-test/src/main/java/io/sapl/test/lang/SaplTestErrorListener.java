@@ -31,7 +31,7 @@ import io.sapl.test.grammar.antlr.validation.SAPLTestSyntax;
  */
 class SaplTestErrorListener {
 
-    static final String ERROR_SYNTAX = "%s at line %d:%d";
+    static final String ERROR_SYNTAX = "%s at line %s:%s";
 
     private final SyntaxErrorReporter reporter;
 
@@ -58,7 +58,8 @@ class SaplTestErrorListener {
 
     List<SyntaxDiagnostic> getDiagnostics() {
         return reporter.syntaxErrors().stream()
-                .map(error -> new SyntaxDiagnostic(error.message(), error.line(), error.column())).toList();
+                .map(error -> new SyntaxDiagnostic(error.message(), error.start().line(), error.start().column()))
+                .toList();
     }
 
 }

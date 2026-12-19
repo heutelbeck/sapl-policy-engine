@@ -17,18 +17,11 @@
  */
 package io.sapl.lsp.sapltest;
 
-import static io.sapl.lsp.core.DocumentLines.endOf;
-
-import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.lsp4j.Diagnostic;
-import org.eclipse.lsp4j.DiagnosticSeverity;
-import org.eclipse.lsp4j.Position;
-import org.eclipse.lsp4j.Range;
 
 import io.sapl.lsp.core.ParsedDocument;
-import lombok.val;
 
 /**
  * Provides LSP diagnostics for SAPLTest documents based on parse and validation
@@ -45,34 +38,7 @@ public class SAPLTestDiagnosticsProvider {
      * @return list of diagnostics
      */
     public List<Diagnostic> provideDiagnostics(ParsedDocument document) {
-        val diagnostics = new ArrayList<Diagnostic>();
-
-        // Convert parse errors to diagnostics
-        document.getParseErrors().stream().map(error -> createDiagnostic(error.line(), error.charPositionInLine(),
-                error.message(), error.offendingSymbol(), DiagnosticSeverity.Error)).forEach(diagnostics::add);
-
-        // Convert validation errors to diagnostics
-        document.getValidationErrors().stream().map(error -> createDiagnostic(error.line(), error.charPositionInLine(),
-                error.message(), error.offendingText(), DiagnosticSeverity.Error)).forEach(diagnostics::add);
-
-        return diagnostics;
-    }
-
-    /**
-     * Creates a diagnostic from error information.
-     *
-     * @param line the line number (1-based from ANTLR)
-     * @param charPositionInLine the character position in line (0-based)
-     * @param message the error message
-     * @param offendingSymbol the offending symbol text
-     * @param severity the diagnostic severity
-     * @return the diagnostic
-     */
-    private Diagnostic createDiagnostic(int line, int charPositionInLine, String message, String offendingSymbol,
-            DiagnosticSeverity severity) {
-        val start = new Position(line - 1, charPositionInLine);
-        val text  = offendingSymbol == null ? " " : offendingSymbol;
-        return new Diagnostic(new Range(start, endOf(start, text)), message, severity, SOURCE);
+        return document.diagnostics(SOURCE);
     }
 
 }

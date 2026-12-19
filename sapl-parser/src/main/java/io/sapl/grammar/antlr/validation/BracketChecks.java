@@ -75,7 +75,7 @@ class BracketChecks {
         }
         if (restIsRead && !open.isEmpty()) {
             val innermost = open.peek();
-            errors.add(LocatedError.at(innermost, innermost.getText(),
+            errors.add(LocatedError.at(innermost, innermost,
                     ERROR_UNCLOSED_BRACKET.formatted(innermost.getText(), CLOSING_OF.get(innermost.getText())),
                     Finder.TOKEN_CHECKS, Reach.PARSER_ERRORS_TO_THE_END));
         }
@@ -108,8 +108,8 @@ class BracketChecks {
                 innermost.getText(), innermost.getLine(), innermost.getCharPositionInLine() + 1));
     }
 
-    private static LocatedError part(Token marked, String message) {
-        return LocatedError.at(marked, marked.getText(), message, Finder.TOKEN_CHECKS, Reach.PART);
+    private static LocatedError part(Token marked, Problem problem) {
+        return LocatedError.at(marked, marked, problem, Finder.TOKEN_CHECKS, Reach.PART);
     }
 
 }

@@ -74,7 +74,8 @@ class SaplTestErrorListenerTests {
     @DisplayName("syntax errors carry the messages of the translation shared with the language server")
     void whenSyntaxErrorsThenTheyCarryTheSharedMessagesAtTheirPlaces(String description, String source) {
         val expected = sharedSyntaxErrorsOf(source).stream()
-                .map(error -> new SyntaxDiagnostic(error.message(), error.line(), error.column())).toList();
+                .map(error -> new SyntaxDiagnostic(error.message(), error.start().line(), error.start().column()))
+                .toList();
 
         assertThat(listenerAfterParsing(source).getDiagnostics()).isNotEmpty().isEqualTo(expected);
     }

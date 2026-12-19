@@ -106,31 +106,13 @@ public class StringEscapes {
                 || (codeUnit >= ISOLATE_RANGE_START && codeUnit <= ISOLATE_RANGE_END);
     }
 
-    private static ValidationError error(String message, Token literal, int position) {
+    private static ValidationError error(Problem problem, Token literal, int position) {
         val text        = literal.getText();
         val escape      = text.substring(position, position + UNICODE_ESCAPE_LENGTH);
         val inCodeUnits = text.length() == literal.getStopIndex() - literal.getStartIndex() + 1;
-        val at          = positionOf(text, position, inCodeUnits, literal.getLine(),
-                literal.getCharPositionInLine() + 1);
-        return new ValidationError(message.formatted(escape), at.line(), at.column(), escape);
-    }
-
-    record Position(int offset, int line, int column) {}
-
-    // The editor reads UTF-16 code units, the compiler and test runner read code points.
-    static Position positionOf(String text, int offset, boolean inCodeUnits, int line, int column) {
-        var indexes = 0;
-        for (var index = 0; index < offset; indexes++) {
-            val character = text.charAt(index);
-            if (character == '\n' || character == '\r' && text.charAt(index + 1) != '\n') {
-                line++;
-                column = 1;
-            } else {
-                column++;
-            }
-            index += inCodeUnits ? 1 : Character.charCount(text.codePointAt(index));
-        }
-        return new Position(indexes, line, column);
+        val start       = SourcePosition.startOf(literal).after(text, position, inCodeUnits);
+        val end         = new SourcePosition(start.line(), start.column() + UNICODE_ESCAPE_LENGTH);
+        return new ValidationError(problem.code(), start, end, problem.message().formatted(escape));
     }
 
 }

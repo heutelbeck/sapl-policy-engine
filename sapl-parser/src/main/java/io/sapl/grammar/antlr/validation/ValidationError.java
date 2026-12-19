@@ -20,45 +20,35 @@ package io.sapl.grammar.antlr.validation;
 import org.antlr.v4.runtime.Token;
 
 /**
- * Represents a semantic validation error in a SAPL document.
+ * A semantic validation error in a SAPL or SAPLtest document.
  *
- * @param message the error message describing the validation failure
- * @param line the line number where the error occurred (1-based)
- * @param column the column where the error occurred (1-based)
- * @param offendingText the text that caused the validation error
+ * @param code the kebab-case problem code
+ * @param start the inclusive start in one-based lines and input stream columns
+ * @param end the exclusive end in the same units as {@link SourcePosition}
+ * @param message the explanation for the author
  */
-public record ValidationError(String message, int line, int column, String offendingText) {
+public record ValidationError(String code, SourcePosition start, SourcePosition end, String message)
+        implements DocumentError {
+
+    static final String ERROR_AT_POSITION = "line %s:%s %s";
 
     /**
-     * Creates a ValidationError from a token.
-     *
-     * @param message the error message
-     * @param token the offending token
-     * @return a new ValidationError
+     * @param problem the problem with its explanation
+     * @param token the token to mark
+     * @return the error marking the whole token
      */
-    public static ValidationError fromToken(String message, Token token) {
-        return startingAt(message, token, 0, token.getText());
+    public static ValidationError fromToken(Problem problem, Token token) {
+        return fromTokens(problem, token, token);
     }
 
-    /**
-     * Creates a ValidationError for a text that starts within a token.
-     *
-     * @param message the error message
-     * @param token the token in which the offending text starts
-     * @param offsetInToken the number of characters from the start of the token
-     * to the start of the offending text
-     * @param offendingText the text that caused the validation error
-     * @return a new ValidationError
-     */
-    public static ValidationError startingAt(String message, Token token, int offsetInToken, String offendingText) {
-        // ANTLR counts the characters of a line from 0.
-        return new ValidationError(message, token.getLine(), token.getCharPositionInLine() + 1 + offsetInToken,
-                offendingText);
+    static ValidationError fromTokens(Problem problem, Token first, Token last) {
+        return new ValidationError(problem.code(), SourcePosition.startOf(first), SourcePosition.endOf(last),
+                problem.message());
     }
 
     @Override
     public String toString() {
-        return "line %d:%d %s".formatted(line, column, message);
+        return ERROR_AT_POSITION.formatted(start.line(), start.column(), message);
     }
 
 }

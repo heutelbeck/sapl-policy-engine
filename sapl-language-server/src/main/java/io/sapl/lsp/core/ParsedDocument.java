@@ -18,9 +18,19 @@
 package io.sapl.lsp.core;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+
+import io.sapl.grammar.antlr.validation.DocumentError;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.ValidationError;
 
 /**
  * Interface for parsed documents supporting multiple grammar types.
@@ -68,7 +78,7 @@ public interface ParsedDocument {
      *
      * @return list of parse errors
      */
-    List<ParseError> getParseErrors();
+    List<SyntaxError> getParseErrors();
 
     /**
      * Gets semantic validation errors.
@@ -78,23 +88,18 @@ public interface ParsedDocument {
     List<ValidationError> getValidationErrors();
 
     /**
-     * Represents a parse error with location information.
-     *
-     * @param line the line number (1-based)
-     * @param charPositionInLine the character position in line (0-based)
-     * @param message the error message
-     * @param offendingSymbol the offending symbol text
+     * @param source the language identifier reported to clients
+     * @return the document errors in zero-based UTF-16 protocol positions
      */
-    record ParseError(int line, int charPositionInLine, String message, String offendingSymbol) {}
+    default List<Diagnostic> diagnostics(String source) {
+        return Stream.<DocumentError>concat(getParseErrors().stream(), getValidationErrors().stream())
+                .map(error -> new Diagnostic(new Range(position(error.start()), position(error.end())), error.message(),
+                        DiagnosticSeverity.Error, source, error.code()))
+                .toList();
+    }
 
-    /**
-     * Represents a semantic validation error.
-     *
-     * @param line the line number (1-based)
-     * @param charPositionInLine the character position in line (0-based)
-     * @param message the error message
-     * @param offendingText the offending text
-     */
-    record ValidationError(int line, int charPositionInLine, String message, String offendingText) {}
+    private static Position position(SourcePosition position) {
+        return new Position(position.line() - 1, position.column() - 1);
+    }
 
 }

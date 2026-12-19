@@ -49,6 +49,7 @@ import io.sapl.functions.libraries.StringFunctionLibrary;
 import io.sapl.functions.libraries.TemporalFunctionLibrary;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.validation.DocumentError;
 import io.sapl.grammar.antlr.SAPLParser.ExpressionContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.StatementContext;
@@ -133,13 +134,16 @@ public class SaplTesting {
      */
     private static Document refusingErrors(Document parsed) {
         if (!parsed.syntaxErrors().isEmpty()) {
-            throw new IllegalArgumentException("Syntax error(s): " + String.join("; ", parsed.syntaxErrors()));
+            throw new IllegalArgumentException("Syntax error(s): " + messages(parsed.syntaxErrors()));
         }
         if (!parsed.validationErrors().isEmpty()) {
-            throw new IllegalArgumentException("Validation error(s): "
-                    + parsed.validationErrors().stream().map(Object::toString).collect(Collectors.joining("; ")));
+            throw new IllegalArgumentException("Validation error(s): " + messages(parsed.validationErrors()));
         }
         return parsed;
+    }
+
+    private static String messages(List<? extends DocumentError> errors) {
+        return errors.stream().map(DocumentError::toString).collect(Collectors.joining("; "));
     }
 
     @SneakyThrows(JacksonException.class)
@@ -380,11 +384,11 @@ public class SaplTesting {
     public static CompiledPolicySet compilePolicySet(String source, CompilationContext ctx) {
         val parsed = DocumentCompiler.parseDocument(source);
         if (!parsed.syntaxErrors().isEmpty()) {
-            val errors = String.join("; ", parsed.syntaxErrors());
+            val errors = messages(parsed.syntaxErrors());
             throw new IllegalArgumentException("Syntax errors(s) in policy set: " + errors);
         }
         if (!parsed.validationErrors().isEmpty()) {
-            val errors = parsed.validationErrors().stream().map(Object::toString).collect(Collectors.joining("; "));
+            val errors = messages(parsed.validationErrors());
             throw new IllegalArgumentException("Validation error(s) in policy set: " + errors);
         }
         val document = parsed.saplDocument();

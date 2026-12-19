@@ -23,7 +23,8 @@ import java.util.List;
 
 import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.compiler.util.TrojanSourceUtil;
-import io.sapl.lsp.core.ParsedDocument.ParseError;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.SyntaxError;
 
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -38,8 +39,7 @@ import lombok.val;
 @UtilityClass
 public class ParsedDocumentGuards {
 
-    static final String ERROR_NESTING_TOO_DEEP = "Nesting too deep. At most %d levels of parentheses, brackets and braces are allowed.";
-    static final String ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
+    static final String ERROR_TOO_LARGE = "Document exceeds the maximum size of %s bytes.";
 
     /**
      * Checks whether a document is larger than the compiler accepts.
@@ -52,45 +52,23 @@ public class ParsedDocumentGuards {
     }
 
     /**
-     * Creates the diagnostic for a document whose nesting exceeds the parser
-     * limit.
-     *
-     * @param limit the deepest nesting the parser accepts
-     * @return the parse error reported at the start of the document
-     */
-    public static ParseError nestingTooDeep(int limit) {
-        return new ParseError(1, 0, ERROR_NESTING_TOO_DEEP.formatted(limit), "");
-    }
-
-    /**
      * Diagnostics that can be determined before parsing: oversized input and
      * bidirectional control characters.
      *
      * @param content the document text
      * @return the diagnostics found, or an empty list for clean input
      */
-    public static List<ParseError> preParseDiagnostics(String content) {
-        val diagnostics = new ArrayList<ParseError>();
+    public static List<SyntaxError> preParseDiagnostics(String content) {
+        val diagnostics = new ArrayList<SyntaxError>();
         if (exceedsMaxLength(content)) {
-            diagnostics
-                    .add(new ParseError(1, 0, ERROR_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES), ""));
+            diagnostics.add(
+                    new SyntaxError("document-too-large", SourcePosition.START, SourcePosition.endOf(content, true),
+                            ERROR_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES)));
         }
-        addTrojanDiagnostics(content, diagnostics);
+        for (val error : TrojanSourceUtil.bidirectionalControlErrorsInCodeUnits(content)) {
+            diagnostics.add(new SyntaxError(error.code(), error.start(), error.end(), error.message()));
+        }
         return diagnostics;
     }
 
-    private static void addTrojanDiagnostics(String content, List<ParseError> diagnostics) {
-        val errors = TrojanSourceUtil.bidirectionalControlErrors(content);
-        if (errors.isEmpty()) {
-            return;
-        }
-        // The compiler counts columns in characters from 1, the positions of the
-        // protocol in UTF-16 code units from 0.
-        val lines = DocumentLines.of(content);
-        for (val error : errors) {
-            val line = lines.line(error.line() - 1);
-            diagnostics.add(new ParseError(error.line(), line.offsetByCodePoints(0, error.column() - 1),
-                    error.message(), error.offendingText()));
-        }
-    }
 }

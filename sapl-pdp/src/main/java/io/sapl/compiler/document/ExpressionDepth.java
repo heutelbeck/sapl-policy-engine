@@ -76,7 +76,7 @@ import java.util.stream.Stream;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ExpressionDepth {
 
-    static final String ERROR_EXPRESSION_TOO_DEEP = "The expression exceeds the maximum depth of %d.";
+    static final String ERROR_EXPRESSION_TOO_DEEP = "The expression exceeds the maximum depth of %s.";
 
     static final int MAX_EXPRESSION_DEPTH = 256;
 
@@ -136,8 +136,8 @@ final class ExpressionDepth {
     private int checked(Expression expression) {
         val depth = of(expression);
         if (depth > MAX_EXPRESSION_DEPTH) {
-            throw new SaplCompilerException(ERROR_EXPRESSION_TOO_DEEP.formatted(MAX_EXPRESSION_DEPTH),
-                    expression.location());
+            throw new DocumentValidationException("expression-too-deep",
+                    ERROR_EXPRESSION_TOO_DEEP.formatted(MAX_EXPRESSION_DEPTH), expression.location());
         }
         return depth;
     }

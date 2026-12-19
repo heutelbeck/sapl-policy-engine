@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.val;
 
@@ -71,8 +72,9 @@ class TrojanSourceUtilTests {
     @DisplayName("each one is an error that names the character")
     void whenDocumentHoldsBidirectionalControlThenTheErrorNamesIt(char control, String name) {
         val errors = bidirectionalControlErrors("policy \"te" + control + "st\" permit");
-        assertThat(errors).containsExactly(new ValidationError(
-                ERROR_BIDIRECTIONAL_CONTROL.formatted((int) control, name), 1, 11, String.valueOf(control)));
+        assertThat(errors)
+                .containsExactly(new ValidationError("bidirectional-control-character", new SourcePosition(1, 11),
+                        new SourcePosition(1, 12), ERROR_BIDIRECTIONAL_CONTROL.formatted((int) control, name)));
     }
 
     static Stream<Arguments> bidirectionalControls() {
@@ -92,14 +94,14 @@ class TrojanSourceUtilTests {
     @DisplayName("a carriage return, a line feed and both together each end a line, as the parser counts them")
     void whenLinesEndInAnyLineBreakThenTheErrorIsReportedOnTheLineTheParserCounts(String lineBreak, String document) {
         assertThat(bidirectionalControlErrors(document.translateEscapes()))
-                .extracting(ValidationError::line, ValidationError::column).containsExactly(tuple(2, 9));
+                .extracting(e -> e.start().line(), e -> e.start().column()).containsExactly(tuple(2, 9));
     }
 
     @Test
     @DisplayName("every one is reported at its line and its column, counted in characters from 1")
     void whenDocumentHoldsSeveralBidirectionalControlsThenEachIsReportedWhereItStands() {
         val errors = bidirectionalControlErrors("policy \"p\"\npermit\n    true; // \uD83D\uDE00\u2067admin\u2069");
-        assertThat(errors).extracting(ValidationError::line, ValidationError::column).containsExactly(tuple(3, 15),
+        assertThat(errors).extracting(e -> e.start().line(), e -> e.start().column()).containsExactly(tuple(3, 15),
                 tuple(3, 21));
     }
 
@@ -107,8 +109,10 @@ class TrojanSourceUtilTests {
     @DisplayName("after the most problems a report holds, a notice says that the report stops")
     void whenDocumentHoldsMoreBidirectionalControlsThanAreReportedThenANoticeFollows() {
         val errors = bidirectionalControlErrors("// " + "\u202E".repeat(MAX_REPORTED_PROBLEMS + 1));
-        assertThat(errors).hasSize(MAX_REPORTED_PROBLEMS + 1).last().isEqualTo(new ValidationError(
-                ERROR_TOO_MANY_PROBLEMS.formatted(MAX_REPORTED_PROBLEMS), 1, MAX_REPORTED_PROBLEMS + 4, "\u202E"));
+        assertThat(errors).hasSize(MAX_REPORTED_PROBLEMS + 1).last()
+                .isEqualTo(new ValidationError("too-many-problems", new SourcePosition(1, MAX_REPORTED_PROBLEMS + 4),
+                        new SourcePosition(1, MAX_REPORTED_PROBLEMS + 5),
+                        ERROR_TOO_MANY_PROBLEMS.formatted(MAX_REPORTED_PROBLEMS)));
     }
 
     @Nested

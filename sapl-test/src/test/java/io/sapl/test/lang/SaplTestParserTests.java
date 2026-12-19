@@ -17,6 +17,8 @@
  */
 package io.sapl.test.lang;
 
+import io.sapl.grammar.antlr.validation.NestingGuard;
+
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -104,7 +106,8 @@ class SaplTestParserTests {
                 }
                 """;
         val expected       = SaplTestErrorListenerTests.sharedSyntaxErrorsOf(testDefinition).stream()
-                .map(error -> new SyntaxDiagnostic(error.message(), error.line(), error.column())).toList();
+                .map(error -> new SyntaxDiagnostic(error.message(), error.start().line(), error.start().column()))
+                .toList();
 
         assertThatThrownBy(() -> SaplTestParser.parse(testDefinition)).isInstanceOfSatisfying(
                 SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics()).isEqualTo(expected));
@@ -197,11 +200,11 @@ class SaplTestParserTests {
     @Test
     @DisplayName("brackets nested beyond the limit are refused")
     void whenBracketsAreNestedTooDeeplyThenTestDefinitionIsRefused() {
-        val depth  = SaplTestParser.MAX_NESTING_DEPTH + 1;
+        val depth  = NestingGuard.MAX_NESTING_DEPTH + 1;
         val nested = "[".repeat(depth) + "]".repeat(depth);
 
         assertThatThrownBy(() -> SaplTestParser.parse(nested)).isInstanceOf(SaplTestException.class)
-                .hasMessage(SaplTestParser.ERROR_NESTING_TOO_DEEP.formatted(SaplTestParser.MAX_NESTING_DEPTH));
+                .hasMessage(NestingGuard.overflow().message());
     }
 
 }

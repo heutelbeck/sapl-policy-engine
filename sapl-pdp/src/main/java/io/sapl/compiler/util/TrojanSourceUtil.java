@@ -24,9 +24,11 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.antlr.v4.runtime.Token;
 import org.jspecify.annotations.NonNull;
 
 import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.NoArgsConstructor;
 import lombok.experimental.UtilityClass;
@@ -46,7 +48,7 @@ import lombok.val;
 public class TrojanSourceUtil {
 
     static final String ERROR_BIDIRECTIONAL_CONTROL = "Bidirectional control character. The character U+%04X (%s) can make a document display differently from how it is evaluated. Remove it.";
-    static final String ERROR_TOO_MANY_PROBLEMS     = "Too many problems. Only the first %d problems are reported. Resolve them and check the document again.";
+    static final String ERROR_TOO_MANY_PROBLEMS     = "Too many problems. Only the first %s problems are reported. Resolve them and check the document again.";
     static final String ERROR_TROJAN_SOURCE         = "Illegal bidirectional unicode control characters detected. This is indicative of a potential trojan source attack.";
 
     /**
@@ -60,9 +62,31 @@ public class TrojanSourceUtil {
      * @return the errors, empty if the document holds no such character
      */
     public static List<ValidationError> bidirectionalControlErrors(String source) {
+        return controls(source, SourcePosition.START, false);
+    }
+
+    /**
+     * @param source the text of the document
+     * @return errors at raw controls in one-based UTF-16 columns
+     */
+    public static List<ValidationError> bidirectionalControlErrorsInCodeUnits(String source) {
+        return controls(source, SourcePosition.START, true);
+    }
+
+    /**
+     * @param token a string literal
+     * @return errors at raw controls in the document units of the token
+     */
+    public static List<ValidationError> bidirectionalControlErrors(Token token) {
+        val text = token.getText();
+        return controls(text, SourcePosition.startOf(token),
+                text.length() == token.getStopIndex() - token.getStartIndex() + 1);
+    }
+
+    private static List<ValidationError> controls(String source, SourcePosition start, boolean codeUnits) {
         val errors = new ArrayList<ValidationError>();
-        var line   = 1;
-        var column = 1;
+        var line   = start.line();
+        var column = start.column();
         var offset = 0;
         while (offset < source.length()) {
             val codePoint = source.codePointAt(offset);
@@ -74,16 +98,18 @@ public class TrojanSourceUtil {
                 continue;
             }
             val name = nameOf(codePoint);
-            if (name != null && errors.size() == MAX_REPORTED_PROBLEMS) {
-                errors.add(new ValidationError(ERROR_TOO_MANY_PROBLEMS.formatted(MAX_REPORTED_PROBLEMS), line, column,
-                        Character.toString(codePoint)));
-                return errors;
-            }
             if (name != null) {
-                errors.add(new ValidationError(ERROR_BIDIRECTIONAL_CONTROL.formatted(codePoint, name), line, column,
-                        Character.toString(codePoint)));
+                val at  = new SourcePosition(line, column);
+                val end = new SourcePosition(line, column + 1);
+                if (errors.size() == MAX_REPORTED_PROBLEMS) {
+                    errors.add(new ValidationError("too-many-problems", at, end,
+                            ERROR_TOO_MANY_PROBLEMS.formatted(MAX_REPORTED_PROBLEMS)));
+                    return errors;
+                }
+                errors.add(new ValidationError("bidirectional-control-character", at, end,
+                        ERROR_BIDIRECTIONAL_CONTROL.formatted(codePoint, name)));
             }
-            column++;
+            column += codeUnits ? Character.charCount(codePoint) : 1;
         }
         return errors;
     }

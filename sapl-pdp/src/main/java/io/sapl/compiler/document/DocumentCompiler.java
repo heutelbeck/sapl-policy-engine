@@ -26,7 +26,10 @@ import io.sapl.compiler.policy.PolicyCompiler;
 import io.sapl.compiler.policyset.PolicySetCompiler;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.validation.NestingGuard;
 import io.sapl.grammar.antlr.validation.SAPLValidator;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.SyntaxError;
 import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.experimental.UtilityClass;
@@ -42,12 +45,9 @@ import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrors;
 @UtilityClass
 public class DocumentCompiler {
     static final String ERROR_COMPILATION_TOO_DEEP = "Compilation of SAPL document failed: expression tree is too deep.";
-    static final String ERROR_DOCUMENT_TOO_LARGE   = "Parsing of SAPL document failed: document exceeds the maximum size of %d bytes.";
-    static final String ERROR_NESTING_TOO_DEEP     = "Nesting too deep. At most %d levels of parentheses, brackets and braces are allowed.";
+    static final String ERROR_DOCUMENT_TOO_LARGE   = "Parsing of SAPL document failed: document exceeds the maximum size of %s bytes.";
     static final String ERROR_PARSING_AST_NULL     = "Parsing of SAPL document failed: AST was null.";
     static final String ERROR_PARSING_FAILED       = "Parsing of SAPL document failed: %s";
-    static final String ERROR_SYNTAX               = "Syntax error at line %d, column %d: %s";
-    static final String NO_ERRORS                  = "OK";
 
     /**
      * Maximum size of a SAPL document the engine will compile. Shared with the
@@ -59,10 +59,16 @@ public class DocumentCompiler {
     public static final int MAX_REPORTED_PROBLEMS = 100;
 
     /** The deepest nesting of parentheses, brackets and braces in a SAPL document. */
-    public static final int MAX_NESTING_DEPTH = 32;
+    public static final int MAX_NESTING_DEPTH = NestingGuard.MAX_NESTING_DEPTH;
 
     private final SAPLValidator validator = new SAPLValidator();
 
+    /**
+     * @param saplDocument the policy or policy set source
+     * @param ctx the compilation context
+     * @return the compiled document
+     * @throws SaplCompilerException if the document cannot be compiled
+     */
     public static CompiledDocument compileDocument(String saplDocument, CompilationContext ctx) {
         val parsedDocument = parseDocument(saplDocument);
         if (parsedDocument.isInvalid()) {
@@ -74,66 +80,62 @@ public class DocumentCompiler {
         return compileDocument(parsedDocument.saplDocument(), ctx);
     }
 
+    /**
+     * @param saplDefinition the policy or policy set source
+     * @return the parsed document with its syntax and validation errors
+     */
     public Document parseDocument(String saplDefinition) {
         if (saplDefinition.getBytes(StandardCharsets.UTF_8).length > MAX_DOCUMENT_SIZE_BYTES) {
-            return rejectedDocument(saplDefinition, ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES));
+            return rejectedDocument(saplDefinition,
+                    new SyntaxError("document-too-large", SourcePosition.START,
+                            SourcePosition.endOf(saplDefinition, false),
+                            ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES)));
         }
         val bidirectionalControls = bidirectionalControlErrors(saplDefinition);
         if (!bidirectionalControls.isEmpty()) {
-            return new Document(null, null, saplDefinition, List.of(), bidirectionalControls,
-                    buildErrorMessage(List.of(), bidirectionalControls));
+            return new Document(null, null, saplDefinition, List.of(), bidirectionalControls);
         }
         val result = parseWithErrors(saplDefinition);
         try {
             return validateAndTransform(saplDefinition, result);
         } catch (StackOverflowError e) {
             // Validation and transformation overflow at depths the parser still handles.
-            return rejectedDocument(saplDefinition, nestingTooDeep());
+            return rejectedDocument(saplDefinition, NestingGuard.overflow());
         }
     }
 
     private Document validateAndTransform(String saplDefinition, ParseResult result) {
-        val validationErrors = result.syntaxErrors().isEmpty() ? validator.validate(result.parseTree())
-                : List.<ValidationError>of();
-
-        SaplDocument ast = null;
-        if (result.syntaxErrors().isEmpty() && validationErrors.isEmpty()) {
-            try {
-                // A fresh transformer per call. The transformer carries per-document
-                // mutable state (import map, schemas), so sharing one instance would
-                // let concurrent compilations of different documents race and resolve
-                // names against another document's imports.
-                val transformed = new AstTransformer().visitSapl(result.parseTree());
-                ExpressionDepth.check(transformed);
-                ast = transformed;
-            } catch (SaplCompilerException e) {
-                val location = e.getLocation();
-                if (location != null) {
-                    validationErrors.add(new ValidationError(e.getMessage(), location.line(), location.column(), ""));
-                } else {
-                    validationErrors.add(new ValidationError(e.getMessage(), 0, 0, ""));
-                }
-            }
+        val tree = result.parseTree();
+        if (!result.syntaxErrors().isEmpty()) {
+            return new Document(tree, null, saplDefinition, result.syntaxErrors(), List.of());
         }
-        val errorMessage = buildErrorMessage(result.syntaxErrors(), validationErrors);
-        return new Document(result.parseTree(), ast, saplDefinition, result.syntaxErrors(), validationErrors,
-                errorMessage);
+        val errors = validator.validate(tree);
+        if (!errors.isEmpty()) {
+            return new Document(tree, null, saplDefinition, List.of(), errors);
+        }
+        try {
+            // Each transformer holds the imports and schemas of one document.
+            val ast = new AstTransformer().visitSapl(tree);
+            ExpressionDepth.check(ast);
+            return new Document(tree, ast, saplDefinition, List.of(), List.of());
+        } catch (SaplCompilerException e) {
+            return new Document(tree, null, saplDefinition, List.of(), List.of(validationError(e)));
+        }
     }
 
-    private Document rejectedDocument(String source, String message) {
-        return new Document(null, null, source, List.of(message), List.of(), message);
+    private static ValidationError validationError(SaplCompilerException exception) {
+        val code     = exception instanceof DocumentValidationException problem ? problem.code()
+                : DocumentValidationException.INVALID_PARSE_TREE;
+        val location = exception.getLocation();
+        if (location == null) {
+            return new ValidationError(code, SourcePosition.START, SourcePosition.START, exception.getMessage());
+        }
+        return new ValidationError(code, new SourcePosition(location.line(), location.column()),
+                new SourcePosition(location.endLine(), location.endColumn()), exception.getMessage());
     }
 
-    private String buildErrorMessage(List<String> syntaxErrors, List<ValidationError> validationErrors) {
-        if (syntaxErrors.isEmpty() && validationErrors.isEmpty()) {
-            return NO_ERRORS;
-        }
-
-        val messages = new ArrayList<String>();
-        messages.addAll(syntaxErrors);
-        messages.addAll(validationErrors.stream().map(ValidationError::toString).toList());
-
-        return String.join("\n", messages);
+    private Document rejectedDocument(String source, SyntaxError error) {
+        return new Document(null, null, source, List.of(error), List.of());
     }
 
     private ParseResult parseWithErrors(String input) {
@@ -144,52 +146,23 @@ public class DocumentCompiler {
 
         val reporter = SyntaxErrorReporter.attachTo(lexer, parser);
 
-        SAPLParser.SaplContext tree = null;
         tokenStream.fill();
-        if (isNestedTooDeeply(tokenStream.getTokens())) {
-            return new ParseResult(null, List.of(nestingTooDeep()));
+        val nesting = NestingGuard.check(tokenStream.getTokens());
+        if (nesting.isPresent()) {
+            return new ParseResult(null, List.of(nesting.get()));
         }
-        val syntaxErrors = new ArrayList<String>();
         try {
-            tree = parser.sapl();
+            val tree = parser.sapl();
+            return new ParseResult(tree, reporter.syntaxErrors());
         } catch (StackOverflowError e) {
-            // Deeply nested input overflows the recursive-descent parser. Report it as a
-            // syntax error.
-            syntaxErrors.add(nestingTooDeep());
+            val errors = new ArrayList<SyntaxError>();
+            errors.add(NestingGuard.overflow());
+            errors.addAll(reporter.syntaxErrors());
+            return new ParseResult(null, errors);
         }
-        for (val error : reporter.syntaxErrors()) {
-            syntaxErrors.add(ERROR_SYNTAX.formatted(error.line(), error.column(), error.message()));
-        }
-        return new ParseResult(tree, syntaxErrors);
     }
 
-    private static String nestingTooDeep() {
-        return ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH);
-    }
-
-    /**
-     * Checks the nesting of parentheses, brackets and braces before parsing, so that
-     * deep input never reaches the recursion of the parser.
-     *
-     * @param tokens the tokens of a SAPL document
-     * @return true if the nesting exceeds {@link #MAX_NESTING_DEPTH}
-     */
-    public static boolean isNestedTooDeeply(List<Token> tokens) {
-        var depth = 0;
-        for (val token : tokens) {
-            switch (token.getType()) {
-            case SAPLLexer.LPAREN, SAPLLexer.LBRACKET, SAPLLexer.LBRACE -> depth++;
-            case SAPLLexer.RPAREN, SAPLLexer.RBRACKET, SAPLLexer.RBRACE -> depth = Math.max(0, depth - 1);
-            default                                                     -> { /* not a bracket */ }
-            }
-            if (depth > MAX_NESTING_DEPTH) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private record ParseResult(SAPLParser.SaplContext parseTree, List<String> syntaxErrors) {}
+    private record ParseResult(SAPLParser.SaplContext parseTree, List<SyntaxError> syntaxErrors) {}
 
     private static CompiledDocument compileDocument(SaplDocument saplDocument, CompilationContext ctx) {
         ctx.resetForNextDocument();

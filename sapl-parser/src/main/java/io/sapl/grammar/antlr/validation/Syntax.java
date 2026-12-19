@@ -152,7 +152,7 @@ public abstract class Syntax {
      * @param name the name as written
      * @return the message
      */
-    String invalidName(CharStream source, List<Token> tokensBefore, int nameStart, String name) {
+    Problem invalidName(CharStream source, List<Token> tokensBefore, int nameStart, String name) {
         return ERROR_INVALID_NAME.formatted(name);
     }
 
