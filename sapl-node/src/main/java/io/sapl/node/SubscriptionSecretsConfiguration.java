@@ -24,21 +24,20 @@ import io.sapl.spring.pdp.embedded.SecretsKeyringConfiguration;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Unseals the secrets of subscriptions with the keys that unseal the secrets
- * of the PDP configuration.
+ * Configures how the node handles subscription secrets.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
 class SubscriptionSecretsConfiguration {
 
-    static final String WARN_UNSEALED_SUBSCRIPTION_SECRETS_ALLOWED = "Secrets of subscriptions are accepted in clear text (allowUnsealedSubscriptionSecrets). Only TLS protects them on the way to the node. Seal them with sapl secrets seal and turn this off.";
+    static final String WARN_PLAINTEXT_SUBSCRIPTION_SECRETS = "The node passes subscription secrets to policy information points unchanged because io.sapl.node.usePlaintextSubscriptionSecrets is enabled. Only TLS protects them in transit. Seal the secrets with sapl secrets seal and disable this option.";
 
     @Bean
     SubscriptionSecretsUnsealing subscriptionSecretsUnsealing(SecretsKeyringConfiguration keys,
             SaplNodeProperties properties) {
-        if (properties.isAllowUnsealedSubscriptionSecrets()) {
-            log.warn(WARN_UNSEALED_SUBSCRIPTION_SECRETS_ALLOWED);
+        if (properties.isUsePlaintextSubscriptionSecrets()) {
+            log.warn(WARN_PLAINTEXT_SUBSCRIPTION_SECRETS);
         }
-        return new SubscriptionSecretsUnsealing(keys.keyring(), properties.isAllowUnsealedSubscriptionSecrets());
+        return new SubscriptionSecretsUnsealing(keys.keyring(), properties.isUsePlaintextSubscriptionSecrets());
     }
 }

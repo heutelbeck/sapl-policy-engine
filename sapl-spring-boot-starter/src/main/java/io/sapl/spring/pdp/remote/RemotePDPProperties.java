@@ -62,6 +62,7 @@ public class RemotePDPProperties implements Validator {
     static final String ERROR_OAUTH2_WITH_BEARER        = "The oauth2.client-registration-id cannot be combined with bearer-token authentication.";
     static final String ERROR_OAUTH2_WITH_TOKEN_RELAY   = "The oauth2.client-registration-id cannot be combined with token-relay authentication.";
     static final String ERROR_PORT_INVALID              = "The port must be between 1 and 65535 for the rsocket transport.";
+    static final String ERROR_SEAL_TO_WITH_PLAINTEXT    = "The property io.sapl.pdp.remote.seal-to cannot be combined with io.sapl.pdp.remote.use-plaintext-subscription-secrets=true.";
     static final String ERROR_SECRET_EMPTY              = "The \"secret\" must not be empty.";
     static final String ERROR_SSL_BUNDLE_PLAINTEXT_HOST = "The ssl-bundle needs an https host for the http transport.";
     static final String ERROR_SSL_BUNDLE_WITH_IGNORE    = "The ssl-bundle cannot be combined with ignore-certificates.";
@@ -200,12 +201,11 @@ public class RemotePDPProperties implements Validator {
     private String sealTo = "";
 
     /**
-     * Sends the secrets of subscriptions as given when seal-to is not set.
-     * Without this and without seal-to, a request whose subscription holds
-     * secrets fails before anything is sent. Logs a warning at the start. Has
-     * no effect when seal-to is set.
+     * Sends subscription secrets unchanged and logs a warning at startup.
+     * Cannot be combined with seal-to. Without either setting, the client
+     * refuses requests with secrets before sending them.
      */
-    private boolean allowUnsealedSubscriptionSecrets = false;
+    private boolean usePlaintextSubscriptionSecrets = false;
 
     /**
      * OAuth2 client_credentials grant configuration. References a Spring Security
@@ -246,6 +246,10 @@ public class RemotePDPProperties implements Validator {
             validateRSocketEndpoint(properties, errors);
         } else {
             errors.rejectValue("type", "type-invalid", new String[] { properties.type }, ERROR_TYPE_INVALID);
+        }
+        if (properties.usePlaintextSubscriptionSecrets && !properties.sealTo.isEmpty()) {
+            errors.rejectValue("usePlaintextSubscriptionSecrets", "seal-to-with-plaintext",
+                    ERROR_SEAL_TO_WITH_PLAINTEXT);
         }
         validateAuthentication(properties, errors);
         validateTransportSecurity(properties, errors);

@@ -60,7 +60,7 @@ All properties live under the prefix `io.sapl.node`:
 | `allowBasicAuth` | `boolean` | `false` | Enables HTTP Basic authentication. |
 | `allowApiKeyAuth` | `boolean` | `false` | Enables API key authentication via Bearer tokens. |
 | `allowOauth2Auth` | `boolean` | `false` | Enables OAuth2/JWT authentication. |
-| `allowUnsealedSubscriptionSecrets` | `boolean` | `false` | Accepts the secrets of authorization subscriptions in clear text. By default the node accepts them only sealed for one of its keys (`io.sapl.pdp.embedded.secrets.privateKeyPaths`, see `sapl secrets seal`) and refuses others. When enabled, only TLS protects the secrets on the way to the node, and the node warns at start. Partly sealed secrets and secrets the node cannot unseal are refused either way. |
+| `usePlaintextSubscriptionSecrets` | `boolean` | `false` | By default every scalar subscription secret must unseal with a key from `io.sapl.pdp.embedded.secrets.privateKeyPaths`. Use `sapl secrets seal` to seal the values. When enabled, the node warns at startup and passes all values to policy information points unchanged, even valid `ENC[...]` tokens. Only TLS then protects secrets in transit. Both modes accept empty secrets. |
 | `rejectOnMissingPdpId` | `boolean` | `false` | Rejects users at startup if their `pdpId` is not set. When `false`, missing values default to `defaultPdpId`. |
 | `defaultPdpId` | `String` | `"default"` | Fallback PDP identifier for users without an explicit `pdpId`. |
 | `users[].id` | `String` | | Client identifier for logging and diagnostics. |

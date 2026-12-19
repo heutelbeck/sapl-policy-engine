@@ -230,7 +230,7 @@ The RSocket builder returns an `RSocketRemotePolicyDecisionPoint`. By default it
 
 A plaintext connection (an `http://` base URL, or an RSocket connection without TLS) is refused at `build()` time with an `InsecureTransportException`, with or without credentials. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Call `allowInsecureTransport()` to accept that risk for local development, or use an `https://` URL (or RSocket `secure()`) in production. An RSocket connection over a Unix domain socket (`socketPath(...)`) never leaves the host and needs neither TLS nor the opt-in.
 
-Both builders decide what happens to the [secrets](../2_1_AuthorizationSubscriptions/#the-secrets-field) of a subscription. The client never looks into them and takes everything in them as clear text:
+Both builders use the configured mode for every [secret](../2_1_AuthorizationSubscriptions/#the-secrets-field) in a subscription. For example, this HTTP client seals all values for the PDP.
 
 ```java
 ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
@@ -244,9 +244,9 @@ ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
 |---|---|
 | `sealSecretsWith(key)` | Sealed to the X25519 public key of the PDP before they are sent, so only the PDP can read them. Every secret is sealed, also a text that already is an `ENC[...]` token, so hand the client clear text. |
 | neither option | The request fails with an `UnsealedSubscriptionSecretsException` before anything is sent. This holds for `decide`, `decideOnce` and every multi-subscription request, also when only one of its subscriptions holds secrets. |
-| `allowUnsealedSubscriptionSecrets()` | Sent as given. The client logs a warning when it is built. With TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. |
+| `usePlaintextSubscriptionSecrets()` | Sends every value unchanged. The client logs a warning when built. Without TLS everyone on the network path can read the secrets. A proxy or load balancer that terminates TLS can also read and log them. |
 
-If both options are set, the key wins and the secrets are sealed. A subscription without secrets is always sent. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allowUnsealedSubscriptionSecrets`.
+Calling both methods makes `build()` fail with an `IllegalStateException`. Subscriptions without secrets need neither option. SAPL Node requires sealed secrets by default. With `io.sapl.node.usePlaintextSubscriptionSecrets=true`, it passes all values to policy information points unchanged, including valid `ENC[...]` tokens.
 
 Consume decisions reactively. A streaming subscription keeps receiving updated decisions until you unsubscribe. Use `blockFirst()` or `take(1)` to consume just the first:
 

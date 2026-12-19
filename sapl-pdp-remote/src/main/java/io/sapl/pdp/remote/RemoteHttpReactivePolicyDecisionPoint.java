@@ -376,7 +376,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         private Function<WebClient.Builder, WebClient.Builder> authenticationCustomizer;
         private boolean                                        allowInsecureTransport;
         private SubscriptionSealing                            sealing    = SubscriptionSealing.REFUSING_SECRETS;
-        private boolean                                        allowUnsealedSubscriptionSecrets;
+        private boolean                                        usePlaintextSubscriptionSecrets;
 
         /**
          * Accept a plaintext (non-https) connection to the PDP. Without TLS,
@@ -533,7 +533,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          * secrets is taken as clear text and sealed, also a text that already is
          * a sealed token. Without this option a request whose subscription holds
          * secrets fails before anything is sent, unless
-         * {@link #allowUnsealedSubscriptionSecrets()} is set.
+         * {@link #usePlaintextSubscriptionSecrets()} is set.
          *
          * @param recipientPublicKey the X25519 public key of the PDP, with a key
          * id
@@ -547,17 +547,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }
 
         /**
-         * Lets the secrets of subscriptions leave the client as given when no key
-         * seals them. Without this option and without
-         * {@link #sealSecretsWith(OctetKeyPair)} a request whose subscription
-         * holds secrets fails before anything is sent. Insecure, opt-in only. Logs
-         * a warning when the client is built. Has no effect together with
-         * {@link #sealSecretsWith(OctetKeyPair)}, which seals the secrets.
+         * Sends subscription secrets unchanged, including literal {@code ENC[...]}
+         * tokens. The client logs a warning when built. Cannot be combined with
+         * {@link #sealSecretsWith(OctetKeyPair)}.
          *
          * @return this builder
          */
-        public RemoteHttpPolicyDecisionPointBuilder allowUnsealedSubscriptionSecrets() {
-            allowUnsealedSubscriptionSecrets = true;
+        public RemoteHttpPolicyDecisionPointBuilder usePlaintextSubscriptionSecrets() {
+            usePlaintextSubscriptionSecrets = true;
             return this;
         }
 
@@ -565,13 +562,15 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          * Builds the remote PDP.
          *
          * @return the remote PDP
+         * @throws IllegalStateException if both a sealing key and plaintext
+         * subscription secrets are configured
          * @throws InsecureTransportException if the base URL is a plaintext http URL
          * without {@link #allowInsecureTransport()}
          */
         public RemoteHttpReactivePolicyDecisionPoint build() {
             enforceTransportSecurity(baseUrl, allowInsecureTransport);
-            val               clientSealing = allowUnsealedSubscriptionSecrets
-                    ? sealing.orLeavingSecretsUnsealed(isEncryptedBaseUrl(baseUrl))
+            val               clientSealing = usePlaintextSubscriptionSecrets
+                    ? sealing.withPlaintextSubscriptionSecrets(isEncryptedBaseUrl(baseUrl))
                     : sealing;
             WebClient.Builder builder       = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                     .clientConnector(new ReactorClientHttpConnector(this.httpClient)).baseUrl(this.baseUrl);

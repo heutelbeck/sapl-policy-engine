@@ -20,9 +20,8 @@ package io.sapl.pdp.remote;
 import java.io.Serial;
 
 /**
- * Thrown by a remote PDP client when a subscription holds secrets, the client
- * has no key to seal them and it was not built to let them leave unsealed.
- * Nothing is sent to the PDP.
+ * Thrown before a remote PDP client sends a subscription with secrets if
+ * neither a sealing key nor plaintext mode is configured.
  */
 public final class UnsealedSubscriptionSecretsException extends IllegalStateException {
 

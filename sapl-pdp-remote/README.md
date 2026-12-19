@@ -35,13 +35,13 @@ A plaintext `http://` connection is refused at `build()` time with an `InsecureT
 
 ### Secrets of Subscriptions
 
-The client never looks into the secrets of a subscription. It takes everything in them as clear text.
+Both HTTP and RSocket use the same setting for every secret in a subscription.
 
-- `sealSecretsWith(publicKey)` - Seal the secrets of each subscription to the X25519 public key of the PDP before they are sent, so only the PDP can read them
-- `allowUnsealedSubscriptionSecrets()` - Send the secrets as given when no key is set (logs a warning when the client is built)
+- `sealSecretsWith(publicKey)` seals every scalar value to the X25519 public key of the PDP, including strings that already look like `ENC[...]` tokens. Give the client clear text.
+- `usePlaintextSubscriptionSecrets()` sends all values unchanged. The client logs a warning when built.
 
-Without a key and without the opt-in, a request whose subscription holds secrets fails with an `UnsealedSubscriptionSecretsException`, an `IllegalStateException`, before anything is sent. This holds for `decide`, `decideOnce` and every multi-subscription request, also when only one subscription of a multi-subscription holds secrets. A subscription without secrets is always sent.
+Calling both methods makes `build()` fail with an `IllegalStateException`. With neither option, a request with secrets fails with an `UnsealedSubscriptionSecretsException` before anything is sent. This applies to `decide`, `decideOnce` and multi-subscription requests even if only one subscription contains secrets. Subscriptions without secrets need neither option.
 
-With a key every secret is sealed, also a text that already is an `ENC[...]` token, so hand the client clear text. If both the key and the opt-in are set, the key wins and the secrets are sealed.
+SAPL Node requires sealed secrets by default. To use plaintext, also set `io.sapl.node.usePlaintextSubscriptionSecrets=true` on the node. It then passes every value to policy information points unchanged, including valid sealed tokens.
 
-With `allowUnsealedSubscriptionSecrets()` and TLS the secrets are protected on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. SAPL Node refuses secrets in clear text unless its operator sets `io.sapl.node.allowUnsealedSubscriptionSecrets`.
+With plaintext secrets, anyone who terminates TLS before the PDP, such as a proxy or load balancer, can read and log them. Without TLS, everyone on the network path can read them.

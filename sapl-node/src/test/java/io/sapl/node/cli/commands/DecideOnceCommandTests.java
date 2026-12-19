@@ -189,8 +189,8 @@ class DecideOnceCommandTests {
 
         @MethodSource("secretsCases")
         @ParameterizedTest(name = "{0}")
-        @DisplayName("sealed secrets are unsealed with --secrets-key and refused without it")
-        void whenSecretsGivenThenUnsealedWithKeyOrRefused(String name, boolean sealedPolicySecrets,
+        @DisplayName("--secrets-key selects sealed subscription secrets for local evaluation")
+        void whenEvaluatingLocallyThenSecretsFollowTheKeySetting(String name, boolean sealedPolicySecrets,
                 String subscriptionSecrets, boolean withKey, int expectedExitCode, @TempDir Path dir)
                 throws IOException {
             if (sealedPolicySecrets) {
@@ -234,21 +234,21 @@ class DecideOnceCommandTests {
                                 "\"c\"", "--secrets", "{\"apiKey\":\"x\"}");
 
                 val sent = ((ObjectValue) Value.ofJson(pdp.lastRequest().body())).get("secrets");
-                assertThat(ValueSealer.hasSealedShape(sent)).isTrue();
-                assertThat(ValueSealer.unseal(KEY, sent))
+                assertThat(sent).matches(ValueSealer::hasSealedShape)
+                        .extracting(value -> ValueSealer.unseal(KEY, value))
                         .isEqualTo(ObjectValue.builder().put("apiKey", Value.of("x")).build());
             }
         }
 
         @Test
-        @DisplayName("with --allow-unsealed-subscription-secrets and without --seal-to the secrets reach the remote PDP as given")
-        void whenAllowingUnsealedSecretsThenRemotePdpReceivesSecretsAsGiven() throws IOException {
+        @DisplayName("with --use-plaintext-subscription-secrets and without --seal-to the secrets reach the remote PDP as given")
+        void whenUsingPlaintextSubscriptionSecretsThenRemotePdpReceivesSecretsAsGiven() throws IOException {
             try (val pdp = new AttributeApiStub()) {
                 pdp.respondWith(200, "{\"decision\":\"PERMIT\"}");
 
                 val exitCode = new CommandLine(new DecideOnceCommand()).setOut(new PrintWriter(new StringWriter()))
                         .setErr(new PrintWriter(new StringWriter())).execute("--remote", "--insecure", "--url",
-                                pdp.url(), "--allow-unsealed-subscription-secrets", "-s", "\"a\"", "-a", "\"b\"", "-r",
+                                pdp.url(), "--use-plaintext-subscription-secrets", "-s", "\"a\"", "-a", "\"b\"", "-r",
                                 "\"c\"", "--secrets", "{\"apiKey\":\"x\"}");
 
                 val sent = ((ObjectValue) Value.ofJson(pdp.lastRequest().body())).get("secrets");
@@ -261,8 +261,8 @@ class DecideOnceCommandTests {
             val sealedSubscriptionSecrets = ValueJsonMarshaller.toJsonString(sealed());
             return Stream.of(arguments("sealed policy secrets with the key", true, null, true, 0),
                     arguments("sealed subscription secrets with the key", false, sealedSubscriptionSecrets, true, 0),
-                    arguments("sealed subscription secrets without the key", false, sealedSubscriptionSecrets, false,
-                            1),
+                    arguments("token text without a key", false, sealedSubscriptionSecrets, false, 0),
+                    arguments("subscription secrets in clear text with a key", false, "{\"apiKey\":\"x\"}", true, 1),
                     arguments("subscription secrets in clear text without a key", false, "{\"apiKey\":\"x\"}", false,
                             0));
         }

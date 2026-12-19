@@ -37,8 +37,8 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import io.sapl.secrets.SecretSealing;
 import lombok.val;
 
-@DisplayName("Warning of the remote PDP clients that let secrets of subscriptions leave unsealed")
-class UnsealedSubscriptionSecretsWarningTests {
+@DisplayName("Remote PDP client warnings for plaintext subscription secrets")
+class PlaintextSubscriptionSecretsWarningTests {
 
     private static final OctetKeyPair KEY = SecretSealing.generateRecipientKey().toPublicJWK();
 
@@ -65,26 +65,24 @@ class UnsealedSubscriptionSecretsWarningTests {
     }
 
     static Stream<Arguments> clients() {
-        val onProtected   = List.of(SubscriptionSealing.WARN_UNSEALED_SECRETS_ON_PROTECTED_CONNECTION);
-        val onUnprotected = List.of(SubscriptionSealing.WARN_UNSEALED_SECRETS_ON_UNPROTECTED_CONNECTION);
+        val onProtected   = List.of(SubscriptionSealing.WARN_PLAINTEXT_SECRETS_ON_PROTECTED_CONNECTION);
+        val onUnprotected = List.of(SubscriptionSealing.WARN_PLAINTEXT_SECRETS_ON_UNPROTECTED_CONNECTION);
         val none          = List.<String>of();
         return Stream.of(
-                client("HTTP over https with the opt-in", () -> https().allowUnsealedSubscriptionSecrets().build(),
+                client("HTTP over https with the opt-in", () -> https().usePlaintextSubscriptionSecrets().build(),
                         onProtected),
-                client("HTTP over plaintext with the opt-in", () -> http().allowUnsealedSubscriptionSecrets().build(),
+                client("HTTP over plaintext with the opt-in", () -> http().usePlaintextSubscriptionSecrets().build(),
                         onUnprotected),
                 client("RSocket over TLS with the opt-in",
-                        () -> tcp().secure().allowUnsealedSubscriptionSecrets().build(), onProtected),
+                        () -> tcp().secure().usePlaintextSubscriptionSecrets().build(), onProtected),
                 client("RSocket over plaintext with the opt-in",
-                        () -> tcp().allowInsecureTransport().allowUnsealedSubscriptionSecrets().build(), onUnprotected),
+                        () -> tcp().allowInsecureTransport().usePlaintextSubscriptionSecrets().build(), onUnprotected),
                 client("RSocket over a unix domain socket with the opt-in",
                         () -> RSocketRemotePolicyDecisionPoint.builder().socketPath("/tmp/sapl-pdp.sock")
-                                .allowUnsealedSubscriptionSecrets().build(),
+                                .usePlaintextSubscriptionSecrets().build(),
                         onProtected),
-                client("HTTP with the opt-in and a key",
-                        () -> https().allowUnsealedSubscriptionSecrets().sealSecretsWith(KEY).build(), none),
-                client("RSocket with the opt-in and a key",
-                        () -> tcp().secure().sealSecretsWith(KEY).allowUnsealedSubscriptionSecrets().build(), none),
+                client("HTTP with a key", () -> https().sealSecretsWith(KEY).build(), none),
+                client("RSocket with a key", () -> tcp().secure().sealSecretsWith(KEY).build(), none),
                 client("HTTP without the opt-in", () -> https().build(), none),
                 client("HTTP over plaintext without the opt-in", () -> http().build(), none),
                 client("RSocket without the opt-in", () -> tcp().secure().build(), none));

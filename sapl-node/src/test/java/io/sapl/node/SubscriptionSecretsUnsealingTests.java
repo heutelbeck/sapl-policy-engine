@@ -19,8 +19,8 @@ package io.sapl.node;
 
 import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_NOT_SEALED;
 import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_NOT_UNSEALABLE;
-import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_PARTLY_SEALED;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -71,8 +71,8 @@ class SubscriptionSecretsUnsealingTests {
                     .build())
             .build()).put("retries", Value.of(3)).build();
 
-    private static SubscriptionSecretsUnsealing node(boolean allowUnsealed) {
-        return new SubscriptionSecretsUnsealing(Keyring.of(NODE_KEY), allowUnsealed);
+    private static SubscriptionSecretsUnsealing node(boolean usePlaintextSubscriptionSecrets) {
+        return new SubscriptionSecretsUnsealing(Keyring.of(NODE_KEY), usePlaintextSubscriptionSecrets);
     }
 
     private static AuthorizationSubscription subscription(ObjectValue secrets) {
@@ -88,15 +88,12 @@ class SubscriptionSecretsUnsealingTests {
     @DisplayName("sealed secrets")
     class Sealed {
 
-        @ValueSource(booleans = { false, true })
-        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
-        @DisplayName("are unsealed for the policy information points, the rest of the subscription unchanged")
-        void whenAllValuesAreSealedForTheNodeThenTheyAreUnsealed(boolean allowUnsealed) throws Exception {
+        @Test
+        @DisplayName("are unsealed for the policy information points by default")
+        void whenAllValuesAreSealedForTheNodeThenTheyAreUnsealed() throws Exception {
             val arriving = subscription(sealedFor(NODE_KEY));
 
-            val unsealed = node(allowUnsealed).unseal(arriving);
-
-            assertThat(unsealed).isEqualTo(subscription(SECRETS));
+            assertThat(node(false).unseal(arriving)).isEqualTo(subscription(SECRETS));
         }
 
         static Stream<Arguments> secretsTheNodeCannotUnseal() {
@@ -110,11 +107,11 @@ class SubscriptionSecretsUnsealingTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("secretsTheNodeCannotUnseal")
-        @DisplayName("that the node cannot unseal are refused, also when unsealed secrets are allowed")
+        @DisplayName("that the node cannot unseal are refused by default")
         void whenTheNodeCannotUnsealTheSecretsThenTheSubscriptionIsRefused(String description, ObjectValue secrets) {
             val arriving = subscription(secrets);
 
-            val node = node(true);
+            val node = node(false);
             assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
                     .hasMessage(ERROR_SECRETS_NOT_UNSEALABLE);
         }
@@ -138,48 +135,48 @@ class SubscriptionSecretsUnsealingTests {
         }
     }
 
-    @Nested
-    @DisplayName("secrets in clear text")
-    class ClearText {
+    static Stream<Arguments> secretsWithClearLeaves() {
+        val unreadable = ObjectValue.builder().put("clear", Value.of(TOKEN)).put("token", Value.of("ENC[not-a-jwe]"))
+                .build();
+        val mixed      = ObjectValue.builder().putAll(sealedFor(NODE_KEY)).put("retries", Value.of(3)).build();
+        return Stream.of(arguments("clear text", SECRETS), arguments("clear text and an unreadable token", unreadable),
+                arguments("clear text and valid tokens", mixed));
+    }
 
-        @Test
-        @DisplayName("are refused unless the node allows them")
-        void whenSecretsAreNotSealedThenTheSubscriptionIsRefused() {
-            val arriving = subscription(SECRETS);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("secretsWithClearLeaves")
+    @DisplayName("the node refuses a subscription with any clear leaf by default")
+    void whenAnyLeafIsClearThenTheSubscriptionIsRefused(String description, ObjectValue secrets) {
+        val arriving = subscription(secrets);
+        val node     = node(false);
 
-            val node = node(false);
-            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
-                    .hasMessage(ERROR_SECRETS_NOT_SEALED);
-        }
+        assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+                .hasMessage(ERROR_SECRETS_NOT_SEALED);
+    }
 
-        @Test
-        @DisplayName("pass unchanged when the node allows them")
-        void whenUnsealedSecretsAreAllowedThenTheyPassUnchanged() throws Exception {
-            val arriving = subscription(SECRETS);
+    static Stream<Arguments> plaintextSecrets() {
+        return Stream.of(secretsWithClearLeaves(), Sealed.secretsTheNodeCannotUnseal(),
+                Stream.of(arguments("sealed for the node", sealedFor(NODE_KEY)))).flatMap(identity());
+    }
 
-            assertThat(node(true).unseal(arriving)).isEqualTo(arriving);
-        }
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("plaintextSecrets")
+    @DisplayName("plaintext mode passes every value to the policy information points unchanged")
+    void whenUsingPlaintextSubscriptionSecretsThenTheyPassUnchanged(String description, ObjectValue secrets)
+            throws Exception {
+        val arriving = subscription(secrets);
 
-        @ValueSource(booleans = { false, true })
-        @DisplayName("mixed with sealed values are always refused")
-        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
-        void whenSecretsArePartlySealedThenTheSubscriptionIsRefused(boolean allowUnsealed) {
-            val partly   = ObjectValue.builder().putAll(sealedFor(NODE_KEY)).put("retries", Value.of(3)).build();
-            val arriving = subscription(partly);
-
-            val node = node(allowUnsealed);
-            assertThatThrownBy(() -> node.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
-                    .hasMessage(ERROR_SECRETS_PARTLY_SEALED);
-        }
+        assertThat(node(true).unseal(arriving)).isSameAs(arriving);
     }
 
     @ValueSource(booleans = { false, true })
     @DisplayName("a subscription without secrets passes unchanged")
-    @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
-    void whenTheSubscriptionHasNoSecretsThenItPassesUnchanged(boolean allowUnsealed) throws Exception {
+    @ParameterizedTest(name = "usePlaintextSubscriptionSecrets = {0}")
+    void whenTheSubscriptionHasNoSecretsThenItPassesUnchanged(boolean usePlaintextSubscriptionSecrets)
+            throws Exception {
         val arriving = subscription(Value.EMPTY_OBJECT);
 
-        assertThat(node(allowUnsealed).unseal(arriving)).isSameAs(arriving);
+        assertThat(node(usePlaintextSubscriptionSecrets).unseal(arriving)).isSameAs(arriving);
     }
 
     @Nested
@@ -198,6 +195,16 @@ class SubscriptionSecretsUnsealingTests {
             assertThat(unsealed)
                     .isEqualTo(new MultiAuthorizationSubscription().addSubscription("sealed", subscription(SECRETS))
                             .addSubscription("none", subscription(Value.EMPTY_OBJECT)));
+        }
+
+        @Test
+        @DisplayName("pass every subscription through unchanged in plaintext mode")
+        void whenUsingPlaintextSubscriptionSecretsThenAllPassUnchanged() throws Exception {
+            val arriving = new MultiAuthorizationSubscription()
+                    .addSubscription("sealed", subscription(sealedFor(NODE_KEY)))
+                    .addSubscription("clear", subscription(SECRETS));
+
+            assertThat(node(true).unseal(arriving)).isSameAs(arriving);
         }
 
         @Test

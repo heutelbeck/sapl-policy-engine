@@ -74,7 +74,7 @@ class RemoteSubscriptionSecretsCommandTests {
 
     @MethodSource("commands")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("the command fails before anything is sent and the error names --seal-to and --allow-unsealed-subscription-secrets")
+    @DisplayName("the command fails before anything is sent and the error names --seal-to and --use-plaintext-subscription-secrets")
     void whenSecretsWithoutSealToThenCommandFailsWithExplanationAndNothingIsSent(String name,
             Supplier<Callable<Integer>> command) {
         val err = new StringWriter();

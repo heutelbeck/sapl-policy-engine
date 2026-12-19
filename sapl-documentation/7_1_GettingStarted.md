@@ -332,6 +332,8 @@ When no `--dir` or `--bundle` flag is given, CLI commands look for policies in `
   public-key.pem        optional signing key for bundle verification
 ```
 
+For local evaluation, `--secrets-key` selects sealed subscription secrets. Every scalar value must unseal with that key. Without the flag, the CLI passes subscription secrets through unchanged, including `ENC[...]` tokens.
+
 #### Remote Mode
 
 All evaluation commands accept `--remote` to connect to a running SAPL Node instead of evaluating locally. By default, the connection uses HTTP/JSON (`--json`). Add `--rsocket` to use the RSocket transport instead, which provides higher throughput and lower latency for high-volume workloads. With `--rsocket` the payloads are in the SAPL binary format, and the client falls back to protobuf for a server that does not speak it. `--binary` selects RSocket with the SAPL binary format only, without the fallback, and `--protobuf` selects RSocket with protobuf only. The four options exclude each other.
@@ -360,11 +362,13 @@ All evaluation commands accept `--remote` to connect to a running SAPL Node inst
 |------|--------|
 | `--insecure` | Accepts a connection without TLS and skips TLS certificate verification. Development only. |
 | `--seal-to` | JWK file with the X25519 public key of the node. Seals the secrets of the subscription to it before they are sent. |
-| `--allow-unsealed-subscription-secrets` | Sends the secrets of the subscription as given when `--seal-to` is not set. |
+| `--use-plaintext-subscription-secrets` | Sends all subscription secrets unchanged. Cannot be combined with `--seal-to`. |
 
 A connection without TLS (an `http://` URL, or RSocket with `--no-rsocket-tls`) is refused by default, with or without credentials, since subscriptions, decisions and credentials can be read and decisions forged on the network. The default URL `https://localhost:8443` uses TLS. A node without TLS, such as the node on `localhost:8080` out of the box, needs `--insecure` and its `http://` URL given with `--url`. RSocket uses TLS on the same port by default. The RSocket endpoint of a local node without TLS needs `--rsocket --no-rsocket-tls --insecure`. Use `--insecure` to accept that risk during development. A refused connection names the flags that resolve it.
 
-A subscription that holds secrets (`--secrets`, or `secrets` in the file of `-f`) is sent only with `--seal-to` or `--allow-unsealed-subscription-secrets`. Without both the command fails before anything is sent and names `--seal-to` and `--allow-unsealed-subscription-secrets` in its error. With `--seal-to` every secret is taken as clear text and sealed, also a text that already is an `ENC[...]` token. With `--allow-unsealed-subscription-secrets` and TLS the secrets are protected on the way, but every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. If both flags are given, `--seal-to` wins. The node refuses secrets in clear text unless `io.sapl.node.allowUnsealedSubscriptionSecrets` is on.
+If a subscription contains secrets in `--secrets` or the file supplied with `-f`, choose exactly one of the two flags. Without either flag, the command refuses to send the subscription. Giving both flags fails the argument check even for a subscription without secrets.
+
+With `--seal-to`, the CLI seals every scalar value, including text that already looks like an `ENC[...]` token. With `--use-plaintext-subscription-secrets`, configure the node with `io.sapl.node.usePlaintextSubscriptionSecrets=true` so it passes all values to policy information points unchanged. A proxy or load balancer that terminates TLS can read and log plaintext secrets. Without TLS everyone on the network path can read them.
 
 Flags take precedence over environment variables. For evaluation command details (`decide`, `decide-once`, `check`), see [Getting Started](../1_2_GettingStarted/). For `test`, see [Testing SAPL Policies](../5_0_TestingSAPLPolicies/).
 

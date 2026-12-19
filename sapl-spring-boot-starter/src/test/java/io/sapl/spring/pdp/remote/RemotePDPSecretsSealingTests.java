@@ -63,7 +63,7 @@ class RemotePDPSecretsSealingTests {
             .build();
     private static final AuthorizationSubscription SUBSCRIPTION = new AuthorizationSubscription(Value.of("s"),
             Value.of("a"), Value.of("r"), Value.NULL, SECRETS);
-    private static final String                    ALLOW        = "io.sapl.pdp.remote.allow-unsealed-subscription-secrets=true";
+    private static final String                    PLAINTEXT    = "io.sapl.pdp.remote.use-plaintext-subscription-secrets=true";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RemotePDPAutoConfiguration.class))
@@ -102,19 +102,23 @@ class RemotePDPSecretsSealingTests {
         });
     }
 
-    @Test
-    @DisplayName("With seal-to and allow-unsealed-subscription-secrets the key wins and the secrets reach the PDP sealed")
-    void whenSealToAndAllowingUnsealedSecretsThenSecretsReachThePdpSealed(@TempDir Path dir) throws IOException {
-        httpPdp("io.sapl.pdp.remote.seal-to=" + keyFile(dir), ALLOW).run(context -> {
-            decideOnce(context.getBean(ReactivePolicyDecisionPoint.class));
-            assertThat(ValueSealer.unseal(KEY, sentSecrets())).isEqualTo(SECRETS);
-        });
+    @MethodSource("transports")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("seal-to and plaintext subscription secrets together prevent startup")
+    void whenSealToAndPlaintextSubscriptionSecretsThenStartFails(String name, String[] transport, @TempDir Path dir)
+            throws IOException {
+        contextRunner.withPropertyValues(httpHost(), "io.sapl.pdp.remote.seal-to=" + keyFile(dir), PLAINTEXT)
+                .withPropertyValues(transport).run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).rootCause()
+                            .hasMessageContaining(RemotePDPProperties.ERROR_SEAL_TO_WITH_PLAINTEXT);
+                });
     }
 
     @Test
-    @DisplayName("With allow-unsealed-subscription-secrets and without seal-to the secrets reach the PDP as given")
-    void whenAllowingUnsealedSecretsThenSecretsReachThePdpAsGiven() {
-        httpPdp(ALLOW).run(context -> {
+    @DisplayName("With use-plaintext-subscription-secrets and without seal-to the secrets reach the PDP as given")
+    void whenUsingPlaintextSubscriptionSecretsThenSecretsReachThePdpAsGiven() {
+        httpPdp(PLAINTEXT).run(context -> {
             decideOnce(context.getBean(ReactivePolicyDecisionPoint.class));
             assertThat(sentSecrets()).isEqualTo(SECRETS);
         });
@@ -122,8 +126,9 @@ class RemotePDPSecretsSealingTests {
 
     @MethodSource("transports")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("Without seal-to and without allow-unsealed-subscription-secrets secrets fail the call with an explanation in properties and nothing is sent")
-    void whenNeitherSealToNorAllowingUnsealedSecretsThenCallFailsAndNothingIsSent(String name, String[] transport) {
+    @DisplayName("Without either option the client refuses secrets before sending the request and names both properties")
+    void whenNeitherSealToNorPlaintextSubscriptionSecretsThenCallFailsAndNothingIsSent(String name,
+            String[] transport) {
         contextRunner.withPropertyValues(httpHost()).withPropertyValues(transport).run(context -> {
             val remotePdp = context.getBean(ReactivePolicyDecisionPoint.class);
             assertThatThrownBy(() -> remotePdp.decideOnce(SUBSCRIPTION)).isInstanceOf(IllegalStateException.class)
@@ -134,9 +139,9 @@ class RemotePDPSecretsSealingTests {
 
     @MethodSource("transports")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("allow-unsealed-subscription-secrets reaches the client of each transport, which then accepts the call")
-    void whenAllowingUnsealedSecretsThenClientOfEachTransportAcceptsTheCall(String name, String[] transport) {
-        contextRunner.withPropertyValues(httpHost(), ALLOW).withPropertyValues(transport).run(context -> {
+    @DisplayName("use-plaintext-subscription-secrets reaches the client of each transport, which then accepts the call")
+    void whenUsingPlaintextSubscriptionSecretsThenClientOfEachTransportAcceptsTheCall(String name, String[] transport) {
+        contextRunner.withPropertyValues(httpHost(), PLAINTEXT).withPropertyValues(transport).run(context -> {
             val decision = context.getBean(ReactivePolicyDecisionPoint.class).decideOnce(SUBSCRIPTION);
             assertThat(decision).isNotNull();
         });

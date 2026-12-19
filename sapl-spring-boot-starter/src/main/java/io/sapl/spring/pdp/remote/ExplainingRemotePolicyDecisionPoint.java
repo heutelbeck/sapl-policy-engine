@@ -32,9 +32,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * The remote PDP of the starter. Explains a refusal of the client in the
- * properties of the starter, so the application sees which property to set
- * instead of a method of the client.
+ * Explains a refusal to send subscription secrets in terms of the starter's
+ * sealing and plaintext properties.
  *
  * @param client the remote PDP client
  */

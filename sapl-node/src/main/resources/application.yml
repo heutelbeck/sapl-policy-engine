@@ -100,11 +100,11 @@ io.sapl:
     allowApiKeyAuth: false
     allowOauth2Auth: false
 
-    # Secrets of authorization subscriptions are accepted only sealed for a
-    # key of the node (io.sapl.pdp.embedded.secrets.privateKeyPaths, sealed
-    # with `sapl secrets seal`). Set to true to accept them in clear text, so
-    # that only TLS protects them on the way. The node warns at start.
-    allowUnsealedSubscriptionSecrets: false
+    # By default every scalar subscription secret must unseal with a key in
+    # io.sapl.pdp.embedded.secrets.privateKeyPaths. Use `sapl secrets seal` to seal it.
+    # Set to true to pass all secrets through unchanged, including ENC[...] tokens.
+    # Only TLS then protects them in transit. The node warns at startup.
+    usePlaintextSubscriptionSecrets: false
 
     # PDP ID routing (multi-tenant)
     # rejectOnMissingPdpId: false

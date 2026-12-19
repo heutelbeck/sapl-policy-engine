@@ -109,10 +109,11 @@ public class SaplNodeProperties implements InitializingBean {
     private boolean allowOauth2Auth = false;
 
     /**
-     * Accepts the secrets of authorization subscriptions in clear text. Without
-     * it the node accepts them only sealed for one of its keys.
+     * Passes subscription secrets to policy information points unchanged,
+     * including literal ENC[...] tokens. By default every scalar must unseal
+     * with a key of the node.
      */
-    private boolean allowUnsealedSubscriptionSecrets = false;
+    private boolean usePlaintextSubscriptionSecrets = false;
 
     // The PDP id settings apply to all authentication methods. All boot-time
     // validation runs in afterPropertiesSet() once Spring has called every

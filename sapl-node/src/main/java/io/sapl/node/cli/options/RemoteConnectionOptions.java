@@ -58,8 +58,8 @@ public class RemoteConnectionOptions {
     @Option(names = "--seal-to", description = "X25519 public key of the remote PDP (JWK file). Seals the secrets of the subscription before they are sent")
     public Path sealTo;
 
-    @Option(names = "--allow-unsealed-subscription-secrets", description = "Send the secrets of the subscription as given when --seal-to is not set. Without both a subscription with secrets is not sent")
-    public boolean allowUnsealedSubscriptionSecrets;
+    @Option(names = "--use-plaintext-subscription-secrets", description = "Send subscription secrets unchanged. Cannot be combined with --seal-to. Without either option, the client refuses subscriptions with secrets.")
+    public boolean usePlaintextSubscriptionSecrets;
 
     @Option(names = "--insecure", description = "Accept a connection without TLS and skip TLS certificate verification. Development only")
     public boolean insecure;

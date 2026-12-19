@@ -30,34 +30,33 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
- * Decides what a remote client does with the secrets of subscriptions before it
- * sends them. With a key it seals them to the public key of the PDP, so only
- * the PDP can read them. It never looks into the secrets and takes everything
- * in them as clear text. Without a key it refuses a subscription that holds
- * secrets, unless it was told to let them leave as given.
+ * Seals all subscription secrets to the public key of the PDP or sends
+ * them unchanged in plaintext mode. Without either setting the client
+ * refuses requests that contain secrets.
  */
 @Slf4j
 final class SubscriptionSealing {
 
-    static final String ERROR_KEY_NOT_X25519       = "The key that seals the secrets of subscriptions must be an X25519 key.";
-    static final String ERROR_KEY_NULL             = "The key that seals the secrets of subscriptions must not be null.";
-    static final String ERROR_KEY_WITHOUT_ID       = "The key that seals the secrets of subscriptions must name a key id, so the PDP finds its private key.";
-    static final String ERROR_SECRETS_NOT_SEALABLE = "The secrets of the subscription cannot be sealed, so it is not sent: %s";
-    static final String ERROR_SECRETS_WITHOUT_KEY  = "The subscription holds secrets, but the client has no key to seal them, so it is not sent. Set the public key of the PDP with sealSecretsWith, or explicitly accept the risk with allowUnsealedSubscriptionSecrets().";
+    static final String ERROR_KEY_NOT_X25519         = "The key that seals the secrets of subscriptions must be an X25519 key.";
+    static final String ERROR_KEY_NULL               = "The key that seals the secrets of subscriptions must not be null.";
+    static final String ERROR_KEY_WITHOUT_ID         = "The key that seals the secrets of subscriptions must name a key id, so the PDP finds its private key.";
+    static final String ERROR_SEALING_WITH_PLAINTEXT = "The client cannot use sealSecretsWith(key) and usePlaintextSubscriptionSecrets() together. Choose one option.";
+    static final String ERROR_SECRETS_NOT_SEALABLE   = "The secrets of the subscription cannot be sealed, so it is not sent: %s";
+    static final String ERROR_SECRETS_WITHOUT_KEY    = "The client refused to send subscription secrets. Set the public key of the PDP with sealSecretsWith(key) or send the secrets unchanged with usePlaintextSubscriptionSecrets().";
 
-    static final String WARN_UNSEALED_SECRETS_ON_PROTECTED_CONNECTION   = "The secrets of subscriptions leave this client unsealed because allowUnsealedSubscriptionSecrets() is set and no key seals them. The connection protects them on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Seal them to the public key of the PDP with sealSecretsWith.";
-    static final String WARN_UNSEALED_SECRETS_ON_UNPROTECTED_CONNECTION = "The secrets of subscriptions leave this client unsealed because allowUnsealedSubscriptionSecrets() is set and no key seals them. The connection is not protected by TLS, so everyone on the network path can read them. Seal them to the public key of the PDP with sealSecretsWith.";
+    static final String WARN_PLAINTEXT_SECRETS_ON_PROTECTED_CONNECTION   = "The client sends subscription secrets unchanged because usePlaintextSubscriptionSecrets() is set. The connection protects them on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Seal them to the public key of the PDP with sealSecretsWith.";
+    static final String WARN_PLAINTEXT_SECRETS_ON_UNPROTECTED_CONNECTION = "The client sends subscription secrets unchanged because usePlaintextSubscriptionSecrets() is set. The connection is not protected by TLS, so everyone on the network path can read them. Seal them to the public key of the PDP with sealSecretsWith.";
 
     static final SubscriptionSealing REFUSING_SECRETS = new SubscriptionSealing(null, false);
 
-    private static final SubscriptionSealing LEAVING_SECRETS_UNSEALED = new SubscriptionSealing(null, true);
+    private static final SubscriptionSealing PLAINTEXT_SECRETS = new SubscriptionSealing(null, true);
 
     private final @Nullable OctetKeyPair recipientPublicKey;
-    private final boolean                secretsMayLeaveUnsealed;
+    private final boolean                usePlaintextSubscriptionSecrets;
 
-    private SubscriptionSealing(@Nullable OctetKeyPair recipientPublicKey, boolean secretsMayLeaveUnsealed) {
-        this.recipientPublicKey      = recipientPublicKey;
-        this.secretsMayLeaveUnsealed = secretsMayLeaveUnsealed;
+    private SubscriptionSealing(@Nullable OctetKeyPair recipientPublicKey, boolean usePlaintextSubscriptionSecrets) {
+        this.recipientPublicKey              = recipientPublicKey;
+        this.usePlaintextSubscriptionSecrets = usePlaintextSubscriptionSecrets;
     }
 
     /**
@@ -83,51 +82,44 @@ final class SubscriptionSealing {
     }
 
     /**
-     * Lets secrets leave as given if no key seals them, and warns about who can
-     * read them on the connection of the client. A sealing with a key stays as
-     * it is and does not warn.
+     * Selects plaintext mode and warns about who can read the secrets.
      *
-     * @param connectionProtected whether the connection to the PDP is protected,
-     * by TLS or because it never leaves the host
-     * @return the sealing of the client
+     * @param connectionProtected whether TLS or a local socket protects the connection
+     * @return the plaintext mode
+     * @throws IllegalStateException if a sealing key is configured
      */
-    SubscriptionSealing orLeavingSecretsUnsealed(boolean connectionProtected) {
+    SubscriptionSealing withPlaintextSubscriptionSecrets(boolean connectionProtected) {
         if (recipientPublicKey != null) {
-            return this;
+            throw new IllegalStateException(ERROR_SEALING_WITH_PLAINTEXT);
         }
         if (connectionProtected) {
-            log.warn(WARN_UNSEALED_SECRETS_ON_PROTECTED_CONNECTION);
+            log.warn(WARN_PLAINTEXT_SECRETS_ON_PROTECTED_CONNECTION);
         } else {
-            log.warn(WARN_UNSEALED_SECRETS_ON_UNPROTECTED_CONNECTION);
+            log.warn(WARN_PLAINTEXT_SECRETS_ON_UNPROTECTED_CONNECTION);
         }
-        return LEAVING_SECRETS_UNSEALED;
+        return PLAINTEXT_SECRETS;
     }
 
     /**
-     * Seals the secrets of a subscription. Called before the request is sent, so
-     * secrets that cannot be sealed or must not leave unsealed fail the call
-     * itself and never reach the connection or its retries.
+     * Prepares subscription secrets before the request reaches the connection
+     * or its retries.
      *
      * @param subscription the subscription
      * @return the subscription as it is sent
      * @throws IllegalArgumentException if the secrets cannot be sealed
-     * @throws UnsealedSubscriptionSecretsException if the subscription holds secrets and there is
-     * no key to seal them, unless secrets may leave unsealed
+     * @throws UnsealedSubscriptionSecretsException if the subscription holds
+     * secrets and neither a sealing key nor plaintext mode is configured
      */
     AuthorizationSubscription seal(AuthorizationSubscription subscription) {
-        val secrets = subscription.secrets().expose();
-        if (secrets.isEmpty()) {
+        if (usePlaintextSubscriptionSecrets || subscription.secrets().isEmpty()) {
             return subscription;
         }
         if (recipientPublicKey == null) {
-            if (secretsMayLeaveUnsealed) {
-                return subscription;
-            }
             throw new UnsealedSubscriptionSecretsException(ERROR_SECRETS_WITHOUT_KEY);
         }
         try {
             return new AuthorizationSubscription(subscription.subject(), subscription.action(), subscription.resource(),
-                    subscription.environment(), ValueSealer.seal(recipientPublicKey, secrets));
+                    subscription.environment(), ValueSealer.seal(recipientPublicKey, subscription.secrets().expose()));
         } catch (SecretSealingException e) {
             throw new IllegalArgumentException(ERROR_SECRETS_NOT_SEALABLE.formatted(e.getMessage()), e);
         }
@@ -140,11 +132,11 @@ final class SubscriptionSealing {
      * @return the multi-subscription as it is sent
      * @throws IllegalArgumentException if the secrets of a subscription cannot be
      * sealed
-     * @throws UnsealedSubscriptionSecretsException if a subscription holds secrets and there is
-     * no key to seal them, unless secrets may leave unsealed
+     * @throws UnsealedSubscriptionSecretsException if a subscription holds
+     * secrets and neither a sealing key nor plaintext mode is configured
      */
     MultiAuthorizationSubscription seal(MultiAuthorizationSubscription subscriptions) {
-        if (recipientPublicKey == null && secretsMayLeaveUnsealed) {
+        if (usePlaintextSubscriptionSecrets) {
             return subscriptions;
         }
         val sealed = new MultiAuthorizationSubscription();

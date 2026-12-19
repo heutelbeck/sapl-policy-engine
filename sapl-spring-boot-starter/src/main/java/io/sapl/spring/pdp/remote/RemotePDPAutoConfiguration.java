@@ -71,7 +71,7 @@ public class RemotePDPAutoConfiguration {
             the client registration under spring.security.oauth2.client.registration.%s.""";
     static final String ERROR_SEAL_TO_UNREADABLE                     = "The key file %s in io.sapl.pdp.remote.seal-to cannot be read: %s";
     static final String ERROR_SEAL_TO_UNUSABLE                       = "The key file %s in io.sapl.pdp.remote.seal-to cannot seal the secrets of subscriptions: %s";
-    static final String ERROR_SECRETS_WITHOUT_SEAL_TO                = "The subscription holds secrets, but io.sapl.pdp.remote.seal-to is not set, so it is not sent to the remote PDP. Set io.sapl.pdp.remote.seal-to to the JWK file with the public key of the PDP, or accept the risk with io.sapl.pdp.remote.allow-unsealed-subscription-secrets=true.";
+    static final String ERROR_SECRETS_WITHOUT_SEAL_TO                = "The client refused to send subscription secrets. Set io.sapl.pdp.remote.seal-to to the JWK file with the public key of the PDP or send the secrets unchanged with io.sapl.pdp.remote.use-plaintext-subscription-secrets=true.";
     static final String ERROR_SSL_BUNDLES_MISSING                    = "The ssl-bundle %s is configured in io.sapl.pdp.remote.ssl-bundle, but no SslBundles bean is available.";
     static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s.";
 
@@ -118,8 +118,8 @@ public class RemotePDPAutoConfiguration {
         if (!configuration.getSealTo().isEmpty()) {
             sealSecretsWith(builder::sealSecretsWith);
         }
-        if (configuration.isAllowUnsealedSubscriptionSecrets()) {
-            builder.allowUnsealedSubscriptionSecrets();
+        if (configuration.isUsePlaintextSubscriptionSecrets()) {
+            builder.usePlaintextSubscriptionSecrets();
         }
         val pdp = builder.build();
         if (configuration.getFirstBackoff() != null) {
@@ -223,8 +223,8 @@ public class RemotePDPAutoConfiguration {
         if (!configuration.getSealTo().isEmpty()) {
             sealSecretsWith(builder::sealSecretsWith);
         }
-        if (configuration.isAllowUnsealedSubscriptionSecrets()) {
-            builder.allowUnsealedSubscriptionSecrets();
+        if (configuration.isUsePlaintextSubscriptionSecrets()) {
+            builder.usePlaintextSubscriptionSecrets();
         }
         return builder.build();
     }

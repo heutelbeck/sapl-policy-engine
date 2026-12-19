@@ -181,6 +181,22 @@ class PdpSetupTests {
             assertThat(PdpSetup.open(options, discardingWriter())).isNotNull();
         }
 
+        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "rsocket = {0}")
+        @DisplayName("--seal-to and plaintext subscription secrets together are refused before opening a connection")
+        void whenSealToAndPlaintextSubscriptionSecretsThenNoConnectionIsOpened(boolean rsocket, @TempDir Path dir)
+                throws IOException {
+            val options = remoteOptions(rsocket, true);
+            val keyFile = dir.resolve("pdp.pub.jwk");
+            Files.writeString(keyFile, SecretSealing.generateRecipientKey().toPublicJWK().toJSONString());
+            options.remoteConnection.sealTo                          = keyFile;
+            options.remoteConnection.usePlaintextSubscriptionSecrets = true;
+            val err = new StringWriter();
+
+            assertThat(PdpSetup.open(options, new PrintWriter(err, true))).isNull();
+            assertThat(err.toString().strip()).isEqualTo(PdpSetup.ERROR_SEAL_TO_WITH_PLAINTEXT);
+        }
+
         @Test
         @DisplayName("a --seal-to key that cannot seal is refused with an explanation that names --seal-to")
         void whenSealToKeyCannotSealThenRefusedNamingSealTo(@TempDir Path dir) throws IOException {

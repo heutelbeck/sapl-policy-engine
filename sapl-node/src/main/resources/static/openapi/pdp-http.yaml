@@ -224,17 +224,18 @@ components:
         secrets:
           type: object
           description: |
-            Optional object of named secrets, such as credentials, for the policy
-            information points. Policies cannot read them. Seal them for the key of
-            the node with `sapl secrets seal`: every value becomes an `ENC[...]`
-            token, names and nesting stay readable. The node unseals them before
-            the PDP decides. Logs show only the names, every value as `REDACTED`.
+            Optional JSON object of named secrets for policy information points.
+            Policies cannot read them. Logs show the names and replace values
+            with `REDACTED`. The node accepts an empty object in either mode.
 
-            The node refuses with `400` secrets that are not an object, are partly
-            sealed, cannot be unsealed with its keys, or are in clear text while
-            `allowUnsealedSubscriptionSecrets` is off. Sealing keeps the secrets
-            from being read on the way. Only TLS up to the node keeps the decisions
-            from being forged.
+            By default, use `sapl secrets seal` to seal every scalar value for
+            the node. The node returns `400` if any value is in clear text,
+            damaged or sealed for an unknown key.
+
+            With `io.sapl.node.usePlaintextSubscriptionSecrets=true`, the node
+            passes all values through unchanged, including `ENC[...]` tokens.
+            Use TLS all the way to the node to protect secrets and decisions.
+            A non-object `secrets` field returns `400` in either mode.
       example:
         subject: "alice"
         action: "read"

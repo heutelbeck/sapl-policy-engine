@@ -449,7 +449,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         private PayloadFormat       format      = PayloadFormat.BINARY;
         private boolean             mayFallBack = true;
         private SubscriptionSealing sealing     = SubscriptionSealing.REFUSING_SECRETS;
-        private boolean             allowUnsealedSubscriptionSecrets;
+        private boolean             usePlaintextSubscriptionSecrets;
         // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
         private int firstBackoffMillis = 500;
         private int maxBackoffMillis   = 60000;
@@ -757,7 +757,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * secrets is taken as clear text and sealed, also a text that already is
          * a sealed token. Without this option a request whose subscription holds
          * secrets fails before anything is sent, unless
-         * {@link #allowUnsealedSubscriptionSecrets()} is set.
+         * {@link #usePlaintextSubscriptionSecrets()} is set.
          *
          * @param recipientPublicKey the X25519 public key of the PDP, with a key
          * id
@@ -771,17 +771,14 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         }
 
         /**
-         * Lets the secrets of subscriptions leave the client as given when no key
-         * seals them. Without this option and without
-         * {@link #sealSecretsWith(OctetKeyPair)} a request whose subscription
-         * holds secrets fails before anything is sent. Insecure, opt-in only. Logs
-         * a warning when the client is built. Has no effect together with
-         * {@link #sealSecretsWith(OctetKeyPair)}, which seals the secrets.
+         * Sends subscription secrets unchanged, including literal {@code ENC[...]}
+         * tokens. The client logs a warning when built. Cannot be combined with
+         * {@link #sealSecretsWith(OctetKeyPair)}.
          *
          * @return this builder
          */
-        public Builder allowUnsealedSubscriptionSecrets() {
-            allowUnsealedSubscriptionSecrets = true;
+        public Builder usePlaintextSubscriptionSecrets() {
+            usePlaintextSubscriptionSecrets = true;
             return this;
         }
 
@@ -789,6 +786,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * Build the {@link RSocketRemotePolicyDecisionPoint}.
          *
          * @return a new instance
+         * @throws IllegalStateException if both a sealing key and plaintext
+         * subscription secrets are configured
          * @throws InsecureTransportException if the connection goes over the network
          * without TLS and without {@link #allowInsecureTransport()}
          */
@@ -800,7 +799,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 }
                 log.warn(WARN_INSECURE_TRANSPORT);
             }
-            val clientSealing = allowUnsealedSubscriptionSecrets ? sealing.orLeavingSecretsUnsealed(connectionProtected)
+            val clientSealing = usePlaintextSubscriptionSecrets
+                    ? sealing.withPlaintextSubscriptionSecrets(connectionProtected)
                     : sealing;
             val connectors    = new EnumMap<PayloadFormat, RSocketConnector>(PayloadFormat.class);
             for (val payloadFormat : PayloadFormat.values()) {

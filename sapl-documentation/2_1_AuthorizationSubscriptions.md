@@ -71,7 +71,7 @@ SAPL supports two complementary channels for providing secrets:
 }
 ```
 
-SAPL Node accepts subscription-level secrets only sealed for its key, unless the operator allows them in clear text. Seal them with `sapl secrets seal` and the public key of the node:
+SAPL Node accepts subscription-level secrets only sealed for its key, unless the operator switches it to plaintext mode with `io.sapl.node.usePlaintextSubscriptionSecrets`. Seal them with `sapl secrets seal` and the public key of the node:
 
 ```shell
 sapl secrets seal --seal-to pdp.pub.jwk < secrets.json
@@ -87,9 +87,9 @@ Every value becomes an `ENC[...]` token, while the names and the nesting stay re
 }
 ```
 
-The node unseals the secrets before the PDP decides, so policy information points read the values in clear text. Secrets that are partly sealed, cannot be unsealed with the keys of the node, or are in clear text while the node does not allow it are refused, over HTTP with `400`. Sealing keeps the secrets from being read on the way to the node, also by someone who reads the traffic behind a proxy that ends TLS. It does not keep the decisions from being forged: that needs TLS up to the node. A policy information point should never send a secret to a destination taken from the subscription, since a client could pair a sealed secret it cannot read with a destination of its own.
+The node unseals the secrets before the PDP decides, so policy information points read the values in clear text. By default every value of the secrets must be sealed and unseal with the keys of the node, otherwise the subscription is refused, over HTTP with `400`. In plaintext mode the node passes the secrets to the policy information points as they arrive and does not look into them. Sealing keeps the secrets from being read on the way to the node, also by someone who reads the traffic behind a proxy that ends TLS. It does not keep the decisions from being forged: that needs TLS up to the node. A policy information point should never send a secret to a destination taken from the subscription, since a client could pair a sealed secret it cannot read with a destination of its own.
 
-The remote PDP clients of the [Java API](../6_2_JavaApi/#remote-pdp-client), of the [Spring Boot starter](../6_3_Spring/#secrets-of-subscriptions) and of the `sapl` commands with [`--remote`](../7_1_GettingStarted/#remote-mode) seal the secrets themselves when they are given the public key of the node. They take everything in the secrets as clear text and seal it, also a text that already is an `ENC[...]` token, so they are handed clear text. Without the key they refuse to send a subscription that holds secrets, unless they are told to send the secrets as given.
+The remote PDP clients of the [Java API](../6_2_JavaApi/#remote-pdp-client), of the [Spring Boot starter](../6_3_Spring/#secrets-of-subscriptions) and of the `sapl` commands with [`--remote`](../7_1_GettingStarted/#remote-mode) seal the secrets themselves when they are given the public key of the node. They take everything in the secrets as clear text and seal it, also a text that already is an `ENC[...]` token, so they are handed clear text. Without the key they refuse to send a subscription that holds secrets, unless they are switched to plaintext mode, which sends the secrets as given. A client that is given both the key and plaintext mode refuses the configuration.
 
 **PDP-level secrets** are configured centrally in the [PDP configuration](../2_2_PDPConfiguration/#secrets). This is the right choice for infrastructure credentials shared across all evaluations, such as database connection strings or API keys for external services. PDP-level secrets are configured once and automatically available to all PIPs during evaluation.
 

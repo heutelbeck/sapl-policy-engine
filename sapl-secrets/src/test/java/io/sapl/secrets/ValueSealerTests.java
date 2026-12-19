@@ -236,7 +236,7 @@ class ValueSealerTests {
             val plain    = ObjectValue.builder().put("a", Value.of("x")).put("b", Value.of("y")).build();
             val resealed = ValueSealer.reseal(Keyring.of(keyA, keyB), keyC.toPublicJWK(), mixed);
             assertThat(ValueSealer.unseal(keyC, resealed)).isEqualTo(plain);
-            assertThat(ValueSealer.recipientKeyIdOf(resealed)).contains("c");
+            assertThat(ValueSealer.recipientKeyIdsOf(resealed)).containsExactly("c");
         }
 
         @Test
@@ -255,27 +255,13 @@ class ValueSealerTests {
         @DisplayName("returns the recipient key id of a sealed document")
         void whenDocumentSealedThenRecipientKeyIdReturned() {
             val sealed = ValueSealer.seal(sealingKey(), sampleSecrets());
-            assertThat(ValueSealer.recipientKeyIdOf(sealed)).contains(recipient.getKeyID());
+            assertThat(ValueSealer.recipientKeyIdsOf(sealed)).containsExactly(recipient.getKeyID());
         }
 
         @Test
         @DisplayName("returns empty for a plaintext document")
         void whenDocumentPlaintextThenEmpty() {
-            assertThat(ValueSealer.recipientKeyIdOf(sampleSecrets())).isEmpty();
-        }
-
-        @Test
-        @DisplayName("returns empty when the sealed token names no key id")
-        void whenTokenWithoutKeyIdThenEmpty() {
-            val keyWithoutKid = new OctetKeyPair.Builder(recipient.toPublicJWK()).keyID(null).build();
-            val sealed        = ValueSealer.seal(keyWithoutKid, sampleSecrets());
-            assertThat(ValueSealer.recipientKeyIdOf(sealed)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("returns empty for a malformed ENC token")
-        void whenMalformedTokenThenEmpty() {
-            assertThat(ValueSealer.recipientKeyIdOf(Value.of("ENC[not-a-jwe]"))).isEmpty();
+            assertThat(ValueSealer.recipientKeyIdsOf(sampleSecrets())).isEmpty();
         }
 
         @Test

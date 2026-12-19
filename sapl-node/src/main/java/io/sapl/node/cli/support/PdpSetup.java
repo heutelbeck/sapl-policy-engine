@@ -90,7 +90,8 @@ public record PdpSetup(
     static final String ERROR_REMOTE_WITH_VERIFICATION = "Error: --remote cannot be used with --public-key or --no-verify.";
     static final String ERROR_RSOCKET_WITHOUT_TLS = "Error: Refusing to connect to the remote PDP without TLS. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Leave out --no-rsocket-tls to use TLS, or accept the risk for a local node with --insecure.";
     static final String ERROR_SEAL_TO_UNUSABLE = "Error: The key %s of --seal-to cannot seal the secrets of the subscription: %s";
-    static final String ERROR_SECRETS_WITHOUT_SEAL_TO = "Error: The subscription holds secrets, but --seal-to is not given, so it is not sent. Seal them with --seal-to and the public key of the node, or accept the risk with --allow-unsealed-subscription-secrets.";
+    static final String ERROR_SEAL_TO_WITH_PLAINTEXT = "Error: --seal-to cannot be used with --use-plaintext-subscription-secrets.";
+    static final String ERROR_SECRETS_WITHOUT_SEAL_TO = "Error: The client refused to send subscription secrets. Seal them with --seal-to and the public key of the node or send them unchanged with --use-plaintext-subscription-secrets.";
 
     /**
      * Opens a PDP session based on the CLI options. Returns {@code null} if
@@ -117,6 +118,11 @@ public record PdpSetup(
             err.println(ERROR_REMOTE_WITH_SECRETS_KEY);
             return null;
         }
+        if (remote && options.remoteConnection.sealTo != null
+                && options.remoteConnection.usePlaintextSubscriptionSecrets) {
+            err.println(ERROR_SEAL_TO_WITH_PLAINTEXT);
+            return null;
+        }
         if (remote && options.remoteConnection.transportConflict() != null) {
             err.println(options.remoteConnection.transportConflict());
             return null;
@@ -125,11 +131,11 @@ public record PdpSetup(
     }
 
     /**
-     * Reads the subscription from the CLI options. A local PDP unseals its
-     * secrets with the key given by {@code --secrets-key} and refuses sealed
-     * secrets without that key. For a remote PDP the client seals them with
+     * Reads the subscription from the CLI options. A local PDP requires sealed
+     * secrets with {@code --secrets-key} and uses them unchanged without it.
+     * For a remote PDP the client seals them with
      * {@code --seal-to}, sends them as given with
-     * {@code --allow-unsealed-subscription-secrets} and refuses them otherwise.
+     * {@code --use-plaintext-subscription-secrets} and refuses them otherwise.
      *
      * @param subscriptionInput the subscription options
      * @return the subscription
@@ -253,8 +259,8 @@ public record PdpSetup(
         if (remote.sealTo != null) {
             sealSecretsWith(remote.sealTo, builder::sealSecretsWith);
         }
-        if (remote.allowUnsealedSubscriptionSecrets) {
-            builder.allowUnsealedSubscriptionSecrets();
+        if (remote.usePlaintextSubscriptionSecrets) {
+            builder.usePlaintextSubscriptionSecrets();
         }
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
@@ -285,8 +291,8 @@ public record PdpSetup(
         if (remote.sealTo != null) {
             sealSecretsWith(remote.sealTo, builder::sealSecretsWith);
         }
-        if (remote.allowUnsealedSubscriptionSecrets) {
-            builder.allowUnsealedSubscriptionSecrets();
+        if (remote.usePlaintextSubscriptionSecrets) {
+            builder.usePlaintextSubscriptionSecrets();
         }
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
@@ -322,7 +328,7 @@ public record PdpSetup(
         val reactive   = new DelegatingReactivePolicyDecisionPoint(components.pdp());
         val keyring    = secretsKey != null ? Keyring.of(secretsKey) : Keyring.of();
         return new PdpSetup(components.pdp(), reactive, mapper, components,
-                new SubscriptionSecretsUnsealing(keyring, true));
+                new SubscriptionSecretsUnsealing(keyring, secretsKey == null));
     }
 
     private static void sealSecretsWith(Path keyFile, Consumer<OctetKeyPair> sealing) {

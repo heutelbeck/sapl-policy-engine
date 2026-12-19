@@ -28,9 +28,9 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.test.annotation.DirtiesContext;
 
 @DirtiesContext
-@DisplayName("A node that allows the secrets of subscriptions in clear text")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.allowUnsealedSubscriptionSecrets=true")
-class UnsealedSubscriptionSecretsNodeTests extends ApiSwitchTestSupport {
+@DisplayName("A node configured to use plaintext subscription secrets")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "io.sapl.node.usePlaintextSubscriptionSecrets=true")
+class PlaintextSubscriptionSecretsNodeTests extends ApiSwitchTestSupport {
 
     @Test
     @DisplayName("decides on secrets in clear text")

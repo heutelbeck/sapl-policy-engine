@@ -66,7 +66,7 @@ A single authorization subscription is a JSON object with three required fields 
     "ipAddress": "192.168.1.42"
   },
   "secrets": {
-    "jwt": "eyJhbGciOi..."
+    "jwt": "ENC[...]"
   }
 }
 ```
@@ -75,7 +75,11 @@ A single authorization subscription is a JSON object with three required fields 
 - **action** (required): What operation is being attempted. Any JSON value.
 - **resource** (required): What is being accessed. Any JSON value.
 - **environment** (optional): Additional context such as time, location, or IP address. Any JSON value.
-- **secrets** (optional): Sensitive data for Policy Information Points (tokens, API keys, credentials). A JSON object, every value sealed for the key of the node with `sapl secrets seal`. Logs and traces show only the names, every value as `REDACTED`. The node answers `400` to secrets that are no object, are partly sealed, cannot be unsealed with its keys, or are in clear text while `allowUnsealedSubscriptionSecrets` is off. See [The Secrets Field](../2_1_AuthorizationSubscriptions/#the-secrets-field).
+- **secrets** (optional) holds a JSON object of sensitive data for Policy Information Points, such as tokens, API keys and credentials. Logs and traces show the names and replace values with `REDACTED`. See [The Secrets Field](../2_1_AuthorizationSubscriptions/#the-secrets-field).
+
+By default, seal every scalar value with `sapl secrets seal` for a key of the node. The example abbreviates the sealed token as `ENC[...]`. The node returns `400` if any leaf is in clear text, damaged or sealed for an unknown key.
+
+With `io.sapl.node.usePlaintextSubscriptionSecrets=true`, the node passes all values to Policy Information Points unchanged, even valid `ENC[...]` tokens. Both modes accept an empty object and return `400` for a non-object `secrets` field.
 
 For the full subscription format, see [Authorization Subscriptions](../2_1_AuthorizationSubscriptions/).
 

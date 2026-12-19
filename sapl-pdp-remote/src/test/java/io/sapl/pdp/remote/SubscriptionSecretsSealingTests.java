@@ -239,36 +239,44 @@ class SubscriptionSecretsSealingTests {
 
     @MethodSource("clients")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("With allowUnsealedSubscriptionSecrets and without a key the secrets leave the client as given")
-    void whenAllowingUnsealedSecretsThenSecretsSentAsGiven(String name, Client client) throws Exception {
-        val multi = new MultiAuthorizationSubscription().addSubscription("a", subscription(SECRETS));
-        try (val transport = client.openAllowingUnsealedSecrets().apply(null)) {
-            assertThat(transport.decideOnce(subscription(SECRETS)).secrets().expose()).isEqualTo(SECRETS);
+    @DisplayName("With usePlaintextSubscriptionSecrets and without a key the secrets leave the client as given")
+    void whenUsingPlaintextSubscriptionSecretsThenSecretsSentAsGiven(String name, Client client) throws Exception {
+        val given = ObjectValue.builder().putAll(SECRETS).put("token", Value.of("ENC[not-a-jwe]")).build();
+        val multi = new MultiAuthorizationSubscription().addSubscription("a", subscription(given));
+        try (val transport = client.openUsingPlaintextSubscriptionSecrets().apply(null)) {
+            assertThat(transport.decideOnce(subscription(given)).secrets().expose()).isEqualTo(given);
             assertThat(transport.decideAllOnce(multi)).isEqualTo(multi);
         }
     }
 
-    @MethodSource("clients")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("With a key and allowUnsealedSubscriptionSecrets the key wins and the secrets leave sealed")
-    void whenKeyAndAllowingUnsealedSecretsThenSecretsAreSealed(String name, Client client) throws Exception {
-        try (val transport = client.openAllowingUnsealedSecrets().apply(KEY.toPublicJWK())) {
-            assertSealedTo(transport.decideOnce(subscription(SECRETS)).secrets().expose(), SECRETS);
-        }
+    @MethodSource("conflictingOptions")
+    @DisplayName("building a client with both a sealing key and plaintext subscription secrets fails")
+    void whenKeyAndPlaintextSubscriptionSecretsThenBuildFails(String name, Runnable build) {
+        assertThatThrownBy(build::run).isInstanceOf(IllegalStateException.class)
+                .hasMessage(SubscriptionSealing.ERROR_SEALING_WITH_PLAINTEXT);
+    }
+
+    static Stream<Arguments> conflictingOptions() {
+        val key     = KEY.toPublicJWK();
+        val http    = RemotePolicyDecisionPoint.builder().http().sealSecretsWith(key).usePlaintextSubscriptionSecrets();
+        val rsocket = RemotePolicyDecisionPoint.builder().rsocket().secure().usePlaintextSubscriptionSecrets()
+                .sealSecretsWith(key);
+        return Stream.of(arguments("HTTP", (Runnable) http::build), arguments("RSocket", (Runnable) rsocket::build));
     }
 
     @MethodSource("clients")
     @ParameterizedTest(name = "{0}")
-    @DisplayName("Unsealed secrets are warned about once when the client is built, never per request, and never logged")
-    void whenAllowingUnsealedSecretsThenWarnedOnceAtBuildAndSecretsNeverLogged(String name, Client client)
+    @DisplayName("Plaintext secrets are warned about once when the client is built, never per request, and never logged")
+    void whenUsingPlaintextSubscriptionSecretsThenWarnedOnceAtBuildAndSecretsNeverLogged(String name, Client client)
             throws Exception {
         val secrets = ObjectValue.builder().put("apiKey", Value.of(DISTINCT_SECRET)).build();
         try (val log = new CapturedLog(SubscriptionSealing.class.getPackageName());
-                val transport = client.openAllowingUnsealedSecrets().apply(null)) {
+                val transport = client.openUsingPlaintextSubscriptionSecrets().apply(null)) {
             transport.decideOnce(subscription(secrets));
             transport.decideOnce(subscription(secrets));
             assertThat(log.messagesOf(SubscriptionSealing.class))
-                    .containsExactly(SubscriptionSealing.WARN_UNSEALED_SECRETS_ON_UNPROTECTED_CONNECTION);
+                    .containsExactly(SubscriptionSealing.WARN_PLAINTEXT_SECRETS_ON_UNPROTECTED_CONNECTION);
             assertThat(log.messages()).noneMatch(message -> message.contains(DISTINCT_SECRET));
         }
     }
@@ -318,7 +326,7 @@ class SubscriptionSecretsSealingTests {
     private record Client(
             String name,
             Function<@Nullable OctetKeyPair, Transport> open,
-            Function<@Nullable OctetKeyPair, Transport> openAllowingUnsealedSecrets) {}
+            Function<@Nullable OctetKeyPair, Transport> openUsingPlaintextSubscriptionSecrets) {}
 
     private record Request(String name, Consumer<Transport> send) {}
 
@@ -344,7 +352,7 @@ class SubscriptionSecretsSealingTests {
         private final MockWebServer                         server = new MockWebServer();
         private final RemoteHttpReactivePolicyDecisionPoint pdp;
 
-        HttpTransport(@Nullable OctetKeyPair key, boolean allowUnsealedSecrets) {
+        HttpTransport(@Nullable OctetKeyPair key, boolean usePlaintextSubscriptionSecrets) {
             try {
                 server.start();
             } catch (IOException e) {
@@ -355,8 +363,8 @@ class SubscriptionSecretsSealingTests {
             if (key != null) {
                 builder.sealSecretsWith(key);
             }
-            if (allowUnsealedSecrets) {
-                builder.allowUnsealedSubscriptionSecrets();
+            if (usePlaintextSubscriptionSecrets) {
+                builder.usePlaintextSubscriptionSecrets();
             }
             pdp = builder.build();
         }
@@ -411,7 +419,7 @@ class SubscriptionSecretsSealingTests {
         private final CloseableChannel                 server;
         private final RSocketRemotePolicyDecisionPoint pdp;
 
-        RSocketTransport(@Nullable OctetKeyPair key, boolean allowUnsealedSecrets) {
+        RSocketTransport(@Nullable OctetKeyPair key, boolean usePlaintextSubscriptionSecrets) {
             server = Objects.requireNonNull(RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
                 @Override
                 public Mono<Payload> requestResponse(Payload payload) {
@@ -431,8 +439,8 @@ class SubscriptionSecretsSealingTests {
             if (key != null) {
                 builder.sealSecretsWith(key);
             }
-            if (allowUnsealedSecrets) {
-                builder.allowUnsealedSubscriptionSecrets();
+            if (usePlaintextSubscriptionSecrets) {
+                builder.usePlaintextSubscriptionSecrets();
             }
             pdp = builder.build();
         }
