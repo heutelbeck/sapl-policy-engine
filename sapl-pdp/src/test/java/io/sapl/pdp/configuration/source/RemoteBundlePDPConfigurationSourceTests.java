@@ -30,6 +30,7 @@ import io.sapl.pdp.configuration.realm.RealmIndex;
 import io.sapl.pdp.configuration.realm.RealmIndexEntry;
 import io.sapl.pdp.configuration.realm.RealmIndexSigner;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent;
+import io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode;
 import com.github.valfirst.slf4jtest.LoggingEvent;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import lombok.val;
@@ -40,6 +41,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 import okhttp3.mockwebserver.SocketPolicy;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -66,6 +68,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
+import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSource.ERROR_UNEXPECTED_NOT_MODIFIED;
 import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSource.WARN_FETCH_FAILED;
 import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSource.WARN_INVALID_INDEX_URL;
 import static java.util.Collections.synchronizedMap;
@@ -112,6 +115,12 @@ class RemoteBundlePDPConfigurationSourceTests {
         return new RemoteBundleSourceConfig(server.url("/bundles").toString(), List.of(PDP_ID),
                 RemoteBundleSourceConfig.FetchMode.POLLING, Duration.ofMillis(100), Duration.ofSeconds(5), null, null,
                 true, securityPolicy, Map.of(), Duration.ofMillis(50), Duration.ofMillis(200));
+    }
+
+    private RemoteBundleSourceConfig multiConfig() {
+        return new RemoteBundleSourceConfig(server.url("/realms/acme").toString(), List.of(), FetchMode.MULTI,
+                Duration.ofMillis(100), Duration.ofSeconds(5), null, null, true, true, signedPolicy, Map.of(),
+                Duration.ofMillis(50), Duration.ofMillis(200), "acme", "index");
     }
 
     private byte[] createUnsignedBundle() {
@@ -519,12 +528,6 @@ class RemoteBundlePDPConfigurationSourceTests {
         private PDPConfiguration lastConfigFor(CapturingSubscriber capture, String pdpId) {
             return capture.configs().stream().filter(config -> pdpId.equals(config.pdpId())).reduce((a, b) -> b)
                     .orElse(null);
-        }
-
-        private RemoteBundleSourceConfig multiConfig() {
-            return new RemoteBundleSourceConfig(server.url("/realms/acme").toString(), List.of(),
-                    RemoteBundleSourceConfig.FetchMode.MULTI, Duration.ofMillis(100), Duration.ofSeconds(5), null, null,
-                    true, true, signedPolicy, Map.of(), Duration.ofMillis(50), Duration.ofMillis(200), "acme", "index");
         }
 
         private byte[] buildBundle(String configId) {
@@ -1187,9 +1190,10 @@ class RemoteBundlePDPConfigurationSourceTests {
             assertThat(configs).isEmpty();
         }
 
-        @Test
-        @DisplayName("a 304 to an unconditional request is treated as a failure, not a fresh contact")
-        void whenNotModifiedWithoutPriorEtagThenTreatedAsError() {
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(names = { "POLLING", "MULTI" })
+        @DisplayName("repeated 304 responses to unconditional requests fail the fetch and warn once")
+        void whenNotModifiedWithoutPriorEtagThenTreatedAsError(FetchMode mode) {
             server.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
@@ -1197,10 +1201,17 @@ class RemoteBundlePDPConfigurationSourceTests {
                 }
             });
 
-            source = new RemoteBundlePDPConfigurationSource(defaultConfig(developmentPolicy));
+            val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+            logger.clearAll();
+            val config   = mode == FetchMode.MULTI ? multiConfig() : defaultConfig(developmentPolicy);
+            val resource = mode == FetchMode.MULTI ? config.realm() : PDP_ID;
+            source = new RemoteBundlePDPConfigurationSource(config);
             val configs = captureConfigurations(source);
 
-            awaitRetries();
+            await().atMost(Duration.ofSeconds(3)).until(() -> server.getRequestCount() >= 3);
+            assertThat(logger.getAllLoggingEvents()).filteredOn(event -> WARN_FETCH_FAILED.equals(event.getMessage()))
+                    .extracting(LoggingEvent::getFormattedMessage).singleElement().asString()
+                    .endsWith(ERROR_UNEXPECTED_NOT_MODIFIED.formatted(resource));
             assertThat(configs).isEmpty();
             assertThat(source.isClosed()).isFalse();
         }

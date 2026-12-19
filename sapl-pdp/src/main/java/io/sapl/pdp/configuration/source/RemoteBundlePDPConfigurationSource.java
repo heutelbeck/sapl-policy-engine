@@ -295,6 +295,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     }
 
     private void runFetchLoop(String pdpId, URI uri, boolean longPoll) {
+        val fetchFailureLog = new RateLimitedLogger(log, Duration.ofMinutes(1));
         // Start the freshness clock at loop start so a pdpId that never connects still
         // escalates after the threshold.
         lastContact.putIfAbsent(pdpId, clock.instant());
@@ -314,7 +315,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
                 return;
             } catch (Exception | Error e) {
                 retryCount++;
-                log.warn(WARN_FETCH_FAILED, pdpId, retryCount, e.getMessage());
+                fetchFailureLog.warn(WARN_FETCH_FAILED, pdpId, retryCount, e.getMessage());
                 maybeEscalateStaleness(pdpId);
                 try {
                     Thread.sleep(jitter(backoff));
@@ -328,8 +329,9 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     }
 
     private void runIndexLoop() {
-        Duration backoff    = config.firstBackoff();
-        long     retryCount = 0;
+        val      fetchFailureLog = new RateLimitedLogger(log, Duration.ofMinutes(1));
+        Duration backoff         = config.firstBackoff();
+        long     retryCount      = 0;
         while (!closed.get() && !Thread.currentThread().isInterrupted()) {
             try {
                 attemptIndexFetch();
@@ -344,7 +346,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
                 return;
             } catch (Exception | Error e) {
                 retryCount++;
-                log.warn(WARN_FETCH_FAILED, config.realm(), retryCount, e.getMessage());
+                fetchFailureLog.warn(WARN_FETCH_FAILED, config.realm(), retryCount, e.getMessage());
                 try {
                     Thread.sleep(jitter(backoff));
                 } catch (InterruptedException ie) {
@@ -369,6 +371,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         val response = httpClient.send(request, info -> new BoundedByteArrayBodySubscriber(MAX_BUNDLE_RESPONSE_BYTES));
         val status   = response.statusCode();
         if (status == 304) {
+            requireStoredEtag(INDEX_ETAG_KEY, realm);
             log.debug("Realm index unchanged for realm '{}' (304 Not Modified).", realm);
             return;
         }
@@ -549,15 +552,16 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         return POLLING_RESPONSE_TIMEOUT;
     }
 
+    private void requireStoredEtag(String key, String resource) throws IOException {
+        if (!etags.containsKey(key)) {
+            throw new IOException(ERROR_UNEXPECTED_NOT_MODIFIED.formatted(resource));
+        }
+    }
+
     private void handleResponse(String pdpId, HttpResponse<byte[]> response) throws IOException {
         val status = response.statusCode();
         if (status == 304) {
-            if (!etags.containsKey(pdpId)) {
-                // A 304 to a request that carried no If-None-Match is a protocol violation.
-                // Treat it as a failure so a misbehaving server cannot mask an ongoing
-                // outage by reporting a fresh contact that never delivered a bundle.
-                throw new IOException(ERROR_UNEXPECTED_NOT_MODIFIED.formatted(pdpId));
-            }
+            requireStoredEtag(pdpId, pdpId);
             recordContact(pdpId);
             log.debug("Bundle unchanged for pdpId '{}' (304 Not Modified).", pdpId);
             return;
