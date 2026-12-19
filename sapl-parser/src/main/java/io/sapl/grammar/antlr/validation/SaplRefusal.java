@@ -287,25 +287,36 @@ final class SaplRefusal {
      * '==='. The parser refuses the second token where a value must stand.
      */
     private Optional<Diagnosis> operatorReadAsTwoTokens() {
-        if (!expectsAValueButNoStatement() || previous == null || !adjacent(previous, refused)) {
+        if (!expectsAValueButNoStatement() || previous == null) {
             return Optional.empty();
         }
-        val first  = previous.getType();
-        val second = refused.getType();
-        if (first == EQ && second == ASSIGN) {
-            return Optional.of(unknownOperator("===", "=="));
+        return operatorOfAnotherLanguage(previous, refused);
+    }
+
+    /**
+     * The operator of another language that two adjacent tokens form, marked at
+     * the first of them.
+     */
+    private Optional<Diagnosis> operatorOfAnotherLanguage(Token first, Token second) {
+        if (second == null || !adjacent(first, second)) {
+            return Optional.empty();
         }
-        if (first == NEQ && second == ASSIGN) {
-            return Optional.of(unknownOperator("!==", "!="));
+        val firstType  = first.getType();
+        val secondType = second.getType();
+        if (firstType == EQ && secondType == ASSIGN) {
+            return Optional.of(unknownOperator(first, "===", "=="));
         }
-        if (first == LT && second == GT) {
-            return Optional.of(unknownOperator("<>", "!="));
+        if (firstType == NEQ && secondType == ASSIGN) {
+            return Optional.of(unknownOperator(first, "!==", "!="));
+        }
+        if (firstType == LT && secondType == GT) {
+            return Optional.of(unknownOperator(first, "<>", "!="));
         }
         return Optional.empty();
     }
 
-    private Diagnosis unknownOperator(String found, String replacement) {
-        return new Diagnosis(previous, found, ERROR_UNKNOWN_OPERATOR.formatted(found, replacement));
+    private static Diagnosis unknownOperator(Token marked, String found, String replacement) {
+        return new Diagnosis(marked, found, ERROR_UNKNOWN_OPERATOR.formatted(found, replacement));
     }
 
     /** A wrong token where a value must stand. */
@@ -356,6 +367,11 @@ final class SaplRefusal {
      * operator after a complete comparison.
      */
     private Optional<Diagnosis> chainedComparison() {
+        // After a comparison the first token of '===', '!==' or '<>' is refused.
+        val operator = operatorOfAnotherLanguage(refused, tokens.after(refused));
+        if (operator.isPresent()) {
+            return operator;
+        }
         val type = refused.getType();
         if (type == LT || type == LE || type == GT || type == GE) {
             return comparisonEndingAtPrevious(ComparisonContext.class)
@@ -618,7 +634,7 @@ final class SaplRefusal {
         }
         if (atEndOfAttributeFinder()) {
             val name = context.getRuleContext(FunctionIdentifierContext.class, 0);
-            return atPrevious(ERROR_UNCLOSED_ATTRIBUTE_FINDER.formatted(tokens.text(name.getStart(), name.getStop())));
+            return atPrevious(ERROR_UNCLOSED_ATTRIBUTE_FINDER.formatted(tokens.text(name.getStart(), previous)));
         }
         val type               = refused.getType();
         val somethingNewStarts = type == Token.EOF || startsAValue(type) || startsAPolicyPart(type);

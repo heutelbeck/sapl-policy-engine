@@ -17,6 +17,10 @@
  */
 package io.sapl.grammar.antlr.validation;
 
+import static io.sapl.grammar.antlr.SAPLLexer.COLON;
+import static io.sapl.grammar.antlr.SAPLLexer.MINUS;
+import static io.sapl.grammar.antlr.SAPLLexer.NUMBER;
+import static io.sapl.grammar.antlr.SAPLLexer.RBRACKET;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -33,6 +37,7 @@ import java.util.stream.Stream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.misc.IntervalSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -50,6 +55,11 @@ class SyntaxErrorReporterTests {
     private static final Pattern PARSER_GENERATOR_WORDING = Pattern
             .compile("mismatched input|no viable alternative|extraneous input|token recognition error|expecting|<EOF>"
                     + "|missing .* at '|\\bSTRING\\b|\\bNUMBER\\b|\\bID\\b|\\bBACKTICK_ID\\b");
+
+    /** The message for a refused token where the parser accepts the given tokens. */
+    private static String unexpected(String refused, int... expected) {
+        return ERROR_UNEXPECTED.formatted(refused, SaplSyntax.SAPL.alternativesInWords(new IntervalSet(expected)));
+    }
 
     static Stream<Arguments> faultyDocuments() {
         return Stream.of(
@@ -129,6 +139,13 @@ class SyntaxErrorReporterTests {
                         ERROR_NESTED_POLICY_SET, 2, 1),
                 arguments("a policy of a policy set without the keyword policy",
                         "set \"s\" first or deny\n\"p\" permit", ERROR_MISSING_POLICY_KEYWORD.formatted("\"p\""), 2, 1),
+                arguments("a mistake after lines that end with a carriage return",
+                        "policy \"p\"\rpermit\r    action = \"read\";", ERROR_ASSIGNMENT_AS_COMPARISON, 3, 12),
+                arguments("a mistake after lines that end with a carriage return and a line feed",
+                        "policy \"p\"\r\npermit\r\n    action = \"read\";", ERROR_ASSIGNMENT_AS_COMPARISON, 3, 12),
+                arguments("a mistake after a comment with a carriage return",
+                        "/* a\rb */ policy \"p\" permit\r    action = \"read\";", ERROR_ASSIGNMENT_AS_COMPARISON, 3,
+                        12),
                 arguments("the operator and", "policy \"p\" permit subject.a and subject.b;",
                         ERROR_UNKNOWN_OPERATOR.formatted("and", "&&"), 1, 29),
                 arguments("the operator or", "policy \"p\" permit subject.a or subject.b;",
@@ -139,6 +156,12 @@ class SyntaxErrorReporterTests {
                         ERROR_UNKNOWN_OPERATOR.formatted("!==", "!="), 1, 29),
                 arguments("the operator <>", "policy \"p\" permit subject.a <> 1;",
                         ERROR_UNKNOWN_OPERATOR.formatted("<>", "!="), 1, 29),
+                arguments("the operator === after a comparison", "policy \"p\" permit subject.a == subject.b === true;",
+                        ERROR_UNKNOWN_OPERATOR.formatted("===", "=="), 1, 42),
+                arguments("the operator !== after a comparison", "policy \"p\" permit subject.a != subject.b !== true;",
+                        ERROR_UNKNOWN_OPERATOR.formatted("!==", "!="), 1, 42),
+                arguments("the operator <> after a comparison", "policy \"p\" permit 1 < subject.a <> 3;",
+                        ERROR_UNKNOWN_OPERATOR.formatted("<>", "!="), 1, 33),
                 arguments("the operator not", "policy \"p\" permit not subject.a;",
                         ERROR_UNKNOWN_OPERATOR.formatted("not", "!"), 1, 19),
                 arguments("a chained comparison", "policy \"p\" permit 1 < subject.a < 3;",
@@ -221,7 +244,13 @@ class SyntaxErrorReporterTests {
                 arguments("a slice of four parts", "policy \"p\" permit subject[1:2:3:4] == 1;",
                         ERROR_TOO_MANY_SLICE_PARTS, 1, 32),
                 arguments("a name in a slice", "policy \"p\" permit subject[1:x] == 1;",
-                        ERROR_UNEXPECTED.formatted("x", ERROR_EXPECTED_ONE_OF.formatted("']'")), 1, 29),
+                        unexpected("x", MINUS, COLON, RBRACKET, NUMBER), 1, 29),
+                arguments("a name in a slice without start", "policy \"p\" permit subject[:x] == 1;",
+                        unexpected("x", MINUS, COLON, RBRACKET, NUMBER), 1, 28),
+                arguments("a name after the end of a slice", "policy \"p\" permit subject[1:2 x] == 1;",
+                        unexpected("x", COLON, RBRACKET), 1, 31),
+                arguments("a name in a slice with '::'", "policy \"p\" permit subject[1::x] == 1;",
+                        unexpected("x", MINUS, RBRACKET, NUMBER), 1, 30),
                 arguments("any without in", "policy \"p\" permit subject.a any [1];", ERROR_MISSING_IN.formatted("any"),
                         1, 29),
                 arguments("an attribute finder without name", "policy \"p\" permit <> == 1;",
@@ -231,6 +260,12 @@ class SyntaxErrorReporterTests {
                 arguments("an attribute finder without closing bracket",
                         "policy \"p\" permit subject.<user.roles == 1;",
                         ERROR_UNCLOSED_ATTRIBUTE_FINDER.formatted("user.roles"), 1, 33),
+                arguments("an attribute finder with arguments without closing bracket",
+                        "policy \"p\" permit subject.<user.older(1 < 2) == 1;",
+                        ERROR_UNCLOSED_ATTRIBUTE_FINDER.formatted("user.older(1 < 2)"), 1, 44),
+                arguments("an attribute finder with options without closing bracket",
+                        "policy \"p\" permit subject.<user.older(1)[{\"a\": 1}] == 1;",
+                        ERROR_UNCLOSED_ATTRIBUTE_FINDER.formatted("user.older(1)[{\"a\": 1}]"), 1, 50),
                 arguments("a filter without function", "policy \"p\" permit transform resource |-",
                         ERROR_MISSING_FILTER_FUNCTION, 1, 38),
                 arguments("each without filter function", "policy \"p\" permit transform resource |- each",

@@ -23,6 +23,7 @@ import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.ERROR_EXPECTE
 import java.util.ArrayList;
 import java.util.List;
 
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
 
@@ -122,6 +123,20 @@ public abstract class Syntax {
         }
         val allButLast = String.join(", ", alternatives.subList(0, alternatives.size() - 1));
         return ERROR_EXPECTED_ONE_OF.formatted("%s or %s".formatted(allButLast, alternatives.getLast()));
+    }
+
+    /**
+     * All tokens the document admits where the parser refused a token. The parser
+     * decides on an optional part by the next token alone. Where it has passed
+     * over such a part before it refuses a token, it names fewer tokens than the
+     * document admits there. By default the tokens the parser names.
+     *
+     * @param context the rule the parser was in
+     * @param expected the tokens the parser names
+     * @return the tokens the document admits
+     */
+    IntervalSet acceptedAt(ParserRuleContext context, IntervalSet expected) {
+        return expected;
     }
 
     /**

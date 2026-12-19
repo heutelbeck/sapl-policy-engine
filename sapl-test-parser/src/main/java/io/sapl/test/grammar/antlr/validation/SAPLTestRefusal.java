@@ -187,8 +187,7 @@ final class SAPLTestRefusal {
         if (refusal.within(SAPLTestParser.RULE_attributeReference) && expected.contains(GT)) {
             val name = context.getRuleContext(AttributeNameContext.class, 0);
             if (name != null) {
-                return refusal
-                        .atPrevious(ERROR_UNCLOSED_ATTRIBUTE.formatted(tokens.text(name.getStart(), name.getStop())));
+                return refusal.atPrevious(ERROR_UNCLOSED_ATTRIBUTE.formatted(tokens.text(name.getStart(), previous)));
             }
         }
         return Optional.empty();

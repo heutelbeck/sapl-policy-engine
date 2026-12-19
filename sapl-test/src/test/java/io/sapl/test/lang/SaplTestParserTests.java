@@ -20,6 +20,7 @@ package io.sapl.test.lang;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,6 +106,16 @@ class SaplTestParserTests {
 
         assertThatThrownBy(() -> SaplTestParser.parse(testDefinition)).isInstanceOfSatisfying(
                 SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics()).isEqualTo(expected));
+    }
+
+    @Test
+    @DisplayName("when lines end with a carriage return then the syntax error names its line")
+    void whenLinesEndWithCarriageReturnThenTheSyntaxErrorNamesItsLine() {
+        val testDefinition = "requirement \"r\" {\r  scenario \"s\"\r    when \"alice\" attempts \"read\" on \"file\"\r    expect allow;\r}";
+
+        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition))
+                .isInstanceOfSatisfying(SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics())
+                        .extracting(SyntaxDiagnostic::line, SyntaxDiagnostic::column).containsExactly(tuple(4, 12)));
     }
 
     @Test

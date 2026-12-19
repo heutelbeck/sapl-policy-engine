@@ -101,6 +101,29 @@ class DocumentCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @MethodSource("documentsWithLineBreaks")
+        @DisplayName("a syntax error names its line, counting a carriage return, a line feed and both together each as one line break")
+        void whenLinesEndInAnyLineBreakThenTheSyntaxErrorNamesItsLine(String description, String source) {
+            assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).containsExactly(
+                    DocumentCompiler.ERROR_SYNTAX.formatted(3, 12, sharedSyntaxErrorsOf(source).getFirst().message()));
+        }
+
+        static Stream<Arguments> documentsWithLineBreaks() {
+            return Stream.of(arguments("carriage returns", "policy \"p\"\rpermit\r    action = \"read\";"),
+                    arguments("line feeds", "policy \"p\"\npermit\n    action = \"read\";"),
+                    arguments("carriage returns with line feeds", "policy \"p\"\r\npermit\r\n    action = \"read\";"));
+        }
+
+        @Test
+        @DisplayName("a validation error after lines that end with a carriage return names its line")
+        void whenLinesEndWithCarriageReturnThenTheValidationErrorNamesItsLine() {
+            val document = DocumentCompiler
+                    .parseDocument("set \"s\"\rfirst or abstain\rvar `@` = 1;\rpolicy \"p\" permit");
+
+            assertThat(document.validationErrors()).extracting(ValidationError::line).containsExactly(3);
+        }
+
+        @ParameterizedTest(name = "{0}")
         @MethodSource("faultyDocuments")
         @DisplayName("syntax errors carry the messages of the translation shared with the language server")
         void whenSyntaxErrorsThenTheyCarryTheSharedMessagesAtTheirPlaces(String description, String source) {
