@@ -198,11 +198,11 @@ class BlockingWebClientFailureTests {
         @Test
         @DisplayName("a WebSocket that stays silent for longer than the read timeout stays open and delivers the message that comes then")
         void whenWebSocketIsSilentForLongerThanReadTimeoutThenItStaysOpen() throws IOException {
-            val readTimeout = Duration.ofMillis(500L);
+            val readTimeout = Duration.ofSeconds(1L);
             val client      = clientWithReadTimeout(readTimeout);
             try (val server = ScriptedServer.answering(connection -> {
                 connection.acceptWebSocket();
-                if (connection.stayIdleFor(readTimeout.multipliedBy(3L))) {
+                if (connection.stayIdleFor(readTimeout.multipliedBy(2L))) {
                     connection.sendWebSocketText("1");
                 }
             }); val stream = client.consumeWebSocket(settings(server.url("ws")))) {
