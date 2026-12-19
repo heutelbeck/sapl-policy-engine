@@ -116,7 +116,7 @@ public class GraphQLFunctionLibrary {
             graphql.analyzeQuery(TEXT query) -> OBJECT
             ```
 
-            Parses a GraphQL query without schema validation. Returns same metrics as `validateQuery()` but `valid` only checks syntax.
+            Parses a GraphQL query without schema validation. Returns the same metrics as `validateQuery()`.
 
             **Example:**
             ```sapl
@@ -204,6 +204,16 @@ public class GraphQLFunctionLibrary {
               !("ssn" in gql.fields);
             ```
 
+            ## Named fragments
+
+            Both `analyzeQuery` and `validateQuery` count a named fragment's selections wherever an operation spreads it,
+            including through other fragments. A spread adds no depth of its own. Fields keep their order and repetitions.
+            For example, `{ ...F ...F } fragment F on Query { ssn }` gives `fields = ["ssn", "ssn"]` and `depth = 1`.
+            The same rule applies to aliases, directives, arguments, pagination, introspection and complexity.
+            `ast.fragments` lists the original definitions without expanding their spreads.
+
+            If an operation reaches an unknown fragment or a cycle, `valid` is false. Check `valid` before using the metrics.
+
             ## Multiple operations
 
             A document may declare several named operations. The one executed is chosen at request time by the
@@ -226,6 +236,9 @@ public class GraphQLFunctionLibrary {
               deeply the query or its operations nest, so depth comparisons in policies saturate at 100.
             - A query passed to `validateQuery` or `analyzeQuery` may be at most 512 KB (524288 bytes). A larger query
               is rejected with an error before GraphQL parsing.
+            - Across all operations, expanded fragments may total at most 512 KiB (524288 bytes). Each spread counts
+              the UTF-8 bytes of its compact selection set, including braces. Nested spreads count their bodies again.
+              Exceeding the limit sets `valid` to false.
             - A schema passed to `validateQuery` or `parseSchema` may be at most 512 KB (524288 bytes). A larger schema
               is rejected with an error.
 
@@ -264,12 +277,16 @@ public class GraphQLFunctionLibrary {
     private static final float   CACHE_LOAD_FACTOR     = 0.75f;
     private static final boolean CACHE_ACCESS_ORDER    = true;
 
-    static final String ERROR_NO_OPERATION_FOUND   = "No operation definition found.";
-    static final String ERROR_QUERY_PARSE_FAILED   = "Failed to parse GraphQL query: %s";
-    static final String ERROR_QUERY_TOO_LARGE      = "Query exceeds maximum size of %s bytes.";
-    static final String ERROR_SCHEMA_PARSE_FAILED  = "Schema parsing failed: %s";
-    static final String ERROR_SCHEMA_TOO_LARGE     = "Schema exceeds maximum size of %s bytes.";
-    static final String ERROR_SHA256_NOT_AVAILABLE = "SHA-256 algorithm not available.";
+    static final String ERROR_CIRCULAR_FRAGMENT            = "Fragment '%s' contains a circular reference.";
+    static final String ERROR_FRAGMENT_EXPANSION_TOO_LARGE = "Expanded fragments exceed the maximum size of %s bytes.";
+    static final String ERROR_NO_OPERATION_FOUND           = "No operation definition found.";
+    static final String ERROR_QUERY_PARSE_FAILED           = "Failed to parse GraphQL query: %s";
+    static final String ERROR_QUERY_TOO_DEEP               = "The query is too deeply nested to validate.";
+    static final String ERROR_QUERY_TOO_LARGE              = "Query exceeds maximum size of %s bytes.";
+    static final String ERROR_SCHEMA_PARSE_FAILED          = "Schema parsing failed: %s";
+    static final String ERROR_SCHEMA_TOO_LARGE             = "Schema exceeds maximum size of %s bytes.";
+    static final String ERROR_SHA256_NOT_AVAILABLE         = "SHA-256 algorithm not available.";
+    static final String ERROR_UNKNOWN_FRAGMENT             = "Fragment '%s' is not defined.";
 
     // JSON field names: common fields
     private static final String FIELD_VALID       = "valid";
@@ -378,7 +395,7 @@ public class GraphQLFunctionLibrary {
             Parses and validates a GraphQL query against a schema.
 
             Returns comprehensive security analysis including validation, field extraction,
-            complexity metrics, and potential security concerns.
+            complexity metrics, and potential security concerns. The metrics include every use of a named fragment.
 
             **Example:**
             ```sapl
@@ -403,18 +420,15 @@ public class GraphQLFunctionLibrary {
                 val errors = ArrayValue.builder();
                 validationErrors.forEach(error -> errors.add(Value.of(error.getMessage())));
                 result.put(FIELD_ERRORS, errors.build());
-                addEmptyDefaults(result);
+                addEmptyDefaults(result, false);
                 return result.build();
             }
 
-            val metrics = analyzeQueryInSinglePass(document);
-            if (metrics.numberError != null) {
-                return metrics.numberError;
-            }
-            metrics.populateResult(result);
+            return analyzeDocument(document, result);
 
-            return result.build();
-
+        } catch (StackOverflowError ignored) {
+            // The schema validator follows fragment chains recursively.
+            return createErrorResult(ERROR_QUERY_PARSE_FAILED.formatted(ERROR_QUERY_TOO_DEEP));
         } catch (SchemaProblem exception) {
             return handleParseException(exception, ERROR_SCHEMA_PARSE_FAILED);
         } catch (InvalidSyntaxException | IllegalArgumentException exception) {
@@ -442,7 +456,7 @@ public class GraphQLFunctionLibrary {
             graphql.analyzeQuery(TEXT query) -> OBJECT
             ```
 
-            Parses a GraphQL query without schema validation. Only validates syntax.
+            Parses a GraphQL query without schema validation. The metrics include every use of a named fragment.
 
             **Example:**
             ```sapl
@@ -458,13 +472,7 @@ public class GraphQLFunctionLibrary {
 
             result.put(FIELD_VALID, Value.of(true));
 
-            val metrics = analyzeQueryInSinglePass(document);
-            if (metrics.numberError != null) {
-                return metrics.numberError;
-            }
-            metrics.populateResult(result);
-
-            return result.build();
+            return analyzeDocument(document, result);
 
         } catch (InvalidSyntaxException | IllegalArgumentException exception) {
             return handleParseException(exception, ERROR_QUERY_PARSE_FAILED);
@@ -664,10 +672,12 @@ public class GraphQLFunctionLibrary {
      *
      * @param document
      * the parsed document
+     * @param result
+     * the result builder with the validity flag
      *
-     * @return QueryMetrics containing all collected metrics
+     * @return the query result or a numeric error
      */
-    private static QueryMetrics analyzeQueryInSinglePass(Document document) {
+    private static Value analyzeDocument(Document document, ObjectValue.Builder result) {
         val metrics    = new QueryMetrics();
         val operations = extractOperations(document);
 
@@ -680,64 +690,180 @@ public class GraphQLFunctionLibrary {
         metrics.operationName = Objects.requireNonNullElse(firstOperation.getName(), "");
         metrics.variables     = extractVariablesFromOperation(firstOperation, metrics);
 
+        val fragments   = document.getDefinitionsOfType(FragmentDefinition.class);
+        val definitions = new HashMap<String, FragmentDefinition>();
+        for (val fragment : fragments) {
+            definitions.put(fragment.getName(), fragment);
+        }
+        val inspection = new QueryInspection(metrics, definitions);
         for (OperationDefinition operation : operations) {
-            analyzeSelectionSet(operation.getSelectionSet(), 0, metrics, true);
-        }
-        processFragments(document, metrics);
-
-        return metrics;
-    }
-
-    /**
-     * Recursively analyzes a selection set, collecting all metrics.
-     *
-     * @param selectionSet
-     * the selection set to analyze
-     * @param currentDepth
-     * the current nesting depth
-     * @param metrics
-     * the metrics accumulator
-     * @param isRoot
-     * true if this is the root selection set
-     */
-    private static void analyzeSelectionSet(SelectionSet selectionSet, int currentDepth, QueryMetrics metrics,
-            boolean isRoot) {
-        if (selectionSet == null) {
-            return; // Null selection set
-        }
-
-        val nextDepth = currentDepth + 1;
-        metrics.depth = Math.clamp(nextDepth, metrics.depth, DEFAULT_MAX_DEPTH);
-
-        for (Selection<?> selection : selectionSet.getSelections()) {
-            switch (selection) {
-            case Field field             -> analyzeField(field, nextDepth, metrics, isRoot);
-            case InlineFragment fragment -> analyzeInlineFragment(fragment, nextDepth, metrics);
-            case FragmentSpread spread   -> processDirectivesContainer(spread, metrics);
-            default                      -> {
-                /* Other selection types */}
+            val error = inspection.inspect(operation.getSelectionSet());
+            if (error != null) {
+                return createErrorResult(ERROR_QUERY_PARSE_FAILED.formatted(error.message()),
+                        metrics.hasCircularFragments);
             }
         }
+        if (metrics.numberError != null) {
+            return metrics.numberError;
+        }
+        recordFragmentDefinitions(fragments, metrics);
+        metrics.fragmentCount = definitions.size();
+        // Unused definitions still contribute to the document's circular-fragment flag.
+        definitions.keySet().removeAll(inspection.summaries.keySet());
+        metrics.hasCircularFragments = detectCircularFragments(definitions);
+        metrics.populateResult(result);
+        return result.build();
     }
 
-    /**
-     * Analyzes a field, collecting field name, alias, arguments, directives, and
-     * recursing into nested selections.
-     *
-     * @param field
-     * the field to analyze
-     * @param currentDepth
-     * the current nesting depth
-     * @param metrics
-     * the metrics accumulator
-     * @param isRoot
-     * true if this field is at root level
-     */
-    private static void analyzeField(Field field, int currentDepth, QueryMetrics metrics, boolean isRoot) {
-        metrics.addField(field.getName(), isRoot, field.getAlias() != null);
-        processFieldArguments(field, metrics);
-        processDirectivesContainer(field, metrics);
-        analyzeSelectionSet(field.getSelectionSet(), currentDepth, metrics, false);
+    // A spread reuses the ranges appended by its first occurrence, including nested spreads.
+    private record OutputPosition(int fields, int directives, int arguments, int aliases, int bytes) {}
+
+    private record FragmentSummary(OutputPosition start, OutputPosition end, int depth, int rootFields) {}
+
+    private static final class SelectionFrame {
+        private final Iterator<?>    selections;
+        private final String         fragmentName;
+        private final OutputPosition start;
+        private int                  depth = 1;
+        private int                  rootFields;
+
+        private SelectionFrame(SelectionSet selectionSet) {
+            this(selectionSet, null, null);
+        }
+
+        private SelectionFrame(SelectionSet selectionSet, String fragmentName, OutputPosition start) {
+            this.selections   = selectionSet.getSelections().iterator();
+            this.fragmentName = fragmentName;
+            this.start        = start;
+        }
+
+        private void includeSpread(int fragmentDepth, int fragmentRootFields) {
+            depth       = Math.max(depth, fragmentDepth);
+            rootFields += fragmentRootFields;
+        }
+    }
+
+    private static final class QueryInspection {
+        private final QueryMetrics                    metrics;
+        private final Map<String, FragmentDefinition> definitions;
+        private final Map<String, FragmentSummary>    summaries = new HashMap<>();
+        private final Set<String>                     active    = new HashSet<>();
+        private final Deque<SelectionFrame>           stack     = new ArrayDeque<>();
+        private int                                   expandedBytes;
+
+        private QueryInspection(QueryMetrics metrics, Map<String, FragmentDefinition> definitions) {
+            this.metrics     = metrics;
+            this.definitions = definitions;
+        }
+
+        private OutputPosition position() {
+            return new OutputPosition(metrics.fields.size(), metrics.directivesList.size(), metrics.arguments.size(),
+                    metrics.aliasCount, expandedBytes);
+        }
+
+        private ErrorValue inspect(SelectionSet selectionSet) {
+            stack.push(new SelectionFrame(selectionSet));
+            while (!stack.isEmpty()) {
+                val frame = stack.peek();
+                if (!frame.selections.hasNext()) {
+                    finishSelection(stack.pop());
+                    continue;
+                }
+                switch (frame.selections.next()) {
+                case Field field             -> inspectField(field, frame);
+                case InlineFragment fragment -> inspectInlineFragment(fragment);
+                case FragmentSpread spread   -> {
+                    processDirectivesContainer(spread, metrics);
+                    val error = inspectSpread(spread.getName(), frame);
+                    if (error != null) {
+                        return error;
+                    }
+                }
+                default                      -> { /* No other selections contribute metrics. */ }
+                }
+            }
+            return null;
+        }
+
+        private void inspectField(Field field, SelectionFrame frame) {
+            frame.rootFields++;
+            metrics.fields.add(field.getName());
+            if (field.getAlias() != null) {
+                metrics.aliasCount++;
+            }
+            processFieldArguments(field, metrics);
+            processDirectivesContainer(field, metrics);
+            val children = field.getSelectionSet();
+            if (children != null) {
+                stack.push(new SelectionFrame(children));
+            }
+        }
+
+        private void inspectInlineFragment(InlineFragment fragment) {
+            val condition = fragment.getTypeCondition();
+            if (condition != null) {
+                metrics.types.add(condition.getName());
+            }
+            processDirectivesContainer(fragment, metrics);
+            stack.push(new SelectionFrame(fragment.getSelectionSet()));
+        }
+
+        private void finishSelection(SelectionFrame frame) {
+            if (frame.fragmentName != null) {
+                active.remove(frame.fragmentName);
+                summaries.put(frame.fragmentName,
+                        new FragmentSummary(frame.start, position(), frame.depth, frame.rootFields));
+                stack.peek().includeSpread(frame.depth, frame.rootFields);
+            } else if (stack.isEmpty()) {
+                metrics.depth           = Math.clamp(frame.depth, metrics.depth, DEFAULT_MAX_DEPTH);
+                metrics.rootFieldCount += frame.rootFields;
+            } else {
+                val parent = stack.peek();
+                parent.depth = Math.max(parent.depth, frame.depth + 1);
+            }
+        }
+
+        private ErrorValue inspectSpread(String name, SelectionFrame parent) {
+            val definition = definitions.get(name);
+            if (definition == null) {
+                return Value.error(ERROR_UNKNOWN_FRAGMENT, name);
+            }
+            if (active.contains(name)) {
+                metrics.hasCircularFragments = true;
+                return Value.error(ERROR_CIRCULAR_FRAGMENT, name);
+            }
+
+            // Charge the compact body at every spread, including the cost of transitive spreads.
+            val summary = summaries.get(name);
+            val start   = position();
+            if (summary == null) {
+                expandedBytes += AstPrinter.printAstCompact(definition.getSelectionSet())
+                        .getBytes(StandardCharsets.UTF_8).length;
+            } else {
+                expandedBytes += summary.end.bytes - summary.start.bytes;
+            }
+            if (expandedBytes > MAX_QUERY_SIZE_BYTES) {
+                return Value.error(ERROR_FRAGMENT_EXPANSION_TOO_LARGE, MAX_QUERY_SIZE_BYTES);
+            }
+
+            if (summary == null) {
+                active.add(name);
+                stack.push(new SelectionFrame(definition.getSelectionSet(), name, start));
+            } else {
+                parent.includeSpread(summary.depth, summary.rootFields);
+                metrics.aliasCount += summary.end.aliases - summary.start.aliases;
+                repeatRange(metrics.fields, summary.start.fields, summary.end.fields);
+                repeatRange(metrics.directivesList, summary.start.directives, summary.end.directives);
+                repeatRange(metrics.arguments, summary.start.arguments, summary.end.arguments);
+            }
+            return null;
+        }
+
+        private static <T> void repeatRange(List<T> output, int start, int end) {
+            for (int i = start; i < end; i++) {
+                output.add(output.get(i));
+            }
+        }
     }
 
     /**
@@ -767,7 +893,7 @@ public class GraphQLFunctionLibrary {
             }
         }
 
-        metrics.arguments.put(field.getName(), fieldArgs.build());
+        metrics.arguments.add(Map.entry(field.getName(), fieldArgs.build()));
     }
 
     /**
@@ -785,7 +911,6 @@ public class GraphQLFunctionLibrary {
         }
 
         val directives = container.getDirectives();
-        metrics.directiveCount += directives.size();
 
         for (Directive directive : directives) {
             val directiveNode = ObjectValue.builder();
@@ -802,56 +927,18 @@ public class GraphQLFunctionLibrary {
         }
     }
 
-    /**
-     * Analyzes an inline fragment, collecting type conditions and recursing into
-     * nested selections.
-     *
-     * @param fragment
-     * the inline fragment to analyze
-     * @param currentDepth
-     * the current nesting depth
-     * @param metrics
-     * the metrics accumulator
-     */
-    private static void analyzeInlineFragment(InlineFragment fragment, int currentDepth, QueryMetrics metrics) {
-        if (fragment.getTypeCondition() != null) {
-            metrics.types.add(fragment.getTypeCondition().getName());
+    private static void recordFragmentDefinitions(List<FragmentDefinition> fragments, QueryMetrics metrics) {
+        for (val fragment : fragments) {
+            val typeName       = fragment.getTypeCondition().getName();
+            val fragmentFields = new ArrayList<String>();
+            extractFieldsFromSelectionSet(fragment.getSelectionSet(), fragmentFields);
+
+            val fragmentInfo = ObjectValue.builder();
+            fragmentInfo.put(FIELD_TYPE_NAME, Value.of(typeName));
+            fragmentInfo.put(FIELD_FIELDS, arrayFrom(fragmentFields));
+            metrics.fragments.put(fragment.getName(), fragmentInfo.build());
+            metrics.types.add(typeName);
         }
-
-        processDirectivesContainer(fragment, metrics);
-        analyzeSelectionSet(fragment.getSelectionSet(), currentDepth, metrics, false);
-    }
-
-    /**
-     * Processes fragments to extract fragment details and detect circular
-     * references.
-     *
-     * @param document
-     * the parsed document
-     * @param metrics
-     * the metrics accumulator
-     */
-    private static void processFragments(Document document, QueryMetrics metrics) {
-        val fragmentDefinitions = new HashMap<String, FragmentDefinition>();
-
-        for (Definition<?> definition : document.getDefinitions()) {
-            if (definition instanceof FragmentDefinition fragment) {
-                fragmentDefinitions.put(fragment.getName(), fragment);
-
-                val fragmentInfo = ObjectValue.builder();
-                fragmentInfo.put(FIELD_TYPE_NAME, Value.of(fragment.getTypeCondition().getName()));
-
-                val fragmentFields = new ArrayList<String>();
-                extractFieldsFromSelectionSet(fragment.getSelectionSet(), fragmentFields);
-                fragmentInfo.put(FIELD_FIELDS, arrayFrom(fragmentFields));
-
-                metrics.fragments.put(fragment.getName(), fragmentInfo.build());
-                metrics.types.add(fragment.getTypeCondition().getName());
-            }
-        }
-
-        metrics.fragmentCount        = fragmentDefinitions.size();
-        metrics.hasCircularFragments = detectCircularFragments(fragmentDefinitions);
     }
 
     /**
@@ -1087,8 +1174,10 @@ public class GraphQLFunctionLibrary {
      *
      * @param result
      * the result object builder to populate with defaults
+     * @param circularFragments
+     * whether analysis found a fragment cycle
      */
-    private static void addEmptyDefaults(ObjectValue.Builder result) {
+    private static void addEmptyDefaults(ObjectValue.Builder result, boolean circularFragments) {
         result.put(FIELD_OPERATION, Value.of(OPERATION_QUERY));
         result.put(FIELD_DEPTH, Value.of(0));
         result.put(FIELD_FIELD_COUNT, Value.of(0));
@@ -1101,7 +1190,7 @@ public class GraphQLFunctionLibrary {
         security.put(FIELD_ROOT_FIELD_COUNT, Value.of(0));
         security.put(FIELD_BATCHING_SCORE, Value.of(0));
         security.put(FIELD_MAX_PAGINATION_LIMIT, Value.of(0));
-        security.put(FIELD_HAS_CIRCULAR_FRAGMENTS, Value.of(false));
+        security.put(FIELD_HAS_CIRCULAR_FRAGMENTS, Value.of(circularFragments));
         security.put(FIELD_IS_INTROSPECTION, Value.of(false));
         security.put(FIELD_DIRECTIVE_COUNT, Value.of(0));
         security.put(FIELD_DIRECTIVES_PER_FIELD, Value.of(0.0));
@@ -1127,12 +1216,16 @@ public class GraphQLFunctionLibrary {
      * @return Value containing error result
      */
     private static Value createErrorResult(String errorMessage) {
+        return createErrorResult(errorMessage, false);
+    }
+
+    private static Value createErrorResult(String errorMessage, boolean circularFragments) {
         val result = ObjectValue.builder();
         result.put(FIELD_VALID, Value.of(false));
         val errors = ArrayValue.builder();
         errors.add(Value.of(errorMessage));
         result.put(FIELD_ERRORS, errors.build());
-        addEmptyDefaults(result);
+        addEmptyDefaults(result, circularFragments);
         return result.build();
     }
 
@@ -1222,23 +1315,21 @@ public class GraphQLFunctionLibrary {
      * to update metrics and populate the final result object.
      */
     private static class QueryMetrics {
-        String              operation            = OPERATION_QUERY;
-        String              operationName        = "";
-        List<String>        fields               = new ArrayList<>();
-        int                 fieldCount           = 0;
-        int                 depth                = 0;
-        ObjectValue         variables            = ObjectValue.builder().build();
-        Set<String>         types                = new HashSet<>();
-        List<ObjectValue>   directivesList       = new ArrayList<>();
-        ObjectValue.Builder fragments            = ObjectValue.builder();
-        int                 aliasCount           = 0;
-        int                 rootFieldCount       = 0;
-        long                maxPaginationLimit   = 0;
-        ObjectValue.Builder arguments            = ObjectValue.builder();
-        int                 fragmentCount        = 0;
-        boolean             hasCircularFragments = false;
-        int                 directiveCount       = 0;
-        ErrorValue          numberError          = null;
+        String                               operation            = OPERATION_QUERY;
+        String                               operationName        = "";
+        List<String>                         fields               = new ArrayList<>();
+        int                                  depth                = 0;
+        ObjectValue                          variables            = ObjectValue.builder().build();
+        Set<String>                          types                = new HashSet<>();
+        List<ObjectValue>                    directivesList       = new ArrayList<>();
+        ObjectValue.Builder                  fragments            = ObjectValue.builder();
+        int                                  aliasCount           = 0;
+        int                                  rootFieldCount       = 0;
+        long                                 maxPaginationLimit   = 0;
+        List<Map.Entry<String, ObjectValue>> arguments            = new ArrayList<>();
+        int                                  fragmentCount        = 0;
+        boolean                              hasCircularFragments = false;
+        ErrorValue                           numberError          = null;
 
         /**
          * Keeps the first error of a number the value model cannot hold.
@@ -1253,29 +1344,6 @@ public class GraphQLFunctionLibrary {
                 numberError = error;
             }
             return number;
-        }
-
-        /**
-         * Adds a field to the metrics collection.
-         *
-         * @param fieldName
-         * the name of the field
-         * @param isRoot
-         * whether this is a root-level field
-         * @param hasAlias
-         * whether this field has an alias
-         */
-        void addField(String fieldName, boolean isRoot, boolean hasAlias) {
-            fields.add(fieldName);
-            fieldCount++;
-
-            if (isRoot) {
-                rootFieldCount++;
-            }
-
-            if (hasAlias) {
-                aliasCount++;
-            }
         }
 
         /**
@@ -1310,6 +1378,7 @@ public class GraphQLFunctionLibrary {
          * the result object builder to populate
          */
         private void populateCommonFields(ObjectValue.Builder result) {
+            val fieldCount = fields.size();
             result.put(FIELD_OPERATION, Value.of(operation));
             result.put(FIELD_FIELDS, arrayFrom(fields));
             result.put(FIELD_FIELD_COUNT, Value.of(fieldCount));
@@ -1324,7 +1393,9 @@ public class GraphQLFunctionLibrary {
          * the result object builder to populate
          */
         private void populateSecurityMetrics(ObjectValue.Builder result) {
-            val security = ObjectValue.builder();
+            val fieldCount     = fields.size();
+            val directiveCount = directivesList.size();
+            val security       = ObjectValue.builder();
 
             security.put(FIELD_ALIAS_COUNT, Value.of(aliasCount));
             security.put(FIELD_ROOT_FIELD_COUNT, Value.of(rootFieldCount));
@@ -1353,7 +1424,9 @@ public class GraphQLFunctionLibrary {
             ast.put(FIELD_OPERATION_NAME, Value.of(operationName));
             ast.put(FIELD_TYPES, arrayFrom(new ArrayList<>(types)));
             ast.put(FIELD_VARIABLES, variables);
-            ast.put(FIELD_ARGUMENTS, arguments.build());
+            val fieldArguments = ObjectValue.builder();
+            arguments.forEach(entry -> fieldArguments.put(entry.getKey(), entry.getValue()));
+            ast.put(FIELD_ARGUMENTS, fieldArguments.build());
             ast.put(FIELD_FRAGMENTS, fragments.build());
             ast.put(FIELD_FRAGMENT_COUNT, Value.of(fragmentCount));
 

@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.libraries;
 
+import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.NumberValueLimits;
@@ -41,10 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -618,6 +616,161 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(parsed.get("valid").asBoolean()).isTrue();
+    }
+
+    @Nested
+    @DisplayName("Named fragments in query inspections")
+    class NamedFragments {
+
+        @Test
+        @DisplayName("A validated query exposes a sensitive field selected only through a fragment")
+        void whenFragmentSelectsSensitiveFieldThenPolicySeesIt() {
+            val result = GraphQLFunctionLibrary.validateQuery(Value.of("{ ...F } fragment F on Query { ssn }"),
+                    Value.of("type Query { ssn: String }"));
+
+            assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
+                    query -> assertThat(query).containsEntry("valid", Value.TRUE)
+                            .containsEntry("fields", Value.ofArray(Value.of("ssn")))
+                            .containsEntry("fieldCount", Value.of(1)).containsEntry("depth", Value.of(1))
+                            .containsEntry("complexity", Value.of(3)));
+        }
+
+        @Test
+        @DisplayName("Repeated transitive spreads count at their own depth and preserve definition fields")
+        void whenSpreadAtDifferentDepthsThenCountEverySelectionInOrder() {
+            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("""
+                    query Public { name ...Details }
+                    query Private { owner { ...Details } email }
+                    fragment Details on User { id ...Contact }
+                    fragment Contact on User { address { street } }
+                    fragment Unused on User { password }
+                    """));
+
+            assertThat(result).isInstanceOfSatisfying(ObjectValue.class, query -> {
+                assertThat(query).containsEntry("valid", Value.TRUE).containsEntry("fieldCount", Value.of(9))
+                        .containsEntry("depth", Value.of(3)).containsEntry("complexity", Value.of(15))
+                        .containsEntry("fields",
+                                Value.ofArray(Value.of("name"), Value.of("id"), Value.of("address"), Value.of("street"),
+                                        Value.of("owner"), Value.of("id"), Value.of("address"), Value.of("street"),
+                                        Value.of("email")))
+                        .satisfies(actual -> assertThat((ObjectValue) actual.get("security"))
+                                .containsEntry("rootFieldCount", Value.of(5)));
+                assertThat(GraphQLFunctionLibrary.complexity(query, Value.ofObject(Map.of("street", Value.of(5)))))
+                        .isEqualTo(Value.of(23));
+                val fragments = ValueJsonMarshaller.toJsonNode(query).at("/ast/fragments");
+                assertThatObject(fragments).satisfies(
+                        actual -> assertThat(actual.propertyNames()).containsExactlyInAnyOrder("Details", "Contact",
+                                "Unused"),
+                        actual -> assertThat(actual.at("/Details/fields")).extracting(JsonNode::asString)
+                                .containsExactly("id"));
+            });
+        }
+
+        @Test
+        @DisplayName("Spreads and their selections contribute directives, aliases, arguments and introspection")
+        void whenRepeatedSpreadsThenSecurityMetricsMatchDirectSelections() {
+            val schema = Value.of("type Query { users(first: Int): [User] } type User { id: ID }");
+            val result = GraphQLFunctionLibrary.validateQuery(Value.of("""
+                    { ...Page @include(if: true) users(first: 1) { id } ...Page }
+                    fragment Page on Query { page: users(first: 80) @skip(if: false) { ... on User { __typename } } }
+                    """), schema);
+            val parsed = ValueJsonMarshaller.toJsonNode(result);
+
+            assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
+                    actual -> assertThat(actual.get("depth").asInt()).isEqualTo(3),
+                    actual -> assertThat(actual.at("/ast/arguments/users/first").asInt()).isEqualTo(80),
+                    actual -> assertThat(actual.at("/ast/types")).extracting(JsonNode::asString).contains("User"),
+                    actual -> assertThat(actual.at("/ast/directives")).extracting(d -> d.get("name").asString())
+                            .containsExactly("include", "skip", "skip"),
+                    actual -> assertThat(actual.at("/security/aliasCount").asInt()).isEqualTo(2),
+                    actual -> assertThat(actual.at("/security/rootFieldCount").asInt()).isEqualTo(3),
+                    actual -> assertThat(actual.at("/security/batchingScore").asInt()).isEqualTo(13),
+                    actual -> assertThat(actual.at("/security/maxPaginationLimit").asInt()).isEqualTo(80),
+                    actual -> assertThat(actual.at("/security/isIntrospection").asBoolean()).isTrue(),
+                    actual -> assertThat(actual.at("/security/directiveCount").asInt()).isEqualTo(3),
+                    actual -> assertThat(actual.at("/security/directivesPerField").asDouble()).isEqualTo(0.5));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Unresolvable spreads invalidate the whole analysis")
+        @ValueSource(strings = { "{ ...Missing }", "{ id ...Missing }", "{ user { ... on User { ...Missing } } }",
+                "{ ...F } fragment F on Query { id ...Missing }",
+                "query A { id } query B { ...F } fragment F on Query { user { ...Missing } }",
+                "{ ...F } fragment F on Query { ...F }",
+                "{ id ...F } fragment F on Query { ...G } fragment G on Query { ...F }",
+                "{ ...F } fragment F on Query { user { ... on User { ...F } } }" })
+        void whenUnknownOrCyclicSpreadThenNoPartialMetrics(String query) {
+            assertInvalidAnalysis(GraphQLFunctionLibrary.analyzeQuery(Value.of(query)));
+        }
+
+        @Test
+        @DisplayName("Schema validation rejects a missing fragment even at the end of a long chain")
+        void whenDeepChainEndsInUnknownSpreadThenValidationFails() {
+            val query = new StringBuilder("{ ...F0 }");
+            for (int i = 0; i < 1400; i++) {
+                query.append(" fragment F").append(i).append(" on Query { ...F").append(i + 1).append(" }");
+            }
+
+            assertInvalidAnalysis(GraphQLFunctionLibrary.validateQuery(Value.of(query.toString()),
+                    Value.of("type Query { id: ID }")));
+        }
+
+        @ParameterizedTest(name = "Validate against schema = {0}")
+        @ValueSource(booleans = { true, false })
+        @DisplayName("A fragment expansion of exactly 512 KiB includes every field")
+        void whenExpansionReachesLimitThenAllOccurrencesCount(boolean validate) {
+            val result = inspectExpansion(validate, "");
+
+            assertThat(result).isInstanceOfSatisfying(ObjectValue.class, query -> assertThat(query)
+                    .containsEntry("valid", Value.TRUE).containsEntry("fieldCount", Value.of(513)));
+        }
+
+        @ParameterizedTest(name = "Validate against schema = {0}")
+        @ValueSource(booleans = { true, false })
+        @DisplayName("One extra byte across the expanded fragments invalidates the query")
+        void whenExpansionExceedsLimitByOneByteThenRejectQuery(boolean validate) {
+            assertExpansionLimitExceeded(inspectExpansion(validate, "x"));
+        }
+
+        @Test
+        @DisplayName("Repeated directive arguments share the expansion budget across operations")
+        void whenDirectivePayloadExceedsLimitThenRejectQuery() {
+            val query = """
+                    query A { ...F }
+                    query B { ...F }
+                    fragment F on Query { id @tag(value: "payload") }
+                    """.replace("payload", "x".repeat(256 * 1024));
+
+            assertExpansionLimitExceeded(GraphQLFunctionLibrary.analyzeQuery(Value.of(query)));
+        }
+
+        private static Value inspectExpansion(boolean validate, String extra) {
+            // Each compact branch takes 13 bytes. The tail fills the gap left by the last branch.
+            val query = new StringBuilder("{ ...F0 ...Tail }");
+            for (int i = 0; i < 9; i++) {
+                query.append(" fragment F").append(i).append(" on Query { ...F").append(i + 1).append(" ...F")
+                        .append(i + 1).append(" }");
+            }
+            val document = Value.of(query + " fragment F9 on Query { " + "x".repeat(1024 - 13 - 5) + ":id }"
+                    + " fragment Tail on Query { lastPage" + extra + ":id }");
+            return validate ? GraphQLFunctionLibrary.validateQuery(document, Value.of("type Query { id: ID }"))
+                    : GraphQLFunctionLibrary.analyzeQuery(document);
+        }
+    }
+
+    private static void assertExpansionLimitExceeded(Value result) {
+        val message = GraphQLFunctionLibrary.ERROR_FRAGMENT_EXPANSION_TOO_LARGE.formatted(512 * 1024);
+        assertThat(assertInvalidAnalysis(result))
+                .containsExactly(Value.of(GraphQLFunctionLibrary.ERROR_QUERY_PARSE_FAILED.formatted(message)));
+    }
+
+    private static ArrayValue assertInvalidAnalysis(Value result) {
+        assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
+                query -> assertThat(query).containsEntry("valid", Value.FALSE).containsEntry("fieldCount", Value.of(0))
+                        .containsEntry("fields", Value.ofArray()).containsEntry("depth", Value.of(0))
+                        .containsEntry("complexity", Value.of(0))
+                        .satisfies(actual -> assertThat((ArrayValue) actual.get("errors")).isNotEmpty()));
+        return (ArrayValue) ((ObjectValue) result).get("errors");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -1307,34 +1460,10 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
-    @DisplayName("Wide acyclic fragment lattice does not cause exponential blow-up")
-    void whenWideAcyclicFragmentLatticeThenCompletesInLinearTime() throws InterruptedException {
-        val query    = buildDiamondFragmentLattice(120);
-        val executor = Executors.newSingleThreadExecutor(runnable -> {
-                         val thread = new Thread(runnable, "graphql-lattice-analysis");
-                         thread.setDaemon(true);
-                         return thread;
-                     });
-        try {
-            val         future = executor.submit(() -> GraphQLFunctionLibrary.analyzeQuery(Value.of(query)));
-            final Value result;
-            try {
-                result = future.get(5, TimeUnit.SECONDS);
-            } catch (TimeoutException timeout) {
-                future.cancel(true);
-                throw new AssertionError(
-                        "Circular-fragment detection did not complete in 5s on a wide acyclic lattice; "
-                                + "the algorithm scales exponentially.",
-                        timeout);
-            } catch (ExecutionException execution) {
-                throw new AssertionError("Analysis failed unexpectedly.", execution.getCause());
-            }
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
-            assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
-                    actual -> assertThat(actual.get("security").get("hasCircularFragments").asBoolean()).isFalse());
-        } finally {
-            executor.shutdownNow();
-        }
+    @Timeout(5)
+    @DisplayName("A wide acyclic fragment graph exceeds the expansion limit")
+    void whenWideAcyclicFragmentGraphThenRejectQuery() {
+        assertExpansionLimitExceeded(GraphQLFunctionLibrary.analyzeQuery(Value.of(buildDiamondFragmentLattice(120))));
     }
 
     private static String buildDiamondFragmentLattice(int levels) {

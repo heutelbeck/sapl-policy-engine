@@ -179,6 +179,7 @@
 
 ## Fixes and improvements
 
+- `graphql.analyzeQuery` and `graphql.validateQuery` now count fields and security metrics at every use of a named fragment. Before, a query could hide a field such as `ssn` from a policy by selecting it in a fragment.
 - The MQTT PIP shares a connection only between streams whose settings and credentials for the MQTT broker are all equal, and unsubscribes a topic filter with its last stream.
 - An MQTT user name or password that MQTT cannot carry gives an error that no longer repeats the user name.
 - A PIP connection survives a change of the PDP configuration if the attribute is unchanged.
