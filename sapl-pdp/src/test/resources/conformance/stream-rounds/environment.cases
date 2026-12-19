@@ -1,0 +1,125 @@
+Evaluation of streaming expressions against complete input maps for individual rounds.
+
+=== live environment read
+<room.a>
+---
+given
+result pending
+reads room.a@0
+given room.a=undefined
+result undefined
+reads room.a@0
+given room.a=null
+result null
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+given room.a=true
+result true
+reads room.a@0
+
+=== lazy conjunction
+<room.a> && <room.b>
+---
+given
+result pending
+reads room.a@0
+given room.a=true
+result pending
+reads room.a@0 room.b@12
+given room.a=false room.b=true
+result false
+reads room.a@0
+given room.a=true room.b=true
+result true
+reads room.a@0 room.b@12
+given room.a=error room.b=false
+result false
+reads room.a@0 room.b@12
+given room.a=error
+result pending
+reads room.a@0 room.b@12
+
+=== eager conjunction
+<room.a> & <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.a=true
+result pending
+reads room.a@0 room.b@11
+given room.a=false
+result false
+reads room.a@0 room.b@11
+given room.a=true room.b=true
+result true
+reads room.a@0 room.b@11
+given room.a=error room.b=false
+result false
+reads room.a@0 room.b@11
+given room.a=null
+result pending
+reads room.a@0 room.b@11
+
+=== lazy disjunction
+<room.a> || <room.b>
+---
+given
+result pending
+reads room.a@0
+given room.a=false
+result pending
+reads room.a@0 room.b@12
+given room.a=true room.b=false
+result true
+reads room.a@0
+given room.a=false room.b=false
+result false
+reads room.a@0 room.b@12
+given room.a=null room.b=false
+result error
+reads room.a@0 room.b@12
+
+=== eager disjunction
+<room.a> | <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.a=false
+result pending
+reads room.a@0 room.b@11
+given room.b=true
+result true
+reads room.a@0 room.b@11
+given room.a=false room.b=false
+result false
+reads room.a@0 room.b@11
+given room.a=error room.b=true
+result true
+reads room.a@0 room.b@11
+
+=== head and live references
+<room.a> & |<room.a> & <room.a>
+---
+given
+result pending
+reads ^room.a@11 room.a@0 room.a@23
+given room.a=true ^room.a=false
+result false
+reads ^room.a@11 room.a@0 room.a@23
+given room.a=false ^room.a=true
+result false
+reads ^room.a@11 room.a@0 room.a@23
+
+=== pure operand dominates an eager stream
+subject == null & <room.a>
+---
+given
+result false
+reads
+given room.a=true
+result false
+reads

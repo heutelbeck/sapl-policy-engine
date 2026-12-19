@@ -1,0 +1,957 @@
+Fixed expression rounds. The Java engine supplies every result and reached source occurrence.
+
+=== array
+[1, <room.a>, <room.b>, <room.a>]
+---
+given
+result pending
+reads room.a@24 room.a@4 room.b@14
+given room.b=error
+result error
+reads room.a@24 room.a@4 room.b@14
+given room.a=error room.b=error
+result error
+reads room.a@24 room.a@4 room.b@14
+given room.a=undefined room.b=null
+result [1,null]
+reads room.a@24 room.a@4 room.b@14
+given room.a=3 room.b=4
+result [1,3,4,3]
+reads room.a@24 room.a@4 room.b@14
+given room.a="x" room.b="y"
+result [1,"x","y","x"]
+reads room.a@24 room.a@4 room.b@14
+
+=== object
+{"x": <room.a>, "y": <room.b>}
+---
+given
+result pending
+reads room.a@6 room.b@21
+given room.b=error
+result error
+reads room.a@6 room.b@21
+given room.a=error room.b=error
+result error
+reads room.a@6 room.b@21
+given room.a=undefined room.b=null
+result {"y":null}
+reads room.a@6 room.b@21
+given room.a=3 room.b=4
+result {"x":3,"y":4}
+reads room.a@6 room.b@21
+given room.a="x" room.b="y"
+result {"x":"x","y":"y"}
+reads room.a@6 room.b@21
+
+=== function
+string.concat("pre", <room.a>, <room.b>)
+---
+given
+result pending
+reads room.a@21 room.b@31
+given room.b=error
+result pending
+reads room.a@21 room.b@31
+given room.a=error room.b=error
+result error
+reads room.a@21 room.b@31
+given room.a=undefined room.b=null
+result error
+reads room.a@21 room.b@31
+given room.a=3 room.b=4
+result error
+reads room.a@21 room.b@31
+given room.a="x" room.b="y"
+result "prexy"
+reads room.a@21 room.b@31
+
+=== binary +
+<room.a> + <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result 6
+reads room.a@0 room.b@11
+
+=== binary -
+<room.a> - <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result 0
+reads room.a@0 room.b@11
+
+=== binary *
+<room.a> * <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result 9
+reads room.a@0 room.b@11
+
+=== binary /
+<room.a> / <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result 1
+reads room.a@0 room.b@11
+
+=== binary %
+<room.a> % <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result 0
+reads room.a@0 room.b@11
+
+=== binary ==
+<room.a> == <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@12
+given room.b=error
+result error
+reads room.a@0 room.b@12
+given room.a=error
+result error
+reads room.a@0 room.b@12
+given room.a=3 room.b=3
+result true
+reads room.a@0 room.b@12
+
+=== binary !=
+<room.a> != <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@12
+given room.b=error
+result error
+reads room.a@0 room.b@12
+given room.a=error
+result error
+reads room.a@0 room.b@12
+given room.a=3 room.b=3
+result false
+reads room.a@0 room.b@12
+
+=== binary <
+<room.a> < <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result false
+reads room.a@0 room.b@11
+
+=== binary <=
+<room.a> <= <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@12
+given room.b=error
+result error
+reads room.a@0 room.b@12
+given room.a=error
+result error
+reads room.a@0 room.b@12
+given room.a=3 room.b=3
+result true
+reads room.a@0 room.b@12
+
+=== binary >
+<room.a> > <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=3 room.b=3
+result false
+reads room.a@0 room.b@11
+
+=== an attribute compared with zero
+<test.a> > 0
+---
+given
+result pending
+reads test.a@0
+given test.a=1
+result true
+reads test.a@0
+given test.a=false
+result error
+reads test.a@0
+given test.a=error
+result error
+reads test.a@0
+
+=== binary >=
+<room.a> >= <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@12
+given room.b=error
+result error
+reads room.a@0 room.b@12
+given room.a=error
+result error
+reads room.a@0 room.b@12
+given room.a=3 room.b=3
+result true
+reads room.a@0 room.b@12
+
+=== binary ^
+<room.a> ^ <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@11
+given room.a=7
+result error
+reads room.a@0 room.b@11
+given room.b=7
+result error
+reads room.a@0 room.b@11
+given room.b=true
+result pending
+reads room.a@0 room.b@11
+given room.b=error
+result error
+reads room.a@0 room.b@11
+given room.a=error
+result error
+reads room.a@0 room.b@11
+given room.a=false room.b=true
+result true
+reads room.a@0 room.b@11
+
+=== binary in
+<room.a> in <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@12
+given room.b=error
+result error
+reads room.a@0 room.b@12
+given room.a=error
+result error
+reads room.a@0 room.b@12
+given room.a=3 room.b=[3]
+result true
+reads room.a@0 room.b@12
+
+=== binary any in
+<room.a> any in <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@16
+given room.b=error
+result error
+reads room.a@0 room.b@16
+given room.a=error
+result error
+reads room.a@0 room.b@16
+given room.a=[2,3] room.b=[3]
+result true
+reads room.a@0 room.b@16
+
+=== binary all in
+<room.a> all in <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@16
+given room.b=error
+result error
+reads room.a@0 room.b@16
+given room.a=error
+result error
+reads room.a@0 room.b@16
+given room.a=[2,3] room.b=[3]
+result false
+reads room.a@0 room.b@16
+
+=== binary has
+<room.a> has <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@13
+given room.b=error
+result error
+reads room.a@0 room.b@13
+given room.a=error
+result error
+reads room.a@0 room.b@13
+given room.a={"x":null} room.b="x"
+result true
+reads room.a@0 room.b@13
+
+=== binary has any
+<room.a> has any <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@17
+given room.b=error
+result error
+reads room.a@0 room.b@17
+given room.a=error
+result error
+reads room.a@0 room.b@17
+given room.a={"x":null} room.b=["x"]
+result true
+reads room.a@0 room.b@17
+
+=== binary has all
+<room.a> has all <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@17
+given room.b=error
+result error
+reads room.a@0 room.b@17
+given room.a=error
+result error
+reads room.a@0 room.b@17
+given room.a={"x":null} room.b=["x"]
+result true
+reads room.a@0 room.b@17
+
+=== binary =~
+<room.a> =~ <room.b>
+---
+given
+result pending
+reads room.a@0 room.b@12
+given room.b=error
+result error
+reads room.a@0 room.b@12
+given room.a=error
+result error
+reads room.a@0 room.b@12
+given room.a="abc" room.b="a.*"
+result true
+reads room.a@0 room.b@12
+
+=== three operands &
+<room.a> & <room.b> & <room.c>
+---
+given
+result pending
+reads room.a@0 room.b@11 room.c@22
+given room.a=error room.b=false
+result false
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.c=error
+result pending
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.b=false room.c=true
+result false
+reads room.a@0 room.b@11 room.c@22
+given room.a=3 room.b=4 room.c=2
+result error
+reads room.a@0 room.b@11 room.c@22
+
+=== three operands |
+<room.a> | <room.b> | <room.c>
+---
+given
+result pending
+reads room.a@0 room.b@11 room.c@22
+given room.a=error room.b=false
+result pending
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.c=error
+result true
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.b=false room.c=true
+result true
+reads room.a@0 room.b@11 room.c@22
+given room.a=3 room.b=4 room.c=2
+result error
+reads room.a@0 room.b@11 room.c@22
+
+=== three operands &&
+<room.a> && <room.b> && <room.c>
+---
+given
+result pending
+reads room.a@0
+given room.a=error room.b=false
+result false
+reads room.a@0 room.b@12
+given room.a=true room.c=error
+result pending
+reads room.a@0 room.b@12
+given room.a=true room.b=false room.c=true
+result false
+reads room.a@0 room.b@12
+given room.a=3 room.b=4 room.c=2
+result error
+reads room.a@0 room.b@12 room.c@24
+
+=== three operands ||
+<room.a> || <room.b> || <room.c>
+---
+given
+result pending
+reads room.a@0
+given room.a=error room.b=false
+result pending
+reads room.a@0 room.b@12 room.c@24
+given room.a=true room.c=error
+result true
+reads room.a@0
+given room.a=true room.b=false room.c=true
+result true
+reads room.a@0
+given room.a=3 room.b=4 room.c=2
+result error
+reads room.a@0 room.b@12 room.c@24
+
+=== three operands ^
+<room.a> ^ <room.b> ^ <room.c>
+---
+given
+result pending
+reads room.a@0 room.b@11 room.c@22
+given room.c=7
+result error
+reads room.a@0 room.b@11 room.c@22
+given room.a=error room.b=false
+result error
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.c=error
+result error
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.b=false room.c=true
+result false
+reads room.a@0 room.b@11 room.c@22
+given room.a=3 room.b=4 room.c=2
+result error
+reads room.a@0 room.b@11 room.c@22
+
+=== three operands *
+<room.a> * <room.b> * <room.c>
+---
+given
+result pending
+reads room.a@0 room.b@11 room.c@22
+given room.a=error room.b=false
+result error
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.c=error
+result error
+reads room.a@0 room.b@11 room.c@22
+given room.a=true room.b=false room.c=true
+result error
+reads room.a@0 room.b@11 room.c@22
+given room.a=3 room.b=4 room.c=2
+result 24
+reads room.a@0 room.b@11 room.c@22
+
+=== pure product fails before stream
+<room.a> * subject * 2
+---
+given
+result error
+reads
+given room.a=3
+result error
+reads
+
+=== non-Boolean subscription element decides binary XOR before the finder
+subject ^ <room.a>
+---
+given
+result error
+reads room.a@10
+
+=== non-Boolean subscription element decides n-ary XOR before the finders
+<room.a> ^ subject ^ <room.b>
+---
+given
+result error
+reads room.a@0 room.b@21
+
+=== partial constant product
+3 * <room.a> * 2
+---
+given
+result pending
+reads room.a@4
+given room.a=4
+result 24
+reads room.a@4
+
+=== unary minus
+-<room.a>
+---
+given
+result pending
+reads room.a@1
+given room.a=7
+result -7
+reads room.a@1
+given room.a=true
+result error
+reads room.a@1
+given room.a=error
+result error
+reads room.a@1
+
+=== unary not
+!<room.a>
+---
+given
+result pending
+reads room.a@1
+given room.a=false
+result true
+reads room.a@1
+given room.a=error
+result error
+reads room.a@1
+
+=== compiled regex
+<room.a> =~ "a.*"
+---
+given
+result pending
+reads room.a@0
+given room.a="abc"
+result true
+reads room.a@0
+given room.a=7
+result false
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection key
+<room.a>.x
+---
+given
+result pending
+reads room.a@0
+given room.a={"x":2}
+result 2
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection index
+<room.a>[0]
+---
+given
+result pending
+reads room.a@0
+given room.a=[3,7]
+result 3
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection wildcard
+<room.a>.*
+---
+given
+result pending
+reads room.a@0
+given room.a={"x":2}
+result [2]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection slice
+<room.a>[1:3]
+---
+given
+result pending
+reads room.a@0
+given room.a=[0,1,2]
+result [1,2]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection expression
+<room.a>[(1)]
+---
+given
+result pending
+reads room.a@0
+given room.a=[3,7]
+result 7
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection condition
+<room.a>[?(@ > 1)]
+---
+given
+result pending
+reads room.a@0
+given room.a=[0,3]
+result [3]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection recursive key
+<room.a>..x
+---
+given
+result pending
+reads room.a@0
+given room.a=[{"x":3}]
+result [3]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection recursive index
+<room.a>..[0]
+---
+given
+result pending
+reads room.a@0
+given room.a=[[3]]
+result [[3],3]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection recursive wildcard
+<room.a>..*
+---
+given
+result pending
+reads room.a@0
+given room.a=[{"x":3}]
+result [{"x":3},3]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection index union
+<room.a>[0,2]
+---
+given
+result pending
+reads room.a@0
+given room.a=[1,2,3]
+result [1,3]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== selection key union
+<room.a>["x","y"]
+---
+given
+result pending
+reads room.a@0
+given room.a={"y":2,"x":3}
+result [3,2]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== bound template
+<room.a> :: (@ + #)
+---
+given
+result pending
+reads room.a@0
+given room.a=[3,7]
+result [3,8]
+reads room.a@0
+given room.a=undefined
+result undefined
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== constant template
+<room.a> :: 5
+---
+given
+result pending
+reads room.a@0
+given room.a={"x":1,"y":2}
+result [5,5]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== extended filter
+<room.a> |- { @.x : filter.replace(3) }
+---
+given
+result pending
+reads room.a@0
+given room.a={"x":2,"y":1}
+result {"x":3,"y":1}
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== each with a relative value
+<room.a> |- each filter.replace(@ + #)
+---
+given
+result pending
+reads room.a@0
+given room.a=[3,5]
+result [3,6]
+reads room.a@0
+given room.a=error
+result error
+reads room.a@0
+
+=== each with a streaming replacement
+<room.a> |- each filter.replace(<room.b>)
+---
+given
+result pending
+reads room.a@0
+given room.a=[]
+result []
+reads room.a@0
+given room.a=[1,2]
+result pending
+reads room.a@0 room.b@32 room.b@32
+given room.a=[1,2] room.b=null
+result [null,null]
+reads room.a@0 room.b@32 room.b@32
+given room.a={"a":1,"b":2} room.b=undefined
+result {}
+reads room.a@0 room.b@32 room.b@32
+given room.a=[1,2] room.b=error
+result error
+reads room.a@0 room.b@32 room.b@32
+
+=== ordered finder arguments
+<room.outer(<room.a>, <room.b>)>
+---
+given
+result pending
+reads room.a@12 room.b@22
+given room.a=error
+result error
+reads room.a@12 room.b@22
+given room.a=null room.b=undefined
+result pending
+reads room.a@12 room.b@22 room.outer@0
+
+=== finder called on observed entity
+<room.a>.<room.outer(<room.b>)>
+---
+given
+result pending
+reads room.a@0 room.b@21
+given room.a=undefined
+result error
+reads room.a@0 room.b@21
+given room.a=null room.b=2
+result pending
+reads room.a@0 room.b@21 room.outer@8
+given room.a=error room.b=error
+result error
+reads room.a@0 room.b@21
+
+=== nested receiver then selection
+<room.a>.<room.outer>.x
+---
+given
+result pending
+reads room.a@0
+given room.a=1
+result pending
+reads room.a@0 room.outer@8
+
+=== parenthesized finder
+(<room.a>)
+---
+given
+result pending
+reads room.a@1
+given room.a=1
+result 1
+reads room.a@1
+
+=== finder on a path in a container
+[ (subject.<room.outer>).x, <room.b> ]
+---
+given
+result pending
+reads room.b@28 room.outer@10
+given room.b=4
+result pending
+reads room.b@28 room.outer@10
+
+=== relative finder on each array element
+<room.a> |- each filter.replace(@.<room.role(#)>)
+---
+given
+result pending
+reads room.a@0
+given room.a=[7,8]
+result pending
+reads room.a@0 room.role@33 room.role@33
+given room.a=[7,8] @7.<room.role(0)>="user" @8.<room.role(1)>="admin"
+result ["user","admin"]
+reads room.a@0 room.role@33 room.role@33
+given room.a=[7,8] @7.<room.role(0)>=error
+result error
+reads room.a@0 room.role@33 room.role@33
+given room.a=[7,8] @8.<room.role(1)>=undefined
+result pending
+reads room.a@0 room.role@33 room.role@33
+
+=== relative finder on object values
+<room.a> |- each filter.replace(@.<room.role(#)>)
+---
+given room.a={"x":7,"y":8} @7.<room.role("x")>=1 @8.<room.role("y")>=2
+result {"x":1,"y":2}
+reads room.a@0 room.role@33 room.role@33
+given room.a={"x":7,"y":8} @7.<room.role("x")>=undefined @8.<room.role("y")>=null
+result {"y":null}
+reads room.a@0 room.role@33 room.role@33
+
+=== scalar each has an unbound location
+<room.a> |- each filter.replace(@.<room.role(#)>)
+---
+given room.a=7 @7.<room.role(undefined)>=true
+result true
+reads room.a@0 room.role@33
+
+=== head read with options and positional undefined
+|<room.outer(<room.a>,undefined)[{"fresh":true}]>
+---
+given room.a=2 @|<room.outer(2,undefined)[{"fresh":true}]>=false
+result false
+reads ^room.outer@0
+given room.a=3 @|<room.outer(2,undefined)[{"fresh":true}]>=false
+result pending
+reads ^room.outer@0 room.a@13
+
+=== distinct live and head reads with an entity and options
+[null.<room.outer>,null.|<room.outer>,null.<room.outer[{"fresh":true}]>]
+---
+given @null.<room.outer>=1 @null.|<room.outer>=2 @null.<room.outer[{"fresh":true}]>=3
+result [1,2,3]
+reads ^room.outer@23 room.outer@42 room.outer@5
+
+=== pure positional input and dynamic nested finder
+[subject, <room.outer(action,<room.a>)>]
+---
+given room.a=2 @<room.outer("testAction",2)>=false
+result ["testSubject",false]
+reads room.a@29 room.outer@10
+
+=== spaced receiver step
+(7) .  <room.outer>
+---
+given @7.<room.outer>=true
+result true
+reads room.outer@4
+
+=== repeated negation checks each available finder value once
+!(!(!(!<room.a>)))
+---
+given
+result pending
+reads room.a@7
+given room.a=7
+result error
+reads room.a@7
+given room.a=false
+result false
+reads room.a@7
+given room.a=true
+result true
+reads room.a@7
+given room.a=error
+result error
+reads room.a@7
