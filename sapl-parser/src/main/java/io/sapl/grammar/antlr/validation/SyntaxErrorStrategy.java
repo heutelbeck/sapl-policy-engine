@@ -84,7 +84,8 @@ final class SyntaxErrorStrategy extends DefaultErrorStrategy {
         if (tokens == null) {
             tokens = DocumentTokens.of(stream);
         }
-        val diagnosis = diagnose(new Refusal(syntax.expectation(expected), tokens, refused, expected, context));
+        val accepted  = syntax.acceptedAt(context, expected);
+        val diagnosis = diagnose(new Refusal(syntax.expectation(accepted), tokens, refused, accepted, context));
         val reach     = diagnosis.leavesTheRestUnread() ? Reach.ALL_ERRORS_TO_THE_END : Reach.PART;
         report.accept(LocatedError.at(diagnosis.marked(), diagnosis.offendingText(), diagnosis.message(), Finder.PARSER,
                 reach));

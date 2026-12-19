@@ -25,6 +25,7 @@ import java.util.List;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
 
+import io.sapl.grammar.antlr.SAPLParser.ArraySlicingStepContext;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -182,6 +183,29 @@ class SaplTokens {
     /** A keyword after which a new part of a document starts. */
     static boolean startsAPart(int type) {
         return startsAPolicyPart(type) || type == IMPORT || type == SCHEMA || type == SET || type == POLICY;
+    }
+
+    /**
+     * The tokens that can follow the parts a slice has: a further part or the
+     * closing ']'.
+     *
+     * @param slice the slice as far as it is written
+     * @return the tokens that can follow
+     */
+    static IntervalSet admittedAfter(ArraySlicingStepContext slice) {
+        if (slice.stepValue != null) {
+            return IntervalSet.of(RBRACKET);
+        }
+        if (slice.COLON().size() == 2) {
+            return new IntervalSet(MINUS, NUMBER);
+        }
+        if (slice.SUBTEMPLATE() != null) {
+            return new IntervalSet(MINUS, RBRACKET, NUMBER);
+        }
+        if (slice.to != null) {
+            return new IntervalSet(COLON, RBRACKET);
+        }
+        return new IntervalSet(MINUS, COLON, RBRACKET, NUMBER);
     }
 
 }

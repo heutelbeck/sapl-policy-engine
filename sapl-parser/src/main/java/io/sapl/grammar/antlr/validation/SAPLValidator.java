@@ -57,12 +57,12 @@ import lombok.val;
 public class SAPLValidator {
 
     public static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET      = "Attribute finder in filter target. A target selects parts of the value that is being filtered. Remove the attribute finder.";
-    public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute access is forbidden in schema expressions.";
-    public static final String ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = "The escape sequence '%s' denotes a bidirectional control character, which is not allowed in a text or a name.";
+    public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute finder in schema. Schemas are evaluated without access to policy information points. Remove the attribute finder.";
+    public static final String ERROR_ESCAPED_BIDIRECTIONAL_CONTROL   = "Escaped bidirectional control character. The escape '%s' denotes a character that can make a text display differently from how it is evaluated. Remove it.";
     public static final String ERROR_INDEX_NOT_WHOLE                 = "Invalid index '%s'. An index is a whole number, written without fraction and exponent.";
     public static final String ERROR_INDEX_TOO_LARGE                 = "Index too large. The index '%s' must be between %d and %d.";
     public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
-    public static final String ERROR_LONE_SURROGATE_ESCAPE           = "The escape sequence '%s' denotes one half of a surrogate pair, which is no character without the other half.";
+    public static final String ERROR_LONE_SURROGATE_ESCAPE           = "Incomplete surrogate pair. The escape '%s' is one half of a surrogate pair and not a character on its own. Add the second half, for example '\\uD83D\\uDE00', or remove it.";
 
     /**
      * Validates a SAPL document parse tree.

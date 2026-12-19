@@ -81,7 +81,10 @@ public final class SyntaxErrorReporter {
 
     /**
      * Attaches a reporter to the lexer and the parser of a document in a language
-     * parsed with ANTLR. Call it before the tokens are read.
+     * parsed with ANTLR. Call it before the tokens are read. From then on the lexer
+     * counts a carriage return, a line feed and both together each as one line
+     * break, so that the lines and columns of all tokens are those an editor
+     * shows.
      *
      * @param lexer the lexer of the document
      * @param parser the parser of the document, reading the tokens of the lexer
@@ -95,6 +98,7 @@ public final class SyntaxErrorReporter {
             throw new IllegalArgumentException(ERROR_UNBUFFERED_TOKEN_STREAM);
         }
         val reporter = new SyntaxErrorReporter(syntax, stream);
+        lexer.setInterpreter(new LexerLineBreaks(lexer));
         lexer.removeErrorListeners();
         lexer.addErrorListener(new BaseErrorListener() {
             @Override

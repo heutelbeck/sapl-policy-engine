@@ -200,6 +200,8 @@
 - An error of a function carries the location of the call.
 - A document with bidirectional control characters is refused with an error at each of them that names the character, its line and its column, instead of one error without a position. A bundle names every document that holds such a character.
 - A syntax error or validation error of a document names its column counted from 1, like its line. Before, most of them counted the column from 0.
+- Syntax errors in SAPL and SAPLtest documents name the mistake in plain words and how to fix it, in the compiler, the test runner and the language server, as `Missing ';'. Terminate this statement with ';'.` instead of the raw messages of the parser. A mistake is reported once, without the errors that only follow from it.
+- Lines that end with a carriage return alone count as lines, as those that end with a line feed or with both, so the line and column of an error in such a document are those an editor shows.
 - Two imports under the same name are an import conflict whose error proposes an alias, as `import clock.now as clockNow`. The same import written twice is a `Duplicate import` to remove.
 - The error for a call that matches no function, or several equally well, names the function and the number of arguments. It no longer shows the values of the arguments.
 - A policy nested too deeply is refused, and a decision that overflows the stack is INDETERMINATE.

@@ -53,6 +53,7 @@ class SyntaxErrorMessages {
             Unknown escape '%s'. To write a backslash, use '\\\\'. The escape sequences are \\" \\' \\\\ \\/ \\b \\f \\n \\r \\t and \\uXXXX.""";
     static final String ERROR_INVALID_ESCAPE_IN_NAME                = """
             Unknown escape '%s'. To write a backslash, use '\\\\'. The escape sequences are \\` \\" \\' \\\\ \\/ \\b \\f \\n \\r \\t and \\uXXXX.""";
+    static final String ERROR_INVALID_NAME                          = "Invalid name '%s'. Names consist of the letters a-z and A-Z, digits, '_' and '$'.";
     static final String ERROR_INVALID_OBJECT_KEY                    = "Invalid object key. An object key must be a string or a name, for example: { \"type\": \"log\" }";
     static final String ERROR_INVALID_SUBSCRIPT                     = "Invalid subscript. Possible are an index [0], a key [\"name\"], all elements [*], a slice [0:2], an expression [(i)] and a condition [?(@ > 1)].";
     static final String ERROR_INVISIBLE_CHARACTER                   = "Invisible character. The document contains the character U+%04X%s. Replace it with a normal space.";

@@ -19,6 +19,7 @@ package io.sapl.compiler.document;
 
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -44,6 +45,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ReservedIdentifiers.RESERVED_IDENTIFIERS;
+import static io.sapl.api.model.ReservedIdentifiers.SUBSCRIPTION_IDENTIFIERS;
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_IN_FILTER_TARGET;
@@ -62,10 +64,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     static final String ERROR_DUPLICATE_IMPORT             = "Duplicate import. '%s' is already imported. Remove this import.";
     static final String ERROR_IMPORT_CONFLICT              = "Import conflict. The name '%1$s' already stands for '%2$s'. "
             + "Import '%3$s' under another name, for example: import %3$s as %4$s";
-    static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
-    static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
-    static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
-    static final String ERROR_RESERVED_VARIABLE_NAME       = "The name '%s' is reserved and cannot be the name of a variable.";
+    static final String ERROR_INVALID_QUALIFIED_NAME       = "Name too long. A function or attribute finder is named 'library.name'. '%s' has %s parts.";
+    static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Number too long. The number has %d characters. At most %d characters are allowed.";
+    static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Number out of range. '%s' is outside the range of numbers. A number is less than 1e%d in magnitude and has at most %d digits after its decimal point.";
+    static final String ERROR_RESERVED_RELATIVE_NAME       = "Reserved name '%s'. The name is bound while a filter, a condition step or a subtemplate is evaluated. Choose another name for the variable.";
+    static final String ERROR_RESERVED_SUBSCRIPTION_NAME   = "Reserved name '%s'. The name is bound by the authorization subscription. Choose another name for the variable.";
     static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context %s. The visitor method is not implemented.";
     static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
     static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
@@ -79,10 +82,14 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = "Unknown subscription element.";
     static final String ERROR_UNKNOWN_SUBSCRIPT_TYPE       = "Unknown subscript type: %s.";
     static final String ERROR_UNKNOWN_VOTING_MODE          = "Unknown voting mode.";
-    static final String ERROR_UNRESOLVED_REFERENCE         = "Unresolved reference '%s': not imported and not fully qualified.";
+    static final String ERROR_UNRESOLVED_REFERENCE         = "Name '%1$s' not imported. Write it together with its library as 'library.%1$s', or import it at the top of the document.";
 
     /** Caps numeric literal length to bound BigDecimal construction cost. */
-    private static final int MAX_NUMBER_LITERAL_LENGTH = 1000;
+    static final int MAX_NUMBER_LITERAL_LENGTH = 1000;
+
+    /** The counts from zero to ten in words. */
+    private static final List<String> COUNT_WORDS = List.of("zero", "one", "two", "three", "four", "five", "six",
+            "seven", "eight", "nine", "ten");
 
     private static final Map<BinaryOperatorType, BinaryOperatorType> NEGATION_MAP = Map.of(BinaryOperatorType.EQ,
             BinaryOperatorType.NE, BinaryOperatorType.NE, BinaryOperatorType.EQ, BinaryOperatorType.LT,
@@ -136,7 +143,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     public SaplDocument visitSapl(SaplContext ctx) {
         // Parse imports and build import map
         val imports = ctx.importStatement().stream().map(this::visitImportStatement).toList();
-        this.importMap      = buildImportMap(imports);
+        this.importMap      = buildImportMap(ctx.importStatement(), imports);
         this.currentImports = imports;
 
         // Parse schemas
@@ -167,24 +174,38 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return document;
     }
 
-    private Map<String, List<String>> buildImportMap(List<Import> imports) {
+    /**
+     * The short names of the imports. A second import under a taken name is
+     * marked at what takes the name: its alias, or its imported name where it has
+     * no alias.
+     */
+    private Map<String, List<String>> buildImportMap(List<ImportStatementContext> statements, List<Import> imports) {
         val map        = new HashMap<String, List<String>>();
         val importedBy = new HashMap<String, Import>();
-        for (val imp : imports) {
+        for (var index = 0; index < imports.size(); index++) {
+            val imp       = imports.get(index);
+            val statement = statements.get(index);
             val shortName = imp.effectiveName();
             val existing  = importedBy.get(shortName);
             if (existing != null && existing.fullName().equals(imp.fullName())) {
-                throw new SaplCompilerException(ERROR_DUPLICATE_IMPORT.formatted(imp.fullName()), imp.location());
+                throw new SaplCompilerException(ERROR_DUPLICATE_IMPORT.formatted(imp.fullName()),
+                        importedName(statement));
             }
             if (existing != null) {
+                val takesTheName = statement.functionAlias != null ? fromContext(statement.functionAlias)
+                        : importedName(statement);
                 throw new SaplCompilerException(
                         ERROR_IMPORT_CONFLICT.formatted(shortName, existing.fullName(), imp.fullName(), aliasFor(imp)),
-                        imp.location());
+                        takesTheName);
             }
             map.put(shortName, List.of(imp.libraryName(), imp.functionName()));
             importedBy.put(shortName, imp);
         }
         return map;
+    }
+
+    private static SourceLocation importedName(ImportStatementContext statement) {
+        return SourceLocation.spanning(fromContext(statement.libSteps.getFirst()), fromContext(statement.functionName));
     }
 
     /**
@@ -318,8 +339,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     @Override
     public VariableDefinition visitValueDefinition(ValueDefinitionContext ctx) {
         val name = unquoteString(ctx.name.getText());
+        if (SUBSCRIPTION_IDENTIFIERS.contains(name)) {
+            throw new SaplCompilerException(ERROR_RESERVED_SUBSCRIPTION_NAME.formatted(name), fromContext(ctx.name));
+        }
         if (RESERVED_IDENTIFIERS.contains(name)) {
-            throw new SaplCompilerException(ERROR_RESERVED_VARIABLE_NAME.formatted(name), fromContext(ctx));
+            throw new SaplCompilerException(ERROR_RESERVED_RELATIVE_NAME.formatted(name), fromContext(ctx.name));
         }
         val value   = expr(ctx.eval);
         val schemas = ctx.schemaVarExpression.stream().map(this::expr).toList();
@@ -743,12 +767,17 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         try {
             val value = Value.of(new BigDecimal(text));
             if (value instanceof ErrorValue) {
-                throw new SaplCompilerException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text), fromContext(ctx));
+                throw new SaplCompilerException(outOfRange(text), fromContext(ctx));
             }
             return new Literal(value, fromContext(ctx));
         } catch (NumberFormatException e) {
-            throw new SaplCompilerException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text), e, fromContext(ctx));
+            throw new SaplCompilerException(outOfRange(text), e, fromContext(ctx));
         }
+    }
+
+    private static String outOfRange(String literal) {
+        return ERROR_NUMBER_NOT_REPRESENTABLE.formatted(literal,
+                NumberValueLimits.MAX_DIGITS + NumberValueLimits.MAX_SCALE, NumberValueLimits.MAX_SCALE);
     }
 
     @Override
@@ -870,7 +899,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         val parts = ctx.idFragment.stream().map(this::idText).toList();
         val loc   = fromContext(ctx);
         if (parts.size() > 2) {
-            throw new SaplCompilerException(ERROR_INVALID_QUALIFIED_NAME.formatted(String.join(".", parts)), loc);
+            throw new SaplCompilerException(
+                    ERROR_INVALID_QUALIFIED_NAME.formatted(String.join(".", parts), countInWords(parts.size())), loc);
         }
         if (parts.size() == 2) {
             return new QualifiedName(parts);
@@ -882,6 +912,14 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
             return new QualifiedName(resolved);
         }
         throw new SaplCompilerException(ERROR_UNRESOLVED_REFERENCE.formatted(parts.getFirst()), loc);
+    }
+
+    /** A small count as a word, as in "three parts", a larger one in digits. */
+    private static String countInWords(int count) {
+        if (count < COUNT_WORDS.size()) {
+            return COUNT_WORDS.get(count);
+        }
+        return Integer.toString(count);
     }
 
     private SubscriptionElement toSubscriptionElement(ReservedIdContext ctx) {

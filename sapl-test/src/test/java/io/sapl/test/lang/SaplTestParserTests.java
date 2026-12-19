@@ -20,6 +20,7 @@ package io.sapl.test.lang;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,26 @@ class SaplTestParserTests {
     }
 
     @Test
+    @DisplayName("when lines end with a carriage return then the syntax error names its line")
+    void whenLinesEndWithCarriageReturnThenTheSyntaxErrorNamesItsLine() {
+        val testDefinition = "requirement \"r\" {\r  scenario \"s\"\r    when \"alice\" attempts \"read\" on \"file\"\r    expect allow;\r}";
+
+        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition))
+                .isInstanceOfSatisfying(SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics())
+                        .extracting(SyntaxDiagnostic::line, SyntaxDiagnostic::column).containsExactly(tuple(4, 12)));
+    }
+
+    @Test
+    @DisplayName("when a line holds a character beyond the Basic Multilingual Plane then the column counts characters")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+        val testDefinition = "requirement \"\uD83D\uDE00\" { scenario \"s\" when \"alice\" attempts \"read\" on \"file\" expect allow; }";
+
+        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition))
+                .isInstanceOfSatisfying(SaplTestSyntaxException.class, refusal -> assertThat(refusal.diagnostics())
+                        .extracting(SyntaxDiagnostic::line, SyntaxDiagnostic::column).containsExactly(tuple(1, 78)));
+    }
+
+    @Test
     @DisplayName("when empty input then throws parse exception")
     void whenEmptyInputThenThrowsParseException() {
         assertThatThrownBy(() -> SaplTestParser.parse("")).isInstanceOf(SaplTestException.class);
@@ -160,7 +181,7 @@ class SaplTestParserTests {
         val nested = "[".repeat(depth) + "]".repeat(depth);
 
         assertThatThrownBy(() -> SaplTestParser.parse(nested)).isInstanceOf(SaplTestException.class)
-                .hasMessage(SaplTestParser.ERROR_NESTING_TOO_DEEP);
+                .hasMessage(SaplTestParser.ERROR_NESTING_TOO_DEEP.formatted(SaplTestParser.MAX_NESTING_DEPTH));
     }
 
 }

@@ -24,10 +24,13 @@ import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
 
 import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.SAPLParser.BracketStepContext;
+import io.sapl.grammar.antlr.SAPLParser.SlicingSubscriptContext;
 import io.sapl.grammar.antlr.validation.Refusal.Diagnosis;
 import lombok.val;
 
@@ -103,6 +106,20 @@ final class SaplSyntax extends Syntax {
             return ERROR_EXPECTED_VALUE;
         }
         return super.expectation(expected);
+    }
+
+    /**
+     * In a slice the parser passes over the parts that are left out. Where it then
+     * refuses a token in place of ']', the parts that can still follow are
+     * admitted as well.
+     */
+    @Override
+    IntervalSet acceptedAt(ParserRuleContext context, IntervalSet expected) {
+        if (context instanceof BracketStepContext step && step.RBRACKET() == null
+                && step.subscript() instanceof SlicingSubscriptContext slicing) {
+            return admittedAfter(slicing.arraySlicingStep());
+        }
+        return expected;
     }
 
     @Override

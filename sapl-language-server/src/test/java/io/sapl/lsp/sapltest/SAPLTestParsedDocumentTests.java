@@ -41,6 +41,7 @@ import java.util.stream.Stream;
 import io.sapl.compiler.document.DocumentCompiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SAPLTest parsed document tests")
@@ -208,7 +209,26 @@ class SAPLTestParsedDocumentTests {
         val beyond  = new SAPLTestParsedDocument(TEST_URI, nestedTest(SAPLTestParsedDocument.MAX_NESTING_DEPTH + 1));
 
         assertThat(atLimit.hasErrors()).isFalse();
-        assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+        assertThat(beyond.getParseErrors())
+                .containsExactly(ParsedDocumentGuards.nestingTooDeep(SAPLTestParsedDocument.MAX_NESTING_DEPTH));
+    }
+
+    @Test
+    @DisplayName("a syntax error after lines that end with a carriage return is reported on its line")
+    void whenLinesEndWithCarriageReturnThenTheSyntaxErrorIsOnItsLine() {
+        val content = "requirement \"r\" {\r  scenario \"s\"\r    when \"alice\" attempts \"read\" on \"file\"\r    expect allow;\r}";
+
+        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
+                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(4, 11));
+    }
+
+    @Test
+    @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+        val content = "requirement \"\uD83D\uDE00\" { scenario \"s\" when \"alice\" attempts \"read\" on \"file\" expect allow; }";
+
+        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors())
+                .extracting(ParseError::line, ParseError::charPositionInLine).containsExactly(tuple(1, 77));
     }
 
     static Stream<Arguments> faultyDocuments() {

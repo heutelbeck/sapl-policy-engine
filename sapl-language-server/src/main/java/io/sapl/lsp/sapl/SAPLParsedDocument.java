@@ -72,7 +72,7 @@ public final class SAPLParsedDocument implements ParsedDocument {
 
         tokenStream.fill();
         if (DocumentCompiler.isNestedTooDeeply(tokenStream.getTokens())) {
-            errors.add(ParsedDocumentGuards.nestingTooDeep());
+            errors.add(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
             this.saplParseTree = emptyDocument();
         } else {
             this.saplParseTree = parseWithNestingGuard(parser, errors);
@@ -97,7 +97,7 @@ public final class SAPLParsedDocument implements ParsedDocument {
         try {
             return parser.sapl();
         } catch (StackOverflowError e) {
-            errors.add(ParsedDocumentGuards.nestingTooDeep());
+            errors.add(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
             return emptyDocument();
         }
     }

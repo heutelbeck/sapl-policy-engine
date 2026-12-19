@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.ast.BinaryOperator;
@@ -48,6 +49,7 @@ import static io.sapl.util.SaplTesting.obj;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("AstTransformer")
@@ -82,6 +84,28 @@ class AstTransformerTests {
 
             assertThatCode(parse::run).doesNotThrowAnyException();
             assertThat(DocumentCompiler.parseDocument(definition).isInvalid()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "1e2000", "1e-1001", "1e9999999999" })
+        @DisplayName("a number out of range is refused with the range of numbers")
+        void whenNumberIsOutOfRangeThenItIsRefusedWithTheRange(String literal) {
+            val document = DocumentCompiler.parseDocument("policy \"p\" permit " + literal + " == 1;");
+
+            assertThat(document.validationErrors()).extracting(ValidationError::message)
+                    .containsExactly(AstTransformer.ERROR_NUMBER_NOT_REPRESENTABLE.formatted(literal,
+                            NumberValueLimits.MAX_DIGITS + NumberValueLimits.MAX_SCALE, NumberValueLimits.MAX_SCALE));
+        }
+
+        @Test
+        @DisplayName("an over-length number is refused with its length and the limit")
+        void whenNumberIsTooLongThenItIsRefusedWithItsLengthAndTheLimit() {
+            val literal  = "9".repeat(AstTransformer.MAX_NUMBER_LITERAL_LENGTH + 1);
+            val document = DocumentCompiler.parseDocument("policy \"p\" permit " + literal + " == 1;");
+
+            assertThat(document.validationErrors()).extracting(ValidationError::message)
+                    .containsExactly(AstTransformer.ERROR_NUMBER_LITERAL_TOO_LONG.formatted(literal.length(),
+                            AstTransformer.MAX_NUMBER_LITERAL_LENGTH));
         }
 
         static Stream<Arguments> grammarValidButUnrepresentableNumbers() {
@@ -191,24 +215,32 @@ class AstTransformerTests {
         @ParameterizedTest(name = "{0}")
         @MethodSource("definitionsOfReservedNames")
         @DisplayName("a variable cannot be defined under a reserved name, however the name is written")
-        void whenVariableHasReservedNameThenDocumentIsRefusedAtTheDefinition(String description, String definition,
-                String name) {
+        void whenVariableHasReservedNameThenDocumentIsRefusedAtTheName(String description, String definition,
+                String message, int column) {
             assertThat(DocumentCompiler.parseDocument(definition).validationErrors())
-                    .extracting(ValidationError::message)
-                    .containsExactly(AstTransformer.ERROR_RESERVED_VARIABLE_NAME.formatted(name));
+                    .extracting(ValidationError::message, ValidationError::line, ValidationError::column)
+                    .containsExactly(tuple(message, 1, column));
         }
 
         static Stream<Arguments> definitionsOfReservedNames() {
-            return Stream.of(arguments("subject", "policy \"p\" permit var `subject` = 1; true;", "subject"),
-                    arguments("action", "policy \"p\" permit var `action` = 1; true;", "action"),
-                    arguments("resource", "policy \"p\" permit var `resource` = 1; true;", "resource"),
-                    arguments("environment", "policy \"p\" permit var `environment` = 1; true;", "environment"),
-                    arguments("the relative value", "policy \"p\" permit var `@` = 1; true;", "@"),
-                    arguments("the relative location", "policy \"p\" permit var `#` = 1; true;", "#"),
+            return Stream.of(
+                    arguments("subject", "policy \"p\" permit var `subject` = 1; true;",
+                            AstTransformer.ERROR_RESERVED_SUBSCRIPTION_NAME.formatted("subject"), 23),
+                    arguments("action", "policy \"p\" permit var `action` = 1; true;",
+                            AstTransformer.ERROR_RESERVED_SUBSCRIPTION_NAME.formatted("action"), 23),
+                    arguments("resource", "policy \"p\" permit var `resource` = 1; true;",
+                            AstTransformer.ERROR_RESERVED_SUBSCRIPTION_NAME.formatted("resource"), 23),
+                    arguments("environment", "policy \"p\" permit var `environment` = 1; true;",
+                            AstTransformer.ERROR_RESERVED_SUBSCRIPTION_NAME.formatted("environment"), 23),
+                    arguments("the relative value", "policy \"p\" permit var `@` = 1; true;",
+                            AstTransformer.ERROR_RESERVED_RELATIVE_NAME.formatted("@"), 23),
+                    arguments("the relative location", "policy \"p\" permit var `#` = 1; true;",
+                            AstTransformer.ERROR_RESERVED_RELATIVE_NAME.formatted("#"), 23),
                     arguments("a name written with an escape", "policy \"p\" permit var `\\u0073ubject` = 1; true;",
-                            "subject"),
+                            AstTransformer.ERROR_RESERVED_SUBSCRIPTION_NAME.formatted("subject"), 23),
                     arguments("a variable of a policy set",
-                            "set \"s\" first or abstain var `subject` = 1; policy \"p\" permit", "subject"));
+                            "set \"s\" first or abstain var `subject` = 1; policy \"p\" permit",
+                            AstTransformer.ERROR_RESERVED_SUBSCRIPTION_NAME.formatted("subject"), 30));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -272,24 +304,29 @@ class AstTransformerTests {
         @ParameterizedTest(name = "{0}")
         @MethodSource("importsUnderTheSameName")
         @DisplayName("a second import under a taken name is refused with what to do about it")
-        void whenTwoImportsTakeTheSameNameThenDocumentIsRefusedWithTheRemedy(String description, String definition,
-                String expectedMessage) {
+        void whenTwoImportsTakeTheSameNameThenDocumentIsRefusedWithTheRemedyAtTheName(String description,
+                String definition, String expectedMessage, int line, int column) {
             assertThat(DocumentCompiler.parseDocument(definition).validationErrors())
-                    .extracting(ValidationError::message).containsExactly(expectedMessage);
+                    .extracting(ValidationError::message, ValidationError::line, ValidationError::column)
+                    .containsExactly(tuple(expectedMessage, line, column));
         }
 
         static Stream<Arguments> importsUnderTheSameName() {
             return Stream.of(
-                    arguments("two functions of the same name", "import time.now import clock.now policy \"p\" permit",
-                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("now", "time.now", "clock.now", "clockNow")),
+                    arguments("two functions of the same name", "import time.now\nimport clock.now policy \"p\" permit",
+                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("now", "time.now", "clock.now", "clockNow"),
+                            2, 8),
                     arguments("an alias that is the name of another import",
                             "import a.f as g import b.g policy \"p\" permit",
-                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("g", "a.f", "b.g", "bG")),
+                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("g", "a.f", "b.g", "bG"), 1, 24),
+                    arguments("an alias that is the name of an earlier import",
+                            "import a.f import b.g as f policy \"p\" permit",
+                            AstTransformer.ERROR_IMPORT_CONFLICT.formatted("f", "a.f", "b.g", "bG"), 1, 26),
                     arguments("the same import twice", "import a.f import a.f policy \"p\" permit",
-                            AstTransformer.ERROR_DUPLICATE_IMPORT.formatted("a.f")),
+                            AstTransformer.ERROR_DUPLICATE_IMPORT.formatted("a.f"), 1, 19),
                     arguments("the same import under its own name and as an alias of it",
                             "import a.f import a.f as f policy \"p\" permit",
-                            AstTransformer.ERROR_DUPLICATE_IMPORT.formatted("a.f")));
+                            AstTransformer.ERROR_DUPLICATE_IMPORT.formatted("a.f"), 1, 19));
         }
     }
 
@@ -360,13 +397,13 @@ class AstTransformerTests {
         static Stream<Arguments> refusedUseSites() {
             return Stream.of(
                     arguments("function", "policy \"p\" permit a.b.c(1);",
-                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c", "three")),
                     arguments("environment attribute", "policy \"p\" permit <a.b.c>;",
-                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c", "three")),
                     arguments("attribute step", "policy \"p\" permit subject.<a.b.c>;",
-                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c", "three")),
                     arguments("simple filter", "policy \"p\" permit subject |- a.b.c;",
-                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c", "three")),
                     arguments("unresolved function", "policy \"p\" permit fn(1);",
                             AstTransformer.ERROR_UNRESOLVED_REFERENCE.formatted("fn")));
         }

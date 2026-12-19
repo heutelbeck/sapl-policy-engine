@@ -19,6 +19,7 @@ package io.sapl.lsp.sapl;
 
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
@@ -71,6 +72,24 @@ class SAPLParsedDocumentTests {
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("a syntax error after lines that end with a carriage return is reported on its line")
+    void whenLinesEndWithCarriageReturnThenTheSyntaxErrorIsOnItsLine() {
+        val document = new SAPLParsedDocument("test.sapl", "policy \"p\"\rpermit\r    action = \"read\";");
+
+        assertThat(document.getParseErrors()).extracting(ParseError::line, ParseError::charPositionInLine)
+                .containsExactly(tuple(3, 11));
+    }
+
+    @Test
+    @DisplayName("a syntax error names its column in characters, also after characters beyond the Basic Multilingual Plane")
+    void whenLineHoldsCharacterBeyondTheBasicMultilingualPlaneThenTheColumnCountsCharacters() {
+        val document = new SAPLParsedDocument("test.sapl", "policy \"\uD83D\uDE00\" permit subject.a = 1;");
+
+        assertThat(document.getParseErrors()).extracting(ParseError::line, ParseError::charPositionInLine)
+                .containsExactly(tuple(1, 28));
     }
 
     @Test
@@ -175,7 +194,8 @@ class SAPLParsedDocumentTests {
         val beyond  = new SAPLParsedDocument("test.sapl", nestedPolicy(DocumentCompiler.MAX_NESTING_DEPTH + 1));
 
         assertThat(atLimit.hasErrors()).isFalse();
-        assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+        assertThat(beyond.getParseErrors())
+                .containsExactly(ParsedDocumentGuards.nestingTooDeep(DocumentCompiler.MAX_NESTING_DEPTH));
     }
 
     @ParameterizedTest(name = "{0}")
