@@ -691,7 +691,7 @@ public class PdpVoterSource implements AutoCloseable {
         // Deliver the current configuration under the lock so a concurrent
         // update cannot interleave between subscription and this initial
         // delivery and leave a stale configuration latched downstream.
-        val current = getConfigRef(pdpId).get();
+        val current = getCurrentConfiguration(pdpId);
         val initial = current.<PdpUpdateEvent>map(voter -> new PdpUpdateEvent.Voter(pdpId, voter))
                 .orElseGet(() -> new PdpUpdateEvent.Removed(pdpId));
         notifyListener(listener, pdpId, initial);

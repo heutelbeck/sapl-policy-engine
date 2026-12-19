@@ -219,6 +219,26 @@ class PdpVoterSourceDynamicRecompileTests {
     }
 
     @Test
+    @DisplayName("Subscribing to transient PDP ids delivers absence without growing the configuration cache")
+    void whenListenersLeaveUnknownPdpIdsThenNoCacheEntriesRemain() throws Exception {
+        try (val plugins = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
+                val source = new PdpVoterSource(plugins, CLOCK, null)) {
+            val                      received = new ArrayList<PdpUpdateEvent>();
+            Consumer<PdpUpdateEvent> listener = received::add;
+            for (var index = 0; index < 100; index++) {
+                val pdpId = "transient-" + index;
+                source.subscribeToUpdates(pdpId, listener);
+                source.unsubscribeFromUpdates(pdpId, listener);
+                assertThat(listenerEntryPresent(source, pdpId)).isFalse();
+            }
+
+            assertThat(received).hasSize(100).hasOnlyElementsOfType(PdpUpdateEvent.Removed.class);
+            assertThat(source.getAllPdpStatuses()).isEmpty();
+            assertThat(configCacheSize(source)).isZero();
+        }
+    }
+
+    @Test
     @DisplayName("plugins push recompiles every retained configuration with the new broker")
     void whenPluginsPushedThenAllRetainedConfigurationsRecompileWithNewBroker() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
