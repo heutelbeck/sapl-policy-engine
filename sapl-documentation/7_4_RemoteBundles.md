@@ -43,15 +43,15 @@ All properties live under `io.sapl.pdp.embedded.remoteBundles`:
 | Property               | Type                     | Default      | Description                              |
 |------------------------|--------------------------|--------------|------------------------------------------|
 | `baseUrl`             | `String`                 | _(required)_ | Base URL of the bundle server.           |
-| `pdpIds`              | `List<String>`           | _(required)_ | PDP identifiers to fetch bundles for.    |
-| `mode`                 | `POLLING` or `LONG_POLL` | `POLLING`    | Change detection mode.                   |
-| `pollInterval`        | `Duration`               | `PT5S`       | Interval between polls (POLLING mode).   |
-| `longPollTimeout`    | `Duration`               | `PT30S`      | Server hold time (LONG_POLL mode).       |
+| `pdpIds`              | `List<String>`           | _(required outside MULTI)_ | PDP identifiers to fetch bundles for. |
+| `mode`                 | `POLLING`, `LONG_POLL` or `MULTI` | `POLLING` | Change detection mode. |
+| `pollInterval`        | `Duration`               | `PT5S`       | Poll interval for bundles in POLLING or the realm index in MULTI. |
+| `longPollTimeout`    | `Duration`               | `PT30S`      | Server hold time for bundles in LONG_POLL and MULTI. |
 | `authHeaderName`     | `String`                 | _(none)_     | HTTP header name for authentication.     |
 | `authHeaderValue`    | `String`                 | _(none)_     | HTTP header value for authentication.    |
 | `allowInsecureTransport` | `boolean`             | `false`      | Permit auth credentials over plaintext HTTP. |
 | `followRedirects`     | `boolean`                | `true`       | Follow HTTP 3xx redirects.               |
-| `pdpIdPollIntervals`| `Map<String, Duration>`  | _(empty)_    | Per-pdpId poll interval overrides.       |
+| `pdpIdPollIntervals`| `Map<String, Duration>`  | _(empty)_    | Per-pdpId poll interval overrides in POLLING. |
 | `firstBackoff`        | `Duration`               | `PT0.5S`     | Initial backoff after a fetch failure.   |
 | `maxBackoff`          | `Duration`               | `PT5S`       | Maximum backoff after repeated failures. |
 | `staleAfterNoContact`     | `Duration`         | _(derived)_  | No-contact duration after which a pdpId is marked stale. |
@@ -197,15 +197,22 @@ to the initial value.
 Retries never stop, but a bundle server that stays unreachable means a pdpId keeps
 serving an ever more out-of-date configuration without any signal. The node tracks the
 wall-clock time since the last successful contact per pdpId, where a successful contact
-is a `200` or a `304`. Failures, timeouts, and `4xx` or `5xx` responses do not reset it.
+is a nonempty `2xx` response or a `304` to a conditional request. Failures and timeouts
+do not reset it.
 
-When that time exceeds `staleAfterNoContact`, the pdpId is marked `STALE` and reported
-in the health endpoint while its last-good configuration keeps serving decisions. When it
-is left unset, a threshold of `max(5 x effective poll cadence, PT60S)` is derived from the
-poll or long-poll cadence. The next successful contact clears the stale mark automatically.
+On a failed fetch at or beyond `staleAfterNoContact`, the health endpoint reports the
+pdpId as `STALE` while its last-good configuration keeps serving decisions. The next
+successful contact clears the stale mark.
+
+An explicit `staleAfterNoContact` applies to every pdpId. Otherwise each bundle gets
+five times its effective poll interval, with a minimum of 60 seconds. In `POLLING`,
+the node uses the id's `pdpIdPollIntervals` entry or falls back to `pollInterval`.
+For example, a 15-minute override gives that id a 75-minute deadline. In `LONG_POLL`
+and `MULTI`, bundles use `longPollTimeout`. In `MULTI`, `pollInterval` controls only
+the realm index. Index responses do not reset a bundle's freshness clock.
 
 `failClosedAfterNoContact` is off by default. When set, it must be greater than
-`staleAfterNoContact`. Once the no-contact time exceeds it, the pdpId drops its
+every effective stale deadline. On a failed fetch at or beyond that time, the pdpId drops its
 last-good configuration and transitions to `ERROR`, so decisions fail closed and deny
 while the pdpId stays visible in the health endpoint. The next successful contact loads a
 fresh configuration and restores service. This trades availability for a hard freshness

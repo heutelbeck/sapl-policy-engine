@@ -61,7 +61,7 @@ import java.util.Objects;
  * @param securityPolicy
  * the bundle signature verification policy
  * @param pdpIdPollIntervals
- * per-pdpId poll interval overrides
+ * per-pdpId poll interval overrides in {@code POLLING} mode
  * @param firstBackoff
  * initial backoff duration after a fetch failure
  * @param maxBackoff
@@ -73,15 +73,17 @@ import java.util.Objects;
  * the path of the realm index, appended to {@code baseUrl} (required in
  * {@code MULTI} mode)
  * @param staleAfterNoContact
- * how long a pdpId may go without a successful contact (a {@code 200} or
- * {@code 304}) before it is marked {@code STALE} and reported in health while
- * still serving its last-good configuration. When {@code null}, a default of
- * {@code max(5 x effective poll cadence, 60s)} is derived.
+ * how long a pdpId may go without successful contact before it is marked
+ * {@code STALE} while still serving its last-good configuration. When unset,
+ * the default is five times the bundle's poll interval, with a minimum of
+ * 60 seconds. {@code LONG_POLL} and {@code MULTI} bundles use
+ * {@code longPollTimeout}. In {@code MULTI}, {@code pollInterval} controls
+ * only the realm index.
  * @param failClosedAfterNoContact
  * how long a pdpId may go without a successful contact before it fails closed
  * (stops serving its last-good configuration and denies), or {@code null} to
- * never fail closed on staleness. When set, it must be greater than
- * {@code staleAfterNoContact}.
+ * never fail closed on staleness. When set, it must be greater than every
+ * effective stale deadline.
  */
 @Slf4j
 public record RemoteBundleSourceConfig(
@@ -100,7 +102,7 @@ public record RemoteBundleSourceConfig(
         Duration maxBackoff,
         @Nullable String realm,
         @Nullable String indexPath,
-        Duration staleAfterNoContact,
+        @Nullable Duration staleAfterNoContact,
         @Nullable Duration failClosedAfterNoContact) {
 
     private static final String BUNDLE_EXTENSION = ".saplbundle";
@@ -186,23 +188,25 @@ public record RemoteBundleSourceConfig(
         if (authHeaderValue != null) {
             enforceCredentialTransportSecurity(baseUrl, allowInsecureTransport);
         }
-        pdpIdPollIntervals  = pdpIdPollIntervals == null ? Map.of()
-                : normalizePollIntervals(pdpIds, pdpIdPollIntervals);
-        staleAfterNoContact = staleAfterNoContact != null ? staleAfterNoContact
-                : defaultStaleAfterNoContact(mode, pollInterval, longPollTimeout);
-        if (staleAfterNoContact.isNegative() || staleAfterNoContact.isZero()) {
+        pdpIdPollIntervals = pdpIdPollIntervals == null ? Map.of() : normalizePollIntervals(pdpIds, pdpIdPollIntervals);
+        if (staleAfterNoContact == null && mode != FetchMode.POLLING) {
+            staleAfterNoContact = defaultStaleAfterNoContact(longPollTimeout);
+        }
+        val latestStale = staleAfterNoContact != null ? staleAfterNoContact
+                : defaultStaleAfterNoContact(longestPollInterval(pdpIds, pollInterval, pdpIdPollIntervals));
+        if (!latestStale.isPositive()) {
             throw new PDPConfigurationException(ERROR_STALE_AFTER_NON_POSITIVE);
         }
-        if (failClosedAfterNoContact != null && failClosedAfterNoContact.compareTo(staleAfterNoContact) <= 0) {
+        if (failClosedAfterNoContact != null && failClosedAfterNoContact.compareTo(latestStale) <= 0) {
             throw new PDPConfigurationException(ERROR_FAIL_CLOSED_NOT_AFTER_STALE);
         }
     }
 
-    // Derives the freshness-warning threshold from the effective poll cadence when the
-    // operator did not set one, floored so a fast poller does not warn on a brief blip.
-    private static Duration defaultStaleAfterNoContact(FetchMode mode, Duration pollInterval,
-            Duration longPollTimeout) {
-        val cadence = mode == FetchMode.LONG_POLL ? longPollTimeout : pollInterval;
+    private static Duration longestPollInterval(List<String> ids, Duration interval, Map<String, Duration> overrides) {
+        return ids.stream().map(id -> overrides.getOrDefault(id, interval)).max(Duration::compareTo).orElseThrow();
+    }
+
+    private static Duration defaultStaleAfterNoContact(Duration cadence) {
         val derived = cadence.multipliedBy(STALE_MULTIPLIER);
         return derived.compareTo(STALE_FLOOR) > 0 ? derived : STALE_FLOOR;
     }
@@ -271,6 +275,24 @@ public record RemoteBundleSourceConfig(
         this(baseUrl, pdpIds, mode, pollInterval, longPollTimeout, authHeaderName, authHeaderValue,
                 allowInsecureTransport, followRedirects, securityPolicy, pdpIdPollIntervals, firstBackoff, maxBackoff,
                 realm, indexPath, null, null);
+    }
+
+    /**
+     * Returns the stale deadline for bundles without a poll interval override.
+     *
+     * @return the explicit deadline or the default for the general bundle cadence
+     */
+    @Override
+    public Duration staleAfterNoContact() {
+        return staleAfterNoContact != null ? staleAfterNoContact : defaultStaleAfterNoContact(pollInterval);
+    }
+
+    Duration staleAfterNoContact(String pdpId) {
+        return staleAfterNoContact != null ? staleAfterNoContact : defaultStaleAfterNoContact(pollIntervalFor(pdpId));
+    }
+
+    Duration pollIntervalFor(String pdpId) {
+        return pdpIdPollIntervals.getOrDefault(pdpId, pollInterval);
     }
 
     // Redacts the credential so it never reaches logs, dumps, or exception

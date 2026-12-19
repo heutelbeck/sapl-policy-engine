@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
+import io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode;
 import lombok.val;
 
 @DisplayName("RemoteBundleSourceConfig")
@@ -174,6 +175,36 @@ class RemoteBundleSourceConfigTests {
                         RemoteBundleSourceConfig.FetchMode.POLLING, firstBackoff, maxBackoff, null, null, true, POLICY,
                         pollIntervals, connectTimeout, readTimeout))
                 .withMessage(RemoteBundleSourceConfig.ERROR_PDP_ID_POLL_INTERVAL_NON_POSITIVE.formatted("default"));
+    }
+
+    @CsvSource({ "POLLING, , PT75M", "POLLING, , PT74M", "LONG_POLL, , PT150S", "MULTI, , PT150S",
+            "POLLING, PT60S, PT60S" })
+    @ParameterizedTest(name = "{0}, explicit {1}, fail closed after {2}")
+    @DisplayName("fail-closed must be later than every effective stale deadline")
+    void whenFailClosedIsTooEarlyThenConstructionFails(FetchMode mode, Duration explicit, Duration failClosed) {
+        assertThatExceptionOfType(PDPConfigurationException.class)
+                .isThrownBy(() -> freshnessConfig(mode, explicit, failClosed))
+                .withMessage(RemoteBundleSourceConfig.ERROR_FAIL_CLOSED_NOT_AFTER_STALE);
+    }
+
+    @CsvSource({ "POLLING, , PT75M1S, PT60S, PT75M", "LONG_POLL, , PT151S, PT150S, PT150S",
+            "MULTI, , PT151S, PT150S, PT150S", "POLLING, PT60S, PT61S, PT60S, PT60S" })
+    @ParameterizedTest(name = "{0}, explicit {1}, fail closed after {2}")
+    @DisplayName("fail-closed may follow the longest deadline while each PDP id keeps its own threshold")
+    void whenFailClosedIsLaterThenEachIdKeepsItsDeadline(FetchMode mode, Duration explicit, Duration failClosed,
+            Duration general, Duration slow) {
+        assertThat(freshnessConfig(mode, explicit, failClosed))
+                .extracting(RemoteBundleSourceConfig::staleAfterNoContact, config -> config.staleAfterNoContact("fast"),
+                        config -> config.staleAfterNoContact("slow"))
+                .containsExactly(general, general, slow);
+    }
+
+    private static RemoteBundleSourceConfig freshnessConfig(FetchMode mode, Duration explicit, Duration failClosed) {
+        val ids       = mode == FetchMode.MULTI ? List.<String>of() : List.of("fast", "slow");
+        val overrides = mode == FetchMode.MULTI ? Map.<String, Duration>of() : Map.of("slow", Duration.ofMinutes(15));
+        return new RemoteBundleSourceConfig("https://bundles.example.com", ids, mode, Duration.ofSeconds(10),
+                Duration.ofSeconds(30), null, null, false, true, POLICY, overrides, Duration.ofMillis(100),
+                Duration.ofSeconds(5), "acme", "index", explicit, failClosed);
     }
 
     @Test

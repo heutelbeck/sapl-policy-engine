@@ -42,6 +42,7 @@ import okhttp3.mockwebserver.SocketPolicy;
 import okio.Buffer;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
@@ -151,6 +152,11 @@ class RemoteBundlePDPConfigurationSourceTests {
 
     private void enqueueNotModified() {
         server.enqueue(new MockResponse().setResponseCode(304));
+    }
+
+    private MockResponse signedIndexResponse(int version, List<RealmIndexEntry> entries) {
+        val index = new RealmIndex("acme", version, Instant.EPOCH.toString(), entries);
+        return new MockResponse().setBody(RealmIndexSigner.sign(index, elderKeyPair.getPrivate(), "test-key"));
     }
 
     private void enqueueError(int statusCode) {
@@ -809,8 +815,7 @@ class RemoteBundlePDPConfigurationSourceTests {
 
         private MockResponse resourceResponse(FetchMode mode, int version) {
             if (mode == FetchMode.MULTI) {
-                val index = new RealmIndex("acme", version, Instant.EPOCH.toString(), List.of());
-                return new MockResponse().setBody(RealmIndexSigner.sign(index, elderKeyPair.getPrivate(), "test-key"));
+                return signedIndexResponse(version, List.of());
             }
             val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                     .withConfigurationId("v" + version).withPolicy("test.sapl", "policy \"p\" permit true;").build();
@@ -1583,6 +1588,45 @@ class RemoteBundlePDPConfigurationSourceTests {
     class TransportFreshness {
 
         private final MutableClock clock = new MutableClock();
+
+        @CsvSource({ "POLLING, PT10S, PT15M, , PT75M", "POLLING, PT15M, PT10S, , PT60S",
+                "POLLING, PT10S, PT15M, PT60S, PT60S", "LONG_POLL, PT10S, PT15M, , PT150S", "MULTI, PT1H, , , PT150S" })
+        @ParameterizedTest(name = "{0}, poll {1}, override {2}, explicit {3}, stale at {4}")
+        @DisplayName("a failed bundle fetch marks the PDP id stale at its effective deadline")
+        void whenContactFailsThenStalenessFollowsBundleCadence(FetchMode mode, Duration pollInterval, Duration override,
+                Duration explicit, Duration deadline) throws InterruptedException {
+            val overrides = override == null ? Map.<String, Duration>of() : Map.of(PDP_ID + ".saplbundle", override);
+            val ids       = mode == FetchMode.MULTI ? List.<String>of() : List.of(PDP_ID);
+            val config    = new RemoteBundleSourceConfig(server.url("/bundles").toString(), ids, mode, pollInterval,
+                    Duration.ofSeconds(30), null, null, false, true, signedPolicy, overrides, Duration.ofMillis(20),
+                    Duration.ofMillis(80), "acme", "index", explicit, null);
+            if (mode == FetchMode.MULTI) {
+                val entry = new RealmIndexEntry(PDP_ID, server.url("/bundles/" + PDP_ID).toString());
+                server.enqueue(signedIndexResponse(1, List.of(entry)));
+            }
+            source = new RemoteBundlePDPConfigurationSource(config, clock);
+            val capture = new CapturingSubscriber();
+            source.subscribe(capture);
+            if (mode == FetchMode.MULTI) {
+                awaitRequest("/bundles/index");
+            }
+            awaitRequest("/bundles/" + PDP_ID);
+            clock.advance(deadline.minusNanos(1));
+            enqueueError(503);
+            awaitRequest("/bundles/" + PDP_ID);
+            assertThat(capture.errors()).isEmpty();
+
+            clock.advance(Duration.ofNanos(1));
+            enqueueError(503);
+            awaitRequest("/bundles/" + PDP_ID);
+            assertThat(capture.errors()).extracting(ConfigurationEvent.ConfigurationError::pdpId)
+                    .containsExactly(PDP_ID);
+        }
+
+        private void awaitRequest(String path) throws InterruptedException {
+            assertThat(server.takeRequest(3, TimeUnit.SECONDS)).isNotNull().extracting(RecordedRequest::getPath)
+                    .isEqualTo(path);
+        }
 
         private RemoteBundleSourceConfig stalenessConfig(Duration staleAfterNoContact) {
             return stalenessConfig(staleAfterNoContact, null);

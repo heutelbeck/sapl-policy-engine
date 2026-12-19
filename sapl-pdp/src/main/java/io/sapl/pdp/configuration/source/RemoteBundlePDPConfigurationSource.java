@@ -296,6 +296,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
 
     private void runFetchLoop(String pdpId, URI uri, boolean longPoll) {
         val fetchFailureLog = new RateLimitedLogger(log, Duration.ofMinutes(1));
+        val staleAfter      = config.staleAfterNoContact(pdpId);
         // Start the freshness clock at loop start so a pdpId that never connects still
         // escalates after the threshold.
         lastContact.putIfAbsent(pdpId, clock.instant());
@@ -316,7 +317,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             } catch (Exception | Error e) {
                 retryCount++;
                 fetchFailureLog.warn(WARN_FETCH_FAILED, pdpId, retryCount, e.getMessage());
-                maybeEscalateStaleness(pdpId);
+                maybeEscalateStaleness(pdpId, staleAfter);
                 try {
                     Thread.sleep(jitter(backoff));
                 } catch (InterruptedException ie) {
@@ -632,14 +633,14 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         failClosedEscalated.remove(pdpId);
     }
 
-    private void maybeEscalateStaleness(String pdpId) {
+    private void maybeEscalateStaleness(String pdpId, Duration staleAfter) {
         val since = lastContact.get(pdpId);
         if (since == null) {
             return;
         }
         val elapsed = Duration.between(since, clock.instant());
-        if (elapsed.compareTo(config.staleAfterNoContact()) >= 0 && staleEscalated.add(pdpId)) {
-            log.warn(WARN_STALE_NO_CONTACT, pdpId, config.staleAfterNoContact());
+        if (elapsed.compareTo(staleAfter) >= 0 && staleEscalated.add(pdpId)) {
+            log.warn(WARN_STALE_NO_CONTACT, pdpId, staleAfter);
             etags.remove(pdpId);
             emit(new ConfigurationEvent.ConfigurationError(pdpId, STALE_REASON));
         }
@@ -661,7 +662,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             // the long-poll loop into a hot fetch spin.
             return LONG_POLL_MIN_DELAY;
         }
-        return config.pdpIdPollIntervals().getOrDefault(pdpId, config.pollInterval());
+        return config.pollIntervalFor(pdpId);
     }
 
     private Duration nextBackoff(Duration current) {
