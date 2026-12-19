@@ -65,6 +65,7 @@ public final class SecretsUnsealingSource implements PDPConfigurationSource {
     private final boolean                acceptUnencryptedSecrets;
 
     private final Map<Consumer<ConfigurationEvent>, Consumer<ConfigurationEvent>> wrappers = new ConcurrentHashMap<>();
+    private volatile boolean                                                      closed;
 
     /**
      * Creates a source using one recipient private key.
@@ -97,7 +98,15 @@ public final class SecretsUnsealingSource implements PDPConfigurationSource {
 
     @Override
     public void subscribe(Consumer<ConfigurationEvent> listener) {
+        if (isClosed()) {
+            return;
+        }
         val wrapper = wrappers.computeIfAbsent(listener, original -> event -> original.accept(unseal(event)));
+        // Close may have cleared the map before this registration.
+        if (closed) {
+            wrappers.remove(listener, wrapper);
+            return;
+        }
         delegate.subscribe(wrapper);
     }
 
@@ -111,11 +120,13 @@ public final class SecretsUnsealingSource implements PDPConfigurationSource {
 
     @Override
     public boolean isClosed() {
-        return delegate.isClosed();
+        return closed || delegate.isClosed();
     }
 
     @Override
     public void close() throws Exception {
+        closed = true;
+        wrappers.clear();
         delegate.close();
     }
 

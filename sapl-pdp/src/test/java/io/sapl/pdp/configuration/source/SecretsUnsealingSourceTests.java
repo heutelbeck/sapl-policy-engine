@@ -18,6 +18,7 @@
 package io.sapl.pdp.configuration.source;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -103,6 +104,30 @@ class SecretsUnsealingSourceTests {
     }
 
     @Test
+    @DisplayName("closing releases registered listeners and their wrappers")
+    void whenClosedThenListenerWrappersAreReleased() throws Exception {
+        val source = unsealingSource(true);
+        source.subscribe(new CapturingSubscriber());
+
+        source.close();
+
+        assertThat(delegate.listenerCount()).isZero();
+        assertThat(source).extracting("wrappers", MAP).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a subscription after close creates no wrapper and never reaches the delegate")
+    void whenSubscribedAfterCloseThenNoWrapperIsCreated() throws Exception {
+        val source = unsealingSource(true);
+        source.close();
+
+        source.subscribe(new CapturingSubscriber());
+
+        assertThat(source).extracting("wrappers", MAP).isEmpty();
+        assertThat(delegate.listenerCount()).isZero();
+    }
+
+    @Test
     @DisplayName("closing the source closes the delegate")
     void whenClosedThenDelegateClosed() throws Exception {
         val source = unsealingSource(true);
@@ -142,6 +167,7 @@ class SecretsUnsealingSourceTests {
         @Override
         public void close() {
             closed = true;
+            listeners.clear();
         }
 
         private void emit(ConfigurationEvent event) {
