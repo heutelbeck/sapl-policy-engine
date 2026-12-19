@@ -424,20 +424,52 @@ class PDPConfigurationLoaderTests {
         assertThat(config.configurationId()).matches("^res:test@[0-9a-f]{16}$");
     }
 
-    @Test
-    @DisplayName("when bundle contains more policies than configured maximum then throws exception")
-    void whenBundleContainsMorePoliciesThanConfiguredMaximumThenThrowsException() {
-        val pdpJson       = """
-                {
-                  "compilerOptions": { "maxPolicyDocuments": 1 }
-                }
-                """;
-        val saplDocuments = Map.of("one.sapl", "policy \"one\" permit", "two.sapl", "policy \"two\" permit");
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "42", "[1]", "null", "false", "\"value\"" })
+    @DisplayName("a variables field that is not an object rejects the configuration")
+    void whenVariablesAreNotAnObjectThenConfigurationIsRejected(String variables) {
+        val pdpJson   = """
+                { "variables": %s }""".formatted(variables);
+        val documents = Map.<String, String>of();
+
+        assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent(pdpJson, documents, "test-pdp", "policies"))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_SECTION_TYPE.formatted("variables"));
+    }
+
+    @MethodSource("documentLimits")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("resources exceeding a document limit are rejected")
+    void whenResourcesExceedDocumentLimitThenRejected(String option, Map<String, String> documents, String error) {
+        val pdpJson = """
+                { "compilerOptions": { "%s": 1 } }""".formatted(option);
+
+        assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent(pdpJson, documents, "test-pdp", "policies"))
+                .isInstanceOf(PDPConfigurationException.class).hasMessage(error);
+    }
+
+    @MethodSource("documentLimits")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a bundle exceeding a document limit is rejected")
+    void whenBundleExceedsDocumentLimitThenRejected(String option, Map<String, String> documents, String error) {
+        val pdpJson = """
+                { "compilerOptions": { "%s": 1 } }""".formatted(option);
 
         assertThatThrownBy(
-                () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
-                .isInstanceOf(PDPConfigurationException.class)
-                .hasMessage(PDPConfigurationLoader.ERROR_FILE_COUNT_EXCEEDS_MAXIMUM.formatted(1));
+                () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, documents, "test-pdp", "bundle-v1"))
+                .isInstanceOf(PDPConfigurationException.class).hasMessage(error);
+    }
+
+    static Stream<Arguments> documentLimits() {
+        val padding = " ".repeat(512 * 1024);
+        return Stream.of(
+                arguments("maxPolicyDocuments",
+                        Map.of("one.sapl", "policy \"one\" permit", "two.sapl", "policy \"two\" deny"),
+                        PDPConfigurationLoader.ERROR_FILE_COUNT_EXCEEDS_MAXIMUM.formatted(1)),
+                arguments("maxTotalSizeMegabytes",
+                        Map.of("one.sapl", "policy \"one\" permit" + padding, "two.sapl",
+                                "policy \"two\" deny" + padding),
+                        PDPConfigurationLoader.ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM.formatted(1)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -470,7 +502,7 @@ class PDPConfigurationLoaderTests {
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
                 .isInstanceOf(PDPConfigurationException.class)
-                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE);
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_SECTION_TYPE.formatted("compilerOptions"));
     }
 
     @Test

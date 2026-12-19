@@ -116,7 +116,6 @@ public class PDPConfigurationLoader {
     static final String ERROR_FILE_COUNT_EXCEEDS_MAXIMUM         = "File count exceeds maximum of %d files.";
     static final String ERROR_MIXED_SEALING_IN_DIRECTORY         = "The directory mixes sealed and plaintext secrets files. Seal all secrets or none.";
     static final String ERROR_PDP_JSON_ATTRIBUTE_REPOSITORY_TYPE = "The pdp.json field 'attributeRepository' must be a string or null.";
-    static final String ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE     = "The pdp.json field 'compilerOptions' must be an object.";
     static final String ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED  = "The pdp.json must not contain a 'configurationId' field. The configurationId moved to the bundle manifest and is derived from content for directory and resource sources. Remove the field.";
     static final String ERROR_PDP_JSON_CONTENT_REQUIRED          = "The pdp.json content must not be empty.";
     static final String ERROR_PDP_JSON_ENGINE_VERSION_TYPE       = "The pdp.json field 'requiredEngineVersion' must be a string or null.";
@@ -124,6 +123,7 @@ public class PDPConfigurationLoader {
     static final String ERROR_PDP_JSON_FIRST_NOT_ALLOWED         = "FIRST is not allowed as combining algorithm at PDP level. It implies an ordering not present here.";
     static final String ERROR_PDP_JSON_REQUIRED_EXTENSIONS_TYPE  = "The pdp.json field 'requiredExtensions' must be an array of extension name strings.";
     static final String ERROR_PDP_JSON_SECRETS_NOT_ALLOWED       = "The pdp.json must not contain a 'secrets' section. Move the secrets object to 'secrets.json' (sealed: 'secrets.sealed.json').";
+    static final String ERROR_PDP_JSON_SECTION_TYPE              = "The pdp.json field '%s' must be an object.";
     static final String ERROR_PDP_JSON_UNKNOWN_FIELD             = "Unknown pdp.json field '%s'.";
     static final String ERROR_SEALED_CONTENT_NOT_SEALED          = "File '%s' is named sealed but its content is not sealed.";
     static final String ERROR_SECRETS_FILE_NOT_OBJECT            = "Secrets file '%s' must contain a JSON object.";
@@ -168,8 +168,7 @@ public class PDPConfigurationLoader {
         val pdpJsonPath  = path.resolve(PDP_JSON);
         val pdpJsonFile  = loadPdpJson(pdpJsonPath);
         val pdpJson      = pdpJsonFile.parsed();
-        val limits       = pdpJson.validatedCompilerOptions();
-        val saplContents = loadSaplDocumentsAsMap(path, limits.maxPolicyDocuments(), limits.maxTotalSizeMegabytes());
+        val saplContents = loadSaplDocumentsAsMap(path, pdpJson.validatedCompilerOptions());
         val documents    = new ArrayList<>(saplContents.values());
         val supplements  = loadSupplementsFromDirectory(path);
         validateIntegrity(pdpJson.requiredExtensions(), supplements.extensions().keySet(),
@@ -310,7 +309,7 @@ public class PDPConfigurationLoader {
     public static PDPConfiguration loadFromContent(String pdpJsonContent, Map<String, String> saplDocuments,
             String pdpId, String sourceName) {
         val pdpJson   = parsePdpJson(pdpJsonContent);
-        val documents = new ArrayList<>(saplDocuments.values());
+        val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
         validateIntegrity(pdpJson.requiredExtensions(), Set.of(), Set.of());
 
         val contents = new TreeMap<String, byte[]>();
@@ -361,8 +360,7 @@ public class PDPConfigurationLoader {
         val secrets = secretsJsonContent != null ? parseSecretsObject(ExtensionFiles.SECRETS_FILE, secretsJsonContent)
                 : Value.EMPTY_OBJECT;
 
-        enforceDocumentCount(saplDocuments.size(), pdpJson.validatedCompilerOptions().maxPolicyDocuments());
-        val documents = new ArrayList<>(saplDocuments.values());
+        val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
         return createConfiguration(pdpId, configurationId, pdpJson, documents, supplementsWithSecrets(secrets),
                 UnknownProvenance.INSTANCE);
     }
@@ -425,12 +423,8 @@ public class PDPConfigurationLoader {
                 throw new PDPConfigurationException(ERROR_PDP_JSON_SECRETS_NOT_ALLOWED);
             }
 
-            if (node.has(FIELD_COMPILER_OPTIONS) && !node.get(FIELD_COMPILER_OPTIONS).isObject()) {
-                throw new PDPConfigurationException(ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE);
-            }
             val compilerOptions = parseValueSection(node, FIELD_COMPILER_OPTIONS);
-
-            val variables = parseValueSection(node, "variables");
+            val variables       = parseValueSection(node, "variables");
 
             return new PdpJsonContent(algorithm, compilerOptions, validate(compilerOptions), variables,
                     parseRequiredEngineVersion(node), parseRequiredExtensions(node), parseAttributeRepository(node));
@@ -503,6 +497,9 @@ public class PDPConfigurationLoader {
         val builder = ObjectValue.builder();
         if (node.has(sectionName)) {
             val sectionNode = node.get(sectionName);
+            if (!sectionNode.isObject()) {
+                throw new PDPConfigurationException(ERROR_PDP_JSON_SECTION_TYPE.formatted(sectionName));
+            }
             for (val property : sectionNode.properties()) {
                 val value = MAPPER.treeToValue(property.getValue(), Value.class);
                 builder.put(property.getKey(), value);
@@ -511,8 +508,13 @@ public class PDPConfigurationLoader {
         return builder.build();
     }
 
-    private static Map<String, String> loadSaplDocumentsAsMap(Path directory, int maxFileCount,
-            int maxTotalSizeMegabytes) {
+    private static List<String> validatedDocuments(Map<String, String> documents, CompilerOptions options) {
+        val limits = new DocumentLimits(documents.size(), options);
+        documents.values().forEach(limits::checkSize);
+        return new ArrayList<>(documents.values());
+    }
+
+    private static Map<String, String> loadSaplDocumentsAsMap(Path directory, CompilerOptions options) {
         List<Path> saplPaths;
         try (Stream<Path> paths = Files.list(directory)) {
             saplPaths = paths.filter(p -> p.toString().endsWith(SAPL_EXTENSION)).filter(Files::isRegularFile).toList();
@@ -520,20 +522,11 @@ public class PDPConfigurationLoader {
             throw new PDPConfigurationException(ERROR_FAILED_TO_LIST_SAPL_FILES, e);
         }
 
-        enforceDocumentCount(saplPaths.size(), maxFileCount);
-
-        // Read files and validate size atomically to prevent TOCTOU attacks.
-        // An attacker could replace a small file with a large one between a
-        // size check and the actual read.
-        val documents         = new HashMap<String, String>();
-        val maxTotalSizeBytes = maxTotalSizeMegabytes * 1024L * 1024;
-        var totalSize         = 0L;
+        val limits    = new DocumentLimits(saplPaths.size(), options);
+        val documents = new HashMap<String, String>();
         for (val path : saplPaths) {
             val content = readSaplDocument(path);
-            totalSize += content.getBytes(StandardCharsets.UTF_8).length;
-            if (totalSize > maxTotalSizeBytes) {
-                throw new PDPConfigurationException(ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM.formatted(maxTotalSizeMegabytes));
-            }
+            limits.checkSize(content);
             val fileNamePath = path.getFileName();
             if (fileNamePath == null) {
                 log.warn(WARN_DOCUMENT_WITHOUT_FILENAME, path);
@@ -544,9 +537,23 @@ public class PDPConfigurationLoader {
         return documents;
     }
 
-    private static void enforceDocumentCount(int documentCount, int maxDocumentCount) {
-        if (documentCount > maxDocumentCount) {
-            throw new PDPConfigurationException(ERROR_FILE_COUNT_EXCEEDS_MAXIMUM.formatted(maxDocumentCount));
+    private static final class DocumentLimits {
+        private final int maxTotalSizeMegabytes;
+        private long      totalSizeBytes;
+
+        private DocumentLimits(int count, CompilerOptions options) {
+            if (count > options.maxPolicyDocuments()) {
+                throw new PDPConfigurationException(
+                        ERROR_FILE_COUNT_EXCEEDS_MAXIMUM.formatted(options.maxPolicyDocuments()));
+            }
+            maxTotalSizeMegabytes = options.maxTotalSizeMegabytes();
+        }
+
+        private void checkSize(String content) {
+            totalSizeBytes += content.getBytes(StandardCharsets.UTF_8).length;
+            if (totalSizeBytes > maxTotalSizeMegabytes * 1024L * 1024) {
+                throw new PDPConfigurationException(ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM.formatted(maxTotalSizeMegabytes));
+            }
         }
     }
 
