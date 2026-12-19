@@ -133,6 +133,31 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("deleting an ignored default subdirectory keeps the root configuration active")
+    void whenLateDefaultSubdirectoryIsDeletedThenRootConfigurationRemains() throws IOException {
+        writePdpJson(tempDir);
+        source = new MultiDirectoryPDPConfigurationSource(tempDir, true);
+        val capture = new CapturingSubscriber();
+        source.subscribe(capture);
+        val root = source.childSources().get("default");
+        assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).containsExactly("default");
+
+        // The monitor processes siblings in name order.
+        val duplicate = Files.createDirectory(tempDir.resolve("default"));
+        Files.createDirectory(tempDir.resolve("tenant-a"));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("tenant-a"));
+        Files.delete(duplicate);
+        Files.createDirectory(tempDir.resolve("tenant-b"));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("tenant-b"));
+
+        assertThat(capture.removedPdpIds()).isEmpty();
+        assertThat(source.childSources()).containsEntry("default", root);
+        assertThat(root.isClosed()).isFalse();
+    }
+
+    @Test
     @DisplayName("when include root files is false then root files are ignored")
     void whenIncludeRootFilesIsFalseThenRootFilesAreIgnored() throws IOException {
         createFile(tempDir.resolve("pdp.json"),

@@ -100,6 +100,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private final Set<Consumer<ConfigurationEvent>>            subscribers  = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean                                activated    = new AtomicBoolean(false);
     private final AtomicBoolean                                closed       = new AtomicBoolean(false);
+    private DirectoryPDPConfigurationSource                    rootSource;
 
     /**
      * Creates a source for the specified root directory, excluding root-level
@@ -252,6 +253,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             val source = new DirectoryPDPConfigurationSource(directoryPath,
                     StreamingPolicyDecisionPoint.DEFAULT_PDP_ID);
             source.subscribe(this::emit);
+            rootSource = source;
             childSources.put(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source);
             log.debug("Created root source for default PDP.");
         } catch (Exception | Error e) {
@@ -261,7 +263,9 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
     private FileAlterationObserver observer() {
         try {
-            return DirectoryObservers.observe(directoryPath, File::isDirectory, new SubdirectoryChangeListener());
+            return DirectoryObservers.observe(directoryPath,
+                    file -> directoryPath.equals(file.toPath().getParent()) && file.isDirectory(),
+                    new SubdirectoryChangeListener());
         } catch (Exception e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);
         }
@@ -289,15 +293,6 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         }
     }
 
-    private void removeChildSource(String pdpId) {
-        val source = childSources.remove(pdpId);
-        if (source != null) {
-            source.close();
-            emit(new ConfigurationEvent.ConfigurationRemoved(pdpId));
-            log.debug("Removed and closed child source for PDP '{}'.", pdpId);
-        }
-    }
-
     // A child's own deferred removal (its directory vanished) must drop only that
     // instance, never a live replacement re-registered under the same pdpId.
     void removeChildSourceIfCurrent(String pdpId, DirectoryPDPConfigurationSource source) {
@@ -322,6 +317,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             }
         }
         childSources.clear();
+        rootSource = null;
     }
 
     /**
@@ -346,7 +342,10 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             }
             val pdpId = directory.getName();
             log.debug("Detected subdirectory removal: {}.", pdpId);
-            removeChildSource(pdpId);
+            val source = childSources.get(pdpId);
+            if (source != null && source != rootSource) {
+                removeChildSourceIfCurrent(pdpId, source);
+            }
         }
     }
 
