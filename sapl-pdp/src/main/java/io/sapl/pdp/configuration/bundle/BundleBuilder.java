@@ -55,7 +55,9 @@ import lombok.val;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -176,10 +178,13 @@ public final class BundleBuilder {
     static final String ERROR_SEALING_RECIPIENT_WITHOUT_SEALED_CONTENT = "A sealing recipient is set but the bundle carries no sealed content. Remove withSealingRecipient or add sealed secrets.";
     static final String ERROR_SECRETS_NOT_SEALED                       = "Secrets must already be sealed. Use withSecrets to seal cleartext.";
     static final String ERROR_SECRETS_REQUIRE_KEY                      = "Secrets require a sealing key. Call sealSecretsWith before building.";
+    static final String ERROR_VARIABLE_JSON_INVALID                    = "The value of variable '%s' must be exactly one JSON value.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder()
             .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
             .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+
+    private static final ObjectReader VARIABLE_READER = MAPPER.reader(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private String                    pdpJson;
     private String                    configurationId;
@@ -242,7 +247,7 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      */
     public BundleBuilder withCombiningAlgorithm(CombiningAlgorithm algorithm) {
-        this.pdpJson = "{ \"algorithm\": %s }".formatted(algorithmToJson(algorithm)) + "\n";
+        this.pdpJson = MAPPER.writeValueAsString(configurationWithAlgorithm(algorithm));
         return this;
     }
 
@@ -256,27 +261,16 @@ public final class BundleBuilder {
      * @param algorithm
      * the combining algorithm
      * @param variables
-     * the policy variables as a map
+     * the policy variables by name, each value supplied as JSON text
      *
      * @return this builder for method chaining
+     * @throws IllegalArgumentException if a variable does not contain exactly one JSON value
      */
     public BundleBuilder withConfiguration(CombiningAlgorithm algorithm, Map<String, String> variables) {
-        val variablesJson = new StringBuilder();
-        variablesJson.append("{ ");
-
-        var first = true;
-        for (val entry : variables.entrySet()) {
-            if (!first) {
-                variablesJson.append(", ");
-            }
-            variablesJson.append("\"%s\": %s".formatted(entry.getKey(), entry.getValue()));
-            first = false;
-        }
-
-        variablesJson.append(" }");
-
-        this.pdpJson = "{ \"algorithm\": %s, \"variables\": %s }".formatted(algorithmToJson(algorithm), variablesJson)
-                + "\n";
+        val configuration = configurationWithAlgorithm(algorithm);
+        val values        = configuration.putObject("variables");
+        variables.forEach((name, json) -> values.set(name, parseVariable(name, json)));
+        this.pdpJson = MAPPER.writeValueAsString(configuration);
         return this;
     }
 
@@ -910,10 +904,24 @@ public final class BundleBuilder {
         return ValueJsonMarshaller.toJsonString(ValueSealer.seal(secretsSealingKey, valueOf(fileName, jsonContent)));
     }
 
-    private static String algorithmToJson(CombiningAlgorithm algorithm) {
-        return """
-                { "votingMode": "%s", "defaultDecision": "%s", "errorHandling": "%s" }""".formatted(
-                algorithm.votingMode().name(), algorithm.defaultDecision().name(), algorithm.errorHandling().name());
+    private static ObjectNode configurationWithAlgorithm(CombiningAlgorithm algorithm) {
+        val configuration = MAPPER.createObjectNode();
+        configuration.putObject("algorithm").put("votingMode", algorithm.votingMode().name())
+                .put("defaultDecision", algorithm.defaultDecision().name())
+                .put("errorHandling", algorithm.errorHandling().name());
+        return configuration;
+    }
+
+    private static JsonNode parseVariable(String name, String json) {
+        try {
+            val value = json == null ? null : VARIABLE_READER.readTree(json);
+            if (value == null || value.isMissingNode()) {
+                throw new IllegalArgumentException(ERROR_VARIABLE_JSON_INVALID.formatted(name));
+            }
+            return value;
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException(ERROR_VARIABLE_JSON_INVALID.formatted(name), e);
+        }
     }
 
 }

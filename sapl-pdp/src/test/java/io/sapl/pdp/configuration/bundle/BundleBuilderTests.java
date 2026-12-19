@@ -18,6 +18,7 @@
 package io.sapl.pdp.configuration.bundle;
 
 import static io.sapl.pdp.SaplBuildInfo.version;
+import static java.util.Collections.singletonMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -458,6 +459,42 @@ class BundleBuilderTests {
             val entries = extractEntries(bundle);
             assertThat(entries).containsKey("pdp.json").extractingByKey("pdp.json").asString().contains("PRIORITY_DENY")
                     .contains("variables").contains("maxSanity").contains("cultName");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "a\"b", "a\\b", "x\": 1, \"y" })
+        @DisplayName("a variable name with JSON syntax stays a single literal name in the parsed bundle")
+        void whenVariableNameContainsJsonSyntaxThenNameIsPreserved(String name) {
+            val bundle = BundleBuilder.create().withConfiguration(CombiningAlgorithm.DEFAULT, Map.of(name, "2"))
+                    .build();
+
+            val configuration = BundleParser.parse(bundle, "arkham-pdp", developmentPolicy);
+
+            assertThat(configuration.data().variables()).hasSize(1).containsEntry(name, Value.of(2));
+        }
+
+        @NullAndEmptySource
+        @ParameterizedTest(name = "input {index}")
+        @ValueSource(strings = { "   ", "/* no value */", "{", "no", "1 2", "[] {}", "1, \"extra\": 2" })
+        @DisplayName("a variable without exactly one JSON value is rejected when setting the configuration")
+        void whenVariableIsNotOneJsonValueThenConfigurationIsRejected(String json) {
+            val builder   = BundleBuilder.create();
+            val variables = singletonMap("limit", json);
+
+            assertThatThrownBy(() -> builder.withConfiguration(CombiningAlgorithm.DEFAULT, variables))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a variable keeps its JSON type and value through a bundle round trip")
+        @ValueSource(strings = { "null", "true", "\"text\"", "12345678901234567890.50", "[1,2]", "{\"a\":1}" })
+        void whenVariableIsOneJsonValueThenBundlePreservesValue(String json) {
+            val bundle = BundleBuilder.create().withConfiguration(CombiningAlgorithm.DEFAULT, Map.of("limit", json))
+                    .build();
+
+            val configuration = BundleParser.parse(bundle, "arkham-pdp", developmentPolicy);
+
+            assertThat(configuration.data().variables()).hasSize(1).containsEntry("limit", Value.ofJson(json));
         }
 
         @Test
