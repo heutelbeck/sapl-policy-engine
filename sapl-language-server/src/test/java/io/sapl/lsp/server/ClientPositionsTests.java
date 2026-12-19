@@ -19,12 +19,16 @@ package io.sapl.lsp.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.eclipse.lsp4j.CompletionParams;
 import org.eclipse.lsp4j.Diagnostic;
@@ -52,7 +56,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -203,6 +209,46 @@ class ClientPositionsTests {
                     .isEqualTo(new Range(new Position(2, 0), new Position(2, 2)));
         }
 
+    }
+
+    @MethodSource("blockComments")
+    @ParameterizedTest(name = "{0} in {1}")
+    @DisplayName("formatting indents each line of a block comment and uses line feeds")
+    void whenFormattingBlockCommentThenEachLineEndsWithALineFeed(String comment, String uri, String source,
+            String expected) throws Exception {
+        val server = open(uri, source.formatted(comment));
+        val params = new DocumentFormattingParams(id(uri), new FormattingOptions(4, true));
+        val edits  = server.getTextDocumentService().formatting(params).get(5, TimeUnit.SECONDS);
+        assertThat(edits).extracting(TextEdit::getNewText).containsExactly(expected);
+    }
+
+    static Stream<Arguments> blockComments() {
+        return Stream
+                .of(named("LF", "/*\n* first\nsecond\n*/"), named("CR", "/*\r* first\rsecond\r*/"),
+                        named("CRLF", "/*\r\n* first\r\nsecond\r\n*/"), named("mixed", "/*\r* first\r\nsecond\n*/"))
+                .flatMap(comment -> Stream.of(arguments(comment, SAPL_URI, "policy \"p\" permit %s true;", """
+                        policy "p"
+                        permit
+                            /*
+                             * first
+                            second
+                             */
+                            true;
+                        """), arguments(comment, SAPLTEST_URI, """
+                        requirement "r" { %s scenario "s" when "u" attempts "r" on "d" expect permit; }
+                        """, """
+                        requirement "r" {
+
+                            /*
+                             * first
+                            second
+                             */
+                            scenario "s"
+                                when "u" attempts "r" on "d"
+                                expect permit;
+
+                        }
+                        """)));
     }
 
     private record TokenAt(int line, int column, int length) {}

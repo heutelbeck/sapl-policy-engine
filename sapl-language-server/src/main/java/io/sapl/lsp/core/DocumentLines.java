@@ -69,6 +69,16 @@ public final class DocumentLines {
     }
 
     /**
+     * Splits a text at the line breaks the parser counts: CR, CRLF and LF.
+     *
+     * @param text the text to split
+     * @return the lines without their line breaks, including any trailing empty lines
+     */
+    public static String[] splitLines(String text) {
+        return LINE_BREAK.split(text, -1);
+    }
+
+    /**
      * The characters of a document as the lexers of the language server read
      * them, one index per UTF-16 code unit, so that the columns of the tokens
      * count as the clients count them.

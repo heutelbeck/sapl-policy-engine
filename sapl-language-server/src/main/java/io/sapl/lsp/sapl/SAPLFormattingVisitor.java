@@ -17,6 +17,7 @@
  */
 package io.sapl.lsp.sapl;
 
+import static io.sapl.lsp.core.DocumentLines.splitLines;
 import static io.sapl.lsp.core.FormattingConstants.INDENT;
 import static io.sapl.lsp.core.FormattingConstants.LINE_WIDTH;
 
@@ -803,7 +804,7 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
         if (comments.isEmpty()) {
             return;
         }
-        for (val line : comments.split("\n", -1)) {
+        for (val line : splitLines(comments)) {
             if (!line.isEmpty()) {
                 sb.append(indent).append(line).append('\n');
             }
@@ -811,7 +812,7 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
     }
 
     private void appendIndented(StringBuilder sb, String text, String indent) {
-        val lines = text.split("\n", -1);
+        val lines = splitLines(text);
         for (var i = 0; i < lines.length; i++) {
             if (i > 0) {
                 sb.append('\n');
@@ -847,7 +848,7 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
     }
 
     private String formatMultiLineComment(String text) {
-        val lines = text.split("\n", -1);
+        val lines = splitLines(text);
         if (lines.length == 1) {
             return text.strip();
         }
