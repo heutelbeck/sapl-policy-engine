@@ -68,7 +68,7 @@ import reactor.util.retry.Retry;
 @Slf4j
 final class RSocketPool {
 
-    static final String ERROR_REOPEN_FAILED       = "A connection of the pool to the PDP cannot be opened and is tried again after a backoff: {}";
+    static final String ERROR_REOPEN_FAILED       = "The PDP connection could not be reopened ({}). Retrying after a delay.";
     static final String WARN_FALLBACK_TO_PROTOBUF = "The PDP refused the SAPL binary format. This client speaks protobuf to it from now on.";
 
     private final Function<PayloadFormat, Mono<RSocket>> connect;
@@ -278,7 +278,7 @@ final class RSocketPool {
                                          if (disposed.get()) {
                                              return Mono.error(signal.failure());
                                          }
-                                         log.debug(ERROR_REOPEN_FAILED, signal.failure().getMessage());
+                                         log.debug(ERROR_REOPEN_FAILED, signal.failure().getClass().getSimpleName());
                                          return Mono.delay(RemotePdpRetry.backoffWithJitter(failures.incrementAndGet(),
                                                  firstBackoffMillis, maxBackOffMillis));
                                      })))

@@ -21,6 +21,8 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import lombok.val;
@@ -107,6 +109,27 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
     @Nested
     @DisplayName("Secret exclusion from logs")
     class SecretExclusion {
+
+        @Test
+        @Timeout(10)
+        @DisplayName("An invalid secret cannot disclose its error text through request logs")
+        void whenSecretCannotBeEncodedThenErrorLogOmitsItsContents() {
+            val pdp     = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
+                    .withHttpClient(HttpClient.create()).allowInsecureTransport().usePlaintextSubscriptionSecrets()
+                    .build();
+            val secrets = ObjectValue.builder().put("key", Value.error(SECRET_VALUE)).build();
+            val request = new AuthorizationSubscription(Value.of(SUBJECT), Value.of(ACTION), Value.of(RESOURCE),
+                    Value.UNDEFINED, secrets);
+
+            StepVerifier.create(pdp.decideOnce(request)).expectNext(AuthorizationDecision.INDETERMINATE)
+                    .verifyComplete();
+
+            assertThat(logAppender.list).filteredOn(event -> event.getLevel() == Level.ERROR).singleElement()
+                    .satisfies(event -> {
+                        assertThat(event.getFormattedMessage()).doesNotContain(SECRET_VALUE);
+                        assertThat(event.getThrowableProxy()).isNull();
+                    });
+        }
 
         @Test
         @Timeout(10)

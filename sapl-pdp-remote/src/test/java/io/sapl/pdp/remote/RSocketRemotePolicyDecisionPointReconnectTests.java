@@ -67,6 +67,21 @@ class RSocketRemotePolicyDecisionPointReconnectTests {
 
     @Test
     @Timeout(10)
+    @DisplayName("RSocket connection diagnostics omit peer error text even at debug level")
+    void whenConnectionFailsThenDebugLogOmitsPeerText() {
+        val marker = "sensitive-peer-text";
+        try (val log = new CapturedLog(RSocketRemotePolicyDecisionPoint.class);
+                val pdp = new RSocketRemotePolicyDecisionPoint(Mono.error(new IOException(marker)), 1, 2)) {
+            StepVerifier.create(pdp.decideOnce(SUBSCRIPTION)).expectNext(AuthorizationDecision.INDETERMINATE)
+                    .verifyComplete();
+
+            assertThat(log.messages()).singleElement().asString().contains(IOException.class.getSimpleName())
+                    .doesNotContain(marker);
+        }
+    }
+
+    @Test
+    @Timeout(10)
     @DisplayName("Graceful server-side stream complete triggers a reconnect rather than terminating the stream")
     void whenServerCompletesStreamThenClientReconnectsAndContinues() throws IOException {
         val attempt = new AtomicInteger();

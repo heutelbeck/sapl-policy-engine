@@ -109,9 +109,9 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
     static final String ERROR_AUTH_FAILED                 = "PDP authentication failed (HTTP {}). Check credentials configuration.";
     static final String ERROR_AUTH_METHOD_ALREADY_DEFINED = "Authentication method already defined.";
-    static final String ERROR_HTTP_STATUS                 = "PDP returned HTTP {} ({}).";
+    static final String ERROR_HTTP_STATUS                 = "The PDP returned HTTP {}.";
     static final String ERROR_INSECURE_TRANSPORT          = "Refusing to connect to the remote PDP over a plaintext http connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
-    static final String ERROR_REQUEST_FAILED              = "Request to the PDP failed: {}";
+    static final String ERROR_REQUEST_FAILED              = "The request to the PDP failed ({}).";
     static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
     static final String WARN_INSECURE_TRANSPORT           = "Connecting to the remote PDP over a plaintext http connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl in production.";
     static final int    RETRY_ESCALATION_THRESHOLD        = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
@@ -345,12 +345,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }
         if (error instanceof WebClientResponseException wcre) {
             val statusCode = wcre.getStatusCode().value();
-            log.error(ERROR_HTTP_STATUS, statusCode, wcre.getStatusText());
+            log.error(ERROR_HTTP_STATUS, statusCode);
             if (statusCode == 401 || statusCode == 403) {
                 log.error(ERROR_AUTH_FAILED, statusCode);
             }
         } else {
-            log.error(ERROR_REQUEST_FAILED, error.getMessage());
+            log.error(ERROR_REQUEST_FAILED, error.getClass().getSimpleName());
         }
     }
 

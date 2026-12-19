@@ -100,17 +100,17 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     private static final String ROUTE_MULTI_DECIDE_ALL      = "multi-decide-all";
     private static final String ROUTE_MULTI_DECIDE_ALL_ONCE = "multi-decide-all-once";
 
-    static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision: {}";
-    static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision: {}";
-    static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision: {}";
-    static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription: {}";
-    static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription: {}";
+    static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision ({}).";
+    static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision ({}).";
+    static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision ({}).";
+    static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription ({}).";
+    static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription ({}).";
     static final String ERROR_INSECURE_TRANSPORT                         = "Refusing to connect to the remote PDP over a plaintext RSocket connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...), connect over a unix domain socket with socketPath(...), or explicitly accept the risk with allowInsecureTransport().";
     static final String ERROR_INVALID_BACKOFF                            = "The first backoff must be at least 1 ms, and the maximum backoff must be at least the first and at most %d ms.";
     static final String ERROR_INVALID_CONNECTIONS                        = "The number of connections must be at least 1.";
     static final String ERROR_INVALID_TIMEOUT                            = "The timeout must be between 1 ms and %d ms.";
     static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
-    static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({}).";
+    static final String ERROR_RSOCKET_CONNECTION                         = "The RSocket connection failed ({}).";
     static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_UNSENDABLE                    = "The subscription cannot be sent in the format of the connection.";
     static final String WARN_INSECURE_TRANSPORT                          = "Connecting to the remote PDP over a plaintext RSocket connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...) in production.";
@@ -195,7 +195,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
             }
         })
@@ -220,7 +220,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(AuthorizationDecision.INDETERMINATE);
             }
         })
@@ -228,8 +228,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 // of
                 // hanging the caller. Mirrors the HTTP client.
                 .timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(),
-                        error.getMessage()))
+                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
                 .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
 
@@ -249,7 +248,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
             }
         })
@@ -277,7 +276,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
             }
         })
@@ -312,14 +311,13 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(MultiAuthorizationDecision.indeterminate());
             }
         })
                 // Bound the wait so a silent server fails closed. Mirrors the HTTP client.
                 .timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(),
-                        error.getMessage()))
+                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
                 .onErrorReturn(MultiAuthorizationDecision.indeterminate())
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
     }
@@ -332,7 +330,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         try {
             return format.readDecision(extractData(payload));
         } catch (IOException e) {
-            log.error(ERROR_DECODE_AUTHORIZATION_DECISION, e.getMessage());
+            log.error(ERROR_DECODE_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return AuthorizationDecision.INDETERMINATE;
         } finally {
             payload.release();
@@ -344,7 +342,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         try {
             return format.readIdentifiableDecision(extractData(payload));
         } catch (IOException e) {
-            log.error(ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION, e.getMessage());
+            log.error(ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return IdentifiableAuthorizationDecision.INDETERMINATE;
         } finally {
             payload.release();
@@ -355,7 +353,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         try {
             return format.readMultiDecision(extractData(payload));
         } catch (IOException e) {
-            log.error(ERROR_DECODE_MULTI_AUTHORIZATION_DECISION, e.getMessage());
+            log.error(ERROR_DECODE_MULTI_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return MultiAuthorizationDecision.indeterminate();
         } finally {
             payload.release();
@@ -396,7 +394,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         if (failure instanceof UnsendableSubscriptionException) {
             return Flux.just(indeterminate);
         }
-        log.debug(ERROR_RSOCKET_CONNECTION, failure.getClass().getSimpleName(), failure.getMessage());
+        log.debug(ERROR_RSOCKET_CONNECTION, failure.getClass().getSimpleName());
         return Flux.concat(Flux.just(indeterminate), Flux.error(failure));
     }
 
