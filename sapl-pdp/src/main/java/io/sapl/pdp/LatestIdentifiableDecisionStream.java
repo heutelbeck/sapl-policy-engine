@@ -18,11 +18,14 @@
 package io.sapl.pdp;
 
 import io.sapl.api.model.Poll;
+import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.stream.Stream;
 import lombok.val;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -33,10 +36,11 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 final class LatestIdentifiableDecisionStream implements Stream<IdentifiableAuthorizationDecision> {
 
-    private final AtomicBoolean                                            closed  = new AtomicBoolean(false);
-    private final LinkedHashMap<String, IdentifiableAuthorizationDecision> pending = new LinkedHashMap<>();
-    private final ReentrantLock                                            lock    = new ReentrantLock();
-    private final Condition                                                ready   = lock.newCondition();
+    private final AtomicBoolean                                            closed    = new AtomicBoolean(false);
+    private final LinkedHashMap<String, IdentifiableAuthorizationDecision> pending   = new LinkedHashMap<>();
+    private final Map<String, AuthorizationDecision>                       delivered = new HashMap<>();
+    private final ReentrantLock                                            lock      = new ReentrantLock();
+    private final Condition                                                ready     = lock.newCondition();
 
     private Runnable closeAction = () -> {};
     private boolean  completed;
@@ -53,7 +57,17 @@ final class LatestIdentifiableDecisionStream implements Stream<IdentifiableAutho
             if (completed) {
                 return;
             }
-            pending.put(decision.subscriptionId(), decision);
+            val id = decision.subscriptionId();
+            try {
+                if (decision.decision().equals(delivered.get(id))) {
+                    pending.remove(id);
+                    return;
+                }
+                pending.put(id, decision);
+            } catch (StackOverflowError overflow) {
+                // A decision nested too deeply to compare must fail closed for this subscription.
+                pending.put(id, new IdentifiableAuthorizationDecision(id, AuthorizationDecision.INDETERMINATE));
+            }
             ready.signalAll();
         } finally {
             lock.unlock();
@@ -113,6 +127,7 @@ final class LatestIdentifiableDecisionStream implements Stream<IdentifiableAutho
     private IdentifiableAuthorizationDecision removeFirstPending() {
         val iterator = pending.entrySet().iterator();
         val next     = iterator.next();
+        delivered.put(next.getKey(), next.getValue().decision());
         iterator.remove();
         return next.getValue();
     }

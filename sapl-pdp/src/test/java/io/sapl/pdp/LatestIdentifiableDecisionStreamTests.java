@@ -31,6 +31,24 @@ import org.junit.jupiter.api.Test;
 class LatestIdentifiableDecisionStreamTests {
 
     @Test
+    @DisplayName("Reversing an unread decision cancels only the change for its subscription")
+    void whenAnUnreadChangeIsReversedThenOnlyOtherSubscriptionsRemainPending() {
+        try (val stream = new LatestIdentifiableDecisionStream()) {
+            val permit = decision("first", Decision.PERMIT);
+            val other  = decision("second", Decision.DENY);
+            stream.put(permit);
+            assertThat(stream.tryNext()).isEqualTo(Poll.value(permit));
+
+            stream.put(decision("first", Decision.DENY));
+            stream.put(other);
+            stream.put(decision("first", Decision.PERMIT));
+
+            assertThat(stream.tryNext()).isEqualTo(Poll.value(other));
+            assertThat(stream.tryNext()).isEqualTo(Poll.empty());
+        }
+    }
+
+    @Test
     @DisplayName("a lagging consumer keeps only the latest pending decision per subscription ID")
     void whenConsumerLagsThenOnlyLatestPendingDecisionPerIdIsRetained() throws Exception {
         try (val stream = new LatestIdentifiableDecisionStream()) {

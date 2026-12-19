@@ -28,7 +28,6 @@ import java.util.HashMap;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -259,12 +258,11 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     public Stream<AuthorizationDecision> decide(AuthorizationSubscription sub, String pdpId) {
         val subscriptionId = idFactory.newRandom();
         notifyOnSubscribe(lifecycleListeners(), subscriptionId, sub, pdpId);
-        val source  = rewireOnConfigChange(pdpId,
+        val source = rewireOnConfigChange(pdpId,
                 maybePdp -> hasDecisionInterceptors() ? evaluateDecisionsTraced(maybePdp, sub, subscriptionId, pdpId)
                         : evaluateDecisions(maybePdp, sub, subscriptionId, pdpId));
-        val deduped = Streams.distinctUntilChanged(source,
+        return Streams.distinctUntilChanged(withUnsubscribeNotification(source, subscriptionId),
                 failure -> decisionStreamFailed(subscriptionId, failure, AuthorizationDecision.INDETERMINATE));
-        return withUnsubscribeNotification(deduped, subscriptionId);
     }
 
     private Stream<AuthorizationDecision> evaluateDecisions(Optional<CompiledPdp> maybePdp,
@@ -325,9 +323,8 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         val listenerIds    = notifyOnSubscribePerElement(multiSubscription, pdpId);
         val raw            = rewireOnConfigChange(pdpId,
                 maybePdp -> evaluateMulti(maybePdp, multiSubscription, subscriptionId));
-        val deduped        = Streams.distinctUntilChanged(raw,
+        return Streams.distinctUntilChanged(withUnsubscribeNotification(raw, listenerIds),
                 failure -> decisionStreamFailed(subscriptionId, failure, MultiAuthorizationDecision.indeterminate()));
-        return withUnsubscribeNotification(deduped, listenerIds);
     }
 
     private List<String> notifyOnSubscribePerElement(MultiAuthorizationSubscription multiSubscription, String pdpId) {
@@ -857,10 +854,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     private static void emitDecisionDiffs(MultiAuthorizationDecision current, MultiAuthorizationDecision previous,
             LatestIdentifiableDecisionStream out) {
         for (val identifiable : current) {
-            val prevDecision = previous == null ? null : previous.getDecision(identifiable.subscriptionId());
-            if (!Objects.equals(prevDecision, identifiable.decision())) {
-                out.put(identifiable);
-            }
+            out.put(identifiable);
         }
         if (previous == null) {
             return;

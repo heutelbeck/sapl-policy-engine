@@ -464,7 +464,8 @@ public class Streams {
     /**
      * Distinct-until-changed wrapper. Emits values from {@code source}
      * but suppresses any value equal (per {@link Objects#equals}) to
-     * its immediate predecessor. The first value is always emitted.
+     * the last value delivered to the reader. A return to that value
+     * cancels any pending unread change.
      * <p>
      * The caller supplies an {@code onError} mapper so a transient
      * source failure can surface as a domain value rather than a
@@ -489,16 +490,14 @@ public class Streams {
         val out     = new LatestSlotStream<T>();
         val stopped = new AtomicBoolean(false);
         val pump    = EngineThreads.startVirtual(() -> {
-                        T       previous             = null;
-                        boolean uncomparableReported = false;
+                        T uncomparable = null;
                         try {
                             while (!stopped.get()) {
                                 val value = source.awaitNext();
                                 if (value == null) {
                                     return;
                                 }
-                                uncomparableReported = passOn(out, value, previous, onError, uncomparableReported);
-                                previous             = value;
+                                uncomparable = passOn(out, value, uncomparable, onError);
                             }
                         } catch (InterruptedException expected) {
                             Thread.currentThread().interrupt();
@@ -517,47 +516,20 @@ public class Streams {
         return out;
     }
 
-    /**
-     * Puts a value that differs from its predecessor. A value that cannot be
-     * compared is reported once until a value can be compared again, so that a
-     * run of such values does not repeat the failure. A repetition is
-     * suppressed.
-     *
-     * @return whether the failure to compare is reported
-     */
-    private static <T> boolean passOn(LatestSlotStream<T> out, T value, @Nullable T previous,
-            Function<Exception, T> onError, boolean uncomparableReported) {
-        return switch (compare(value, previous)) {
-        case CHANGED      -> {
-            out.put(value);
-            yield false;
-        }
-        case UNCOMPARABLE -> {
-            if (!uncomparableReported) {
+    /** Keep the failed input only until the run of uncomparable values ends. */
+    private static <T> @Nullable T passOn(LatestSlotStream<T> out, T value, @Nullable T uncomparable,
+            Function<Exception, T> onError) {
+        try {
+            if (uncomparable != null && Objects.equals(value, uncomparable)) {
+                return value;
+            }
+            out.putDistinct(value);
+            return null;
+        } catch (StackOverflowError overflow) {
+            if (uncomparable == null) {
                 out.put(onError.apply(new IllegalStateException(ERROR_VALUES_NOT_COMPARABLE)));
             }
-            yield true;
-        }
-        case EQUAL        -> uncomparableReported;
-        };
-    }
-
-    private enum Comparison {
-        EQUAL,
-        CHANGED,
-        UNCOMPARABLE
-    }
-
-    /**
-     * Compares a value with its predecessor. A value nested too deeply can
-     * overflow the stack while it is compared. The stack has unwound when the
-     * error is caught, so the two values count as uncomparable.
-     */
-    private static Comparison compare(Object value, @Nullable Object previous) {
-        try {
-            return Objects.equals(value, previous) ? Comparison.EQUAL : Comparison.CHANGED;
-        } catch (StackOverflowError overflow) {
-            return Comparison.UNCOMPARABLE;
+            return value;
         }
     }
 

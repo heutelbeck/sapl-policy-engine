@@ -17,6 +17,7 @@
  */
 package io.sapl.api.stream;
 
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -46,6 +47,8 @@ public final class LatestSlotStream<T> implements Stream<T> {
 
     private Runnable closeAction = () -> {};
     private T        value;
+    private T        lastDelivered;
+    private boolean  trackDelivery;
     private boolean  hasValue;
     private boolean  completed;
 
@@ -68,10 +71,26 @@ public final class LatestSlotStream<T> implements Stream<T> {
      * @param newValue the value to push
      */
     public void put(T newValue) {
+        put(newValue, false);
+    }
+
+    void putDistinct(T newValue) {
+        put(newValue, true);
+    }
+
+    private void put(T newValue, boolean distinct) {
         lock.lock();
         try {
             if (completed) {
                 return;
+            }
+            if (distinct) {
+                trackDelivery = true;
+                if (Objects.equals(newValue, lastDelivered)) {
+                    value    = null;
+                    hasValue = false;
+                    return;
+                }
             }
             value    = newValue;
             hasValue = true;
@@ -103,13 +122,7 @@ public final class LatestSlotStream<T> implements Stream<T> {
             while (!hasValue && !completed) {
                 slotReady.await();
             }
-            if (hasValue) {
-                val result = value;
-                value    = null;
-                hasValue = false;
-                return result;
-            }
-            return null;
+            return hasValue ? takeValue() : null;
         } finally {
             lock.unlock();
         }
@@ -120,10 +133,7 @@ public final class LatestSlotStream<T> implements Stream<T> {
         lock.lock();
         try {
             if (hasValue) {
-                val result = value;
-                value    = null;
-                hasValue = false;
-                return Poll.value(result);
+                return Poll.value(takeValue());
             }
             if (completed) {
                 return Poll.done();
@@ -140,5 +150,15 @@ public final class LatestSlotStream<T> implements Stream<T> {
             complete();
             closeAction.run();
         }
+    }
+
+    private T takeValue() {
+        val result = value;
+        if (trackDelivery) {
+            lastDelivered = result;
+        }
+        value    = null;
+        hasValue = false;
+        return result;
     }
 }

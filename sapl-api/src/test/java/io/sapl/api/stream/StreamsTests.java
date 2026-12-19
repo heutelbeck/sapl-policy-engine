@@ -26,6 +26,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,10 +37,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
+import io.sapl.api.pdp.Decision;
 import lombok.val;
 
 @DisplayName("Streams")
@@ -413,6 +418,77 @@ class StreamsTests {
                 val second = distinct.awaitNext(TIMEOUT);
 
                 assertThat(List.of(first, second)).containsExactly("a", "b");
+            }
+        }
+
+        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "First decision read by polling = {0}")
+        @DisplayName("Returning to the last read decision cancels an unread change")
+        void whenAnUnreadChangeIsReversedThenNoDecisionIsPending(boolean poll) throws Exception {
+            val source  = new QueueStream<Decision>();
+            val drained = new CountDownLatch(1);
+            source.onClose(drained::countDown);
+            try (val distinct = Streams.distinctUntilChanged(source, failure -> Decision.INDETERMINATE)) {
+                source.put(Decision.PERMIT);
+                if (poll) {
+                    await().atMost(TIMEOUT)
+                            .untilAsserted(() -> assertThat(distinct.tryNext()).isEqualTo(Poll.value(Decision.PERMIT)));
+                } else {
+                    assertThat(distinct.awaitNext(TIMEOUT)).isEqualTo(Decision.PERMIT);
+                }
+
+                source.put(Decision.DENY);
+                source.put(Decision.PERMIT);
+                source.complete();
+
+                assertThat(drained.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+                assertThat(distinct.tryNext()).isEqualTo(Poll.done());
+            }
+        }
+
+        @Test
+        @DisplayName("A run of uncomparable values reports one failure even after the reader takes it")
+        void whenMoreUncomparableValuesFollowThenTheFailureIsReportedOnce() throws Exception {
+            val source  = new QueueStream<Object>();
+            val drained = new CountDownLatch(1);
+            source.onClose(drained::countDown);
+            try (val distinct = Streams.distinctUntilChanged(source, failure -> REPLACEMENT)) {
+                val first = new Uncomparable(1);
+                source.put(first);
+                assertThat(distinct.awaitNext(TIMEOUT)).isSameAs(first);
+                source.put(new Uncomparable(2));
+                assertThat(distinct.awaitNext(TIMEOUT)).isEqualTo(REPLACEMENT);
+                source.put(new Uncomparable(3));
+                source.complete();
+
+                assertThat(drained.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+                assertThat(distinct.tryNext()).isEqualTo(Poll.done());
+            }
+        }
+
+        @Test
+        @DisplayName("A source failure is mapped to a final value")
+        void whenTheSourceFailsThenTheReaderGetsTheMappedFailure() throws Exception {
+            val failure = new IllegalStateException();
+            val source  = new Stream<String>() {
+                            @Override
+                            public String awaitNext() {
+                                throw failure;
+                            }
+
+                            @Override
+                            public Poll<String> tryNext() {
+                                throw failure;
+                            }
+
+                            @Override
+                            public void close() {
+                                // This source owns no resources.
+                            }
+                        };
+            try (val distinct = Streams.distinctUntilChanged(source, error -> error == failure ? REPLACEMENT : null)) {
+                assertThat(distinct.awaitNext(TIMEOUT)).isEqualTo(REPLACEMENT);
+                assertThat(distinct.awaitNext(TIMEOUT)).isNull();
             }
         }
 
