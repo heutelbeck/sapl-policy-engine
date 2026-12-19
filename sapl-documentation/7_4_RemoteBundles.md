@@ -59,6 +59,11 @@ All properties live under `io.sapl.pdp.embedded.remoteBundles`:
 
 ### Change Detection
 
+For each bundle and realm index, the node sends `If-None-Match` only when it has a
+stored ETag. A `304 Not Modified` retains that ETag. A 304 on an unconditional
+request counts as a fetch failure. A successful replacement without an ETag makes
+the next request unconditional.
+
 #### Regular Polling (works with any HTTP server)
 
 The node sends `GET {baseUrl}/{pdpId}` at the configured interval. HTTP conditional

@@ -394,7 +394,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         // Commit acceptance only after reconciliation ran, so an interrupted
         // reconciliation is repeated for the same sequence on the next poll.
         sequenceStore.recordAcceptedSequence(realm, index.sequence());
-        response.headers().firstValue("ETag").ifPresent(etag -> etags.put(INDEX_ETAG_KEY, etag));
+        updateEtag(INDEX_ETAG_KEY, response.headers().firstValue("ETag").orElse(null));
     }
 
     private void reconcile(RealmIndex index) throws InterruptedException {
@@ -558,6 +558,14 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         }
     }
 
+    private void updateEtag(String key, @Nullable String etag) {
+        if (etag == null) {
+            etags.remove(key);
+        } else {
+            etags.put(key, etag);
+        }
+    }
+
     private void handleResponse(String pdpId, HttpResponse<byte[]> response) throws IOException {
         val status = response.statusCode();
         if (status == 304) {
@@ -591,9 +599,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             log.warn(WARN_BUNDLE_REJECTED, pdpId, e.getMessage());
             emit(new ConfigurationEvent.ConfigurationError(pdpId,
                     e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
-            if (etag != null) {
-                etags.put(pdpId, etag);
-            }
+            updateEtag(pdpId, etag);
             return;
         }
         if (isStaleReplay(pdpId, parsed.signedAt())) {
@@ -607,9 +613,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         if (signedAt != null) {
             lastSignedAt.put(pdpId, signedAt);
         }
-        if (etag != null) {
-            etags.put(pdpId, etag);
-        }
+        updateEtag(pdpId, etag);
         log.info("Loaded remote bundle for pdpId '{}' ({} bytes, ETag: {}).", pdpId, bundleBytes.length, etag);
     }
 

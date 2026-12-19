@@ -39,6 +39,7 @@ import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import okhttp3.mockwebserver.SocketPolicy;
+import okio.Buffer;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -778,24 +779,42 @@ class RemoteBundlePDPConfigurationSourceTests {
                     .isEqualTo("Bearer test-token");
         }
 
-        @Test
-        @DisplayName("If-None-Match header sent after first successful fetch")
-        void whenEtagReceivedThenIfNoneMatchSentOnNextRequest() throws InterruptedException {
-            enqueueBundle(createUnsignedBundle(), "\"v1\"");
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(names = { "POLLING", "MULTI" })
+        @DisplayName("a 304 retains the ETag and a replacement without an ETag clears it")
+        void whenResponseOmitsEtagThenNextRequestIsUnconditional(FetchMode mode) throws InterruptedException {
+            val etag = "\"v1\"";
+            server.enqueue(resourceResponse(mode, 1).addHeader("ETag", etag));
             enqueueNotModified();
-            enqueueNotModified();
+            server.enqueue(resourceResponse(mode, 2));
+            enqueueError(503);
 
-            source = new RemoteBundlePDPConfigurationSource(defaultConfig(developmentPolicy));
+            val config = mode == FetchMode.MULTI ? multiConfig() : defaultConfig(developmentPolicy);
+            val store  = new InMemoryRealmSequenceStore();
+            source = new RemoteBundlePDPConfigurationSource(config, store);
             val configs = captureConfigurations(source);
 
-            await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(configs).hasSize(1));
+            val requests = new ArrayList<RecordedRequest>();
+            for (int i = 0; i < 4; i++) {
+                requests.add(server.takeRequest(3, TimeUnit.SECONDS));
+            }
+            if (mode == FetchMode.MULTI) {
+                assertThat(store.lastAcceptedSequence(config.realm())).isEqualTo(2);
+            } else {
+                assertThat(configs).extracting(PDPConfiguration::configurationId).containsExactly("v1", "v2");
+            }
+            assertThat(requests).doesNotContainNull().extracting(request -> request.getHeader("If-None-Match"))
+                    .containsExactly(null, etag, etag, null);
+        }
 
-            // Skip the first request (no ETag yet)
-            server.takeRequest(1, TimeUnit.SECONDS);
-            // Second request should have If-None-Match
-            val secondRequest = server.takeRequest(2, TimeUnit.SECONDS);
-            assertThat(secondRequest).isNotNull().extracting(r -> r.getHeaders().get("If-None-Match"))
-                    .isEqualTo("\"v1\"");
+        private MockResponse resourceResponse(FetchMode mode, int version) {
+            if (mode == FetchMode.MULTI) {
+                val index = new RealmIndex("acme", version, Instant.EPOCH.toString(), List.of());
+                return new MockResponse().setBody(RealmIndexSigner.sign(index, elderKeyPair.getPrivate(), "test-key"));
+            }
+            val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
+                    .withConfigurationId("v" + version).withPolicy("test.sapl", "policy \"p\" permit true;").build();
+            return new MockResponse().setBody(new Buffer().write(bundle));
         }
 
         @Test
