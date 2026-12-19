@@ -20,15 +20,20 @@ package io.sapl.pdp.configuration.source;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.pdp.configuration.PDPConfigurationException;
@@ -48,6 +53,44 @@ class RemoteBundleSourceConfigTests {
     @DisplayName("a credential is exposed over any plaintext http URL")
     void credentialExposureByUrl(String baseUrl, boolean exposed) {
         assertThat(RemoteBundleSourceConfig.credentialIsExposed(baseUrl)).isEqualTo(exposed);
+    }
+
+    @Test
+    @DisplayName("bundle names and poll overrides use the same normalized PDP ids in declaration order")
+    void whenBundleNamesHaveExtensionsThenIdsAndOverridesAreNormalized() {
+        val interval = Duration.ofSeconds(2);
+        val config   = pollingConfig(List.of("p.saplbundle", "a", "b.saplbundle.saplbundle"),
+                Map.of("p.saplbundle", interval));
+
+        assertThat(config.pdpIds()).containsExactly("p", "a", "b.saplbundle");
+        assertThat(config.pdpIdPollIntervals()).containsOnlyKeys("p").containsEntry("p", interval);
+    }
+
+    @MethodSource("invalidBundleNames")
+    @ParameterizedTest(name = "names {0} and overrides {1}")
+    @DisplayName("empty or duplicate PDP ids after normalization are rejected")
+    void whenNormalizedBundleNamesAreInvalidThenConstructionFails(List<String> names, Map<String, Duration> overrides) {
+        assertThatThrownBy(() -> pollingConfig(names, overrides)).isInstanceOf(PDPConfigurationException.class);
+    }
+
+    private static Stream<Arguments> invalidBundleNames() {
+        return Stream.of(arguments(List.of(".saplbundle"), Map.of()), arguments(List.of("p", "p"), Map.of()),
+                arguments(List.of("p", "p.saplbundle"), Map.of()),
+                arguments(List.of("p"), Map.of("p", Duration.ofSeconds(1), "p.saplbundle", Duration.ofSeconds(2))));
+    }
+
+    @ParameterizedTest(name = "base URL {0}")
+    @DisplayName("a remote bundle base URL must be an absolute HTTP or HTTPS URL with a host")
+    @ValueSource(strings = { "bundles", "//example.com/bundles", "ftp://example.com/bundles", "https:/bundles" })
+    void whenBaseUrlIsNotAbsoluteHttpOrHttpsThenConstructionFails(String baseUrl) {
+        assertThatThrownBy(() -> config(baseUrl, null, null)).isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(RemoteBundleSourceConfig.ERROR_BASE_URL_INVALID);
+    }
+
+    private static RemoteBundleSourceConfig pollingConfig(List<String> names, Map<String, Duration> overrides) {
+        return new RemoteBundleSourceConfig("HTTPS://bundles.example.com/bundles", names,
+                RemoteBundleSourceConfig.FetchMode.POLLING, Duration.ofMillis(100), Duration.ofSeconds(5), null, null,
+                true, POLICY, overrides, Duration.ofMillis(50), Duration.ofMillis(200));
     }
 
     @Test

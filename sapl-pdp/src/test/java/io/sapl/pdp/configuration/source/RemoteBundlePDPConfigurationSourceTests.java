@@ -64,6 +64,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.awaitility.Awaitility.await;
 
 @DisplayName("RemoteBundlePDPConfigurationSource")
@@ -205,6 +206,23 @@ class RemoteBundlePDPConfigurationSourceTests {
             publish();
             await().atMost(Duration.ofSeconds(3))
                     .untilAsserted(() -> assertThat(capture.removedPdpIds()).contains("billing"));
+        }
+
+        @Test
+        @DisplayName("removing a realm child clears its signing time even when its id ends in .saplbundle")
+        void whenSuffixedRealmIdIsRemovedThenSigningTimeIsCleared() {
+            val id = "orders.saplbundle";
+            putEntry(id, "orders@1");
+            val capture = subscribe();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(capture.configs()).hasSize(1));
+
+            entries.remove(id);
+            publish();
+            await().atMost(Duration.ofSeconds(3))
+                    .untilAsserted(() -> assertThat(capture.removedPdpIds()).containsExactly(id));
+
+            assertThat(source).extracting("lastSignedAt", MAP).isEmpty();
+            assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).containsExactly(id);
         }
 
         @Test
@@ -545,6 +563,22 @@ class RemoteBundlePDPConfigurationSourceTests {
     @Nested
     @DisplayName("Bootstrap and First Fetch")
     class BootstrapAndFirstFetch {
+
+        @Test
+        @DisplayName("a configured bundle filename uses its PDP id for both the request and the configuration")
+        void whenConfiguredWithBundleFilenameThenRequestUsesNormalizedId() throws InterruptedException {
+            val config = new RemoteBundleSourceConfig(server.url("/bundles").toString(), List.of("p.saplbundle"),
+                    RemoteBundleSourceConfig.FetchMode.POLLING, Duration.ofSeconds(5), Duration.ofSeconds(5), null,
+                    null, true, developmentPolicy, Map.of(), Duration.ofMillis(50), Duration.ofMillis(200));
+            enqueueBundle(createUnsignedBundle(), "v1");
+            source = new RemoteBundlePDPConfigurationSource(config);
+            val configs = captureConfigurations(source);
+
+            await().atMost(Duration.ofSeconds(3))
+                    .untilAsserted(() -> assertThat(configs).extracting(PDPConfiguration::pdpId).containsExactly("p"));
+            assertThat(server.takeRequest(1, TimeUnit.SECONDS)).isNotNull().extracting(RecordedRequest::getPath)
+                    .isEqualTo("/bundles/p");
+        }
 
         @Test
         @DisplayName("fetches and loads valid signed bundle on startup")

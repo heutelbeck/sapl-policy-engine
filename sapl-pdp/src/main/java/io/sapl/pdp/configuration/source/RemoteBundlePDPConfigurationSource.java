@@ -55,6 +55,7 @@ import java.util.function.Consumer;
 
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.LONG_POLL;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.MULTI;
+import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.isHttpUri;
 
 /**
  * PDP configuration source that fetches {@code .saplbundle} files from a
@@ -117,7 +118,6 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     // ^[a-zA-Z0-9._-]+$), so bundle and index ETags share one map safely.
     private static final String INDEX_ETAG_KEY = "\u0000realm-index";
 
-    private static final String BUNDLE_EXTENSION    = ".saplbundle";
     private static final String CONTENT_TYPE_BUNDLE = "application/octet-stream";
     private static final String CONTENT_TYPE_INDEX  = "application/jose";
     private static final String EXPIRED_REASON      = "No successful contact with the bundle server within the configured fail-closed threshold.";
@@ -293,7 +293,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private void runFetchLoop(String pdpId, URI uri, boolean longPoll) {
         // Start the freshness clock at loop start so a pdpId that never connects still
         // escalates after the threshold.
-        lastContact.putIfAbsent(stripBundleExtension(pdpId), clock.instant());
+        lastContact.putIfAbsent(pdpId, clock.instant());
         Duration backoff    = config.firstBackoff();
         long     retryCount = 0;
         while (!closed.get() && !Thread.currentThread().isInterrupted()) {
@@ -451,9 +451,9 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         childLoops.remove(pdpId);
         etags.remove(pdpId);
         lastSignedAt.remove(pdpId);
-        lastContact.remove(stripBundleExtension(pdpId));
-        staleEscalated.remove(stripBundleExtension(pdpId));
-        failClosedEscalated.remove(stripBundleExtension(pdpId));
+        lastContact.remove(pdpId);
+        staleEscalated.remove(pdpId);
+        failClosedEscalated.remove(pdpId);
     }
 
     private HttpRequest buildRequest(URI uri, String etagKey, String accept, boolean longPoll) {
@@ -528,10 +528,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     // invalid one is skipped during reconciliation rather than aborting the whole pass.
     private static boolean isValidBundleUrl(String url) {
         try {
-            val uri    = URI.create(url);
-            val scheme = uri.getScheme();
-            return uri.isAbsolute() && uri.getHost() != null
-                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+            return isHttpUri(URI.create(url));
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -571,33 +568,32 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     }
 
     private void loadBundle(String pdpId, byte[] bundleBytes, @Nullable String etag) {
-        val                       effectivePdpId = stripBundleExtension(pdpId);
         BundleParser.ParsedBundle parsed;
         try {
-            parsed = BundleParser.parseWithMetadata(bundleBytes, effectivePdpId, config.securityPolicy());
+            parsed = BundleParser.parseWithMetadata(bundleBytes, pdpId, config.securityPolicy());
         } catch (PDPConfigurationException | BundleSignatureException e) {
             // A fully fetched bundle that is definitively broken (bad signature or
             // malformed). Retrying the same bytes will not help, so report it and store
             // the ETag so it is not re-processed until the bundle changes. Transport
             // failures never reach here. They are retried by the fetch loop.
-            log.warn(WARN_BUNDLE_REJECTED, effectivePdpId, e.getMessage());
-            emit(new ConfigurationEvent.ConfigurationError(effectivePdpId,
+            log.warn(WARN_BUNDLE_REJECTED, pdpId, e.getMessage());
+            emit(new ConfigurationEvent.ConfigurationError(pdpId,
                     e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
             if (etag != null) {
                 etags.put(pdpId, etag);
             }
             return;
         }
-        if (isStaleReplay(effectivePdpId, parsed.signedAt())) {
+        if (isStaleReplay(pdpId, parsed.signedAt())) {
             // Do not store the ETag: the stale response must not silence the
             // fetch loop into 304s while the replay is ongoing.
-            log.warn(WARN_STALE_BUNDLE_REJECTED, effectivePdpId, parsed.signedAt(), lastSignedAt.get(effectivePdpId));
+            log.warn(WARN_STALE_BUNDLE_REJECTED, pdpId, parsed.signedAt(), lastSignedAt.get(pdpId));
             return;
         }
         emit(new ConfigurationEvent.NewConfiguration(parsed.configuration()));
         val signedAt = parsed.signedAt();
         if (signedAt != null) {
-            lastSignedAt.put(effectivePdpId, signedAt);
+            lastSignedAt.put(pdpId, signedAt);
         }
         if (etag != null) {
             etags.put(pdpId, etag);
@@ -615,35 +611,28 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     }
 
     private void recordContact(String pdpId) {
-        val key = stripBundleExtension(pdpId);
-        lastContact.put(key, clock.instant());
-        staleEscalated.remove(key);
-        failClosedEscalated.remove(key);
+        lastContact.put(pdpId, clock.instant());
+        staleEscalated.remove(pdpId);
+        failClosedEscalated.remove(pdpId);
     }
 
     private void maybeEscalateStaleness(String pdpId) {
-        val key   = stripBundleExtension(pdpId);
-        val since = lastContact.get(key);
+        val since = lastContact.get(pdpId);
         if (since == null) {
             return;
         }
         val elapsed = Duration.between(since, clock.instant());
-        if (elapsed.compareTo(config.staleAfterNoContact()) >= 0 && staleEscalated.add(key)) {
-            log.warn(WARN_STALE_NO_CONTACT, key, config.staleAfterNoContact());
+        if (elapsed.compareTo(config.staleAfterNoContact()) >= 0 && staleEscalated.add(pdpId)) {
+            log.warn(WARN_STALE_NO_CONTACT, pdpId, config.staleAfterNoContact());
             etags.remove(pdpId);
-            emit(new ConfigurationEvent.ConfigurationError(key, STALE_REASON));
+            emit(new ConfigurationEvent.ConfigurationError(pdpId, STALE_REASON));
         }
         val failClosedAfter = config.failClosedAfterNoContact();
-        if (failClosedAfter != null && elapsed.compareTo(failClosedAfter) >= 0 && failClosedEscalated.add(key)) {
-            log.warn(WARN_EXPIRED_NO_CONTACT, key, failClosedAfter);
+        if (failClosedAfter != null && elapsed.compareTo(failClosedAfter) >= 0 && failClosedEscalated.add(pdpId)) {
+            log.warn(WARN_EXPIRED_NO_CONTACT, pdpId, failClosedAfter);
             etags.remove(pdpId);
-            emit(new ConfigurationEvent.ConfigurationExpired(key, EXPIRED_REASON));
+            emit(new ConfigurationEvent.ConfigurationExpired(pdpId, EXPIRED_REASON));
         }
-    }
-
-    private static String stripBundleExtension(String pdpId) {
-        return pdpId.endsWith(BUNDLE_EXTENSION) ? pdpId.substring(0, pdpId.length() - BUNDLE_EXTENSION.length())
-                : pdpId;
     }
 
     boolean httpClientTerminated() {

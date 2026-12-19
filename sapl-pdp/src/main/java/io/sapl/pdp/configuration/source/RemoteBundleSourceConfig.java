@@ -25,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +42,8 @@ import java.util.Objects;
  * the base URL of the bundle server (e.g.,
  * {@code https://pap.example.com/bundles})
  * @param pdpIds
- * the list of PDP identifiers to fetch bundles for
+ * the PDP identifiers to fetch, with an optional trailing
+ * {@code .saplbundle} removed from each name
  * @param mode
  * the change detection mode (polling or long-poll)
  * @param pollInterval
@@ -100,12 +103,13 @@ public record RemoteBundleSourceConfig(
         Duration staleAfterNoContact,
         @Nullable Duration failClosedAfterNoContact) {
 
+    private static final String BUNDLE_EXTENSION = ".saplbundle";
     private static final int STALE_MULTIPLIER = 5;
     private static final Duration STALE_FLOOR = Duration.ofSeconds(60);
 
     static final String ERROR_AUTH_HEADER_INCOMPLETE = "Both authHeaderName and authHeaderValue must be provided together, or both must be null.";
     static final String ERROR_BASE_URL_BLANK = "The baseUrl must not be null or blank.";
-    static final String ERROR_BASE_URL_INVALID = "The baseUrl must be a valid URI.";
+    static final String ERROR_BASE_URL_INVALID = "The baseUrl must be an absolute HTTP or HTTPS URI with a host.";
     static final String ERROR_BASE_URL_USERINFO = "The baseUrl must not contain URI userinfo.";
     static final String ERROR_FAIL_CLOSED_NOT_AFTER_STALE = "The failClosedAfterNoContact must be greater than staleAfterNoContact.";
     static final String ERROR_FIRST_BACKOFF_NON_POSITIVE = "The firstBackoff must be positive.";
@@ -116,6 +120,7 @@ public record RemoteBundleSourceConfig(
     static final String ERROR_MAX_BACKOFF_NON_POSITIVE = "The maxBackoff must be positive.";
     static final String ERROR_MODE_NULL = "The mode must not be null.";
     static final String ERROR_PDP_IDS_EMPTY = "The pdpIds must not be null or empty.";
+    static final String ERROR_PDP_ID_DUPLICATE = "The PDP id '%s' is configured more than once.";
     static final String ERROR_PDP_ID_POLL_INTERVAL_NON_POSITIVE = "The pdpIdPollIntervals for pdpId '%s' must be positive.";
     static final String ERROR_PDP_ID_POLL_INTERVAL_UNKNOWN_ID = "The pdpIdPollIntervals contains unknown pdpId '%s'.";
     static final String ERROR_POLL_INTERVAL_NON_POSITIVE = "The pollInterval must be positive.";
@@ -147,7 +152,7 @@ public record RemoteBundleSourceConfig(
         if (baseUrl == null || baseUrl.isBlank()) {
             throw new PDPConfigurationException(ERROR_BASE_URL_BLANK);
         }
-        rejectUserInfo(baseUrl);
+        validateBaseUrl(baseUrl);
         Objects.requireNonNull(mode, ERROR_MODE_NULL);
         if (mode == FetchMode.MULTI) {
             if (realm == null || realm.isBlank()) {
@@ -159,8 +164,7 @@ public record RemoteBundleSourceConfig(
         } else if (pdpIds == null || pdpIds.isEmpty()) {
             throw new PDPConfigurationException(ERROR_PDP_IDS_EMPTY);
         }
-        pdpIds = pdpIds == null ? List.of() : List.copyOf(pdpIds);
-        pdpIds.forEach(PdpIdValidator::validatePdpId);
+        pdpIds = pdpIds == null ? List.of() : normalizePdpIds(pdpIds);
         Objects.requireNonNull(pollInterval, ERROR_POLL_INTERVAL_NULL);
         Objects.requireNonNull(longPollTimeout, ERROR_LONG_POLL_TIMEOUT_NULL);
         Objects.requireNonNull(securityPolicy, ERROR_SECURITY_POLICY_NULL);
@@ -182,12 +186,8 @@ public record RemoteBundleSourceConfig(
         if (authHeaderValue != null) {
             enforceCredentialTransportSecurity(baseUrl, allowInsecureTransport);
         }
-        if (pdpIdPollIntervals == null) {
-            pdpIdPollIntervals = Map.of();
-        } else {
-            validatePdpIdPollIntervals(pdpIds, pdpIdPollIntervals);
-            pdpIdPollIntervals = Map.copyOf(pdpIdPollIntervals);
-        }
+        pdpIdPollIntervals  = pdpIdPollIntervals == null ? Map.of()
+                : normalizePollIntervals(pdpIds, pdpIdPollIntervals);
         staleAfterNoContact = staleAfterNoContact != null ? staleAfterNoContact
                 : defaultStaleAfterNoContact(mode, pollInterval, longPollTimeout);
         if (staleAfterNoContact.isNegative() || staleAfterNoContact.isZero()) {
@@ -304,15 +304,24 @@ public record RemoteBundleSourceConfig(
         log.warn(WARN_CREDENTIALS_OVER_PLAINTEXT, baseUrl);
     }
 
-    private static void rejectUserInfo(String baseUrl) {
+    private static void validateBaseUrl(String baseUrl) {
         try {
             val uri = URI.create(baseUrl);
             if (uri.getRawUserInfo() != null) {
                 throw new PDPConfigurationException(ERROR_BASE_URL_USERINFO);
             }
+            if (!isHttpUri(uri)) {
+                throw new PDPConfigurationException(ERROR_BASE_URL_INVALID);
+            }
         } catch (IllegalArgumentException e) {
             throw new PDPConfigurationException(ERROR_BASE_URL_INVALID, e);
         }
+    }
+
+    static boolean isHttpUri(URI uri) {
+        val scheme = uri.getScheme();
+        return uri.isAbsolute() && uri.getHost() != null
+                && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
     }
 
     private static boolean isEncryptedBaseUrl(String baseUrl) {
@@ -322,16 +331,41 @@ public record RemoteBundleSourceConfig(
         return baseUrl.regionMatches(true, 0, "https://", 0, "https://".length());
     }
 
-    private static void validatePdpIdPollIntervals(List<String> pdpIds, Map<String, Duration> intervals) {
+    private static String normalizePdpId(String name) {
+        val pdpId = name != null && name.endsWith(BUNDLE_EXTENSION)
+                ? name.substring(0, name.length() - BUNDLE_EXTENSION.length())
+                : name;
+        PdpIdValidator.validatePdpId(pdpId);
+        return pdpId;
+    }
+
+    private static List<String> normalizePdpIds(List<String> names) {
+        val ids = new LinkedHashSet<String>();
+        for (val name : names) {
+            val pdpId = normalizePdpId(name);
+            if (!ids.add(pdpId)) {
+                throw new PDPConfigurationException(ERROR_PDP_ID_DUPLICATE.formatted(pdpId));
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    private static Map<String, Duration> normalizePollIntervals(List<String> pdpIds, Map<String, Duration> intervals) {
+        val normalized = new HashMap<String, Duration>();
         for (val entry : intervals.entrySet()) {
-            if (!pdpIds.contains(entry.getKey())) {
-                throw new PDPConfigurationException(ERROR_PDP_ID_POLL_INTERVAL_UNKNOWN_ID.formatted(entry.getKey()));
+            val pdpId = normalizePdpId(entry.getKey());
+            if (!pdpIds.contains(pdpId)) {
+                throw new PDPConfigurationException(ERROR_PDP_ID_POLL_INTERVAL_UNKNOWN_ID.formatted(pdpId));
             }
             val interval = entry.getValue();
             if (interval == null || interval.isNegative() || interval.isZero()) {
-                throw new PDPConfigurationException(ERROR_PDP_ID_POLL_INTERVAL_NON_POSITIVE.formatted(entry.getKey()));
+                throw new PDPConfigurationException(ERROR_PDP_ID_POLL_INTERVAL_NON_POSITIVE.formatted(pdpId));
+            }
+            if (normalized.put(pdpId, interval) != null) {
+                throw new PDPConfigurationException(ERROR_PDP_ID_DUPLICATE.formatted(pdpId));
             }
         }
+        return Map.copyOf(normalized);
     }
 
 }
