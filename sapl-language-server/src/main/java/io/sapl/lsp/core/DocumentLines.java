@@ -124,6 +124,19 @@ public final class DocumentLines {
         return new Position(last, line(last).length());
     }
 
+    /**
+     * @param start where a text begins
+     * @param text the text, possibly over several lines
+     * @return the position after the last character of the text
+     */
+    public static Position endOf(Position start, String text) {
+        val end = of(text).end();
+        if (end.getLine() == 0) {
+            return new Position(start.getLine(), start.getCharacter() + end.getCharacter());
+        }
+        return new Position(start.getLine() + end.getLine(), end.getCharacter());
+    }
+
     static boolean isSingleLine(String text) {
         return text.indexOf('\r') < 0 && text.indexOf('\n') < 0;
     }

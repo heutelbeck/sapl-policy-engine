@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.sapl.test.TestFailure.SyntaxDiagnostic;
 import lombok.val;
@@ -132,6 +134,24 @@ class SaplTestParserTests {
     @DisplayName("when empty input then throws parse exception")
     void whenEmptyInputThenThrowsParseException() {
         assertThatThrownBy(() -> SaplTestParser.parse("")).isInstanceOf(SaplTestException.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "verify - function f() is called 2147483648 times, 33", "with resource '\\uD800', 16",
+            "with resource '\\u202E', 16" })
+    @DisplayName("the runner reports invalid counts and escapes before interpreting the scenario")
+    void whenInvalidCountOrEscapeThenRefuseAtItsPosition(String clause, int column) {
+        val document = """
+                requirement "r" {
+                    scenario "s" when 1 attempts 2 on 3 expect permit
+                CLAUSE;
+                }
+                """.replace("CLAUSE", clause);
+
+        assertThatThrownBy(() -> SaplTestParser.parse(document)).isInstanceOfSatisfying(SaplTestSyntaxException.class,
+                refusal -> assertThat(refusal.diagnostics())
+                        .extracting(SyntaxDiagnostic::line, SyntaxDiagnostic::column)
+                        .containsExactly(tuple(3, column)));
     }
 
     @Test

@@ -34,7 +34,7 @@ import lombok.val;
  * character without the other half.
  */
 @UtilityClass
-class StringEscapes {
+public class StringEscapes {
 
     private static final char EMBEDDING_RANGE_START = '\u202A';
     private static final char EMBEDDING_RANGE_END   = '\u202E';
@@ -48,11 +48,10 @@ class StringEscapes {
     private static final int UNICODE_ESCAPE_LENGTH = 6;
 
     /**
-     * @param literal a text or a name in backticks, as the lexer accepted it on one
-     * line
+     * @param literal a text or a name in backticks, as the lexer accepted it
      * @return the error for the first escape that denotes no text, if there is one
      */
-    static Optional<ValidationError> problemOf(Token literal) {
+    public static Optional<ValidationError> problemOf(Token literal) {
         val text = literal.getText();
         // Where the escape of the first half of a surrogate pair stands, as long as
         // the second half has not followed it.
@@ -108,8 +107,30 @@ class StringEscapes {
     }
 
     private static ValidationError error(String message, Token literal, int position) {
-        val escape = literal.getText().substring(position, position + UNICODE_ESCAPE_LENGTH);
-        return ValidationError.startingAt(message.formatted(escape), literal, position, escape);
+        val text        = literal.getText();
+        val escape      = text.substring(position, position + UNICODE_ESCAPE_LENGTH);
+        val inCodeUnits = text.length() == literal.getStopIndex() - literal.getStartIndex() + 1;
+        val at          = positionOf(text, position, inCodeUnits, literal.getLine(),
+                literal.getCharPositionInLine() + 1);
+        return new ValidationError(message.formatted(escape), at.line(), at.column(), escape);
+    }
+
+    record Position(int offset, int line, int column) {}
+
+    // The editor reads UTF-16 code units, the compiler and test runner read code points.
+    static Position positionOf(String text, int offset, boolean inCodeUnits, int line, int column) {
+        var indexes = 0;
+        for (var index = 0; index < offset; indexes++) {
+            val character = text.charAt(index);
+            if (character == '\n' || character == '\r' && text.charAt(index + 1) != '\n') {
+                line++;
+                column = 1;
+            } else {
+                column++;
+            }
+            index += inCodeUnits ? 1 : Character.charCount(text.codePointAt(index));
+        }
+        return new Position(indexes, line, column);
     }
 
 }

@@ -23,6 +23,7 @@ import io.sapl.compiler.util.TrojanSourceUtil;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
+import io.sapl.test.grammar.antlr.validation.SAPLTestValidator;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.antlr.v4.runtime.CharStreams;
@@ -103,6 +104,13 @@ public class SaplTestParser {
         if (errorListener.hasErrors()) {
             throw new SaplTestSyntaxException(ERROR_PARSING_ERRORS.formatted(errorListener.getErrors()),
                     errorListener.getDiagnostics(), null);
+        }
+
+        val errors = new SAPLTestValidator().validateLiterals(parseTree);
+        if (!errors.isEmpty()) {
+            val diagnostics = errors.stream()
+                    .map(error -> new SyntaxDiagnostic(error.message(), error.line(), error.column())).toList();
+            throw new SaplTestSyntaxException(ERROR_PARSING_ERRORS.formatted(errors), diagnostics, null);
         }
 
         return parseTree;

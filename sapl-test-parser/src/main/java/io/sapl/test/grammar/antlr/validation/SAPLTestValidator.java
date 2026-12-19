@@ -17,17 +17,24 @@
  */
 package io.sapl.test.grammar.antlr.validation;
 
-import java.math.BigDecimal;
+import static io.sapl.compiler.util.StringsUtil.unquoteString;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.Consumer;
 
+import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
+import org.antlr.v4.runtime.tree.TerminalNode;
 
 import com.heutelbeck.rustregex4j.RegexError;
 
 import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.validation.StringEscapes;
+import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser.CountedAmountContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.MultipleAmountContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.RequirementContext;
@@ -43,11 +50,12 @@ import lombok.val;
  */
 public class SAPLTestValidator {
 
-    public static final String MSG_DUPLICATE_REQUIREMENT_NAME              = "Requirement name must be unique.";
-    public static final String MSG_DUPLICATE_SCENARIO_NAME                 = "Scenario name must be unique within a requirement.";
-    public static final String MSG_INVALID_MULTIPLE_AMOUNT                 = "Repetition amount needs to be a natural number larger than 0.";
-    public static final String MSG_INVALID_STRING_WITH_LENGTH              = "String length needs to be a natural number larger than 0.";
-    public static final String MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX = "The regular expression '%s' is invalid: %s";
+    static final String ERROR_DUPLICATE_REQUIREMENT_NAME  = "Requirement name must be unique.";
+    static final String ERROR_DUPLICATE_SCENARIO_NAME     = "Scenario name must be unique within a requirement.";
+    static final String ERROR_INVALID_MULTIPLE_AMOUNT     = "The repetition count must be an integer between 1 and %s.";
+    static final String ERROR_INVALID_REGEX               = "Invalid regular expression '%s': %s";
+    static final String ERROR_INVALID_STRING_LENGTH       = "The string length must be an integer between 1 and %s.";
+    static final String ERROR_INVALID_VERIFICATION_AMOUNT = "The verification count must be an integer between 0 and %s.";
 
     /**
      * Validates a SAPLTest document parse tree.
@@ -65,156 +73,125 @@ public class SAPLTestValidator {
         validateUniqueRequirementNames(saplTest, errors::add);
 
         for (val requirement : saplTest.requirement()) {
-            validateRequirement(requirement, errors::add);
+            validateUniqueScenarioNames(requirement, errors::add);
+            validateValues(requirement, true, errors::add);
         }
 
+        return errors;
+    }
+
+    /**
+     * Checks counts, lengths and string literals before interpretation. The runner
+     * reports a malformed regular expression when it executes the scenario.
+     *
+     * @param saplTest the parsed test document
+     * @return the errors at invalid numbers and characters
+     */
+    public List<ValidationError> validateLiterals(SaplTestContext saplTest) {
+        val errors = new ArrayList<ValidationError>();
+        if (saplTest != null) {
+            validateValues(saplTest, false, errors::add);
+        }
         return errors;
     }
 
     private void validateUniqueRequirementNames(SaplTestContext saplTest, Consumer<ValidationError> errorConsumer) {
         val names = new HashSet<String>();
         for (val requirement : saplTest.requirement()) {
-            if (requirement.name == null) {
+            if (isMissing(requirement.name)) {
                 continue;
             }
-            val name = unquote(requirement.name.getText());
+            val name = unquoteString(requirement.name.getText());
             if (!names.add(name)) {
-                errorConsumer.accept(ValidationError.fromToken(MSG_DUPLICATE_REQUIREMENT_NAME, requirement.name));
+                errorConsumer.accept(ValidationError.fromToken(ERROR_DUPLICATE_REQUIREMENT_NAME, requirement.name));
             }
         }
     }
 
-    private void validateRequirement(RequirementContext requirement, Consumer<ValidationError> errorConsumer) {
-        validateUniqueScenarioNames(requirement, errorConsumer);
-
-        walkRequirementForValueValidations(requirement, errorConsumer);
-    }
-
-    private void walkRequirementForValueValidations(RequirementContext requirement,
-            Consumer<ValidationError> errorConsumer) {
+    private static void validateValues(ParseTree tree, boolean checkRegex, Consumer<ValidationError> errorConsumer) {
         ParseTreeWalker.DEFAULT.walk(new SAPLTestParserBaseListener() {
             @Override
             public void enterMultipleAmount(MultipleAmountContext context) {
-                validateMultipleAmount(context, errorConsumer);
+                if (context.getParent() instanceof CountedAmountContext) {
+                    validateCount(context.amount, 0, ERROR_INVALID_VERIFICATION_AMOUNT, errorConsumer);
+                } else {
+                    validateCount(context.amount, 1, ERROR_INVALID_MULTIPLE_AMOUNT, errorConsumer);
+                }
             }
 
             @Override
-            public void enterStringMatchesRegex(StringMatchesRegexContext context) {
-                validateRegex(context, errorConsumer);
+            public void visitTerminal(TerminalNode node) {
+                if (node.getSymbol().getType() == SAPLTestLexer.STRING) {
+                    validateString(node, checkRegex, errorConsumer);
+                }
             }
 
             @Override
             public void enterStringWithLength(StringWithLengthContext context) {
-                validateStringLength(context, errorConsumer);
+                validateCount(context.length, 1, ERROR_INVALID_STRING_LENGTH, errorConsumer);
             }
-        }, requirement);
+        }, tree);
     }
 
     private void validateUniqueScenarioNames(RequirementContext requirement, Consumer<ValidationError> errorConsumer) {
         val names = new HashSet<String>();
         for (val scenario : requirement.scenario()) {
-            if (scenario.name == null) {
+            if (isMissing(scenario.name)) {
                 continue;
             }
-            val name = unquote(scenario.name.getText());
+            val name = unquoteString(scenario.name.getText());
             if (!names.add(name)) {
-                errorConsumer.accept(ValidationError.fromToken(MSG_DUPLICATE_SCENARIO_NAME, scenario.name));
+                errorConsumer.accept(ValidationError.fromToken(ERROR_DUPLICATE_SCENARIO_NAME, scenario.name));
             }
         }
     }
 
-    private void validateMultipleAmount(MultipleAmountContext context, Consumer<ValidationError> errorConsumer) {
-        // Verification counts allow zero (never invoked) and one. Only stream
-        // repetition requires at least one decision, so the bound only applies
-        // outside a verification amount.
-        if (context.getParent() instanceof CountedAmountContext || context.amount == null) {
+    private static boolean isMissing(Token token) {
+        return token == null || token.getTokenIndex() < 0;
+    }
+
+    private static void validateCount(Token token, int minimum, String message,
+            Consumer<ValidationError> errorConsumer) {
+        if (isMissing(token)) {
             return;
         }
         try {
-            val amount = new BigDecimal(context.amount.getText()).intValueExact();
-            if (amount < 1) {
-                errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_MULTIPLE_AMOUNT, context.amount));
+            if (Integer.parseInt(token.getText()) >= minimum) {
+                return;
             }
-        } catch (ArithmeticException | NumberFormatException e) {
-            errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_MULTIPLE_AMOUNT, context.amount));
+        } catch (NumberFormatException e) {
+            // The lexer accepts unsigned integers of any length.
+        }
+        errorConsumer.accept(ValidationError.fromToken(message.formatted(Integer.MAX_VALUE), token));
+    }
+
+    private static void validateString(TerminalNode node, boolean checkRegex, Consumer<ValidationError> errorConsumer) {
+        val token    = node.getSymbol();
+        val controls = TrojanSourceUtil.bidirectionalControlErrors(token.getText());
+        if (!controls.isEmpty()) {
+            for (val control : controls) {
+                val column = control.column() + (control.line() == 1 ? token.getCharPositionInLine() : 0);
+                errorConsumer.accept(new ValidationError(control.message(), token.getLine() + control.line() - 1,
+                        column, control.offendingText()));
+            }
+            return;
+        }
+        val problem = StringEscapes.problemOf(token);
+        if (problem.isPresent()) {
+            val error = problem.get();
+            errorConsumer
+                    .accept(new ValidationError(error.message(), error.line(), error.column(), error.offendingText()));
+        } else if (checkRegex && node.getParent() instanceof StringMatchesRegexContext) {
+            validateRegex(token, errorConsumer);
         }
     }
 
-    private void validateRegex(StringMatchesRegexContext context, Consumer<ValidationError> errorConsumer) {
-        val regex = unquote(context.regex.getText());
+    private static void validateRegex(Token token, Consumer<ValidationError> errorConsumer) {
+        val regex = unquoteString(token.getText());
         if (LinearRegex.compileWholeText(regex) instanceof RegexError error) {
-            errorConsumer.accept(ValidationError.fromToken(
-                    MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX.formatted(regex, LinearRegex.describe(error)),
-                    context.regex));
+            errorConsumer.accept(ValidationError
+                    .fromToken(ERROR_INVALID_REGEX.formatted(regex, LinearRegex.describe(error)), token));
         }
-    }
-
-    private void validateStringLength(StringWithLengthContext context, Consumer<ValidationError> errorConsumer) {
-        if (context.length == null) {
-            return;
-        }
-        try {
-            val length = new BigDecimal(context.length.getText()).intValueExact();
-            if (length < 1) {
-                errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_STRING_WITH_LENGTH, context.length));
-            }
-        } catch (ArithmeticException | NumberFormatException e) {
-            errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_STRING_WITH_LENGTH, context.length));
-        }
-    }
-
-    private String unquote(String text) {
-        if (text != null && text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
-            return unescape(text.substring(1, text.length() - 1));
-        }
-        return text;
-    }
-
-    private String unescape(String text) {
-        if (!text.contains("\\")) {
-            return text;
-        }
-        val result = new StringBuilder(text.length());
-        int i      = 0;
-        while (i < text.length()) {
-            char c = text.charAt(i);
-            if (c != '\\' || i + 1 >= text.length()) {
-                result.append(c);
-                i++;
-                continue;
-            }
-            int  nextIndex    = i + 1;
-            char next         = text.charAt(nextIndex);
-            int  consumedUpTo = nextIndex;
-            switch (next) {
-            case 'n'  -> result.append('\n');
-            case 'r'  -> result.append('\r');
-            case 't'  -> result.append('\t');
-            case 'b'  -> result.append('\b');
-            case 'f'  -> result.append('\f');
-            case '\\' -> result.append('\\');
-            case '"'  -> result.append('"');
-            case '\'' -> result.append('\'');
-            case '/'  -> result.append('/');
-            case 'u'  -> consumedUpTo = appendUnicode(text, nextIndex, result);
-            default   -> result.append('\\').append(next);
-            }
-            i = consumedUpTo + 1;
-        }
-        return result.toString();
-    }
-
-    private int appendUnicode(String text, int uIndex, StringBuilder result) {
-        if (uIndex + 4 < text.length()) {
-            try {
-                result.append((char) Integer.parseInt(text.substring(uIndex + 1, uIndex + 5), 16));
-                return uIndex + 4;
-            } catch (NumberFormatException e) {
-                // Fall through to treat the sequence as literal characters.
-            }
-        }
-        result.append('\\').append('u');
-        return uIndex;
     }
 
 }

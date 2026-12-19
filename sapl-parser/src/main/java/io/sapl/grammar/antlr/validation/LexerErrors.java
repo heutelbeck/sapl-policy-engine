@@ -17,6 +17,7 @@
  */
 package io.sapl.grammar.antlr.validation;
 
+import static io.sapl.grammar.antlr.validation.StringEscapes.positionOf;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 
 import java.util.List;
@@ -84,7 +85,7 @@ class LexerErrors {
         val column    = charPositionInLine + 1;
         // A stream that reads UTF-16 code units, as the language server does, holds a
         // character beyond the Basic Multilingual Plane at two indexes.
-        val inCodeUnits = text.length() == Math.max(start, failedAt) - start + 1;
+        val inCodeUnits = text.length() == Math.min(input.size(), failedAt + 1) - start;
         if (isBidirectionalControl(codePoint)) {
             return null;
         }
@@ -188,7 +189,7 @@ class LexerErrors {
                 if (!hasUnicodeDigits(text, offset + 2)) {
                     val written = text.substring(offset, Math.min(text.length(), offset + 2 + UNICODE_ESCAPE_DIGITS))
                             .strip();
-                    return atEscape(indexesOf(text, offset, inCodeUnits), start, line, column, written,
+                    return atEscape(positionOf(text, offset, inCodeUnits, line, column), start, written,
                             ERROR_INCOMPLETE_UNICODE_ESCAPE);
                 }
                 offset += 2 + UNICODE_ESCAPE_DIGITS;
@@ -198,29 +199,15 @@ class LexerErrors {
                 return at(start, line, column, text.stripTrailing(), enclosure.unclosed());
             } else {
                 val written = text.substring(offset, offset + 2);
-                return atEscape(indexesOf(text, offset, inCodeUnits), start, line, column, written,
+                return atEscape(positionOf(text, offset, inCodeUnits, line, column), start, written,
                         enclosure.invalidEscape().formatted(written));
             }
         }
         return at(start, line, column, text.stripTrailing(), enclosure.unclosed());
     }
 
-    /**
-     * The number of indexes of the stream the first UTF-16 units of a text take.
-     * A stream that reads characters holds a character beyond the Basic
-     * Multilingual Plane at one index, a stream that reads UTF-16 code units at
-     * two.
-     */
-    private static int indexesOf(String text, int units, boolean inCodeUnits) {
-        return inCodeUnits ? units : text.codePointCount(0, units);
-    }
-
-    /**
-     * An error at an escape inside a string or a name, the given number of
-     * indexes of the stream after its start.
-     */
-    private static LocatedError atEscape(int indexes, int start, int line, int column, String written, String message) {
-        return at(start + indexes, line, column + indexes, written, message);
+    private static LocatedError atEscape(StringEscapes.Position position, int start, String written, String message) {
+        return at(start + position.offset(), position.line(), position.column(), written, message);
     }
 
     private static boolean hasUnicodeDigits(String text, int from) {

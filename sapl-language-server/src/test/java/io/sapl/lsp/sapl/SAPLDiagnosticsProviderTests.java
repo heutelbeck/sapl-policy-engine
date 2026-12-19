@@ -25,6 +25,9 @@ import java.util.List;
 import lombok.val;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +37,15 @@ import io.sapl.lsp.core.ParsedDocument;
 class SAPLDiagnosticsProviderTests {
 
     private final SAPLDiagnosticsProvider provider = new SAPLDiagnosticsProvider();
+
+    @Test
+    @DisplayName("a multiline import is marked through its last segment")
+    void whenInvalidImportSpansLinesThenRangeEndsAfterName() {
+        val document = new SAPLParsedDocument("test.sapl", "import a.\r\n  b.c\npolicy \"p\" permit");
+
+        assertThat(provider.provideDiagnostics(document)).extracting(Diagnostic::getRange)
+                .containsExactly(new Range(new Position(0, 7), new Position(1, 5)));
+    }
 
     @Test
     @DisplayName("when a parse error reports empty offending text then the diagnostic spans at least one character so the editor highlights it")

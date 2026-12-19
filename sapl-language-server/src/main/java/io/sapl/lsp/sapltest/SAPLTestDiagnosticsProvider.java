@@ -17,6 +17,8 @@
  */
 package io.sapl.lsp.sapltest;
 
+import static io.sapl.lsp.core.DocumentLines.endOf;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,6 +28,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 
 import io.sapl.lsp.core.ParsedDocument;
+import lombok.val;
 
 /**
  * Provides LSP diagnostics for SAPLTest documents based on parse and validation
@@ -42,7 +45,7 @@ public class SAPLTestDiagnosticsProvider {
      * @return list of diagnostics
      */
     public List<Diagnostic> provideDiagnostics(ParsedDocument document) {
-        var diagnostics = new ArrayList<Diagnostic>();
+        val diagnostics = new ArrayList<Diagnostic>();
 
         // Convert parse errors to diagnostics
         document.getParseErrors().stream().map(error -> createDiagnostic(error.line(), error.charPositionInLine(),
@@ -67,15 +70,9 @@ public class SAPLTestDiagnosticsProvider {
      */
     private Diagnostic createDiagnostic(int line, int charPositionInLine, String message, String offendingSymbol,
             DiagnosticSeverity severity) {
-        // Convert from ANTLR's 1-based line to LSP's 0-based line
-        var startLine = line - 1;
-        var endLine   = startLine;
-        var startChar = charPositionInLine;
-        var endChar   = startChar + (offendingSymbol != null ? offendingSymbol.length() : 1);
-
-        var range = new Range(new Position(startLine, startChar), new Position(endLine, endChar));
-
-        return new Diagnostic(range, message, severity, SOURCE);
+        val start = new Position(line - 1, charPositionInLine);
+        val text  = offendingSymbol == null ? " " : offendingSymbol;
+        return new Diagnostic(new Range(start, endOf(start, text)), message, severity, SOURCE);
     }
 
 }

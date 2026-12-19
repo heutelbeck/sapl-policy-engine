@@ -27,6 +27,7 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
+import io.sapl.compiler.util.TrojanSourceUtil;
 import io.sapl.lsp.core.ParsedDocument;
 import io.sapl.lsp.core.ParsedDocumentGuards;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
@@ -35,6 +36,7 @@ import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
 import io.sapl.test.grammar.antlr.validation.SAPLTestSyntax;
 import io.sapl.test.grammar.antlr.validation.SAPLTestValidator;
 import lombok.Getter;
+import lombok.val;
 
 /**
  * Represents a parsed SAPLTest document with its AST and any parse errors.
@@ -66,8 +68,9 @@ public final class SAPLTestParsedDocument implements ParsedDocument {
         // guards
         // apply here: oversized documents are skipped, and trojan-source characters and
         // excessive nesting become error diagnostics.
-        var errors  = new ArrayList<>(ParsedDocumentGuards.preParseDiagnostics(content));
-        var toParse = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
+        val guardErrors = ParsedDocumentGuards.preParseDiagnostics(content);
+        val errors      = new ArrayList<>(guardErrors);
+        var toParse     = ParsedDocumentGuards.exceedsMaxLength(content) ? "" : content;
 
         var lexer = new SAPLTestLexer(lexerInput(toParse));
         this.tokenStream = new CommonTokenStream(lexer);
@@ -87,13 +90,9 @@ public final class SAPLTestParsedDocument implements ParsedDocument {
         }
         this.parseErrors = List.copyOf(errors);
 
-        // Semantic validation
-        var validator            = new SAPLTestValidator();
-        var testValidationErrors = validator.validate(saplTestParseTree);
-
-        // Convert SAPLTest validation errors to generic ValidationError. Their columns
-        // count from 1, the positions of the protocol from 0.
-        this.validationErrors = testValidationErrors.stream()
+        // The guard already reports raw controls in UTF-16 columns, including those in strings.
+        this.validationErrors = new SAPLTestValidator().validate(saplTestParseTree).stream().filter(
+                e -> guardErrors.isEmpty() || TrojanSourceUtil.bidirectionalControlErrors(e.offendingText()).isEmpty())
                 .map(e -> new ValidationError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
     }
 

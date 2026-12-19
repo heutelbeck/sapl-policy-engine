@@ -29,11 +29,15 @@ import lombok.val;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -48,6 +52,39 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class SAPLTestParsedDocumentTests {
 
     private static final String TEST_URI = "file:///test.sapltest";
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("diagnostics in multiline strings mark the source range in UTF-16 code units")
+    void whenStringSpansLinesThenMarkItsSourceRange(String description, String source, Position start, Position end) {
+        val document    = new SAPLTestParsedDocument(TEST_URI, source);
+        val diagnostics = new SAPLTestDiagnosticsProvider().provideDiagnostics(document);
+
+        assertThat(diagnostics).extracting(Diagnostic::getRange).containsExactly(new Range(start, end));
+    }
+
+    static Stream<Arguments> whenStringSpansLinesThenMarkItsSourceRange() {
+        return Stream.of(arguments("duplicate name", """
+                requirement "r" {
+                    scenario "a
+                \uD83D\uDE00" when 1 attempts 2 on 3 expect permit;
+                    scenario "a
+                \uD83D\uDE00" when 4 attempts 5 on 6 expect deny;
+                }
+                """, new Position(3, 13), new Position(4, 3)),
+                arguments("unterminated name at the end of the document", "requirement 'first\r\nlast\uD83D\uDE00",
+                        new Position(0, 12), new Position(1, 6)),
+                arguments("unknown escape", "requirement \"first\r\uD83D\uDE00\\q", new Position(1, 2),
+                        new Position(1, 4)),
+                arguments("incomplete unicode escape", "requirement \"first\n\uD83D\uDE00\\u12", new Position(1, 2),
+                        new Position(1, 6)),
+                arguments("escaped control",
+                        "requirement \"first\n\uD83D\uDE00\\u202E\" { scenario 's' when 1 attempts 2 on 3 expect permit; }",
+                        new Position(1, 2), new Position(1, 8)),
+                arguments("raw control",
+                        "requirement \"first\n\uD83D\uDE00\u202E\" { scenario 's' when 1 attempts 2 on 3 expect permit; }",
+                        new Position(1, 2), new Position(1, 3)));
+    }
 
     @Test
     @DisplayName("valid document parses without errors")
@@ -84,8 +121,9 @@ class SAPLTestParsedDocumentTests {
 
         val document = new SAPLTestParsedDocument(TEST_URI, content);
 
+        val error = new SAPLTestValidator().validate(document.getSaplTestParseTree()).getFirst();
         assertThat(document.getValidationErrors())
-                .containsExactly(new ValidationError(4, 12, SAPLTestValidator.MSG_DUPLICATE_REQUIREMENT_NAME, "\"A\""));
+                .containsExactly(new ValidationError(4, 12, error.message(), "\"A\""));
     }
 
     @Test
@@ -120,6 +158,36 @@ class SAPLTestParsedDocumentTests {
 
         assertThat(document.hasErrors()).isFalse();
         assertThat(document.getParseTree()).isNotNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "regex", "regex; }", "length", "length; }" })
+    @DisplayName("a missing matcher argument produces only syntax errors")
+    void whenMatcherArgumentIsMissingThenOnlySyntaxErrors(String matcher) {
+        val content = """
+                requirement "r" {
+                    scenario "s" when 1 attempts 2 on 3
+                        expect decision with resource matching text with MATCHER
+                """.replace("MATCHER", matcher);
+
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
+
+        assertThat(document.getParseErrors()).isNotEmpty();
+        assertThat(document.getValidationErrors()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("missing scenario names are not duplicate names")
+    void whenScenarioNamesAreMissingThenOnlySyntaxErrors() {
+        val document = new SAPLTestParsedDocument(TEST_URI, """
+                requirement "r" {
+                    scenario when 1 attempts 2 on 3 expect permit;
+                    scenario when 4 attempts 5 on 6 expect deny;
+                }
+                """);
+
+        assertThat(document.getParseErrors()).isNotEmpty();
+        assertThat(document.getValidationErrors()).isEmpty();
     }
 
     @Test
@@ -200,6 +268,20 @@ class SAPLTestParsedDocumentTests {
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("a raw control and an independent invalid escape are each reported once")
+    void whenRawAndEscapedControlsThenReportBoth() {
+        val document = new SAPLTestParsedDocument(TEST_URI, """
+                requirement "\u202E" {
+                    scenario "\\u2069" when 1 attempts 2 on 3 expect permit;
+                }
+                """);
+
+        assertThat(document.getParseErrors()).extracting(ParseError::offendingSymbol).containsExactly("\u202E");
+        assertThat(document.getValidationErrors()).extracting(ValidationError::offendingText)
+                .containsExactly("\\u2069");
     }
 
     @Test

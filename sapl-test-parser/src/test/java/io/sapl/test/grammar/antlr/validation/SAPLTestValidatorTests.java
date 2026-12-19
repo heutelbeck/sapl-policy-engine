@@ -31,10 +31,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.heutelbeck.rustregex4j.RegexError;
 
 import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.validation.SAPLValidator;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
@@ -199,46 +202,52 @@ class SAPLTestValidatorTests {
         assertThat(errors).as("Document '%s' should produce no errors", description).isEmpty();
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "\"Arkham Horror\"", "'Arkham Horror'" })
     @DisplayName("duplicate requirement names produce error")
-    void whenDuplicateRequirementNamesThenError() {
+    void whenDuplicateRequirementNamesThenError(String duplicate) {
         val document = """
                 requirement "Arkham Horror" {
                     scenario "first scenario"
                         when subject "investigator" attempts action "investigate" on resource "mansion"
                         expect permit;
                 }
-                requirement "Arkham Horror" {
+                requirement DUPLICATE {
                     scenario "second scenario"
                         when subject "cultist" attempts action "summon" on resource "shoggoth"
                         expect deny;
                 }
-                """;
+                """.replace("DUPLICATE", duplicate);
 
         val errors = validate(document);
 
         assertThat(errors).hasSize(1).first()
-                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_REQUIREMENT_NAME));
+                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_REQUIREMENT_NAME));
     }
 
-    @Test
+    @MethodSource
+    @ParameterizedTest(name = "{0} and {1}")
     @DisplayName("duplicate scenario names produce error")
-    void whenDuplicateScenarioNamesThenError() {
+    void whenDuplicateScenarioNamesThenError(String first, String second) {
         val document = """
                 requirement "Miskatonic University" {
-                    scenario "library access"
+                    scenario FIRST_NAME
                         when subject "student" attempts action "read" on resource "necronomicon"
                         expect deny;
-                    scenario "library access"
+                    scenario SECOND_NAME
                         when subject "professor" attempts action "read" on resource "necronomicon"
                         expect permit;
                 }
-                """;
+                """.replace("FIRST_NAME", first).replace("SECOND_NAME", second);
 
         val errors = validate(document);
 
         assertThat(errors).hasSize(1).first()
-                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_SCENARIO_NAME));
+                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_SCENARIO_NAME));
+    }
+
+    static Stream<Arguments> whenDuplicateScenarioNamesThenError() {
+        return Stream.of(arguments("\"s\"", "\"s\""), arguments("\"s\"", "'s'"), arguments("'s'", "'\\u0073'"));
     }
 
     @Test
@@ -261,14 +270,14 @@ class SAPLTestValidatorTests {
     private static String invalidRegexMessage(String regex) {
         val reason = LinearRegex.compileWholeText(regex) instanceof RegexError error ? LinearRegex.describe(error)
                 : null;
-        return SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX.formatted(regex, reason);
+        return SAPLTestValidator.ERROR_INVALID_REGEX.formatted(regex, reason);
     }
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
     @DisplayName("a regex that policies refuse is refused in tests with the reason, as policies and tests share the syntax of the regex crate")
     void whenRegexRefusedByPoliciesThenError(String description, String regexInDocument, String regex) {
-        val errors = validate(documentWithRegex(regexInDocument));
+        val errors = validate(documentWithRegexLiteral('"' + regexInDocument + '"'));
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage(regex)));
@@ -288,7 +297,7 @@ class SAPLTestValidatorTests {
     @ParameterizedTest(name = "{0}")
     @DisplayName("a regex that policies accept is accepted in tests, as policies and tests share the syntax of the regex crate")
     void whenRegexAcceptedByPoliciesThenNoError(String description, String regex) {
-        val errors = validate(documentWithRegex(regex));
+        val errors = validate(documentWithRegexLiteral('"' + regex + '"'));
 
         assertThat(errors).isEmpty();
     }
@@ -298,15 +307,15 @@ class SAPLTestValidatorTests {
                 arguments("a literal as long as the pattern limit", "a".repeat(1_024)));
     }
 
-    private static String documentWithRegex(String regex) {
+    private static String documentWithRegexLiteral(String literal) {
         return """
                 requirement "Pattern Matching" {
                     scenario "regex"
                         when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
-                        expect decision is permit, with obligation matching object where { "pattern" is text with regex "%s" };
+                        expect decision is permit, with obligation matching object where { "pattern" is text with regex REGEX };
                 }
                 """
-                .formatted(regex);
+                .replace("REGEX", literal);
     }
 
     @Test
@@ -322,8 +331,8 @@ class SAPLTestValidatorTests {
 
         val errors = validate(document);
 
-        assertThat(errors).hasSize(1).first()
-                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_INVALID_STRING_WITH_LENGTH));
+        assertThat(errors).hasSize(1).first().satisfies(e -> assertThat(e.message())
+                .isEqualTo(SAPLTestValidator.ERROR_INVALID_STRING_LENGTH.formatted(Integer.MAX_VALUE)));
     }
 
     @Test
@@ -332,6 +341,85 @@ class SAPLTestValidatorTests {
         val errors = validator.validate(null);
 
         assertThat(errors).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "permit verify - function f() is called once",
+            "permit verify - function f() is never called", "permit verify - function f() is called 2147483647 times",
+            "- permit 1 times", "- permit 2147483647 times", "decision with resource matching text with length 1",
+            "decision with resource matching text with length 2147483647" })
+    @DisplayName("counts and lengths at their allowed bounds are valid")
+    void whenCountOrLengthIsInRangeThenNoErrors(String expectation) {
+        assertThat(validate(documentWithExpectation(expectation))).isEmpty();
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("counts and lengths above the integer limit are reported at the number")
+    void whenCountOrLengthOverflowsThenErrorAtNumber(String expectation, String message) {
+        val errors = validate(documentWithExpectation(expectation));
+
+        assertThat(errors).containsExactly(new ValidationError(message.formatted(Integer.MAX_VALUE), 3,
+                expectation.indexOf("2147483648") + 1, "2147483648"));
+    }
+
+    static Stream<Arguments> whenCountOrLengthOverflowsThenErrorAtNumber() {
+        return Stream.of(
+                arguments("permit verify - function f() is called 2147483648 times",
+                        SAPLTestValidator.ERROR_INVALID_VERIFICATION_AMOUNT),
+                arguments("permit verify - attribute <a> is called 2147483648 times",
+                        SAPLTestValidator.ERROR_INVALID_VERIFICATION_AMOUNT),
+                arguments("- permit 2147483648 times", SAPLTestValidator.ERROR_INVALID_MULTIPLE_AMOUNT),
+                arguments("decision with resource matching text with length 2147483648",
+                        SAPLTestValidator.ERROR_INVALID_STRING_LENGTH));
+    }
+
+    private static String documentWithExpectation(String expectation) {
+        return """
+                requirement "r" {
+                    scenario "s" when 1 attempts 2 on 3 expect
+                EXPECTATION;
+                }
+                """.replace("EXPECTATION", expectation);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a string marks the first unsafe character or escape at its source position")
+    void whenStringContainsInvalidUnicodeThenErrorAtSource(String description, String written, String message) {
+        val document = documentWithExpectation("permit with resource 'first\r\n\uD83D\uDE00" + written + "'");
+
+        assertThat(validate(document)).containsExactly(new ValidationError(message, 4, 2, written));
+    }
+
+    static Stream<Arguments> whenStringContainsInvalidUnicodeThenErrorAtSource() {
+        return Stream.of(
+                arguments("high surrogate", "\\uD800", SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE.formatted("\\uD800")),
+                arguments("low surrogate", "\\uDC00", SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE.formatted("\\uDC00")),
+                arguments("escaped override", "\\u202E",
+                        SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL.formatted("\\u202E")),
+                arguments("escaped isolate", "\\u2066",
+                        SAPLValidator.ERROR_ESCAPED_BIDIRECTIONAL_CONTROL.formatted("\\u2066")),
+                arguments("raw override", "\u202E",
+                        TrojanSourceUtil.bidirectionalControlErrors("\u202E").getFirst().message()),
+                arguments("raw isolate", "\u2069",
+                        TrojanSourceUtil.bidirectionalControlErrors("\u2069").getFirst().message()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "\\uD83D\\uDE00", "\\\\uD800", "\\\\u202E" })
+    @DisplayName("surrogate pairs and literal backslashes are valid in strings")
+    void whenStringContainsValidUnicodeThenNoErrors(String written) {
+        assertThat(validate(documentWithExpectation("permit with resource \"" + written + "\""))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an unsafe regex escape is reported before compiling the pattern")
+    void whenRegexContainsLoneSurrogateThenOnlyEscapeError() {
+        val document = documentWithRegexLiteral("\"\\uD800\"");
+
+        assertThat(validate(document)).extracting(ValidationError::message)
+                .containsExactly(SAPLValidator.ERROR_LONE_SURROGATE_ESCAPE.formatted("\\uD800"));
     }
 
     @Test
@@ -366,22 +454,15 @@ class SAPLTestValidatorTests {
 
         val errors = validate(document);
 
-        assertThat(errors).hasSize(1).first()
-                .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_INVALID_MULTIPLE_AMOUNT));
+        assertThat(errors).hasSize(1).first().satisfies(e -> assertThat(e.message())
+                .isEqualTo(SAPLTestValidator.ERROR_INVALID_MULTIPLE_AMOUNT.formatted(Integer.MAX_VALUE)));
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "\"\\u005B\"", "'\\u005B'" })
     @DisplayName("regex whose unescaped form is an invalid pattern produces error")
-    void whenRegexUnescapesToInvalidPatternThenError() {
-        val document = """
-                requirement "Pattern Matching" {
-                    scenario "unicode escape to bracket"
-                        when "mi-go" attempts "communicate" on "brain_cylinder"
-                        expect decision is permit, with resource matching text with regex "\\u005B";
-                }
-                """;
-
-        val errors = validate(document);
+    void whenRegexUnescapesToInvalidPatternThenError(String literal) {
+        val errors = validate(documentWithRegexLiteral(literal));
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[")));
@@ -411,7 +492,7 @@ class SAPLTestValidatorTests {
         val errors = validate(document);
 
         assertThat(errors).hasSize(2)
-                .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_REQUIREMENT_NAME));
+                .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_REQUIREMENT_NAME));
     }
 
     @Test
@@ -434,7 +515,7 @@ class SAPLTestValidatorTests {
         val errors = validate(document);
 
         assertThat(errors).hasSize(2)
-                .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_SCENARIO_NAME));
+                .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.ERROR_DUPLICATE_SCENARIO_NAME));
     }
 
     @Test
