@@ -30,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.lang.reflect.Modifier;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
@@ -62,6 +63,13 @@ class BundleSecurityPolicyTests {
         val generator = KeyPairGenerator.getInstance("Ed25519");
         elderKeyPair   = generator.generateKeyPair();
         stagingKeyPair = generator.generateKeyPair();
+    }
+
+    @Test
+    @DisplayName("only the builder can construct a bundle security policy")
+    void whenInspectingPolicyConstructorsThenAllArePrivate() {
+        assertThat(BundleSecurityPolicy.class.getDeclaredConstructors())
+                .allMatch(constructor -> Modifier.isPrivate(constructor.getModifiers()));
     }
 
     @Test

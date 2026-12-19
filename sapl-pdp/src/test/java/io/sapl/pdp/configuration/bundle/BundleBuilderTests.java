@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -181,6 +182,23 @@ class BundleBuilderTests {
     @DisplayName("Policy addition")
     class PolicyAddition {
 
+        @MethodSource("invalidPolicyNames")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a policy with an invalid bundle entry name is rejected when added")
+        void whenPolicyEntryNameIsInvalidThenRejectsOnAdd(String filename) {
+            val builder   = BundleBuilder.create();
+            val entryName = filename.endsWith(".sapl") ? filename : filename + ".sapl";
+
+            assertThatThrownBy(() -> builder.withPolicy(filename, "policy \"test\" permit"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_INVALID_ENTRY_NAME.formatted(entryName));
+        }
+
+        static Stream<String> invalidPolicyNames() {
+            return Stream.of("../abc.sapl", "a/.sapl", "a\\b.sapl", "a..b.sapl", "a".repeat(251),
+                    "a".repeat(251) + ".sapl");
+        }
+
         @Test
         @DisplayName("when adding policy then bundle contains policy")
         void whenAddingPolicyThenBundleContainsPolicy() throws IOException {
@@ -273,6 +291,37 @@ class BundleBuilderTests {
     @Nested
     @DisplayName("Build and write")
     class BuildAndWrite {
+
+        @Test
+        @DisplayName("a failed build leaves an existing bundle unchanged")
+        void whenBuildFailsThenExistingBundleIsUnchanged() throws IOException {
+            val original = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).build();
+            val target   = Files.write(tempDir.resolve("existing.saplbundle"), original);
+            val builder  = BundleBuilder.create();
+
+            assertThatThrownBy(() -> builder.writeTo(target)).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(BundleBuilder.ERROR_BUNDLE_MISSING_PDP_JSON);
+            assertThat(target).hasBinaryContent(original);
+        }
+
+        @Test
+        @DisplayName("the parser accepts a signed bundle with maximum length entry names")
+        void whenEntryNamesReachLimitThenBundleRoundTrips() {
+            val policy    = "p".repeat(250);
+            val extension = "e".repeat(246);
+            val secrets   = "s".repeat(231);
+            val recipient = SecretSealing.generateRecipientKey();
+            val bundle    = BundleBuilder.create().withPdpJson(VALID_PDP_JSON)
+                    .withPolicy(policy, "policy \"test\" permit").withExtension(extension, "{}")
+                    .withExtensionSecrets(secrets, "{}").sealSecretsWith(recipient.toPublicJWK())
+                    .signWith(cultKeyPair.getPrivate(), "test").build();
+
+            assertThat(BundleParser.parse(bundle, "test", signedPolicy)).satisfies(configuration -> {
+                assertThat(configuration.saplDocuments()).hasSize(1);
+                assertThat(configuration.extensions()).containsOnlyKeys(extension);
+                assertThat(configuration.extensionSecrets()).containsOnlyKeys(secrets);
+            });
+        }
 
         @Test
         @DisplayName("when building complete bundle then contains pdp json and policies")
@@ -701,6 +750,24 @@ class BundleBuilderTests {
     class Extensions {
 
         private static final String CONTENT_MARKER = "TOP-SECRET-VALUE";
+
+        @MethodSource("overlongExtensionNames")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("an overlong extension filename is rejected when added")
+        void whenExtensionEntryNameIsTooLongThenRejectsOnAdd(String name, BiConsumer<BundleBuilder, String> add) {
+            val builder = BundleBuilder.create();
+
+            assertThatThrownBy(() -> add.accept(builder, name)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        static Stream<Arguments> overlongExtensionNames() {
+            return Stream.of(
+                    arguments("e".repeat(247), (BiConsumer<BundleBuilder, String>) (b, n) -> b.withExtension(n, "{}")),
+                    arguments("s".repeat(232),
+                            (BiConsumer<BundleBuilder, String>) (b, n) -> b.withExtensionSecrets(n, "{}")),
+                    arguments("t".repeat(232),
+                            (BiConsumer<BundleBuilder, String>) (b, n) -> b.withSealedExtensionSecrets(n, "{}")));
+        }
 
         @Test
         @DisplayName("a cleartext extension is written as ext-<name>.json")

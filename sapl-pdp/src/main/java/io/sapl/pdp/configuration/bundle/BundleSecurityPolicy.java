@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration.bundle;
 
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -99,7 +100,7 @@ import java.util.Set;
  * @see BundleSigner
  */
 @Slf4j
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BundleSecurityPolicy {
 
     private static final Set<String> ED25519_ALGORITHM_NAMES              = Set.of("Ed25519", "EdDSA");

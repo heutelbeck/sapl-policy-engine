@@ -24,10 +24,13 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
+import com.nimbusds.jose.util.Base64URL;
 
 import lombok.val;
 
@@ -60,6 +63,28 @@ class KeyringTests {
 
         assertThatThrownBy(() -> Keyring.of(keyA, duplicate)).isInstanceOf(SecretSealingException.class)
                 .hasMessage(Keyring.ERROR_DUPLICATE_KEY_MATERIAL);
+    }
+
+    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "original key present = {0}")
+    @DisplayName("a private key with another key's public coordinate is rejected")
+    void whenPublicCoordinateDoesNotMatchPrivateKeyThenThrows(boolean includeOriginal) {
+        val keyB         = SecretSealing.generateRecipientKey("b");
+        val inconsistent = new OctetKeyPair.Builder(keyB).d(keyA.getD()).build();
+        val keys         = includeOriginal ? new OctetKeyPair[] { keyA, inconsistent }
+                : new OctetKeyPair[] { inconsistent };
+
+        assertThatThrownBy(() -> Keyring.of(keys)).isInstanceOf(SecretSealingException.class)
+                .hasMessage(Keyring.ERROR_INCONSISTENT_KEY_PAIR.formatted("b"));
+    }
+
+    @Test
+    @DisplayName("a truncated private coordinate is rejected")
+    void whenPrivateCoordinateIsTruncatedThenThrows() {
+        val truncated = new OctetKeyPair.Builder(keyA).d(Base64URL.encode(new byte[31])).build();
+
+        assertThatThrownBy(() -> Keyring.of(truncated)).isInstanceOf(SecretSealingException.class)
+                .hasMessage(Keyring.ERROR_CANNOT_DERIVE_PUBLIC_KEY.formatted("a"));
     }
 
     @Test

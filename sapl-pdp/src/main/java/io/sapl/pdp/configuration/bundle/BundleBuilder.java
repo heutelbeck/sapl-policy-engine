@@ -20,6 +20,8 @@ package io.sapl.pdp.configuration.bundle;
 import static io.sapl.pdp.SaplBuildInfo.version;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
 import static io.sapl.pdp.configuration.ExtensionFiles.valueOf;
+import static io.sapl.pdp.configuration.bundle.BundleParser.requireAllowedEntry;
+import static io.sapl.pdp.configuration.bundle.BundleParser.validateEntryName;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -153,6 +155,7 @@ public final class BundleBuilder {
     private static final String PDP_JSON            = "pdp.json";
     private static final String SAPL_EXTENSION      = ".sapl";
     private static final String SECRETS_NAME_SUFFIX = "-secrets";
+    private static final String SOURCE_BUILDER      = "the bundle builder";
     // No repeated groups. Group repetition recurses per iteration in the JDK regex
     // engine and can overflow the stack on large inputs.
     private static final Pattern SLUG = Pattern.compile("^(?!-)(?!.*--)[a-z0-9-]+(?<!-)$");
@@ -165,6 +168,7 @@ public final class BundleBuilder {
     static final String ERROR_EXTENSION_SECRETS_NOT_SEALED             = "Extension secrets '%s' must already be sealed. Use withExtensionSecrets to seal cleartext.";
     static final String ERROR_FAILED_TO_CREATE_BUNDLE                  = "Failed to create bundle.";
     static final String ERROR_FAILED_TO_WRITE_BUNDLE                   = "Failed to write bundle to path: %s.";
+    static final String ERROR_INVALID_ENTRY_NAME                       = "The bundle entry name '%s' is invalid.";
     static final String ERROR_POLICY_FILENAME_NULL_EMPTY               = "Policy filename must not be null or empty.";
     static final String ERROR_POLICY_SYNTAX_ERRORS                     = "Bundle contains policies with syntax errors:%n%s";
     static final String ERROR_SEALED_CONTENT_REQUIRES_RECIPIENT        = "Sealed content requires a sealing recipient key id. Use sealSecretsWith with a keyed recipient or withSealingRecipient.";
@@ -376,7 +380,7 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      *
      * @throws IllegalArgumentException
-     * if filename is null or empty
+     * if the filename is blank or invalid for a bundle entry
      */
     public BundleBuilder withPolicy(String filename, String content) {
         if (filename == null || filename.isBlank()) {
@@ -384,6 +388,7 @@ public final class BundleBuilder {
         }
 
         val normalizedFilename = filename.endsWith(SAPL_EXTENSION) ? filename : filename + SAPL_EXTENSION;
+        requireValidEntryName(normalizedFilename);
 
         policies.put(normalizedFilename, content != null ? content : "");
         return this;
@@ -515,13 +520,14 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      *
      * @throws IllegalArgumentException
-     * if the name is not a slug or ends with {@code -secrets}
+     * if the name is not a slug, ends with {@code -secrets}, or makes the filename too long
      */
     public BundleBuilder withExtension(String name, String jsonContent) {
         validateExtensionName(name);
         if (name.endsWith(SECRETS_NAME_SUFFIX)) {
             throw new IllegalArgumentException(ERROR_EXTENSION_NAME_RESERVED.formatted(name));
         }
+        requireValidEntryName(extensionFileName(name));
         extensions.put(name, jsonContent != null ? jsonContent : "");
         return this;
     }
@@ -544,10 +550,11 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      *
      * @throws IllegalArgumentException
-     * if the name is not a slug
+     * if the name is not a slug or makes the sealed filename too long
      */
     public BundleBuilder withExtensionSecrets(String name, String jsonContent) {
         validateExtensionName(name);
+        requireValidEntryName(sealedExtensionSecretsFileName(name));
         extensionSecrets.put(name, jsonContent != null ? jsonContent : "");
         return this;
     }
@@ -570,10 +577,11 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      *
      * @throws IllegalArgumentException
-     * if the name is not a slug, or the content is not sealed
+     * if the name is not a slug, the filename is too long, or the content is not sealed
      */
     public BundleBuilder withSealedExtensionSecrets(String name, String sealedJsonContent) {
         validateExtensionName(name);
+        requireValidEntryName(sealedExtensionSecretsFileName(name));
         if (sealedJsonContent == null || !ValueSealer.hasSealedShape(Value.ofJson(sealedJsonContent))) {
             throw new IllegalArgumentException(ERROR_EXTENSION_SECRETS_NOT_SEALED.formatted(name));
         }
@@ -607,6 +615,23 @@ public final class BundleBuilder {
         if (name == null || !SLUG.matcher(name).matches()) {
             throw new IllegalArgumentException(ERROR_EXTENSION_NAME_NOT_SLUG.formatted(name));
         }
+    }
+
+    private static void requireValidEntryName(String name) {
+        try {
+            validateEntryName(name, SOURCE_BUILDER);
+            requireAllowedEntry(name, SOURCE_BUILDER);
+        } catch (PDPConfigurationException e) {
+            throw new IllegalArgumentException(ERROR_INVALID_ENTRY_NAME.formatted(name), e);
+        }
+    }
+
+    private static String extensionFileName(String name) {
+        return ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.EXTENSION_SUFFIX;
+    }
+
+    private static String sealedExtensionSecretsFileName(String name) {
+        return ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX;
     }
 
     /**
@@ -675,14 +700,14 @@ public final class BundleBuilder {
      * if bundle creation or writing fails
      */
     public BundleManifest writeTo(Path path) {
+        val result = buildWithManifest();
         try {
             val parent = path.toAbsolutePath().getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            try (val outputStream = Files.newOutputStream(path)) {
-                return writeTo(outputStream);
-            }
+            Files.write(path, result.bytes());
+            return result.manifest();
         } catch (IOException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_WRITE_BUNDLE.formatted(path), e);
         }
@@ -745,20 +770,16 @@ public final class BundleBuilder {
             allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealedSecrets);
         }
         for (val entry : extensions.entrySet()) {
-            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SUFFIX;
+            val fileName = extensionFileName(entry.getKey());
             valueOf(fileName, entry.getValue());
             allFiles.put(fileName, entry.getValue());
         }
         for (val entry : extensionSecrets.entrySet()) {
             val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SECRETS_SUFFIX;
-            allFiles.put(
-                    ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX,
-                    sealDocument(fileName, entry.getValue()));
+            allFiles.put(sealedExtensionSecretsFileName(entry.getKey()), sealDocument(fileName, entry.getValue()));
         }
         for (val entry : sealedExtensionSecrets.entrySet()) {
-            allFiles.put(
-                    ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX,
-                    entry.getValue());
+            allFiles.put(sealedExtensionSecretsFileName(entry.getKey()), entry.getValue());
         }
         return allFiles;
     }

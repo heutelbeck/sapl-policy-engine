@@ -59,6 +59,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.node.cli.SaplNodeCli;
 
@@ -241,6 +242,28 @@ class BundleCommandTests {
     @Nested
     @DisplayName("bundle inspect")
     class InspectTests {
+
+        @ValueSource(strings = { "test.sapl", "files/" })
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("inspection rejects duplicate ZIP entry names")
+        void whenBundleContainsDuplicateEntryThenInspectionFails(String name) throws IOException {
+            val bundle = tempDir.resolve("duplicate.saplbundle");
+            val alias  = "x" + name.substring(1);
+            try (val zip = new ZipOutputStream(Files.newOutputStream(bundle))) {
+                zip.putNextEntry(new ZipEntry("pdp.json"));
+                zip.write(TEST_PDP_JSON.getBytes(StandardCharsets.UTF_8));
+                zip.putNextEntry(new ZipEntry(alias));
+                zip.putNextEntry(new ZipEntry(name));
+            }
+            // ZipOutputStream requires unique names. Rename the first entry in both ZIP headers.
+            val archive = Files.readString(bundle, StandardCharsets.ISO_8859_1);
+            Files.writeString(bundle, archive.replace(alias, name), StandardCharsets.ISO_8859_1);
+
+            val exitCode = cmd.execute("bundle", "inspect", "-b", bundle.toString());
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(err.toString()).contains(name);
+        }
 
         @Test
         @DisplayName("shows unsigned bundle contents")

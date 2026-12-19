@@ -278,6 +278,24 @@ class BundleParserTests {
                 .isInstanceOf(PDPConfigurationException.class);
     }
 
+    @Test
+    @DisplayName("a second entry with the same name is rejected even when the last entry matches the signature")
+    void whenBundleContainsDuplicateEntryThenRejected() throws IOException {
+        val manifest = BundleBuilder.create().withPdpJson(DEFAULT_PDP_JSON)
+                .signWith(signingKeyPair.getPrivate(), "test").buildWithManifest().manifest();
+        val entries  = new LinkedHashMap<String, String>();
+        entries.put("alt.json", "{}");
+        entries.put("pdp.json", DEFAULT_PDP_JSON);
+        entries.put(BundleManifest.MANIFEST_FILENAME, manifest.toJson());
+        // ZipOutputStream requires unique names. Rename the first entry in both ZIP headers.
+        val bundle = new String(rawZip(entries), StandardCharsets.ISO_8859_1).replace("alt.json", "pdp.json")
+                .getBytes(StandardCharsets.ISO_8859_1);
+
+        assertThatThrownBy(() -> BundleParser.parse(bundle, TEST_PDP_ID, signedPolicy))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(BundleParser.ERROR_DUPLICATE_ENTRY.formatted("pdp.json"));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("pathTraversalAttempts")
     @DisplayName("when bundle contains path traversal then throws exception")

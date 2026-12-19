@@ -17,6 +17,13 @@
  */
 package io.sapl.secrets;
 
+import static java.security.spec.NamedParameterSpec.X25519;
+
+import java.math.BigInteger;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.spec.XECPrivateKeySpec;
+import java.security.spec.XECPublicKeySpec;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -24,8 +31,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import javax.crypto.KeyAgreement;
+
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.OctetKeyPair;
+import com.nimbusds.jose.util.Base64URL;
 
 import lombok.val;
 
@@ -41,9 +51,11 @@ import lombok.val;
  */
 public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
 
+    static final String ERROR_CANNOT_DERIVE_PUBLIC_KEY = "Cannot build a keyring: the X25519 public key of key id '%s' cannot be derived from its private key.";
     static final String ERROR_DUPLICATE_KEY_ID = "Cannot build a keyring: two keys share the key id '%s'.";
     static final String ERROR_DUPLICATE_KEY_MATERIAL = "Cannot build a keyring: the same X25519 private key is configured more than once.";
     static final String ERROR_INCONSISTENT_KEY_ID = "Cannot build a keyring: the key indexed under '%s' declares key id '%s'.";
+    static final String ERROR_INCONSISTENT_KEY_PAIR = "Cannot build a keyring: the X25519 public key of key id '%s' does not match its private key.";
     static final String ERROR_KEY_MUST_BE_PRIVATE = "Cannot build a keyring: every key must contain private key material.";
     static final String ERROR_KEY_MUST_BE_X25519 = "Cannot build a keyring: every key must use the X25519 curve.";
     static final String ERROR_MISSING_KEY_ID = "Cannot build a keyring: a key names no key id or a blank key id.";
@@ -59,11 +71,12 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
      *
      * @throws NullPointerException if the map or a key is null
      * @throws SecretSealingException if a key has no id, uses another curve, has
-     * no private material, is indexed under another id, or duplicates key material
+     * invalid or missing private material, has a mismatched public key, is
+     * indexed under another id, or duplicates key material
      */
     public Keyring {
         Objects.requireNonNull(privateKeysByKeyId, ERROR_PRIVATE_KEYS_BY_KEY_ID_NULL);
-        val publicCoordinates = new HashSet<String>();
+        val publicCoordinates = new HashSet<Base64URL>();
         for (val entry : privateKeysByKeyId.entrySet()) {
             val key         = Objects.requireNonNull(entry.getValue(), ERROR_PRIVATE_KEYS_BY_KEY_ID_CONTAINS_NULL_KEY);
             val actualKeyId = key.getKeyID();
@@ -79,7 +92,11 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
             if (!actualKeyId.equals(entry.getKey())) {
                 throw new SecretSealingException(ERROR_INCONSISTENT_KEY_ID.formatted(entry.getKey(), actualKeyId));
             }
-            if (!publicCoordinates.add(key.getX().toString())) {
+            val publicCoordinate = derivePublicCoordinate(key);
+            if (!publicCoordinate.equals(key.getX())) {
+                throw new SecretSealingException(ERROR_INCONSISTENT_KEY_PAIR.formatted(actualKeyId));
+            }
+            if (!publicCoordinates.add(publicCoordinate)) {
                 throw new SecretSealingException(ERROR_DUPLICATE_KEY_MATERIAL);
             }
         }
@@ -139,5 +156,18 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
     @Override
     public String toString() {
         return "Keyring[keyIds=" + privateKeysByKeyId.keySet() + "]";
+    }
+
+    private static Base64URL derivePublicCoordinate(OctetKeyPair key) {
+        try {
+            val factory   = KeyFactory.getInstance(X25519.getName());
+            val agreement = KeyAgreement.getInstance(X25519.getName());
+            agreement.init(factory.generatePrivate(new XECPrivateKeySpec(X25519, key.getDecodedD())));
+            // X25519 with the base point u = 9 yields the public coordinate.
+            agreement.doPhase(factory.generatePublic(new XECPublicKeySpec(X25519, BigInteger.valueOf(9))), true);
+            return Base64URL.encode(agreement.generateSecret());
+        } catch (GeneralSecurityException e) {
+            throw new SecretSealingException(ERROR_CANNOT_DERIVE_PUBLIC_KEY.formatted(key.getKeyID()), e);
+        }
     }
 }

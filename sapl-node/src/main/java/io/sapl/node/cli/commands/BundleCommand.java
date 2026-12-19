@@ -20,6 +20,7 @@ package io.sapl.node.cli.commands;
 import static io.sapl.functions.libraries.crypto.CryptoConstants.ALGORITHM_ED25519;
 import static io.sapl.node.SaplNodeBuildInfo.version;
 import static io.sapl.pdp.configuration.PDPConfigurationLoader.loadFromBundle;
+import static io.sapl.pdp.configuration.bundle.BundleParser.registerEntryName;
 import static java.util.Objects.requireNonNull;
 
 import java.io.ByteArrayOutputStream;
@@ -42,6 +43,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -912,7 +914,8 @@ public class BundleCommand {
             } catch (CommandFailedException e) {
                 e.printTo(err);
                 return 1;
-            } catch (IOException | GeneralSecurityException | PDPConfigurationException | BundleSignatureException e) {
+            } catch (IOException | GeneralSecurityException | PDPConfigurationException | BundleSignatureException
+                    | IllegalArgumentException e) {
                 err.println(ERROR_SIGNING_BUNDLE.formatted(e.getMessage()));
                 return 1;
             }
@@ -1019,7 +1022,7 @@ public class BundleCommand {
             } catch (BundleSignatureException e) {
                 err.println(ERROR_VERIFICATION_FAILED.formatted(e.getMessage()));
                 return 1;
-            } catch (IOException | GeneralSecurityException e) {
+            } catch (IOException | GeneralSecurityException | PDPConfigurationException e) {
                 err.println(ERROR_VERIFYING_BUNDLE.formatted(e.getMessage()));
                 return 1;
             }
@@ -1123,7 +1126,7 @@ public class BundleCommand {
             } catch (CommandFailedException e) {
                 e.printTo(err);
                 return 1;
-            } catch (IOException | BundleSignatureException e) {
+            } catch (IOException | BundleSignatureException | PDPConfigurationException e) {
                 err.println(ERROR_INSPECTING_BUNDLE.formatted(e.getMessage()));
                 return 1;
             }
@@ -1431,10 +1434,12 @@ public class BundleCommand {
 
     private static Map<String, String> extractBundleContents(Path bundlePath) throws IOException {
         val  contents   = new HashMap<String, String>();
+        val  entryNames = new HashSet<String>();
         long totalBytes = 0;
         try (val zipStream = new ZipInputStream(Files.newInputStream(bundlePath))) {
             ZipEntry entry;
             while ((entry = zipStream.getNextEntry()) != null) {
+                registerEntryName(entryNames, entry.getName());
                 if (entry.isDirectory()) {
                     continue;
                 }

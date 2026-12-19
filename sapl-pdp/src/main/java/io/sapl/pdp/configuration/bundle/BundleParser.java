@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -153,6 +154,7 @@ public class BundleParser {
 
     static final String ERROR_COMPRESSION_RATIO_EXCEEDS         = "Compression ratio exceeds %d:1.";
     static final String ERROR_COMPRESSION_RATIO_EXCEEDS_MAXIMUM = "Compression ratio %.1f:1 exceeds maximum %d:1.";
+    static final String ERROR_DUPLICATE_ENTRY                   = "The bundle contains more than one entry named '%s'.";
     static final String ERROR_ENTRY_NAME_TOO_LONG               = "Entry name too long (>%d).";
     static final String ERROR_FAILED_TO_PARSE_BUNDLE            = "Failed to parse bundle from %s.";
     static final String ERROR_FAILED_TO_READ_BUNDLE             = "Failed to read bundle file.";
@@ -335,6 +337,19 @@ public class BundleParser {
         return new ParsedBundle(configuration, signedAt);
     }
 
+    /**
+     * Records a ZIP entry name before its contents are processed or skipped.
+     *
+     * @param names the names already encountered in this bundle
+     * @param name the next entry name
+     * @throws PDPConfigurationException if the name occurs more than once
+     */
+    public static void registerEntryName(Set<String> names, String name) {
+        if (!names.add(name)) {
+            throw new PDPConfigurationException(ERROR_DUPLICATE_ENTRY.formatted(name));
+        }
+    }
+
     PDPConfiguration parse(byte[] bundleBytes, String pdpId, BundleSecurityPolicy securityPolicy,
             long maxUncompressedBytes) {
         return parseInternal(new ByteArrayInputStream(bundleBytes), bundleBytes.length, SOURCE_BYTE_ARRAY,
@@ -344,16 +359,18 @@ public class BundleParser {
     private Bundle parseInternal(InputStream inputStream, long compressedSize, String sourceDescription,
             long maxUncompressedBytes) {
         val content           = new HashMap<String, String>();
+        val entryNames        = new HashSet<String>();
         var totalUncompressed = 0L;
-        var entryCount        = 0;
 
         try (val zipStream = new ZipInputStream(inputStream)) {
             ZipEntry entry;
             while ((entry = zipStream.getNextEntry()) != null) {
-                entryCount++;
-                validateZipEntry(entry, entryCount, sourceDescription);
-
-                val entryName = normalizeEntryName(entry.getName());
+                val entryName = entry.getName();
+                registerEntryName(entryNames, entryName);
+                if (entryNames.size() > MAX_ENTRY_COUNT) {
+                    throw zipBombException(ERROR_TOO_MANY_ENTRIES.formatted(MAX_ENTRY_COUNT), sourceDescription);
+                }
+                validateEntryName(entryName, sourceDescription);
 
                 // Read and count every entry before deciding whether to keep it, so a zip
                 // bomb hidden in a rejected entry cannot bypass the uncompressed-size and
@@ -366,11 +383,7 @@ public class BundleParser {
                     validateCompressionRatio(compressedSize, totalUncompressed, sourceDescription);
                 }
 
-                if (!isAllowedEntry(entry, entryName)) {
-                    throw new PDPConfigurationException(
-                            ERROR_UNEXPECTED_FILE_IN_BUNDLE.formatted(sourceDescription, entryName));
-                }
-
+                requireAllowedEntry(entryName, sourceDescription);
                 content.put(entryName, entryContent.text());
             }
         } catch (IOException e) {
@@ -429,10 +442,15 @@ public class BundleParser {
         }
     }
 
-    private boolean isAllowedEntry(ZipEntry entry, String normalizedName) {
-        if (entry.isDirectory() || normalizedName.contains("/")) {
-            return false;
+    static void requireAllowedEntry(String entryName, String sourceDescription) {
+        val normalizedName = entryName.replace('\\', '/');
+        if (normalizedName.contains("/") || !isAllowedFile(normalizedName)) {
+            throw new PDPConfigurationException(
+                    ERROR_UNEXPECTED_FILE_IN_BUNDLE.formatted(sourceDescription, normalizedName));
         }
+    }
+
+    private boolean isAllowedFile(String normalizedName) {
         return PDP_JSON.equals(normalizedName) || MANIFEST_FILENAME.equals(normalizedName)
                 || ExtensionFiles.SECRETS_FILE.equals(normalizedName)
                 || ExtensionFiles.SEALED_SECRETS_FILE.equals(normalizedName) || normalizedName.endsWith(SAPL_EXTENSION)
@@ -441,13 +459,7 @@ public class BundleParser {
                 || ExtensionFiles.isSealedExtensionSecretsFile(normalizedName);
     }
 
-    private void validateZipEntry(ZipEntry entry, int entryCount, String sourceDescription) {
-        if (entryCount > MAX_ENTRY_COUNT) {
-            throw zipBombException(ERROR_TOO_MANY_ENTRIES.formatted(MAX_ENTRY_COUNT), sourceDescription);
-        }
-
-        val entryName = entry.getName();
-
+    static void validateEntryName(String entryName, String sourceDescription) {
         if (entryName.length() > MAX_ENTRY_NAME_LENGTH) {
             throw zipBombException(ERROR_ENTRY_NAME_TOO_LONG.formatted(MAX_ENTRY_NAME_LENGTH), sourceDescription);
         }
@@ -472,14 +484,6 @@ public class BundleParser {
 
     private PDPConfigurationException zipBombException(String reason, String sourceDescription) {
         return new PDPConfigurationException(ERROR_ZIP_BOMB_DETECTED.formatted(reason, sourceDescription));
-    }
-
-    private String normalizeEntryName(String name) {
-        var normalized = name.replace('\\', '/');
-        while (normalized.startsWith("/")) {
-            normalized = normalized.substring(1);
-        }
-        return normalized;
     }
 
     private EntryContent readZipEntryContent(ZipInputStream zipStream, String sourceDescription, long currentTotal,
