@@ -19,6 +19,7 @@ package io.sapl.pdp;
 
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
+import static io.sapl.pdp.interceptors.ReportBuilderUtil.extractReport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -30,12 +31,11 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
@@ -63,8 +63,12 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
+import io.sapl.api.pdp.DecisionInterceptor;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
+import io.sapl.api.pdp.IdentifiableAuthorizationSubscription;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.pdp.SubscriptionLifecycleListener;
+import io.sapl.api.pdp.TracedDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
@@ -73,6 +77,7 @@ import io.sapl.ast.Outcome;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.compiler.document.PureVoter;
 import io.sapl.compiler.document.StreamVoter;
+import io.sapl.compiler.document.TracedVote;
 import io.sapl.compiler.document.Vote;
 import io.sapl.compiler.document.VoteResult;
 import io.sapl.compiler.document.Voter;
@@ -81,6 +86,7 @@ import io.sapl.compiler.pdp.CompiledPdp;
 import io.sapl.compiler.pdp.PdpVoterMetadata;
 import io.sapl.pdp.configuration.PdpUpdateEvent;
 import io.sapl.pdp.configuration.PdpVoterSource;
+import io.sapl.pdp.interceptors.VoteReport;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.util.ManualAttributeBroker;
 import lombok.SneakyThrows;
@@ -178,6 +184,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
     }
 
     @Nested
+    @Timeout(10)
     @DisplayName("multi-subscription lifecycle notification")
     class MultiSubscriptionLifecycleTests {
 
@@ -185,28 +192,71 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
                 DefaultDecision.DENY, ErrorHandling.PROPAGATE);
 
         @Test
-        @DisplayName("decideAll fires one onSubscribe and one onUnsubscribe per contained subscription")
-        void whenDecideAllThenListenerNotifiedPerContainedSubscription() throws Exception {
-            val recording      = new RecordingListener(2);
-            val components     = PolicyDecisionPointBuilder.withoutDefaults()
-                    .withSubscriptionLifecycleListener(recording).build();
-            val pdpVoterSource = components.pdpVoterSource();
-            val pdp            = new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource,
-                    components.attributeBroker(), new ThreadLocalRandomIdFactory());
-            pdpVoterSource.loadConfiguration(configuration(DENY_UNLESS_PERMIT, """
-                    policy "permit cultists" permit subject == "cultist";
-                    """));
-
-            val multi = new MultiAuthorizationSubscription();
-            multi.addSubscription("first", subscription("cultist", "summon", "deep_one"));
-            multi.addSubscription("second", subscription("investigator", "summon", "deep_one"));
-
-            try (val stream = pdp.decideAll(multi)) {
-                assertThat(stream.awaitNext()).isNotNull();
-                assertThat(recording.subscribed).hasSize(2);
+        @DisplayName("decideAll correlates decisions with each element's lifecycle and returns the caller's ids")
+        void whenDecidingAllThenEachElementKeepsItsOwnIdThroughoutItsLifecycle() throws Exception {
+            val recording    = new RecordingListener();
+            val cultist      = subscription("cultist", "summon", "deep_one");
+            val investigator = subscription("investigator", "summon", "deep_one");
+            val multi        = new MultiAuthorizationSubscription().addSubscription("first", cultist)
+                    .addSubscription("second", investigator);
+            try (val components = recording.buildPdp()) {
+                components.pdpVoterSource().loadConfiguration(configuration(DENY_UNLESS_PERMIT, """
+                        policy "permit cultists" permit subject == "cultist";
+                        """));
+                try (val stream = components.pdp().decideAll(multi)) {
+                    assertThat(stream.awaitNext()).containsExactlyInAnyOrder(
+                            new IdentifiableAuthorizationDecision("first", AuthorizationDecision.PERMIT),
+                            new IdentifiableAuthorizationDecision("second", AuthorizationDecision.DENY));
+                }
+                assertThat(recording.subscribed).extracting(IdentifiableAuthorizationSubscription::subscription)
+                        .containsExactlyInAnyOrder(cultist, investigator);
+                val ids = recording.subscribed.stream().map(IdentifiableAuthorizationSubscription::subscriptionId)
+                        .toList();
+                assertThat(ids).doesNotHaveDuplicates().doesNotContain("first", "second");
+                await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                        () -> assertThat(recording.unsubscribed).containsExactlyInAnyOrderElementsOf(ids));
+                assertThat(recording.reports)
+                        .extracting(report -> new IdentifiableAuthorizationSubscription(report.subscriptionId(),
+                                report.authorizationSubscription()))
+                        .containsExactlyInAnyOrderElementsOf(recording.subscribed);
             }
+        }
 
-            assertThat(recording.unsubscribed.await(5, TimeUnit.SECONDS)).isTrue();
+        @Test
+        @DisplayName("An incomparable decision keeps the caller's id and the lifecycle id when it fails closed")
+        void whenDecisionsCannotBeComparedThenTheIndeterminateKeepsBothIds() throws Exception {
+            val recording = new RecordingListener();
+            val multi     = new MultiAuthorizationSubscription().addSubscription("a",
+                    AuthorizationSubscription.of("alice", "read", 20_000));
+            try (val components = PolicyDecisionPointBuilder.withoutDefaults()
+                    .withFunctionLibrary(new DeeplyNestedValueContainmentTests.DeepLibrary())
+                    .withSubscriptionLifecycleListener(recording).withDecisionInterceptor(recording)
+                    .withPolicy("policy \"first\" permit obligation deep.object(resource)").build();
+                    val stream = components.pdp().decideAll(multi)) {
+                assertThat(stream.awaitNext().getDecisionType("a")).isEqualTo(Decision.PERMIT);
+                components.pdpVoterSource().loadConfiguration(
+                        configuration("policy \"second\" permit obligation deep.object(resource + 1)"));
+
+                assertThat(stream.awaitNext()).containsExactly(
+                        new IdentifiableAuthorizationDecision("a", AuthorizationDecision.INDETERMINATE));
+                recording.assertDecisionsForOneSubscription(Decision.PERMIT, Decision.PERMIT, Decision.INDETERMINATE);
+            }
+        }
+
+        @Test
+        @DisplayName("Grouped decisions keep the same subscription id before and after a configuration arrives")
+        void whenConfigurationArrivesThenTheInitialIndeterminateAndThePermitShareTheLifecycleId() throws Exception {
+            val recording = new RecordingListener();
+            val multi     = new MultiAuthorizationSubscription().addSubscription("a", SUB);
+            try (val components = recording.buildPdp(); val stream = components.pdp().decide(multi)) {
+                val initial = stream.awaitNext();
+                components.pdpVoterSource().loadConfiguration(configuration("policy \"allow\" permit"));
+
+                assertThat(List.of(initial, stream.awaitNext())).containsExactly(
+                        new IdentifiableAuthorizationDecision("a", AuthorizationDecision.INDETERMINATE),
+                        new IdentifiableAuthorizationDecision("a", AuthorizationDecision.PERMIT));
+                recording.assertDecisionsForOneSubscription(Decision.INDETERMINATE, Decision.PERMIT);
+            }
         }
     }
 
@@ -283,7 +333,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         private PdpVoterSource source;
 
         /** Permits for every value of its attribute but one, for which it throws. */
-        private MultiplexingBlockingPolicyDecisionPoint pdpThatThrowsOnPoison() {
+        private MultiplexingBlockingPolicyDecisionPoint pdpThatThrowsOnPoison(PluginsBundle plugins) {
             val         metadata = new PdpVoterMetadata("t", PDP_ID, "cfg", null, Outcome.PERMIT_OR_DENY, false);
             StreamVoter voter    = ctx -> {
                                      val attributeDependencies = new AttributeDependencies();
@@ -299,8 +349,8 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
                                      return new VoteResult(Vote.combinedVote(AuthorizationDecision.PERMIT, metadata,
                                              List.of(), Outcome.PERMIT), attributeDependencies);
                                  };
-            val         compiled = new CompiledPdp(metadata, voter, null, new PluginsBundle(functionBroker));
-            when(source.getPlugins()).thenReturn(new PluginsBundle(functionBroker));
+            val         compiled = new CompiledPdp(metadata, voter, null, plugins);
+            when(source.getPlugins()).thenReturn(plugins);
             doAnswer(invocation -> {
                 Consumer<PdpUpdateEvent> listener = invocation.getArgument(1);
                 listener.accept(new PdpUpdateEvent.Voter(PDP_ID, compiled));
@@ -312,7 +362,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         @Test
         @DisplayName("a decision is INDETERMINATE for the value that makes the evaluation throw and follows the next value again")
         void whenAnEvaluationThrowsThenTheDecisionFollowsTheNextValueAgain() throws Exception {
-            try (val decisions = pdpThatThrowsOnPoison().decide(SUB, PDP_ID)) {
+            try (val decisions = pdpThatThrowsOnPoison(new PluginsBundle(functionBroker)).decide(SUB, PDP_ID)) {
                 await().atMost(Duration.ofSeconds(5)).until(() -> broker.opened.get() == 1);
                 broker.deliver(DEPENDENCY, Value.TRUE);
                 val first = decisions.awaitNext().decision();
@@ -329,9 +379,10 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         @Test
         @DisplayName("a multi-subscription is INDETERMINATE for the value that makes an evaluation throw and follows the next value again")
         void whenAnEvaluationOfAMultiSubscriptionThrowsThenItsDecisionsFollowTheNextValueAgain() throws Exception {
-            val multi = new MultiAuthorizationSubscription();
-            multi.addSubscription("id", SUB);
-            try (val decisions = pdpThatThrowsOnPoison().decideAll(multi, PDP_ID)) {
+            val recording = new RecordingListener();
+            val plugins   = new PluginsBundle(functionBroker, List.of(recording), List.of(recording));
+            val multi     = new MultiAuthorizationSubscription().addSubscription("id", SUB);
+            try (val decisions = pdpThatThrowsOnPoison(plugins).decideAll(multi, PDP_ID)) {
                 await().atMost(Duration.ofSeconds(5)).until(() -> broker.opened.get() == 1);
                 broker.deliver(DEPENDENCY, Value.TRUE);
                 val first = decisions.awaitNext().getDecision("id").decision();
@@ -342,27 +393,45 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
 
                 assertThat(List.of(first, failed, recovered)).containsExactly(Decision.PERMIT, Decision.INDETERMINATE,
                         Decision.PERMIT);
+                recording.assertDecisionsForOneSubscription(Decision.PERMIT, Decision.INDETERMINATE, Decision.PERMIT);
             }
         }
     }
 
-    private static final class RecordingListener implements SubscriptionLifecycleListener {
+    private static final class RecordingListener implements SubscriptionLifecycleListener, DecisionInterceptor {
 
-        private final List<String>   subscribed = new CopyOnWriteArrayList<>();
-        private final CountDownLatch unsubscribed;
+        private final List<IdentifiableAuthorizationSubscription> subscribed   = new CopyOnWriteArrayList<>();
+        private final List<VoteReport>                            reports      = new CopyOnWriteArrayList<>();
+        private final List<String>                                unsubscribed = new CopyOnWriteArrayList<>();
 
-        private RecordingListener(int expectedUnsubscribes) {
-            this.unsubscribed = new CountDownLatch(expectedUnsubscribes);
+        private PDPComponents buildPdp() {
+            return PolicyDecisionPointBuilder.withoutDefaults().withSubscriptionLifecycleListener(this)
+                    .withDecisionInterceptor(this).build();
+        }
+
+        private void assertDecisionsForOneSubscription(Decision... decisions) {
+            assertThat(subscribed).hasSize(1);
+            assertThat(reports)
+                    .satisfies(all -> assertThat(all).extracting(VoteReport::decision).containsExactly(decisions))
+                    .extracting(VoteReport::subscriptionId).containsOnly(subscribed.getFirst().subscriptionId());
         }
 
         @Override
         public void onSubscribe(String subscriptionId, AuthorizationSubscription sub, String pdpId) {
-            subscribed.add(subscriptionId);
+            subscribed.add(new IdentifiableAuthorizationSubscription(subscriptionId, sub));
+        }
+
+        @Override
+        public void onDecision(TracedDecision decision, Instant timestamp, String subscriptionId,
+                AuthorizationSubscription sub) {
+            if (decision instanceof TracedVote vote) {
+                reports.add(extractReport(vote, subscriptionId, sub));
+            }
         }
 
         @Override
         public void onUnsubscribe(String subscriptionId) {
-            unsubscribed.countDown();
+            unsubscribed.add(subscriptionId);
         }
     }
 
