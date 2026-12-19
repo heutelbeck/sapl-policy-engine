@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,6 +76,8 @@ import io.sapl.attributes.repository.Transaction;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.PdpState;
 import io.sapl.pdp.configuration.PdpStatus;
+import io.sapl.pdp.configuration.bundle.BundleBuilder;
+import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.pdp.plugins.PluginsSource;
@@ -333,6 +336,69 @@ class PolicyDecisionPointBuilderTests {
                 .withSecretsDecryptionKey(key);
         assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
                 .hasMessage(SecretsUnsealing.ERROR_UNENCRYPTED_SECRETS);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("duplicateConfigurations")
+    @DisplayName("a second initial configuration for the same PDP id is rejected at registration")
+    void whenPdpIdAlreadyConfiguredThenSecondRegistrationFails(String description,
+            Consumer<PolicyDecisionPointBuilder> first, Consumer<PolicyDecisionPointBuilder> second) {
+        val builder = PolicyDecisionPointBuilder.withoutDefaults();
+        first.accept(builder);
+
+        assertThatThrownBy(() -> second.accept(builder)).isInstanceOf(IllegalStateException.class).hasMessage(
+                PolicyDecisionPointBuilder.ERROR_INITIAL_CONFIGURATION_ALREADY_SET.formatted(DEFAULT_PDP_ID));
+    }
+
+    static Stream<Arguments> duplicateConfigurations(@TempDir Path directory) throws IOException {
+        val good     = configuration(DEFAULT_PDP_ID, "good", "policy \"allow\" permit");
+        val bad      = configuration(DEFAULT_PDP_ID, "bad", "invalid sapl");
+        val bundle   = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT).build();
+        val path     = Files.write(directory.resolve("policies.saplbundle"), bundle);
+        val security = BundleSecurityPolicy.builder().disableSignatureVerification().build();
+
+        final Consumer<PolicyDecisionPointBuilder> explicit = builder -> builder.withConfiguration(good);
+        final Consumer<PolicyDecisionPointBuilder> invalid  = builder -> builder.withConfiguration(bad);
+        final Consumer<PolicyDecisionPointBuilder> bytes    = builder -> builder.withBundle(bundle, DEFAULT_PDP_ID,
+                security);
+        final Consumer<PolicyDecisionPointBuilder> stream   = builder -> builder
+                .withBundle(new ByteArrayInputStream(bundle), DEFAULT_PDP_ID, security);
+        final Consumer<PolicyDecisionPointBuilder> file     = builder -> builder.withBundle(path, DEFAULT_PDP_ID,
+                security);
+        final Consumer<PolicyDecisionPointBuilder> policy   = builder -> builder.withPolicy("policy \"one\" permit");
+        final Consumer<PolicyDecisionPointBuilder> policies = builder -> builder.withPolicies("policy \"one\" permit",
+                "policy \"two\" deny");
+
+        return Stream.of(arguments("valid then invalid", explicit, invalid),
+                arguments("same configuration twice", explicit, explicit), arguments("bundle bytes", explicit, bytes),
+                arguments("bundle stream", explicit, stream), arguments("bundle path", explicit, file),
+                arguments("configuration after bundle", bytes, explicit),
+                arguments("policy after configuration", explicit, policy),
+                arguments("configuration after policy", policy, explicit),
+                arguments("policies after configuration", explicit, policies),
+                arguments("configuration after policies", policies, explicit),
+                arguments("bundle after policy", policy, bytes), arguments("policies after bundle", file, policies));
+    }
+
+    @Test
+    @DisplayName("different PDP ids and multiple embedded policies load together")
+    void whenInitialPdpIdsDifferThenAllConfigurationsLoad() {
+        val builder = PolicyDecisionPointBuilder.withoutDefaults()
+                .withConfiguration(configuration("first", "one", "policy \"a\" permit"))
+                .withConfiguration(configuration("second", "two", "policy \"b\" deny"))
+                .withPolicy("policy \"c\" permit").withPolicies("policy \"d\" deny");
+
+        try (val components = builder.build()) {
+            assertThat(components.pdpVoterSource().getAllPdpStatuses())
+                    .containsOnlyKeys("first", "second", DEFAULT_PDP_ID)
+                    .allSatisfy((id, status) -> assertThat(status.state()).isEqualTo(PdpState.LOADED))
+                    .extractingByKey(DEFAULT_PDP_ID).extracting(PdpStatus::documentCount).isEqualTo(2);
+        }
+    }
+
+    private static PDPConfiguration configuration(String pdpId, String id, String policy) {
+        return new PDPConfiguration(pdpId, id, CombiningAlgorithm.DEFAULT, List.of(policy),
+                new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
 
     @Test

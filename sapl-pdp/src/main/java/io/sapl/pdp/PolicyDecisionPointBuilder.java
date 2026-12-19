@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp;
 
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+
 import java.io.InputStream;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
@@ -25,8 +27,11 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
@@ -145,9 +150,9 @@ public class PolicyDecisionPointBuilder {
     private final List<SubscriptionLifecycleListener> lifecycleListeners   = new ArrayList<>();
     private ExtensionsProcessor                       extensionsProcessor  = new EmptyExtensionsProcessor();
 
-    private PDPConfigurationSource       configurationSource;
-    private final List<PDPConfiguration> initialConfigurations = new ArrayList<>();
-    private RealmSequenceStore           realmSequenceStore    = new InMemoryRealmSequenceStore();
+    private PDPConfigurationSource              configurationSource;
+    private final Map<String, PDPConfiguration> initialConfigurations = new LinkedHashMap<>();
+    private RealmSequenceStore                  realmSequenceStore    = new InMemoryRealmSequenceStore();
 
     private CombiningAlgorithm combiningAlgorithm;
     private final List<String> policyDocuments = new ArrayList<>();
@@ -161,6 +166,7 @@ public class PolicyDecisionPointBuilder {
     static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519         = "Secrets decryption key must be an X25519 key.";
     static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL       = "Secrets decryption key must not be null.";
     static final String ERROR_EXTENSIONS_PROCESSOR_NULL             = "The extensionsProcessor must not be null.";
+    static final String ERROR_INITIAL_CONFIGURATION_ALREADY_SET     = "An initial configuration for pdpId '%s' has already been registered.";
     static final String ERROR_INITIAL_CONFIGURATION_FAILED          = "The initial configuration for pdpId '%s' failed to compile: %s";
     static final String ERROR_NO_PLUGINS_AVAILABLE                  = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
     static final String ERROR_REALM_SEQUENCE_STORE_NULL             = "The realmSequenceStore must not be null.";
@@ -797,11 +803,11 @@ public class PolicyDecisionPointBuilder {
      * the security policy for bundle signature verification
      *
      * @return this builder
+     * @throws IllegalStateException if this PDP id already has an initial configuration
      */
     public PolicyDecisionPointBuilder withBundle(byte[] bundleBytes, String pdpId,
             BundleSecurityPolicy securityPolicy) {
-        this.initialConfigurations.add(BundleParser.parse(bundleBytes, pdpId, securityPolicy));
-        return this;
+        return registerConfiguration(pdpId, () -> BundleParser.parse(bundleBytes, pdpId, securityPolicy));
     }
 
     /**
@@ -824,11 +830,11 @@ public class PolicyDecisionPointBuilder {
      * the security policy for bundle signature verification
      *
      * @return this builder
+     * @throws IllegalStateException if this PDP id already has an initial configuration
      */
     public PolicyDecisionPointBuilder withBundle(InputStream bundleStream, String pdpId,
             BundleSecurityPolicy securityPolicy) {
-        this.initialConfigurations.add(BundleParser.parse(bundleStream, pdpId, securityPolicy));
-        return this;
+        return registerConfiguration(pdpId, () -> BundleParser.parse(bundleStream, pdpId, securityPolicy));
     }
 
     /**
@@ -850,10 +856,10 @@ public class PolicyDecisionPointBuilder {
      * the security policy for bundle signature verification
      *
      * @return this builder
+     * @throws IllegalStateException if this PDP id already has an initial configuration
      */
     public PolicyDecisionPointBuilder withBundle(Path bundlePath, String pdpId, BundleSecurityPolicy securityPolicy) {
-        this.initialConfigurations.add(BundleParser.parse(bundlePath, pdpId, securityPolicy));
-        return this;
+        return registerConfiguration(pdpId, () -> BundleParser.parse(bundlePath, pdpId, securityPolicy));
     }
 
     /**
@@ -865,10 +871,10 @@ public class PolicyDecisionPointBuilder {
      * the PDP configuration
      *
      * @return this builder
+     * @throws IllegalStateException if this PDP id already has an initial configuration
      */
     public PolicyDecisionPointBuilder withConfiguration(PDPConfiguration configuration) {
-        this.initialConfigurations.add(configuration);
-        return this;
+        return registerConfiguration(configuration.pdpId(), () -> configuration);
     }
 
     /**
@@ -888,10 +894,10 @@ public class PolicyDecisionPointBuilder {
      *
      * @param policyDocument the SAPL policy document text
      * @return this builder
+     * @throws IllegalStateException if the default PDP already has an explicit configuration
      */
     public PolicyDecisionPointBuilder withPolicy(String policyDocument) {
-        this.policyDocuments.add(policyDocument);
-        return this;
+        return withPolicies(policyDocument);
     }
 
     /**
@@ -899,8 +905,12 @@ public class PolicyDecisionPointBuilder {
      *
      * @param policyDocuments the SAPL policy document texts
      * @return this builder
+     * @throws IllegalStateException if the default PDP already has an explicit configuration
      */
     public PolicyDecisionPointBuilder withPolicies(String... policyDocuments) {
+        if (this.policyDocuments.isEmpty() && policyDocuments.length > 0) {
+            requireUnconfiguredPdp(DEFAULT_PDP_ID);
+        }
         this.policyDocuments.addAll(List.of(policyDocuments));
         return this;
     }
@@ -937,9 +947,9 @@ public class PolicyDecisionPointBuilder {
                 resolveIdFactory(), resolvedTimestampSource);
 
         try {
-            // Create default configuration from collected policies
+            val configurations = new ArrayList<>(initialConfigurations.values());
             if (!policyDocuments.isEmpty()) {
-                initialConfigurations.add(embeddedConfiguration());
+                configurations.add(embeddedConfiguration());
             }
 
             // Fail-fast validation of the initial configurations requires the plugins to
@@ -953,7 +963,7 @@ public class PolicyDecisionPointBuilder {
             // Initial configurations are fail-fast: a compile failure leaves the voter
             // in ERROR, which is surfaced here as a build failure rather than a PDP that
             // silently starts denied.
-            for (val config : initialConfigurations) {
+            for (val config : configurations) {
                 val unsealed = unsealSecrets(config);
                 voterSource.loadConfiguration(unsealed);
                 requireInitialConfigurationLoaded(voterSource, unsealed);
@@ -998,13 +1008,25 @@ public class PolicyDecisionPointBuilder {
         }
     }
 
+    private PolicyDecisionPointBuilder registerConfiguration(String pdpId, Supplier<PDPConfiguration> configuration) {
+        requireUnconfiguredPdp(pdpId);
+        initialConfigurations.put(pdpId, configuration.get());
+        return this;
+    }
+
+    private void requireUnconfiguredPdp(String pdpId) {
+        if (initialConfigurations.containsKey(pdpId) || (DEFAULT_PDP_ID.equals(pdpId) && !policyDocuments.isEmpty())) {
+            throw new IllegalStateException(ERROR_INITIAL_CONFIGURATION_ALREADY_SET.formatted(pdpId));
+        }
+    }
+
     private PDPConfiguration embeddedConfiguration() {
         val algorithm    = combiningAlgorithm != null ? combiningAlgorithm : CombiningAlgorithm.DEFAULT;
         val documents    = List.copyOf(policyDocuments);
         val data         = new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val unidentified = new PDPConfiguration("default", "unidentified", algorithm, documents, data);
+        val unidentified = new PDPConfiguration(DEFAULT_PDP_ID, "unidentified", algorithm, documents, data);
         val derivedId    = ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(unidentified));
-        return new PDPConfiguration("default", derivedId, algorithm, documents, data);
+        return new PDPConfiguration(DEFAULT_PDP_ID, derivedId, algorithm, documents, data);
     }
 
     private static void requireInitialConfigurationLoaded(PdpVoterSource voterSource, PDPConfiguration configuration) {
