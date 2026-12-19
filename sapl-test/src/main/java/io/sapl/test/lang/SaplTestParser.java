@@ -88,12 +88,7 @@ public class SaplTestParser {
         val tokenStream = new CommonTokenStream(lexer);
         val parser      = new SAPLTestParser(tokenStream);
 
-        // Collect syntax errors
-        val errorListener = new SaplTestErrorListener();
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(errorListener);
-        parser.removeErrorListeners();
-        parser.addErrorListener(errorListener);
+        val errorListener = SaplTestErrorListener.attachTo(lexer, parser);
 
         tokenStream.fill();
         val tooDeep = firstTokenNestedTooDeeply(tokenStream.getTokens());

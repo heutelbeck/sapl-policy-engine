@@ -19,12 +19,26 @@ package io.sapl.lsp.sapl;
 
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.List;
+import java.util.stream.Stream;
 
 import lombok.val;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.compiler.document.DocumentCompiler;
+import io.sapl.grammar.antlr.SAPLLexer;
+import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
+import io.sapl.lsp.core.ParsedDocument.ParseError;
 import io.sapl.lsp.core.ParsedDocumentGuards;
 
 @DisplayName("SAPLParsedDocument")
@@ -162,6 +176,37 @@ class SAPLParsedDocumentTests {
 
         assertThat(atLimit.hasErrors()).isFalse();
         assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("faultyDocuments")
+    @DisplayName("when syntax errors then reports the messages of the translation shared with the compiler")
+    void whenSyntaxErrorsThenReportsTheSharedMessagesAtTheirPlaces(String description, String content) {
+        val expected = sharedSyntaxErrorsOf(content).stream()
+                .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
+
+        assertThat(new SAPLParsedDocument("test.sapl", content).getParseErrors()).isNotEmpty().isEqualTo(expected);
+    }
+
+    static Stream<Arguments> faultyDocuments() {
+        return Stream.of(arguments("a character the lexer does not know", "policy \"p\" permit subject.a ~ 1;"),
+                arguments("a bracket that is not closed", "policy \"p\" permit (subject.a == 1"),
+                arguments("a mistake the parser refuses", "policy p permit"),
+                arguments("mistakes in two statements", """
+                        policy "p" permit
+                          subject.a = 1;
+                          action.b == ;
+                        """));
+    }
+
+    private static List<SyntaxError> sharedSyntaxErrorsOf(String document) {
+        val lexer       = new SAPLLexer(CharStreams.fromString(document));
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLParser(tokenStream);
+        val reporter    = SyntaxErrorReporter.attachTo(lexer, parser);
+        tokenStream.fill();
+        parser.sapl();
+        return reporter.syntaxErrors();
     }
 
     private static String nestedPolicy(int depth) {

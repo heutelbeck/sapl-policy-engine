@@ -27,6 +27,7 @@ import io.sapl.compiler.policyset.PolicySetCompiler;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
 import io.sapl.grammar.antlr.validation.SAPLValidator;
+import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -141,34 +142,23 @@ public class DocumentCompiler {
         val tokenStream = new CommonTokenStream(lexer);
         val parser      = new SAPLParser(tokenStream);
 
-        val syntaxErrors = new ArrayList<String>();
-
-        val errorListener = new BaseErrorListener() {
-            @Override
-            public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
-                    int charPositionInLine, String message, RecognitionException exception) {
-                // ANTLR counts the characters of a line from 0.
-                syntaxErrors.add(ERROR_SYNTAX.formatted(line, charPositionInLine + 1, message));
-            }
-        };
-
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(errorListener);
-        parser.removeErrorListeners();
-        parser.addErrorListener(errorListener);
+        val reporter = SyntaxErrorReporter.attachTo(lexer, parser);
 
         SAPLParser.SaplContext tree = null;
         tokenStream.fill();
         if (isNestedTooDeeply(tokenStream.getTokens())) {
-            syntaxErrors.add(ERROR_NESTING_TOO_DEEP);
-            return new ParseResult(null, syntaxErrors);
+            return new ParseResult(null, List.of(ERROR_NESTING_TOO_DEEP));
         }
+        val syntaxErrors = new ArrayList<String>();
         try {
             tree = parser.sapl();
         } catch (StackOverflowError e) {
             // Deeply nested input overflows the recursive-descent parser. Report it as a
             // syntax error.
             syntaxErrors.add(ERROR_NESTING_TOO_DEEP);
+        }
+        for (val error : reporter.syntaxErrors()) {
+            syntaxErrors.add(ERROR_SYNTAX.formatted(error.line(), error.column(), error.message()));
         }
         return new ParseResult(tree, syntaxErrors);
     }

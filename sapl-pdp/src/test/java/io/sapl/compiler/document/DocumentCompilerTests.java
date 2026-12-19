@@ -21,8 +21,14 @@ import io.sapl.api.functions.FunctionBroker;
 import io.sapl.compiler.expressions.CompilationContext;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.SAPLLexer;
+import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.val;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -87,10 +93,32 @@ class DocumentCompilerTests {
         @Test
         @DisplayName("a syntax error names its line and its column counted from 1")
         void whenSyntaxErrorThenItsColumnCountsFromOne() {
-            val document = DocumentCompiler.parseDocument("policy \"p\" permit ;;");
+            val source   = "policy \"p\" permit ;;";
+            val document = DocumentCompiler.parseDocument(source);
 
-            assertThat(document.syntaxErrors()).first().asString()
-                    .startsWith(DocumentCompiler.ERROR_SYNTAX.formatted(1, 19, ""));
+            assertThat(document.syntaxErrors()).containsExactly(
+                    DocumentCompiler.ERROR_SYNTAX.formatted(1, 19, sharedSyntaxErrorsOf(source).getFirst().message()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("faultyDocuments")
+        @DisplayName("syntax errors carry the messages of the translation shared with the language server")
+        void whenSyntaxErrorsThenTheyCarryTheSharedMessagesAtTheirPlaces(String description, String source) {
+            val expected = sharedSyntaxErrorsOf(source).stream()
+                    .map(e -> DocumentCompiler.ERROR_SYNTAX.formatted(e.line(), e.column(), e.message())).toList();
+
+            assertThat(DocumentCompiler.parseDocument(source).syntaxErrors()).isNotEmpty().isEqualTo(expected);
+        }
+
+        static Stream<Arguments> faultyDocuments() {
+            return Stream.of(arguments("a character the lexer does not know", "policy \"p\" permit subject.a ~ 1;"),
+                    arguments("a bracket that is not closed", "policy \"p\" permit (subject.a == 1"),
+                    arguments("a mistake the parser refuses", "policy p permit"),
+                    arguments("mistakes in two statements", """
+                            policy "p" permit
+                              subject.a = 1;
+                              action.b == ;
+                            """));
         }
 
         @Test
@@ -520,4 +548,15 @@ class DocumentCompilerTests {
             assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class);
         }
     }
+
+    private static List<SyntaxError> sharedSyntaxErrorsOf(String document) {
+        val lexer       = new SAPLLexer(CharStreams.fromString(document));
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLParser(tokenStream);
+        val reporter    = SyntaxErrorReporter.attachTo(lexer, parser);
+        tokenStream.fill();
+        parser.sapl();
+        return reporter.syntaxErrors();
+    }
+
 }

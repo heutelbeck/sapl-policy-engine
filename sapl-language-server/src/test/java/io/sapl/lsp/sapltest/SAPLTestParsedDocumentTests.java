@@ -17,17 +17,31 @@
  */
 package io.sapl.lsp.sapltest;
 
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.lsp.core.ParsedDocument.ParseError;
 import io.sapl.lsp.core.ParsedDocument.ValidationError;
 import io.sapl.lsp.core.ParsedDocumentGuards;
+import io.sapl.test.grammar.antlr.SAPLTestLexer;
+import io.sapl.test.grammar.antlr.SAPLTestParser;
+import io.sapl.test.grammar.antlr.validation.SAPLTestSyntax;
 import io.sapl.test.grammar.antlr.validation.SAPLTestValidator;
 import lombok.val;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.List;
+import java.util.stream.Stream;
 
 import io.sapl.compiler.document.DocumentCompiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SAPLTest parsed document tests")
 class SAPLTestParsedDocumentTests {
@@ -195,6 +209,41 @@ class SAPLTestParsedDocumentTests {
 
         assertThat(atLimit.hasErrors()).isFalse();
         assertThat(beyond.getParseErrors()).containsExactly(ParsedDocumentGuards.nestingTooDeep());
+    }
+
+    static Stream<Arguments> faultyDocuments() {
+        return Stream.of(arguments("a character the lexer does not know", """
+                requirement "r" { scenario "s" when "alice" attempts "read" ~ on "file" expect permit; }
+                """), arguments("a bracket that is not closed", """
+                requirement "r" { scenario "s" when "alice" attempts "read" on "file" expect permit;
+                """), arguments("a mistake the parser refuses", """
+                requirement "r" { scenario "s" when alice attempts "read" on "file" expect permit; }
+                """), arguments("mistakes in two scenarios", """
+                requirement "r" {
+                  scenario "s" when "alice" attempts "read" on "file" expect allow;
+                  scenario "t" when "alice" attempts "read" "file" expect permit;
+                }
+                """));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("faultyDocuments")
+    @DisplayName("syntax errors carry the messages of the translation shared with the test runner")
+    void whenSyntaxErrorsThenReportsTheSharedMessagesAtTheirPlaces(String description, String content) {
+        val expected = sharedSyntaxErrorsOf(content).stream()
+                .map(e -> new ParseError(e.line(), e.column() - 1, e.message(), e.offendingText())).toList();
+
+        assertThat(new SAPLTestParsedDocument(TEST_URI, content).getParseErrors()).isNotEmpty().isEqualTo(expected);
+    }
+
+    private static List<SyntaxError> sharedSyntaxErrorsOf(String document) {
+        val lexer       = new SAPLTestLexer(CharStreams.fromString(document));
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLTestParser(tokenStream);
+        val reporter    = SAPLTestSyntax.attachTo(lexer, parser);
+        tokenStream.fill();
+        parser.saplTest();
+        return reporter.syntaxErrors();
     }
 
     // The braces of the requirement are the first level of nesting.
