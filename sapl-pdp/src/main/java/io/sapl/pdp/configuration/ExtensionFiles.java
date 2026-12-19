@@ -103,7 +103,7 @@ public class ExtensionFiles {
      * @return true if the name is a sealed extension secrets file
      */
     public static boolean isSealedExtensionSecretsFile(String fileName) {
-        return fileName.startsWith(EXTENSION_PREFIX) && fileName.endsWith(SEALED_EXTENSION_SECRETS_SUFFIX);
+        return namesExtension(fileName, SEALED_EXTENSION_SECRETS_SUFFIX);
     }
 
     /**
@@ -113,8 +113,7 @@ public class ExtensionFiles {
      * @return true if the name is a cleartext extension secrets file
      */
     public static boolean isExtensionSecretsFile(String fileName) {
-        return fileName.startsWith(EXTENSION_PREFIX) && fileName.endsWith(EXTENSION_SECRETS_SUFFIX)
-                && !isSealedExtensionSecretsFile(fileName);
+        return namesExtension(fileName, EXTENSION_SECRETS_SUFFIX);
     }
 
     /**
@@ -124,8 +123,17 @@ public class ExtensionFiles {
      * @return true if the name is a cleartext extension configuration file
      */
     public static boolean isExtensionFile(String fileName) {
-        return fileName.startsWith(EXTENSION_PREFIX) && fileName.endsWith(EXTENSION_SUFFIX)
-                && !isExtensionSecretsFile(fileName) && !isSealedExtensionSecretsFile(fileName);
+        return namesExtension(fileName, EXTENSION_SUFFIX) && !fileName.endsWith(EXTENSION_SECRETS_SUFFIX)
+                && !fileName.endsWith(SEALED_EXTENSION_SECRETS_SUFFIX);
+    }
+
+    /**
+     * The prefix and the suffix must not share characters. In 'ext-secrets.json' the dash of
+     * the prefix would also start the suffix '-secrets.json', and no extension name is left.
+     */
+    private static boolean namesExtension(String fileName, String suffix) {
+        return fileName.startsWith(EXTENSION_PREFIX) && fileName.endsWith(suffix)
+                && fileName.length() >= EXTENSION_PREFIX.length() + suffix.length();
     }
 
     /**

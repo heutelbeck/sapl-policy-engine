@@ -41,7 +41,8 @@ class ExtensionFilesTests {
                 "ext-upstreams-secrets.sealed.json, false, false, true", "pdp.json, false, false, false",
                 "policy.sapl, false, false, false", "secrets.json, false, false, false",
                 "secrets.sealed.json, false, false, false", "upstreams.json, false, false, false",
-                "ext-.json, true, false, false" })
+                "ext-.json, true, false, false", "ext-secrets.json, false, false, false",
+                "ext-secrets.sealed.json, false, false, false" })
         @DisplayName("classifies root-level file names")
         void whenNameGivenThenClassifiedCorrectly(String name, boolean isConfig, boolean isSecrets,
                 boolean isSealedSecrets) {

@@ -297,6 +297,19 @@ class BundleParserTests {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "ext-secrets.json", "ext-secrets.sealed.json" })
+    @DisplayName("an extension secrets file without an extension name is rejected")
+    void whenBundleContainsExtensionSecretsWithoutNameThenRejected(String entryName) throws IOException {
+        val entries = new LinkedHashMap<String, String>();
+        entries.put("pdp.json", DEFAULT_PDP_JSON);
+        entries.put(entryName, "{}");
+        val bundle = rawZip(entries);
+
+        assertThatThrownBy(() -> BundleParser.parse(bundle, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
     @MethodSource("pathTraversalAttempts")
     @DisplayName("when bundle contains path traversal then throws exception")
     void whenBundleContainsPathTraversalThenThrowsException(String maliciousPath) throws IOException {
