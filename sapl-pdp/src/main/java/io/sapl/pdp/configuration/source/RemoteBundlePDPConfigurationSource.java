@@ -26,6 +26,7 @@ import io.sapl.pdp.configuration.realm.RealmIndex;
 import io.sapl.pdp.configuration.realm.RealmIndexException;
 import io.sapl.pdp.configuration.realm.RealmIndexVerifier;
 import io.sapl.pdp.configuration.realm.RealmSequenceStore;
+import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -108,7 +109,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     static final String WARN_EXPIRED_NO_CONTACT                = "Remote bundle for pdpId '{}' had no successful contact for over {}. Failing closed and dropping the last-good configuration.";
     static final String WARN_FETCH_FAILED                      = "Fetch failed for '{}' (retry #{}): {}";
     static final String WARN_INDEX_REJECTED                    = "Realm index rejected, keeping current configuration: {}";
-    static final String WARN_INVALID_INDEX_URL                 = "Ignoring realm index entry for pdpId '{}' because its URL '{}' is not a valid http or https URL.";
+    static final String WARN_INVALID_INDEX_URL                 = "Ignoring the realm index entry for PDP id '{}' because its URL is missing or unusable.";
     static final String WARN_REDIRECTS_DISABLED_FOR_CREDENTIAL = "Disabling redirect following for bundle source '{}' because a custom auth header is configured. A redirect would replay the credential to a cross-origin target. Point at the final URL to keep redirects.";
     static final String WARN_STALE_BUNDLE_REJECTED             = "Rejected bundle for pdpId '{}': its signing time {} is older than the currently loaded bundle's {}. Keeping the current configuration.";
     static final String WARN_STALE_NO_CONTACT                  = "Remote bundle for pdpId '{}' had no successful contact for over {}. Keeping the last-good configuration and marking it stale.";
@@ -124,6 +125,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private static final String STALE_REASON        = "No successful contact with the bundle server within the configured staleness threshold.";
 
     private static final int MAX_BUNDLE_RESPONSE_BYTES = 256 * 1024 * 1024;
+    private static final int MAX_PORT                  = 65535;
 
     private static final Duration CONNECT_TIMEOUT          = Duration.ofSeconds(10);
     private static final Duration POLLING_RESPONSE_TIMEOUT = Duration.ofSeconds(30);
@@ -135,11 +137,13 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private final HttpClient                        httpClient;
     private final InstantSource                     clock;
     private final RealmSequenceStore                sequenceStore;
-    private final ConcurrentHashMap<String, String> etags       = new ConcurrentHashMap<>();
-    private final List<Thread>                      loopThreads = new CopyOnWriteArrayList<>();
-    private final Set<Consumer<ConfigurationEvent>> subscribers = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                     activated   = new AtomicBoolean(false);
-    private final AtomicBoolean                     closed      = new AtomicBoolean(false);
+    private final RateLimitedLogger                 invalidIndexUrlLog = new RateLimitedLogger(log,
+            Duration.ofMinutes(1));
+    private final ConcurrentHashMap<String, String> etags              = new ConcurrentHashMap<>();
+    private final List<Thread>                      loopThreads        = new CopyOnWriteArrayList<>();
+    private final Set<Consumer<ConfigurationEvent>> subscribers        = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean                     activated          = new AtomicBoolean(false);
+    private final AtomicBoolean                     closed             = new AtomicBoolean(false);
 
     // MULTI mode: one autonomous child fetch loop per pdpId, bound to the URL
     // the signed index assigns. The map is mutated only on the index-monitor
@@ -400,7 +404,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             } else {
                 // A single malformed URL must not abort the pass and strand the other
                 // entries. Skip it and keep any existing binding for this pdpId.
-                log.warn(WARN_INVALID_INDEX_URL, entry.pdpId(), entry.url());
+                invalidIndexUrlLog.warn(WARN_INVALID_INDEX_URL, entry.pdpId());
             }
         }
         for (val pdpId : Set.copyOf(childLoops.keySet())) {
@@ -526,9 +530,13 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
 
     // A realm-index bundle URL must be an absolute http or https URL with a host. An
     // invalid one is skipped during reconciliation rather than aborting the whole pass.
-    private static boolean isValidBundleUrl(String url) {
+    private static boolean isValidBundleUrl(@Nullable String url) {
+        if (url == null) {
+            return false;
+        }
         try {
-            return isHttpUri(URI.create(url));
+            val uri = URI.create(url);
+            return isHttpUri(uri) && uri.getPort() != 0 && uri.getPort() <= MAX_PORT;
         } catch (IllegalArgumentException e) {
             return false;
         }

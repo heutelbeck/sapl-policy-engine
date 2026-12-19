@@ -41,7 +41,9 @@ import okhttp3.mockwebserver.SocketPolicy;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.event.Level;
 import java.io.IOException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -51,6 +53,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,6 +65,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
+import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSource.WARN_FETCH_FAILED;
+import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSource.WARN_INVALID_INDEX_URL;
+import static java.util.Collections.synchronizedMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
@@ -151,7 +158,7 @@ class RemoteBundlePDPConfigurationSourceTests {
 
         private final Map<String, Entry>  entries                 = new ConcurrentHashMap<>();
         private final Map<String, byte[]> archive                 = new ConcurrentHashMap<>();
-        private final Map<String, String> pinnedUrls              = new ConcurrentHashMap<>();
+        private final Map<String, String> pinnedUrls              = synchronizedMap(new HashMap<>());
         private final AtomicInteger       bundleFailuresRemaining = new AtomicInteger(0);
         private final AtomicLong          sequence                = new AtomicLong(1);
         private volatile PrivateKey       indexSigningKey;
@@ -339,6 +346,35 @@ class RemoteBundlePDPConfigurationSourceTests {
                     () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("shipping"));
 
             assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).doesNotContain("billing");
+        }
+
+        @NullSource
+        @ParameterizedTest(name = "URL {0}")
+        @ValueSource(strings = { "bad", "http://localhost:99999/bundles/orders" })
+        @DisplayName("an unusable URL warns once while other entries load and the previous binding keeps polling")
+        void whenIndexUrlIsUnusableThenWarnOnceAndKeepGoodBinding(String url) {
+            putEntry("orders", "orders@1");
+            val capture = subscribe();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(capture.configs()).hasSize(1));
+            val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+            logger.clearAll();
+
+            pinnedUrls.put("orders", url);
+            putEntry("billing", "billing@1");
+            await().atMost(Duration.ofSeconds(3)).until(
+                    () -> logger.getAllLoggingEvents().stream().anyMatch(event -> event.getLevel() == Level.WARN));
+            assertThat(logger.getAllLoggingEvents()).filteredOn(event -> WARN_FETCH_FAILED.equals(event.getMessage()))
+                    .extracting(LoggingEvent::getFormattedMessage).isEmpty();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(
+                    () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("billing"));
+
+            putEntry("orders", "orders@2");
+            putEntry("shipping", "shipping@1");
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(capture.configs())
+                    .extracting(PDPConfiguration::configurationId).contains("orders@2", "shipping@1"));
+            assertThat(capture.removedPdpIds()).isEmpty();
+            assertThat(logger.getAllLoggingEvents()).filteredOn(event -> event.getLevel() == Level.WARN)
+                    .extracting(LoggingEvent::getMessage).containsExactly(WARN_INVALID_INDEX_URL);
         }
 
         @Test
