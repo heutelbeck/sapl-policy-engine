@@ -45,6 +45,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.libraries.StandardFunctionLibrary;
+import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent;
 import io.sapl.pdp.plugins.MutablePluginsSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 
@@ -322,6 +323,48 @@ class PdpVoterSourceDynamicRecompileTests {
             pluginsSource.publish(new PluginsBundle(brokerWithStandard(), List.of(), List.of(listener)));
 
             assertThat(voterSource.getPlugins().lifecycleListeners()).containsExactly(listener);
+        }
+    }
+
+    @Test
+    @DisplayName("Recompiling the active configuration keeps the source error until a successful source update")
+    void whenPluginsChangeAfterContactIsLostThenTheSourceErrorRemains() {
+        val broker = brokerWithStandard();
+        try (val plugins = new MutablePluginsSource(pluginsOf(broker));
+                val source = new PdpVoterSource(plugins, CLOCK, null)) {
+            val configuration = policyConfig(CONFIG_A);
+            source.loadConfiguration(configuration);
+            val failure = new ConfigurationEvent.ConfigurationError(PDP_ID, "The source is unreachable.");
+            source.handle(failure);
+            val stale = source.getPdpStatus(PDP_ID).orElseThrow();
+            assertThat(stale).returns(PdpState.STALE, PdpStatus::state).returns(failure.reason(), PdpStatus::lastError)
+                    .returns(CLOCK.instant(), PdpStatus::lastFailedLoad);
+
+            val replacement = pluginsOf(broker);
+            plugins.publish(replacement);
+
+            assertThat(source.getCurrentConfiguration(PDP_ID)).get().extracting(voter -> voter.plugins())
+                    .isSameAs(replacement);
+            assertThat(source.getPdpStatus(PDP_ID)).contains(stale);
+            source.handle(new ConfigurationEvent.NewConfiguration(configuration));
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
+                    .returns(null, PdpStatus::lastError).returns(null, PdpStatus::lastFailedLoad);
+        }
+    }
+
+    @Test
+    @DisplayName("New plugins can activate a previously rejected policy even when it reuses the active id")
+    void whenPluginsCanCompileThePendingConfigurationThenItBecomesLoaded() {
+        try (val plugins = new MutablePluginsSource(new PluginsBundle(throwingFunctionBroker()));
+                val source = new PdpVoterSource(plugins, CLOCK, null)) {
+            source.loadConfiguration(policyConfig(CONFIG_A));
+            source.loadConfiguration(configFoldingFunction(CONFIG_A));
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state);
+
+            plugins.publish(pluginsOf(brokerWithStandard()));
+
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
+                    .returns(null, PdpStatus::lastError).returns(null, PdpStatus::lastFailedLoad);
         }
     }
 

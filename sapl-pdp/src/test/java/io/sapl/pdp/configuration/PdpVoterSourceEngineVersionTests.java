@@ -179,9 +179,13 @@ class PdpVoterSourceEngineVersionTests {
         try (val source = new PdpVoterSource(plugins, Clock.systemUTC(), null)) {
             source.loadConfiguration(configuration("accepted", null, PERMIT_POLICY));
             source.loadConfiguration(configuration("rejected", ">" + version(), DENY_POLICY));
-            plugins.publish(plugins());
+            val replacement = plugins();
+            plugins.publish(replacement);
 
-            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state).returns("accepted",
+            assertThat(source.getCurrentConfiguration(PDP_ID)).get()
+                    .returns("accepted", voter -> voter.metadata().configurationId())
+                    .extracting(voter -> voter.plugins()).isSameAs(replacement);
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state).returns("accepted",
                     PdpStatus::configurationId);
         }
     }

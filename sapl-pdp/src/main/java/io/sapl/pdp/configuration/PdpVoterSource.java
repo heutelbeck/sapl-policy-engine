@@ -114,7 +114,7 @@ public class PdpVoterSource implements AutoCloseable {
      * Removed when the configuration source emits a
      * {@link ConfigurationEvent.ConfigurationRemoved}. Mutated only under {@link #stateLock}.
      */
-    private final Map<String, PDPConfiguration> retainedConfigurations = new HashMap<>();
+    private final Map<String, RetainedConfiguration> retainedConfigurations = new HashMap<>();
 
     /**
      * Monotonic plugins-snapshot counter, bumped under {@link #stateLock} on each
@@ -227,8 +227,7 @@ public class PdpVoterSource implements AutoCloseable {
         if (retained == null || plugins == null) {
             return;
         }
-        val wasLoaded = getStatusRef(pdpId).get().state() == PdpState.LOADED;
-        loadConfigurationLocked(retained, OnCompileError.FAIL_CLOSED, plugins, !wasLoaded);
+        loadConfigurationLocked(retained, OnCompileError.FAIL_CLOSED, plugins);
     }
 
     /**
@@ -291,15 +290,16 @@ public class PdpVoterSource implements AutoCloseable {
                     ERROR_CONFIGURATION_REJECTED.formatted(pdpConfiguration.configurationId(), pdpId, reason));
             return;
         }
+        val retained = new RetainedConfiguration(pdpConfiguration, false);
+        retainedConfigurations.put(pdpId, retained);
         val plugins = currentPlugins;
         if (plugins == null) {
-            retainedConfigurations.put(pdpId, pdpConfiguration);
             getStatusRef(pdpId).set(new PdpStatus(PdpState.AWAITING_PLUGINS, pdpConfiguration.configurationId(),
                     pdpConfiguration.combiningAlgorithm(), pdpConfiguration.saplDocuments().size(), null, null, null));
             log.warn(WARN_DEFERRED_CONFIGURATION, pdpId);
             return;
         }
-        loadConfigurationLocked(pdpConfiguration, OnCompileError.RETAIN_LAST_GOOD, plugins, true);
+        loadConfigurationLocked(retained, OnCompileError.RETAIN_LAST_GOOD, plugins);
     }
 
     static @Nullable String engineVersionError(String engineVersion, @Nullable String requirement) {
@@ -328,19 +328,25 @@ public class PdpVoterSource implements AutoCloseable {
         FAIL_CLOSED
     }
 
+    // A pending configuration can reuse the id of the one still serving.
+    private record RetainedConfiguration(PDPConfiguration configuration, boolean activated) {}
+
     private record ServedState(Optional<CompiledPdp> configuration, PdpStatus status, @Nullable Long generation) {}
 
     /** Call under {@link #stateLock}. */
-    private void loadConfigurationLocked(PDPConfiguration pdpConfiguration, OnCompileError onCompileError,
-            PluginsBundle plugins, boolean deployExtensions) {
-        val pdpId    = pdpConfiguration.pdpId();
-        val previous = new ServedState(getCurrentConfiguration(pdpId), getStatusRef(pdpId).get(),
+    private void loadConfigurationLocked(RetainedConfiguration retained, OnCompileError onCompileError,
+            PluginsBundle plugins) {
+        val pdpConfiguration = retained.configuration();
+        val pdpId            = pdpConfiguration.pdpId();
+        val previous         = new ServedState(getCurrentConfiguration(pdpId), getStatusRef(pdpId).get(),
                 servedGeneration.get(pdpId));
-        retainedConfigurations.put(pdpId, pdpConfiguration);
+        val alreadyServing   = retained.activated() && hasLastGood(previous.status().state());
         try {
-            compileConfigurationLocked(pdpConfiguration, onCompileError, plugins);
-            if (deployExtensions && getStatusRef(pdpId).get().state() == PdpState.LOADED) {
+            compileConfigurationLocked(pdpConfiguration, onCompileError, plugins,
+                    alreadyServing && previous.status().state() == PdpState.STALE);
+            if (!alreadyServing && getStatusRef(pdpId).get().state() == PdpState.LOADED) {
                 commitExtensions(pdpId, pdpConfiguration);
+                retainedConfigurations.put(pdpId, new RetainedConfiguration(pdpConfiguration, true));
             }
         } catch (RuntimeException failure) {
             recordUnexpectedFailure(pdpConfiguration, onCompileError, plugins, previous, failure);
@@ -355,7 +361,7 @@ public class PdpVoterSource implements AutoCloseable {
 
     /** Call under {@link #stateLock}. */
     private void compileConfigurationLocked(PDPConfiguration pdpConfiguration, OnCompileError onCompileError,
-            PluginsBundle plugins) {
+            PluginsBundle plugins, boolean preserveStaleStatus) {
         val compilationContext = new CompilationContext(pdpConfiguration.pdpId(), pdpConfiguration.configurationId(),
                 pdpConfiguration.data(), plugins.functionBroker());
         // As the configuration names it, also if it names none. The attribute broker reads the
@@ -380,9 +386,12 @@ public class PdpVoterSource implements AutoCloseable {
             return;
         }
 
-        val now = statusTimestamp(pdpConfiguration.pdpId());
-        getStatusRef(pdpConfiguration.pdpId()).set(new PdpStatus(PdpState.LOADED, pdpConfiguration.configurationId(),
-                pdpConfiguration.combiningAlgorithm(), pdpConfiguration.saplDocuments().size(), now, null, null));
+        if (!preserveStaleStatus) {
+            val now = statusTimestamp(pdpConfiguration.pdpId());
+            getStatusRef(pdpConfiguration.pdpId()).set(new PdpStatus(PdpState.LOADED,
+                    pdpConfiguration.configurationId(), pdpConfiguration.combiningAlgorithm(),
+                    pdpConfiguration.saplDocuments().size(), now, null, null));
+        }
         publishVoter(pdpConfiguration.pdpId(), newConfiguration);
     }
 
