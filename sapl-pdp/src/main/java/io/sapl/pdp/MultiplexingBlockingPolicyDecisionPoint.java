@@ -174,17 +174,18 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         val subscriptionId = idFactory.newRandom();
         notifyOnSubscribe(lifecycleListeners(), subscriptionId, sub, pdpId);
         try {
-            if (hasDecisionInterceptors()) {
-                val tv = firstResult(pdpId,
-                        pdp -> tracedOrNull(voteWithoutAttributeDependencies(pdp, sub, subscriptionId)),
-                        maybePdp -> evaluateTracedVotes(maybePdp, sub, subscriptionId, pdpId),
-                        () -> tracedNoConfiguration(pdpId, timestampSource),
-                        pdp -> TracedVote.of(errorVote(pdp, ERROR_INTERRUPTED), timestampSource.instant()));
-                return dispatchDecisionObservers(decisionInterceptors(), tv, tv.timestamp(), subscriptionId, sub);
+            val result       = this.<TracedDecision>firstResult(pdpId,
+                    pdp -> voteWithoutAttributeDependencies(pdp, sub, subscriptionId),
+                    maybePdp -> hasDecisionInterceptors() ? evaluateTracedVotes(maybePdp, sub, subscriptionId, pdpId)
+                            : evaluateVotes(maybePdp, sub, subscriptionId, pdpId),
+                    () -> noConfigurationVote(pdpId), pdp -> errorVote(pdp, ERROR_INTERRUPTED));
+            val interceptors = decisionInterceptors();
+            if (interceptors.isEmpty()) {
+                return result.authorizationDecision();
             }
-            return firstResult(pdpId, pdp -> voteWithoutAttributeDependencies(pdp, sub, subscriptionId),
-                    maybePdp -> evaluateVotes(maybePdp, sub, subscriptionId, pdpId), () -> noConfigurationVote(pdpId),
-                    pdp -> errorVote(pdp, ERROR_INTERRUPTED)).authorizationDecision();
+            val timestamp = result instanceof TracedVote traced ? traced.timestamp() : timestampSource.instant();
+            val decision  = result instanceof Vote vote ? TracedVote.of(vote, timestamp) : result;
+            return dispatchDecisionObservers(interceptors, decision, timestamp, subscriptionId, sub);
         } catch (RuntimeException e) {
             log.warn(ERROR_UNEXPECTED_EVALUATION, e);
             return AuthorizationDecision.INDETERMINATE;
@@ -211,7 +212,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @return the result
      */
     private <T> T firstResult(String pdpId, Function<CompiledPdp, @Nullable T> withoutAttributeDependencies,
-            Function<Optional<CompiledPdp>, Stream<T>> results, Supplier<T> noConfiguration,
+            Function<Optional<CompiledPdp>, Stream<? extends T>> results, Supplier<T> noConfiguration,
             Function<CompiledPdp, T> interrupted) {
         val maybePdp = pdpConfigurationSource.getCurrentConfiguration(pdpId);
         if (maybePdp.isEmpty()) {
@@ -248,10 +249,6 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         return initial.attributeDependencies().isEmpty() ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : null;
     }
 
-    private @Nullable TracedVote tracedOrNull(@Nullable Vote vote) {
-        return vote == null ? null : TracedVote.of(vote, timestampSource.instant());
-    }
-
     private Stream<Vote> evaluateVotes(Optional<CompiledPdp> maybePdp, AuthorizationSubscription sub,
             String subscriptionId, String pdpId) {
         return maybePdp.map(pdp -> voteStream(pdp, sub, subscriptionId))
@@ -263,8 +260,8 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         val subscriptionId = idFactory.newRandom();
         notifyOnSubscribe(lifecycleListeners(), subscriptionId, sub, pdpId);
         val source  = rewireOnConfigChange(pdpId,
-                hasDecisionInterceptors() ? maybePdp -> evaluateDecisionsTraced(maybePdp, sub, subscriptionId, pdpId)
-                        : maybePdp -> evaluateDecisions(maybePdp, sub, subscriptionId, pdpId));
+                maybePdp -> hasDecisionInterceptors() ? evaluateDecisionsTraced(maybePdp, sub, subscriptionId, pdpId)
+                        : evaluateDecisions(maybePdp, sub, subscriptionId, pdpId));
         val deduped = Streams.distinctUntilChanged(source,
                 failure -> decisionStreamFailed(subscriptionId, failure, AuthorizationDecision.INDETERMINATE));
         return withUnsubscribeNotification(deduped, subscriptionId);
@@ -293,14 +290,15 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         }
     }
 
-    private <T> Stream<T> rewireOnConfigChange(String pdpId, Function<Optional<CompiledPdp>, Stream<T>> innerFactory) {
+    private <T> Stream<T> rewireOnConfigChange(String pdpId,
+            Function<Optional<CompiledPdp>, Stream<? extends T>> innerFactory) {
         val out = new LatestSlotStream<T>();
         switchOnConfig(pdpId, out::put, out::onClose, innerFactory);
         return out;
     }
 
     private <T> Stream<T> rewireOnConfigChangeBuffered(String pdpId,
-            Function<Optional<CompiledPdp>, Stream<T>> innerFactory) {
+            Function<Optional<CompiledPdp>, Stream<? extends T>> innerFactory) {
         val out = new QueueStream<T>();
         switchOnConfig(pdpId, out::put, out::onClose, innerFactory);
         return out;
@@ -528,9 +526,9 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * them to whichever stream it returns to its consumer.
      */
     private <T> void switchOnConfig(String pdpId, Consumer<T> outputSink, Consumer<Runnable> closeBinder,
-            Function<Optional<CompiledPdp>, Stream<T>> innerFactory) {
+            Function<Optional<CompiledPdp>, Stream<? extends T>> innerFactory) {
         val configEvents   = configurationEventStream(pdpId);
-        val innerStreamRef = new AtomicReference<Stream<T>>();
+        val innerStreamRef = new AtomicReference<Stream<? extends T>>();
         val innerPumpRef   = new AtomicReference<Thread>();
         val configPump     = EngineThreads.startVirtual(
                 () -> driveConfigChanges(configEvents, innerStreamRef, innerPumpRef, outputSink, innerFactory));
@@ -541,8 +539,8 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     }
 
     private <T> void driveConfigChanges(Stream<Optional<CompiledPdp>> configEvents,
-            AtomicReference<Stream<T>> innerStreamRef, AtomicReference<Thread> innerPumpRef, Consumer<T> outputSink,
-            Function<Optional<CompiledPdp>, Stream<T>> innerFactory) {
+            AtomicReference<Stream<? extends T>> innerStreamRef, AtomicReference<Thread> innerPumpRef,
+            Consumer<T> outputSink, Function<Optional<CompiledPdp>, Stream<? extends T>> innerFactory) {
         // Each config swap bumps the generation. A pump may only latch a value while
         // its
         // generation is current, so a stale decision from a superseded configuration
@@ -583,7 +581,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         }
     }
 
-    private static <T> void pumpInto(Stream<T> source, Consumer<T> sink) {
+    private static <T> void pumpInto(Stream<? extends T> source, Consumer<T> sink) {
         // try-with-resources closes the inner source on every exit, including its own
         // completion. terminateCurrentInner is only a backstop on config swap/teardown.
         try (source) {
@@ -600,7 +598,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     }
 
     private static <T> void terminateCurrentInner(AtomicReference<Thread> pumpRef,
-            AtomicReference<Stream<T>> streamRef) {
+            AtomicReference<Stream<? extends T>> streamRef) {
         val previousPump = pumpRef.getAndSet(null);
         if (previousPump != null) {
             previousPump.interrupt();
