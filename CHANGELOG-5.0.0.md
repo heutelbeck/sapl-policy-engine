@@ -257,3 +257,4 @@
 - A `functionCacheSize` of `0` turns the cache of function results off, as its documentation says. Before, the default size was used.
 - HTTP Basic authentication with SAPL Node now works with non-ASCII passwords. The remote PDP client sends credentials in UTF-8.
 - Remote PDP client logs report the type of failure without exposing exception messages, subscription secrets or server response text.
+- If a subscription cannot be encoded as JSON, the HTTP decision stream returns INDETERMINATE once and ends without retrying.

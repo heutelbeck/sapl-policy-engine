@@ -19,6 +19,7 @@ package io.sapl.pdp.remote;
 
 import java.io.Serial;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
@@ -39,9 +40,14 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
 import org.springframework.core.codec.EncodingException;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.util.MimeType;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.codec.ServerSentEvent;
@@ -113,6 +119,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String ERROR_INSECURE_TRANSPORT          = "Refusing to connect to the remote PDP over a plaintext http connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
     static final String ERROR_REQUEST_FAILED              = "The request to the PDP failed ({}).";
     static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
+    static final String ERROR_SUBSCRIPTION_ENCODING       = "The subscription cannot be encoded as JSON.";
     static final String WARN_INSECURE_TRANSPORT           = "Connecting to the remote PDP over a plaintext http connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl in production.";
     static final int    RETRY_ESCALATION_THRESHOLD        = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
@@ -201,7 +208,19 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static ExchangeStrategies saplExchangeStrategies() {
         val mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
         return ExchangeStrategies.builder().codecs(configurer -> {
-            configurer.defaultCodecs().jacksonJsonEncoder(new JacksonJsonEncoder(mapper));
+            configurer.defaultCodecs().jacksonJsonEncoder(new JacksonJsonEncoder(mapper) {
+                @Override
+                public @NonNull DataBuffer encodeValue(@NonNull Object value, @NonNull DataBufferFactory buffers,
+                        @NonNull ResolvableType type, @Nullable MimeType mimeType,
+                        @Nullable Map<String, Object> hints) {
+                    try {
+                        return super.encodeValue(value, buffers, type, mimeType, hints);
+                    } catch (IllegalArgumentException e) {
+                        // SAPL value serializers reject undefined and error values directly.
+                        throw new EncodingException(ERROR_SUBSCRIPTION_ENCODING, e);
+                    }
+                }
+            });
             configurer.defaultCodecs().jacksonJsonDecoder(new JacksonJsonDecoder(mapper));
         }).build();
     }
@@ -329,8 +348,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * No further attempt can send that one, so its stream ends.
      */
     private static <T> Flux<T> afterFailure(Throwable failure, T indeterminate) {
-        if (failure instanceof EncodingException) {
-            return Flux.just(indeterminate);
+        for (var cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof EncodingException) {
+                return Flux.just(indeterminate);
+            }
         }
         return Flux.concat(Flux.just(indeterminate), Flux.error(failure));
     }

@@ -30,7 +30,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import lombok.val;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import okhttp3.mockwebserver.MockWebServer;
 import reactor.netty.http.client.HttpClient;
@@ -63,6 +66,20 @@ class RemoteHttpReactivePolicyDecisionPointUnsendableSubscriptionTests {
     @AfterEach
     void stopNode() throws IOException {
         node.shutdown();
+    }
+
+    @Test
+    @DisplayName("An undefined subject ends the stream after one indeterminate decision without reconnecting")
+    void whenSubjectIsUndefinedThenEncodingFailureIsFinal() {
+        val request = new AuthorizationSubscription(Value.UNDEFINED, Value.of("read"), Value.of("file"),
+                Value.UNDEFINED, Value.EMPTY_OBJECT);
+        pdp.setMaxRetries(1);
+        try (val retry = new CapturedLog(RemotePdpRetry.class)) {
+            StepVerifier.create(pdp.decide(request)).expectNext(AuthorizationDecision.INDETERMINATE).expectComplete()
+                    .verify(PATIENCE);
+            assertThat(retry.messages()).isEmpty();
+        }
+        assertThat(node.getRequestCount()).isZero();
     }
 
     @Test
