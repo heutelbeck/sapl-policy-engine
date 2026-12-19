@@ -115,12 +115,6 @@ final class SaplRefusal {
             return closestDecision(refused.getText())
                     .map(decision -> diagnosis(refused, ERROR_UNKNOWN_PRIORITY.formatted(refused.getText(), decision)));
         }
-        if (inRule(SAPLParser.RULE_votingMode) && expectsOnly(FIRST, PRIORITY, UNANIMOUS, UNIQUE)) {
-            return legacyAlgorithm(refused);
-        }
-        if (inRule(SAPLParser.RULE_combiningAlgorithm) && expectsOnly(KW_OR)) {
-            return legacyAlgorithm(context.getStart());
-        }
         if (type == ID && inRule(SAPLParser.RULE_errorHandling)) {
             return atRefused(ERROR_UNKNOWN_ERROR_HANDLING.formatted(refused.getText()));
         }
@@ -749,10 +743,6 @@ final class SaplRefusal {
 
     private String pathBeforePrevious() {
         return pathEndingAt(tokens, tokens.indexOf(previous) - 1);
-    }
-
-    private Optional<Diagnosis> legacyAlgorithm(Token start) {
-        return refusal.legacyAlgorithm(start, ERROR_LEGACY_ALGORITHM);
     }
 
     /**

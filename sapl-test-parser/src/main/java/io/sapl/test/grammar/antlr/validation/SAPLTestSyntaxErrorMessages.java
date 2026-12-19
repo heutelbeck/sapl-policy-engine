@@ -31,7 +31,6 @@ class SAPLTestSyntaxErrorMessages {
     static final String ERROR_EMPTY_REQUIREMENT            = "Empty requirement. A requirement holds at least one scenario, for example: scenario \"name\" when \"alice\" attempts \"read\" on \"file\" expect permit;";
     static final String ERROR_EXPECTED_VALUE               = "A value is expected here.";
     static final String ERROR_INCOMPLETE_VOTING_MODE       = "Incomplete combining algorithm. After 'priority' one of 'deny', 'permit' or 'suspend' must follow, for example: priority deny or abstain";
-    static final String ERROR_LEGACY_ALGORITHM             = "SAPL 3 algorithm name. Since SAPL 4 write: %s";
     static final String ERROR_MISSING_ANGLE_BRACKET        = "Missing '<'. An attribute is written in angle brackets, for example: <time.now> or \"alice\".<user.role>";
     static final String ERROR_MISSING_ATTEMPTS             = "Missing 'attempts'. An authorization subscription is written: when <subject> attempts <action> on <resource>";
     static final String ERROR_MISSING_COLON                = "Missing ':'. After the key %s a ':' and a value must follow, for example: { \"type\": \"log\" }";

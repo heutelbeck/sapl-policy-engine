@@ -20,9 +20,7 @@ package io.sapl.grammar.antlr.validation;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.RuleContext;
@@ -45,13 +43,6 @@ import lombok.val;
  */
 public final class Refusal {
 
-    /** The names of combining algorithms in SAPL 3 and how each is written since SAPL 4. */
-    private static final Map<String, String> LEGACY_ALGORITHMS = Map.of("deny-overrides",
-            "priority deny or abstain errors propagate", "permit-overrides",
-            "priority permit or abstain errors propagate", "permit-unless-deny", "priority deny or permit",
-            "deny-unless-permit", "priority permit or deny", "first-applicable", "first or abstain errors propagate",
-            "only-one-applicable", "unique or abstain errors propagate");
-
     /**
      * A word is taken for a misspelled keyword if at most this many of its
      * characters have to be changed, added or removed to get the keyword.
@@ -59,8 +50,6 @@ public final class Refusal {
     private static final int MAX_MISSPELLING_DISTANCE   = 2;
     /** A shorter word is not taken for a misspelled keyword. */
     private static final int MIN_MISSPELLED_WORD_LENGTH = 3;
-
-    private static final Pattern PART_OF_A_WORD = Pattern.compile("[a-z]+|-");
 
     private final String            expectation;
     private final DocumentTokens    tokens;
@@ -228,32 +217,6 @@ public final class Refusal {
             return at(refused, ERROR_UNEXPECTED_END.formatted(expectation));
         }
         return at(refused, ERROR_UNEXPECTED.formatted(refused.getText(), expectation));
-    }
-
-    /**
-     * The combining algorithm of SAPL 3 that is written from a token on, as in
-     * 'deny-overrides', and how it is written since SAPL 4.
-     *
-     * @param start the first token of the name
-     * @param template the message, with a placeholder for the name since SAPL 4
-     * @return the error marked at the start, or empty where no name of SAPL 3
-     * starts there
-     */
-    public Optional<Diagnosis> legacyAlgorithm(Token start, String template) {
-        var last = start;
-        val name = new StringBuilder(start.getText());
-        var next = tokens.after(start);
-        while (next != null && next.getType() != Token.EOF && DocumentTokens.adjacent(last, next)
-                && PART_OF_A_WORD.matcher(next.getText()).matches()) {
-            name.append(next.getText());
-            last = next;
-            next = tokens.after(next);
-        }
-        val replacement = LEGACY_ALGORITHMS.get(name.toString());
-        if (replacement == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new Diagnosis(start, name.toString(), template.formatted(replacement)));
     }
 
     /**

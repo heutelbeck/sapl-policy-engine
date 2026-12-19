@@ -62,7 +62,6 @@ class SyntaxErrorMessages {
     static final String ERROR_KEYWORD_AS_NAME                       = "Keyword '%1$s' as name. Write it in backticks: `%1$s`";
     static final String ERROR_KEYWORD_AS_OBJECT_KEY                 = "Keyword '%1$s' as object key. Write it as a string: \"%1$s\"";
     static final String ERROR_LEADING_ZERO                          = "Leading zero. A number must not start with '0' followed by further digits. Write '%s'.";
-    static final String ERROR_LEGACY_ALGORITHM                      = "SAPL 3 algorithm name. Since SAPL 4 write: %s";
     static final String ERROR_LIBRARY_IMPORT                        = "Library import. A whole library cannot be imported. Import each function or attribute finder with its own import, for example: import filter.blacken";
     static final String ERROR_MISMATCHED_BRACKET                    = "Mismatched '%s'. It does not match the '%s' opened at line %d, column %d. Close that with '%s'.";
     static final String ERROR_MISPLACED_IMPORT                      = "Misplaced import. Imports must stand at the top of the document, before the policy.";

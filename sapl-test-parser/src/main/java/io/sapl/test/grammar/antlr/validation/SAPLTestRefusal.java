@@ -140,7 +140,7 @@ final class SAPLTestRefusal {
             }
         }
         if (refusal.inRule(SAPLTestParser.RULE_givenItem) && refusal.previousIs(DASH)) {
-            return refusal.legacyAlgorithm(refused, ERROR_LEGACY_ALGORITHM).or(this::unknownGivenItem);
+            return unknownGivenItem();
         }
         if (refusal.within(SAPLTestParser.RULE_documentSpecification) && refusal.expectsOnly(STRING)) {
             if (isWord(refused)) {
