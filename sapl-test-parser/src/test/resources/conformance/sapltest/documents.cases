@@ -1,0 +1,1142 @@
+Well-formed requirements, scenarios, mocks, expectations and verifications.
+
+=== minimal document
+requirement "Arkham Access Control" {
+    scenario "basic permit"
+        when subject "investigator" attempts action "enter" on resource "library"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== texts in single quotes
+requirement 'Arkham Access Control' {
+    scenario 'the keeper\'s permit'
+        when subject 'investigator' attempts action "enter" on resource { 'name': 'library' }
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== multiple requirements
+requirement "R'lyeh Access" {
+    scenario "dreamer denied"
+        when subject "dreamer" attempts action "wake" on resource "cthulhu"
+        expect deny;
+}
+requirement "Miskatonic Library" {
+    scenario "student permitted"
+        when subject "student" attempts action "read" on resource "necronomicon"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== given block of a scenario
+requirement "Test" {
+    given
+        - document "base_policy"
+    scenario "with scenario given"
+        given
+            - function eldritch.check() maps to true
+        when "cultist" attempts "enter" on "temple"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== complex combined document
+requirement "Miskatonic University Access Control" {
+    given
+        - documents "base_policy", "library_policy"
+        - variables { "institution": "Miskatonic", "founded": 1797 }
+        - priority deny or deny errors propagate
+        - function library.checkAccess() maps to true
+        - attribute "statusMock" <student.status> emits "enrolled"
+
+    scenario "student accesses restricted section"
+        given
+            - function library.hasPermission(any, "restricted") maps to true
+        when subject { "name": "Herbert West", "role": "student", "department": "medicine" }
+            attempts action { "type": "read", "section": "restricted" }
+            on resource { "title": "Necronomicon", "location": "restricted_vault" }
+            in environment { "time": "night", "supervised": false }
+        expect decision is permit,
+            with obligation containing key "type" with value matching text "log",
+            with advice
+        verify
+            - function library.checkAccess() is called once;
+
+    scenario "outsider denied access"
+        when subject { "name": "Unknown Visitor", "role": "visitor" }
+            attempts "browse" on "restricted_section"
+        expect deny with obligations { "type": "alert", "level": "high" };
+
+    scenario "streaming access check"
+        when "night_watchman" attempts "patrol" on "campus"
+        expect
+            - permit once
+            - deny once
+            - permit once;
+}
+
+requirement "R'lyeh Deep One Protocol" {
+    given
+        - document "deep_one_policy"
+        - function depth.check() maps to true
+
+    scenario "surface access"
+        when "diver" attempts "descend" on "outer_reef"
+        expect permit;
+
+    scenario "deep access denied"
+        when "explorer" attempts "descend" on "rlyeh_coordinates"
+        expect decision is deny, with resource matching object where { "warning" is text and "depth" is number };
+}<U+000A>
+---
+accepted
+
+=== document without given block
+requirement "Minimal Test" {
+    scenario "uses all documents with default algorithm"
+        when "user" attempts "read" on "resource"
+        expect permit;
+
+    scenario "another test"
+        when "admin" attempts "delete" on "resource"
+        expect deny;
+}<U+000A>
+---
+accepted
+
+=== single document (unit test)
+requirement "Test" {
+    given
+        - document "elder_policy"
+    scenario "test"
+        when "cultist" attempts "summon" on "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== multiple documents (integration test)
+requirement "Test" {
+    given
+        - documents "policy1", "policy2", "policy3"
+    scenario "test"
+        when "cultist" attempts "summon" on "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== single document in documents syntax
+requirement "Test" {
+    given
+        - documents "single_policy"
+    scenario "test"
+        when "cultist" attempts "summon" on "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== variables
+requirement "Test" {
+    given
+        - variables { "maxTentacles": 8, "dimension": "outer" }
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== priority deny algorithm
+requirement "Test" {
+    given
+        - priority deny or deny errors propagate
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== priority permit algorithm
+requirement "Test" {
+    given
+        - priority permit or permit errors propagate
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== unique algorithm
+requirement "Test" {
+    given
+        - unique or abstain errors propagate
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== first or deny algorithm
+requirement "Test" {
+    given
+        - first or deny errors abstain
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== first or permit algorithm
+requirement "Test" {
+    given
+        - first or permit errors abstain
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== single secret
+requirement "Test" {
+    given
+        - secrets { "apiKey": "secret123" }
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== multiple secrets
+requirement "Test" {
+    given
+        - secrets { "apiKey": "key1", "token": "token2", "password": "pass3" }
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== nested secret objects
+requirement "Test" {
+    given
+        - secrets { "database": { "user": "admin", "pass": "secret" }, "api": { "key": "xyz" } }
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== secrets with variables
+requirement "Test" {
+    given
+        - variables { "env": "production" }
+        - secrets { "apiKey": "prodKey" }
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== secrets at scenario level
+requirement "Test" {
+    given
+        - secrets { "globalSecret": "value1" }
+    scenario "test"
+        given
+            - secrets { "localSecret": "value2" }
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== empty secrets object
+requirement "Test" {
+    given
+        - secrets { }
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== simple function mock (no params)
+requirement "Test" {
+    given
+        - function eldritch.summon() maps to true
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== function mock with parameter matchers
+requirement "Test" {
+    given
+        - function eldritch.summon(any, "specific", 42) maps to true
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== function mock with matching parameter
+requirement "Test" {
+    given
+        - function eldritch.summon(matching text) maps to true
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== function mock returning error
+requirement "Test" {
+    given
+        - function eldritch.summon() maps to error
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect indeterminate;
+}<U+000A>
+---
+accepted
+
+=== function mock returning error with message
+requirement "Test" {
+    given
+        - function eldritch.summon() maps to error("The stars are not right")
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect indeterminate;
+}<U+000A>
+---
+accepted
+
+=== environment attribute mock (no entity)
+requirement "Test" {
+    given
+        - attribute "cosmosAlign" <cosmos.alignment> emits "chaotic"
+    scenario "test"
+        when "cultist" attempts "check" on "stars"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== environment attribute mock without initial value
+requirement "Test" {
+    given
+        - attribute "phaseMock" <cosmos.phase>
+    scenario "test"
+        when "cultist" attempts "observe" on "moon"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== entity attribute mock with any matcher
+requirement "Test" {
+    given
+        - attribute "alignMock" any.<cosmos.alignment> emits "chaotic"
+    scenario "test"
+        when "cultist" attempts "check" on "stars"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== entity attribute mock with specific matcher
+requirement "Test" {
+    given
+        - attribute "alignMock" {"cosmos": true}.<cosmos.alignment> emits "chaotic"
+    scenario "test"
+        when "cultist" attempts "check" on "stars"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== entity attribute mock with parameters
+requirement "Test" {
+    given
+        - attribute "alignMock" any.<cosmos.alignment(any, 42)> emits "chaotic"
+    scenario "test"
+        when "cultist" attempts "check" on "stars"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== minimal subscription
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "summon" on "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with explicit keywords
+requirement "Test" {
+    scenario "test"
+        when subject "cultist" attempts action "summon" on resource "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with environment
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "summon" on "shoggoth" in environment { "moon": "full" }
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with complex json subject
+requirement "Test" {
+    scenario "test"
+        when { "name": "cultist", "rank": "acolyte", "years": 13 } attempts "summon" on "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with array action
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts ["summon", "invoke", "call"] on "shoggoth"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with null resource
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "meditate" on null
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with number values
+requirement "Test" {
+    scenario "test"
+        when 42 attempts 13 on 666
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with boolean values
+requirement "Test" {
+    scenario "test"
+        when true attempts false on true
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with undefined
+requirement "Test" {
+    scenario "test"
+        when undefined attempts "test" on undefined
+        expect not-applicable;
+}<U+000A>
+---
+accepted
+
+=== subscription with secrets
+requirement "Test" {
+    scenario "test"
+        when "user" attempts "api-call" on "service"
+            with secrets { "token": "bearer123" }
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with environment and secrets
+requirement "Test" {
+    scenario "test"
+        when "user" attempts "api-call" on "service"
+            in environment { "region": "us-east" }
+            with secrets { "apiKey": "xyz", "token": "abc" }
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== subscription with nested secrets
+requirement "Test" {
+    scenario "test"
+        when "admin" attempts "deploy" on "production"
+            with secrets { "credentials": { "user": "deploy", "key": "secret" } }
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== permit
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== deny
+requirement "Test" {
+    scenario "test"
+        when "outsider" attempts "enter" on "temple"
+        expect deny;
+}<U+000A>
+---
+accepted
+
+=== indeterminate
+requirement "Test" {
+    scenario "test"
+        when "unknown" attempts "enter" on "void"
+        expect indeterminate;
+}<U+000A>
+---
+accepted
+
+=== not-applicable
+requirement "Test" {
+    scenario "test"
+        when "tourist" attempts "visit" on "museum"
+        expect not-applicable;
+}<U+000A>
+---
+accepted
+
+=== permit with obligations
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect permit with obligations { "type": "log" }, { "type": "notify" };
+}<U+000A>
+---
+accepted
+
+=== permit with resource
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "tome"
+        expect permit with resource { "content": "redacted" };
+}<U+000A>
+---
+accepted
+
+=== permit with advice
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect permit with advice { "message": "beware the tentacles" };
+}<U+000A>
+---
+accepted
+
+=== permit with all components
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect permit
+            with obligations { "type": "log" }
+            with resource { "access": "granted" }
+            with advice { "hint": "proceed carefully" };
+}<U+000A>
+---
+accepted
+
+=== any decision
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision any;
+}<U+000A>
+---
+accepted
+
+=== is permit
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit;
+}<U+000A>
+---
+accepted
+
+=== is deny
+requirement "Test" {
+    scenario "test"
+        when "outsider" attempts "enter" on "temple"
+        expect decision is deny;
+}<U+000A>
+---
+accepted
+
+=== with obligation
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit, with obligation;
+}<U+000A>
+---
+accepted
+
+=== with obligation equals
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit, with obligation equals { "type": "log" };
+}<U+000A>
+---
+accepted
+
+=== with obligation matching
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit, with obligation matching object;
+}<U+000A>
+---
+accepted
+
+=== with obligation containing key
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit, with obligation containing key "type";
+}<U+000A>
+---
+accepted
+
+=== with obligation containing key and value
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit, with obligation containing key "type" with value matching text "log";
+}<U+000A>
+---
+accepted
+
+=== with advice
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect decision is permit, with advice;
+}<U+000A>
+---
+accepted
+
+=== with resource
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "tome"
+        expect decision is permit, with resource;
+}<U+000A>
+---
+accepted
+
+=== with resource equals
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "tome"
+        expect decision is permit, with resource equals { "content": "forbidden knowledge" };
+}<U+000A>
+---
+accepted
+
+=== with resource matching
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "tome"
+        expect decision is permit, with resource matching object;
+}<U+000A>
+---
+accepted
+
+=== multiple matchers
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "tome"
+        expect decision is permit, with obligation, with resource, with advice;
+}<U+000A>
+---
+accepted
+
+=== null matcher
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "void"
+        expect decision is permit, with resource matching null;
+}<U+000A>
+---
+accepted
+
+=== text matcher
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "inscription"
+        expect decision is permit, with resource matching text;
+}<U+000A>
+---
+accepted
+
+=== text with specific value
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "inscription"
+        expect decision is permit, with resource matching text "Ph'nglui mglw'nafh";
+}<U+000A>
+---
+accepted
+
+=== number matcher
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "count" on "tentacles"
+        expect decision is permit, with resource matching number;
+}<U+000A>
+---
+accepted
+
+=== number with specific value
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "count" on "tentacles"
+        expect decision is permit, with resource matching number 8;
+}<U+000A>
+---
+accepted
+
+=== boolean matcher
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "awakened"
+        expect decision is permit, with resource matching boolean;
+}<U+000A>
+---
+accepted
+
+=== boolean with true
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "awakened"
+        expect decision is permit, with resource matching boolean true;
+}<U+000A>
+---
+accepted
+
+=== boolean with false
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "awakened"
+        expect decision is permit, with resource matching boolean false;
+}<U+000A>
+---
+accepted
+
+=== array matcher
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "list" on "artifacts"
+        expect decision is permit, with resource matching array;
+}<U+000A>
+---
+accepted
+
+=== array with element matchers
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "list" on "artifacts"
+        expect decision is permit, with resource matching array where [text, number, boolean];
+}<U+000A>
+---
+accepted
+
+=== object matcher
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "describe" on "entity"
+        expect decision is permit, with resource matching object;
+}<U+000A>
+---
+accepted
+
+=== object with field matchers
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "describe" on "entity"
+        expect decision is permit, with resource matching object where { "name" is text and "tentacles" is number };
+}<U+000A>
+---
+accepted
+
+=== string is null
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "void"
+        expect decision is permit, with resource matching text null;
+}<U+000A>
+---
+accepted
+
+=== string is blank
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "empty"
+        expect decision is permit, with resource matching text blank;
+}<U+000A>
+---
+accepted
+
+=== string is empty
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "nothing"
+        expect decision is permit, with resource matching text empty;
+}<U+000A>
+---
+accepted
+
+=== string is null or empty
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "maybe"
+        expect decision is permit, with resource matching text null-or-empty;
+}<U+000A>
+---
+accepted
+
+=== string is null or blank
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "perhaps"
+        expect decision is permit, with resource matching text null-or-blank;
+}<U+000A>
+---
+accepted
+
+=== string equals with compressed whitespace
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "text"
+        expect decision is permit, with resource matching text equal to "hello world" with compressed whitespace;
+}<U+000A>
+---
+accepted
+
+=== string equals ignoring case
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "read" on "text"
+        expect decision is permit, with resource matching text equal to "CTHULHU" case-insensitive;
+}<U+000A>
+---
+accepted
+
+=== string with regex
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "match" on "pattern"
+        expect decision is permit, with resource matching text with regex "^[a-z]+$";
+}<U+000A>
+---
+accepted
+
+=== string starting with
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "name"
+        expect decision is permit, with resource matching text starting with "Ph'nglui";
+}<U+000A>
+---
+accepted
+
+=== string starting with case insensitive
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "name"
+        expect decision is permit, with resource matching text starting with "PH'NGLUI" case-insensitive;
+}<U+000A>
+---
+accepted
+
+=== string ending with
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "name"
+        expect decision is permit, with resource matching text ending with "fhtagn";
+}<U+000A>
+---
+accepted
+
+=== string ending with case insensitive
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "check" on "name"
+        expect decision is permit, with resource matching text ending with "FHTAGN" case-insensitive;
+}<U+000A>
+---
+accepted
+
+=== string containing
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "search" on "text"
+        expect decision is permit, with resource matching text containing "Cthulhu";
+}<U+000A>
+---
+accepted
+
+=== string containing case insensitive
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "search" on "text"
+        expect decision is permit, with resource matching text containing "CTHULHU" case-insensitive;
+}<U+000A>
+---
+accepted
+
+=== string containing in order
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "search" on "text"
+        expect decision is permit, with resource matching text containing stream "Ph'nglui", "mglw'nafh", "Cthulhu" in order;
+}<U+000A>
+---
+accepted
+
+=== string with length
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "measure" on "text"
+        expect decision is permit, with resource matching text with length 42;
+}<U+000A>
+---
+accepted
+
+=== permit once
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect
+            - permit once;
+}<U+000A>
+---
+accepted
+
+=== deny multiple times
+requirement "Test" {
+    scenario "test"
+        when "outsider" attempts "enter" on "temple"
+        expect
+            - deny 3 times;
+}<U+000A>
+---
+accepted
+
+=== mixed decisions
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "invoke" on "ritual"
+        expect
+            - permit once
+            - deny once
+            - indeterminate once;
+}<U+000A>
+---
+accepted
+
+=== with next full decision
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect
+            - permit with obligations { "log": true };
+}<U+000A>
+---
+accepted
+
+=== with next matcher decision
+requirement "Test" {
+    scenario "test"
+        when "cultist" attempts "enter" on "temple"
+        expect
+            - decision is permit, with obligation;
+}<U+000A>
+---
+accepted
+
+=== simple then-expect sequence
+requirement "Test" {
+    given
+        - attribute "statusMock" <user.status> emits "active"
+    scenario "status changes"
+        when "user" attempts "access" on "resource"
+        expect permit
+        then
+            - attribute "statusMock" emits "inactive"
+        expect deny;
+}<U+000A>
+---
+accepted
+
+=== multiple then-expect sequences
+requirement "Test" {
+    given
+        - attribute "phaseMock" any.<moon.phase> emits "new"
+    scenario "moon cycle"
+        when "werewolf" attempts "transform" on "self"
+        expect deny
+        then
+            - attribute "phaseMock" emits "waxing"
+        expect deny
+        then
+            - attribute "phaseMock" emits "full"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== then with multiple attribute emits
+requirement "Test" {
+    given
+        - attribute "mockA" <pip.attrA> emits true
+        - attribute "mockB" <pip.attrB> emits false
+    scenario "multiple attrs"
+        when "user" attempts "action" on "resource"
+        expect deny
+        then
+            - attribute "mockA" emits false
+            - attribute "mockB" emits true
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== then with error value
+requirement "Test" {
+    given
+        - attribute "errorMock" <pip.unstable> emits "stable"
+    scenario "error scenario"
+        when "user" attempts "action" on "resource"
+        expect permit
+        then
+            - attribute "errorMock" emits error("connection lost")
+        expect indeterminate;
+}<U+000A>
+---
+accepted
+
+=== function verification (once)
+requirement "Test" {
+    given
+        - function time.dayOfWeek() maps to "MONDAY"
+    scenario "check day"
+        when "user" attempts "access" on "resource"
+        expect permit
+        verify
+            - function time.dayOfWeek() is called once;
+}<U+000A>
+---
+accepted
+
+=== function verification (N times)
+requirement "Test" {
+    given
+        - function logger.log(any) maps to true
+    scenario "logging"
+        when "user" attempts "action" on "resource"
+        expect permit
+        verify
+            - function logger.log(any) is called 3 times;
+}<U+000A>
+---
+accepted
+
+=== attribute verification (environment)
+requirement "Test" {
+    given
+        - attribute "timeMock" <time.now> emits "2025-01-06"
+    scenario "time check"
+        when "user" attempts "access" on "resource"
+        expect permit
+        verify
+            - attribute <time.now> is called once;
+}<U+000A>
+---
+accepted
+
+=== attribute verification (entity)
+requirement "Test" {
+    given
+        - attribute "locMock" any.<user.location> emits "Berlin"
+    scenario "location check"
+        when "user" attempts "access" on "resource"
+        expect permit
+        verify
+            - attribute any.<user.location> is called 2 times;
+}<U+000A>
+---
+accepted
+
+=== multiple verifications
+requirement "Test" {
+    given
+        - function time.dayOfWeek() maps to "MONDAY"
+        - function logger.log(any) maps to true
+        - attribute "timeMock" <time.now> emits "2025-01-06"
+    scenario "comprehensive"
+        when "user" attempts "action" on "resource"
+        expect permit
+        verify
+            - function time.dayOfWeek() is called once
+            - function logger.log(any) is called 2 times
+            - attribute <time.now> is called once;
+}<U+000A>
+---
+accepted
+
+=== verify with then blocks
+requirement "Test" {
+    given
+        - attribute "statusMock" <user.status> emits "active"
+    scenario "status changes"
+        when "user" attempts "access" on "resource"
+        expect permit
+        then
+            - attribute "statusMock" emits "inactive"
+        expect deny
+        verify
+            - attribute <user.status> is called 2 times;
+}<U+000A>
+---
+accepted

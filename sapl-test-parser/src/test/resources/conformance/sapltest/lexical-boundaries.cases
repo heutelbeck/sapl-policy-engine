@@ -1,0 +1,103 @@
+Token boundaries, quoting, escapes and invisible characters.
+
+=== positive sign
+requirement 'r' { scenario 's' when +2 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== negative sign
+requirement 'r' { scenario 's' when -2 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== fraction
+requirement 'r' { scenario 's' when -2.5 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== positive exponent
+requirement 'r' { scenario 's' when 1e+2 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== negative exponent
+requirement 'r' { scenario 's' when 1E-2 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== very large exponent
+requirement 'r' { scenario 's' when 1e9999 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== leading zero
+requirement 'r' { scenario 's' when 01 attempts 2 on 3 expect permit; }
+---
+missing-attempts 1:37-1:38
+
+=== missing exponent digits
+requirement 'r' { scenario 's' when 1e attempts 2 on 3 expect permit; }
+---
+missing-attempts 1:37-1:38
+
+=== decimal point without fraction
+requirement 'r' { scenario 's' when 2. attempts 2 on 3 expect permit; }
+---
+missing-attempts 1:37-1:38
+
+=== literal line break
+requirement 'r' { scenario 's' when 'a
+b' attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== escaped apostrophe
+requirement 'r' { scenario 's' when 'a\'b' attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== quoted solidus
+requirement 'r' { scenario 's' when 'a\/b' attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== trivia
+requirement 'r' { scenario 's' when /*a*/ 1 /*b*/ attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== line comment
+requirement 'r' { scenario 's' when // a<U+000D>
+1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== integer next to times
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect - permit 1times; }
+---
+accepted
+
+=== reserved of
+requirement 'r' { scenario 's' given - function of maps to 1 when 1 attempts 2 on 3 expect permit; }
+---
+unexpected-token 1:49-1:51
+
+=== reserved next
+requirement 'r' { scenario 's' given - function next maps to 1 when 1 attempts 2 on 3 expect permit; }
+---
+unexpected-token 1:49-1:53
+
+=== longer identifier
+requirement 'r' { scenario 's' given - function next1 maps to 1 when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== hyphenated keyword before digit
+requirement 'r' { scenario 's' given - pdp-configuration2 'p' when 1 attempts 2 on 3 expect permit; }
+---
+unexpected-token 1:57-1:58
+
+=== decision prefix
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect not-applicableX; }
+---
+unexpected-token 1:76-1:77

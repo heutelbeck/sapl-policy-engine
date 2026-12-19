@@ -1,0 +1,633 @@
+Single mistakes, their problem classes and the ranges to correct.
+
+=== an empty document
+
+---
+empty-document 1:1-1:1
+
+=== a scenario without requirement
+scenario "s" when "a" attempts "b" on "c" expect permit;
+---
+missing-requirement 1:1-1:9
+
+=== a scenario after its requirement
+requirement "r" { scenario "s" when "a" attempts "b" on "c" expect permit; }
+scenario "t" when "a" attempts "b" on "c" expect permit;
+---
+scenario-outside-requirement 2:1-2:9
+
+=== an unquoted requirement name
+requirement r {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unquoted-requirement-name 1:13-1:14
+
+=== a requirement without name
+requirement {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-requirement-name 1:1-1:12
+
+=== a requirement without braces
+requirement "r"
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;
+---
+missing-requirement-brace 1:13-1:16
+
+=== an empty requirement
+requirement "r" {
+}
+---
+empty-requirement 1:17-1:18
+
+=== a requirement inside a requirement
+requirement "r" {
+  requirement "q" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+}
+---
+nested-requirement 2:3-2:14
+
+=== an unquoted scenario name
+requirement "r" {
+  scenario s
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unquoted-scenario-name 2:12-2:13
+
+=== a scenario without name
+requirement "r" {
+  scenario
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-scenario-name 2:3-2:11
+
+=== a scenario without when
+requirement "r" {
+  scenario "s"
+    expect permit;
+}
+---
+missing-when 2:12-2:15
+
+=== a scenario without expect
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    ;
+}
+---
+missing-expect 3:37-3:43
+
+=== an expect without decision
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect;
+}
+---
+missing-decision 4:5-4:11
+
+=== a misspelled decision
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permitt;
+}
+---
+misspelled-decision 4:12-4:19
+
+=== not-applicable with an underscore
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect not_applicable;
+}
+---
+misspelled-decision 4:12-4:26
+
+=== an unknown decision
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect allow;
+}
+---
+unknown-decision 4:12-4:17
+
+=== an unknown decision in a matcher
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect decision is allow;
+}
+---
+unknown-decision 4:24-4:29
+
+=== a scenario without semicolon before the brace
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+}
+---
+missing-semicolon 4:12-4:18
+
+=== a scenario without semicolon before the next
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+  scenario "t"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-semicolon 4:12-4:18
+
+=== a second semicolon
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;;
+}
+---
+superfluous-semicolon 4:19-4:20
+
+=== obligation where obligations is written
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit with obligation { "type": "log" };
+}
+---
+obligations-in-decision 4:24-4:34
+
+=== obligations where obligation is written
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect decision with obligations;
+}
+---
+obligation-in-matcher 4:26-4:37
+
+=== an obligation without value
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit with obligations;
+}
+---
+missing-value 4:24-4:35
+
+=== a given item without dash
+requirement "r" {
+  scenario "s"
+    given document "p"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-given-dash 3:5-3:10
+
+=== an unknown given item
+requirement "r" {
+  scenario "s"
+    given - policy "p"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unknown-given-item 3:13-3:19
+
+=== a misspelled given item
+requirement "r" {
+  scenario "s"
+    given - documnet "p"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+misspelled-given-item 3:13-3:21
+
+=== an unquoted document name
+requirement "r" {
+  scenario "s"
+    given - document p
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unquoted-document-name 3:22-3:23
+
+=== a document without name
+requirement "r" {
+  scenario "s"
+    given - document
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-document-name 3:13-3:21
+
+=== an algorithm without or
+requirement "r" {
+  scenario "s"
+    given - priority deny abstain
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-or 3:22-3:26
+
+=== priority without a decision
+requirement "r" {
+  scenario "s"
+    given - priority or deny
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+incomplete-voting-mode 3:13-3:21
+
+=== an algorithm without default decision
+requirement "r" {
+  scenario "s"
+    given - priority deny or
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-default-decision 3:27-3:29
+
+=== a function name with a letter beyond ASCII
+requirement "r" {
+  scenario "s"
+    given - function ti<U+00EB>r.now() maps to 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+invalid-name-character 3:22-3:26
+
+=== a function mock without maps to
+requirement "r" {
+  scenario "s"
+    given - function time.now() returns 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-maps-to 3:31-3:32
+
+=== a function mock without to
+requirement "r" {
+  scenario "s"
+    given - function time.now() maps 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-to 3:33-3:37
+
+=== an attribute mock without id
+requirement "r" {
+  scenario "s"
+    given - attribute <time.now> emits 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-mock-id 3:13-3:22
+
+=== an attribute without angle brackets
+requirement "r" {
+  scenario "s"
+    given - attribute "m" time.now emits 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-angle-bracket 3:23-3:26
+
+=== an unclosed attribute
+requirement "r" {
+  scenario "s"
+    given - attribute "m" <time.now emits 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unclosed-attribute 3:33-3:36
+
+=== an unclosed attribute with parameters
+requirement "r" {
+  scenario "s"
+    given - attribute "m" <time.now(any) emits 1
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unclosed-attribute 3:40-3:41
+
+=== a mistake after lines that end with a carriage return
+requirement "r" {<U+000D>  scenario "s"<U+000D>    when "alice" attempts "read" on "file"<U+000D>    expect allow;<U+000D>}
+---
+unknown-decision 4:12-4:17
+
+=== an emit without value
+requirement "r" {
+  scenario "s"
+    given - attribute "m" <time.now> emits
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-value 3:38-3:43
+
+=== variables that are no object
+requirement "r" {
+  scenario "s"
+    given - variables "x"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-object 3:13-3:22
+
+=== an environment that is no object
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file" in "x"
+    expect permit;
+}
+---
+missing-object 3:44-3:46
+
+=== an unquoted object key
+requirement "r" {
+  scenario "s"
+    given - variables { a: 1 }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unquoted-object-key 3:25-3:26
+
+=== an object key without colon
+requirement "r" {
+  scenario "s"
+    given - variables { "a" 1 }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-colon 3:25-3:28
+
+=== object entries without comma
+requirement "r" {
+  scenario "s"
+    given - variables { "a": 1 "b": 2 }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-comma-in-object 3:30-3:31
+
+=== array elements without comma
+requirement "r" {
+  scenario "s"
+    given - variables { "a": [1 2] }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+missing-comma-in-array 3:31-3:32
+
+=== a trailing comma in an object
+requirement "r" {
+  scenario "s"
+    given - variables { "a": 1, }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+trailing-comma 3:31-3:32
+
+=== a trailing comma in an array
+requirement "r" {
+  scenario "s"
+    given - variables { "a": [1, ] }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+trailing-comma 3:32-3:33
+
+=== an unquoted subject
+requirement "r" {
+  scenario "s"
+    when alice attempts "read" on "file"
+    expect permit;
+}
+---
+unquoted-text 3:10-3:15
+
+=== an unquoted action
+requirement "r" {
+  scenario "s"
+    when "alice" attempts read on "file"
+    expect permit;
+}
+---
+unquoted-text 3:27-3:31
+
+=== a subscription without attempts
+requirement "r" {
+  scenario "s"
+    when "alice" "read" on "file"
+    expect permit;
+}
+---
+missing-attempts 3:10-3:17
+
+=== a subscription without on
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" "file"
+    expect permit;
+}
+---
+missing-on 3:27-3:33
+
+=== a verify step without dash
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+    verify function time.now() is called once;
+}
+---
+missing-verify-dash 5:5-5:11
+
+=== a then step without dash
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+    then attribute "m" emits 1
+    expect deny;
+}
+---
+missing-then-dash 5:5-5:9
+
+=== an unknown amount
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+    verify - function time.now() is called twice;
+}
+---
+unknown-amount 5:44-5:49
+
+=== a number of calls without times
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+    verify - function time.now() is called 2;
+}
+---
+missing-times 5:44-5:45
+
+=== a verify step without is
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit
+    verify - function time.now() called once;
+}
+---
+missing-is 5:32-5:33
+
+=== a number of decisions without times
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect
+      - permit 2;
+}
+---
+missing-times 5:16-5:17
+
+=== a string without closing quotation mark
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file
+    expect permit;
+}
+---
+unterminated-string 3:37-5:2
+
+=== an unknown escape
+requirement "r" {
+  scenario "s"
+    when "al\qice" attempts "read" on "file"
+    expect permit;
+}
+---
+invalid-escape 3:13-3:15
+
+=== an unknown escape after a line break and a supplementary character
+requirement "first<U+000D>
+<U+1F600>\q
+---
+invalid-escape 2:2-2:4
+
+=== an incomplete unicode escape on the third line of a string
+requirement 'first
+second<U+000D>abc\u12
+---
+incomplete-unicode-escape 3:4-3:8
+
+=== a typographic quotation mark
+requirement "r" {
+  scenario "s"
+    when <U+201C>alice<U+201D> attempts "read" on "file"
+    expect permit;
+}
+---
+typographic-quotation-mark 3:10-3:11
+
+=== an unknown character
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" ~ on "file"
+    expect permit;
+}
+---
+unexpected-character 3:34-3:35
+
+=== a backtick
+requirement "r" {
+  scenario "s"
+    when `alice` attempts "read" on "file"
+    expect permit;
+}
+---
+unexpected-character 3:10-3:11
+
+=== a block comment without end
+requirement "r" {
+  scenario "s"
+    /* the given items
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unterminated-comment 3:5-3:7
+
+=== an unclosed requirement
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;<U+000A>
+---
+unclosed-bracket 1:17-1:18
+
+=== an unclosed array
+requirement "r" {
+  scenario "s"
+    given - variables { "a": [1, 2 }
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+---
+unclosed-bracket 3:34-3:35
+
+=== a closing brace too many
+requirement "r" {
+  scenario "s"
+    when "alice" attempts "read" on "file"
+    expect permit;
+}
+}
+---
+unmatched-closing-bracket 6:1-6:2

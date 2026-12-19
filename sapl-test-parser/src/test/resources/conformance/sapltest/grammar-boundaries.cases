@@ -1,0 +1,81 @@
+Alternatives that depend on the surrounding construct.
+
+=== function f maps to true
+requirement 'r' { scenario 's' given - function f maps to true when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== function f() maps to error
+requirement 'r' { scenario 's' given - function f() maps to error when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== function first.configuration.unique maps to 0
+requirement 'r' { scenario 's' given - function first.configuration.unique maps to 0 when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== function or maps to true
+requirement 'r' { scenario 's' given - function or maps to true when 1 attempts 2 on 3 expect permit; }
+---
+unexpected-token 1:49-1:51
+
+=== function f(any,) maps to true
+requirement 'r' { scenario 's' given - function f(any,) maps to true when 1 attempts 2 on 3 expect permit; }
+---
+missing-value 1:54-1:55
+
+=== attribute 'id' <a()>
+requirement 'r' { scenario 's' given - attribute 'id' <a()> when 1 attempts 2 on 3 expect permit; }
+---
+missing-value 1:57-1:58
+
+=== attribute 'id' 1.<a(any)>
+requirement 'r' { scenario 's' given - attribute 'id' 1.<a(any)> when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== attribute 'id' <a> emits error('x')
+requirement 'r' { scenario 's' given - attribute 'id' <a> emits error('x') when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== documents 'one', 'two'
+requirement 'r' { scenario 's' given - documents 'one', 'two' when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== unanimous strict or suspend, errors propagate
+requirement 'r' { scenario 's' given - unanimous strict or suspend, errors propagate when 1 attempts 2 on 3 expect permit; }
+---
+accepted
+
+=== permit with advice 1 with resource 2
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with advice 1 with resource 2; }
+---
+unexpected-token 1:83-1:87
+
+=== permit with resource 1 with obligations 2
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource 1 with obligations 2; }
+---
+unexpected-token 1:90-1:101
+
+=== permit with advice 1 with advice 2
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with advice 1 with advice 2; }
+---
+unexpected-token 1:83-1:87
+
+=== decision with resource matching object where {}
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect decision with resource matching object where {}; }
+---
+unexpected-token 1:108-1:109
+
+=== decision with resource matching array where []
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect decision with resource matching array where []; }
+---
+unexpected-token 1:107-1:108
+
+=== - permit once - deny 2 times
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect - permit once - deny 2 times; }
+---
+accepted

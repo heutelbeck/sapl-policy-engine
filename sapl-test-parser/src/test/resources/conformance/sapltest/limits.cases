@@ -1,0 +1,41 @@
+Input checks for nesting, invisible controls and string escapes.
+
+=== at depth limit
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource <31 times [>0<31 times ]>; }
+---
+accepted
+
+=== past depth limit
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource <32 times [>0<32 times ]>; }
+---
+nesting-too-deep 1:114-1:115
+
+=== raw override
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource '<U+202E>'; }
+---
+bidirectional-control-character 1:84-1:85
+
+=== escaped override
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource '\u202E'; }
+---
+escaped-bidirectional-control 1:84-1:90
+
+=== high surrogate
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource '\uD800'; }
+---
+lone-surrogate-escape 1:84-1:90
+
+=== low surrogate
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource '\uDFFF'; }
+---
+lone-surrogate-escape 1:84-1:90
+
+=== pair
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource '\uD83D\uDE00'; }
+---
+accepted
+
+=== escaped slash
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit with resource '\\u202E'; }
+---
+accepted

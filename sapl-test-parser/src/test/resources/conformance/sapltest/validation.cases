@@ -1,0 +1,532 @@
+Name scopes, regular expressions, repetition counts, verification counts and text lengths.
+
+=== minimal valid document
+requirement "Cthulhu Access Control" {
+    scenario "tentacle access granted"
+        when subject "cultist" attempts action "summon" on resource "elder_god"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== one verification
+requirement "Function Call Count" {
+    given
+        - function eldritch.horror() maps to true
+    scenario "single call"
+        when subject "cultist" attempts action "invoke" on resource "ritual"
+        expect permit
+        verify
+            - function eldritch.horror() is called 1 times;
+}<U+000A>
+---
+accepted
+
+=== two verifications
+requirement "Function Call Count" {
+    given
+        - function eldritch.horror() maps to true
+    scenario "double call"
+        when subject "cultist" attempts action "invoke" on resource "ritual"
+        expect permit
+        verify
+            - function eldritch.horror() is called 2 times;
+}<U+000A>
+---
+accepted
+
+=== valid regular expression
+requirement "Pattern Matching" {
+    scenario "good regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "^[a-z]+$" };
+}<U+000A>
+---
+accepted
+
+=== positive length
+requirement "String Length" {
+    scenario "positive length"
+        when subject "hastur" attempts action "speak" on resource "name"
+        expect decision is permit, with obligation matching object where { "text" is text with length 10 };
+}<U+000A>
+---
+accepted
+
+=== same scenario in two requirements
+requirement "First Requirement" {
+    scenario "common name"
+        when "cultist" attempts "enter" on "temple"
+        expect permit;
+}
+requirement "Second Requirement" {
+    scenario "common name"
+        when "outsider" attempts "enter" on "temple"
+        expect deny;
+}<U+000A>
+---
+accepted
+
+=== zero calls
+requirement "Zero Amount" {
+    given
+        - function void.call() maps to true
+    scenario "zero times"
+        when "nobody" attempts "nothing" on "void"
+        expect permit
+        verify
+            - function void.call() is called 0 times;
+}<U+000A>
+---
+accepted
+
+=== many calls
+requirement "Large Amount" {
+    given
+        - function infinite.call() maps to true
+    scenario "many calls"
+        when "automaton" attempts "repeat" on "task"
+        expect permit
+        verify
+            - function infinite.call() is called 999999 times;
+}<U+000A>
+---
+accepted
+
+=== escaped digit class
+requirement "Pattern Matching" {
+    scenario "escaped digit class"
+        when "mi-go" attempts "communicate" on "brain_cylinder"
+        expect decision is permit, with resource matching text with regex "\\d+";
+}<U+000A>
+---
+accepted
+
+=== empty regular expression
+requirement "Empty Regex" {
+    scenario "empty pattern"
+        when "matcher" attempts "match" on "string"
+        expect decision is permit, with resource matching text with regex "";
+}<U+000A>
+---
+accepted
+
+=== several scenarios and requirements
+requirement "Arkham Access" {
+    given
+        - document "arkham_policy"
+        - function access.check() maps to true
+    scenario "student access"
+        when "student" attempts "enter" on "library"
+        expect permit
+        verify
+            - function access.check() is called 5 times;
+    scenario "visitor denied"
+        when "visitor" attempts "enter" on "restricted"
+        expect deny;
+}
+requirement "Innsmouth Protocols" {
+    given
+        - documents "base_policy", "harbor_policy"
+        - attribute "tideMock" <tide.level> emits "high"
+    scenario "tidal check"
+        when "fisherman" attempts "sail" on "harbor"
+        expect permit
+        then
+            - attribute "tideMock" emits "low"
+        expect deny;
+    scenario "night patrol"
+        when "watchman" attempts "patrol" on "docks"
+        expect permit;
+}<U+000A>
+---
+accepted
+
+=== several kinds of setup
+requirement "New Syntax Test" {
+    given
+        - document "unit_test_policy"
+        - unique or abstain errors propagate
+        - variables { "key": "value" }
+
+    scenario "unit test scenario"
+        when "user" attempts "read" on "resource"
+        expect permit;
+}
+
+requirement "Integration Test" {
+    given
+        - documents "policy1", "policy2"
+        - priority deny or deny errors propagate
+
+    scenario "integration scenario"
+        when "admin" attempts "delete" on "sensitive"
+        expect deny;
+}
+
+requirement "Minimal Test" {
+    scenario "no given block"
+        when "anyone" attempts "anything" on "something"
+        expect not-applicable;
+}<U+000A>
+---
+accepted
+
+=== duplicate requirement 1
+requirement "Arkham Horror" {
+    scenario "first scenario"
+        when subject "investigator" attempts action "investigate" on resource "mansion"
+        expect permit;
+}
+requirement "Arkham Horror" {
+    scenario "second scenario"
+        when subject "cultist" attempts action "summon" on resource "shoggoth"
+        expect deny;
+}<U+000A>
+---
+duplicate-requirement-name 6:13-6:28
+
+=== duplicate requirement 2
+requirement "Arkham Horror" {
+    scenario "first scenario"
+        when subject "investigator" attempts action "investigate" on resource "mansion"
+        expect permit;
+}
+requirement 'Arkham Horror' {
+    scenario "second scenario"
+        when subject "cultist" attempts action "summon" on resource "shoggoth"
+        expect deny;
+}<U+000A>
+---
+duplicate-requirement-name 6:13-6:28
+
+=== duplicate scenario 1
+requirement "Miskatonic University" {
+    scenario "s"
+        when subject "student" attempts action "read" on resource "necronomicon"
+        expect deny;
+    scenario "s"
+        when subject "professor" attempts action "read" on resource "necronomicon"
+        expect permit;
+}<U+000A>
+---
+duplicate-scenario-name 5:14-5:17
+
+=== duplicate scenario 2
+requirement "Miskatonic University" {
+    scenario "s"
+        when subject "student" attempts action "read" on resource "necronomicon"
+        expect deny;
+    scenario 's'
+        when subject "professor" attempts action "read" on resource "necronomicon"
+        expect permit;
+}<U+000A>
+---
+duplicate-scenario-name 5:14-5:17
+
+=== duplicate scenario 3
+requirement "Miskatonic University" {
+    scenario 's'
+        when subject "student" attempts action "read" on resource "necronomicon"
+        expect deny;
+    scenario '\u0073'
+        when subject "professor" attempts action "read" on resource "necronomicon"
+        expect permit;
+}<U+000A>
+---
+duplicate-scenario-name 5:14-5:22
+
+=== unclosed regular expression
+requirement "Pattern Matching" {
+    scenario "bad regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "[invalid(" };
+}<U+000A>
+---
+invalid-regex 4:105-4:116
+
+=== regular expression 1
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "^(?=.*[0-9]).{8,}$" };
+}<U+000A>
+---
+invalid-regex 4:105-4:125
+
+=== regular expression 2
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "(a)\\1" };
+}<U+000A>
+---
+invalid-regex 4:105-4:113
+
+=== regular expression 3
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "(?>a)" };
+}<U+000A>
+---
+invalid-regex 4:105-4:112
+
+=== regular expression 4
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "\\h+" };
+}<U+000A>
+---
+invalid-regex 4:105-4:111
+
+=== regular expression 5
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "\\Qa\\E" };
+}<U+000A>
+---
+invalid-regex 4:105-4:114
+
+=== regular expression 6
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "(?:a{1000}){1000}" };
+}<U+000A>
+---
+invalid-regex 4:105-4:124
+
+=== regular expression 7
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "<20000 times a>" };
+}<U+000A>
+---
+invalid-regex 4:105-4:20107
+
+=== regular expression 8
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "(?P<word>[a-z]+)" };
+}<U+000A>
+---
+accepted
+
+=== regular expression 9
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "<1024 times a>" };
+}<U+000A>
+---
+accepted
+
+=== regular expression 10
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex "\u005B" };
+}<U+000A>
+---
+invalid-regex 4:105-4:113
+
+=== regular expression 12
+requirement "Pattern Matching" {
+    scenario "regex"
+        when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
+        expect decision is permit, with obligation matching object where { "pattern" is text with regex '\u005B' };
+}<U+000A>
+---
+invalid-regex 4:105-4:113
+
+=== zero string length
+requirement "String Length" {
+    scenario "zero length"
+        when subject "hastur" attempts action "speak" on resource "name"
+        expect decision is permit, with obligation matching object where { "text" is text with length 0 };
+}<U+000A>
+---
+invalid-string-length 4:103-4:104
+
+=== count or literal 1
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit verify - function f() is called once;
+}<U+000A>
+---
+accepted
+
+=== count or literal 2
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit verify - function f() is never called;
+}<U+000A>
+---
+accepted
+
+=== count or literal 3
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit verify - function f() is called 2147483647 times;
+}<U+000A>
+---
+accepted
+
+=== count or literal 4
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+- permit 1 times;
+}<U+000A>
+---
+accepted
+
+=== count or literal 5
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+- permit 2147483647 times;
+}<U+000A>
+---
+accepted
+
+=== count or literal 6
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+decision with resource matching text with length 1;
+}<U+000A>
+---
+accepted
+
+=== count or literal 7
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+decision with resource matching text with length 2147483647;
+}<U+000A>
+---
+accepted
+
+=== count or literal 8
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit verify - function f() is called 2147483648 times;
+}<U+000A>
+---
+invalid-verification-amount 3:40-3:50
+
+=== count or literal 9
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit verify - attribute <a> is called 2147483648 times;
+}<U+000A>
+---
+invalid-verification-amount 3:41-3:51
+
+=== count or literal 10
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+- permit 2147483648 times;
+}<U+000A>
+---
+invalid-multiple-amount 3:10-3:20
+
+=== count or literal 11
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+decision with resource matching text with length 2147483648;
+}<U+000A>
+---
+invalid-string-length 3:50-3:60
+
+=== count or literal 18
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit with resource "\uD83D\uDE00";
+}<U+000A>
+---
+accepted
+
+=== count or literal 19
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit with resource "\\uD800";
+}<U+000A>
+---
+accepted
+
+=== count or literal 20
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect
+permit with resource "\\u202E";
+}<U+000A>
+---
+accepted
+
+=== several invalid values
+requirement "Eldritch Chaos" {
+    scenario "chaos scenario"
+        when subject "cultist" attempts action "summon" on resource "void"
+        expect
+            - permit 0 times
+            - deny 0 times;
+}<U+000A>
+---
+invalid-multiple-amount 5:22-5:23
+invalid-multiple-amount 6:20-6:21
+
+=== zero repetitions
+requirement "Expect Amount" {
+    scenario "invalid expect count"
+        when "subject" attempts "action" on "resource"
+        expect
+            - permit 0 times;
+}<U+000A>
+---
+invalid-multiple-amount 5:22-5:23
+
+=== three identical requirement names
+requirement "Duplicate" {
+    scenario "first"
+        when "a" attempts "b" on "c"
+        expect permit;
+}
+requirement "Duplicate" {
+    scenario "second"
+        when "x" attempts "y" on "z"
+        expect deny;
+}
+requirement "Duplicate" {
+    scenario "third"
+        when "p" attempts "q" on "r"
+        expect indeterminate;
+}<U+000A>
+---
+duplicate-requirement-name 6:13-6:24
+duplicate-requirement-name 11:13-11:24
+
+=== three identical scenario names
+requirement "Triple Duplicate Scenarios" {
+    scenario "same name"
+        when "a" attempts "b" on "c"
+        expect permit;
+    scenario "same name"
+        when "x" attempts "y" on "z"
+        expect deny;
+    scenario "same name"
+        when "p" attempts "q" on "r"
+        expect indeterminate;
+}<U+000A>
+---
+duplicate-scenario-name 5:14-5:25
+duplicate-scenario-name 8:14-8:25
+
+=== verification overflow in the runner
+requirement "r" {
+    scenario "s" when 1 attempts 2 on 3 expect permit
+verify - function f() is called 2147483648 times;
+}<U+000A>
+---
+invalid-verification-amount 3:33-3:43

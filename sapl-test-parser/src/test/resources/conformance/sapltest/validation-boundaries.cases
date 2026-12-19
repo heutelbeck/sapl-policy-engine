@@ -1,0 +1,65 @@
+Decoded names, nested matchers and integer bounds.
+
+=== escaped requirement
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit; } requirement "\u0072" { scenario 's' when 1 attempts 2 on 3 expect deny; }
+---
+duplicate-requirement-name 1:84-1:92
+
+=== mixed quotes in scenario
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit; scenario "s" when 1 attempts 2 on 3 expect permit; }
+---
+duplicate-scenario-name 1:79-1:82
+
+=== many digits
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect - deny <80 times 9> times; }
+---
+invalid-multiple-amount 1:69-1:149
+
+=== overflow in following expectation
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit then - attribute 'm' emits null expect - deny 2147483648 times; }
+---
+invalid-multiple-amount 1:115-1:125
+
+=== overflow in setup
+requirement 'r' { scenario 's' given - function f(matching text with length 2147483648) maps to 1 when 1 attempts 2 on 3 expect permit; }
+---
+invalid-string-length 1:77-1:87
+
+=== regex in attribute
+requirement 'r' { scenario 's' given - attribute 'x' <a(matching text with regex '[')> when 1 attempts 2 on 3 expect permit; }
+---
+invalid-regex 1:82-1:85
+
+=== regex in verify
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit verify - function f(matching text with regex '[') is called 0 times; }
+---
+invalid-regex 1:114-1:117
+
+=== nested matchers
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect decision with resource matching array where [object where {'a' is text with length 0 and 'b' is text with regex '['}]; }
+---
+invalid-string-length 1:145-1:146
+invalid-regex 1:174-1:177
+
+=== utf8 byte limit
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect decision with resource matching text with regex '<512 times a><513 times b>'; }
+---
+invalid-regex 1:110-1:1137
+
+=== regex nesting
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect decision with resource matching text with regex '<65 times (>a<65 times )>'; }
+---
+invalid-regex 1:110-1:243
+
+=== mixed ordering
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect - permit 0 times; } requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit verify - attribute <a> is called 2147483648 times; }
+---
+duplicate-requirement-name 1:94-1:97
+invalid-multiple-amount 1:71-1:72
+invalid-verification-amount 1:183-1:193
+
+=== several stream counts
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect - permit 0 times - deny 0 times; }
+---
+invalid-multiple-amount 1:71-1:72
+invalid-multiple-amount 1:86-1:87

@@ -1,0 +1,498 @@
+Complete documents and the reports for cutting at or removing each visible token.
+
+=== requirements-with-given-items.sapltest
+requirement "Miskatonic University Access Control" {
+    given
+        - documents "base_policy", "library_policy"
+        - variables { "institution": "Miskatonic", "founded": 1797 }
+        - priority deny or deny errors propagate
+        - function library.checkAccess() maps to true
+        - attribute "statusMock" <student.status> emits "enrolled"
+
+    scenario "student accesses restricted section"
+        given
+            - function library.hasPermission(any, "restricted") maps to true
+        when subject { "name": "Herbert West", "role": "student", "department": "medicine" }
+            attempts action { "type": "read", "section": "restricted" }
+            on resource { "title": "Necronomicon", "location": "restricted_vault" }
+            in environment { "time": "night", "supervised": false }
+        expect decision is permit,
+            with obligation containing key "type" with value matching text "log",
+            with advice
+        verify
+            - function library.checkAccess() is called once;
+
+    scenario "outsider denied access"
+        when subject { "name": "Unknown Visitor", "role": "visitor" }
+            attempts "browse" on "restricted_section"
+        expect deny with obligations { "type": "alert", "level": "high" };
+}
+
+requirement "R'lyeh Deep One Protocol" {
+    given
+        - document "deep_one_policy"
+        - function depth.check() maps to true
+
+    scenario "deep access denied"
+        when "explorer" attempts "descend" on "rlyeh_coordinates"
+        expect decision is deny, with resource matching object where { "warning" is text and "depth" is number };
+}<U+000A>
+---
+accepted
+token 0..11	empty-document 1:1-1:1	missing-requirement 1:2-1:40
+token 12..50	missing-requirement-name 1:1-1:12	missing-requirement-name 1:1-1:12
+token 51..52	missing-requirement-brace 1:13-1:51	missing-requirement-brace 1:13-1:51
+token 57..62	unclosed-bracket 1:52-1:53	unexpected-token 3:9-3:10
+token 71..72	unclosed-bracket 1:52-1:53	missing-given-dash 2:5-2:10
+token 73..82	unclosed-bracket 1:52-1:53	unexpected-token 3:12-3:25
+token 83..96	unclosed-bracket 1:52-1:53	missing-document-name 3:11-3:20
+token 96..97	unclosed-bracket 1:52-1:53	unexpected-token 3:35-3:51
+token 98..114	unclosed-bracket 1:52-1:53	missing-document-name 3:34-3:35
+token 123..124	unclosed-bracket 1:52-1:53	unexpected-token 4:10-4:19
+token 125..134	unclosed-bracket 1:52-1:53	unexpected-token 4:12-4:13
+token 135..136	unclosed-bracket 1:52-1:53	missing-object 4:11-4:20|unmatched-closing-bracket 26:1-26:2
+token 137..150	unclosed-bracket 4:21-4:22	unexpected-token 4:23-4:24
+token 150..151	unclosed-bracket 4:21-4:22	missing-colon 4:23-4:36
+token 152..164	unclosed-bracket 4:21-4:22	missing-value 4:36-4:37
+token 164..165	unclosed-bracket 4:21-4:22	missing-comma-in-object 4:38-4:50
+token 166..175	unclosed-bracket 4:21-4:22	unexpected-token 4:52-4:53
+token 175..176	unclosed-bracket 4:21-4:22	missing-colon 4:52-4:61
+token 177..181	unclosed-bracket 4:21-4:22	missing-value 4:61-4:62
+token 182..183	unclosed-bracket 4:21-4:22	unexpected-token 5:9-5:10|unclosed-bracket 20:56-20:60
+token 192..193	unclosed-bracket 1:52-1:53	unexpected-token 5:10-5:18
+token 194..202	unclosed-bracket 1:52-1:53	unexpected-token 5:12-5:16
+token 203..207	unclosed-bracket 1:52-1:53	incomplete-voting-mode 5:11-5:19
+token 208..210	unclosed-bracket 1:52-1:53	missing-or 5:20-5:24
+token 211..215	unclosed-bracket 1:52-1:53	missing-default-decision 5:25-5:27
+token 216..222	unclosed-bracket 1:52-1:53	unexpected-token 5:34-5:43
+token 223..232	unclosed-bracket 1:52-1:53	unexpected-token 6:9-6:10
+token 241..242	unclosed-bracket 1:52-1:53	unexpected-token 6:10-6:18
+token 243..251	unclosed-bracket 1:52-1:53	unknown-given-item 6:12-6:19
+token 252..259	unclosed-bracket 1:52-1:53	unexpected-token 6:20-6:21
+token 259..260	unclosed-bracket 1:52-1:53	accepted
+token 260..271	unclosed-bracket 1:52-1:53	unexpected-token 6:28-6:29
+token 271..272	unclosed-bracket 1:52-1:53	mismatched-bracket 6:39-6:40|unmatched-closing-bracket 26:1-26:2
+token 272..273	unclosed-bracket 6:39-6:40	missing-value 6:39-6:40|unclosed-bracket 20:56-20:60
+token 274..278	unclosed-bracket 1:52-1:53	missing-maps-to 6:40-6:41
+token 279..281	unclosed-bracket 1:52-1:53	missing-to 6:42-6:46
+token 282..286	unclosed-bracket 1:52-1:53	missing-value 6:47-6:49
+token 295..296	unclosed-bracket 1:52-1:53	unexpected-token 7:10-7:19
+token 297..306	unclosed-bracket 1:52-1:53	unexpected-token 7:12-7:24
+token 307..319	unclosed-bracket 1:52-1:53	missing-mock-id 7:11-7:20
+token 320..321	unclosed-bracket 1:52-1:53	missing-angle-bracket 7:21-7:33
+token 321..328	unclosed-bracket 1:52-1:53	unexpected-token 7:35-7:36
+token 328..329	unclosed-bracket 1:52-1:53	accepted
+token 329..335	unclosed-bracket 1:52-1:53	unexpected-token 7:43-7:44
+token 335..336	unclosed-bracket 1:52-1:53	unclosed-attribute 7:43-7:49
+token 337..342	unclosed-bracket 1:52-1:53	unexpected-token 7:52-7:62
+token 343..353	unclosed-bracket 1:52-1:53	missing-value 7:51-7:56|unexpected-token 10:9-10:14	rust D4 missing-value 7:51-7:56
+token 359..367	unclosed-bracket 1:52-1:53	unexpected-token 9:6-9:43
+token 368..405	unclosed-bracket 1:52-1:53	missing-scenario-name 9:5-9:13
+token 414..419	unclosed-bracket 1:52-1:53	missing-when 9:14-9:51
+token 432..433	unclosed-bracket 1:52-1:53	missing-given-dash 10:9-10:14
+token 434..442	unclosed-bracket 1:52-1:53	unknown-given-item 11:16-11:23
+token 443..450	unclosed-bracket 1:52-1:53	unexpected-token 11:24-11:25
+token 450..451	unclosed-bracket 1:52-1:53	accepted
+token 451..464	unclosed-bracket 1:52-1:53	unexpected-token 11:32-11:33
+token 464..465	unclosed-bracket 1:52-1:53	mismatched-bracket 11:62-11:63|unmatched-closing-bracket 26:1-26:2
+token 465..468	unclosed-bracket 11:45-11:46	missing-value 11:45-11:46
+token 468..469	unclosed-bracket 11:45-11:46	unexpected-token 11:50-11:62
+token 470..482	unclosed-bracket 11:45-11:46	missing-value 11:49-11:50
+token 482..483	unclosed-bracket 11:45-11:46	unclosed-bracket 20:56-20:60
+token 484..488	unclosed-bracket 1:52-1:53	missing-maps-to 11:63-11:64
+token 489..491	unclosed-bracket 1:52-1:53	missing-to 11:65-11:69
+token 492..496	unclosed-bracket 1:52-1:53	missing-value 11:70-11:72
+token 505..509	unclosed-bracket 1:52-1:53	unexpected-token 12:10-12:17	rust D4 missing-when 11:73-11:77
+token 510..517	unclosed-bracket 1:52-1:53	accepted
+token 518..519	unclosed-bracket 1:52-1:53	missing-attempts 12:23-12:29|unmatched-closing-bracket 26:1-26:2
+token 520..526	unclosed-bracket 12:22-12:23	unexpected-token 12:24-12:25
+token 526..527	unclosed-bracket 12:22-12:23	missing-colon 12:24-12:30
+token 528..542	unclosed-bracket 12:22-12:23	missing-value 12:30-12:31
+token 542..543	unclosed-bracket 12:22-12:23	missing-comma-in-object 12:32-12:46
+token 544..550	unclosed-bracket 12:22-12:23	unexpected-token 12:48-12:49
+token 550..551	unclosed-bracket 12:22-12:23	missing-colon 12:48-12:54
+token 552..561	unclosed-bracket 12:22-12:23	missing-value 12:54-12:55
+token 561..562	unclosed-bracket 12:22-12:23	missing-comma-in-object 12:56-12:65
+token 563..575	unclosed-bracket 12:22-12:23	unexpected-token 12:67-12:68
+token 575..576	unclosed-bracket 12:22-12:23	missing-colon 12:67-12:79
+token 577..587	unclosed-bracket 12:22-12:23	missing-value 12:79-12:80
+token 588..589	unclosed-bracket 12:22-12:23	unclosed-bracket 20:56-20:60
+token 602..610	unclosed-bracket 1:52-1:53	missing-attempts 12:92-12:93
+token 611..617	unclosed-bracket 1:52-1:53	accepted
+token 618..619	unclosed-bracket 1:52-1:53	missing-on 13:30-13:36|unmatched-closing-bracket 26:1-26:2
+token 620..626	unclosed-bracket 13:29-13:30	unexpected-token 13:31-13:32
+token 626..627	unclosed-bracket 13:29-13:30	missing-colon 13:31-13:37
+token 628..634	unclosed-bracket 13:29-13:30	missing-value 13:37-13:38
+token 634..635	unclosed-bracket 13:29-13:30	missing-comma-in-object 13:39-13:45
+token 636..645	unclosed-bracket 13:29-13:30	unexpected-token 13:47-13:48
+token 645..646	unclosed-bracket 13:29-13:30	missing-colon 13:47-13:56
+token 647..659	unclosed-bracket 13:29-13:30	missing-value 13:56-13:57
+token 660..661	unclosed-bracket 13:29-13:30	unclosed-bracket 20:56-20:60
+token 674..676	unclosed-bracket 1:52-1:53	missing-on 13:71-13:72
+token 677..685	unclosed-bracket 1:52-1:53	accepted
+token 686..687	unclosed-bracket 1:52-1:53	missing-expect 14:26-14:33|unmatched-closing-bracket 26:1-26:2
+token 688..695	unclosed-bracket 14:25-14:26	unexpected-token 14:27-14:28
+token 695..696	unclosed-bracket 14:25-14:26	missing-colon 14:27-14:34
+token 697..711	unclosed-bracket 14:25-14:26	missing-value 14:34-14:35
+token 711..712	unclosed-bracket 14:25-14:26	missing-comma-in-object 14:36-14:50
+token 713..723	unclosed-bracket 14:25-14:26	unexpected-token 14:52-14:53
+token 723..724	unclosed-bracket 14:25-14:26	missing-colon 14:52-14:62
+token 725..743	unclosed-bracket 14:25-14:26	missing-value 14:62-14:63
+token 744..745	unclosed-bracket 14:25-14:26	unclosed-bracket 20:56-20:60
+token 758..760	unclosed-bracket 1:52-1:53	missing-expect 14:83-14:84
+token 761..772	unclosed-bracket 1:52-1:53	accepted
+token 773..774	unclosed-bracket 1:52-1:53	missing-object 15:16-15:27|unmatched-closing-bracket 26:1-26:2
+token 775..781	unclosed-bracket 15:28-15:29	unexpected-token 15:30-15:31
+token 781..782	unclosed-bracket 15:28-15:29	missing-colon 15:30-15:36
+token 783..790	unclosed-bracket 15:28-15:29	missing-value 15:36-15:37
+token 790..791	unclosed-bracket 15:28-15:29	missing-comma-in-object 15:38-15:45
+token 792..804	unclosed-bracket 15:28-15:29	unexpected-token 15:47-15:48
+token 804..805	unclosed-bracket 15:28-15:29	missing-colon 15:47-15:59
+token 806..811	unclosed-bracket 15:28-15:29	missing-value 15:59-15:60
+token 812..813	unclosed-bracket 15:28-15:29	unclosed-bracket 20:56-20:60
+token 822..828	unclosed-bracket 1:52-1:53	missing-expect 15:67-15:68
+token 829..837	unclosed-bracket 1:52-1:53	missing-decision 16:9-16:15
+token 838..840	unclosed-bracket 1:52-1:53	unexpected-token 16:26-16:32
+token 841..847	unclosed-bracket 1:52-1:53	missing-decision 16:25-16:27
+token 847..848	unclosed-bracket 1:52-1:53	missing-semicolon 16:28-16:34
+token 861..865	unclosed-bracket 1:52-1:53	unexpected-token 17:14-17:24
+token 866..876	unclosed-bracket 1:52-1:53	unexpected-token 17:19-17:29
+token 877..887	unclosed-bracket 1:52-1:53	unexpected-token 17:30-17:33
+token 888..891	unclosed-bracket 1:52-1:53	unexpected-token 17:41-17:47
+token 892..898	unclosed-bracket 1:52-1:53	unexpected-token 17:45-17:49
+token 899..903	unclosed-bracket 1:52-1:53	unexpected-token 17:52-17:57
+token 904..909	unclosed-bracket 1:52-1:53	unexpected-token 17:57-17:65
+token 910..918	unclosed-bracket 1:52-1:53	unexpected-token 17:63-17:67
+token 919..923	unclosed-bracket 1:52-1:53	unexpected-token 17:72-17:77
+token 924..929	unclosed-bracket 1:52-1:53	accepted
+token 929..930	unclosed-bracket 1:52-1:53	missing-semicolon 17:76-17:81
+token 943..947	unclosed-bracket 1:52-1:53	unexpected-token 18:14-18:20
+token 948..954	unclosed-bracket 1:52-1:53	unexpected-token 19:9-19:15
+token 963..969	unclosed-bracket 1:52-1:53	missing-semicolon 18:18-18:24
+token 982..983	unclosed-bracket 1:52-1:53	missing-verify-dash 19:9-19:15
+token 984..992	unclosed-bracket 1:52-1:53	unexpected-token 20:16-20:23
+token 993..1000	unclosed-bracket 1:52-1:53	unexpected-token 20:24-20:25
+token 1000..1001	unclosed-bracket 1:52-1:53	accepted
+token 1001..1012	unclosed-bracket 1:52-1:53	unexpected-token 20:32-20:33
+token 1012..1013	unclosed-bracket 1:52-1:53	mismatched-bracket 20:43-20:44|unmatched-closing-bracket 26:1-26:2
+token 1013..1014	unclosed-bracket 20:43-20:44	unclosed-bracket 20:55-20:59
+token 1015..1017	unclosed-bracket 1:52-1:53	missing-is 20:44-20:45
+token 1018..1024	unclosed-bracket 1:52-1:53	unexpected-token 20:50-20:54
+token 1025..1029	unclosed-bracket 1:52-1:53	unexpected-token 20:56-20:57
+token 1029..1030	unclosed-bracket 1:52-1:53	unexpected-token 22:5-22:13	rust D5 missing-semicolon 20:56-20:60
+token 1036..1044	unclosed-bracket 1:52-1:53	unexpected-token 22:6-22:30
+token 1045..1069	unclosed-bracket 1:52-1:53	missing-scenario-name 22:5-22:13
+token 1078..1082	unclosed-bracket 1:52-1:53	missing-when 22:14-22:38
+token 1083..1090	unclosed-bracket 1:52-1:53	accepted
+token 1091..1092	unclosed-bracket 1:52-1:53	missing-attempts 23:23-23:29|unmatched-closing-bracket 26:1-26:2
+token 1093..1099	unclosed-bracket 23:22-23:23	unexpected-token 23:24-23:25
+token 1099..1100	unclosed-bracket 23:22-23:23	missing-colon 23:24-23:30
+token 1101..1118	unclosed-bracket 23:22-23:23	missing-value 23:30-23:31
+token 1118..1119	unclosed-bracket 23:22-23:23	missing-comma-in-object 23:32-23:49
+token 1120..1126	unclosed-bracket 23:22-23:23	unexpected-token 23:51-23:52
+token 1126..1127	unclosed-bracket 23:22-23:23	missing-colon 23:51-23:57
+token 1128..1137	unclosed-bracket 23:22-23:23	missing-value 23:57-23:58
+token 1138..1139	unclosed-bracket 23:22-23:23	unclosed-bracket 25:73-25:74
+token 1152..1160	unclosed-bracket 1:52-1:53	missing-attempts 23:69-23:70
+token 1161..1169	unclosed-bracket 1:52-1:53	missing-value 24:13-24:21
+token 1170..1172	unclosed-bracket 1:52-1:53	missing-on 24:22-24:30
+token 1173..1193	unclosed-bracket 1:52-1:53	missing-value 24:31-24:33
+token 1202..1208	unclosed-bracket 1:52-1:53	missing-expect 24:34-24:54
+token 1209..1213	unclosed-bracket 1:52-1:53	missing-decision 25:9-25:15
+token 1214..1218	unclosed-bracket 1:52-1:53	unexpected-token 25:22-25:33
+token 1219..1230	unclosed-bracket 1:52-1:53	unexpected-token 25:27-25:28
+token 1231..1232	unclosed-bracket 1:52-1:53	unexpected-token 25:45-25:46|unmatched-closing-bracket 26:1-26:2
+token 1233..1239	unclosed-bracket 25:38-25:39	unexpected-token 25:40-25:41
+token 1239..1240	unclosed-bracket 25:38-25:39	missing-colon 25:40-25:46
+token 1241..1248	unclosed-bracket 25:38-25:39	missing-value 25:46-25:47
+token 1248..1249	unclosed-bracket 25:38-25:39	missing-comma-in-object 25:48-25:55
+token 1250..1257	unclosed-bracket 25:38-25:39	unexpected-token 25:57-25:58
+token 1257..1258	unclosed-bracket 25:38-25:39	missing-colon 25:57-25:64
+token 1259..1265	unclosed-bracket 25:38-25:39	missing-value 25:64-25:65
+token 1266..1267	unclosed-bracket 25:38-25:39	unclosed-bracket 25:66-25:72|missing-semicolon 26:1-26:2
+token 1267..1268	unclosed-bracket 1:52-1:53	missing-semicolon 25:73-25:74
+token 1269..1270	unclosed-bracket 1:52-1:53	nested-requirement 28:1-28:12
+token 1272..1283	accepted	unexpected-token 28:2-28:28
+token 1284..1310	missing-requirement-name 28:1-28:12	missing-requirement-name 28:1-28:12
+token 1311..1312	missing-requirement-brace 28:13-28:39	missing-requirement-brace 28:13-28:39
+token 1317..1322	unclosed-bracket 28:40-28:41	unexpected-token 30:9-30:10
+token 1331..1332	unclosed-bracket 28:40-28:41	missing-given-dash 29:5-29:10
+token 1333..1341	unclosed-bracket 28:40-28:41	unexpected-token 30:12-30:29
+token 1342..1359	unclosed-bracket 28:40-28:41	missing-document-name 30:11-30:19
+token 1368..1369	unclosed-bracket 28:40-28:41	unexpected-token 31:10-31:18
+token 1370..1378	unclosed-bracket 28:40-28:41	unknown-given-item 31:12-31:17
+token 1379..1384	unclosed-bracket 28:40-28:41	unexpected-token 31:20-31:21
+token 1384..1385	unclosed-bracket 28:40-28:41	accepted
+token 1385..1390	unclosed-bracket 28:40-28:41	unexpected-token 31:26-31:27
+token 1390..1391	unclosed-bracket 28:40-28:41	mismatched-bracket 31:31-31:32|unmatched-closing-bracket 36:1-36:2
+token 1391..1392	unclosed-bracket 31:31-31:32	missing-value 31:31-31:32|unclosed-bracket 35:112-35:113
+token 1393..1397	unclosed-bracket 28:40-28:41	missing-maps-to 31:32-31:33
+token 1398..1400	unclosed-bracket 28:40-28:41	missing-to 31:34-31:38
+token 1401..1405	unclosed-bracket 28:40-28:41	missing-value 31:39-31:41|unexpected-token 34:9-34:13	rust D4 missing-value 31:39-31:41
+token 1411..1419	unclosed-bracket 28:40-28:41	unexpected-token 33:6-33:26
+token 1420..1440	unclosed-bracket 28:40-28:41	missing-scenario-name 33:5-33:13
+token 1449..1453	unclosed-bracket 28:40-28:41	missing-when 33:14-33:34
+token 1454..1464	unclosed-bracket 28:40-28:41	missing-value 34:9-34:13
+token 1465..1473	unclosed-bracket 28:40-28:41	missing-attempts 34:14-34:24
+token 1474..1483	unclosed-bracket 28:40-28:41	missing-value 34:25-34:33
+token 1484..1486	unclosed-bracket 28:40-28:41	missing-on 34:34-34:43
+token 1487..1506	unclosed-bracket 28:40-28:41	missing-value 34:44-34:46
+token 1515..1521	unclosed-bracket 28:40-28:41	missing-expect 34:47-34:66
+token 1522..1530	unclosed-bracket 28:40-28:41	missing-decision 35:9-35:15
+token 1531..1533	unclosed-bracket 28:40-28:41	unexpected-token 35:26-35:30
+token 1534..1538	unclosed-bracket 28:40-28:41	missing-decision 35:25-35:27
+token 1538..1539	unclosed-bracket 28:40-28:41	unexpected-token 35:33-35:37
+token 1540..1544	unclosed-bracket 28:40-28:41	unexpected-token 35:35-35:43
+token 1545..1553	unclosed-bracket 28:40-28:41	unexpected-token 35:40-35:48
+token 1554..1562	unclosed-bracket 28:40-28:41	unexpected-token 35:49-35:55
+token 1563..1569	unclosed-bracket 28:40-28:41	unexpected-token 35:58-35:63
+token 1570..1575	unclosed-bracket 28:40-28:41	unexpected-token 35:65-35:66
+token 1576..1577	unclosed-bracket 28:40-28:41	unexpected-token 35:71-35:80|unmatched-closing-bracket 36:1-36:2
+token 1578..1587	unclosed-bracket 35:70-35:71	unexpected-token 35:73-35:75
+token 1588..1590	unclosed-bracket 35:70-35:71	unexpected-token 35:83-35:87
+token 1591..1595	unclosed-bracket 35:70-35:71	unexpected-token 35:86-35:89
+token 1596..1599	unclosed-bracket 35:70-35:71	unexpected-token 35:99-35:101
+token 1600..1607	unclosed-bracket 35:70-35:71	unexpected-token 35:95-35:97
+token 1608..1610	unclosed-bracket 35:70-35:71	unexpected-token 35:103-35:109
+token 1611..1617	unclosed-bracket 35:70-35:71	unexpected-token 35:106-35:107
+token 1618..1619	unclosed-bracket 35:70-35:71	unclosed-bracket 35:105-35:111|missing-semicolon 36:1-36:2	rust D4 unclosed-bracket 35:105-35:111
+token 1619..1620	unclosed-bracket 28:40-28:41	missing-semicolon 35:112-35:113
+token 1621..1622	unclosed-bracket 28:40-28:41	unclosed-bracket 28:40-28:41
+
+=== streams-and-checks.sapltest
+/* Streams of decisions, attribute mocks and checks of calls. */
+requirement "Streams and checks" {
+    given
+        - unanimous strict or abstain errors abstain
+        - secrets { "apiKey": "key" }
+        - configuration "config"
+        - low-latency-mode true
+        - attribute "clock" <time.now> emits "2026-01-01T00:00:00Z"
+        - attribute "role" "alice".<user.role>
+        - function time.dayOfWeek(matching text) maps to error("broken")
+
+    // A scenario with a stream of decisions.
+    scenario "a stream of decisions"
+        when subject "alice" attempts action "read" on resource "file" in environment { "zone": "eu" } with secrets { "token": "t" }
+        expect permit
+        then
+            - attribute "clock" emits "2026-01-02T00:00:00Z"
+        expect
+            - deny 2 times
+            - decision is permit, with resource equals { "id": 1 }
+        verify
+            - attribute <time.now> is called once
+            - function time.dayOfWeek(any) is never called;
+
+    scenario 'text matchers'
+        when "bob" attempts "write" on [1, 2.5, -3, null, undefined, true, false]
+        expect decision with obligation matching object where { "type" is text starting with "log" case-insensitive and "level" is number 3 },
+            with advice containing key "hint" with value matching text with regex "^a",
+            with resource matching array where [ text null-or-blank, boolean true ];
+}<U+000A>
+---
+accepted
+token 65..76	empty-document 2:1-2:1	missing-requirement 2:2-2:22
+token 77..97	missing-requirement-name 2:1-2:12	missing-requirement-name 2:1-2:12
+token 98..99	missing-requirement-brace 2:13-2:33	missing-requirement-brace 2:13-2:33
+token 104..109	unclosed-bracket 2:34-2:35	unexpected-token 4:9-4:10
+token 118..119	unclosed-bracket 2:34-2:35	missing-given-dash 3:5-3:10
+token 120..129	unclosed-bracket 2:34-2:35	unexpected-token 4:12-4:18
+token 130..136	unclosed-bracket 2:34-2:35	accepted
+token 137..139	unclosed-bracket 2:34-2:35	missing-or 4:21-4:27
+token 140..147	unclosed-bracket 2:34-2:35	missing-default-decision 4:28-4:30
+token 148..154	unclosed-bracket 2:34-2:35	unexpected-token 4:40-4:47
+token 155..162	unclosed-bracket 2:34-2:35	unexpected-token 5:9-5:10
+token 171..172	unclosed-bracket 2:34-2:35	unexpected-token 5:10-5:17
+token 173..180	unclosed-bracket 2:34-2:35	unexpected-token 5:12-5:13
+token 181..182	unclosed-bracket 2:34-2:35	missing-object 5:11-5:18|unmatched-closing-bracket 30:1-30:2
+token 183..191	unclosed-bracket 5:19-5:20	unexpected-token 5:21-5:22
+token 191..192	unclosed-bracket 5:19-5:20	missing-colon 5:21-5:29
+token 193..198	unclosed-bracket 5:19-5:20	missing-value 5:29-5:30
+token 199..200	unclosed-bracket 5:19-5:20	unexpected-token 6:9-6:10|unclosed-bracket 23:53-23:59
+token 209..210	unclosed-bracket 2:34-2:35	unexpected-token 6:10-6:23
+token 211..224	unclosed-bracket 2:34-2:35	unexpected-token 6:12-6:20
+token 225..233	unclosed-bracket 2:34-2:35	unexpected-token 7:9-7:10
+token 242..243	unclosed-bracket 2:34-2:35	unexpected-token 7:10-7:26
+token 244..260	unclosed-bracket 2:34-2:35	unexpected-token 7:12-7:16
+token 261..265	unclosed-bracket 2:34-2:35	unexpected-token 8:9-8:10
+token 274..275	unclosed-bracket 2:34-2:35	unexpected-token 8:10-8:19
+token 276..285	unclosed-bracket 2:34-2:35	unexpected-token 8:12-8:19
+token 286..293	unclosed-bracket 2:34-2:35	missing-mock-id 8:11-8:20
+token 294..295	unclosed-bracket 2:34-2:35	missing-angle-bracket 8:21-8:28
+token 295..299	unclosed-bracket 2:34-2:35	unexpected-token 8:30-8:31
+token 299..300	unclosed-bracket 2:34-2:35	accepted
+token 300..303	unclosed-bracket 2:34-2:35	unexpected-token 8:35-8:36
+token 303..304	unclosed-bracket 2:34-2:35	unclosed-attribute 8:35-8:38
+token 305..310	unclosed-bracket 2:34-2:35	unexpected-token 8:41-8:63
+token 311..333	unclosed-bracket 2:34-2:35	missing-value 8:40-8:45
+token 342..343	unclosed-bracket 2:34-2:35	unexpected-token 9:10-9:19
+token 344..353	unclosed-bracket 2:34-2:35	unexpected-token 9:12-9:18
+token 354..360	unclosed-bracket 2:34-2:35	missing-value 9:22-9:29
+token 361..368	unclosed-bracket 2:34-2:35	missing-value 9:21-9:27
+token 368..369	unclosed-bracket 2:34-2:35	unexpected-token 9:35-9:36
+token 369..370	unclosed-bracket 2:34-2:35	missing-angle-bracket 9:35-9:36
+token 370..374	unclosed-bracket 2:34-2:35	unexpected-token 9:37-9:38
+token 374..375	unclosed-bracket 2:34-2:35	accepted
+token 375..379	unclosed-bracket 2:34-2:35	unexpected-token 9:42-9:43
+token 379..380	unclosed-bracket 2:34-2:35	unclosed-attribute 9:42-9:46
+token 389..390	unclosed-bracket 2:34-2:35	unexpected-token 10:10-10:18
+token 391..399	unclosed-bracket 2:34-2:35	unknown-given-item 10:12-10:16
+token 400..404	unclosed-bracket 2:34-2:35	unexpected-token 10:20-10:21
+token 404..405	unclosed-bracket 2:34-2:35	accepted
+token 405..414	unclosed-bracket 2:34-2:35	unexpected-token 10:25-10:26
+token 414..415	unclosed-bracket 2:34-2:35	mismatched-bracket 10:47-10:48|unmatched-closing-bracket 30:1-30:2
+token 415..423	unclosed-bracket 10:34-10:35	missing-value 10:34-10:35
+token 424..428	unclosed-bracket 10:34-10:35	unexpected-token 10:44-10:45
+token 428..429	unclosed-bracket 10:34-10:35	unexpected-token 10:49-10:53|unclosed-bracket 23:53-23:59
+token 430..434	unclosed-bracket 2:34-2:35	missing-maps-to 10:48-10:49
+token 435..437	unclosed-bracket 2:34-2:35	missing-to 10:50-10:54
+token 438..443	unclosed-bracket 2:34-2:35	missing-value 10:55-10:57
+token 443..444	unclosed-bracket 2:34-2:35	mismatched-bracket 10:71-10:72|unmatched-closing-bracket 30:1-30:2
+token 444..452	unclosed-bracket 10:63-10:64	unexpected-token 10:64-10:65
+token 452..453	unclosed-bracket 10:63-10:64	unclosed-bracket 23:53-23:59
+token 505..513	unclosed-bracket 2:34-2:35	unexpected-token 13:6-13:29
+token 514..537	unclosed-bracket 2:34-2:35	missing-scenario-name 13:5-13:13
+token 546..550	unclosed-bracket 2:34-2:35	missing-when 13:14-13:37
+token 551..558	unclosed-bracket 2:34-2:35	accepted
+token 559..566	unclosed-bracket 2:34-2:35	missing-value 14:14-14:21
+token 567..575	unclosed-bracket 2:34-2:35	missing-attempts 14:22-14:29
+token 576..582	unclosed-bracket 2:34-2:35	accepted
+token 583..589	unclosed-bracket 2:34-2:35	missing-value 14:39-14:45
+token 590..592	unclosed-bracket 2:34-2:35	missing-on 14:46-14:52
+token 593..601	unclosed-bracket 2:34-2:35	accepted
+token 602..608	unclosed-bracket 2:34-2:35	missing-value 14:56-14:64
+token 609..611	unclosed-bracket 2:34-2:35	missing-expect 14:65-14:71
+token 612..623	unclosed-bracket 2:34-2:35	accepted
+token 624..625	unclosed-bracket 2:34-2:35	missing-object 14:75-14:86|unmatched-closing-bracket 30:1-30:2
+token 626..632	unclosed-bracket 14:87-14:88	unexpected-token 14:89-14:90
+token 632..633	unclosed-bracket 14:87-14:88	missing-colon 14:89-14:95
+token 634..638	unclosed-bracket 14:87-14:88	missing-value 14:95-14:96
+token 639..640	unclosed-bracket 14:87-14:88	unclosed-bracket 23:53-23:59
+token 641..645	unclosed-bracket 2:34-2:35	missing-expect 14:102-14:103
+token 646..653	unclosed-bracket 2:34-2:35	unexpected-token 14:110-14:111
+token 654..655	unclosed-bracket 2:34-2:35	missing-object 14:109-14:116|unmatched-closing-bracket 30:1-30:2
+token 656..663	unclosed-bracket 14:117-14:118	unexpected-token 14:119-14:120
+token 663..664	unclosed-bracket 14:117-14:118	missing-colon 14:119-14:126
+token 665..668	unclosed-bracket 14:117-14:118	missing-value 14:126-14:127
+token 669..670	unclosed-bracket 14:117-14:118	unclosed-bracket 23:53-23:59
+token 679..685	unclosed-bracket 2:34-2:35	missing-expect 14:132-14:133
+token 686..692	unclosed-bracket 2:34-2:35	missing-decision 15:9-15:15
+token 701..705	unclosed-bracket 2:34-2:35	missing-semicolon 15:16-15:22
+token 718..719	unclosed-bracket 2:34-2:35	missing-then-dash 16:9-16:13
+token 720..729	unclosed-bracket 2:34-2:35	unexpected-token 17:16-17:23
+token 730..737	unclosed-bracket 2:34-2:35	unexpected-token 17:26-17:31
+token 738..743	unclosed-bracket 2:34-2:35	unexpected-token 17:34-17:56
+token 744..766	unclosed-bracket 2:34-2:35	missing-value 17:33-17:38
+token 775..781	unclosed-bracket 2:34-2:35	unexpected-token 19:15-19:19
+token 794..795	unclosed-bracket 2:34-2:35	unexpected-token 19:19-19:20
+token 796..800	unclosed-bracket 2:34-2:35	missing-decision 19:13-19:14
+token 801..802	unclosed-bracket 2:34-2:35	unexpected-token 19:21-19:26
+token 803..808	unclosed-bracket 2:34-2:35	missing-times 19:20-19:21
+token 821..822	unclosed-bracket 2:34-2:35	missing-semicolon 19:22-19:27
+token 823..831	unclosed-bracket 2:34-2:35	missing-decision 20:13-20:14
+token 832..834	unclosed-bracket 2:34-2:35	unexpected-token 20:25-20:31
+token 835..841	unclosed-bracket 2:34-2:35	missing-decision 20:24-20:26
+token 841..842	unclosed-bracket 2:34-2:35	unexpected-token 20:34-20:38
+token 843..847	unclosed-bracket 2:34-2:35	unexpected-token 20:36-20:44
+token 848..856	unclosed-bracket 2:34-2:35	unexpected-token 20:41-20:47
+token 857..863	unclosed-bracket 2:34-2:35	unexpected-token 20:50-20:51
+token 864..865	unclosed-bracket 2:34-2:35	unexpected-token 20:61-20:62|unmatched-closing-bracket 30:1-30:2
+token 866..870	unclosed-bracket 20:56-20:57	unexpected-token 20:58-20:59
+token 870..871	unclosed-bracket 20:56-20:57	missing-colon 20:58-20:62
+token 872..873	unclosed-bracket 20:56-20:57	missing-value 20:62-20:63
+token 874..875	unclosed-bracket 20:56-20:57	unclosed-bracket 23:53-23:59
+token 884..890	unclosed-bracket 2:34-2:35	missing-decision 22:13-22:14
+token 903..904	unclosed-bracket 2:34-2:35	missing-verify-dash 21:9-21:15
+token 905..914	unclosed-bracket 2:34-2:35	unexpected-token 22:16-22:17
+token 915..916	unclosed-bracket 2:34-2:35	missing-angle-bracket 22:15-22:24
+token 916..920	unclosed-bracket 2:34-2:35	unexpected-token 22:26-22:27
+token 920..921	unclosed-bracket 2:34-2:35	accepted
+token 921..924	unclosed-bracket 2:34-2:35	unexpected-token 22:31-22:32
+token 924..925	unclosed-bracket 2:34-2:35	unclosed-attribute 22:31-22:34
+token 926..928	unclosed-bracket 2:34-2:35	missing-is 22:34-22:35
+token 929..935	unclosed-bracket 2:34-2:35	unexpected-token 22:40-22:44
+token 936..940	unclosed-bracket 2:34-2:35	unexpected-token 23:13-23:14
+token 953..954	unclosed-bracket 2:34-2:35	unexpected-token 23:14-23:22
+token 955..963	unclosed-bracket 2:34-2:35	unexpected-token 23:16-23:20
+token 964..968	unclosed-bracket 2:34-2:35	unexpected-token 23:24-23:25
+token 968..969	unclosed-bracket 2:34-2:35	accepted
+token 969..978	unclosed-bracket 2:34-2:35	unexpected-token 23:29-23:30
+token 978..979	unclosed-bracket 2:34-2:35	mismatched-bracket 23:41-23:42|unmatched-closing-bracket 30:1-30:2
+token 979..982	unclosed-bracket 23:38-23:39	accepted
+token 982..983	unclosed-bracket 23:38-23:39	unclosed-bracket 23:52-23:58
+token 984..986	unclosed-bracket 2:34-2:35	missing-is 23:42-23:43
+token 987..992	unclosed-bracket 2:34-2:35	unexpected-token 23:54-23:55
+token 993..999	unclosed-bracket 2:34-2:35	unexpected-token 23:53-23:54
+token 999..1000	unclosed-bracket 2:34-2:35	unexpected-token 25:5-25:13	rust D5 missing-semicolon 23:53-23:59
+token 1006..1014	unclosed-bracket 2:34-2:35	unexpected-token 25:6-25:21
+token 1015..1030	unclosed-bracket 2:34-2:35	missing-scenario-name 25:5-25:13
+token 1039..1043	unclosed-bracket 2:34-2:35	missing-when 25:14-25:29
+token 1044..1049	unclosed-bracket 2:34-2:35	missing-value 26:9-26:13
+token 1050..1058	unclosed-bracket 2:34-2:35	missing-attempts 26:14-26:19
+token 1059..1066	unclosed-bracket 2:34-2:35	missing-value 26:20-26:28
+token 1067..1069	unclosed-bracket 2:34-2:35	missing-on 26:29-26:36
+token 1070..1071	unclosed-bracket 2:34-2:35	mismatched-bracket 26:80-26:81|unmatched-closing-bracket 30:1-30:2
+token 1071..1072	unclosed-bracket 26:40-26:41	missing-value 26:40-26:41
+token 1072..1073	unclosed-bracket 26:40-26:41	missing-comma-in-array 26:41-26:42
+token 1074..1077	unclosed-bracket 26:40-26:41	missing-value 26:42-26:43
+token 1077..1078	unclosed-bracket 26:40-26:41	missing-comma-in-array 26:44-26:47
+token 1079..1081	unclosed-bracket 26:40-26:41	missing-value 26:47-26:48
+token 1081..1082	unclosed-bracket 26:40-26:41	missing-comma-in-array 26:49-26:51
+token 1083..1087	unclosed-bracket 26:40-26:41	missing-value 26:51-26:52
+token 1087..1088	unclosed-bracket 26:40-26:41	missing-comma-in-array 26:53-26:57
+token 1089..1098	unclosed-bracket 26:40-26:41	missing-value 26:57-26:58
+token 1098..1099	unclosed-bracket 26:40-26:41	missing-comma-in-array 26:59-26:68
+token 1100..1104	unclosed-bracket 26:40-26:41	missing-value 26:68-26:69
+token 1104..1105	unclosed-bracket 26:40-26:41	missing-comma-in-array 26:70-26:74
+token 1106..1111	unclosed-bracket 26:40-26:41	trailing-comma 26:74-26:75
+token 1111..1112	unclosed-bracket 26:40-26:41	unclosed-bracket 29:83-29:84
+token 1121..1127	unclosed-bracket 2:34-2:35	missing-expect 26:81-26:82
+token 1128..1136	unclosed-bracket 2:34-2:35	missing-decision 27:9-27:15
+token 1137..1141	unclosed-bracket 2:34-2:35	unexpected-token 27:26-27:36
+token 1142..1152	unclosed-bracket 2:34-2:35	unexpected-token 27:31-27:39
+token 1153..1161	unclosed-bracket 2:34-2:35	unexpected-token 27:42-27:48
+token 1162..1168	unclosed-bracket 2:34-2:35	unexpected-token 27:51-27:56
+token 1169..1174	unclosed-bracket 2:34-2:35	unexpected-token 27:58-27:59
+token 1175..1176	unclosed-bracket 2:34-2:35	unexpected-token 27:64-27:70|unmatched-closing-bracket 30:1-30:2
+token 1177..1183	unclosed-bracket 27:63-27:64	unexpected-token 27:66-27:68
+token 1184..1186	unclosed-bracket 27:63-27:64	unexpected-token 27:73-27:77
+token 1187..1191	unclosed-bracket 27:63-27:64	unexpected-token 27:76-27:84
+token 1192..1200	unclosed-bracket 27:63-27:64	unexpected-token 27:86-27:91
+token 1201..1205	unclosed-bracket 27:63-27:64	unexpected-token 27:90-27:95
+token 1206..1211	unclosed-bracket 27:63-27:64	unexpected-token 27:95-27:111
+token 1212..1228	unclosed-bracket 27:63-27:64	accepted
+token 1229..1232	unclosed-bracket 27:63-27:64	unexpected-token 27:118-27:125
+token 1233..1240	unclosed-bracket 27:63-27:64	unexpected-token 27:122-27:124
+token 1241..1243	unclosed-bracket 27:63-27:64	unexpected-token 27:130-27:136
+token 1244..1250	unclosed-bracket 27:63-27:64	unexpected-token 27:133-27:134
+token 1251..1252	unclosed-bracket 27:63-27:64	accepted
+token 1253..1254	unclosed-bracket 27:63-27:64	unclosed-bracket 29:83-29:84
+token 1254..1255	unclosed-bracket 2:34-2:35	missing-semicolon 27:141-27:142
+token 1268..1272	unclosed-bracket 2:34-2:35	unexpected-token 28:14-28:20
+token 1273..1279	unclosed-bracket 2:34-2:35	unexpected-token 28:19-28:29
+token 1280..1290	unclosed-bracket 2:34-2:35	unexpected-token 28:26-28:29
+token 1291..1294	unclosed-bracket 2:34-2:35	unexpected-token 28:37-28:43
+token 1295..1301	unclosed-bracket 2:34-2:35	unexpected-token 28:41-28:45
+token 1302..1306	unclosed-bracket 2:34-2:35	unexpected-token 28:48-28:53
+token 1307..1312	unclosed-bracket 2:34-2:35	unexpected-token 28:53-28:61
+token 1313..1321	unclosed-bracket 2:34-2:35	unexpected-token 28:59-28:63
+token 1322..1326	unclosed-bracket 2:34-2:35	unexpected-token 28:68-28:72
+token 1327..1331	unclosed-bracket 2:34-2:35	unexpected-token 28:73-28:78
+token 1332..1337	unclosed-bracket 2:34-2:35	unexpected-token 28:78-28:82
+token 1338..1342	unclosed-bracket 2:34-2:35	unexpected-token 28:83-28:84
+token 1342..1343	unclosed-bracket 2:34-2:35	missing-semicolon 28:83-28:87
+token 1356..1360	unclosed-bracket 2:34-2:35	unexpected-token 29:14-29:22
+token 1361..1369	unclosed-bracket 2:34-2:35	unexpected-token 29:19-29:27
+token 1370..1378	unclosed-bracket 2:34-2:35	unexpected-token 29:28-29:33
+token 1379..1384	unclosed-bracket 2:34-2:35	unexpected-token 29:37-29:42
+token 1385..1390	unclosed-bracket 2:34-2:35	unexpected-token 29:43-29:44
+token 1391..1392	unclosed-bracket 2:34-2:35	mismatched-bracket 29:82-29:83|unmatched-closing-bracket 30:1-30:2
+token 1393..1397	unclosed-bracket 29:48-29:49	unexpected-token 29:51-29:64
+token 1398..1411	unclosed-bracket 29:48-29:49	accepted
+token 1411..1412	unclosed-bracket 29:48-29:49	unexpected-token 29:69-29:76
+token 1413..1420	unclosed-bracket 29:48-29:49	unexpected-token 29:71-29:75
+token 1421..1425	unclosed-bracket 29:48-29:49	accepted
+token 1426..1427	unclosed-bracket 29:48-29:49	unclosed-bracket 29:78-29:82
+token 1427..1428	unclosed-bracket 2:34-2:35	missing-semicolon 29:83-29:84
+token 1429..1430	unclosed-bracket 2:34-2:35	unclosed-bracket 2:34-2:35

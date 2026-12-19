@@ -1,0 +1,105 @@
+=== supplementary character before a decision
+requirement "<U+1F600>" { scenario "s" when 1 attempts 2 on 3 expect allow; }
+---
+error 'a' offset=64 line=1 code-points=62 utf-16=63 utf-8=65
+error_end ';' offset=69 line=1 code-points=67 utf-16=68 utf-8=70
+
+=== supplementary characters before an action
+requirement "<U+20000><U+1F600>" { scenario "s" when 1 attempts read on 3 expect permit; }
+---
+error 'r' offset=54 line=1 code-points=49 utf-16=51 utf-8=55
+error_end '<U+0020>' offset=58 line=1 code-points=53 utf-16=55 utf-8=59
+
+=== supplementary character in the requirement name
+requirement "a<U+1F600>b" { scenario "s" when 1 attempts 2 on 3 expect permit; }
+---
+requirement '"' offset=12 line=1 code-points=13 utf-16=13 utf-8=13
+requirement_end '<U+0020>' offset=20 line=1 code-points=18 utf-16=19 utf-8=21
+
+=== supplementary character in the scenario name
+requirement "r" { scenario "a<U+20000>b" when 1 attempts 2 on 3 expect permit; }
+---
+scenario '"' offset=27 line=1 code-points=28 utf-16=28 utf-8=28
+scenario_end '<U+0020>' offset=35 line=1 code-points=33 utf-16=34 utf-8=36
+
+=== a combining accent in a name
+requirement "e<U+0301>" { scenario "s" when 1 attempts 2 on 3 expect permit; }
+---
+requirement '"' offset=12 line=1 code-points=13 utf-16=13 utf-8=13
+requirement_end '<U+0020>' offset=17 line=1 code-points=17 utf-16=17 utf-8=18
+
+=== an accented letter and a tab
+requirement "<U+00E9>" {<U+0009>scenario "s" when 1 attempts 2 on 3 expect permit; }
+---
+scenario '"' offset=28 line=1 code-points=28 utf-16=28 utf-8=29
+scenario_end '<U+0020>' offset=31 line=1 code-points=31 utf-16=31 utf-8=32
+
+=== line feed
+requirement "r" {
+scenario "s" when 1 attempts 2 on 3 expect oops; }
+---
+error 'o' offset=61 line=2 code-points=44 utf-16=44 utf-8=44
+error_end ';' offset=65 line=2 code-points=48 utf-16=48 utf-8=48
+
+=== carriage return
+requirement "r" {<U+000D>scenario "s" when 1 attempts 2 on 3 expect oops; }
+---
+error 'o' offset=61 line=2 code-points=44 utf-16=44 utf-8=44
+error_end ';' offset=65 line=2 code-points=48 utf-16=48 utf-8=48
+
+=== carriage return and line feed
+requirement "r" {<U+000D>
+scenario "s" when 1 attempts 2 on 3 expect oops; }
+---
+error 'o' offset=62 line=2 code-points=44 utf-16=44 utf-8=44
+error_end ';' offset=66 line=2 code-points=48 utf-16=48 utf-8=48
+
+=== mixed line endings
+requirement "r" {<U+000D>
+// xxx<U+000D>/* a
+b */ scenario "s" when 1 attempts 2 on 3 expect oops; }
+---
+error 'o' offset=79 line=4 code-points=49 utf-16=49 utf-8=49
+error_end ';' offset=83 line=4 code-points=53 utf-16=53 utf-8=53
+
+=== name across lines after a comment
+requirement "r" {/*
+*/scenario "a<U+000D>
+<U+1F600><U+000D>b" when 1 attempts 2 on 3 expect permit; }
+---
+scenario '"' offset=31 line=2 code-points=12 utf-16=12 utf-8=12
+scenario_end '<U+0020>' offset=42 line=4 code-points=3 utf-16=3 utf-8=3
+
+=== invalid escape across lines
+requirement "a<U+000D>
+<U+1F600>\q
+---
+error '\' offset=20 line=2 code-points=2 utf-16=3 utf-8=5
+error_end '' offset=22 line=2 code-points=4 utf-16=5 utf-8=7
+
+=== duplicate name across lines
+requirement "r" { scenario "a<U+000D>
+<U+1F600>" when 1 attempts 2 on 3 expect permit; scenario "a<U+000D>
+<U+1F600>" when 1 attempts 2 on 3 expect deny; }
+---
+validation '"' offset=84 line=2 code-points=51 utf-16=52 utf-8=54
+validation_end '<U+0020>' offset=93 line=3 code-points=3 utf-16=4 utf-8=6
+
+=== invalid regular expression across lines
+requirement "r" { scenario "s" when 1 attempts 2 on 3 expect decision with resource matching text with regex "<U+1F600>
+["; }
+---
+validation '"' offset=109 line=1 code-points=110 utf-16=110 utf-8=110
+validation_end ';' offset=117 line=2 code-points=3 utf-16=3 utf-8=3
+
+=== empty document after a comment
+/* <U+1F600> */
+---
+error '' offset=10 line=1 code-points=8 utf-16=9 utf-8=11
+error_end '' offset=10 line=1 code-points=8 utf-16=9 utf-8=11
+
+=== incomplete requirement at end of input
+requirement "<U+1F600>"
+---
+error '"' offset=12 line=1 code-points=13 utf-16=13 utf-8=13
+error_end '' offset=18 line=1 code-points=16 utf-16=17 utf-8=19

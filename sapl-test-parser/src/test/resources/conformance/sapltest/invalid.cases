@@ -1,0 +1,125 @@
+Documents outside the SAPLtest grammar.
+
+=== empty document
+
+---
+empty-document 1:1-1:1
+
+=== missing requirement name
+requirement { scenario "test" when "a" attempts "b" on "c" expect permit; }
+---
+missing-requirement-name 1:1-1:12
+
+=== missing scenario name
+requirement "Test" {
+    scenario when "a" attempts "b" on "c" expect permit;
+}<U+000A>
+---
+missing-scenario-name 2:5-2:13
+
+=== missing when clause
+requirement "Test" {
+    scenario "test" expect permit;
+}<U+000A>
+---
+missing-when 2:14-2:20
+
+=== missing expect clause
+requirement "Test" {
+    scenario "test" when "a" attempts "b" on "c";
+}<U+000A>
+---
+missing-expect 2:46-2:49
+
+=== missing semicolon
+requirement "Test" {
+    scenario "test" when "a" attempts "b" on "c" expect permit
+}<U+000A>
+---
+missing-semicolon 2:57-2:63
+
+=== invalid decision type
+requirement "Test" {
+    scenario "test" when "a" attempts "b" on "c" expect allowed;
+}<U+000A>
+---
+unknown-decision 2:57-2:64
+
+=== incomplete given step
+requirement "Test" {
+    given
+        - function
+    scenario "test" when "a" attempts "b" on "c" expect permit;
+}<U+000A>
+---
+unexpected-token 4:5-4:13
+
+=== unclosed brace in requirement
+requirement "Test" {
+    scenario "test" when "a" attempts "b" on "c" expect permit;<U+000A>
+---
+unclosed-bracket 1:20-1:21
+
+=== unclosed string literal
+requirement "Test {
+    scenario "test" when "a" attempts "b" on "c" expect permit;
+}<U+000A>
+---
+missing-requirement-brace 1:13-2:15
+
+=== invalid combining algorithm
+requirement "Test" {
+    given
+        - invalid-algorithm
+    scenario "test" when "a" attempts "b" on "c" expect permit;
+}<U+000A>
+---
+unknown-given-item 3:11-3:18
+
+=== negative repetition count
+requirement "Test" {
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect
+            - permit -3 times;
+}<U+000A>
+---
+unexpected-token 5:22-5:24
+
+=== decimal repetition count
+requirement "Test" {
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect
+            - permit 2.5 times;
+}<U+000A>
+---
+unexpected-token 5:22-5:25
+
+=== exponential repetition count
+requirement "Test" {
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect
+            - permit 1e2 times;
+}<U+000A>
+---
+unexpected-token 5:22-5:25
+
+=== decimal string length
+requirement "Test" {
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect decision is permit, with resource matching text with length 2.5;
+}<U+000A>
+---
+unexpected-token 4:76-4:79
+
+=== negative string length
+requirement "Test" {
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect decision is permit, with resource matching text with length -5;
+}<U+000A>
+---
+unexpected-token 4:76-4:78

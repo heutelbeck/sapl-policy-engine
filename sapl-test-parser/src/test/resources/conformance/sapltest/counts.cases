@@ -1,0 +1,53 @@
+Counts at the lower and upper bounds of the permitted range.
+
+=== never called
+requirement "Test" {
+    given
+        - function audit.log() maps to true
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect permit
+        verify
+            - function audit.log() is never called;
+}<U+000A>
+---
+accepted
+
+=== called zero times
+requirement "Test" {
+    given
+        - function audit.log() maps to true
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect permit
+        verify
+            - function audit.log() is called 0 times;
+}<U+000A>
+---
+accepted
+
+=== called one time
+requirement "Test" {
+    given
+        - function audit.log() maps to true
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect permit
+        verify
+            - function audit.log() is called 1 times;
+}<U+000A>
+---
+accepted
+
+=== called once
+requirement "Test" {
+    given
+        - function audit.log() maps to true
+    scenario "test"
+        when "a" attempts "b" on "c"
+        expect permit
+        verify
+            - function audit.log() is called once;
+}<U+000A>
+---
+accepted

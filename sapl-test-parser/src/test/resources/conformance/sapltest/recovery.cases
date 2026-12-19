@@ -1,0 +1,75 @@
+Independent mistakes in the same document, in report order.
+
+=== one part
+requirement 'r' { scenario 's' when alice attempts read on 3 expect allow; }
+---
+unquoted-text 1:37-1:42
+
+=== two scenarios
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect bad; scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+unknown-decision 1:62-1:65
+unknown-decision 1:110-1:115
+
+=== two requirements
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect bad; } requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect allow; }
+---
+unknown-decision 1:62-1:65
+unknown-decision 1:130-1:135
+
+=== missing action
+requirement 'r' { scenario 's' when 1 attempts scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+missing-value 1:39-1:47
+missing-on 1:57-1:60
+rust D5
+missing-value 1:39-1:47
+unknown-decision 1:91-1:96
+
+=== missing semicolon
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+missing-semicolon 1:62-1:68
+unknown-decision 1:112-1:117
+
+=== missing semicolon after verify
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect permit verify - function f is called once scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+unexpected-token 1:104-1:112
+rust D5
+missing-semicolon 1:99-1:103
+unknown-decision 1:147-1:152
+
+=== lexer before parser
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect bad ~; scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+unexpected-character 1:66-1:67
+unknown-decision 1:112-1:117
+
+=== brackets before parser
+requirement 'r' { scenario 's' when [1 2 attempts 2 on 3 expect permit; scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+unclosed-bracket 1:65-1:71
+unknown-decision 1:116-1:121
+
+=== unclosed comment
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect bad; /* scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+unknown-decision 1:62-1:65
+unterminated-comment 1:67-1:69
+
+=== unclosed string
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect bad; scenario "t scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+unknown-decision 1:62-1:65
+unterminated-string 1:76-1:130
+
+=== missing brace
+requirement 'r' scenario 's' when 1 attempts 2 on 3 expect bad; scenario 't' when 1 attempts 2 on 3 expect allow; }
+---
+missing-requirement-brace 1:13-1:16
+
+=== unclosed requirement
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect bad; scenario 't' when 1 attempts 2 on 3 expect allow;
+---
+unclosed-bracket 1:17-1:18

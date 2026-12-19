@@ -18,6 +18,7 @@
 package io.sapl.test.grammar.antlr.validation;
 
 import static io.sapl.test.grammar.antlr.validation.SAPLTestSyntaxErrorMessages.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -34,6 +35,7 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -303,16 +305,34 @@ class SAPLTestSyntaxErrorTests {
         assertThat(messages).isNotEmpty().noneMatch(text -> WORDING_OF_THE_PARSER_GENERATOR.matcher(text).find());
     }
 
+    @Test
+    @DisplayName("Mutations cut before a token even after a supplementary character")
+    void whenNameIsSupplementaryThenMutationsKeepCompleteTokens() {
+        val name = "'\uD83D\uDE00'";
+        assertThat(brokenVersionsOf(name + " x")).containsExactly("", " x", name + " ", name + " ");
+    }
+
     /** The document cut before each of its tokens, and the document without each one of its tokens. */
     private static List<String> brokenVersionsOf(String document) {
+        return mutations(document).stream().flatMap(change -> Stream.of(change.cut(), change.removal())).toList();
+    }
+
+    record Mutation(int start, int end, String cut, String removal) {}
+
+    static List<Mutation> mutations(String document) {
         val tokens = new CommonTokenStream(new SAPLTestLexer(CharStreams.fromString(document)));
         tokens.fill();
-        val visible = tokens.getTokens().stream()
-                .filter(token -> token.getChannel() == Token.DEFAULT_CHANNEL && token.getType() != Token.EOF).toList();
-        val broken  = new ArrayList<String>();
-        for (val token : visible) {
-            broken.add(document.substring(0, token.getStartIndex()));
-            broken.add(document.substring(0, token.getStartIndex()) + document.substring(token.getStopIndex() + 1));
+        val broken = new ArrayList<Mutation>();
+        for (val token : tokens.getTokens()) {
+            if (token.getChannel() != Token.DEFAULT_CHANNEL || token.getType() == Token.EOF) {
+                continue;
+            }
+            val start  = document.offsetByCodePoints(0, token.getStartIndex());
+            val end    = document.offsetByCodePoints(start, token.getStopIndex() - token.getStartIndex() + 1);
+            val cut    = document.substring(0, start);
+            val offset = cut.getBytes(UTF_8).length;
+            broken.add(new Mutation(offset, offset + token.getText().getBytes(UTF_8).length, cut,
+                    cut + document.substring(end)));
         }
         return broken;
     }

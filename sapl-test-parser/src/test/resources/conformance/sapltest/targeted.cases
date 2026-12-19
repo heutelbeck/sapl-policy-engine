@@ -1,0 +1,35 @@
+Combining algorithms, missing keywords, and counts in different contexts.
+
+=== missing when after setup
+requirement 'r' { scenario 's' given - document 'a' expect deny; }
+---
+unexpected-token 1:53-1:59
+rust D4
+missing-when 1:49-1:52
+
+=== missing expect after resource
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 deny; }
+---
+missing-expect 1:53-1:54
+
+=== ambiguous spelling
+requirement 'r' { scenario 's' given - documentz 'a' when 1 attempts 2 on 3 expect permit; }
+---
+unknown-given-item 1:40-1:49
+
+=== unexpected end
+requirement
+---
+missing-requirement-name 1:1-1:12
+
+=== unsigned length required
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect decision with resource matching text with length +1; }
+---
+unexpected-token 1:111-1:113
+
+=== unknown stream amount
+requirement 'r' { scenario 's' when 1 attempts 2 on 3 expect - permit twice; }
+---
+unexpected-token 1:71-1:76
+rust D4
+unknown-amount 1:71-1:76

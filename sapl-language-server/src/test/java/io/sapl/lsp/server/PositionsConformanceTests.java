@@ -19,6 +19,7 @@ package io.sapl.lsp.server;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
@@ -35,6 +36,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
 import org.eclipse.lsp4j.CompletionParams;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
@@ -52,6 +55,7 @@ import org.eclipse.lsp4j.TextDocumentItem;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -60,6 +64,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.sapl.compiler.document.DocumentCompiler;
+import io.sapl.lsp.core.DocumentLines;
+import io.sapl.lsp.core.ParsedDocument.ParseError;
+import io.sapl.lsp.sapltest.SAPLTestParsedDocument;
+import io.sapl.test.grammar.antlr.SAPLTestLexer;
+import io.sapl.test.grammar.antlr.SAPLTestParser;
+import io.sapl.test.grammar.antlr.validation.SAPLTestSyntax;
+import io.sapl.test.grammar.antlr.validation.SAPLTestValidator;
 import lombok.val;
 
 /**
@@ -81,14 +93,22 @@ class PositionsConformanceTests {
     private static final Pattern PLACEHOLDER = Pattern.compile("<U\\+([0-9A-F]+)>");
     private static final String  URI         = "file:///policies/positions.sapl";
 
-    private static final List<CorpusCase> CASES = readCases();
+    private static final String           TEST_URI = "file:///policies/positions.sapltest";
+    private static final List<CorpusCase> CASES    = readCases();
 
     @Mock
     private LanguageClient client;
 
-    private record CorpusCase(String origin, String document, List<Mark> marks) {}
+    private record CorpusCase(String origin, String document, List<Mark> marks, boolean saplTest) {}
 
-    private record Mark(String role, String text, int offset, int line, int codePointColumn, int utf16Column) {
+    private record Mark(
+            String role,
+            String text,
+            int offset,
+            int line,
+            int codePointColumn,
+            int utf16Column,
+            int byteColumn) {
 
         Position position() {
             return new Position(line - 1, utf16Column - 1);
@@ -101,7 +121,7 @@ class PositionsConformanceTests {
     @DisplayName("every marked place is found at its line and its column in UTF-16 code units")
     void whenPlaceIsMarkedThenTheLanguageServerFindsItAtItsLineAndColumn(String origin, String document,
             List<Mark> marks) throws ExecutionException, InterruptedException {
-        val server     = open(document);
+        val server     = open(URI, "sapl", document);
         val deviations = new ArrayList<String>();
         for (val mark : marks) {
             val found = foundAt(server, document, mark, marks);
@@ -157,12 +177,13 @@ class PositionsConformanceTests {
         };
     }
 
-    private SAPLLanguageServer open(String document) throws ExecutionException, InterruptedException {
+    private SAPLLanguageServer open(String uri, String language, String document)
+            throws ExecutionException, InterruptedException {
         val server = new SAPLLanguageServer();
         server.connect(client);
         server.initialize(new InitializeParams()).get();
         server.getTextDocumentService()
-                .didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(URI, "sapl", 1, document)));
+                .didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, language, 1, document)));
         return server;
     }
 
@@ -173,12 +194,82 @@ class PositionsConformanceTests {
     }
 
     static Stream<Arguments> cases() {
-        return CASES.stream().map(test -> arguments(test.origin(), test.document(), test.marks()));
+        return CASES.stream().filter(test -> !test.saplTest())
+                .map(test -> arguments(test.origin(), test.document(), test.marks()));
     }
 
     static Stream<Arguments> syntaxErrors() {
-        return CASES.stream().flatMap(test -> test.marks().stream().filter(mark -> "error".equals(mark.role()))
-                .map(mark -> arguments(test.origin(), test.document(), mark.line(), mark.codePointColumn())));
+        return CASES.stream().filter(test -> !test.saplTest())
+                .flatMap(test -> test.marks().stream().filter(mark -> "error".equals(mark.role()))
+                        .map(mark -> arguments(test.origin(), test.document(), mark.line(), mark.codePointColumn())));
+    }
+
+    @Test
+    @DisplayName("The SAPLtest editor applies its document limit in UTF-8 bytes")
+    void whenMultibyteDocumentExceedsTheLimitThenTheGuardMarksItsStart() {
+        val base     = "requirement '\uD83D\uDE00' { scenario 's' when 1 attempts 2 on 3 expect permit; }";
+        val atLimit  = base + " ".repeat(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES - base.getBytes(UTF_8).length);
+        val valid    = new SAPLTestParsedDocument(TEST_URI, atLimit);
+        val tooLarge = new SAPLTestParsedDocument(TEST_URI, atLimit + " ");
+        assertThat(valid.hasErrors()).isFalse();
+        assertThat(tooLarge.getParseErrors()).first()
+                .satisfies(error -> assertThat(error)
+                        .extracting(ParseError::line, ParseError::charPositionInLine, ParseError::offendingSymbol)
+                        .containsExactly(1, 0, ""));
+    }
+
+    static Stream<Arguments> saplTestCases() {
+        return CASES.stream().filter(CorpusCase::saplTest)
+                .map(test -> arguments(test.origin(), test.document(), test.marks()));
+    }
+
+    @MethodSource("saplTestCases")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("SAPLtest names and diagnostics have the same endpoints in the parser and the editor")
+    void whenSaplTestRangeIsMarkedThenBothEndpointsAgree(String origin, String document, List<Mark> marks)
+            throws ExecutionException, InterruptedException {
+        val lines = DocumentLines.of(document);
+        assertThat(marks).as(origin).hasSize(2).allSatisfy(mark -> {
+            val offset = lines.offsetOf(mark.position());
+            val before = lines.line(mark.line() - 1).substring(0, mark.utf16Column() - 1);
+            assertThat(document.substring(0, offset).getBytes(UTF_8)).hasSize(mark.offset());
+            assertThat(document.substring(offset)).startsWith(mark.text());
+            assertThat(before.getBytes(UTF_8)).hasSize(mark.byteColumn() - 1);
+            assertThat(before.codePointCount(0, before.length())).isEqualTo(mark.codePointColumn() - 1);
+        });
+        val start = marks.getFirst();
+        val end   = marks.getLast();
+        assertThat(end.role()).isEqualTo(start.role() + "_end");
+        if ("requirement".equals(start.role()) || "scenario".equals(start.role())) {
+            val parsed      = new SAPLTestParsedDocument(TEST_URI, document);
+            val requirement = parsed.getSaplTestParseTree().requirement(0);
+            val name        = "requirement".equals(start.role()) ? requirement.name : requirement.scenario(0).name;
+            assertThat(name.getStartIndex()).isEqualTo(lines.offsetOf(start.position()));
+            assertThat(name.getStopIndex() + 1).isEqualTo(lines.offsetOf(end.position()));
+        } else {
+            open(TEST_URI, "sapltest", document);
+            assertThat(publishedDiagnostics()).extracting(Diagnostic::getRange)
+                    .contains(new Range(start.position(), end.position()));
+            checkParserRange(document, start, end, lines);
+        }
+    }
+
+    private static void checkParserRange(String document, Mark start, Mark end, DocumentLines lines) {
+        val lexer    = new SAPLTestLexer(CharStreams.fromString(document));
+        val parser   = new SAPLTestParser(new CommonTokenStream(lexer));
+        val reporter = SAPLTestSyntax.attachTo(lexer, parser);
+        val tree     = parser.saplTest();
+        val text     = document.substring(lines.offsetOf(start.position()), lines.offsetOf(end.position()));
+        if ("validation".equals(start.role())) {
+            assertThat(reporter.syntaxErrors()).isEmpty();
+            assertThat(new SAPLTestValidator().validate(tree))
+                    .extracting(e -> e.line(), e -> e.column(), e -> e.offendingText())
+                    .containsExactly(tuple(start.line(), start.codePointColumn(), text));
+        } else {
+            assertThat(start.role()).isEqualTo("error");
+            assertThat(reporter.syntaxErrors()).extracting(e -> e.line(), e -> e.column(), e -> e.offendingText())
+                    .containsExactly(tuple(start.line(), start.codePointColumn(), text));
+        }
     }
 
     private static List<CorpusCase> readCases() {
@@ -215,7 +306,8 @@ class PositionsConformanceTests {
             val written = String.join("\n", Arrays.asList(lines).subList(heading + 1, separator)).stripTrailing();
             val marks   = Arrays.stream(lines, separator + 1, next).filter(line -> !line.isEmpty())
                     .map(line -> mark(line, origin)).toList();
-            cases.add(new CorpusCase(origin, withPlaceholdersReplaced(written), marks));
+            cases.add(
+                    new CorpusCase(origin, withPlaceholdersReplaced(written), marks, name.endsWith("/sapltest.cases")));
             index = next;
         }
         return cases;
@@ -228,7 +320,8 @@ class PositionsConformanceTests {
         }
         return new Mark(matcher.group(1), withPlaceholdersReplaced(matcher.group(2)),
                 Integer.parseInt(matcher.group(3)), Integer.parseInt(matcher.group(4)),
-                Integer.parseInt(matcher.group(5)), Integer.parseInt(matcher.group(6)));
+                Integer.parseInt(matcher.group(5)), Integer.parseInt(matcher.group(6)),
+                Integer.parseInt(matcher.group(7)));
     }
 
     /** A placeholder {@code <U+XXXX>} stands for the character with that code point. */
