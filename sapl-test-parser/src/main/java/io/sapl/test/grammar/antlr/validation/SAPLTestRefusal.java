@@ -68,9 +68,9 @@ final class SAPLTestRefusal {
      * @return what is wrong
      */
     Diagnosis diagnose() {
-        return outsideRequirements().or(this::inHeader).or(this::inGivenItem).or(this::inSubscription)
-                .or(this::inExpectation).or(this::inVerifyStep).or(this::inValue).or(this::atScenarioEnd)
-                .orElseGet(refusal::unexpected);
+        return outsideRequirements().or(this::inHeaderName).or(this::inHeader).or(this::inGivenItem)
+                .or(this::inSubscription).or(this::inExpectation).or(this::inVerifyStep).or(this::inObjectOrArray)
+                .or(this::inValue).or(this::atScenarioEnd).orElseGet(refusal::unexpected);
     }
 
     /** Where a requirement must start. */
@@ -90,8 +90,8 @@ final class SAPLTestRefusal {
         return Optional.empty();
     }
 
-    /** The name and the braces of a requirement, and the name of a scenario. */
-    private Optional<Diagnosis> inHeader() {
+    /** A missing or unquoted name of a requirement or a scenario. */
+    private Optional<Diagnosis> inHeaderName() {
         if (refusal.expectsOnly(STRING) && (refusal.previousIs(REQUIREMENT) || refusal.previousIs(SCENARIO))) {
             val ofRequirement = refusal.previousIs(REQUIREMENT);
             if (isWord(refused)) {
@@ -101,6 +101,11 @@ final class SAPLTestRefusal {
             }
             return refusal.atPrevious(ofRequirement ? ERROR_MISSING_REQUIREMENT_NAME : ERROR_MISSING_SCENARIO_NAME);
         }
+        return Optional.empty();
+    }
+
+    /** The braces of a requirement and the start of a scenario. */
+    private Optional<Diagnosis> inHeader() {
         if (refusal.inRule(SAPLTestParser.RULE_requirement) && refusal.expectsOnly(LBRACE)) {
             // Without its '{' the parser no longer sees where the requirement ends.
             return refusal.atPrevious(ERROR_MISSING_REQUIREMENT_BRACE.formatted(previous.getText()))
@@ -258,8 +263,8 @@ final class SAPLTestRefusal {
         return Optional.empty();
     }
 
-    /** Values: texts, objects and arrays. */
-    private Optional<Diagnosis> inValue() {
+    /** A trailing comma, a missing object or a mistake in an object entry. */
+    private Optional<Diagnosis> inObjectOrArray() {
         val type = refused.getType();
         if ((type == RBRACE || type == RBRACKET) && refusal.previousIs(COMMA)) {
             return refusal.atPrevious(ERROR_TRAILING_COMMA);
@@ -275,7 +280,12 @@ final class SAPLTestRefusal {
         if (atKey && isWord(refused)) {
             return refusal.atRefused(ERROR_UNQUOTED_OBJECT_KEY.formatted(refused.getText()));
         }
-        if (expected.contains(COMMA) && startsAValue(type)) {
+        return Optional.empty();
+    }
+
+    /** A missing comma before a value, an unquoted text or a missing value. */
+    private Optional<Diagnosis> inValue() {
+        if (expected.contains(COMMA) && startsAValue(refused.getType())) {
             if (refusal.inRule(SAPLTestParser.RULE_objectValue)) {
                 return refusal.atPrevious(ERROR_MISSING_COMMA_IN_OBJECT);
             }

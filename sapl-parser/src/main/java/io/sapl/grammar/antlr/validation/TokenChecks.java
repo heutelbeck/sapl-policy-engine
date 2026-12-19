@@ -95,7 +95,7 @@ class TokenChecks {
             return part(current, both, ERROR_NUMBER_WITH_LETTERS.formatted(both));
         }
         if (current.getType() == NUMBER && following.getType() == NUMBER && "0".equals(current.getText())) {
-            val literal = leadingZeroLiteral(tokens, index);
+            val literal = leadingZeroLiteral(tokens, index, current);
             return part(current, literal, ERROR_LEADING_ZERO.formatted(withoutLeadingZeros(literal)));
         }
         if (current.getType() == NUMBER && following.getType() == DOT && !keyFollows(tokens.at(index + 2), following)) {
@@ -127,9 +127,9 @@ class TokenChecks {
     }
 
     /** The numbers that follow each other directly from a position, as written. */
-    private static String leadingZeroLiteral(DocumentTokens tokens, int index) {
-        val literal = new StringBuilder(tokens.at(index).getText());
-        var current = tokens.at(index);
+    private static String leadingZeroLiteral(DocumentTokens tokens, int index, Token first) {
+        val literal = new StringBuilder(first.getText());
+        var current = first;
         var next    = tokens.at(index + 1);
         while (next != null && next.getType() == NUMBER && adjacent(current, next)) {
             literal.append(next.getText());

@@ -195,7 +195,7 @@ class LexerErrors {
             } else if (enclosure.escaped().indexOf(escape) >= 0) {
                 offset += 2;
             } else if (escape == '\n' || escape == '\r') {
-                break;
+                return at(start, line, column, text.stripTrailing(), enclosure.unclosed());
             } else {
                 val written = text.substring(offset, offset + 2);
                 return atEscape(indexesOf(text, offset, inCodeUnits), start, line, column, written,

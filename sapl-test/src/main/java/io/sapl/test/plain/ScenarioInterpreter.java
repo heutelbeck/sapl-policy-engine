@@ -29,6 +29,7 @@ import io.sapl.test.MockingFunctionBroker.ArgumentMatchers;
 import io.sapl.test.SaplTestFixture;
 import io.sapl.test.TestFailure.Part;
 import io.sapl.test.TestFailureError;
+import io.sapl.test.coverage.TestCoverageRecord;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.*;
 import io.sapl.test.verification.MockVerificationError;
@@ -182,7 +183,7 @@ public class ScenarioInterpreter {
                     testResult.coverage());
         } catch (TestFailureError e) {
             val duration = Duration.ofNanos(System.nanoTime() - startTime);
-            val coverage = decisionResult != null ? decisionResult.getCoverageRecord() : null;
+            val coverage = coverageOf(decisionResult);
             if (e.failure().isExpectationFailure()) {
                 return ScenarioResult.failed(testDoc.id(), requirementName, scenarioName, duration, e.getMessage(),
                         e.failure(), coverage);
@@ -190,9 +191,15 @@ public class ScenarioInterpreter {
             return ScenarioResult.error(testDoc.id(), requirementName, scenarioName, duration, e, coverage);
         } catch (AssertionError | Exception e) {
             val duration = Duration.ofNanos(System.nanoTime() - startTime);
-            val coverage = decisionResult != null ? decisionResult.getCoverageRecord() : null;
+            val coverage = coverageOf(decisionResult);
             return ScenarioResult.error(testDoc.id(), requirementName, scenarioName, duration, e, coverage);
         }
+    }
+
+    /** The coverage collected before the scenario failed, if available. */
+    @Nullable
+    private static TestCoverageRecord coverageOf(SaplTestFixture.@Nullable DecisionResult decisionResult) {
+        return decisionResult != null ? decisionResult.getCoverageRecord() : null;
     }
 
     /**

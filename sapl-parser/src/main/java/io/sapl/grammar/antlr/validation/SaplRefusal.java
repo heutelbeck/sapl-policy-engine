@@ -84,13 +84,13 @@ final class SaplRefusal {
         if (beforeThePolicy()) {
             return atRefused(ERROR_MISSING_POLICY_HEADER);
         }
-        return wrongInHeader().or(this::wrongInVariableDefinition).or(this::wrongInObject).or(this::wrongInStep)
-                .or(this::wrongAfterConditions).or(this::wrongAtStartOfStatement).or(this::operatorReadAsTwoTokens)
-                .or(this::wrongInPlaceOfValue).or(this::wrongAfterValue);
+        return unquotedPolicyName().or(this::wrongInHeader).or(this::wrongInVariableDefinition).or(this::wrongInObject)
+                .or(this::wrongInStep).or(this::wrongAfterConditions).or(this::wrongAtStartOfStatement)
+                .or(this::operatorReadAsTwoTokens).or(this::wrongInPlaceOfValue).or(this::wrongAfterValue);
     }
 
-    /** A wrong token in the header of a policy or a policy set, or in an import. */
-    private Optional<Diagnosis> wrongInHeader() {
+    /** An unquoted name of a policy or a policy set. */
+    private Optional<Diagnosis> unquotedPolicyName() {
         val type = refused.getType();
         if (type == ID && expectsOnly(STRING) && previousIs(POLICY)) {
             return atRefused(ERROR_UNQUOTED_POLICY_NAME.formatted(refused.getText()));
@@ -98,6 +98,12 @@ final class SaplRefusal {
         if (type == ID && expectsOnly(STRING) && previousIs(SET)) {
             return atRefused(ERROR_UNQUOTED_POLICY_SET_NAME.formatted(refused.getText()));
         }
+        return Optional.empty();
+    }
+
+    /** A wrong token in the effect, the combining algorithm or an import. */
+    private Optional<Diagnosis> wrongInHeader() {
+        val type = refused.getType();
         if (type == ID && expectsOnly(PERMIT, DENY, SUSPEND)) {
             return closestDecision(refused.getText())
                     .map(decision -> diagnosis(refused, ERROR_UNKNOWN_EFFECT.formatted(refused.getText(), decision)));

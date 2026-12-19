@@ -65,8 +65,7 @@ class SaplTokens {
                 }
             } else if (isPathElement(token.getType())) {
                 start = current;
-                val before = current > 0 ? visible.get(current - 1) : null;
-                if (before == null || (before.getType() != DOT && before.getType() != DOTDOT)) {
+                if (startsPath(visible, current)) {
                     return start;
                 }
                 current -= 2;
@@ -75,6 +74,12 @@ class SaplTokens {
             }
         }
         return start;
+    }
+
+    /** Whether a path element stands without a preceding dot or double dot. */
+    private static boolean startsPath(List<Token> visible, int current) {
+        val before = current > 0 ? visible.get(current - 1) : null;
+        return before == null || (before.getType() != DOT && before.getType() != DOTDOT);
     }
 
     private static boolean continuesPathBefore(Token before, Token opening) {
