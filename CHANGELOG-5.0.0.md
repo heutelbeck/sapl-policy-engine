@@ -198,6 +198,7 @@
 - The HTTP client requests short-lived credentials once per decision.
 - Concurrent requests on a client share a single token refresh.
 - A disconnected HTTP decision stream discards an unfinished event.
+- The remote HTTP client strips one leading UTF-8 byte order mark from a decision stream and returns `INDETERMINATE` for a JSON `null` event.
 - The HTTP client accepts streaming decisions only with the text/event-stream media type.
 - Malformed UTF-8 in a decision event fails closed instead of changing the resource.
 - The HTTP client limits each complete event to 256 KiB including comments and framing.

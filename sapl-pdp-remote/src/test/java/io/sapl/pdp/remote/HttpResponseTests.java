@@ -166,11 +166,34 @@ class HttpResponseTests {
         StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
     }
 
+    @Test
+    @DisplayName("A leading UTF-8 byte order mark can span chunks of the first event")
+    void whenStreamStartsWithByteOrderMarkThenReadFirstDecision() {
+        server.enqueue(response("text/event-stream", "").setChunkedBody("\uFEFF" + EVENT, 1));
+        val decisions = client.decide(REQUEST);
+        StepVerifier.create(decisions).expectNext(AuthorizationDecision.PERMIT).thenCancel().verify(WAIT);
+    }
+
+    @Test
+    @DisplayName("A null update revokes a permit and ends the failed connection")
+    void whenDecisionIsJsonNullThenFailClosedBeforeAnyLaterDecision() {
+        val deny = """
+                data: {"decision":"DENY"}
+
+                """;
+        server.enqueue(response("text/event-stream", EVENT + "data: null\n\n" + deny));
+        val decisions = client.decide(REQUEST);
+        StepVerifier.create(decisions).expectNext(AuthorizationDecision.PERMIT, INDETERMINATE).expectError()
+                .verify(WAIT);
+    }
+
     static Stream<Arguments> invalidStreams() {
         val media     = "text/event-stream";
         val malformed = new Buffer().writeUtf8("""
                 data: {"decision":"PERMIT","resource":"\s""").writeByte(255).writeUtf8("\"}\n\n");
         return Stream.of(arguments("truncated line", response(media, EVENT.stripTrailing())),
+                arguments("second byte order mark", response(media, "\uFEFF\uFEFF" + EVENT)),
+                arguments("byte order mark after a comment", response(media, ": alive\n\n\uFEFF" + EVENT)),
                 arguments("truncated event", response(media, EVENT.stripTrailing() + "\n")),
                 arguments("plain", response("text/plain", EVENT)),
                 arguments("missing type", new MockResponse().setBody(EVENT)),

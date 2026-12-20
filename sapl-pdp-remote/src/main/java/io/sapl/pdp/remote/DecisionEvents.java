@@ -23,6 +23,7 @@ import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.util.Arrays;
 
 import org.springframework.core.codec.DecodingException;
 import org.springframework.http.ResponseEntity;
@@ -34,13 +35,17 @@ import tools.jackson.databind.ObjectReader;
 
 /** Reads complete events on demand. A partial event at EOF cannot carry a decision. */
 final class DecisionEvents<T> {
-    static final String ERROR_EVENT_SIZE = "The event exceeds the decision size limit.";
-    static final String ERROR_MEDIA_TYPE = "The decision response must be an event stream.";
-    static final String ERROR_UTF8       = "The decision event is not valid UTF-8.";
-    static final int    MAX_EVENT_BYTES  = 256 * 1024;
+    static final String         ERROR_EVENT_SIZE    = "The event exceeds the decision size limit.";
+    static final String         ERROR_MEDIA_TYPE    = "The decision response must be an event stream.";
+    static final String         ERROR_NULL_DECISION = "The decision event must not contain JSON null.";
+    static final String         ERROR_UTF8          = "The decision event is not valid UTF-8.";
+    static final int            MAX_EVENT_BYTES     = 256 * 1024;
+    private static final byte[] BYTE_ORDER_MARK     = "\uFEFF".getBytes(UTF_8);
 
     private final ObjectReader          reader;
     private final ByteArrayOutputStream event     = new ByteArrayOutputStream();
+    private boolean                     atStart   = true;
+    private int                         eventBytes;
     private boolean                     afterCarriageReturn;
     private boolean                     lineEmpty = true;
 
@@ -67,6 +72,7 @@ final class DecisionEvents<T> {
                 if (endsEvent(chunk.get())) {
                     sink.next(decode());
                     event.reset();
+                    eventBytes = 0;
                     return;
                 }
             }
@@ -80,11 +86,20 @@ final class DecisionEvents<T> {
         if (skip) {
             return false;
         }
-        if (event.size() == MAX_EVENT_BYTES) {
+        if (++eventBytes > MAX_EVENT_BYTES) {
             throw new DecodingException(ERROR_EVENT_SIZE);
         }
         val end = afterCarriageReturn || next == '\n';
         event.write(end ? '\n' : next);
+        // A mark can span chunks and counts towards the limit even on an otherwise empty line.
+        if (atStart && (end || event.size() == BYTE_ORDER_MARK.length)) {
+            atStart = false;
+            if (Arrays.equals(event.toByteArray(), BYTE_ORDER_MARK)) {
+                event.reset();
+                lineEmpty = true;
+                return false;
+            }
+        }
         val complete = end && lineEmpty;
         lineEmpty = end;
         return complete;
@@ -98,7 +113,11 @@ final class DecisionEvents<T> {
                     .forEach(line -> data.append(line, line.startsWith("data: ") ? 6 : 5, line.length()).append('\n'));
             val result = ServerSentEvent.<T>builder();
             if (!data.isEmpty()) {
-                result.data(reader.readValue(data.toString()));
+                val decision = reader.<T>readValue(data.toString());
+                if (decision == null) {
+                    throw new DecodingException(ERROR_NULL_DECISION);
+                }
+                result.data(decision);
             }
             return result.build();
         } catch (CharacterCodingException e) {
