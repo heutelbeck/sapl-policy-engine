@@ -24,13 +24,10 @@ import io.sapl.pdp.configuration.bundle.BundleSignatureException;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.monitor.FileAlterationListenerAdaptor;
-import org.apache.commons.io.monitor.FileAlterationMonitor;
-import org.apache.commons.io.monitor.FileAlterationObserver;
 
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -79,21 +76,15 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
 
     private static final String BUNDLE_EXTENSION = ".saplbundle";
 
-    private static final long POLL_INTERVAL_MS        = 500;
-    private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
+    static final String ERROR_FAILED_TO_LOAD_BUNDLE   = "Failed to load bundle '{}': {}";
+    static final String ERROR_FAILED_TO_LOAD_BUNDLES  = "Failed to load bundles from directory.";
+    static final String ERROR_FAILED_TO_RELOAD_BUNDLE = "Failed to reload bundle: {}.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY   = "Bundle path is not a directory.";
+    static final String ERROR_SECURITY_POLICY_NULL    = "Security policy must not be null.";
 
-    static final String ERROR_FAILED_TO_FORCE_STOP_FILE_MONITOR = "Failed to force stop file monitor.";
-    static final String ERROR_FAILED_TO_LOAD_BUNDLE             = "Failed to load bundle '{}': {}";
-    static final String ERROR_FAILED_TO_LOAD_BUNDLES            = "Failed to load bundles from directory.";
-    static final String ERROR_FAILED_TO_RELOAD_BUNDLE           = "Failed to reload bundle: {}.";
-    static final String ERROR_FAILED_TO_START_FILE_MONITOR      = "Failed to start file monitor for bundle directory.";
-    static final String ERROR_PATH_IS_NOT_DIRECTORY             = "Bundle path is not a directory.";
-    static final String ERROR_SECURITY_POLICY_NULL              = "Security policy must not be null.";
-
-    static final String WARN_BUNDLE_INVALID_NAME      = "Skipping bundle with invalid name: {}.";
-    static final String WARN_BUNDLE_WITHOUT_FILENAME  = "Skipping bundle with no filename: {}.";
-    static final String WARN_FILE_MONITOR_STOP_FAILED = "Error stopping file monitor, attempting interrupt.";
-    static final String WARN_NO_BUNDLES_SIGNED        = """
+    static final String WARN_BUNDLE_INVALID_NAME     = "Skipping bundle with invalid name: {}.";
+    static final String WARN_BUNDLE_WITHOUT_FILENAME = "Skipping bundle with no filename: {}.";
+    static final String WARN_NO_BUNDLES_SIGNED       = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \
             Health status: DOWN. All decisions: INDETERMINATE. \
@@ -102,7 +93,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle -k signing.pem \
             Then configure the public key in application.yml: \
             io.sapl.pdp.embedded.bundleSecurity.publicKeyPath=signing.pub""";
-    static final String WARN_NO_BUNDLES_UNSIGNED      = """
+    static final String WARN_NO_BUNDLES_UNSIGNED     = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \
             Health status: DOWN. All decisions: INDETERMINATE. \
@@ -110,12 +101,12 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle \
             Signature verification is disabled. \
             For production, enable signing with: sapl-node bundle keygen -o signing""";
-    static final String WARN_SUBSCRIBER_THREW         = "Configuration subscriber threw on event {}: {}";
+    static final String WARN_SUBSCRIBER_THREW        = "Configuration subscriber threw on event {}: {}";
 
-    private final Path                  directoryPath;
-    private final BundleSecurityPolicy  securityPolicy;
-    private final FileAlterationMonitor monitor;
-    private final SourceSubscriptions   subscribers = new SourceSubscriptions();
+    private final Path                 directoryPath;
+    private final BundleSecurityPolicy securityPolicy;
+    private final DirectoryMonitor     monitor;
+    private final SourceSubscriptions  subscribers = new SourceSubscriptions();
 
     /**
      * Creates a source for the specified bundle directory.
@@ -133,7 +124,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
 
         this.directoryPath  = PdpIdValidator.resolveHomeFolderIfPresent(directoryPath).toAbsolutePath().normalize();
         this.securityPolicy = securityPolicy;
-        this.monitor        = new FileAlterationMonitor(POLL_INTERVAL_MS);
+        this.monitor        = new DirectoryMonitor(this.directoryPath, this::isBundleFile, this::onScan);
     }
 
     @Override
@@ -151,7 +142,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     @Override
     public void close() {
         if (subscribers.close()) {
-            stopMonitorSafely();
+            monitor.close();
             log.debug("Closed bundle configuration source.");
         }
     }
@@ -164,9 +155,9 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     private void activate() {
         log.info("Loading PDP configurations from bundle directory: '{}'.", directoryPath);
         validateDirectory();
-        val observer = observer();
+        monitor.initialize();
         loadInitialBundles();
-        startFileMonitor(observer);
+        monitor.start();
     }
 
     private void emit(ConfigurationEvent event) {
@@ -252,80 +243,33 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         }
     }
 
-    private FileAlterationObserver observer() {
-        try {
-            return DirectoryObservers.observe(directoryPath, this::isBundleFile, new BundleChangeListener());
-        } catch (Exception e) {
-            throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR, e);
+    private boolean isBundleFile(Path file, BasicFileAttributes attributes) {
+        return attributes.isRegularFile() && file.getFileName().toString().endsWith(BUNDLE_EXTENSION);
+    }
+
+    private void onScan(DirectoryMonitor.Listing previous, DirectoryMonitor.Listing current) {
+        if (previous != null) {
+            current.forEachChange(previous, this::bundleChanged);
         }
     }
 
-    private void startFileMonitor(FileAlterationObserver observer) {
-        try {
-            DirectoryObservers.start(monitor, observer);
-            log.debug("Started file monitoring on bundle directory: {}.", directoryPath);
-        } catch (Exception e) {
-            throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR, e);
+    private void bundleChanged(String name, boolean present) {
+        if (isClosed()) {
+            return;
         }
-    }
-
-    private boolean isBundleFile(File file) {
-        return file.isFile() && file.getName().endsWith(BUNDLE_EXTENSION);
-    }
-
-    private void stopMonitorSafely() {
-        try {
-            monitor.stop(MONITOR_STOP_TIMEOUT_MS);
-        } catch (Exception e) {
-            log.warn(WARN_FILE_MONITOR_STOP_FAILED, e);
+        val path = directoryPath.resolve(name);
+        if (present) {
             try {
-                Thread.currentThread().interrupt();
-                monitor.stop(0);
-            } catch (Exception e2) {
-                log.error(ERROR_FAILED_TO_FORCE_STOP_FILE_MONITOR, e2);
+                loadBundle(path);
+            } catch (Exception | Error e) {
+                log.error(ERROR_FAILED_TO_RELOAD_BUNDLE, name, e);
             }
-        }
-    }
-
-    /**
-     * Listener for bundle file changes in the watched directory.
-     */
-    private class BundleChangeListener extends FileAlterationListenerAdaptor {
-
-        @Override
-        public void onFileCreate(File file) {
-            handleBundleChange(file);
-        }
-
-        @Override
-        public void onFileChange(File file) {
-            handleBundleChange(file);
-        }
-
-        @Override
-        public void onFileDelete(File file) {
-            if (subscribers.isClosed()) {
-                return;
-            }
-            val pdpId = derivePdpIdFromBundleName(file.toPath());
-            if (pdpId != null && PdpIdValidator.isValidPdpId(pdpId)) {
+        } else {
+            val pdpId = derivePdpIdFromBundleName(path);
+            if (PdpIdValidator.isValidPdpId(pdpId)) {
                 emit(new ConfigurationEvent.ConfigurationRemoved(pdpId));
                 log.info("Removed configuration for deleted bundle '{}'.", pdpId);
             }
         }
-
-        private void handleBundleChange(File file) {
-            if (subscribers.isClosed()) {
-                return;
-            }
-            val bundlePath = file.toPath();
-            log.debug("Detected bundle change: {}.", bundlePath.getFileName());
-            try {
-                loadBundle(bundlePath);
-            } catch (Exception | Error e) {
-                log.error(ERROR_FAILED_TO_RELOAD_BUNDLE, bundlePath.getFileName(), e);
-            }
-        }
     }
-
 }

@@ -191,6 +191,7 @@
 
 ## Fixes and improvements
 
+- Directory sources stop cleanly even during the first delivery. Temporary listing failures keep the last configuration active. A missing directory causes one removal, and a returning directory or tenant loads again once.
 - Closing a configuration source releases listeners even if registration is still in progress.
 - Policy documents follow relative file names in UTF-16 order unless the caller supplies an explicit order. Directory provenance retains every file name for identical policies.
 - Configuration errors use the same digits and decimal point in every locale.
