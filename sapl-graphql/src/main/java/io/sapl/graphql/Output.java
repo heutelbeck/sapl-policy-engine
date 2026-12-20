@@ -60,20 +60,22 @@ final class Output {
         units += UNITS_PER_VALUE;
         if (!check.require(units <= MAX_OUTPUT_UNITS, ERROR_LIMIT))
             return;
-        if (value instanceof ArrayValue array) {
-            array.forEach(this::measure);
-        } else if (value instanceof ObjectValue object) {
-            object.forEach((key, item) -> {
-                charge(key.getBytes(UTF_8).length);
-                measure(item);
-            });
-        } else {
-            charge(switch (value) {
-            case TextValue(String text)         -> text.getBytes(UTF_8).length;
-            case NumberValue(BigDecimal number) -> number.stripTrailingZeros().toPlainString().length();
-            default                             -> 0;
-            });
+        switch (value) {
+        case ArrayValue array   -> array.forEach(this::measure);
+        case ObjectValue object -> object.forEach((key, item) -> {
+                                charge(key.getBytes(UTF_8).length);
+                                measure(item);
+                            });
+        default                 -> charge(scalarBytes(value));
         }
+    }
+
+    private static int scalarBytes(Value value) {
+        return switch (value) {
+        case TextValue(String text)         -> text.getBytes(UTF_8).length;
+        case NumberValue(BigDecimal number) -> number.stripTrailingZeros().toPlainString().length();
+        default                             -> 0;
+        };
     }
 
     Value finish(Value result) {
