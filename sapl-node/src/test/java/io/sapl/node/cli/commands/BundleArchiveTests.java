@@ -27,9 +27,11 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.ByteBuffer;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import lombok.val;
 import picocli.CommandLine;
@@ -83,6 +86,7 @@ class BundleArchiveTests {
                 arguments("invalid UTF-8 name",
                         ByteBuffer.wrap(valid.clone()).put(central + ZipEntry.CENHDR, (byte) 0xff).array()),
                 arguments("incorrect size", changed(valid, central + ZipEntry.CENLEN)),
+                arguments("incorrect ZIP64 size", extendedDirectoryEntry(PERMIT.length + 1)),
                 arguments("incorrect checksum", changed(valid, central + ZipEntry.CENCRC)),
                 arguments("incorrect local offset", changed(valid, central + ZipEntry.CENOFF)),
                 arguments("incorrect count", changed(valid, end + ZipEntry.ENDTOT)),
@@ -120,9 +124,36 @@ class BundleArchiveTests {
         assertThat(err.toString()).isEmpty();
     }
 
+    @ValueSource(strings = { "stored", "ZIP64 end", "ZIP64 entry" })
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Stored entries with comments and small ZIP64 bundles retain their contents")
+    void whenArchiveIsValidThenUnpackPreservesTheText(String format) throws IOException {
+        val bundle = switch (format) {
+                   case "stored"    -> storedWithComments();
+                   case "ZIP64 end" -> withZip64End();
+                   default          ->
+                       Files.write(directory.resolve("entry.saplbundle"), extendedDirectoryEntry(PERMIT.length));
+                   };
+        val output = directory.resolve("out");
+        assertThat(command.execute("unpack", "-b", bundle.toString(), "-o", output.toString())).as("%s", err).isZero();
+        assertThat(Files.readAllBytes(output.resolve(POLICY))).containsExactly(PERMIT);
+    }
+
     @Test
-    @DisplayName("An uncompressed entry with a comment unpacks with its original contents")
-    void whenStoredEntryHasACommentThenUnpackPreservesTheText() throws IOException {
+    @DisplayName("The entry count in the ZIP64 end record must match the directory")
+    void whenZip64CountDisagreesThenInspectionFails() throws IOException {
+        val bundle = withZip64End();
+        val bytes  = ByteBuffer.wrap(Files.readAllBytes(bundle)).order(LITTLE_ENDIAN);
+        val end    = bytes.limit() - ZipEntry.ENDHDR;
+        val end64  = bytes.getInt(end + ZipEntry.ENDOFF) + bytes.getInt(end + ZipEntry.ENDSIZ);
+        bytes.putLong(end64 + 32, 2);
+        Files.write(bundle, bytes.array());
+        assertThat(command.execute("inspect", "-b", bundle.toString())).isEqualTo(1);
+        assertThat(err.toString()).contains(BundleZipDirectory.ERROR_INCONSISTENT);
+        assertThat(out.toString()).isEmpty();
+    }
+
+    private Path storedWithComments() throws IOException {
         val bundle   = directory.resolve("stored.saplbundle");
         val checksum = new CRC32();
         checksum.update(PERMIT);
@@ -136,9 +167,32 @@ class BundleArchiveTests {
             zip.putNextEntry(entry);
             zip.write(PERMIT);
         }
-        val output = directory.resolve("out");
-        assertThat(command.execute("unpack", "-b", bundle.toString(), "-o", output.toString())).isZero();
-        assertThat(Files.readAllBytes(output.resolve(POLICY))).containsExactly(PERMIT);
+        return bundle;
+    }
+
+    // Encode the sizes and local offset in a ZIP64 extra field even though they fit in 32 bits.
+    private static byte[] extendedDirectoryEntry(long size) throws IOException {
+        val original  = archive(POLICY, PERMIT);
+        val end       = original.length - ZipEntry.ENDHDR;
+        val extraSize = 2 * Short.BYTES + 3 * Long.BYTES;
+        val bytes     = ByteBuffer.allocate(original.length + extraSize).order(LITTLE_ENDIAN);
+        bytes.put(original, 0, end);
+        val central = ByteBuffer.wrap(original).order(LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF);
+        bytes.putShort((short) 1).putShort((short) (3 * Long.BYTES));
+        bytes.putLong(size).putLong(bytes.getInt(central + ZipEntry.CENSIZ)).putLong(0);
+        bytes.putInt(central + ZipEntry.CENLEN, -1).putInt(central + ZipEntry.CENSIZ, -1);
+        bytes.putInt(central + ZipEntry.CENOFF, -1).putShort(central + ZipEntry.CENEXT, (short) extraSize);
+        bytes.put(original, end, ZipEntry.ENDHDR);
+        bytes.putInt(end + extraSize + ZipEntry.ENDSIZ, end + extraSize - central);
+        return bytes.array();
+    }
+
+    private Path withZip64End() throws IOException {
+        val bundle = directory.resolve("extended.saplbundle");
+        try (val zip = FileSystems.newFileSystem(bundle, Map.of("create", "true", "forceZIP64End", "true"))) {
+            Files.write(zip.getPath(POLICY), PERMIT);
+        }
+        return bundle;
     }
 
     private static byte[] changed(byte[] original, int offset) {
