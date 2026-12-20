@@ -17,11 +17,18 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import lombok.val;
 
-import static io.sapl.api.model.Value.error;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
-/** Retains the first failure. Readers stop consuming input after rejection. */
+import static io.sapl.api.model.Value.*;
+
+/** A failed read stops the current walk. Independent validation findings can accumulate. */
 final class Check {
     static final String ERROR_DIRECTIVE   = "A GraphQL directive is used incorrectly.";
     static final String ERROR_DUPLICATE   = "GraphQL names must be unique in this scope.";
@@ -37,9 +44,10 @@ final class Check {
     static final String ERROR_VARIABLE    = "A GraphQL variable definition or use is invalid.";
     static final String ERROR_WEIGHTS     = "The GraphQL field weights are invalid.";
 
-    private static final int MAX_WORK = 200_000;
-    private String           failure;
-    private int              work;
+    private static final int  MAX_WORK = 200_000;
+    private final Set<String> errors   = new LinkedHashSet<>();
+    private String            failure;
+    private int               work;
 
     boolean charge(int count) {
         if (!ok())
@@ -62,7 +70,32 @@ final class Check {
         return failure == null;
     }
 
-    ErrorValue failure() {
-        return error(failure);
+    void report(String message) {
+        errors.add(message);
+    }
+
+    boolean valid() {
+        return ok() && errors.isEmpty();
+    }
+
+    // Only a completed read can supply facts. A resource failure always discards them.
+    void collectValidationError() {
+        if (failure != null && !ERROR_LIMIT.equals(failure) && !ERROR_NUMBER.equals(failure)) {
+            if (ERROR_SYNTAX.equals(failure))
+                errors.clear();
+            report(failure);
+            failure = null;
+        }
+    }
+
+    Map<String, Value> status() {
+        val fields = new TreeMap<String, Value>();
+        fields.put("isValid", of(valid()));
+        fields.put("errors", ok() ? ofArray(errors.stream().<Value>map(Value::of).toList()) : ofArray(of(failure)));
+        return fields;
+    }
+
+    ObjectValue failure() {
+        return ofObject(status());
     }
 }

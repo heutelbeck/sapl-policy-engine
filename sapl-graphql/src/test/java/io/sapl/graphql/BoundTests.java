@@ -17,7 +17,6 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -32,7 +31,9 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.Value.of;
+import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.GraphQLLibrary.*;
+import static io.sapl.graphql.RequestTests.invalid;
 import static io.sapl.graphql.Lexer.MAX_INPUT_BYTES;
 import static io.sapl.graphql.Output.MAX_EXPONENT_MAGNITUDE;
 import static io.sapl.graphql.Parser.MAX_LIST_LEVELS;
@@ -45,7 +46,7 @@ class BoundTests {
     @DisplayName("A concise literal cannot expand into an oversized numeric report")
     void whenManyLargeExponentsThenRejectOutput() {
         val query = "{" + "...F ".repeat(1200) + "} fragment F on Query{x(v:1e" + MAX_EXPONENT_MAGNITUDE + ")}";
-        assertThat(analyzeQuery(of(query))).isInstanceOf(ErrorValue.class);
+        assertThat(analyzeQuery(of(query))).isEqualTo(invalid(ERROR_LIMIT));
     }
 
     @Test
@@ -74,7 +75,7 @@ class BoundTests {
     @Test
     @DisplayName("Oversized SDL is rejected even when all excess bytes are comments")
     void whenSchemaExceedsByteLimitThenNoRegistryIsReturned() {
-        assertThat(parseSchema(of("type Query{x:Int}#" + "x".repeat(MAX_INPUT_BYTES)))).isInstanceOf(ErrorValue.class);
+        assertThat(parseSchema(of("type Query{x:Int}#" + "x".repeat(MAX_INPUT_BYTES)))).isEqualTo(invalid(ERROR_LIMIT));
     }
 
     static Stream<Arguments> documents() {
@@ -90,10 +91,11 @@ class BoundTests {
     void whenDocumentIsTruncatedThenRejectEveryIncompletePrefix(String name, boolean schema, String source) {
         for (int i = 0; i < source.length(); i++) {
             val prefix = of(source.substring(0, i));
-            assertThat(schema ? parseSchema(prefix) : analyzeQuery(prefix)).as(name).isInstanceOf(ErrorValue.class);
+            assertThat((ObjectValue) (schema ? parseSchema(prefix) : analyzeQuery(prefix))).as(name)
+                    .containsEntry("isValid", Value.FALSE);
         }
-        assertThat(schema ? parseSchema(of(source)) : analyzeQuery(of(source))).as(name)
-                .isInstanceOf(ObjectValue.class);
+        assertThat((ObjectValue) (schema ? parseSchema(of(source)) : analyzeQuery(of(source)))).as(name)
+                .containsEntry("isValid", Value.TRUE);
     }
 
     @Test
@@ -102,7 +104,8 @@ class BoundTests {
         assertThat(List.of(isExecutable(null), validateQuery(null, of("")), validateQuery(of(""), null)))
                 .containsOnly(Value.FALSE);
         assertThat(List.of(analyzeQuery(null), analyzeQuery(of(""), null), parseSchema(null),
-                complexity(null, of(""), Value.EMPTY_OBJECT), complexity(of(""), of(""), null),
-                analyzeQuery(of("{x}#\uD800")))).allMatch(ErrorValue.class::isInstance);
+                complexity(null, of(""), Value.EMPTY_OBJECT), complexity(of(""), of(""), null)))
+                .containsOnly(Value.error(ERROR_INPUT));
+        assertThat(analyzeQuery(of("{x}#\uD800"))).isEqualTo(invalid(ERROR_SYNTAX));
     }
 }

@@ -29,12 +29,12 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
-import static io.sapl.api.model.Value.error;
-import static io.sapl.api.model.Value.of;
-import static io.sapl.api.model.Value.ofJson;
-import static io.sapl.graphql.Check.ERROR_LIMIT;
+import static io.sapl.api.model.Value.*;
+import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.GraphQLLibrary.*;
 import static io.sapl.graphql.Inspection.MAX_EXPANDED_SELECTIONS;
 import static io.sapl.graphql.Lexer.*;
@@ -92,15 +92,39 @@ class RequestTests {
     }
 
     private static void assertAnswer(Case scenario) {
-        val name   = scenario.name();
-        val result = scenario.evaluate();
-        if ("error: limit".equals(scenario.expected()))
-            assertThat(result).as(name).isEqualTo(error(ERROR_LIMIT));
-        else if (scenario.expected().startsWith("error: "))
-            assertThat(result).as(name).isInstanceOf(ErrorValue.class);
-        else
-            assertThat(result).as(name).isNotInstanceOf(ErrorValue.class)
-                    .isEqualTo(ofJson(scenario.expected().substring("value: ".length())));
+        val expected = ofJson(scenario.expected().substring("value: ".length()));
+        assertThat(scenario.evaluate()).as(scenario.name()).isEqualTo(resolveMessages(expected));
+    }
+
+    private static Value resolveMessages(Value expected) {
+        if (!(expected instanceof ObjectValue report) || !(report.get("errors") instanceof ArrayValue codes))
+            return expected;
+        val fields = new TreeMap<String, Value>(report);
+        fields.put("errors", ofArray(codes.stream().map(RequestTests::message).toList()));
+        return ofObject(fields);
+    }
+
+    private static Value message(Value code) {
+        return of(switch (((TextValue) code).value()) {
+        case "ERROR_DIRECTIVE"   -> ERROR_DIRECTIVE;
+        case "ERROR_DUPLICATE"   -> ERROR_DUPLICATE;
+        case "ERROR_FIELD"       -> ERROR_FIELD;
+        case "ERROR_FRAGMENT"    -> ERROR_FRAGMENT;
+        case "ERROR_INPUT"       -> ERROR_INPUT;
+        case "ERROR_LIMIT"       -> ERROR_LIMIT;
+        case "ERROR_NUMBER"      -> ERROR_NUMBER;
+        case "ERROR_OPERATION"   -> ERROR_OPERATION;
+        case "ERROR_SCHEMA"      -> ERROR_SCHEMA;
+        case "ERROR_SYNTAX"      -> ERROR_SYNTAX;
+        case "ERROR_UNSUPPORTED" -> ERROR_UNSUPPORTED;
+        case "ERROR_VARIABLE"    -> ERROR_VARIABLE;
+        case "ERROR_WEIGHTS"     -> ERROR_WEIGHTS;
+        default                  -> throw new AssertionError(code);
+        });
+    }
+
+    static Value invalid(String message) {
+        return ofObject(Map.of("isValid", FALSE, "errors", ofArray(of(message))));
     }
 
     @Test
@@ -131,9 +155,10 @@ class RequestTests {
                         "{x(a:" + "[".repeat(MAX_VALUE_LEVELS) + "0" + "]".repeat(MAX_VALUE_LEVELS) + ")}",
                         "{x(a:" + "[".repeat(MAX_VALUE_LEVELS + 1) + "0" + "]".repeat(MAX_VALUE_LEVELS + 1) + ")}"),
                 arguments("list types",
-                        "query Q($x:" + "[".repeat(MAX_LIST_LEVELS) + "Int" + "]".repeat(MAX_LIST_LEVELS) + "){x}",
+                        "query Q($x:" + "[".repeat(MAX_LIST_LEVELS) + "Int" + "]".repeat(MAX_LIST_LEVELS)
+                                + "){x(a:$x)}",
                         "query Q($x:" + "[".repeat(MAX_LIST_LEVELS + 1) + "Int" + "]".repeat(MAX_LIST_LEVELS + 1)
-                                + "){x}"));
+                                + "){x(a:$x)}"));
     }
 
     private static String repeated(int count, String data) {
@@ -144,8 +169,9 @@ class RequestTests {
     @DisplayName("Inspection bounds are inclusive")
     @ParameterizedTest(name = "{0}")
     void whenRequestCrossesBoundThenFailsWithoutPartialFacts(String name, String accepted, String rejected) {
-        assertThat(analyzeQuery(of(accepted))).as(name).isInstanceOf(ObjectValue.class);
-        assertThat(analyzeQuery(of(rejected))).as(name).isInstanceOf(ErrorValue.class);
+        assertThat((ObjectValue) analyzeQuery(of(accepted))).as(name).containsEntry("isValid", TRUE)
+                .containsEntry("errors", EMPTY_ARRAY);
+        assertThat(analyzeQuery(of(rejected))).as(name).isEqualTo(invalid(ERROR_LIMIT));
     }
 
     @Test
@@ -162,6 +188,6 @@ class RequestTests {
         for (int i = 0; i < 20; i++)
             query.append(" fragment F%s on Query { ...F%s ...F%s }".formatted(i, i + 1, i + 1));
         query.append(" fragment F20 on Query { secret }");
-        assertThat(analyzeQuery(of(query.toString()))).isInstanceOf(ErrorValue.class);
+        assertThat(analyzeQuery(of(query.toString()))).isEqualTo(invalid(ERROR_LIMIT));
     }
 }

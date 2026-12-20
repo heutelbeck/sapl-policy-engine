@@ -116,7 +116,7 @@ class DifferentialTests {
     @DisplayName("SDL declarations must form a valid schema")
     @ParameterizedTest(name = "{0}")
     void whenCheckingSchemaThenAgreesOnTypeSafety(String name, String source) {
-        val actual    = parseSchema(of(source)) instanceof ObjectValue;
+        val actual    = TRUE.equals(((ObjectValue) parseSchema(of(source))).get("isValid"));
         val reference = accepted(source);
         if (STRICT_SCHEMAS.contains(name)) {
             assertThat(List.of(actual, reference)).as(name).containsExactly(false, true);

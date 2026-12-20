@@ -52,8 +52,10 @@ final class Validation {
 
     static Schema checkedSchema(String source, Check check) {
         val schema = new Schema(source, check);
-        if (check.ok())
+        if (check.valid()) {
             new Validation(schema, check).schema(schema.roots(), schema.directives(), schema.applications());
+            check.collectValidationError();
+        }
         return schema;
     }
 
@@ -350,6 +352,7 @@ final class Validation {
                 arguments(fields, definition.inputs(), level + 1, definition.oneOf());
         }
         case Items ignored         -> check.require(false, ERROR_INPUT);
+        case Repeated ignored      -> check.require(false, ERROR_DUPLICATE);
         case Variable ignored      -> check.require(false, ERROR_VARIABLE);
         }
     }
@@ -419,7 +422,7 @@ final class Validation {
             }
             case Spread spread -> {
                 selectionDirectives(spread.directives(), "FRAGMENT_SPREAD", prefix);
-                val fragment = doc.fragments().get(spread.name());
+                val fragment = doc.fragments().get(spread.name()).getFirst();
                 directives(fragment.directives(), "FRAGMENT_DEFINITION");
                 overlap(parent, fragment.condition());
                 selections(doc, fragment.selections(), fragment.condition(), prefix, multiplier);

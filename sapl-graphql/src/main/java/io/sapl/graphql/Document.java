@@ -21,7 +21,7 @@ import io.sapl.api.model.Value;
 import java.util.List;
 import java.util.Map;
 
-record Document(List<Operation> operations, Map<String, Fragment> fragments) {
+record Document(List<Operation> operations, Map<String, List<Fragment>> fragments) {
     static String path(String parent, String name) {
         return parent.isEmpty() ? name : parent + "." + name;
     }
@@ -32,6 +32,7 @@ record Document(List<Operation> operations, Map<String, Fragment> fragments) {
             String kind,
             String name,
             Map<String, Input> variables,
+            boolean ambiguousVariables,
             List<Directive> directives,
             List<Selection> selections) {}
 
@@ -44,6 +45,7 @@ record Document(List<Operation> operations, Map<String, Fragment> fragments) {
     record Directive(String name, Map<String, Literal> arguments) {}
 
     sealed interface Selection permits Field, Spread, Inline {
+        List<Directive> directives();
     }
 
     record Field(
@@ -61,7 +63,7 @@ record Document(List<Operation> operations, Map<String, Fragment> fragments) {
 
     record Inline(String condition, List<Directive> directives, List<Selection> children) implements Selection {}
 
-    sealed interface Literal permits Scalar, Numeric, Variable, Symbol, Items, Fields {
+    sealed interface Literal permits Scalar, Numeric, Variable, Symbol, Items, Fields, Repeated {
     }
 
     record Scalar(Value value) implements Literal {}
@@ -77,6 +79,8 @@ record Document(List<Operation> operations, Map<String, Fragment> fragments) {
     record Symbol(String name) implements Literal {}
 
     record Items(List<Literal> values) implements Literal {}
+
+    record Repeated(List<Literal> values) implements Literal {}
 
     record Fields(Map<String, Literal> values) implements Literal {}
 }

@@ -1,397 +1,398 @@
 A schema must have distinct object roots and a closed, well-typed registry.
+Error names in errors refer to the library message constants.
 
 === scalar field
 graphql.parseSchema
 "type Query { x: Int }"
 ---
-value: {"valid":true,"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === declarations for authorization
 graphql.parseSchema
 "schema {query:Root} directive @auth(role:Role!) repeatable on FIELD_DEFINITION | FIELD enum Role {USER ADMIN} input Filter {role:Role=USER} scalar Date type Root {events(filter:Filter):[Date!]! @auth(role:ADMIN)}"
 ---
-value: {"valid":true,"roots":{"query":"Root"},"types":{"Role":{"kind":"enum","fields":{},"inputs":{},"values":["ADMIN","USER"],"members":[]},"Filter":{"kind":"input","fields":{},"inputs":{"role":{"type":"Role","default":{"$enum":"USER"}}},"values":[],"members":[]},"Date":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Root":{"kind":"type","fields":{"events":{"type":"[Date!]!","arguments":{"filter":{"type":"Filter"}}}},"inputs":{},"values":[],"members":[]}},"directives":{"auth":{"arguments":{"role":{"type":"Role!"}},"repeatable":true,"locations":["FIELD","FIELD_DEFINITION"]}},"applications":{"Root.events":[{"name":"auth","arguments":{"role":{"$enum":"ADMIN"}}}]}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Root"},"types":{"Role":{"kind":"enum","fields":{},"inputs":{},"values":["ADMIN","USER"],"members":[]},"Filter":{"kind":"input","fields":{},"inputs":{"role":{"type":"Role","default":{"$enum":"USER"}}},"values":[],"members":[]},"Date":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Root":{"kind":"type","fields":{"events":{"type":"[Date!]!","arguments":{"filter":{"type":"Filter"}}}},"inputs":{},"values":[],"members":[]}},"directives":{"auth":{"arguments":{"role":{"type":"Role!"}},"repeatable":true,"locations":["FIELD","FIELD_DEFINITION"]}},"applications":{"Root.events":[{"name":"auth","arguments":{"role":{"$enum":"ADMIN"}}}]}}
 
 === empty schema
 graphql.parseSchema
 ""
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === no query root
 graphql.parseSchema
 "type Test{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{},"types":{"Test":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === invalid default root
 graphql.parseSchema
 "enum Query { VAL }"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"enum","fields":{},"inputs":{},"values":["VAL"],"members":[]}},"directives":{},"applications":{}}
 
 === non object mutation
 graphql.parseSchema
 "type Query{x:Int} scalar Mutation"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query","mutation":"Mutation"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Mutation":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === explicit root missing query
 graphql.parseSchema
 "schema {mutation:Query} type Query{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"mutation":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === shared operation roots
 graphql.parseSchema
 "schema{query:Query mutation:Query} type Query{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query","mutation":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === duplicate root
 graphql.parseSchema
 "schema{query:Query query:Query} type Query{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === multiple schema definitions
 graphql.parseSchema
 "schema{query:Query} schema{mutation:M} type M{x:Int} type Query{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"M":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === empty object
 graphql.parseSchema
 "type Query{}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === missing field type
 graphql.parseSchema
 "type Query{x:}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === unknown output
 graphql.parseSchema
 "type Query{x:Missing}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Missing","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === unknown argument
 graphql.parseSchema
 "type Query{x(a:Missing):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Missing"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === invalid output
 graphql.parseSchema
 "input A {x:Int} type Query{x:A}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"A","arguments":{}}},"inputs":{},"values":[],"members":[]},"A":{"kind":"input","fields":{},"inputs":{"x":{"type":"Int"}},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === invalid input
 graphql.parseSchema
 "type Query{x(a:Query):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_INPUT"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Query"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === duplicate type
 graphql.parseSchema
 "type Query { x: Int }type Query { x: Int }"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
 
 === duplicate field
 graphql.parseSchema
 "type Query{x:Int x:String}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
 
 === duplicate argument
 graphql.parseSchema
 "type Query{x(a:Int a:Int):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
 
 === duplicate enum value
 graphql.parseSchema
 "type Query { x: Int }enum E{A A}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
 
 === reserved enum value
 graphql.parseSchema
 "type Query { x: Int }enum E{true}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === reserved type
 graphql.parseSchema
 "type Query { x: Int }type __T{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"__T":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === reserved field
 graphql.parseSchema
 "type Query{__x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"__x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === reserved argument
 graphql.parseSchema
 "type Query{x(__a:Int):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"__a":{"type":"Int"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === redefined scalar
 graphql.parseSchema
 "type Query { x: Int }scalar Int"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === malformed wrapper
 graphql.parseSchema
 "type Query{x:[Int!!]}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === required self cycle
 graphql.parseSchema
 "type Query { x: Int }input A{a:A!}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"A":{"kind":"input","fields":{},"inputs":{"a":{"type":"A!"}},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === required mutual cycle
 graphql.parseSchema
 "type Query { x: Int }input A{b:B!} input B{a:A!}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"A":{"kind":"input","fields":{},"inputs":{"b":{"type":"B!"}},"values":[],"members":[]},"B":{"kind":"input","fields":{},"inputs":{"a":{"type":"A!"}},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === default cycle
 graphql.parseSchema
 "type Query { x: Int }input A{a:A={}}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"A":{"kind":"input","fields":{},"inputs":{"a":{"type":"A","default":{}}},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === invalid default
 graphql.parseSchema
 "type Query{x(a:Int=\"3\"):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_INPUT"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Int","default":"3"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === non-null default is null
 graphql.parseSchema
 "type Query{x(a:Int!=null):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_INPUT"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Int!","default":null}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === required one of
 graphql.parseSchema
 "type Query { x: Int }input Pick @oneOf{x:Int!}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Pick":{"kind":"input","fields":{},"inputs":{"x":{"type":"Int!"}},"values":[],"members":[]}},"directives":{},"applications":{"Pick":[{"name":"oneOf","arguments":{}}]}}
 
 === default on one of
 graphql.parseSchema
 "type Query { x: Int }input Pick @oneOf{x:Int=1}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Pick":{"kind":"input","fields":{},"inputs":{"x":{"type":"Int","default":1}},"values":[],"members":[]}},"directives":{},"applications":{"Pick":[{"name":"oneOf","arguments":{}}]}}
 
 === duplicate input field
 graphql.parseSchema
 "type Query { x: Int }input A{a:Int a:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
 
 === undefined directive
 graphql.parseSchema
 "type Query{x:Int @auth}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Query.x":[{"name":"auth","arguments":{}}]}}
 
 === invalid location
 graphql.parseSchema
 "type Query { x: Int }directive @d on NOT_A_LOCATION"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === duplicate location
 graphql.parseSchema
 "type Query { x: Int }directive @d on FIELD|FIELD"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
 
 === duplicate directive
 graphql.parseSchema
 "type Query { x: Int }directive @d on FIELD directive @d on QUERY"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}}}
 
 === built in override
 graphql.parseSchema
 "type Query { x: Int }directive @skip on FIELD"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}}}
 
 === directive argument cycle
 graphql.parseSchema
 "type Query { x: Int }directive @d(a:Int @d) on ARGUMENT_DEFINITION"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{"a":{"type":"Int"}},"repeatable":false,"locations":["ARGUMENT_DEFINITION"]}},"applications":{"@d(a:)":[{"name":"d","arguments":{}}]}}
 
 === directive input cycle
 graphql.parseSchema
 "type Query { x: Int }enum Role @d{A} directive @d(a:Role) on ENUM"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Role":{"kind":"enum","fields":{},"inputs":{},"values":["A"],"members":[]}},"directives":{"d":{"arguments":{"a":{"type":"Role"}},"repeatable":false,"locations":["ENUM"]}},"applications":{"Role":[{"name":"d","arguments":{}}]}}
 
 === directive application missing argument
 graphql.parseSchema
 "directive @d(a:Int!) on OBJECT type Query @d{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_INPUT"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{"a":{"type":"Int!"}},"repeatable":false,"locations":["OBJECT"]}},"applications":{"Query":[{"name":"d","arguments":{}}]}}
 
 === deprecated required input
 graphql.parseSchema
 "type Query{x(a:Int! @deprecated):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Int!"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Query.x(a:)":[{"name":"deprecated","arguments":{}}]}}
 
 === directive on wrong location
 graphql.parseSchema
 "type Query @skip(if:true){x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Query":[{"name":"skip","arguments":{"if":true}}]}}
 
 === union scalar
 graphql.parseSchema
 "type Query { x: Int }union U = Int"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"U":{"kind":"union","fields":{},"inputs":{},"values":[],"members":["Int"]}},"directives":{},"applications":{}}
 
 === union duplicate
 graphql.parseSchema
 "type Query { x: Int }union U = Query | Query"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"U":{"kind":"union","fields":{},"inputs":{},"values":[],"members":["Query"]}},"directives":{},"applications":{}}
 
 === not an interface
 graphql.parseSchema
 "type Query implements A {x:Int} type A{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":["A"]},"A":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === missing interface field
 graphql.parseSchema
 "type Query implements A{x:Int} interface A{y:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":["A"]},"A":{"kind":"interface","fields":{"y":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === interface return mismatch
 graphql.parseSchema
 "type Query implements A{x:Int} interface A{x:String}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":["A"]},"A":{"kind":"interface","fields":{"x":{"type":"String","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === interface parameter mismatch
 graphql.parseSchema
 "type Query implements A{x(a:Int):Int} interface A{x(a:Float):Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Int"}}}},"inputs":{},"values":[],"members":["A"]},"A":{"kind":"interface","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Float"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === extra mandatory argument
 graphql.parseSchema
 "type Query implements A{x(a:Int!):Int} interface A{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Int!"}}}},"inputs":{},"values":[],"members":["A"]},"A":{"kind":"interface","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === implementation alone deprecated
 graphql.parseSchema
 "type Query implements A{x:Int @deprecated} interface A{x:Int}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":["A"]},"A":{"kind":"interface","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Query.x":[{"name":"deprecated","arguments":{}}]}}
 
 === custom scalar argument
 graphql.parseSchema
 "scalar Date type Query{x(a:Date):Int}"
 ---
-value: {"valid":true,"roots":{"query":"Query"},"types":{"Date":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Date"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Date":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Date"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === schema extension
 graphql.parseSchema
 "type Query { x: Int }extend type Query{y:Int}"
 ---
-value: {"valid":true,"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}},"y":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}},"y":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === query mixed with schema
 graphql.parseSchema
 "type Query { x: Int }{x}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === directive applications are keyed by coordinate
 graphql.parseSchema
 "directive @scope(v:String) on SCHEMA | OBJECT schema @scope {query:Root} type Root @scope(v:\"staff\"){x(n:Int @deprecated):Int @deprecated(reason:\"old\")}"
 ---
-value: {"valid":true,"roots":{"query":"Root"},"types":{"Root":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"n":{"type":"Int"}}}},"inputs":{},"values":[],"members":[]}},"directives":{"scope":{"arguments":{"v":{"type":"String"}},"repeatable":false,"locations":["OBJECT","SCHEMA"]}},"applications":{"":[{"name":"scope","arguments":{}}],"Root":[{"name":"scope","arguments":{"v":"staff"}}],"Root.x":[{"name":"deprecated","arguments":{"reason":"old"}}],"Root.x(n:)":[{"name":"deprecated","arguments":{}}]}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Root"},"types":{"Root":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"n":{"type":"Int"}}}},"inputs":{},"values":[],"members":[]}},"directives":{"scope":{"arguments":{"v":{"type":"String"}},"repeatable":false,"locations":["OBJECT","SCHEMA"]}},"applications":{"":[{"name":"scope","arguments":{}}],"Root":[{"name":"scope","arguments":{"v":"staff"}}],"Root.x":[{"name":"deprecated","arguments":{"reason":"old"}}],"Root.x(n:)":[{"name":"deprecated","arguments":{}}]}}
 
 === external scalar specification
 graphql.parseSchema
 "type Query{x:Int} scalar Time @specifiedBy(url:\"https://example.org/time\")"
 ---
-value: {"valid":true,"roots":{"query":"Query"},"types":{"Time":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Time":[{"name":"specifiedBy","arguments":{"url":"https://example.org/time"}}]}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Time":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Time":[{"name":"specifiedBy","arguments":{"url":"https://example.org/time"}}]}}
 
 === directive argument references itself
 graphql.parseSchema
 "type Query{x:Int} directive @flag(n:Int @flag) on ARGUMENT_DEFINITION"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"flag":{"arguments":{"n":{"type":"Int"}},"repeatable":false,"locations":["ARGUMENT_DEFINITION"]}},"applications":{"@flag(n:)":[{"name":"flag","arguments":{}}]}}
 
 === reserved enum name
 graphql.parseSchema
 "type Query{x:Int} enum E { __HIDDEN }"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"E":{"kind":"enum","fields":{},"inputs":{},"values":["__HIDDEN"],"members":[]}},"directives":{},"applications":{}}
 
 === reserved input name
 graphql.parseSchema
 "type Query{x:Int} input F { __n:Int }"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"F":{"kind":"input","fields":{},"inputs":{"__n":{"type":"Int"}},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === unknown type on unreferenced field
 graphql.parseSchema
 "type Query{x:Int} type Extra { x:Missing }"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Extra":{"kind":"type","fields":{"x":{"type":"Missing","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === directive default type mismatch
 graphql.parseSchema
 "type Query{x:Int} directive @flag(b:Boolean=1) on FIELD"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_INPUT"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"flag":{"arguments":{"b":{"type":"Boolean","default":1}},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
 
 === union member is interface
 graphql.parseSchema
 "type Query{x:Int} interface N { id:ID } union U=N"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"N":{"kind":"interface","fields":{"id":{"type":"ID","arguments":{}}},"inputs":{},"values":[],"members":[]},"U":{"kind":"union","fields":{},"inputs":{},"values":[],"members":["N"]}},"directives":{},"applications":{}}
 
 === invalid object declared as scalar name
 graphql.parseSchema
 "type Query{x:Int} type Int {k:String}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"type","fields":{"k":{"type":"String","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === missing directive target
 graphql.parseSchema
 "type Query{x:Int} directive @flag on"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
 === bad non null wrapper
 graphql.parseSchema
 "type Query{x:Int} input I { n: [Int]!! }"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}

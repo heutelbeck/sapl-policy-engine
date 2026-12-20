@@ -73,6 +73,8 @@ final class Schema {
     private final Check                      check;
     private final List<Directive>            applications  = new ArrayList<>();
 
+    private final Set<String> unavailable = new HashSet<>();
+
     record FieldType(String type, Map<String, Input> arguments, List<Directive> directives) {}
 
     record DirectiveType(
@@ -108,7 +110,8 @@ final class Schema {
         val builtins = new Parser(BUILTINS, check);
         while (builtins.eat("directive"))
             directive(builtins, true);
-        val parser     = new Parser(source, check);
+        val parser = new Parser(source, check);
+        check.require(!parser.done(), ERROR_SYNTAX);
         val extensions = new Extensions();
         while (!parser.done()) {
             val described = parser.description();
@@ -119,15 +122,19 @@ final class Schema {
                 val kind = parser.name();
                 switch (kind) {
                 case "schema"    -> {
-                    check.require(roots.isEmpty(), ERROR_DUPLICATE);
+                    if (!roots.isEmpty())
+                        omit(ERROR_DUPLICATE, "roots");
                     rootTypes(parser, roots, applications, false);
                 }
                 case "directive" -> directive(parser, false);
                 default          -> {
                     val name = parser.name();
-                    check.require(!name.startsWith("__"), ERROR_SCHEMA);
-                    check.require(!builtin(name), ERROR_UNSUPPORTED);
+                    if (name.startsWith("__"))
+                        check.report(ERROR_SCHEMA);
+                    if (builtin(name))
+                        check.report(ERROR_UNSUPPORTED);
                     parser.insert(types, name, readType(parser, kind));
+                    checkTypeKeys(parser);
                 }
                 }
             }
@@ -138,9 +145,21 @@ final class Schema {
                     roots.put(name.toLowerCase(Locale.ROOT), name);
             }
         }
-        if (check.ok())
+        if (check.ok()) {
+            if (parser.ambiguousApplications())
+                omit(ERROR_DUPLICATE, "applications");
             extensions.apply(parser);
-        parser.unique();
+        }
+    }
+
+    private void omit(String error, String... fields) {
+        check.report(error);
+        Collections.addAll(unavailable, fields);
+    }
+
+    private void checkTypeKeys(Parser parser) {
+        if (parser.takeDuplicates())
+            omit(ERROR_DUPLICATE, "types", "applications");
     }
 
     // Resolve against all base definitions before validating the assembled schema.
@@ -164,23 +183,29 @@ final class Schema {
             default          -> {
                 val name = parser.name();
                 val type = readType(parser, kind);
-                check.require(
-                        !type.oneOf() && (type.hasBody() || !type.members().isEmpty() || !type.directives().isEmpty()),
-                        ERROR_SCHEMA);
+                check.require(type.hasBody() || !type.members().isEmpty() || !type.directives().isEmpty(),
+                        ERROR_SYNTAX);
+                if (type.oneOf())
+                    check.report(ERROR_SCHEMA);
+                checkTypeKeys(parser);
                 additions.add(Map.entry(name, type));
             }
             }
         }
 
         void apply(Parser parser) {
-            check.require(roots.containsKey("query"), ERROR_SCHEMA);
+            if (!roots.containsKey("query"))
+                check.report(ERROR_SCHEMA);
             operations.forEach((key, value) -> parser.insert(roots, key, value));
+            if (parser.takeDuplicates())
+                omit(ERROR_DUPLICATE, "roots");
             applications.addAll(schemaDirectives);
             for (val entry : annotations.entrySet()) {
                 val directive = directives.get(entry.getKey());
-                if (!check.require(directive != null, ERROR_SCHEMA))
-                    return;
-                directive.directives().addAll(entry.getValue());
+                if (directive == null)
+                    omit(ERROR_SCHEMA, "applications");
+                else
+                    directive.directives().addAll(entry.getValue());
             }
             for (val entry : additions) {
                 val name  = entry.getKey();
@@ -189,14 +214,18 @@ final class Schema {
                     types.putIfAbsent(name,
                             new Type("scalar", Map.of(), Map.of(), Map.of(), Set.of(), new ArrayList<>()));
                 val original = types.get(name);
-                if (!check.require(original != null && original.kind().equals(extra.kind()), ERROR_SCHEMA))
-                    return;
+                if (original == null || !original.kind().equals(extra.kind())) {
+                    omit(ERROR_SCHEMA, "types", "applications");
+                    continue;
+                }
                 original.directives().addAll(extra.directives());
                 extra.fields().forEach((key, value) -> parser.insert(original.fields(), key, value));
                 extra.inputs().forEach((key, value) -> parser.insert(original.inputs(), key, value));
                 extra.values().forEach((key, value) -> parser.insert(original.values(), key, value));
+                checkTypeKeys(parser);
                 for (val member : extra.members())
-                    check.require(original.members().add(member), ERROR_DUPLICATE);
+                    if (!original.members().add(member))
+                        check.report(ERROR_DUPLICATE);
             }
         }
     }
@@ -267,26 +296,32 @@ final class Schema {
             parser.need(":");
             parser.insert(operations, kind, parser.name());
         } while (check.ok() && !parser.eat("}"));
+        if (parser.takeDuplicates())
+            omit(ERROR_DUPLICATE, "roots");
     }
 
     private void directive(Parser parser, boolean builtin) {
         parser.need("@");
         val name = parser.name();
-        check.require(!name.startsWith("__"), ERROR_SCHEMA);
+        if (name.startsWith("__"))
+            check.report(ERROR_SCHEMA);
         val arguments  = parser.inputs(false);
         val dirs       = parser.directives(true);
         val repeatable = parser.eat("repeatable");
         parser.need("on");
         val locations = names(parser, "|");
-        check.require(LOCATIONS.containsAll(locations), ERROR_SCHEMA);
+        check.require(LOCATIONS.containsAll(locations), ERROR_SYNTAX);
         parser.insert(directives, name, new DirectiveType(arguments, repeatable, locations, dirs, builtin));
+        if (parser.takeDuplicates())
+            omit(ERROR_DUPLICATE, "directives", "applications");
     }
 
     private Set<String> names(Parser parser, String separator) {
         val result = new TreeSet<String>();
         parser.eat(separator);
         do {
-            check.require(result.add(parser.name()), ERROR_DUPLICATE);
+            if (!result.add(parser.name()))
+                check.report(ERROR_DUPLICATE);
         } while (parser.eat(separator));
         return result;
     }
@@ -311,10 +346,11 @@ final class Schema {
             do {
                 parser.description();
                 val name = parser.name();
-                check.require(!name.startsWith("__"), ERROR_SCHEMA);
+                if (name.startsWith("__"))
+                    check.report(ERROR_SCHEMA);
                 switch (kind) {
                 case "enum"  -> {
-                    check.require(!"true".equals(name) && !"false".equals(name) && !"null".equals(name), ERROR_SCHEMA);
+                    check.require(!"true".equals(name) && !"false".equals(name) && !"null".equals(name), ERROR_SYNTAX);
                     parser.insert(values, name, parser.directives(true));
                 }
                 case "input" -> parser.insert(inputs, name, parser.input());
@@ -366,8 +402,13 @@ final class Schema {
                         of(d.repeatable()), "locations", strings(d.locations()))));
             }
         });
-        return output.finish(ofObject(Map.of("valid", TRUE, "roots", ofObject(operations), "types",
-                ofObject(declarations), "directives", ofObject(declared), "applications", ofObject(applied))));
+        val result = check.status();
+        result.put("roots", ofObject(operations));
+        result.put("types", ofObject(declarations));
+        result.put("directives", ofObject(declared));
+        result.put("applications", ofObject(applied));
+        unavailable.forEach(result::remove);
+        return output.finish(ofObject(result));
     }
 
     private static Value strings(Set<String> names) {

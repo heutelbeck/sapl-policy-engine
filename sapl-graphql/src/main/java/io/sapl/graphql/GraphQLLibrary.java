@@ -41,7 +41,10 @@ import static io.sapl.graphql.Validation.checkedSchema;
         plus UTF-8 bytes of keys, strings and normalized plain numbers.
         A call shares 200000 work units across parsing, expansion, schema and request
         checks, field comparisons and cost. Unsupported constructs and exhausted
-        limits yield false for predicates and an error for other functions.
+        limits give false for predicates and `isValid: false` for reports. Only a
+        wrong argument type gives a SAPL error for a report. A policy should test
+        `isValid` first. The `errors` array lists distinct message texts in discovery
+        order. A failed check can prevent dependent checks from running.
         SDL checks reject built-in redeclarations, repeated directive locations and
         defaults on input object fields whose base type is another input object.
         """)
@@ -61,7 +64,7 @@ public final class GraphQLLibrary {
         if (!(query instanceof TextValue(String source)))
             return Value.FALSE;
         val check = new Check();
-        new Parser(source, check).document(true);
+        new Parser(source, check).document();
         return of(check.ok());
     }
 
@@ -69,27 +72,77 @@ public final class GraphQLLibrary {
      * Expands the reads of all operations in source order.
      *
      * @param query GraphQL source
-     * @return inspection facts or an error
+     * @return validity, messages and available query metrics
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = "Lists all possible reads without schema checks. Invalid expansion or exhausted limits give an error.")
+    @Function(schema = "{\"type\":\"object\"}", docs = """
+            Returns an object with Boolean `isValid` and an `errors` array of message
+            texts, empty when valid. Test `isValid` first. Without SDL it covers syntax,
+            operation names and anonymity, unique keys, fragment use and cycles, variable
+            definitions and uses, and subscription root restrictions. At least one
+            operation is required. Field existence and type checks require SDL.
+
+            A parsed query retains all metrics even when validation fails. A query syntax
+            error or an exhausted limit leaves only `isValid: false` and `errors`.
+
+            `operations` lists all operations in source order. `fields`, `paths` and
+            `selections` describe every reachable field occurrence. `rootFields` lists
+            the top level occurrences. `directives` records each application. Each spread
+            visits every matching definition in order. Missing targets and a name already
+            on the current path add no fields. An ambiguous `variables` or `arguments`
+            map is absent from its entry when duplicate keys would overwrite a value.
+
+            `fieldCount`, `rootFieldCount`, `aliasCount` and `depth` count fields, roots,
+            aliases and the longest field path. `introspection` tests actual field names.
+            `maxPaginationLimit` is the largest explicit nonnegative pagination integer,
+            zero if none occurs and null if any pagination value is unresolved.
+
+            For example, `graphql.analyzeQuery("{x}")` has `isValid: true`, `errors: []`
+            and `fieldCount: 1`. For `"{x} fragment F on Query{y}"` the fragment is unused.
+            The result has `isValid: false`, a fragment error and the same one field `x`.
+            """)
     public static Value analyzeQuery(TextValue query) {
         if (query == null)
             return error(ERROR_INPUT);
-        return new Inspection(query.value()).result(null, null);
+        return new Inspection(query.value(), null).result(null);
     }
 
     /**
-     * Inspects all operations after static validation.
+     * Inspects all operations and validates them against the schema.
      *
      * @param query GraphQL source
      * @param schema type system definitions and extensions
-     * @return validated inspection facts or an error
+     * @return schema-aware validity, messages and available query metrics
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = "Lists all possible reads after static validation against SDL. Any failure gives an error.")
+    @Function(schema = "{\"type\":\"object\"}", docs = """
+            Returns an object with Boolean `isValid` and an `errors` array of message
+            texts, empty when valid. Test `isValid` first. It requires valid SDL and
+            successful static validation of every operation, as in `validateQuery`.
+            An unreadable or invalid schema leaves the query metrics available.
+
+            A parsed query retains all metrics even when validation fails. A query syntax
+            error or an exhausted limit leaves only `isValid: false` and `errors`.
+
+            `operations` lists all operations in source order. `fields`, `paths` and
+            `selections` describe every reachable field occurrence. `rootFields` lists
+            the top level occurrences. `directives` records each application. Each spread
+            visits every matching definition in order. Missing targets and a name already
+            on the current path add no fields. An ambiguous `variables` or `arguments`
+            map is absent from its entry when duplicate keys would overwrite a value.
+
+            `fieldCount`, `rootFieldCount`, `aliasCount` and `depth` count fields, roots,
+            aliases and the longest field path. `introspection` tests actual field names.
+            `maxPaginationLimit` is the largest explicit nonnegative pagination integer,
+            zero if none occurs and null if any pagination value is unresolved.
+
+            For example, `graphql.analyzeQuery("{x}", "type Query{x:Int}")` has
+            `isValid: true`, `errors: []`, `fields: ["x"]` and `fieldCount: 1`.
+            Replacing the query with `"{missing}"` gives `isValid: false` and a field
+            error. The result still has `fields: ["missing"]` and `fieldCount: 1`.
+            """)
     public static Value analyzeQuery(TextValue query, TextValue schema) {
         if (query == null || schema == null)
             return error(ERROR_INPUT);
-        return new Inspection(query.value()).result(schema.value(), null);
+        return new Inspection(query.value(), schema.value()).result(null);
     }
 
     /**
@@ -105,16 +158,36 @@ public final class GraphQLLibrary {
             """)
     public static Value validateQuery(Value query, Value schema) {
         return of(query instanceof TextValue source && schema instanceof TextValue definitions
-                && analyzeQuery(source, definitions) instanceof ObjectValue);
+                && analyzeQuery(source, definitions) instanceof ObjectValue report
+                && Value.TRUE.equals(report.get("isValid")));
     }
 
     /**
      * Checks the schema and describes its declarations.
      *
      * @param schema type system definitions and extensions
-     * @return roots, types and directives or an error
+     * @return validity, messages and available schema declarations
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = "Checks SDL and returns roots, types and directives with extensions applied. Any failure gives an error.")
+    @Function(schema = "{\"type\":\"object\"}", docs = """
+            Returns an object with Boolean `isValid` and an `errors` array of message
+            texts, empty when valid. Test `isValid` first. It means the SDL parses and
+            passes static type system checks with all extensions applied. Unreadable SDL
+            or an exhausted limit leaves only `isValid: false` and `errors`.
+
+            Readable SDL retains each unambiguous declaration map even if validation fails.
+            `roots` maps operation kinds to declared or conventional type names. It is
+            absent for multiple schema definitions or duplicate root mappings.
+            `types` describes fields, inputs, enum values and members. It is absent for
+            conflicting declaration keys or an extension without a matching type.
+            `directives` describes user directive definitions and is absent for conflicting
+            directive or argument definitions. `applications` lists directives by schema
+            coordinate. It is absent if a type or directive map is ambiguous, an extension
+            cannot be attached or an application contains duplicate argument keys.
+
+            For example, `type Query{x:Int}` is valid. In `type Query{x:Missing}` the
+            unknown type makes `isValid` false. The declared type of `Query.x` is still
+            available as `types.Query.fields.x.type` with the value `"Missing"`.
+            """)
     public static Value parseSchema(TextValue schema) {
         if (schema == null)
             return error(ERROR_INPUT);
@@ -127,12 +200,19 @@ public final class GraphQLLibrary {
      * @param query GraphQL source
      * @param schema type system definitions and extensions
      * @param weights nonnegative integer weights keyed by field name
-     * @return nodes and bounded status or an error
+     * @return validity, messages and cost fields for valid input
      */
     @Function(schema = "{\"type\":\"object\"}", docs = """
-            Returns a weighted upper bound on response field occurrences for all operations.
-            The schema identifies list fields. The bound assumes resolvers enforce the
-            supplied sizes. It does not bound response bytes, scalar list items or runtime.
+            Returns an object with Boolean `isValid` and an `errors` array of message
+            texts, empty when valid. Test `isValid` first. It requires a valid query,
+            schema and weights within the budgets. On failure both `nodes` and `bounded`
+            are absent. A size, product or running total above 1000000000000 fails even
+            when another branch is unbounded.
+
+            When valid, test `bounded` before using `nodes`, the weighted upper bound on
+            response field occurrences across all operations. The schema identifies list
+            fields. The bound assumes resolvers enforce the supplied sizes. It does not
+            bound response bytes, scalar list items or runtime.
 
             Each selection contributes its field weight times the product of the sizes
             of all enclosing list fields. A list multiplies its children only. Count aliases,
@@ -144,19 +224,19 @@ public final class GraphQLLibrary {
             and `take` on that field, ignoring ASCII case. Zero is allowed. A size is unknown
             if no such argument occurs or any matching argument is a variable, has a minus
             sign or is not an integer literal. A list of lists has no bound for its inner
-            lists. Any unknown size gives `{"nodes":null,"bounded":false}`.
-            Defaults, `skip` and `offset` never supply a size. Invalid requests, schemas or
-            weights and exhausted budgets give an error. A size, product or running total
-            above 1000000000000 also gives an error, even in a request with an unbounded branch.
+            lists. Defaults, `skip` and `offset` never supply a size. An unknown size gives
+            `{"isValid":true,"errors":[],"bounded":false,"nodes":null}`.
 
             For example, let `users` and `posts` return lists. With `{"title":2}` as weights,
             `{users(first:2){id posts(limit:3){title}}}` counts 1 for users, 2 for id,
             2 for posts and 2 times 3 times 2 for title. The result is
-            `{"nodes":17,"bounded":true}`. With empty weights it is 11 nodes.
+            `{"isValid":true,"errors":[],"nodes":17,"bounded":true}`. With empty weights
+            it is 11 nodes. If `first` expects an Int, `{users(first:1.5){id}}` gives
+            `isValid: false` and an input error, with neither cost field present.
             """)
     public static Value complexity(TextValue query, TextValue schema, ObjectValue weights) {
         if (query == null || schema == null || weights == null)
             return error(ERROR_INPUT);
-        return new Inspection(query.value()).result(schema.value(), weights);
+        return new Inspection(query.value(), schema.value()).result(weights);
     }
 }

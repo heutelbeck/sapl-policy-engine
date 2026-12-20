@@ -39,7 +39,8 @@ final class Parser {
     private final Check        check;
     private final List<Token>  tokens;
     private int                index;
-    private boolean            duplicate;
+    private int                duplicates;
+    private boolean            ambiguousApplications;
 
     Parser(String source, Check check) {
         this.check = check;
@@ -84,33 +85,45 @@ final class Parser {
 
     <T> void insert(Map<String, T> map, String key, T value) {
         if (map.put(key, value) != null)
-            duplicate = true;
+            duplicates++;
     }
 
-    void unique() {
-        check.require(!duplicate, ERROR_DUPLICATE);
+    boolean ambiguousApplications() {
+        return ambiguousApplications;
     }
 
-    Document document(boolean syntaxOnly) {
+    boolean takeDuplicates() {
+        val found = duplicates > 0;
+        duplicates = 0;
+        return found;
+    }
+
+    Document document() {
         val operations = new ArrayList<Operation>();
-        val fragments  = new TreeMap<String, Fragment>();
+        val fragments  = new TreeMap<String, List<Fragment>>();
         check.require(!done(), ERROR_SYNTAX);
         while (!done()) {
             if (!description() && at("{")) {
-                operations.add(new Operation("query", "", Map.of(), List.of(), selections(1)));
+                operations.add(new Operation("query", "", Map.of(), false, List.of(), selections(1)));
             } else if (eat("fragment")) {
                 check.require(!at("on"), ERROR_SYNTAX);
                 val name = name();
                 need("on");
-                insert(fragments, name, new Fragment(name(), directives(false), selections(1)));
+                val definitions = fragments.computeIfAbsent(name, ignored -> new ArrayList<>());
+                if (!definitions.isEmpty())
+                    duplicates++;
+                definitions.add(new Fragment(name(), directives(false), selections(1)));
             } else {
-                val kind = operationKind();
-                val name = peek().kind() == Kind.NAME ? name() : "";
-                operations.add(new Operation(kind, name, inputs(true), directives(false), selections(1)));
+                val kind      = operationKind();
+                val name      = peek().kind() == Kind.NAME ? name() : "";
+                val before    = duplicates;
+                val variables = inputs(true);
+                operations.add(
+                        new Operation(kind, name, variables, duplicates != before, directives(false), selections(1)));
             }
         }
-        if (!syntaxOnly)
-            unique();
+        if (duplicates > 0 || ambiguousApplications)
+            check.report(ERROR_DUPLICATE);
         return new Document(operations, fragments);
     }
 
@@ -152,7 +165,15 @@ final class Parser {
                 description();
                 if (variables)
                     need("$");
-                insert(result, name(), input());
+                val name     = name();
+                val input    = input();
+                val previous = result.putIfAbsent(name, input);
+                if (previous != null) {
+                    duplicates++;
+                    // The variable map is ambiguous, but all applications are still observable.
+                    if (variables)
+                        previous.directives().addAll(input.directives());
+                }
             } while (check.ok() && !eat(")"));
         }
         return result;
@@ -185,8 +206,13 @@ final class Parser {
 
     List<Directive> directives(boolean constant) {
         val result = new ArrayList<Directive>();
+        val before = duplicates;
         while (eat("@"))
             result.add(new Directive(name(), arguments(constant)));
+        if (duplicates != before) {
+            ambiguousApplications = true;
+            duplicates            = before;
+        }
         return result;
     }
 
@@ -199,7 +225,15 @@ final class Parser {
         do {
             val key = name();
             need(":");
-            insert(result, key, literal(constant, level));
+            val value    = literal(constant, level);
+            val previous = result.putIfAbsent(key, value);
+            if (previous != null) {
+                duplicates++;
+                if (previous instanceof Repeated(var values))
+                    values.add(value);
+                else
+                    result.put(key, new Repeated(new ArrayList<>(List.of(previous, value))));
+            }
         } while (check.ok() && !eat(end));
         return result;
     }

@@ -92,6 +92,9 @@ final class Cost {
     }
 
     Value result() {
-        return ofObject(Map.of("bounded", of(bounded), "nodes", bounded ? of(nodes) : NULL));
+        val result = check.status();
+        result.put("bounded", of(bounded));
+        result.put("nodes", bounded ? of(nodes) : NULL);
+        return ofObject(result);
     }
 }

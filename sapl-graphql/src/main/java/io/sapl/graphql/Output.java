@@ -23,8 +23,10 @@ import lombok.val;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import static io.sapl.api.model.Value.*;
@@ -33,14 +35,24 @@ import static io.sapl.graphql.Check.ERROR_NUMBER;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 final class Output {
-    private static final int UNITS_PER_VALUE        = 16;
-    private static final int MAX_OUTPUT_UNITS       = 1048576;
-    static final int         MAX_EXPONENT_MAGNITUDE = 900;
-    private final Check      check;
-    private int              units;
+    private static final int  UNITS_PER_VALUE        = 16;
+    private static final int  MAX_OUTPUT_UNITS       = 1048576;
+    static final int          MAX_EXPONENT_MAGNITUDE = 900;
+    private final Check       check;
+    private int               units;
+    private final Set<String> variables              = new HashSet<>();
+    private boolean           ambiguous;
 
     Output(Check check) {
         this.check = check;
+    }
+
+    void beginOperation() {
+        variables.clear();
+    }
+
+    boolean usesExactly(Set<String> declared) {
+        return variables.equals(declared);
     }
 
     void measure(Value value) {
@@ -95,7 +107,17 @@ final class Output {
         return ofObject(result);
     }
 
-    Value arguments(Map<String, Literal> arguments) {
+    void selectionArguments(Map<String, Value> entry, Map<String, Literal> arguments) {
+        ambiguous = false;
+        val values = arguments(arguments);
+        // An ambiguous map still consumes the expansion budget.
+        if (ambiguous)
+            measure(values);
+        else
+            entry.put("arguments", values);
+    }
+
+    private Value arguments(Map<String, Literal> arguments) {
         val result = new TreeMap<String, Value>();
         arguments.forEach((key, value) -> result.put(key, literal(value)));
         return ofObject(result);
@@ -106,15 +128,24 @@ final class Output {
         case Scalar(Value v)                    -> v;
         case Numeric(String n, boolean ignored) -> of(number(n, check));
         case Symbol(String name)                -> ofObject(Map.of("$enum", of(name)));
-        case Variable(String name)              -> ofObject(Map.of("$variable", of(name)));
-        case Fields(var fields)                 -> arguments(fields);
-        case Items(var items)                   -> {
-            val values = new ArrayList<Value>();
-            for (val item : items)
-                values.add(literal(item));
-            yield ofArray(values);
+        case Variable(String name)              -> {
+            variables.add(name);
+            yield ofObject(Map.of("$variable", of(name)));
         }
+        case Repeated(var items)                -> {
+            ambiguous = true;
+            yield literals(items);
+        }
+        case Fields(var fields)                 -> arguments(fields);
+        case Items(var items)                   -> literals(items);
         };
+    }
+
+    private Value literals(List<Literal> items) {
+        val values = new ArrayList<Value>();
+        for (val item : items)
+            values.add(literal(item));
+        return ofArray(values);
     }
 
     static BigDecimal number(String text, Check check) {

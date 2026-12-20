@@ -1,4 +1,5 @@
 Extensions, scalar inputs, interface contracts and field selection merging.
+Error names in errors refer to the library message constants.
 
 === schema extension adds a root
 graphql.validateQuery
@@ -684,14 +685,14 @@ graphql.analyzeQuery
 "{unknown}"
 "type Query{x:Int} "
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_FIELD"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["unknown"],"fieldCount":1,"rootFields":["unknown"],"rootFieldCount":1,"paths":["unknown"],"selections":[{"operation":"","path":"unknown","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
 
 === invalid inspected schema
 graphql.analyzeQuery
 "{x}"
 "type Query{x:Unknown}"
 ---
-error: Request rejected.
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
 
 === unsupported definition is false
 graphql.validateQuery
@@ -759,4 +760,200 @@ value: false
 graphql.parseSchema
 "extend type Query @tag(id:2) type Query @tag(id:1){x:Int} extend type Query @tag(id:3) directive @tag(id:Int!) repeatable on OBJECT extend directive @tag @deprecated"
 ---
-value: {"valid":true,"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"tag":{"arguments":{"id":{"type":"Int!"}},"repeatable":true,"locations":["OBJECT"]}},"applications":{"Query":[{"name":"tag","arguments":{"id":1}},{"name":"tag","arguments":{"id":2}},{"name":"tag","arguments":{"id":3}}],"@tag":[{"name":"deprecated","arguments":{}}]}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"tag":{"arguments":{"id":{"type":"Int!"}},"repeatable":true,"locations":["OBJECT"]}},"applications":{"Query":[{"name":"tag","arguments":{"id":1}},{"name":"tag","arguments":{"id":2}},{"name":"tag","arguments":{"id":3}}],"@tag":[{"name":"deprecated","arguments":{}}]}}
+
+=== invalid schema syntax leaves query metrics
+graphql.analyzeQuery
+"{x}"
+"type Query{"
+---
+value: {"isValid":false,"errors":["ERROR_SYNTAX"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== query syntax failure with schema
+graphql.analyzeQuery
+"{x"
+"type Query{x:Int}"
+---
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
+
+=== alias survives validation failure
+graphql.analyzeQuery
+"{v:missing}"
+"type Query{x:Int}"
+---
+value: {"isValid":false,"errors":["ERROR_FIELD"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["missing"],"fieldCount":1,"rootFields":["missing"],"rootFieldCount":1,"paths":["missing"],"selections":[{"operation":"","path":"missing","alias":"v","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":1,"introspection":false,"maxPaginationLimit":0}
+
+=== missing spread does not hide sibling fields
+graphql.analyzeQuery
+"{x ...Missing y}"
+---
+value: {"isValid":false,"errors":["ERROR_FRAGMENT"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x","y"],"fieldCount":2,"rootFields":["x","y"],"rootFieldCount":2,"paths":["x","y"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"y","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== variable is undefined without SDL
+graphql.analyzeQuery
+"{x(a:$v)}"
+---
+value: {"isValid":false,"errors":["ERROR_VARIABLE"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"a":{"$variable":"v"}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== unused variable and unused fragment
+graphql.analyzeQuery
+"query Q($v:Int){x} fragment F on Query{y}"
+---
+value: {"isValid":false,"errors":["ERROR_VARIABLE","ERROR_FRAGMENT"],"operations":[{"kind":"query","name":"Q","variables":{"v":{"type":"Int"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== subscription selects two root keys
+graphql.analyzeQuery
+"subscription {x y}"
+---
+value: {"isValid":false,"errors":["ERROR_OPERATION"],"operations":[{"kind":"subscription","name":"","variables":{}}],"fields":["x","y"],"fieldCount":2,"rootFields":["x","y"],"rootFieldCount":2,"paths":["x","y"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"y","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== duplicate pagination arguments retain their maximum
+graphql.analyzeQuery
+"{x(first:5 first:1)}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":5}
+
+=== unused fragment with schema
+graphql.analyzeQuery
+"{x} fragment F on Query{y}"
+"type Query{x:Int y:Int}"
+---
+value: {"isValid":false,"errors":["ERROR_FRAGMENT"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== typed validation fails on the second operation
+graphql.analyzeQuery
+"query One{x} query Two{y}"
+"type Query{x:Int}"
+---
+value: {"isValid":false,"errors":["ERROR_FIELD"],"operations":[{"kind":"query","name":"One","variables":{}},{"kind":"query","name":"Two","variables":{}}],"fields":["x","y"],"fieldCount":2,"rootFields":["x","y"],"rootFieldCount":2,"paths":["x","y"],"selections":[{"operation":"One","path":"x","alias":"","arguments":{},"conditions":[]},{"operation":"Two","path":"y","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== valid schema free example
+graphql.analyzeQuery
+"{x}"
+---
+value: {"isValid":true,"errors":[],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== unreadable tail overrides a duplicate
+graphql.parseSchema
+"type Query{x:Int x:String} type Bad{"
+---
+value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
+
+=== extension cannot overwrite a field
+graphql.parseSchema
+"type Query{x:Int} extend type Query{x:String}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
+
+=== unresolved extension leaves independent declarations
+graphql.parseSchema
+"type Query{x:Int} extend type Missing{x:Int}"
+---
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"directives":{}}
+
+=== unresolved directive extension
+graphql.parseSchema
+"type Query{x:Int} extend directive @unknown @deprecated"
+---
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{}}
+
+=== well defined extensions on invalid schema
+graphql.parseSchema
+"type Query{x:Int} extend type Query{y:Missing}"
+---
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}},"y":{"type":"Missing","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+
+=== unknown fragment condition preserves the read
+graphql.analyzeQuery
+"{... on Missing{x}}"
+"type Query{x:Int}"
+---
+value: {"isValid":false,"errors":["ERROR_FRAGMENT"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":["Missing"]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== invalid argument literal preserves the read
+graphql.analyzeQuery
+"{x(a:NO)}"
+"type Query{x(a:Int):Int}"
+---
+value: {"isValid":false,"errors":["ERROR_INPUT"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"a":{"$enum":"NO"}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== invalid object for a scalar has no cost
+graphql.complexity
+"{x(a:{})}"
+"type Query{x(a:Int):Int}"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INPUT"]}
+
+=== syntax failure in SDL after a duplicate
+graphql.analyzeQuery
+"{x}"
+"type Query{x:Int x:String} type Bad{"
+---
+value: {"isValid":false,"errors":["ERROR_SYNTAX"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== invalid directive value leaves type declarations
+graphql.parseSchema
+"type Query{x:Int @d(a:1 a:2)}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{}}
+
+=== invalid default leaves root mapping
+graphql.parseSchema
+"type Query{x(a:Int={x:1 x:2}):Int}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{}}
+
+=== variable after a duplicate still counts
+graphql.analyzeQuery
+"query Q($v:Int){x(a:1 a:2 b:$v)}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"operations":[{"kind":"query","name":"Q","variables":{"v":{"type":"Int"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== variable within a duplicate still counts
+graphql.analyzeQuery
+"query Q($v:Int){x(a:$v a:2)}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"operations":[{"kind":"query","name":"Q","variables":{"v":{"type":"Int"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== schema free variable inside a fragment
+graphql.analyzeQuery
+"query Q($v:Int){...F} fragment F on Query{x(a:[$v])}"
+---
+value: {"isValid":true,"errors":[],"operations":[{"kind":"query","name":"Q","variables":{"v":{"type":"Int"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","arguments":{"a":[{"$variable":"v"}]},"conditions":["Query"]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== invalid argument map on a directive
+graphql.analyzeQuery
+"{x @d(v:1 v:2)}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[{"operation":"","location":"FIELD","path":"x","target":"x","name":"d"}],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== subscription cannot skip its root
+graphql.analyzeQuery
+"subscription {x @skip(if:true)}"
+---
+value: {"isValid":false,"errors":["ERROR_OPERATION"],"operations":[{"kind":"subscription","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[{"operation":"","location":"FIELD","path":"x","target":"x","name":"skip","arguments":{"if":true}}],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== subscription cannot select root introspection
+graphql.analyzeQuery
+"subscription {__typename}"
+---
+value: {"isValid":false,"errors":["ERROR_OPERATION"],"operations":[{"kind":"subscription","name":"","variables":{}}],"fields":["__typename"],"fieldCount":1,"rootFields":["__typename"],"rootFieldCount":1,"paths":["__typename"],"selections":[{"operation":"","path":"__typename","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":true,"maxPaginationLimit":0}
+
+=== duplicate type keeps unrelated directive declarations
+graphql.parseSchema
+"type Query{x:Int} type Query{y:Int} directive @d on FIELD"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"directives":{"d":{"arguments":{},"repeatable":false,"locations":["FIELD"]}}}
+
+=== declaration errors preserve independent fields
+graphql.parseSchema
+"type __Hidden{x:Int} type Query{x:Int} scalar Int"
+---
+value: {"isValid":false,"errors":["ERROR_SCHEMA","ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"__Hidden":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+
+=== duplicate variables retain all directive applications
+graphql.analyzeQuery
+"query Q($v:Int @first $v:Int @second){x(a:$v)}"
+---
+value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"operations":[{"kind":"query","name":"Q"}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","arguments":{"a":{"$variable":"v"}},"conditions":[]}],"directives":[{"operation":"Q","location":"VARIABLE_DEFINITION","path":"","target":"v","name":"first","arguments":{}},{"operation":"Q","location":"VARIABLE_DEFINITION","path":"","target":"v","name":"second","arguments":{}}],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}

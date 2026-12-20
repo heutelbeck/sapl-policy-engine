@@ -38,6 +38,8 @@ final class Inspection {
     private final Check              check                   = new Check();
     private final Output             output                  = new Output(check);
     private final Document           document;
+    private final String             schema;
+    private final Set<String>        responseKeys            = new HashSet<>();
     private final Set<String>        active                  = new HashSet<>();
     private final Set<String>        used                    = new HashSet<>();
     private final List<Value>        operations              = new ArrayList<>();
@@ -52,37 +54,43 @@ final class Inspection {
     private int                      depth;
     private boolean                  introspection;
     private boolean                  dynamic;
+    private boolean                  subscription;
     private BigDecimal               pagination              = BigDecimal.ZERO;
 
-    Inspection(String source) {
-        document = new Parser(source, check).document(false);
-        if (!check.require(!document.operations().isEmpty(), ERROR_OPERATION))
+    Inspection(String source, String schema) {
+        this.schema = schema;
+        document    = new Parser(source, check).document();
+        if (!check.ok())
             return;
+        if (document.operations().isEmpty()) {
+            check.report(ERROR_OPERATION);
+            return;
+        }
         val names = new HashSet<String>();
         for (val op : document.operations()) {
-            if (!check.require(names.add(op.name()) && (!op.name().isEmpty() || document.operations().size() == 1),
-                    ERROR_OPERATION))
-                return;
+            if (!names.add(op.name()) || op.name().isEmpty() && document.operations().size() > 1)
+                check.report(ERROR_OPERATION);
             operation(op);
+            if (!check.ok())
+                return;
         }
-        check.require(used.size() == document.fragments().size(), ERROR_FRAGMENT);
+        if (used.size() != document.fragments().size())
+            check.report(ERROR_FRAGMENT);
     }
 
-    Value result(String schema, ObjectValue weights) {
+    Value result(ObjectValue weights) {
         if (!check.ok())
             return check.failure();
         val cost = weights == null ? null : new Cost(weights, check);
-        if (!check.ok())
-            return check.failure();
-        val result = new TreeMap<String, Value>();
-        if (schema != null) {
+        if (schema != null && check.valid()) {
             val definitions = checkedSchema(schema, check);
-            if (check.ok())
+            if (check.valid())
                 new Validation(definitions, check).validate(document, cost);
-            if (!check.ok())
-                return check.failure();
-            result.put("valid", TRUE);
+            check.collectValidationError();
         }
+        if (!check.ok() || cost != null && !check.valid())
+            return check.failure();
+        val result = check.status();
         result.put("operations", ofArray(operations));
         result.put("fields", ofArray(fields));
         result.put("fieldCount", of(fields.size()));
@@ -101,11 +109,22 @@ final class Inspection {
 
     private void operation(Operation op) {
         val name = op.name();
-        operations.add(
-                ofObject(Map.of("kind", of(op.kind()), "name", of(name), "variables", output.inputs(op.variables()))));
+        output.beginOperation();
+        responseKeys.clear();
+        subscription = schema == null && "subscription".equals(op.kind());
+        val entry = new TreeMap<String, Value>();
+        entry.put("kind", of(op.kind()));
+        entry.put("name", of(name));
+        if (!op.ambiguousVariables())
+            entry.put("variables", output.inputs(op.variables()));
+        operations.add(ofObject(entry));
         directives(name, op.kind().toUpperCase(Locale.ROOT), "", "", op.directives());
         op.variables().forEach((key, input) -> directives(name, "VARIABLE_DEFINITION", "", key, input.directives()));
         visit(name, "", 1, op.selections());
+        if (subscription && responseKeys.size() != 1)
+            check.report(ERROR_OPERATION);
+        if (schema == null && !op.ambiguousVariables() && !output.usesExactly(op.variables().keySet()))
+            check.report(ERROR_VARIABLE);
     }
 
     private void directives(String operation, String location, String parent, String target,
@@ -113,8 +132,14 @@ final class Inspection {
         for (val dir : applications) {
             if (!check.charge(1))
                 return;
-            val entry = ofObject(Map.of("operation", of(operation), "location", of(location), "path", of(parent),
-                    "target", of(target), "name", of(dir.name()), "arguments", output.arguments(dir.arguments())));
+            val values = new TreeMap<String, Value>();
+            values.put("operation", of(operation));
+            values.put("location", of(location));
+            values.put("path", of(parent));
+            values.put("target", of(target));
+            values.put("name", of(dir.name()));
+            output.selectionArguments(values, dir.arguments());
+            val entry = ofObject(values);
             output.measure(entry);
             directives.add(entry);
         }
@@ -126,6 +151,9 @@ final class Inspection {
         for (val selection : children) {
             if (!check.charge(1) || !check.require(++visits <= MAX_EXPANDED_SELECTIONS, ERROR_LIMIT))
                 return;
+            if (subscription && parent.isEmpty() && selection.directives().stream()
+                    .anyMatch(dir -> "skip".equals(dir.name()) || "include".equals(dir.name())))
+                check.report(ERROR_OPERATION);
             switch (selection) {
             case Field field   -> field(operation, parent, level, field);
             case Inline inline -> {
@@ -136,34 +164,54 @@ final class Inspection {
                 if (!inline.condition().isEmpty())
                     conditions.removeLast();
             }
-            case Spread spread -> {
-                val name = spread.name();
-                directives(operation, "FRAGMENT_SPREAD", parent, name, spread.directives());
-                val fragment = document.fragments().get(name);
-                if (!check.require(fragment != null && active.add(name), ERROR_FRAGMENT))
-                    return;
-                used.add(name);
-                directives(operation, "FRAGMENT_DEFINITION", parent, name, fragment.directives());
-                conditions.add(of(fragment.condition()));
-                visit(operation, parent, level + 1, fragment.selections());
-                conditions.removeLast();
-                active.remove(name);
-            }
+            case Spread spread -> spread(operation, parent, level, spread);
             }
         }
+    }
+
+    private void spread(String operation, String parent, int level, Spread spread) {
+        val name = spread.name();
+        directives(operation, "FRAGMENT_SPREAD", parent, name, spread.directives());
+        val definitions = document.fragments().get(name);
+        if (definitions == null || !active.add(name)) {
+            check.report(ERROR_FRAGMENT);
+            return;
+        }
+        used.add(name);
+        // Each matching definition contributes once on this path, even if its name is ambiguous.
+        for (val fragment : definitions) {
+            if (!check.ok())
+                return;
+            directives(operation, "FRAGMENT_DEFINITION", parent, name, fragment.directives());
+            conditions.add(of(fragment.condition()));
+            visit(operation, parent, level + 1, fragment.selections());
+            conditions.removeLast();
+        }
+        active.remove(name);
     }
 
     private void field(String operation, String parent, int level, Field field) {
         val name    = field.name();
         val current = path(parent, name);
-        val entry   = ofObject(Map.of("operation", of(operation), "path", of(current), "alias", of(field.alias()),
-                "arguments", output.arguments(field.arguments()), "conditions", ofArray(conditions)));
+        val values  = new TreeMap<String, Value>();
+        values.put("operation", of(operation));
+        values.put("path", of(current));
+        values.put("alias", of(field.alias()));
+        values.put("conditions", ofArray(conditions));
+        output.selectionArguments(values, field.arguments());
+        val entry = ofObject(values);
         output.measure(entry);
         selections.add(entry);
         fields.add(of(name));
         paths.add(of(current));
-        if (parent.isEmpty())
+        if (parent.isEmpty()) {
             roots.add(of(name));
+            if (subscription) {
+                responseKeys.add(field.key());
+                if (name.startsWith("__"))
+                    check.report(ERROR_OPERATION);
+            }
+        }
         if (!field.alias().isEmpty())
             aliases++;
         introspection |= INTROSPECTION.contains(name);
@@ -177,7 +225,9 @@ final class Inspection {
     private void limit(String key, Literal value) {
         if (!PAGINATION.contains(key.toLowerCase(Locale.ROOT)))
             return;
-        if (value instanceof Numeric n && n.integer() && !n.text().startsWith("-"))
+        if (value instanceof Repeated(var values))
+            values.forEach(item -> limit(key, item));
+        else if (value instanceof Numeric n && n.integer() && !n.text().startsWith("-"))
             pagination = pagination.max(new BigDecimal(n.text()));
         else
             dynamic = true;
