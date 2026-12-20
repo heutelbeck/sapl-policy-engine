@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.sapl.api.model.ValueJsonMarshaller.isJsonCompatible;
+
 import org.jspecify.annotations.Nullable;
 
 import com.nimbusds.jose.jwk.Curve;
@@ -41,6 +43,7 @@ final class SubscriptionSealing {
     static final String ERROR_KEY_NULL               = "The key that seals the secrets of subscriptions must not be null.";
     static final String ERROR_KEY_WITHOUT_ID         = "The key that seals the secrets of subscriptions must name a key id, so the PDP finds its private key.";
     static final String ERROR_SEALING_WITH_PLAINTEXT = "The client cannot use sealSecretsWith(key) and usePlaintextSubscriptionSecrets() together. Choose one option.";
+    static final String ERROR_SECRETS_INVALID        = "Subscription secrets must be JSON values within the nesting limit.";
     static final String ERROR_SECRETS_NOT_SEALABLE   = "The secrets of the subscription cannot be sealed, so it is not sent: %s";
     static final String ERROR_SECRETS_WITHOUT_KEY    = "The client refused to send subscription secrets. Set the public key of the PDP with sealSecretsWith(key) or send the secrets unchanged with usePlaintextSubscriptionSecrets().";
 
@@ -116,6 +119,9 @@ final class SubscriptionSealing {
         }
         if (recipientPublicKey == null) {
             throw new UnsealedSubscriptionSecretsException(ERROR_SECRETS_WITHOUT_KEY);
+        }
+        if (!isJsonCompatible(subscription.secrets().expose())) {
+            throw new IllegalArgumentException(ERROR_SECRETS_INVALID);
         }
         try {
             return new AuthorizationSubscription(subscription.subject(), subscription.action(), subscription.resource(),

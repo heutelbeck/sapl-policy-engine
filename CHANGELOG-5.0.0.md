@@ -186,6 +186,7 @@
 
 ## Fixes and improvements
 
+- The remote clients reject subscription secrets beyond the value nesting limit before sealing or connecting.
 - The RSocket pool repairs a closed connection on the next request even when another connection is equally busy.
 - An RSocket connection attempt stops when its last waiting caller cancels.
 - Replacing an RSocket connection lets other requests on the old connection finish.

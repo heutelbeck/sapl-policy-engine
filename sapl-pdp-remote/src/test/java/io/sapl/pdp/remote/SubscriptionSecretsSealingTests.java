@@ -37,6 +37,8 @@ import javax.net.ssl.SSLException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Test;
+import io.sapl.api.model.ValueJsonMarshaller;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -87,6 +89,21 @@ class SubscriptionSecretsSealingTests {
             new Client("RSocket", key -> new RSocketTransport(key, false), key -> new RSocketTransport(key, true)));
 
     private static final String DISTINCT_SECRET = "distinct-secret-0f3a9c";
+
+    @Test
+    @DisplayName("Overly deep secrets are refused before contacting the PDP")
+    void whenSecretsExceedTheValueDepthThenPreparationFails() {
+        Value nested = Value.of("secret");
+        for (var depth = 0; depth < ValueJsonMarshaller.MAX_DEPTH; depth++) {
+            nested = Value.ofArray(nested);
+        }
+        val secrets      = ObjectValue.builder().put("key", nested).build();
+        val subscription = new AuthorizationSubscription(Value.of("alice"), Value.of("read"), Value.of("file"),
+                Value.UNDEFINED, secrets);
+        val sealing      = SubscriptionSealing.to(KEY);
+        assertThatThrownBy(() -> sealing.seal(subscription)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(SubscriptionSealing.ERROR_SECRETS_INVALID);
+    }
 
     static Stream<Arguments> transports() {
         return CLIENTS.stream().map(client -> arguments(client.name(), client.open()));
