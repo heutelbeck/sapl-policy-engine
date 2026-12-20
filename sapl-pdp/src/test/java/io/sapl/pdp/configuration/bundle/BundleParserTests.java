@@ -199,6 +199,16 @@ class BundleParserTests {
         }
 
         @Test
+        @DisplayName("A recipient header with only a key id is reported without exposing its contents")
+        void whenRecipientHeaderIsIncompleteThenRejectBundle() throws IOException {
+            val bytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "secrets.sealed.json", """
+                    {"token":"ENC[eyJraWQiOiJyIn0....]"}"""), "r");
+            assertThatThrownBy(() -> BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy))
+                    .isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(Bundle.ERROR_SEALED_RECIPIENT_UNREADABLE.formatted("secrets.sealed.json"));
+        }
+
+        @Test
         @DisplayName("a sealed bundle whose recipient key is not held is rejected before any unseal attempt")
         void whenSealingRecipientNotHeldThenFailFast() {
             val bundleBytes    = sealedBundle();

@@ -37,6 +37,7 @@
 
 ### Policies and evaluation
 
+- An extension cannot supply both cleartext and sealed secrets.
 - Duplicate JSON keys in `pdp.json` and overlapping file names for embedded extension settings and secrets are rejected.
 - Configuration ids for directories, classpath resources and embedded policies change once. The same files now give the same hash across all sources. Bundle ids stay unchanged.
 - Regular expressions follow the syntax of the Rust `regex` crate and match in linear time, in `=~`, `patterns`, JSON Schema, the content filter and the test language. Look-around, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are gone. `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode.
@@ -191,6 +192,7 @@
 
 ## Fixes and improvements
 
+- Invalid manifests and incomplete recipient headers produce configuration errors without exposing parser input.
 - Directory sources stop cleanly even during the first delivery. Temporary listing failures keep the last configuration active. A missing directory causes one removal, and a returning directory or tenant loads again once.
 - Closing a configuration source releases listeners even if registration is still in progress.
 - Policy documents follow relative file names in UTF-16 order unless the caller supplies an explicit order. Directory provenance retains every file name for identical policies.

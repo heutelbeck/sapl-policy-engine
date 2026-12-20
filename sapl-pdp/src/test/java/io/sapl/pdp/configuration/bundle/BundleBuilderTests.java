@@ -806,6 +806,21 @@ class BundleBuilderTests {
                             (BiConsumer<BundleBuilder, String>) (b, n) -> b.withSealedExtensionSecrets(n, "{}")));
         }
 
+        @ValueSource(booleans = { true, false })
+        @ParameterizedTest(name = "Sealed input first = {0}")
+        @DisplayName("An extension cannot supply both cleartext and sealed secrets")
+        void whenBothFormsOfExtensionSecretsAreSetThenBuildFails(boolean sealedFirst) {
+            val key     = SecretSealing.generateRecipientKey("recipient").toPublicJWK();
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(key);
+            if (sealedFirst) {
+                builder.withSealedExtensionSecrets("orders", "{}").withExtensionSecrets("orders", "1");
+            } else {
+                builder.withExtensionSecrets("orders", "1").withSealedExtensionSecrets("orders", "{}");
+            }
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(BundleBuilder.ERROR_AMBIGUOUS_EXTENSION_SECRETS.formatted("orders"));
+        }
+
         @Test
         @DisplayName("a cleartext extension is written as ext-<name>.json")
         void whenExtensionAddedThenWrittenAsExtJson() throws IOException {

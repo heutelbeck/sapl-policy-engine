@@ -126,7 +126,8 @@ public class SecretSealing {
         }
         try {
             return Optional.ofNullable(JWEObject.parse(sealedCompactJwe).getHeader().getKeyID());
-        } catch (ParseException e) {
+        } catch (ParseException | IllegalArgumentException | NullPointerException e) {
+            // Nimbus also rejects incomplete algorithm and encryption headers with unchecked exceptions.
             return Optional.empty();
         }
     }

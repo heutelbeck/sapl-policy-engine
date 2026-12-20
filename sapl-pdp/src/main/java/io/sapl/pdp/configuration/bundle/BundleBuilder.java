@@ -155,6 +155,7 @@ public final class BundleBuilder {
     // engine and can overflow the stack on large inputs.
     private static final Pattern SLUG = Pattern.compile("^(?!-)(?!.*--)[a-z0-9-]+(?<!-)$");
 
+    static final String ERROR_AMBIGUOUS_EXTENSION_SECRETS              = "Extension '%s' has both cleartext and sealed secrets.";
     static final String ERROR_AMBIGUOUS_SECRETS                        = "Both cleartext and sealed PDP-level secrets were set. Use withSecrets or withSealedSecrets, not both.";
     static final String ERROR_ATTRIBUTION_JSON_INVALID                 = "Attribution must be valid JSON text.";
     static final String ERROR_BUNDLE_MISSING_PDP_JSON                  = "Bundle is missing pdp.json. Bundles require a pdp.json configuration file.";
@@ -689,6 +690,11 @@ public final class BundleBuilder {
         validatePolicies();
         if (secrets != null && sealedSecrets != null) {
             throw new PDPConfigurationException(ERROR_AMBIGUOUS_SECRETS);
+        }
+        for (val name : extensionSecrets.keySet()) {
+            if (sealedExtensionSecrets.containsKey(name)) {
+                throw new PDPConfigurationException(ERROR_AMBIGUOUS_EXTENSION_SECRETS.formatted(name));
+            }
         }
         if ((secrets != null || !extensionSecrets.isEmpty()) && secretsSealingKey == null) {
             throw new PDPConfigurationException(ERROR_SECRETS_REQUIRE_KEY);
