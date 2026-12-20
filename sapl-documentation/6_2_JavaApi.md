@@ -218,13 +218,13 @@ ReactivePolicyDecisionPoint httpPdp = RemotePolicyDecisionPoint.builder().http()
 
 // RSocket (high-throughput binary transport)
 ReactivePolicyDecisionPoint rsocketPdp = RemotePolicyDecisionPoint.builder().rsocket()
-        .host("localhost").port(7000)
+        .host("localhost")
         .secure()
         .apiKey("sapl_7f3a...")
         .build();
 ```
 
-Both examples assume the server has TLS enabled. Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` for authentication. The HTTP builder uses TLS with an `https://` base URL and defaults to `https://localhost:8443`. The RSocket builder enables TLS with `secure()`. Set the port explicitly to match SAPL Node, which listens on port 7000 by default. The builder also accepts `socketPath(...)` and `keepAlive(...)`.
+Both examples assume the server has TLS enabled. Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` for authentication. The HTTP builder uses TLS with an `https://` base URL and defaults to `https://localhost:8443`. The RSocket builder enables TLS with `secure()` and defaults to TCP port 7000, matching SAPL Node. Use `port(...)` to select a different port or `socketPath(...)` to connect over a Unix domain socket. The builder also accepts `keepAlive(...)`.
 
 Both builders accept `secure(SslContext)` to customize certificate trust. The option `withUnsecureSSL()` disables server certificate verification and leaves the connection vulnerable to impersonation.
 

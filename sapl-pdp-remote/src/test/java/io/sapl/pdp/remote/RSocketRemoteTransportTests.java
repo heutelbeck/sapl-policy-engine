@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -59,8 +58,7 @@ class RSocketRemoteTransportTests {
         }
     }
 
-    @BeforeEach
-    void startServer() throws IOException {
+    private void startServer(int port) throws IOException {
         val response = SaplProtobufCodec.writeAuthorizationDecision(AuthorizationDecision.PERMIT);
         server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
             @Override
@@ -68,12 +66,26 @@ class RSocketRemoteTransportTests {
                 payload.release();
                 return Mono.just(DefaultPayload.create(response));
             }
-        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
+        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(port)))
+                .block(Duration.ofSeconds(5));
+    }
+
+    @Test
+    @DisplayName("An RSocket client without a port connects to the default SAPL Node port")
+    void whenNoPortIsSetThenClientConnectsToSaplNodePort() throws IOException {
+        startServer(7000);
+        val client = clientBuilder().build();
+        clients.add(client);
+        val subscription = AuthorizationSubscription.of("subject", "action", "resource");
+
+        StepVerifier.create(client.decideOnce(subscription)).expectNext(AuthorizationDecision.PERMIT).expectComplete()
+                .verify(Duration.ofSeconds(5));
     }
 
     @Test
     @DisplayName("Disposing one remote PDP leaves another PDP able to obtain decisions")
-    void whenOnePdpDisposesThenOtherPdpStillObtainsDecisions() {
+    void whenOnePdpDisposesThenOtherPdpStillObtainsDecisions() throws IOException {
+        startServer(0);
         val first        = createClient();
         val second       = createClient();
         val subscription = AuthorizationSubscription.of("subject", "action", "resource");
@@ -89,7 +101,8 @@ class RSocketRemoteTransportTests {
 
     @Test
     @DisplayName("Closing a Spring context closes its remote PDP connection")
-    void whenSpringContextClosesThenRemotePdpFailsClosed() {
+    void whenSpringContextClosesThenRemotePdpFailsClosed() throws IOException {
+        startServer(0);
         val client       = createClient();
         val subscription = AuthorizationSubscription.of("subject", "action", "resource");
         try (val context = new GenericApplicationContext()) {
@@ -103,9 +116,12 @@ class RSocketRemoteTransportTests {
                 .expectComplete().verify(Duration.ofSeconds(5));
     }
 
+    private static RSocketRemotePolicyDecisionPoint.Builder clientBuilder() {
+        return RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").protobufFormat().allowInsecureTransport();
+    }
+
     private RSocketRemotePolicyDecisionPoint createClient() {
-        val client = RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").port(server.address().getPort())
-                .protobufFormat().allowInsecureTransport().build();
+        val client = clientBuilder().port(server.address().getPort()).build();
         clients.add(client);
         return client;
     }

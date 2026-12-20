@@ -28,7 +28,7 @@ package io.sapl.pdp.remote;
  *         .basicAuth("clientKey", "clientSecret").build();
  *
  * // RSocket over TLS with the SAPL binary format
- * var rsocketPdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7000).secure()
+ * var rsocketPdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").secure()
  *         .basicAuth("clientKey", "clientSecret").build();
  * }</pre>
  */

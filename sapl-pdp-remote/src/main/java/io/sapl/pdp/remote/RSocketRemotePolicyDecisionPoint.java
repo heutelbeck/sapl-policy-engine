@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.netty.util.NetUtil.LOCALHOST;
 import static io.rsocket.util.DefaultPayload.create;
 import static io.sapl.api.pdp.MultiAuthorizationDecision.indeterminate;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -24,6 +25,7 @@ import static java.time.Duration.ofMillis;
 import static reactor.core.publisher.Flux.concat;
 import static reactor.core.publisher.Mono.delay;
 import static reactor.core.publisher.Mono.never;
+import static reactor.netty.transport.AddressUtils.createUnresolved;
 
 import java.io.IOException;
 import java.io.Serial;
@@ -407,6 +409,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      * Builder for {@link RSocketRemotePolicyDecisionPoint}. Supports
      * TLS, basic authentication, API key / static bearer token, and OAuth2
      * client_credentials authentication via RSocket setup frame metadata.
+     * The TCP port defaults to {@value #DEFAULT_PORT}, matching SAPL Node.
      * <p>
      * All authentication here is connection-scoped, carried once on the setup
      * frame. There is no per-request bearer relay equivalent to the HTTP
@@ -415,7 +418,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      */
     public static class Builder {
 
-        private TcpClient           tcpClient   = TcpClient.create();
+        private static final int DEFAULT_PORT = 7000;
+
+        // port(...) alone still constructs Reactor Netty's initial address from PORT.
+        private TcpClient           tcpClient   = TcpClient.create()
+                .remoteAddress(() -> createUnresolved(LOCALHOST.getHostAddress(), DEFAULT_PORT));
         private Duration            keepAlive   = Duration.ofSeconds(20);
         private Duration            maxLifeTime = Duration.ofSeconds(60);
         private Mono<Payload>       setupPayloadMono;
@@ -491,7 +498,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         }
 
         /**
-         * Set the port to connect to.
+         * Override the default TCP port of {@value #DEFAULT_PORT}.
+         * Unix domain sockets do not use a port.
          *
          * @param port the port number
          * @return this builder
