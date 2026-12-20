@@ -241,15 +241,12 @@ final class RSocketPool {
         var        fewest         = Integer.MAX_VALUE;
         var        foundClosed    = false;
         for (var offset = 0; offset < slots.length; offset++) {
-            val slot     = slots[(start + offset) % slots.length];
-            val inFlight = slot.inFlight.get();
-            if (best != null && fewest <= inFlight) {
-                continue;
-            }
+            val slot       = slots[(start + offset) % slots.length];
+            val inFlight   = slot.inFlight.get();
             val connection = slot.liveConnection();
             if (connection == null) {
                 foundClosed = true;
-            } else {
+            } else if (best == null || inFlight < fewest) {
                 best           = slot;
                 bestConnection = connection;
                 fewest         = inFlight;
@@ -283,7 +280,7 @@ final class RSocketPool {
             return connect.apply(connectionFormat).doOnDiscard(RSocket.class, RSocket::dispose)
                     .map(socket -> new Connection(socket, connectionFormat));
         }).transform(lifecycle::untilClosed).doOnNext(connection -> slot.keepUnlessDisposed(connection, lifecycle))
-                .doFinally(signal -> slot.connecting.set(null)).cache();
+                .doFinally(signal -> slot.connecting.set(null)).share();
     }
 
     // Opens each closed connection anew in the background, after a backoff after
@@ -311,10 +308,17 @@ final class RSocketPool {
      * An open connection of the pool, the format its SETUP named, and whether the
      * node has answered a request on it, which shows that it reads the format.
      */
-    record Connection(RSocket socket, PayloadFormat format, AtomicBoolean answered) {
+    record Connection(RSocket socket, PayloadFormat format, AtomicBoolean answered, AtomicInteger references) {
 
         Connection(RSocket socket, PayloadFormat format) {
-            this(socket, format, new AtomicBoolean());
+            // The slot owns one reference until the connection is replaced.
+            this(socket, format, new AtomicBoolean(), new AtomicInteger(1));
+        }
+
+        private void release() {
+            if (references.decrementAndGet() == 0) {
+                socket.dispose();
+            }
         }
 
         /**
@@ -354,8 +358,9 @@ final class RSocketPool {
         }
 
         private void close(Connection ended) {
-            connection.compareAndSet(ended, null);
-            ended.socket().dispose();
+            if (connection.compareAndSet(ended, null)) {
+                ended.release();
+            }
         }
 
         private void replaceReopener(Disposable reopen) {
@@ -384,12 +389,16 @@ final class RSocketPool {
     private record Lease(Slot slot, Connection connection) {
 
         private static Lease on(Slot slot, Connection connection) {
+            connection.references().incrementAndGet();
             slot.inFlight.incrementAndGet();
             return new Lease(slot, connection);
         }
 
         private Mono<Void> release() {
-            return fromRunnable(slot.inFlight::decrementAndGet);
+            return fromRunnable(() -> {
+                slot.inFlight.decrementAndGet();
+                connection.release();
+            });
         }
     }
 }

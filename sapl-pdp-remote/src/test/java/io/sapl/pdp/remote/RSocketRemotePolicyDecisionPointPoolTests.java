@@ -83,6 +83,55 @@ class RSocketRemotePolicyDecisionPointPoolTests {
         clients.forEach(RSocketRemotePolicyDecisionPoint::dispose);
     }
 
+    @Test
+    @DisplayName("An equally loaded dead slot is repaired on the next lease")
+    void whenTheFirstSlotIsLostThenOneRequestRepairsIt() {
+        val node    = new FakeNode();
+        val client  = pool(node, 2);
+        val request = client.decideOnce(SUBSCRIPTION);
+        StepVerifier.create(request).expectNext(AuthorizationDecision.PERMIT).expectComplete().verify(PATIENCE);
+        node.connections().getFirst().dispose();
+        StepVerifier.create(request).expectNext(AuthorizationDecision.PERMIT).expectComplete().verify(PATIENCE);
+        assertThat(node.liveConnections()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("An opening shared by callers stops when the last caller leaves")
+    void whenLastWaiterCancelsThenConnectionAttemptIsCancelled() {
+        val cancellations = new AtomicInteger();
+        val opening       = Mono.<RSocket>never().doOnCancel(cancellations::incrementAndGet);
+        try (val client = new RSocketRemotePolicyDecisionPoint(opening, 1, 2)) {
+            val request = client.decideOnce(SUBSCRIPTION);
+            val first   = request.subscribe();
+            val second  = request.subscribe();
+            first.dispose();
+            assertThat(cancellations).hasValue(0);
+            second.dispose();
+            assertThat(cancellations).hasValue(1);
+        }
+    }
+
+    @Test
+    @DisplayName("Replacing a socket preserves outstanding leases until they end")
+    void whenOneRequestReplacesASocketThenAnotherLeaseCanFinish() {
+        val node = new FakeNode();
+        val pool = new RSocketPool(ignored -> node.connect(), PayloadFormat.PROTOBUF, false, 1, 1, 2);
+        val held = pool.request(ignored -> Mono.never()).subscribe();
+        try {
+            val original    = node.connections().getFirst();
+            val replacement = pool
+                    .request(connection -> connection.socket() == original ? Mono.error(new ClosedChannelException())
+                            : Mono.just(true));
+            StepVerifier.create(replacement).expectNext(true).expectComplete().verify(PATIENCE);
+            assertThat(original.isDisposed()).isFalse();
+            held.dispose();
+            assertThat(original.isDisposed()).isTrue();
+        } finally {
+            held.dispose();
+            pool.dispose();
+        }
+    }
+
     static Stream<Arguments> poolsAndSpread() {
         return Stream.of(arguments(1, List.of(8)), arguments(2, List.of(4, 4)), arguments(4, List.of(2, 2, 2, 2)));
     }

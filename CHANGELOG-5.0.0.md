@@ -186,6 +186,9 @@
 
 ## Fixes and improvements
 
+- The RSocket pool repairs a closed connection on the next request even when another connection is equally busy.
+- An RSocket connection attempt stops when its last waiting caller cancels.
+- Replacing an RSocket connection lets other requests on the old connection finish.
 - Remote decisions must identify a requested subscription with a string ID.
 - Remote group streams wait for all initial members before granting access and reject missing or extra bundle members.
 - A failed OAuth grant can no longer supply a bearer token, even when its response contains one.
