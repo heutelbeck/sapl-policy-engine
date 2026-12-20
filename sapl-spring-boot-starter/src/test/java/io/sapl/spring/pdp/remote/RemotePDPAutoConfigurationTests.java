@@ -45,6 +45,9 @@ import ch.qos.logback.core.read.ListAppender;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
+import io.sapl.spring.pdp.embedded.InterceptorAutoConfiguration;
+import io.sapl.spring.pdp.embedded.PDPAutoConfiguration;
+import io.sapl.spring.pdp.embedded.PdpObjectMapperAutoConfiguration;
 import lombok.val;
 
 class RemotePDPAutoConfigurationTests {
@@ -119,6 +122,19 @@ class RemotePDPAutoConfigurationTests {
                 : runner;
         configuredRunner.run(context -> assertThat(context).hasNotFailed().getBean(ReactivePolicyDecisionPoint.class)
                 .extracting(CLIENT).isInstanceOf(expectedPdp));
+    }
+
+    @Test
+    @DisplayName("an enabled remote PDP replaces the embedded PDP without disabling it separately")
+    void whenRemotePdpEnabledThenTheEmbeddedPdpStaysOff() {
+        new ApplicationContextRunner()
+                .withConfiguration(
+                        AutoConfigurations.of(PdpObjectMapperAutoConfiguration.class, PDPAutoConfiguration.class,
+                                InterceptorAutoConfiguration.class, RemotePDPAutoConfiguration.class))
+                .withPropertyValues(ENABLED, RSOCKET_HOST, BEARER_TOKEN)
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(PDPAutoConfiguration.class)
+                        .doesNotHaveBean(InterceptorAutoConfiguration.class).getBean(ReactivePolicyDecisionPoint.class)
+                        .extracting(CLIENT).isInstanceOf(RSocketRemotePolicyDecisionPoint.class));
     }
 
     static Stream<Arguments> rsocketSecurity() {

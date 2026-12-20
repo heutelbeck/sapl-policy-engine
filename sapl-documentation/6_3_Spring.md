@@ -983,7 +983,7 @@ The full property list.
 
 | Property | Default | Description |
 |---|---|---|
-| `io.sapl.pdp.embedded.enabled` | `true` | Enable or disable the embedded PDP. |
+| `io.sapl.pdp.embedded.enabled` | `true` | Enable or disable the embedded PDP. An enabled remote PDP turns the embedded PDP off. |
 | `io.sapl.pdp.embedded.pdpConfigType` | `RESOURCES` | Source of policies and configuration. See [PDP Data Sources](#pdp-data-sources) below. |
 | `io.sapl.pdp.embedded.policiesPath` | `/policies` | Directory containing `.sapl` policy files. |
 | `io.sapl.pdp.embedded.configPath` | `/policies` | Directory containing the `pdp.json` configuration file. |

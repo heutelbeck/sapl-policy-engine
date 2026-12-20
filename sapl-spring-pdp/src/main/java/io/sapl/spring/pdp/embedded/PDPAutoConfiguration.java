@@ -46,10 +46,10 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.context.annotation.Primary;
@@ -116,7 +116,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@link FunctionBroker} pre-loaded with proprietary libraries)
  * without having to opt out of the rest of the auto-configuration. To
  * disable the embedded PDP entirely, set
- * {@code io.sapl.pdp.embedded.enabled=false}.
+ * {@code io.sapl.pdp.embedded.enabled=false}. Enabling the remote PDP with
+ * {@code io.sapl.pdp.remote.enabled=true} disables it as well.
  * <p>
  * The auto-configuration discovers and registers:
  * <ul>
@@ -137,10 +138,10 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Slf4j
 @AutoConfiguration
+@Conditional(EmbeddedPdpCondition.class)
 @ImportRuntimeHints(SaplOperatorRuntimeHints.class)
 @EnableConfigurationProperties(EmbeddedPDPProperties.class)
 @ConditionalOnClass(name = "io.sapl.pdp.PolicyDecisionPointBuilder")
-@ConditionalOnProperty(prefix = "io.sapl.pdp.embedded", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PDPAutoConfiguration {
 
     static final String ATTRIBUTE_REPOSITORIES_PREFIX = "io.sapl.pdp.embedded.attribute-repositories";

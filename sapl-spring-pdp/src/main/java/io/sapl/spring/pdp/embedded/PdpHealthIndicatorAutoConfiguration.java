@@ -23,16 +23,16 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 
 /**
  * Auto-configuration for the PDP health indicator. Only active when Spring
  * Boot Actuator is on the classpath and the embedded PDP is enabled.
  */
+@Conditional(EmbeddedPdpCondition.class)
 @AutoConfiguration(after = PDPAutoConfiguration.class)
 @ConditionalOnClass(HealthIndicator.class)
-@ConditionalOnProperty(prefix = "io.sapl.pdp.embedded", name = "enabled", havingValue = "true", matchIfMissing = true)
 class PdpHealthIndicatorAutoConfiguration {
 
     @Bean

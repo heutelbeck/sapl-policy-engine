@@ -186,6 +186,7 @@
 
 ## Fixes and improvements
 
+- Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.
 - A failed token request no longer reports the identity provider response as a rejection by the PDP.
 - The remote clients reject subscription secrets beyond the value nesting limit before sealing or connecting.
 - The RSocket pool repairs a closed connection on the next request even when another connection is equally busy.
