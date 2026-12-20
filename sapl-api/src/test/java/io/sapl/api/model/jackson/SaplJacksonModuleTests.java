@@ -394,6 +394,17 @@ class SaplJacksonModuleTests {
                 .contains("\"subject\":\"scholar\"");
     }
 
+    @ParameterizedTest(name = "ID {0}")
+    @ValueSource(strings = { "null", "1", "true", "[]", "{}" })
+    @DisplayName("A decision must identify its subscription with a JSON string")
+    void whenDecisionIdIsNotAStringThenRejectIt(String id) {
+        val json = """
+                {"subscriptionId":%s,"decision":{"decision":"PERMIT"}}""".formatted(id);
+        assertThatThrownBy(() -> mapper.readValue(json, IdentifiableAuthorizationDecision.class))
+                .isInstanceOf(JacksonException.class)
+                .hasMessageContaining(IdentifiableAuthorizationDecisionDeserializer.ERROR_INVALID_ID);
+    }
+
     @Test
     @DisplayName("JSON lists subscriptions in insertion order")
     void whenSerializingMultiSubscriptionThenWriteMembersInInsertionOrder() {
