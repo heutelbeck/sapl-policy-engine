@@ -18,6 +18,7 @@
 package io.sapl.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -25,6 +26,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,11 +36,37 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import lombok.val;
 
 @DisplayName("decide-once integration")
 class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
+
+    static Stream<Arguments> reports() {
+        return Stream.of("", "-q", "-v")
+                .flatMap(flag -> Stream.of(arguments(flag, "--trace", "New Decision (trace)"),
+                        arguments(flag, "--text-report", "=== PDP Decision ==="),
+                        arguments(flag, "--json-report", "New Decision (report)")));
+    }
+
+    @MethodSource("reports")
+    @ParameterizedTest(name = "sapl {0} decide-once {1}")
+    @DisplayName("Requested reports go to standard error at every verbosity")
+    void whenReportRequestedThenDecisionStaysOnStandardOutput(String flag, String option, String heading,
+            @TempDir Path directory) throws IOException {
+        Files.writeString(directory.resolve("test.sapl"), "policy \"test\" permit");
+        val args = new ArrayList<String>();
+        if (!flag.isEmpty()) {
+            args.add(flag);
+        }
+        args.addAll(List.of("decide-once", "--dir", directory.toString(), "-s", "1", "-a", "2", "-r", "3", option));
+        assertThat(SaplNodeApplication.run(args.toArray(String[]::new))).isZero();
+        assertThat(capturedOutput()).isEqualTo("{\"decision\":\"PERMIT\"}");
+        assertThat(capturedError()).contains(heading);
+    }
 
     @Nested
     @DisplayName("directory mode with named flags")

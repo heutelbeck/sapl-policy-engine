@@ -188,6 +188,8 @@
 
 ## Fixes and improvements
 
+- Attribute commands report malformed Basic credentials with a single error prefix.
+- Local decisions write requested traces and reports to standard error, including in quiet mode.
 - `sapl generate basic` and `apikey` preserve user and PDP IDs in the generated YAML. The API key instructions explain that the server requires both `apiKeyId` and `apiKey`.
 - The short and long forms of `--quiet` and `--verbose` select the same command, including `server`.
 - `sapl attributes` without an operation prints usage on standard error and exits with code 2.

@@ -33,6 +33,20 @@ import picocli.CommandLine;
 class SaplNodeApplicationErrorHandlerTests {
 
     @Test
+    @DisplayName("Invalid attribute credentials produce a single error prefix")
+    void whenBasicCredentialsAreMalformedThenReportsOneError() {
+        val captured = new StringWriter();
+        val cli      = new SaplNodeCli();
+        val cmd      = new CommandLine(cli).setErr(new PrintWriter(captured))
+                .setOut(new PrintWriter(new StringWriter()))
+                .setExecutionExceptionHandler(SaplNodeApplication.cleanErrorHandler(cli));
+        val exit     = cmd.execute("attributes", "read", "--name", "test.a", "--attribute-repository", "volatile",
+                "--url", "https://localhost", "--basic-auth", "bad");
+        assertThat(exit).isEqualTo(1);
+        assertThat(captured.toString()).containsOnlyOnce(SaplNodeApplication.ERROR_PREFIX);
+    }
+
+    @Test
     @DisplayName("an uncaught exception is reported as a single Error line without a stack trace")
     void whenNotVerboseThenCleanErrorWithoutStackTrace() throws Exception {
         val captured = new StringWriter();

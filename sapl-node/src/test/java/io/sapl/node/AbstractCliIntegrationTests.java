@@ -38,6 +38,7 @@ abstract class AbstractCliIntegrationTests {
     private PrintStream           originalOut;
     private PrintStream           originalErr;
     private ByteArrayOutputStream capturedOut;
+    private ByteArrayOutputStream capturedErr;
 
     @BeforeEach
     void captureStdout() {
@@ -45,7 +46,8 @@ abstract class AbstractCliIntegrationTests {
         capturedOut = new ByteArrayOutputStream();
         System.setOut(new PrintStream(capturedOut, true, StandardCharsets.UTF_8));
         originalErr = System.err;
-        System.setErr(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        capturedErr = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(capturedErr, true, StandardCharsets.UTF_8));
     }
 
     @AfterEach
@@ -67,6 +69,10 @@ abstract class AbstractCliIntegrationTests {
 
     String capturedOutput() {
         return capturedOut.toString(StandardCharsets.UTF_8).trim();
+    }
+
+    String capturedError() {
+        return capturedErr.toString(StandardCharsets.UTF_8).trim();
     }
 
     int capturedSize() {

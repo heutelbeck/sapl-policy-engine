@@ -43,6 +43,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
 import io.sapl.node.cli.SaplNodeCli;
+import io.sapl.pdp.interceptors.ReportingDecisionInterceptor;
 
 import lombok.val;
 
@@ -69,7 +70,7 @@ import tools.jackson.databind.json.JsonMapper;
         "org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration" })
 public class SaplNodeApplication {
 
-    static final String ERROR_COMMAND_FAILED = "Error: %s";
+    static final String ERROR_PREFIX = "Error: ";
 
     private static final String SERVER_COMMAND = "server";
 
@@ -128,7 +129,11 @@ public class SaplNodeApplication {
     static CommandLine.IExecutionExceptionHandler cleanErrorHandler(SaplNodeCli cli) {
         return (ex, cmdLine, parseResult) -> {
             val message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-            cmdLine.getErr().println(ERROR_COMMAND_FAILED.formatted(message));
+            val err     = cmdLine.getErr();
+            if (!message.startsWith(ERROR_PREFIX)) {
+                err.print(ERROR_PREFIX);
+            }
+            err.println(message);
             if (cli.isVerbose()) {
                 ex.printStackTrace(cmdLine.getErr());
             }
@@ -168,6 +173,8 @@ public class SaplNodeApplication {
         val root = context.getLogger(ROOT_LOGGER_NAME);
         root.setLevel(Level.ERROR);
         root.addAppender(appender);
+        // Only explicitly requested local reports use this logger.
+        context.getLogger(ReportingDecisionInterceptor.class).setLevel(Level.INFO);
     }
 
     static String[] expandShortcuts(String[] args) {
