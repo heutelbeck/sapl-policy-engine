@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * @param concurrency number of concurrent requests
  * @param connections number of TCP connections (RSocket only)
  * @param vtPerConnection concurrency per connection (RSocket only)
- * @param warmupSeconds warmup duration
+ * @param warmupSeconds fixed duration, or null to warm up until convergence
  * @param measureSeconds measurement duration
  * @param timestamp run timestamp for filenames
  * @param label optional user-provided label for the report (null if not set)
@@ -39,23 +39,27 @@ public record LoadtestContext(
         int concurrency,
         int connections,
         int vtPerConnection,
-        int warmupSeconds,
+        @Nullable Integer warmupSeconds,
         int measureSeconds,
         String timestamp,
         @Nullable String label) {
+
+    String warmupDescription() {
+        return warmupSeconds == null ? "convergence-based" : warmupSeconds + " s";
+    }
 
     /**
      * Creates an HTTP loadtest context.
      *
      * @param url the server URL
      * @param concurrency concurrent requests
-     * @param warmupSeconds warmup duration
+     * @param warmupSeconds fixed duration, or null to warm up until convergence
      * @param measureSeconds measurement duration
      * @param timestamp run timestamp
      * @param label optional label of the run
      * @return the context
      */
-    public static LoadtestContext http(String url, int concurrency, int warmupSeconds, int measureSeconds,
+    public static LoadtestContext http(String url, int concurrency, @Nullable Integer warmupSeconds, int measureSeconds,
             String timestamp, @Nullable String label) {
         return new LoadtestContext("HTTP", url, concurrency, 0, 0, warmupSeconds, measureSeconds, timestamp, label);
     }
@@ -67,14 +71,14 @@ public record LoadtestContext(
      * @param port the server port
      * @param connections TCP connections
      * @param vtPerConnection virtual threads per connection
-     * @param warmupSeconds warmup duration
+     * @param warmupSeconds fixed duration, or null to warm up until convergence
      * @param measureSeconds measurement duration
      * @param timestamp run timestamp
      * @param label optional label of the run
      * @return the context
      */
     public static LoadtestContext rsocket(String host, int port, int connections, int vtPerConnection,
-            int warmupSeconds, int measureSeconds, String timestamp, @Nullable String label) {
+            @Nullable Integer warmupSeconds, int measureSeconds, String timestamp, @Nullable String label) {
         return new LoadtestContext("RSocket", host + ":" + port, connections * vtPerConnection, connections,
                 vtPerConnection, warmupSeconds, measureSeconds, timestamp, label);
     }

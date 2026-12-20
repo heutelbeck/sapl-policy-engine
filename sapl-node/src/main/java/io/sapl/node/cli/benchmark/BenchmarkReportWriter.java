@@ -120,7 +120,7 @@ public class BenchmarkReportWriter {
             sb.append("| Connections    | %-22s |".formatted(ctx.connections())).append('\n');
             sb.append("| VT/connection  | %-22s |".formatted(ctx.vtPerConnection())).append('\n');
         }
-        sb.append("| Warmup         | %-22s |".formatted("convergence-based")).append('\n');
+        sb.append("| Warmup         | %-22s |".formatted(ctx.warmupDescription())).append('\n');
         sb.append("| Measurement    | %-22s |".formatted(ctx.measureSeconds() + " s")).append('\n');
         sb.append("| Timestamp      | %-22s |".formatted(ctx.timestamp())).append('\n');
         appendEnvironment(sb);
@@ -155,7 +155,7 @@ public class BenchmarkReportWriter {
             sb.append("# Connections: ").append(ctx.connections()).append('\n');
             sb.append("# VT/connection: ").append(ctx.vtPerConnection()).append('\n');
         }
-        sb.append("# Warmup: convergence-based\n");
+        sb.append("# Warmup: ").append(ctx.warmupDescription()).append('\n');
         sb.append("# Measurement: ").append(ctx.measureSeconds()).append(" s\n");
         sb.append("# Timestamp: ").append(ctx.timestamp()).append('\n');
         if (ctx.label() != null) {

@@ -25,6 +25,7 @@ import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
 import io.sapl.node.cli.options.TransportOptions;
 import io.sapl.node.cli.support.SubscriptionResolver;
+import org.jspecify.annotations.Nullable;
 import lombok.val;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
@@ -144,8 +145,16 @@ public class LoadtestCommand implements Callable<Integer> {
     @Option(names = "--rate", defaultValue = "0", description = "Target request rate in req/s (0 = saturation, default: ${DEFAULT-VALUE})")
     int rate;
 
-    @Option(names = "--warmup-seconds", defaultValue = "5", description = "Warmup duration in seconds (default: ${DEFAULT-VALUE})")
-    int warmupSeconds;
+    @ArgGroup(exclusive = true)
+    private WarmupOptions warmup = new WarmupOptions();
+
+    static class WarmupOptions {
+        @Option(names = "--warmup-seconds", description = "Warmup duration in seconds (default: 5, zero skips warmup).")
+        private int seconds = 5;
+
+        @Option(names = "--warmup-until-converged", description = "Warm up until throughput stabilizes, for at most 15 intervals of 3 seconds.")
+        private boolean untilConverged;
+    }
 
     @Option(names = "--measurement-seconds", defaultValue = "10", description = "Measurement duration in seconds (default: ${DEFAULT-VALUE})")
     int measureSeconds;
@@ -186,9 +195,10 @@ public class LoadtestCommand implements Callable<Integer> {
                 err.println(ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
                 return 1;
             }
-            val httpUrl     = url != null ? url : DEFAULT_URL;
-            val rsocketHost = host != null ? host : DEFAULT_RSOCKET_HOST;
-            val rsocketPort = port != null ? port : DEFAULT_RSOCKET_PORT;
+            val warmupSeconds = warmupSeconds();
+            val httpUrl       = url != null ? url : DEFAULT_URL;
+            val rsocketHost   = host != null ? host : DEFAULT_RSOCKET_HOST;
+            val rsocketPort   = port != null ? port : DEFAULT_RSOCKET_PORT;
 
             val mapper       = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
             val subscription = SubscriptionResolver.resolve(subscriptionInput, mapper);
@@ -271,8 +281,13 @@ public class LoadtestCommand implements Callable<Integer> {
         }
     }
 
+    @Nullable
+    Integer warmupSeconds() {
+        return warmup.untilConverged ? null : warmup.seconds;
+    }
+
     static LoadtestContext rsocketContext(String host, int port, String socketPath, int connections,
-            int vtPerConnection, int warmupSeconds, int measureSeconds, String timestamp, String label) {
+            int vtPerConnection, @Nullable Integer warmupSeconds, int measureSeconds, String timestamp, String label) {
         val byHostPort = LoadtestContext.rsocket(host, port, connections, vtPerConnection, warmupSeconds,
                 measureSeconds, timestamp, label);
         if (socketPath == null) {

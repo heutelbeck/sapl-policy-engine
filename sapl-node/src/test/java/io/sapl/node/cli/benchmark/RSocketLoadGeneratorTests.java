@@ -88,17 +88,23 @@ class RSocketLoadGeneratorTests {
     }
 
     @Test
+    @Timeout(60)
+    @DisplayName("One second of RSocket warmup precedes the one-second measurement")
+    void whenWarmupDurationIsOneSecondThenDoesNotWaitForConvergence() {
+        startServer();
+        val start   = System.nanoTime();
+        val outcome = RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, null, new byte[] { 1 }, 1,
+                1, 1, 1, 0, new PrintWriter(new StringWriter()));
+        val elapsed = Duration.ofNanos(System.nanoTime() - start);
+        assertThat(outcome.result()).isNotNull();
+        assertThat(elapsed).isBetween(Duration.ofSeconds(2), Duration.ofSeconds(8));
+    }
+
+    @Test
     @Timeout(30)
     @DisplayName("completes a load test over multiple live RSocket connections")
     void whenServerRespondsThenCompletesLoadTestWithoutFailures() {
-        server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
-            @Override
-            public Mono<Payload> requestResponse(Payload payload) {
-                payload.release();
-                return Mono.just(DefaultPayload.create("permit"));
-            }
-        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
-        assertThat(server).isNotNull();
+        startServer();
 
         val output  = new StringWriter();
         val outcome = RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, null, new byte[] { 1 }, 8,
@@ -114,14 +120,7 @@ class RSocketLoadGeneratorTests {
     @Timeout(30)
     @DisplayName("ends the threads that pace a run at a target rate when the run is over")
     void whenPacedRunIsOverThenItsPacerThreadsHaveEnded() {
-        server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
-            @Override
-            public Mono<Payload> requestResponse(Payload payload) {
-                payload.release();
-                return Mono.just(DefaultPayload.create("permit"));
-            }
-        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
-        assertThat(server).isNotNull();
+        startServer();
         val before = PacerThreads.alive();
 
         RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, null, new byte[] { 1 }, 2, 1, 0, 1, 10,
@@ -166,5 +165,16 @@ class RSocketLoadGeneratorTests {
         val socket = new Socket();
         socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
         return socket;
+    }
+
+    private void startServer() {
+        server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
+            @Override
+            public Mono<Payload> requestResponse(Payload payload) {
+                payload.release();
+                return Mono.just(DefaultPayload.create("permit"));
+            }
+        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
+        assertThat(server).isNotNull();
     }
 }

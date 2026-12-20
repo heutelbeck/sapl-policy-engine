@@ -62,13 +62,9 @@ import reactor.core.scheduler.Schedulers;
 @UtilityClass
 public class HttpLoadGenerator {
 
-    private static final int    CONVERGENCE_THRESHOLD = 5;
-    private static final int    CONVERGENCE_WINDOW    = 3;
-    private static final String ENDPOINT              = "/api/pdp/decide-once";
-    static final String         ERROR_TLS_CONTEXT     = "Failed to build insecure TLS context for --insecure.";
-    private static final int    MAX_LATENCY_SAMPLES   = 2_000_000;
-    private static final int    MAX_WARMUP_ITERATIONS = 15;
-    private static final int    WARMUP_INTERVAL_SECS  = 3;
+    private static final String ENDPOINT            = "/api/pdp/decide-once";
+    static final String         ERROR_TLS_CONTEXT   = "Failed to build insecure TLS context for --insecure.";
+    private static final int    MAX_LATENCY_SAMPLES = 2_000_000;
 
     /**
      * Runs an HTTP load test against a SAPL PDP server.
@@ -76,14 +72,14 @@ public class HttpLoadGenerator {
      * @param baseUrl the server base URL
      * @param body pre-serialized JSON request body
      * @param concurrency number of concurrent in-flight requests
-     * @param warmupSeconds warmup duration in seconds
+     * @param warmupSeconds fixed duration, or null to warm up until convergence
      * @param measureSeconds measurement duration in seconds
      * @param targetRate target requests per second (0 = saturation)
      * @param insecure whether to skip TLS certificate verification
      * @param out writer for progress output
      * @return the benchmark result with throughput and latency distribution
      */
-    public static LoadtestOutcome run(String baseUrl, byte[] body, int concurrency, int warmupSeconds,
+    public static LoadtestOutcome run(String baseUrl, byte[] body, int concurrency, @Nullable Integer warmupSeconds,
             int measureSeconds, int targetRate, boolean insecure, PrintWriter out) {
         val url     = baseUrl + ENDPOINT;
         val request = HttpRequest.newBuilder().uri(URI.create(url)).header("Content-Type", "application/json")
@@ -92,9 +88,11 @@ public class HttpLoadGenerator {
         try (val executor = Executors.newThreadPerTaskExecutor(EngineThreads.virtual().factory());
                 val client = client(executor, insecure)) {
 
-            if (warmupSeconds > 0) {
-                warmupUntilConverged(client, request, concurrency, out);
-            }
+            LoadtestWarmup.run(warmupSeconds, out, seconds -> {
+                val completed = new AtomicLong();
+                runSaturationPhase(client, request, concurrency, seconds, completed, new AtomicLong(), null);
+                return completed.get();
+            });
 
             val ops      = new AtomicLong(0);
             val failures = new AtomicLong(0);
@@ -189,39 +187,6 @@ public class HttpLoadGenerator {
                                 }), concPerWorker),
                         Scheduler::dispose), workerCount)
                 .blockLast();
-    }
-
-    private static void warmupUntilConverged(HttpClient client, HttpRequest request, int concurrency, PrintWriter out) {
-        out.print("  Warmup: ");
-        val samples = new long[MAX_WARMUP_ITERATIONS];
-        for (int i = 0; i < MAX_WARMUP_ITERATIONS; i++) {
-            val ops = new AtomicLong(0);
-            runSaturationPhase(client, request, concurrency, WARMUP_INTERVAL_SECS, ops, new AtomicLong(0), null);
-            val rps = ops.get() / WARMUP_INTERVAL_SECS;
-            out.printf("%d/s ", rps);
-            out.flush();
-            samples[i] = rps;
-
-            if (isConverged(samples, i)) {
-                out.println("(converged)");
-                return;
-            }
-        }
-        out.println("(max iterations)");
-    }
-
-    private static boolean isConverged(long[] samples, int currentIndex) {
-        if (currentIndex < CONVERGENCE_WINDOW - 1) {
-            return false;
-        }
-        val current = samples[currentIndex];
-        for (int j = 1; j < CONVERGENCE_WINDOW; j++) {
-            val prev = samples[currentIndex - j];
-            if (prev > 0 && Math.abs(current - prev) * 100 / prev > CONVERGENCE_THRESHOLD) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static SSLContext insecureSslContext() {

@@ -39,6 +39,23 @@ import lombok.val;
 class HttpLoadGeneratorTests {
 
     @Test
+    @Timeout(60)
+    @DisplayName("One second of HTTP warmup precedes the one-second measurement")
+    void whenWarmupDurationIsOneSecondThenDoesNotWaitForConvergence() throws Exception {
+        val server = serverAnswering(200);
+        try (val out = new PrintWriter(new StringWriter())) {
+            val url     = "http://127.0.0.1:" + server.getAddress().getPort();
+            val start   = System.nanoTime();
+            val outcome = HttpLoadGenerator.run(url, "{}".getBytes(UTF_8), 1, 1, 1, 0, false, out);
+            val elapsed = Duration.ofNanos(System.nanoTime() - start);
+            assertThat(outcome.result()).isNotNull();
+            assertThat(elapsed).isBetween(Duration.ofSeconds(2), Duration.ofSeconds(8));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     @Timeout(30)
     @DisplayName("counts non-2xx responses as failures so the run reports failure")
     void whenServerReturnsErrorStatusThenFailuresCounted() throws Exception {

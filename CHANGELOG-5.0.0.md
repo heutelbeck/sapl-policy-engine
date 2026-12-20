@@ -188,6 +188,7 @@
 
 ## Fixes and improvements
 
+- `sapl loadtest --warmup-seconds` runs for the requested duration on HTTP and RSocket. `--warmup-until-converged` selects the adaptive warmup. Reports show the selected warmup.
 - `sapl benchmark` rejects unknown methods. Its multithreaded example uses `--threads`, and `--latency` enables latency measurement. Use `--latency=false` to skip it.
 - `sapl benchmark` verifies bundles with the selected public key unless `--no-verify` is given.
 - When the RSocket port is set to zero, the startup banner shows the port assigned by the operating system.

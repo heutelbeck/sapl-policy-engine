@@ -182,6 +182,15 @@ class BenchmarkReportWriterTests {
         }
 
         @Test
+        @DisplayName("Load test reports give the selected warmup duration")
+        void whenWarmupHasADurationThenBothReportsShowIt() {
+            val results = List.of(BenchmarkResult.fromIterations("test", 1, List.of(100.0)));
+            val ctx     = LoadtestContext.http("http://localhost", 1, 7, 5, "20260323-120000", null);
+            assertThat(BenchmarkReportWriter.buildLoadtestMarkdown(results, ctx)).contains("Warmup         | 7 s");
+            assertThat(BenchmarkReportWriter.buildLoadtestCsv(results, ctx)).contains("# Warmup: 7 s");
+        }
+
+        @Test
         @DisplayName("load test CSV derives per-request latency using thread count")
         void whenMultiThreadedThenLoadtestCsvMeanNsPerOpIncludesThreadFactor() {
             val results = List.of(BenchmarkResult.fromIterations("test", 4, List.of(1000000.0)));

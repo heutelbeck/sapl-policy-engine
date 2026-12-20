@@ -278,6 +278,13 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.sapl.node.cli.commands.LoadtestCommand$WarmupOptions",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.sapl.node.cli.options.BenchmarkOptions",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,

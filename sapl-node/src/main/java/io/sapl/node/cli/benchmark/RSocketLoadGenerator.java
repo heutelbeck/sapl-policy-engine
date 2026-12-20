@@ -60,12 +60,8 @@ import reactor.netty.tcp.TcpClient;
 @UtilityClass
 public class RSocketLoadGenerator {
 
-    private static final int    CONVERGENCE_THRESHOLD = 5;
-    private static final int    CONVERGENCE_WINDOW    = 3;
-    private static final int    MAX_LATENCY_SAMPLES   = 5_000_000;
-    private static final int    MAX_WARMUP_ITERATIONS = 15;
-    private static final String ROUTE                 = "decide-once";
-    private static final int    WARMUP_INTERVAL_SECS  = 3;
+    private static final int    MAX_LATENCY_SAMPLES = 5_000_000;
+    private static final String ROUTE               = "decide-once";
 
     static final String ERROR_CONNECT_FAILED = "  Error: Could not connect to %s. Is the server running and reachable?";
     static final String ERROR_FORMAT_REFUSED = "Error: The server refused the %s payload format. Choose the other format with %s.";
@@ -94,7 +90,7 @@ public class RSocketLoadGenerator {
      * @param payload pre-serialized subscription in that format
      * @param connections number of TCP connections
      * @param concurrencyPerConnection concurrency per connection
-     * @param warmupSeconds warmup duration (convergence-based)
+     * @param warmupSeconds fixed duration, or null to warm up until convergence
      * @param measureSeconds measurement duration
      * @param targetRate target requests per second (0 = saturation)
      * @param out writer for progress output
@@ -102,8 +98,8 @@ public class RSocketLoadGenerator {
      * @throws IllegalArgumentException if the server refuses the payload format
      */
     public static LoadtestOutcome run(String host, int port, String socketPath, @Nullable String dataMimeType,
-            byte[] payload, int connections, int concurrencyPerConnection, int warmupSeconds, int measureSeconds,
-            int targetRate, PrintWriter out) {
+            byte[] payload, int connections, int concurrencyPerConnection, @Nullable Integer warmupSeconds,
+            int measureSeconds, int targetRate, PrintWriter out) {
         try (val clientResources = RSocketClientResources.acquire()) {
             val totalConcurrency = connections * concurrencyPerConnection;
             val sockets          = connectAll(host, port, socketPath, connections,
@@ -121,9 +117,12 @@ public class RSocketLoadGenerator {
                 out.printf("  Connected %d socket(s) to %s, %d concurrent/conn = %d total%n", connections, endpoint,
                         concurrencyPerConnection, totalConcurrency);
 
-                if (warmupSeconds > 0) {
-                    warmupUntilConverged(res, totalConcurrency, out);
-                }
+                LoadtestWarmup.run(warmupSeconds, out, seconds -> {
+                    val completed = new AtomicLong();
+                    runSaturationPhase(res, totalConcurrency, seconds, completed, new AtomicLong(),
+                            new LatencyCollector(1));
+                    return completed.get();
+                });
 
                 val ops      = new AtomicLong(0);
                 val failures = new AtomicLong(0);
@@ -263,40 +262,6 @@ public class RSocketLoadGenerator {
                                 }), concPerWorker),
                         Scheduler::dispose), workerCount)
                 .blockLast();
-    }
-
-    private static void warmupUntilConverged(LoadResources res, int totalConcurrency, PrintWriter out) {
-        out.print("  Warmup: ");
-        val samples = new long[MAX_WARMUP_ITERATIONS];
-        for (int i = 0; i < MAX_WARMUP_ITERATIONS; i++) {
-            val ops     = new AtomicLong(0);
-            val discard = new LatencyCollector(1);
-            runSaturationPhase(res, totalConcurrency, WARMUP_INTERVAL_SECS, ops, new AtomicLong(0), discard);
-            val rps = ops.get() / WARMUP_INTERVAL_SECS;
-            out.printf("%d/s ", rps);
-            out.flush();
-            samples[i] = rps;
-
-            if (isConverged(samples, i)) {
-                out.println("(converged)");
-                return;
-            }
-        }
-        out.println("(max iterations)");
-    }
-
-    private static boolean isConverged(long[] samples, int currentIndex) {
-        if (currentIndex < CONVERGENCE_WINDOW - 1) {
-            return false;
-        }
-        val current = samples[currentIndex];
-        for (int j = 1; j < CONVERGENCE_WINDOW; j++) {
-            val prev = samples[currentIndex - j];
-            if (prev > 0 && Math.abs(current - prev) * 100 / prev > CONVERGENCE_THRESHOLD) {
-                return false;
-            }
-        }
-        return true;
     }
 
 }

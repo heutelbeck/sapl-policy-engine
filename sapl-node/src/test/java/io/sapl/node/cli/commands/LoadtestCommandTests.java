@@ -62,6 +62,7 @@ class LoadtestCommandTests {
                 assertThat(c.transport).isNull();
                 assertThat(c.url).isNull();
                 assertThat(c.concurrency).isEqualTo(64);
+                assertThat(c.warmupSeconds()).isEqualTo(5);
             });
         }
 
@@ -78,6 +79,17 @@ class LoadtestCommandTests {
                 assertThat(c.connections).isEqualTo(4);
                 assertThat(c.vtPerConnection).isEqualTo(256);
             });
+        }
+
+        @Test
+        @DisplayName("Warmup until convergence can be selected separately from a duration")
+        void whenConvergenceIsSelectedThenASeparateDurationIsRefused() {
+            val cmd         = new LoadtestCommand();
+            val commandLine = new CommandLine(cmd);
+            commandLine.parseArgs("--warmup-until-converged");
+            assertThat(cmd.warmupSeconds()).isNull();
+            assertThatThrownBy(() -> commandLine.parseArgs("--warmup-until-converged", "--warmup-seconds", "1"))
+                    .isInstanceOf(MutuallyExclusiveArgsException.class);
         }
 
         @Test
@@ -118,7 +130,7 @@ class LoadtestCommandTests {
             new CommandLine(cmd).parseArgs("--warmup-seconds", "10", "--measurement-seconds", "30", "-s", "\"alice\"",
                     "-a", "\"read\"", "-r", "\"doc\"");
             assertThat(cmd).satisfies(actual -> {
-                assertThat(actual.warmupSeconds).isEqualTo(10);
+                assertThat(actual.warmupSeconds()).isEqualTo(10);
                 assertThat(actual.measureSeconds).isEqualTo(30);
             });
         }
