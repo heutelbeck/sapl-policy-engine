@@ -72,7 +72,7 @@ class RemotePDPAutoConfigurationTests {
         ReactiveClientRegistrationRepository clientRegistrationRepository() {
             val registration = ClientRegistration.withRegistrationId("sapl-pdp").clientId("sapl-pdp-client")
                     .clientSecret("secret").authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
-                    .tokenUri("http://example.invalid/token").build();
+                    .tokenUri("https://example.invalid/token").build();
             return new InMemoryReactiveClientRegistrationRepository(registration);
         }
     }

@@ -33,6 +33,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryReactiveC
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -78,6 +79,8 @@ final class ClientCredentials {
                 createAuthorityList("ROLE_ANONYMOUS"));
         val authorization = OAuth2AuthorizeRequest.withClientRegistrationId(id).principal(principal).build();
         return Mono.defer(() -> manager.authorize(authorization))
+                .onErrorMap(WebClientResponseException.class,
+                        ignored -> new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT))
                 .switchIfEmpty(Mono.error(new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT)))
                 .map(client -> client.getAccessToken()).cacheInvalidateIf(ClientCredentials::needsRefresh)
                 .map(OAuth2AccessToken::getTokenValue);

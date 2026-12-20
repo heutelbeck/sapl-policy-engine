@@ -128,10 +128,12 @@ class ClientCredentialsTests {
     @DisplayName("Tokens from failed grants never reach the PDP")
     void whenGrantFailsThenIgnoreTheToken(int status) {
         grants.enqueue(grant(3600).setResponseCode(status));
-        try (val client = client()) {
+        try (val client = client(); val log = new CapturedLog(RemoteHttpReactivePolicyDecisionPoint.class)) {
             val decision = client.decideOnce(REQUEST);
             StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
             assertThat(node.getRequestCount()).isZero();
+            assertThat(log.messages()).containsExactly(RemoteHttpReactivePolicyDecisionPoint.ERROR_REQUEST_FAILED
+                    .replace("{}", IllegalStateException.class.getSimpleName()));
         }
     }
 
