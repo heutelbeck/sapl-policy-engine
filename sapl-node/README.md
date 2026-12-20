@@ -391,7 +391,17 @@ sapl attributes list --attribute-repository volatile --filter '{"library":"user"
 
 ## Server Configuration
 
-SAPL Node is configured via `application.yml`. Place it in a `config/` directory next to the JAR, or pass `--spring.config.location=file:/path/to/application.yml`.
+SAPL Node is configured via `application.yml`. Place it in a `config/` directory next to the JAR, or pass `--spring.config.additional-location=file:/path/to/application.yml`.
+
+### Listener Ports
+
+| Listener | Default | Environment variable | Spring environment variable | Property |
+|----------|---------|----------------------|-----------------------------|----------|
+| HTTP or HTTPS | 8080 | `PORT` | `SERVER_PORT` | `server.port` |
+| RSocket over TCP | 7000 | `RSOCKET_PORT` | `IO_SAPL_NODE_RSOCKET_PORT` | `io.sapl.node.rsocket.port` |
+
+The packaged `application.yml` reads the short names. If both names are set, the Spring environment variable takes precedence.
+SAPL Node runs its own RSocket server. Setting `spring.rsocket.server.port` neither changes the PDP port nor opens another listener.
 
 ### PDP Source Types
 

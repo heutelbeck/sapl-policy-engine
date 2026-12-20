@@ -17,15 +17,25 @@ SAPL Node ships with a self-documenting `application.yml` built into the JAR. Th
 
 To override defaults, place an `application.yml` in a `config/` directory next to the JAR. Spring Boot loads this file automatically on startup, and its values take precedence over the built-in defaults.
 
-To use a different location, pass the path as a startup argument:
+To add a configuration file elsewhere and keep the packaged port defaults, pass its path as a startup argument:
 
 ```shell
-sapl --spring.config.location=file:/etc/sapl/application.yml
+sapl --spring.config.additional-location=file:/etc/sapl/application.yml
 ```
 
 In containerized deployments, every property can be set via environment variables. Spring Boot converts property names to uppercase with underscores replacing dots and hyphens. For example, `io.sapl.pdp.embedded.pdpConfigType` becomes `IO_SAPL_PDP_EMBEDDED_PDP_CONFIG_TYPE`. The properties of the attribute repository instances are the exception, see [Attribute Repositories](#attribute-repositories).
 
 Configuration values follow Spring Boot's standard precedence: command line arguments override environment variables, and environment variables override values in `application.yml`.
+
+### Listener Ports
+
+| Listener | Default | Environment variable | Spring environment variable | Property |
+|----------|---------|----------------------|-----------------------------|----------|
+| HTTP or HTTPS | 8080 | `PORT` | `SERVER_PORT` | `server.port` |
+| RSocket over TCP | 7000 | `RSOCKET_PORT` | `IO_SAPL_NODE_RSOCKET_PORT` | `io.sapl.node.rsocket.port` |
+
+The packaged `application.yml` reads the short names. If both names are set, the Spring environment variable takes precedence.
+SAPL Node runs its own RSocket server. Setting `spring.rsocket.server.port` neither changes the PDP port nor opens another listener.
 
 ### PDP Properties
 

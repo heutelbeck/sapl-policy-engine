@@ -263,4 +263,6 @@
 - Closing an HTTP or RSocket PDP client ends its open decision streams and cancels pending requests and reconnects.
 - The Java RSocket client example enables TLS.
 - The Java RSocket client now defaults to TCP port 7000, matching SAPL Node. The `PORT` environment variable no longer selects the port.
+- SAPL Node reads `PORT` for HTTP or HTTPS (default 8080) and `RSOCKET_PORT` for RSocket (default 7000). `SERVER_PORT` and `IO_SAPL_NODE_RSOCKET_PORT` still work and take precedence.
+- Setting `spring.rsocket.server.port` no longer starts a second RSocket server in SAPL Node.
 - SAPL Node starts with HTTP/2 enabled and serves decisions over both cleartext HTTP/2 (h2c) and HTTP/2 with TLS (h2).
