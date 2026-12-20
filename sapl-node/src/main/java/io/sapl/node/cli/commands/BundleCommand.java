@@ -20,10 +20,8 @@ package io.sapl.node.cli.commands;
 import static io.sapl.functions.libraries.crypto.CryptoConstants.ALGORITHM_ED25519;
 import static io.sapl.node.SaplNodeBuildInfo.version;
 import static io.sapl.pdp.configuration.PDPConfigurationLoader.loadFromBundle;
-import static io.sapl.pdp.configuration.bundle.BundleParser.registerEntryName;
 import static java.util.Objects.requireNonNull;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.Serial;
@@ -43,7 +41,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,8 +48,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.function.UnaryOperator;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import org.jspecify.annotations.Nullable;
@@ -124,17 +119,13 @@ public class BundleCommand {
 
     private static final String CONFIGURATION_ID_DETAIL_LINE = "  Configuration ID: %s%n";
     private static final String CONFIGURATION_ID_LINE        = "Configuration ID: %s%n";
-    private static final long   MAX_BUNDLE_ENTRY_BYTES       = 256L * 1024 * 1024;
-    private static final long   MAX_BUNDLE_TOTAL_BYTES       = 256L * 1024 * 1024;
     private static final String PDP_JSON                     = "pdp.json";
     private static final String SAPL_EXTENSION               = ".sapl";
 
     static final String        ERROR_ALREADY_SEALED             = "Error: The input folder is already sealed. Omit --seal-to to bundle it verbatim.";
     public static final String ERROR_BUNDLE_NOT_FOUND           = "Error: Bundle file not found: %s.";
     static final String        ERROR_BUNDLE_NOT_SIGNED          = "Error: Bundle is not signed (no manifest found).";
-    static final String        ERROR_BUNDLE_TOO_LARGE           = "Bundle exceeds total size cap of %d bytes.";
     static final String        ERROR_CREATING_BUNDLE            = "Error creating bundle: %s";
-    static final String        ERROR_ENTRY_TOO_LARGE            = "Bundle entry %s exceeds per-entry size cap of %d bytes.";
     static final String        ERROR_FILE_ALREADY_EXISTS        = "Error: File already exists: %s.";
     static final String        ERROR_GENERATING_KEYPAIR         = "Error generating keypair: %s";
     static final String        ERROR_INSPECTING_BUNDLE          = "Error inspecting bundle: %s";
@@ -1091,9 +1082,6 @@ public class BundleCommand {
                 requireKeyFile(keyFile);
 
                 val contents = extractBundleContents(bundleFile);
-                if (contents.isEmpty()) {
-                    throw new CommandFailedException(ERROR_NOT_A_BUNDLE.formatted(bundleFile));
-                }
 
                 out.printf("Bundle: %s%n", bundleFile.getFileName());
                 out.println();
@@ -1432,41 +1420,13 @@ public class BundleCommand {
 
     }
 
-    private static Map<String, String> extractBundleContents(Path bundlePath) throws IOException {
-        val  contents   = new HashMap<String, String>();
-        val  entryNames = new HashSet<String>();
-        long totalBytes = 0;
-        try (val zipStream = new ZipInputStream(Files.newInputStream(bundlePath))) {
-            ZipEntry entry;
-            while ((entry = zipStream.getNextEntry()) != null) {
-                registerEntryName(entryNames, entry.getName());
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                val bytes = readBoundedEntry(zipStream, entry.getName(), MAX_BUNDLE_ENTRY_BYTES);
-                totalBytes += bytes.length;
-                if (totalBytes > MAX_BUNDLE_TOTAL_BYTES) {
-                    throw new IOException(ERROR_BUNDLE_TOO_LARGE.formatted(MAX_BUNDLE_TOTAL_BYTES));
-                }
-                contents.put(entry.getName(), new String(bytes, StandardCharsets.UTF_8));
-            }
+    private static Map<String, String> extractBundleContents(Path bundlePath)
+            throws IOException, CommandFailedException {
+        val contents = BundleArchive.read(bundlePath);
+        if (contents.isEmpty()) {
+            throw new CommandFailedException(ERROR_NOT_A_BUNDLE.formatted(bundlePath));
         }
         return contents;
-    }
-
-    private static byte[] readBoundedEntry(ZipInputStream in, String entryName, long maxBytes) throws IOException {
-        val  out    = new ByteArrayOutputStream();
-        val  buffer = new byte[8192];
-        long total  = 0;
-        int  read;
-        while ((read = in.read(buffer)) != -1) {
-            total += read;
-            if (total > maxBytes) {
-                throw new IOException(ERROR_ENTRY_TOO_LARGE.formatted(entryName, maxBytes));
-            }
-            out.write(buffer, 0, read);
-        }
-        return out.toByteArray();
     }
 
     private static PrivateKey loadEd25519PrivateKey(Path keyFile) throws IOException, GeneralSecurityException {

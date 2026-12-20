@@ -188,6 +188,7 @@
 
 ## Fixes and improvements
 
+- `sapl bundle` rejects non-archives, inconsistent ZIP entries, symbolic links, invalid UTF-8 and mixed plaintext and sealed secrets before displaying or extracting files. It enforces the entry count, size and compression limits.
 - `sapl loadtest --warmup-seconds` runs for the requested duration on HTTP and RSocket. `--warmup-until-converged` selects the adaptive warmup. Reports show the selected warmup.
 - `sapl benchmark` rejects unknown methods. Its multithreaded example uses `--threads`, and `--latency` enables latency measurement. Use `--latency=false` to skip it.
 - `sapl benchmark` verifies bundles with the selected public key unless `--no-verify` is given.
