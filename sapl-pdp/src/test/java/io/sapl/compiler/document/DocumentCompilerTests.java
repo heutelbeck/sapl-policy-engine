@@ -408,8 +408,10 @@ class DocumentCompilerTests {
             val message = DocumentCompiler.ERROR_DOCUMENT_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES);
             assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isTrue(),
                     d -> assertThat(d.errorMessage()).isEqualTo(message),
-                    d -> assertThat(d.syntaxErrors()).containsExactly(new SyntaxError("document-too-large",
-                            SourcePosition.START, new SourcePosition(1, OVER_SIZE_LIMIT + 1), message)));
+                    d -> assertThat(d.syntaxErrors()).singleElement().hasToString(message)
+                            .extracting(SyntaxError::code, SyntaxError::start, SyntaxError::end, SyntaxError::message)
+                            .containsExactly("document-too-large", SourcePosition.START,
+                                    new SourcePosition(1, OVER_SIZE_LIMIT + 1), message));
         }
 
         @Test
@@ -482,8 +484,11 @@ class DocumentCompilerTests {
                     + ";";
 
             assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo(Document.NO_ERRORS);
-            assertThat(DocumentCompiler.parseDocument(beyond).errorMessage())
-                    .isEqualTo(NestingGuard.overflow().message());
+            val message = NestingGuard.overflow().message();
+            assertThat(DocumentCompiler.parseDocument(beyond)).satisfies(
+                    d -> assertThat(d.syntaxErrors()).singleElement().hasToString(d.errorMessage())
+                            .extracting(SyntaxError::message, SyntaxError::hasPosition).containsExactly(message, true),
+                    d -> assertThat(d.errorMessage()).endsWith(message).isNotEqualTo(message));
         }
 
         static Stream<Arguments> depths() {

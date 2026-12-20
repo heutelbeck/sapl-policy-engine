@@ -61,9 +61,8 @@ public class ParsedDocumentGuards {
     public static List<SyntaxError> preParseDiagnostics(String content) {
         val diagnostics = new ArrayList<SyntaxError>();
         if (exceedsMaxLength(content)) {
-            diagnostics.add(
-                    new SyntaxError("document-too-large", SourcePosition.START, SourcePosition.endOf(content, true),
-                            ERROR_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES)));
+            diagnostics.add(SyntaxError.documentWide("document-too-large", SourcePosition.endOf(content, true),
+                    ERROR_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES)));
         }
         for (val error : TrojanSourceUtil.bidirectionalControlErrorsInCodeUnits(content)) {
             diagnostics.add(new SyntaxError(error.code(), error.start(), error.end(), error.message()));

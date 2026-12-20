@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.compiler.util.TrojanSourceUtil;
 import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.SyntaxError;
@@ -36,6 +37,18 @@ import lombok.val;
 
 @DisplayName("ParsedDocumentGuards")
 class ParsedDocumentGuardsTests {
+
+    @Test
+    @DisplayName("an oversized document keeps its full editor range and renders only the message")
+    void whenDocumentExceedsSizeLimitThenErrorIsDocumentWide() {
+        val limit   = DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES;
+        val content = "a".repeat(limit) + "\n\uD83D\uDE00";
+
+        assertThat(ParsedDocumentGuards.preParseDiagnostics(content)).singleElement()
+                .hasToString(ParsedDocumentGuards.ERROR_TOO_LARGE.formatted(limit))
+                .extracting(SyntaxError::code, SyntaxError::start, SyntaxError::end)
+                .containsExactly("document-too-large", SourcePosition.START, new SourcePosition(2, 3));
+    }
 
     @Nested
     @DisplayName("Trojan-source bidirectional control character detection")

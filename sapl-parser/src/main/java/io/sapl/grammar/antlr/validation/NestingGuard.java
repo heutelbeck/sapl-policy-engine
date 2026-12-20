@@ -64,7 +64,8 @@ public class NestingGuard {
      * without an identifiable opening bracket
      */
     public static SyntaxError overflow() {
-        return SyntaxError.at(ERROR_NESTING_TOO_DEEP, SourcePosition.START, SourcePosition.START);
+        return SyntaxError.documentWide(ERROR_NESTING_TOO_DEEP.code(), SourcePosition.START,
+                ERROR_NESTING_TOO_DEEP.message());
     }
 
 }

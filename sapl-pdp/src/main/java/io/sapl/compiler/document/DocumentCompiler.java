@@ -87,8 +87,7 @@ public class DocumentCompiler {
     public Document parseDocument(String saplDefinition) {
         if (saplDefinition.getBytes(StandardCharsets.UTF_8).length > MAX_DOCUMENT_SIZE_BYTES) {
             return rejectedDocument(saplDefinition,
-                    new SyntaxError("document-too-large", SourcePosition.START,
-                            SourcePosition.endOf(saplDefinition, false),
+                    SyntaxError.documentWide("document-too-large", SourcePosition.endOf(saplDefinition, false),
                             ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES)));
         }
         val bidirectionalControls = bidirectionalControlErrors(saplDefinition);

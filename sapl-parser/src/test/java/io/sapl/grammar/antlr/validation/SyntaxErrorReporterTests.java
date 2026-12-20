@@ -42,9 +42,11 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.IntervalSet;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser;
@@ -368,6 +370,36 @@ class SyntaxErrorReporterTests {
                 .hasToString(SyntaxError.ERROR_SYNTAX.formatted(line, column, problem.message()))
                 .extracting(SyntaxError::code, SyntaxError::message, SyntaxError::start)
                 .containsExactly(problem.code(), problem.message(), new SourcePosition(line, column));
+    }
+
+    @ParameterizedTest(name = "opening {0}")
+    @ValueSource(strings = { "(", "[", "{" })
+    @DisplayName("a nesting error names the first opening bracket beyond the limit")
+    void whenBracketExceedsNestingLimitThenErrorIncludesItsPosition(String bracket) {
+        val document = "policy \"p\" permit\n    " + bracket.repeat(NestingGuard.MAX_NESTING_DEPTH + 1);
+        val column   = NestingGuard.MAX_NESTING_DEPTH + 5;
+        val message  = NestingGuard.ERROR_NESTING_TOO_DEEP.message();
+
+        assertThat(NestingGuard.check(visibleTokens(document))).get()
+                .hasToString(SyntaxError.ERROR_SYNTAX.formatted(2, column, message))
+                .extracting(SyntaxError::start, SyntaxError::end)
+                .containsExactly(new SourcePosition(2, column), new SourcePosition(2, column + 1));
+    }
+
+    @Test
+    @DisplayName("an overflow without an identifiable bracket has no position in its message")
+    void whenStackOverflowsThenOnlyTheMessageIsRendered() {
+        assertThat(NestingGuard.overflow()).hasToString(NestingGuard.ERROR_NESTING_TOO_DEEP.message())
+                .extracting(SyntaxError::start, SyntaxError::end)
+                .containsExactly(SourcePosition.START, SourcePosition.START);
+    }
+
+    @Test
+    @DisplayName("a known position at the start of the document is rendered")
+    void whenErrorIsAtTheFirstPositionThenItIncludesLineAndColumn() {
+        val error = SyntaxError.at(ERROR_MISSING_SEMICOLON, SourcePosition.START, SourcePosition.START);
+
+        assertThat(error).hasToString(SyntaxError.ERROR_SYNTAX.formatted(1, 1, ERROR_MISSING_SEMICOLON.message()));
     }
 
     static Stream<Path> validDocuments() throws IOException {
