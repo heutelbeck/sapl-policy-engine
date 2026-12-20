@@ -41,10 +41,10 @@ final class Lexer {
         }
     }
 
-    private static final int    MAX_INPUT_BYTES  = 524288;
-    private static final int    MAX_NAME_BYTES   = 256;
-    private static final int    MAX_NUMBER_BYTES = 100;
-    private static final int    MAX_TOKENS       = 16384;
+    static final int            MAX_INPUT_BYTES  = 524288;
+    static final int            MAX_NAME_BYTES   = 256;
+    static final int            MAX_NUMBER_BYTES = 100;
+    static final int            MAX_TOKENS       = 16384;
     private static final String QUOTES           = "\"\"\"";
     private final String        source;
     private final Check         check;
@@ -68,7 +68,7 @@ final class Lexer {
             else if (c == '#') {
                 while (more() && peek() != '\r' && peek() != '\n')
                     index++;
-            } else if (check.require(result.size() < MAX_TOKENS, ERROR_LIMIT)) {
+            } else if (check.require(result.size() < MAX_TOKENS, ERROR_LIMIT) && check.charge(1)) {
                 result.add(token());
             }
         }

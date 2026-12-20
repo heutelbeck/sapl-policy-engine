@@ -31,7 +31,7 @@ import static io.sapl.graphql.Parser.MAX_SELECTION_LEVELS;
 import static io.sapl.graphql.Validation.checkedSchema;
 
 final class Inspection {
-    private static final int         MAX_EXPANDED_SELECTIONS = 4096;
+    static final int                 MAX_EXPANDED_SELECTIONS = 4096;
     private static final Set<String> PAGINATION              = Set.of("first", "last", "limit", "offset", "skip",
             "take");
     private static final Set<String> INTROSPECTION           = Set.of("__typename", "__schema", "__type");
@@ -68,14 +68,17 @@ final class Inspection {
         check.require(used.size() == document.fragments().size(), ERROR_FRAGMENT);
     }
 
-    Value result(String schema) {
+    Value result(String schema, ObjectValue weights) {
+        if (!check.ok())
+            return check.failure();
+        val cost = weights == null ? null : new Cost(weights, check);
         if (!check.ok())
             return check.failure();
         val result = new TreeMap<String, Value>();
         if (schema != null) {
             val definitions = checkedSchema(schema, check);
             if (check.ok())
-                new Validation(definitions, check).validate(document);
+                new Validation(definitions, check).validate(document, cost);
             if (!check.ok())
                 return check.failure();
             result.put("valid", TRUE);
@@ -92,20 +95,8 @@ final class Inspection {
         result.put("aliasCount", of(aliases));
         result.put("introspection", of(introspection));
         result.put("maxPaginationLimit", dynamic ? NULL : of(pagination));
-        return output.finish(ofObject(result));
-    }
-
-    Value cost(ObjectValue weights) {
-        if (!check.ok())
-            return check.failure();
-        long sum = 2L * depth;
-        for (val field : fields) {
-            if (field instanceof TextValue(String name) && weights.get(name) instanceof NumberValue(BigDecimal weight))
-                sum += weight.longValue();
-            else
-                sum++;
-        }
-        return of(sum);
+        val report = output.finish(ofObject(result));
+        return cost != null && check.ok() ? cost.result() : report;
     }
 
     private void operation(Operation op) {
@@ -120,7 +111,7 @@ final class Inspection {
     private void directives(String operation, String location, String parent, String target,
             List<Directive> applications) {
         for (val dir : applications) {
-            if (!check.ok())
+            if (!check.charge(1))
                 return;
             val entry = ofObject(Map.of("operation", of(operation), "location", of(location), "path", of(parent),
                     "target", of(target), "name", of(dir.name()), "arguments", output.arguments(dir.arguments())));
@@ -133,7 +124,7 @@ final class Inspection {
         if (!check.require(level <= MAX_SELECTION_LEVELS, ERROR_LIMIT))
             return;
         for (val selection : children) {
-            if (!check.require(++visits <= MAX_EXPANDED_SELECTIONS, ERROR_LIMIT))
+            if (!check.charge(1) || !check.require(++visits <= MAX_EXPANDED_SELECTIONS, ERROR_LIMIT))
                 return;
             switch (selection) {
             case Field field   -> field(operation, parent, level, field);

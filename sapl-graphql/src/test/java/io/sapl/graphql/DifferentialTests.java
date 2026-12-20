@@ -58,11 +58,11 @@ class DifferentialTests {
 
     private static final Set<String> STRICT_SCHEMAS   = Set.of("invalid object declared as scalar name",
             "reserved type", "redefined scalar", "required self cycle", "required mutual cycle", "duplicate location",
-            "built in override", "directive input cycle", "implementation alone deprecated", "schema extension",
+            "built in override", "directive input cycle", "implementation alone deprecated",
             "explicit root missing query", "shared operation roots");
     private static final Set<String> STRICT_DOCUMENTS = Set.of("conditional subscription", "conditional root spread",
             "null choice", "nullable choice variable", "non finite Float",
-            "empty intersection on unimplemented interface", "disjoint response keys require identical signatures");
+            "empty intersection on unimplemented interface");
 
     static Stream<Arguments> documents() throws IOException {
         val collected = Stream.of(read("syntax"), read("inspection"), read("validation")).flatMap(identity())
@@ -120,7 +120,8 @@ class DifferentialTests {
         val reference = accepted(source);
         if (STRICT_SCHEMAS.contains(name)) {
             assertThat(List.of(actual, reference)).as(name).containsExactly(false, true);
-        } else if ("declarations for authorization".equals(name)) {
+        } else if (Set.of("declarations for authorization", "custom scalar argument", "external scalar specification")
+                .contains(name)) {
             assertThat(List.of(actual, reference)).as(name).containsExactly(true, false);
         } else {
             assertThat(actual).as(name).isEqualTo(reference);
@@ -175,7 +176,7 @@ class DifferentialTests {
     @DisplayName("Every operation must validate, including reads through fragments")
     @ParameterizedTest(name = "{0}")
     void whenValidatingDocumentThenAgreesOnPermittedReads(String name, String query, String schema) {
-        val actual   = validateQuery(of(query), of(schema)) instanceof ObjectValue;
+        val actual   = TRUE.equals(validateQuery(of(query), of(schema)));
         val accepted = new Validator().validateDocument(executableSchema(schema), parse(query), Locale.ROOT).isEmpty();
         if (STRICT_DOCUMENTS.contains(name)) {
             assertThat(List.of(actual, accepted)).as(name).containsExactly(false, true);

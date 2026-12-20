@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
@@ -32,6 +33,9 @@ import java.util.stream.Stream;
 
 import static io.sapl.api.model.Value.of;
 import static io.sapl.graphql.GraphQLLibrary.*;
+import static io.sapl.graphql.Lexer.MAX_INPUT_BYTES;
+import static io.sapl.graphql.Output.MAX_EXPONENT_MAGNITUDE;
+import static io.sapl.graphql.Parser.MAX_LIST_LEVELS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -40,7 +44,7 @@ class BoundTests {
     @Test
     @DisplayName("A concise literal cannot expand into an oversized numeric report")
     void whenManyLargeExponentsThenRejectOutput() {
-        val query = "{" + "...F ".repeat(1200) + "} fragment F on Query{x(v:1e900)}";
+        val query = "{" + "...F ".repeat(1200) + "} fragment F on Query{x(v:1e" + MAX_EXPONENT_MAGNITUDE + ")}";
         assertThat(analyzeQuery(of(query))).isInstanceOf(ErrorValue.class);
     }
 
@@ -48,25 +52,29 @@ class BoundTests {
     @DisplayName("Recursive list coercion has its own depth limit")
     void whenInputCoercionExceedsBoundThenFailClosed() {
         val query  = "{x(n:" + "{v:".repeat(6) + "{}" + "}".repeat(6) + ")}";
-        val schema = "type Query{x(n:N):Int} input N{v:" + "[".repeat(16) + "N" + "]".repeat(16) + "}";
-        assertThat(validateQuery(of(query), of(schema))).isInstanceOf(ErrorValue.class);
+        val schema = "type Query{x(n:N):Int} input N{v:" + "[".repeat(MAX_LIST_LEVELS) + "N"
+                + "]".repeat(MAX_LIST_LEVELS) + "}";
+        assertThat(validateQuery(of(query), of(schema))).isEqualTo(Value.FALSE);
     }
 
-    @Test
+    @CsvSource({ "1800,true", "2100,false" })
+    @ParameterizedTest(name = "{0} aliases give {1}")
     @DisplayName("Large argument lists also count towards validation work")
-    void whenManyArgumentsMustBeCheckedThenLimitValidationWork() {
+    void whenManyArgumentsMustBeCheckedThenLimitValidationWork(int count, boolean allowed) {
         val schema = new StringBuilder("type Query{x(");
         for (int i = 0; i < 100; i++)
             schema.append("a%s:Int ".formatted(i));
         val source = of(schema.append("):Int}").toString());
-        assertThat(validateQuery(of("{" + "x ".repeat(1900) + "}"), source)).isInstanceOf(ObjectValue.class);
-        assertThat(validateQuery(of("{" + "x ".repeat(2100) + "}"), source)).isInstanceOf(ErrorValue.class);
+        val query  = new StringBuilder("{");
+        for (int i = 0; i < count; i++)
+            query.append("a%s:x ".formatted(i));
+        assertThat(validateQuery(of(query + "}"), source)).isEqualTo(of(allowed));
     }
 
     @Test
     @DisplayName("Oversized SDL is rejected even when all excess bytes are comments")
     void whenSchemaExceedsByteLimitThenNoRegistryIsReturned() {
-        assertThat(parseSchema(of("type Query{x:Int}#" + "x".repeat(524288)))).isInstanceOf(ErrorValue.class);
+        assertThat(parseSchema(of("type Query{x:Int}#" + "x".repeat(MAX_INPUT_BYTES)))).isInstanceOf(ErrorValue.class);
     }
 
     static Stream<Arguments> documents() {
@@ -91,8 +99,10 @@ class BoundTests {
     @Test
     @DisplayName("Invalid Java inputs are reported as values")
     void whenArgumentsAreMissingOrMalformedThenReject() {
-        assertThat(List.of(isExecutable(null), analyzeQuery(null), validateQuery(null, of("")),
-                validateQuery(of(""), null), parseSchema(null), complexity(null, Value.EMPTY_OBJECT),
-                complexity(of(""), null), analyzeQuery(of("{x}#\uD800")))).allMatch(ErrorValue.class::isInstance);
+        assertThat(List.of(isExecutable(null), validateQuery(null, of("")), validateQuery(of(""), null)))
+                .containsOnly(Value.FALSE);
+        assertThat(List.of(analyzeQuery(null), analyzeQuery(of(""), null), parseSchema(null),
+                complexity(null, of(""), Value.EMPTY_OBJECT), complexity(of(""), of(""), null),
+                analyzeQuery(of("{x}#\uD800")))).allMatch(ErrorValue.class::isInstance);
     }
 }

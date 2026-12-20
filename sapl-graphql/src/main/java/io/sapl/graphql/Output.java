@@ -35,7 +35,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class Output {
     private static final int UNITS_PER_VALUE        = 16;
     private static final int MAX_OUTPUT_UNITS       = 1048576;
-    private static final int MAX_EXPONENT_MAGNITUDE = 900;
+    static final int         MAX_EXPONENT_MAGNITUDE = 900;
     private final Check      check;
     private int              units;
 

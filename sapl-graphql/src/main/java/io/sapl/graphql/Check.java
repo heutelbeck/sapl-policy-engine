@@ -37,7 +37,20 @@ final class Check {
     static final String ERROR_VARIABLE    = "A GraphQL variable definition or use is invalid.";
     static final String ERROR_WEIGHTS     = "The GraphQL field weights are invalid.";
 
-    private String failure;
+    private static final int MAX_WORK = 200_000;
+    private String           failure;
+    private int              work;
+
+    boolean charge(int count) {
+        if (!ok())
+            return false;
+        work += count;
+        return require(work <= MAX_WORK, ERROR_LIMIT);
+    }
+
+    int work() {
+        return work;
+    }
 
     boolean require(boolean valid, String message) {
         if (!valid && failure == null)
@@ -47,10 +60,6 @@ final class Check {
 
     boolean ok() {
         return failure == null;
-    }
-
-    boolean syntaxError() {
-        return ERROR_SYNTAX.equals(failure);
     }
 
     ErrorValue failure() {

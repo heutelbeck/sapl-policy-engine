@@ -1,0 +1,289 @@
+Node counts use field weights and the sizes of enclosing lists.
+
+=== two list levels
+graphql.complexity
+"{users(first:2){id posts(limit:3){title}}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":11,"bounded":true}
+
+=== weighted example
+graphql.complexity
+"{users(first:2){id posts(limit:3){title}}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{"title":2}
+---
+value: {"nodes":17,"bounded":true}
+
+=== explicit zero
+graphql.complexity
+"{users(take:0){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":1,"bounded":true}
+
+=== case insensitive direct limit
+graphql.complexity
+"{users(LasT:4){id}}"
+"type Query{users(LasT:Int):[User]} type User{id:ID}"
+{}
+---
+value: {"nodes":5,"bounded":true}
+
+=== largest explicit bound
+graphql.complexity
+"{users(first:3 last:6){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":7,"bounded":true}
+
+=== alias uses actual weight
+graphql.complexity
+"{u:users(limit:3){i:id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{"id":3,"i":1}
+---
+value: {"nodes":10,"bounded":true}
+
+=== offset does not bound
+graphql.complexity
+"{users(offset:2){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== skip does not bound
+graphql.complexity
+"{users(skip:3){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== absent list limit
+graphql.complexity
+"{users{id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== negative size
+graphql.complexity
+"{users(first:-1){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== negative zero spelling
+graphql.complexity
+"{users(first:-0){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== null size
+graphql.complexity
+"{users(first:null){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== missing nested size
+graphql.complexity
+"{users(first:2){posts{title}}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== variable survives default
+graphql.complexity
+"query($n:Int=2){users(first:$n){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== unknown wins over literal
+graphql.complexity
+"query($n:Int){users(first:2 last:$n){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== float is not an integer
+graphql.complexity
+"{x(limit:2.0)}"
+"type Query{x(limit:Float):[Int]}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== scalar list needs bound
+graphql.complexity
+"{x}"
+"type Query{x:[Int]}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== bounded scalar list
+graphql.complexity
+"{x(limit:7)}"
+"type Query{x(limit:Int):[Int]}"
+{}
+---
+value: {"nodes":1,"bounded":true}
+
+=== inner list lacks bound
+graphql.complexity
+"{x(limit:7)}"
+"type Query{x(limit:Int):[[Int]]}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== schema default does not bind
+graphql.complexity
+"{x}"
+"type Query{x(first:Int=7):[Int]}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== ordinary object has no multiplier
+graphql.complexity
+"{x(first:4){y}}"
+"type Query{x(first:Int):A} type A{y:Int}"
+{}
+---
+value: {"nodes":2,"bounded":true}
+
+=== all operations and repeated spreads
+graphql.complexity
+"query A{users(first:2){...F ...F}} query B{users(last:3){id}} fragment F on User{id}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":9,"bounded":true}
+
+=== invalid field is an error
+graphql.complexity
+"{users{missing}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+error: Request rejected.
+
+=== schema error precedes cost
+graphql.complexity
+"{x}"
+"type Query{x:Missing}"
+{}
+---
+error: Request rejected.
+
+=== invalid GraphQL argument
+graphql.complexity
+"{users(first:1.2){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+error: Request rejected.
+
+=== cost ceiling inclusive
+graphql.complexity
+"{users(first:999999999){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{"users":1000,"id":1000}
+---
+value: {"nodes":1000000000000,"bounded":true}
+
+=== cost ceiling exceeded
+graphql.complexity
+"{users(first:1000000000){id}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{"id":1000}
+---
+error: limit
+
+=== product exceeds machine integer
+graphql.complexity
+"{users(first:2000000000){posts(limit:2000000000){title}}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{"title":2000000000}
+---
+error: limit
+
+=== unbounded introspection
+graphql.complexity
+"{__schema{types{name}}}"
+"type Query{users(first:Int last:Int limit:Int take:Int skip:Int offset:Int):[User!]!} type User{id:ID posts(limit:Int):[Post]} type Post{title:String}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== limit above ceiling
+graphql.complexity
+"{x(first:1000000000001)}"
+"type Query{x(first:ID):[Int]}"
+{}
+---
+error: limit
+
+=== cost uses extension type
+graphql.complexity
+"{x(first:3){id}}"
+"type Query extend type Query{x(first:Int):[A]} type A{id:ID}"
+{}
+---
+value: {"nodes":4,"bounded":true}
+
+=== unbounded branch cannot hide conflict
+graphql.complexity
+"{x{v:id v:name}}"
+"type Query{x:[User]} type User{id:Int name:Int}"
+{}
+---
+error: Request rejected.
+
+=== unbounded sibling cannot hide excess
+graphql.complexity
+"{a:x b:x(first:1000000000001)}"
+"type Query{x(first:ID):[Int]}"
+{}
+---
+error: limit
+
+=== unbounded below zero is still unknown
+graphql.complexity
+"{x(take:0){x{id}}}"
+"type Query{x(take:Int):[Query] id:ID}"
+{}
+---
+value: {"nodes":null,"bounded":false}
+
+=== very large raw integer never wraps
+graphql.complexity
+"{x(take:99999999999999999999999999)}"
+"type Query{x(take:ID):[Int]}"
+{}
+---
+error: limit
+
+=== size at ceiling with zero child weight
+graphql.complexity
+"{x(take:1000000000000){id}}"
+"type Query{x(take:ID):[Query] id:ID}"
+{"id":0}
+---
+value: {"nodes":1,"bounded":true}

@@ -33,8 +33,8 @@ import static io.sapl.graphql.Check.*;
 
 final class Parser {
     static final int           MAX_SELECTION_LEVELS = 32;
-    private static final int   MAX_LIST_LEVELS      = 16;
-    private static final int   MAX_VALUE_LEVELS     = 32;
+    static final int           MAX_LIST_LEVELS      = 16;
+    static final int           MAX_VALUE_LEVELS     = 32;
     private static final Token END                  = new Token(Kind.END, "");
     private final Check        check;
     private final List<Token>  tokens;

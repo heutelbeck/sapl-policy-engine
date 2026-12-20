@@ -26,17 +26,24 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.api.model.Value.error;
 import static io.sapl.api.model.Value.of;
 import static io.sapl.api.model.Value.ofJson;
+import static io.sapl.graphql.Check.ERROR_LIMIT;
 import static io.sapl.graphql.GraphQLLibrary.*;
+import static io.sapl.graphql.Inspection.MAX_EXPANDED_SELECTIONS;
+import static io.sapl.graphql.Lexer.*;
+import static io.sapl.graphql.Parser.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("GraphQL authorization facts")
@@ -48,11 +55,13 @@ class RequestTests {
 
         Value evaluate() {
             return switch (function) {
-            case "graphql.isExecutable"  -> isExecutable(source());
-            case "graphql.analyzeQuery"  -> analyzeQuery(source());
-            case "graphql.validateQuery" -> validateQuery(source(), (TextValue) parameters.get(1));
+            case "graphql.isExecutable"  -> isExecutable(parameters.getFirst());
+            case "graphql.analyzeQuery"  ->
+                parameters.size() == 1 ? analyzeQuery(source()) : analyzeQuery(source(), (TextValue) parameters.get(1));
+            case "graphql.validateQuery" -> validateQuery(parameters.getFirst(), parameters.get(1));
             case "graphql.parseSchema"   -> parseSchema(source());
-            case "graphql.complexity"    -> complexity(source(), (ObjectValue) parameters.get(1));
+            case "graphql.complexity"    ->
+                complexity(source(), (TextValue) parameters.get(1), (ObjectValue) parameters.get(2));
             default                      -> throw new AssertionError(function);
             };
         }
@@ -71,34 +80,60 @@ class RequestTests {
     }
 
     static Stream<Arguments> cases() throws IOException {
-        return Stream.of(read("syntax"), read("inspection"), read("schema"), read("validation")).flatMap(identity())
-                .map(c -> arguments(c.name(), c));
+        return Stream.of(read("syntax"), read("inspection"), read("schema"), read("validation"), read("features"),
+                read("cost")).flatMap(identity()).map(c -> arguments(c.name(), c));
     }
 
     @MethodSource("cases")
     @DisplayName("Shared SAPL answers")
     @ParameterizedTest(name = "{0}")
     void whenPolicyAsksAboutRequestThenReturnsSpecifiedAnswer(String name, Case scenario) {
+        assertAnswer(scenario);
+    }
+
+    private static void assertAnswer(Case scenario) {
+        val name   = scenario.name();
         val result = scenario.evaluate();
-        if (scenario.expected().startsWith("error: "))
+        if ("error: limit".equals(scenario.expected()))
+            assertThat(result).as(name).isEqualTo(error(ERROR_LIMIT));
+        else if (scenario.expected().startsWith("error: "))
             assertThat(result).as(name).isInstanceOf(ErrorValue.class);
         else
             assertThat(result).as(name).isNotInstanceOf(ErrorValue.class)
                     .isEqualTo(ofJson(scenario.expected().substring("value: ".length())));
     }
 
+    @Test
+    @DisplayName("Hostile documents stay within the analysis budget")
+    void whenSelectionsOrArgumentsMultiplyThenAnalysisStaysBounded() throws IOException {
+        val cases = read("hostile").toList();
+        assertTimeout(Duration.ofSeconds(10), () -> {
+            for (val scenario : cases)
+                assertAnswer(scenario);
+        });
+    }
+
     static Stream<Arguments> limits() {
-        return Stream.of(arguments("expanded selections", repeated(2048, ""), repeated(2049, "")),
+        return Stream.of(
+                arguments("expanded selections", repeated(MAX_EXPANDED_SELECTIONS / 2, ""),
+                        repeated(MAX_EXPANDED_SELECTIONS / 2 + 1, "")),
                 arguments("output size", repeated(64, "x".repeat(9000)), repeated(128, "x".repeat(9000))),
-                arguments("input bytes", "{x}#" + "a".repeat(524284), "{x}#" + "a".repeat(524285)),
-                arguments("name bytes", "{" + "x".repeat(256) + "}", "{" + "x".repeat(257) + "}"),
-                arguments("number bytes", "{x(a:" + "9".repeat(100) + ")}", "{x(a:" + "9".repeat(101) + ")}"),
-                arguments("selection levels", "{x ".repeat(32) + "x" + "}".repeat(32),
-                        "{x ".repeat(33) + "x" + "}".repeat(33)),
-                arguments("list values", "{x(a:" + "[".repeat(32) + "0" + "]".repeat(32) + ")}",
-                        "{x(a:" + "[".repeat(33) + "0" + "]".repeat(33) + ")}"),
-                arguments("list types", "query Q($x:" + "[".repeat(16) + "Int" + "]".repeat(16) + "){x}",
-                        "query Q($x:" + "[".repeat(17) + "Int" + "]".repeat(17) + "){x}"));
+                arguments("input bytes", "{x}#" + "a".repeat(MAX_INPUT_BYTES - 4),
+                        "{x}#" + "a".repeat(MAX_INPUT_BYTES - 3)),
+                arguments("name bytes", "{" + "x".repeat(MAX_NAME_BYTES) + "}",
+                        "{" + "x".repeat(MAX_NAME_BYTES + 1) + "}"),
+                arguments("number bytes", "{x(a:" + "9".repeat(MAX_NUMBER_BYTES) + ")}",
+                        "{x(a:" + "9".repeat(MAX_NUMBER_BYTES + 1) + ")}"),
+                arguments("selection levels",
+                        "{x ".repeat(MAX_SELECTION_LEVELS) + "x" + "}".repeat(MAX_SELECTION_LEVELS),
+                        "{x ".repeat(MAX_SELECTION_LEVELS + 1) + "x" + "}".repeat(MAX_SELECTION_LEVELS + 1)),
+                arguments("list values",
+                        "{x(a:" + "[".repeat(MAX_VALUE_LEVELS) + "0" + "]".repeat(MAX_VALUE_LEVELS) + ")}",
+                        "{x(a:" + "[".repeat(MAX_VALUE_LEVELS + 1) + "0" + "]".repeat(MAX_VALUE_LEVELS + 1) + ")}"),
+                arguments("list types",
+                        "query Q($x:" + "[".repeat(MAX_LIST_LEVELS) + "Int" + "]".repeat(MAX_LIST_LEVELS) + "){x}",
+                        "query Q($x:" + "[".repeat(MAX_LIST_LEVELS + 1) + "Int" + "]".repeat(MAX_LIST_LEVELS + 1)
+                                + "){x}"));
     }
 
     private static String repeated(int count, String data) {
@@ -115,9 +150,9 @@ class RequestTests {
 
     @Test
     @DisplayName("The token limit counts significant tokens")
-    void whenTokenLimitExceededThenSyntaxVerdictIsUnavailable() {
-        assertThat(isExecutable(of("{" + "x ".repeat(16382) + "}"))).isEqualTo(Value.TRUE);
-        assertThat(isExecutable(of("{" + "x ".repeat(16383) + "}"))).isInstanceOf(ErrorValue.class);
+    void whenTokenLimitExceededThenSyntaxVerdictIsFalse() {
+        assertThat(isExecutable(of("{" + "x ".repeat(MAX_TOKENS - 2) + "}"))).isEqualTo(Value.TRUE);
+        assertThat(isExecutable(of("{" + "x ".repeat(MAX_TOKENS - 1) + "}"))).isEqualTo(Value.FALSE);
     }
 
     @Test

@@ -1,0 +1,762 @@
+Extensions, scalar inputs, interface contracts and field selection merging.
+
+=== schema extension adds a root
+graphql.validateQuery
+"mutation{save}"
+"type Query{x:Int} type Write{save:Int} extend schema {mutation:Write}"
+---
+value: true
+
+=== explicit schema extension
+graphql.validateQuery
+"subscription{ping}"
+"schema{query:R} type R{x:Int} type S{ping:Int} extend schema{subscription:S}"
+---
+value: true
+
+=== extension contributes to implicit schema
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @audit on SCHEMA extend schema @audit"
+---
+value: true
+
+=== extend object before base
+graphql.validateQuery
+"{x}"
+"extend type Query{x:Int} type Query{y:Int}"
+---
+value: true
+
+=== extension fills an empty definition
+graphql.validateQuery
+"{x}"
+"type Query extend type Query{x:Int}"
+---
+value: true
+
+=== scalar extension
+graphql.validateQuery
+"{x}"
+"scalar Code directive @audit on SCALAR extend scalar Code @audit type Query{x:Code}"
+---
+value: true
+
+=== interface extension changes implementation
+graphql.validateQuery
+"{x}"
+"interface N{id:ID} type Query implements N{id:ID} extend interface N{x:Int} extend type Query{x:Int!}"
+---
+value: true
+
+=== add implements without fields
+graphql.validateQuery
+"{x}"
+"interface N{x:Int} type Query{x:Int} extend type Query implements N"
+---
+value: true
+
+=== extend interface with implements
+graphql.validateQuery
+"{x}"
+"interface N{x:Int} interface M{x:Int} extend interface M implements N type Query implements M & N{x:Int}"
+---
+value: true
+
+=== union extension
+graphql.validateQuery
+"{r{... on B{y}}}"
+"type Query{r:U} type A{x:Int} type B{y:Int} union U=A extend union U=|B"
+---
+value: true
+
+=== enum extension
+graphql.validateQuery
+"{x(a:B)}"
+"enum E{A} extend enum E{B} type Query{x(a:E):Int}"
+---
+value: true
+
+=== input extension
+graphql.validateQuery
+"{x(i:{b:2})}"
+"input I{a:Int} extend input I{b:Int!} type Query{x(i:I):Int}"
+---
+value: true
+
+=== extend one of with nullable member
+graphql.validateQuery
+"{x(i:{b:2})}"
+"input I @oneOf{a:Int} extend input I{b:Int} type Query{x(i:I):Int}"
+---
+value: true
+
+=== directive extension
+graphql.validateQuery
+"{x @tag}"
+"type Query{x:Int} directive @tag on FIELD extend directive @tag @deprecated"
+---
+value: true
+
+=== directive metadata
+graphql.validateQuery
+"{x @tag @tag}"
+"type Query{x:Int} directive @tag @meta repeatable on FIELD directive @meta on DIRECTIVE_DEFINITION"
+---
+value: true
+
+=== directive only extensions
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @meta repeatable on INPUT_OBJECT | ENUM | UNION | INTERFACE | OBJECT input I{a:Int} enum E{A} union U=Query interface N{x:Int} extend input I @meta extend enum E @meta extend union U @meta extend interface N @meta extend type Query @meta @meta"
+---
+value: true
+
+=== custom input annotations do not create a cycle
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a(i:I) on FIELD directive @b on INPUT_FIELD_DEFINITION input I{n:Int @b}"
+---
+value: true
+
+=== draft directive introspection
+graphql.validateQuery
+"{__schema{directives(includeDeprecated:true){isDeprecated deprecationReason}}}"
+"type Query{x:Int} "
+---
+value: true
+
+=== duplicate root in extension
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend schema{query:Query}"
+---
+value: false
+
+=== empty schema extension
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend schema"
+---
+value: false
+
+=== missing base
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend type Unknown{x:Int}"
+---
+value: false
+
+=== wrong kind
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend interface Query{y:Int}"
+---
+value: false
+
+=== empty extend type
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend type Query"
+---
+value: false
+
+=== description on extension
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} \"extra\" extend type Query{y:Int}"
+---
+value: false
+
+=== duplicate extended field
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend type Query{x:String}"
+---
+value: false
+
+=== two extensions conflict
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend type Query{y:Int} extend type Query{y:Int}"
+---
+value: false
+
+=== same implemented interface twice
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:Int} extend type Query implements N extend type Query implements N"
+---
+value: false
+
+=== implementation misses extension field
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:Int} extend type Query implements N extend interface N{y:Int}"
+---
+value: false
+
+=== extension repeats nonrepeatable
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a on OBJECT extend type Query @a extend type Query @a"
+---
+value: false
+
+=== nonrepeatable schema directive
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a on SCHEMA extend schema @a extend schema @a"
+---
+value: false
+
+=== empty scalar extension
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} scalar S extend scalar S"
+---
+value: false
+
+=== union member repeated
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} union R=Query extend union R=Query"
+---
+value: false
+
+=== enum value repeated
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} enum E{A} extend enum E{A}"
+---
+value: false
+
+=== input field repeated
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} input I{n:Int} extend input I{n:Int}"
+---
+value: false
+
+=== one of added later
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} input I{n:Int} extend input I @oneOf"
+---
+value: false
+
+=== one of gains required field
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} input I @oneOf{n:Int} extend input I{m:Int!}"
+---
+value: false
+
+=== one of gains default
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} input I @oneOf{n:Int} extend input I{m:Int=2}"
+---
+value: false
+
+=== missing directive base
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend directive @missing @deprecated"
+---
+value: false
+
+=== empty directive extension
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a on FIELD extend directive @a"
+---
+value: false
+
+=== duplicate directive metadata
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a @deprecated on FIELD extend directive @a @deprecated"
+---
+value: false
+
+=== self annotation in extension
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a on DIRECTIVE_DEFINITION extend directive @a @a"
+---
+value: false
+
+=== indirect directive reference
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a @b on DIRECTIVE_DEFINITION directive @b on DIRECTIVE_DEFINITION extend directive @b @a"
+---
+value: false
+
+=== scalar references its directive
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a(s:S) on SCALAR scalar S extend scalar S @a"
+---
+value: false
+
+=== input references its directive
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @a(i:I) on INPUT_FIELD_DEFINITION input I{n:Int} extend input I{s:Int @a}"
+---
+value: false
+
+=== unknown extension field type
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend type Query{y:Missing}"
+---
+value: false
+
+=== missing schema definition
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} extend schema{mutation:Query}"
+---
+value: false
+
+=== opaque literal 1
+graphql.validateQuery
+"{x(a:1)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque literal 2.5
+graphql.validateQuery
+"{x(a:2.5)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque literal true
+graphql.validateQuery
+"{x(a:true)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque literal "raw"
+graphql.validateQuery
+"{x(a:\"raw\")}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque literal TOKEN
+graphql.validateQuery
+"{x(a:TOKEN)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque literal []
+graphql.validateQuery
+"{x(a:[])}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque literal {k:[false null {v:3}]}
+graphql.validateQuery
+"{x(a:{k:[false null {v:3}]})}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque variable
+graphql.validateQuery
+"query($d:Data!){x(a:$d)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque variable default
+graphql.validateQuery
+"query($d:Data={n:3}){x(a:$d)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque input field default
+graphql.validateQuery
+"{x}"
+"scalar Data input I{v:Data=[1]} type Query{x(i:I={}):Int}"
+---
+value: true
+
+=== opaque nested variable
+graphql.validateQuery
+"query($d:Data){x(a:{k:[$d]})}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: true
+
+=== opaque nullable accepts null
+graphql.validateQuery
+"{x(a:null)}"
+"scalar Data type Query{x(a:Data):Int}"
+---
+value: true
+
+=== opaque nullability
+graphql.validateQuery
+"{x(a:null)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: false
+
+=== opaque variable type
+graphql.validateQuery
+"query($v:Int!){x(a:$v)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: false
+
+=== opaque nested undefined variable
+graphql.validateQuery
+"{x(a:{v:$missing})}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: false
+
+=== opaque nested incompatible variable
+graphql.validateQuery
+"query($v:Int!){x(a:[$v])}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: false
+
+=== opaque variable nullable
+graphql.validateQuery
+"query($d:Data){x(a:$d)}"
+"scalar Data type Query{x(a:Data!):Int}"
+---
+value: false
+
+=== inherited interface
+graphql.validateQuery
+"{... on N{x}}"
+"interface N{x:Int} interface M implements N{x:Int!} type Query implements N & M{x:Int!}"
+---
+value: true
+
+=== covariant object under lists
+graphql.validateQuery
+"{x{id}}"
+"interface N{id:ID} interface Group{x:[[N]]} type Query implements Group{x:[[A!]!]!} type A implements N{id:ID!}"
+---
+value: true
+
+=== covariant interface
+graphql.validateQuery
+"{x{__typename}}"
+"interface N{x:N} interface M implements N{x:M} type Query implements M & N{x:Query!}"
+---
+value: true
+
+=== covariant union member
+graphql.validateQuery
+"{x{id}}"
+"type A{id:ID} union U=A interface N{x:U} type Query implements N{x:A}"
+---
+value: true
+
+=== additional optional and defaulted arguments
+graphql.validateQuery
+"{x(n:1)}"
+"interface N{x(n:Int!):Int} type Query implements N{x(n:Int! b:String c:Int!=2):Int!}"
+---
+value: true
+
+=== interface self reference
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N implements N{x:Int}"
+---
+value: false
+
+=== mutual inheritance
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N implements M{x:Int} interface M implements N{x:Int}"
+---
+value: false
+
+=== missing transitive declaration
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:Int} interface M implements N{x:Int} interface P implements M{x:Int}"
+---
+value: false
+
+=== relaxed non null
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:Int!} interface M implements N{x:Int}"
+---
+value: false
+
+=== relaxed item
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:[Int!]} interface M implements N{x:[Int]!}"
+---
+value: false
+
+=== changed list depth
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:[Int]} interface M implements N{x:Int!}"
+---
+value: false
+
+=== nonmember covariance
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} union U=Query interface N{x:U} interface M implements N{x:A} type A{y:Int}"
+---
+value: false
+
+=== argument cannot narrow
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x(n:Int):Int} interface M implements N{x(n:Int!):Int}"
+---
+value: false
+
+=== argument cannot widen
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x(n:Int!):Int} interface M implements N{x(n:Int):Int}"
+---
+value: false
+
+=== new required interface argument
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} interface N{x:Int} interface M implements N{x(n:Int!):Int}"
+---
+value: false
+
+=== object misses ancestor
+graphql.validateQuery
+"{x}"
+"interface N{x:Int} interface M implements N{x:Int} type Query implements M{x:Int}"
+---
+value: false
+
+=== disjoint different arguments
+graphql.validateQuery
+"{r{... on A{p:x(a:1)} ... on B{p:x(a:2)}}}"
+"type Query{r:U} union U=A|B type A{x(a:Int):Int} type B{x(a:Int):Int} "
+---
+value: true
+
+=== distinct composite returns
+graphql.validateQuery
+"{r{... on A{p:x{k:n}} ... on B{p:y{k:m}}}}"
+"type Query{r:U} union U=A|B type A{x:C} type B{y:D} type C{n:Int} type D{m:Int}"
+---
+value: true
+
+=== exclusive ancestors preserve shape only
+graphql.validateQuery
+"{r{... on A{p:x{k:n}} ... on B{p:y{k:m}}}}"
+"type Query{r:U} union U=A|B type A{x:C} type B{y:C} type C{n:Int m:Int}"
+---
+value: true
+
+=== arguments as unordered nested maps
+graphql.validateQuery
+"{x(i:{a:2 b:3}) x(i:{b:3 a:2})}"
+"input I{a:Int b:Int} type Query{x(i:I):Int}"
+---
+value: true
+
+=== compatible composite covariance
+graphql.validateQuery
+"{r{x{id} ...on B{x{id}}}}"
+"interface N{id:ID} type A implements N{id:ID} interface M{x:N} type B implements M{x:A} type Query{r:M}"
+---
+value: true
+
+=== nullable mismatch
+graphql.validateQuery
+"{r{... on A{p:x} ... on B{p:y}}}"
+"type Query{r:U} union U=A|B type A{x:Int} type B{y:Int!} enum E{A} enum F{A}"
+---
+value: false
+
+=== different leaves
+graphql.validateQuery
+"{r{... on A{p:x} ... on B{p:y}}}"
+"type Query{r:U} union U=A|B type A{x:String} type B{y:ID} enum E{A} enum F{A}"
+---
+value: false
+
+=== list mismatch
+graphql.validateQuery
+"{r{... on A{p:x} ... on B{p:y}}}"
+"type Query{r:U} union U=A|B type A{x:Int} type B{y:[Int]} enum E{A} enum F{A}"
+---
+value: false
+
+=== inner null mismatch
+graphql.validateQuery
+"{r{... on A{p:x} ... on B{p:y}}}"
+"type Query{r:U} union U=A|B type A{x:[[Int]!]} type B{y:[[Int!]]} enum E{A} enum F{A}"
+---
+value: false
+
+=== different enums
+graphql.validateQuery
+"{r{... on A{p:x} ... on B{p:y}}}"
+"type Query{r:U} union U=A|B type A{x:E} type B{y:F} enum E{A} enum F{A}"
+---
+value: false
+
+=== leaf versus composite
+graphql.validateQuery
+"{r{... on A{p:x{n}} ... on B{p:y}}}"
+"type Query{r:U} union U=A|B type A{x:C} type B{y:Int} type C{n:Int}"
+---
+value: false
+
+=== exclusive nested shape mismatch
+graphql.validateQuery
+"{r{... on A{p:x{k:n}} ... on B{p:y{k:m}}}}"
+"type Query{r:U} union U=A|B type A{x:C} type B{y:D} type C{n:Int} type D{m:String}"
+---
+value: false
+
+=== conflict inside exclusive branch
+graphql.validateQuery
+"{r{... on A{p:x{k:n k:m}} ... on B{p:y{k:m}}}}"
+"type Query{r:U} union U=A|B type A{x:C} type B{y:C} type C{n:Int m:Int}"
+---
+value: false
+
+=== nonadjacent pair conflicts
+graphql.validateQuery
+"{r{...on A{p:x} ...on B{p:y} ...on A{p:z}}}"
+"type Query{r:U} union U=A|B type A{x:Int z:Int} type B{y:Int} "
+---
+value: false
+
+=== abstract parent still conflicts
+graphql.validateQuery
+"{r{p:x ...on A{p:y}}}"
+"interface N{x:Int} type A implements N{x:Int y:Int} type Query{r:N}"
+---
+value: false
+
+=== fragment merge compares grandchildren
+graphql.validateQuery
+"{r{...F} r{r{p:y}}} fragment F on Query{r{p:x}}"
+"type Query{r:Query x:Int y:Int}"
+---
+value: false
+
+=== ordered argument lists
+graphql.validateQuery
+"{x(a:[1 2]) x(a:[2 1])}"
+"type Query{x(a:[Int]):Int}"
+---
+value: false
+
+=== overlapping variable names
+graphql.validateQuery
+"query($a:Int $b:Int){x(a:$a) x(a:$b)}"
+"type Query{x(a:Int):Int}"
+---
+value: false
+
+=== invalid inspected request
+graphql.analyzeQuery
+"{unknown}"
+"type Query{x:Int} "
+---
+error: Request rejected.
+
+=== invalid inspected schema
+graphql.analyzeQuery
+"{x}"
+"type Query{x:Unknown}"
+---
+error: Request rejected.
+
+=== unsupported definition is false
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} scalar String"
+---
+value: false
+
+=== non textual request
+graphql.isExecutable
+null
+---
+value: false
+
+=== non textual schema
+graphql.validateQuery
+"{x}"
+{}
+---
+value: false
+
+=== extended Int keeps coercion
+graphql.validateQuery
+"{x(a:\"no\")}"
+"type Query{x(a:Int):Int} directive @tag on SCALAR extend scalar Int @tag"
+---
+value: false
+
+=== extended Int accepts integers
+graphql.validateQuery
+"{x(a:2)}"
+"type Query{x(a:Int):Int} directive @tag on SCALAR extend scalar Int @tag"
+---
+value: true
+
+=== duplicate directive argument through opaque literal
+graphql.validateQuery
+"{x(a:{a:2 a:3})}"
+"scalar Data type Query{x(a:Data):Int}"
+---
+value: false
+
+=== shape only through two exclusive ancestors
+graphql.validateQuery
+"{r{... on A{p:x{z{v:n}}} ... on B{p:y{z{v:m}}}}}"
+"type Query{r:U} union U=A|B type A{x:C} type B{y:C} type C{z:C n:Int m:Int}"
+---
+value: true
+
+=== conditionless inline fragment on interface
+graphql.validateQuery
+"{n{... {id}}}"
+"type Query{n:N} interface N{id:ID}"
+---
+value: true
+
+=== mismatched non-null scalar
+graphql.validateQuery
+"{x(a:1)}"
+"type Query{x(a:Int!):Int} extend scalar Int @specifiedBy(url:\"https://example.org/int\")"
+---
+value: false
+
+=== repeatable directives retain extension order
+graphql.parseSchema
+"extend type Query @tag(id:2) type Query @tag(id:1){x:Int} extend type Query @tag(id:3) directive @tag(id:Int!) repeatable on OBJECT extend directive @tag @deprecated"
+---
+value: {"valid":true,"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"tag":{"arguments":{"id":{"type":"Int!"}},"repeatable":true,"locations":["OBJECT"]}},"applications":{"Query":[{"name":"tag","arguments":{"id":1}},{"name":"tag","arguments":{"id":2}},{"name":"tag","arguments":{"id":3}}],"@tag":[{"name":"deprecated","arguments":{}}]}}

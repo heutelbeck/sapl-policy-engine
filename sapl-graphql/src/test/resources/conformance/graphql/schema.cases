@@ -312,17 +312,17 @@ graphql.parseSchema
 ---
 error: Request rejected.
 
-=== unsupported custom input
+=== custom scalar argument
 graphql.parseSchema
 "scalar Date type Query{x(a:Date):Int}"
 ---
-error: Request rejected.
+value: {"valid":true,"roots":{"query":"Query"},"types":{"Date":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"a":{"type":"Date"}}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === schema extension
 graphql.parseSchema
 "type Query { x: Int }extend type Query{y:Int}"
 ---
-error: Request rejected.
+value: {"valid":true,"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}},"y":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === query mixed with schema
 graphql.parseSchema
@@ -340,7 +340,7 @@ value: {"valid":true,"roots":{"query":"Root"},"types":{"Root":{"kind":"type","fi
 graphql.parseSchema
 "type Query{x:Int} scalar Time @specifiedBy(url:\"https://example.org/time\")"
 ---
-error: Request rejected.
+value: {"valid":true,"roots":{"query":"Query"},"types":{"Time":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{"Time":[{"name":"specifiedBy","arguments":{"url":"https://example.org/time"}}]}}
 
 === directive argument references itself
 graphql.parseSchema
