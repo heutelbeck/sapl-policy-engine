@@ -23,7 +23,7 @@ import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
-import io.sapl.api.stream.QueueStream;
+import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
@@ -35,10 +35,11 @@ import reactor.core.publisher.Flux;
  * Adapter exposing a reactive remote {@link ReactivePolicyDecisionPoint}
  * through the blocking {@link StreamingPolicyDecisionPoint} surface.
  * <p>
- * One-shot decisions block until a response arrives. Streaming decisions
- * bridge each upstream emission into a {@link QueueStream} consumed
- * via {@code awaitNext()} / {@code tryNext()} and disposed on
- * {@code close()}.
+ * One-shot decisions block until a response arrives. Each stream subscribes
+ * immediately and retains only its newest unread decision, even when
+ * successive updates belong to different subscription IDs. Completion or
+ * failure leaves that decision readable once. Closing the stream cancels
+ * the subscription.
  * <p>
  * Used so that consumers wired to the blocking PDP shape (Spring
  * starter Servlet PEP, sapl-node CLI) work uniformly against remote
@@ -73,13 +74,13 @@ public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPol
     }
 
     private static <T> Stream<T> bridge(Flux<T> source) {
-        val queue = new QueueStream<T>();
+        val stream = new LatestSlotStream<T>();
         // Peer messages can carry subscription secrets. Log only the failure type.
-        val subscription = source.subscribe(queue::put, error -> {
+        val subscription = source.subscribe(stream::put, error -> {
             log.warn(WARN_DECISION_STREAM_FAILED, error.getClass().getSimpleName());
-            queue.complete();
-        }, queue::complete);
-        queue.onClose(subscription::dispose);
-        return queue;
+            stream.complete();
+        }, stream::complete);
+        stream.onClose(subscription::dispose);
+        return stream;
     }
 }
