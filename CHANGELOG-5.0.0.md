@@ -186,6 +186,7 @@
 
 ## Fixes and improvements
 
+- Every subscriber to a remote decision stream gets its own retry budget and backoff.
 - The HTTP client rejects redirects and all other unsuccessful responses even when the response contains a permit.
 - The HTTP client reports failed authentication as soon as the response headers arrive, even if the body stalls.
 - The MQTT PIP shares a connection only between streams whose settings and credentials for the MQTT broker are all equal, and unsubscribes a topic filter with its last stream.

@@ -79,7 +79,6 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
-import reactor.util.retry.Retry;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -335,12 +334,17 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
     private <T> Flux<T> stream(String path, ParameterizedTypeReference<ServerSentEvent<T>> type, Object sealed,
             Supplier<T> fallback) {
-        val consecutiveFailures = new AtomicLong();
-        return defer(() -> streamSse(path, type, sealed).doOnNext(ignored -> consecutiveFailures.set(0))
-                .doOnError(this::logStreamError).concatWith(error(new StreamEndedException())))
-                .onErrorResume(error -> afterFailure(error, fallback.get()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
+        val limit   = maxRetries;
+        val first   = firstBackoffMillis;
+        val maximum = maxBackOffMillis;
+        return defer(() -> {
+            val consecutiveFailures = new AtomicLong();
+            return defer(() -> streamSse(path, type, sealed).doOnNext(ignored -> consecutiveFailures.set(0))
+                    .doOnError(this::logStreamError).concatWith(error(new StreamEndedException())))
+                    .onErrorResume(error -> afterFailure(error, fallback.get()))
+                    .retryWhen(RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, first, maximum))
+                    .distinctUntilChanged();
+        }).transform(lifecycle::untilClosed);
     }
 
     private <T> Flux<T> streamSse(String path, ParameterizedTypeReference<ServerSentEvent<T>> type,
@@ -366,10 +370,6 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             }
         }
         return concat(just(indeterminate), error(failure));
-    }
-
-    private Retry createRetrySpec(AtomicLong consecutiveFailures) {
-        return RemotePdpRetry.createRetrySpec(consecutiveFailures, maxRetries, firstBackoffMillis, maxBackOffMillis);
     }
 
     private void logStreamError(Throwable error) {

@@ -28,6 +28,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -80,6 +81,22 @@ class HttpResponseTests {
         val stream = client.decide(REQUEST);
         StepVerifier.create(once).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
         StepVerifier.create(stream).expectNext(INDETERMINATE).expectError().verify(WAIT);
+    }
+
+    @Test
+    @DisplayName("Every subscriber has its own retry budget")
+    void whenTwoSubscribersExhaustRetriesThenBothRetry() {
+        for (var i = 0; i < 4; i++) {
+            server.enqueue(new MockResponse().setResponseCode(503));
+        }
+        client.setFirstBackoffMillis(5);
+        client.setMaxRetries(1);
+        val decisions = client.decide(REQUEST);
+        client.setMaxRetries(0);
+        for (var i = 0; i < 2; i++) {
+            StepVerifier.create(decisions).expectNext(INDETERMINATE).expectError().verify(WAIT);
+        }
+        assertThat(server.getRequestCount()).isEqualTo(4);
     }
 
     @ValueSource(ints = { 401, 403 })

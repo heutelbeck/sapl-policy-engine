@@ -308,14 +308,15 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     }
 
     private <T> Flux<T> stream(Function<Connection, Flux<T>> open, Supplier<T> fallback) {
-        val consecutiveFailures = new AtomicLong();
-        // Only the first decision has a deadline. An unchanged decision may remain valid indefinitely.
-        return pool.stream(connection -> open.apply(connection).doOnNext(ignored -> consecutiveFailures.set(0)))
-                .timeout(delay(ofMillis(timeoutMillis)), ignored -> never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> afterFailure(error, fallback.get()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
+        return Flux.defer(() -> {
+            val consecutiveFailures = new AtomicLong();
+            // Only the first decision has a deadline. An unchanged decision may remain valid indefinitely.
+            return pool.stream(connection -> open.apply(connection).doOnNext(ignored -> consecutiveFailures.set(0)))
+                    .timeout(delay(ofMillis(timeoutMillis)), ignored -> never())
+                    .concatWith(Flux.error(new StreamEndedException()))
+                    .onErrorResume(error -> afterFailure(error, fallback.get()))
+                    .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+        }).transform(lifecycle::untilClosed);
     }
 
     private <T> Mono<T> singleDecision(Mono<T> response, Supplier<T> fallback) {
