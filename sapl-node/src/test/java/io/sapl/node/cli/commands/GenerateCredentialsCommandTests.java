@@ -23,15 +23,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.ByteArrayResource;
 
 import lombok.val;
 import picocli.CommandLine;
 
-@DisplayName("generate basic command shell examples")
+@DisplayName("Credential generation")
 class GenerateCredentialsCommandTests {
 
     private static final Pattern PASSWORD_LINE = Pattern.compile("Password: (.+)\\R");
@@ -43,19 +49,42 @@ class GenerateCredentialsCommandTests {
         return matcher.group(1);
     }
 
-    private static String runGenerateBasic() {
+    private static String generate(String... args) {
         val out = new StringWriter();
         val cmd = new CommandLine(new GenerateCredentialsCommand());
         cmd.setOut(new PrintWriter(out));
-        val exitCode = cmd.execute("basic");
+        cmd.setErr(new PrintWriter(new StringWriter()));
+        val exitCode = cmd.execute(args);
         assertThat(exitCode).isZero();
         return out.toString();
+    }
+
+    @ValueSource(strings = { "basic", "apikey" })
+    @ParameterizedTest(name = "{0} preserves both IDs")
+    @DisplayName("The application.yml snippet preserves quotes, backslashes and line breaks in IDs")
+    void whenIdsContainYamlSyntaxThenTheGeneratedConfigurationRoundTrips(String command) {
+        val user   = "team\"blue";
+        val pdp    = "west\\branch\nsecond";
+        val output = generate(command, "-i", user, "-p", pdp);
+        val start  = output.indexOf("io.sapl.node:");
+        val yaml   = output.substring(start, output.indexOf(System.lineSeparator().repeat(2), start));
+        val loader = new YamlPropertiesFactoryBean();
+        loader.setResources(new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8)));
+        assertThat(loader.getObject()).containsEntry("io.sapl.node.users[0].id", user)
+                .containsEntry("io.sapl.node.users[0].pdpId", pdp);
+    }
+
+    @Test
+    @DisplayName("The API key instructions identify both required settings")
+    void whenGeneratingAnApiKeyThenExplainsTheRequiredPair() {
+        assertThat(generate("apikey")).contains("The server requires both 'apiKeyId' and 'apiKey'.")
+                .doesNotContain("slow scan");
     }
 
     @RepeatedTest(50)
     @DisplayName("prints copy-paste-safe bash and PowerShell curl examples for the generated password")
     void whenGeneratingBasicCredentialsThenPerShellExamplesAreCopyPasteSafe() {
-        val output     = runGenerateBasic();
+        val output     = generate("basic");
         val username   = group(USERNAME_LINE, output);
         val password   = group(PASSWORD_LINE, output);
         val credential = username + ":" + password;

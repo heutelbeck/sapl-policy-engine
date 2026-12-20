@@ -18,6 +18,8 @@
 package io.sapl.node.cli.commands;
 
 import lombok.val;
+import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.databind.json.JsonMapper;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -57,6 +59,10 @@ public class GenerateCredentialsCommand {
 
     static final String ERROR_API_KEY_GENERATION     = "Error: Failed to generate API key: %s";
     static final String ERROR_CREDENTIALS_GENERATION = "Error: Failed to generate credentials: %s";
+
+    // JSON strings are valid double-quoted YAML scalars, including escaped line breaks.
+    private static final JsonMapper YAML_SCALARS = JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII)
+            .build();
 
     // @formatter:off
     @Command(
@@ -127,8 +133,8 @@ public class GenerateCredentialsCommand {
                         io.sapl.node:%n\
                           allowBasicAuth: true%n\
                           users:%n\
-                            - id: "%s"%n\
-                              pdpId: "%s"%n\
+                            - id: %s%n\
+                              pdpId: %s%n\
                               basic:%n\
                                 username: "%s"%n\
                                 secret: "%s"%n\
@@ -149,7 +155,8 @@ public class GenerateCredentialsCommand {
                         %n\
                         IMPORTANT: Store the password securely. Use the encoded value in%n\
                         server configuration. Use the plaintext password in clients.%n\
-                        """, id, pdpId, username, secret, id, pdpId, username, encodedSecret, posix(credential),
+                        """, id, pdpId, username, secret, YAML_SCALARS.writeValueAsString(id),
+                        YAML_SCALARS.writeValueAsString(pdpId), username, encodedSecret, posix(credential),
                         posix(bodyJson), powerShell(credential), powerShell(bodyJson));
                 return 0;
             } catch (RuntimeException e) {
@@ -166,7 +173,7 @@ public class GenerateCredentialsCommand {
         mixinStandardHelpOptions = true,
         header = "Generate a Bearer token API key with Argon2id-encoded hash.",
         description = { """
-            Creates an API key with the format sapl_<random> and encodes
+            Creates an API key with the format sapl_<id>_<secret> and encodes
             it with Argon2id. Prints the key along with an application.yml
             configuration snippet and a curl usage example.
 
@@ -226,17 +233,16 @@ public class GenerateCredentialsCommand {
                         io.sapl.node:%n\
                           allowApiKeyAuth: true%n\
                           users:%n\
-                            - id: "%s"%n\
-                              pdpId: "%s"%n\
+                            - id: %s%n\
+                              pdpId: %s%n\
                               apiKeyId: "%s"%n\
                               apiKey: "%s"%n\
                         %n\
                         The 'apiKeyId' field is the public middle segment of the key%n\
                         (between the 'sapl_' prefix and the secret). The server uses it%n\
-                        for O(1) routing on incoming requests. Without it, requests fall%n\
-                        back to a slow scan across all configured users. Both 'apiKeyId'%n\
-                        and 'apiKey' come from the same generator run -- pair them or%n\
-                        rotate together.%n\
+                        to find the matching user on incoming requests.%n\
+                        The server requires both 'apiKeyId' and 'apiKey'.%n\
+                        Configure and rotate them together.%n\
                         %n\
                         Usage (curl):%n\
                         -------------%n\
@@ -247,7 +253,8 @@ public class GenerateCredentialsCommand {
                         %n\
                         IMPORTANT: This key grants full PDP access. Store securely and%n\
                         rotate periodically. Multiple users with API keys can be configured.%n\
-                        """, id, pdpId, apiKey, apiKeyId, id, pdpId, apiKeyId, encodedKey, apiKey);
+                        """, id, pdpId, apiKey, apiKeyId, YAML_SCALARS.writeValueAsString(id),
+                        YAML_SCALARS.writeValueAsString(pdpId), apiKeyId, encodedKey, apiKey);
                 return 0;
             } catch (RuntimeException e) {
                 spec.commandLine().getErr().println(ERROR_API_KEY_GENERATION.formatted(e.getMessage()));

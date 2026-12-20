@@ -188,6 +188,7 @@
 
 ## Fixes and improvements
 
+- `sapl generate basic` and `apikey` preserve user and PDP IDs in the generated YAML. The API key instructions explain that the server requires both `apiKeyId` and `apiKey`.
 - The short and long forms of `--quiet` and `--verbose` select the same command, including `server`.
 - `sapl attributes` without an operation prints usage on standard error and exits with code 2.
 - Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.
