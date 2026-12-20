@@ -31,6 +31,7 @@ import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import lombok.val;
+import okhttp3.Credentials;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.tls.HandshakeCertificates;
@@ -43,6 +44,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,6 +58,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -145,12 +149,11 @@ class RemoteHttpReactivePolicyDecisionPointTests {
                 .expectNext(AuthorizationDecision.DENY).thenCancel().verify();
     }
 
-    @Test
-    @DisplayName("a client built via a public constructor round-trips SAPL values in decisions")
-    void whenBuiltViaPublicConstructorThenSaplValuesRoundTrip() throws Exception {
-        // Without SaplJacksonModule the WebClient cannot deserialize SAPL Value types
-        // and
-        // falls back to INDETERMINATE, so the public constructors must register it too.
+    @Timeout(10)
+    @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "use builder = {0}")
+    @DisplayName("HTTPS clients send UTF-8 Basic credentials and round-trip SAPL values")
+    void whenUsingBasicAuthThenCredentialsAreUtf8AndSaplValuesRoundTrip(boolean useBuilder) throws Exception {
         val decision          = new AuthorizationDecision(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                 Value.of("transformed-resource"));
         val serverCertificate = new HeldCertificate.Builder().commonName("localhost")
@@ -164,11 +167,19 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
         try {
             val sslContext   = SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build();
-            val constructed  = new RemoteHttpReactivePolicyDecisionPoint(tlsServer.url("/").toString(), "secret", "key",
-                    sslContext);
+            val url          = tlsServer.url("/").toString();
+            val username     = "J\u00f6rg";
+            val password     = "p\u00e4ss";
+            val constructed  = useBuilder
+                    ? RemotePolicyDecisionPoint.builder().http().baseUrl(url).secure(sslContext)
+                            .basicAuth(username, password).build()
+                    : new RemoteHttpReactivePolicyDecisionPoint(url, username, password, sslContext);
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
 
-            StepVerifier.create(constructed.decideOnce(subscription)).expectNext(decision).verifyComplete();
+            val result = constructed.decideOnce(subscription);
+            StepVerifier.create(result).expectNext(decision).verifyComplete();
+            assertThat(tlsServer.takeRequest().getHeader(HttpHeaders.AUTHORIZATION))
+                    .isEqualTo(Credentials.basic(username, password, UTF_8));
         } finally {
             tlsServer.shutdown();
         }

@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.remote;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.io.Serial;
 import java.util.function.Supplier;
 
@@ -173,7 +175,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         enforceCredentialTransportSecurity(baseUrl, false);
         client = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
-                .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)).build();
+                .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, UTF_8)).build();
     }
 
     private RemoteHttpReactivePolicyDecisionPoint(WebClient client) {
@@ -386,7 +388,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
         public RemoteHttpPolicyDecisionPointBuilder basicAuth(String clientKey, String clientSecret) {
             setApplyAuthenticationFunction(
-                    builder -> builder.defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)));
+                    builder -> builder.defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, UTF_8)));
             return this;
         }
 

@@ -5,3 +5,4 @@
 - `graphql.analyzeQuery` and `graphql.validateQuery` now return `valid=false` when a document mixes queries, mutations or subscriptions. Check `valid` before relying on `operation`.
 - `graphql.complexity` now calculates the exact cost without wrapping. Negative or fractional weights and depths, and totals outside the SAPL number range, return an error.
 - GraphQL pagination limits now recognize argument names such as `FIRST` regardless of the JVM locale.
+- The remote HTTP PDP client now uses UTF-8 for Basic authentication so usernames and passwords with non-ASCII characters work with SAPL Node.
