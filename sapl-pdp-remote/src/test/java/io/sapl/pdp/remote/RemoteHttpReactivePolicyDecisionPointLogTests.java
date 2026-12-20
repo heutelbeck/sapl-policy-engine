@@ -21,6 +21,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import lombok.val;
@@ -33,14 +34,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,8 +59,11 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
 
     private MockWebServer               server;
     private ListAppender<ILoggingEvent> logAppender;
-    private Logger                      pdpLogger;
-    private Logger                      retryLogger;
+    private final List<Logger>          loggers = List.of(
+            (Logger) LoggerFactory.getLogger(RemoteHttpReactivePolicyDecisionPoint.class),
+            (Logger) LoggerFactory.getLogger(RemotePdpRetry.class),
+            (Logger) LoggerFactory.getLogger(ProtobufRemoteReactivePolicyDecisionPoint.class),
+            (Logger) LoggerFactory.getLogger(DelegatingBlockingPolicyDecisionPoint.class));
 
     @BeforeEach
     void setUp() throws IOException {
@@ -64,16 +72,12 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
 
         logAppender = new ListAppender<>();
         logAppender.start();
-        pdpLogger = (Logger) LoggerFactory.getLogger(RemoteHttpReactivePolicyDecisionPoint.class);
-        pdpLogger.addAppender(logAppender);
-        retryLogger = (Logger) LoggerFactory.getLogger(RemotePdpRetry.class);
-        retryLogger.addAppender(logAppender);
+        loggers.forEach(logger -> logger.addAppender(logAppender));
     }
 
     @AfterEach
     void tearDown() throws IOException {
-        pdpLogger.detachAppender(logAppender);
-        retryLogger.detachAppender(logAppender);
+        loggers.forEach(logger -> logger.detachAppender(logAppender));
         logAppender.stop();
         server.shutdown();
     }
@@ -103,6 +107,61 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
     @Nested
     @DisplayName("Secret exclusion from logs")
     class SecretExclusion {
+
+        @Timeout(10)
+        @ValueSource(booleans = { true, false })
+        @ParameterizedTest(name = "error in secrets = {0}")
+        @DisplayName("HTTP encoding errors keep nested subscription values out of logs")
+        void whenSubscriptionCannotBeEncodedThenLogsExcludeItsContents(boolean inSecrets) {
+            val pdp          = createPdpWithBasicAuth("user", "pass");
+            val nested       = Value.ofObject(Map.of("field", Value.error(SECRET_VALUE)));
+            val subscription = new AuthorizationSubscription(inSecrets ? Value.of(SUBJECT) : nested, Value.of(ACTION),
+                    Value.of(RESOURCE), Value.UNDEFINED, inSecrets ? nested : Value.EMPTY_OBJECT);
+            val result       = pdp.decideOnce(subscription);
+
+            StepVerifier.create(result).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
+
+            assertSafeLogs(Level.ERROR);
+        }
+
+        @Test
+        @Timeout(10)
+        @DisplayName("The blocking adapter keeps terminal errors out of logs")
+        void whenBlockingStreamFailsThenLogsExcludeExceptionDetails() throws InterruptedException {
+            val pdp = createPdpWithBasicAuth("user", "pass");
+            pdp.setMaxRetries(0);
+            val blocking     = new DelegatingBlockingPolicyDecisionPoint(pdp);
+            val subscription = AuthorizationSubscription.of(Value.error(SECRET_VALUE), ACTION, RESOURCE);
+            logAppender.list.clear();
+
+            try (val stream = blocking.decide(subscription)) {
+                assertThat(stream.awaitNext()).isEqualTo(AuthorizationDecision.INDETERMINATE);
+                assertThat(stream.awaitNext()).isNull();
+            }
+
+            assertSafeLogs(Level.WARN);
+        }
+
+        @Test
+        @Timeout(10)
+        @DisplayName("RSocket connection errors keep credential details out of debug logs")
+        void whenRSocketConnectFailsThenLogsExcludeExceptionDetails() {
+            val failure      = new IllegalStateException(SECRET_VALUE);
+            val pdp          = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.error(failure), 1, 2);
+            val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
+            val result       = pdp.decideOnce(subscription);
+
+            StepVerifier.create(result).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
+
+            assertSafeLogs(Level.DEBUG);
+        }
+
+        private void assertSafeLogs(Level level) {
+            assertThat(logAppender.list).anyMatch(event -> event.getLevel() == level).allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(SECRET_VALUE);
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        }
 
         @Test
         @Timeout(10)

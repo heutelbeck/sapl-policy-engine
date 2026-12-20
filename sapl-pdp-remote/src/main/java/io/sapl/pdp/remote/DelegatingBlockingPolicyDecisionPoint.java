@@ -51,7 +51,7 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPolicyDecisionPoint {
 
-    private static final String WARN_DECISION_STREAM_FAILED = "Remote PDP decision stream terminated with an error: {}";
+    private static final String WARN_DECISION_STREAM_FAILED = "Remote PDP decision stream terminated with {}.";
 
     private final ReactivePolicyDecisionPoint reactive;
 
@@ -78,9 +78,9 @@ public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPol
     private static <T> Stream<T> bridge(Flux<T> source) {
         final var queue = new QueueStream<T>();
         // onError is terminal here, firing at most once. Remote PDPs emit a
-        // fail-closed INDETERMINATE before erroring, so we log the cause and end.
+        // fail-closed INDETERMINATE before erroring, so we log the error type and end.
         final var subscription = source.subscribe(queue::put, error -> {
-            log.warn(WARN_DECISION_STREAM_FAILED, error.getMessage(), error);
+            log.warn(WARN_DECISION_STREAM_FAILED, error.getClass().getSimpleName());
             queue.complete();
         }, queue::complete);
         queue.onClose(subscription::dispose);

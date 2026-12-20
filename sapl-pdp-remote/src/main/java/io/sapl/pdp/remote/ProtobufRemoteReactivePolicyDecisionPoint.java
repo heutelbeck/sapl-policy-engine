@@ -79,13 +79,13 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     private static final String ROUTE_MULTI_DECIDE_ALL      = "multi-decide-all";
     private static final String ROUTE_MULTI_DECIDE_ALL_ONCE = "multi-decide-all-once";
 
-    private static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision: {}";
-    private static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision: {}";
-    private static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision: {}";
-    private static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription: {}";
-    private static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription: {}";
-    private static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
-    private static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({})";
+    static final String         ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision ({}).";
+    static final String         ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision ({}).";
+    static final String         ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision ({}).";
+    static final String         ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription ({}).";
+    static final String         ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription ({}).";
+    static final String         ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
+    static final String         ERROR_RSOCKET_CONNECTION                         = "RSocket connection failed ({}).";
     private static final String WARN_INSECURE_CREDENTIAL_TRANSPORT               = "Sending remote PDP credentials over a plaintext RSocket connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
 
     static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
@@ -155,7 +155,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 return rSocket.requestStream(payload).map(this::decodeAuthorizationDecision)
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.just(AuthorizationDecision.INDETERMINATE);
             }
         })
@@ -163,7 +163,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // are not timed, keeping a healthy stream open. Mirrors the HTTP client.
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
                 .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(), error.getMessage());
+                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
                     return Flux.concat(Flux.just(AuthorizationDecision.INDETERMINATE), Flux.error(error));
                 }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
@@ -180,7 +180,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                         SaplProtobufCodec.writeAuthorizationSubscription(authzSubscription));
                 return rSocket.requestResponse(payload).map(this::decodeAuthorizationDecision);
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(AuthorizationDecision.INDETERMINATE);
             }
         })
@@ -188,8 +188,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // of
                 // hanging the caller. Mirrors the HTTP client.
                 .timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(),
-                        error.getMessage()))
+                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
                 .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
 
@@ -208,7 +207,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 return rSocket.requestStream(payload).map(this::decodeIdentifiableAuthorizationDecision)
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE);
             }
         })
@@ -216,7 +215,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // are not timed, keeping a healthy stream open. Mirrors the single decide().
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
                 .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(), error.getMessage());
+                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
                     return Flux.concat(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE), Flux.error(error));
                 }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
@@ -236,7 +235,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 return rSocket.requestStream(payload).map(this::decodeMultiAuthorizationDecision)
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.just(MultiAuthorizationDecision.indeterminate());
             }
         })
@@ -244,7 +243,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // are not timed, keeping a healthy stream open. Mirrors the single decide().
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
                 .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(), error.getMessage());
+                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
                     return Flux.concat(Flux.just(MultiAuthorizationDecision.indeterminate()), Flux.error(error));
                 }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
@@ -267,14 +266,13 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                         SaplProtobufCodec.writeMultiAuthorizationSubscription(multiAuthzSubscription));
                 return rSocket.requestResponse(payload).map(this::decodeMultiAuthorizationDecision);
             } catch (IOException e) {
-                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
+                log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(MultiAuthorizationDecision.indeterminate());
             }
         })
                 // Bound the wait so a silent server fails closed. Mirrors the HTTP client.
                 .timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName(),
-                        error.getMessage()))
+                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
                 .onErrorReturn(MultiAuthorizationDecision.indeterminate())
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
     }
@@ -288,7 +286,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             val data = extractData(payload);
             return SaplProtobufCodec.readAuthorizationDecision(data);
         } catch (IOException e) {
-            log.error(ERROR_DECODE_AUTHORIZATION_DECISION, e.getMessage());
+            log.error(ERROR_DECODE_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return AuthorizationDecision.INDETERMINATE;
         } finally {
             payload.release();
@@ -300,7 +298,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             val data = extractData(payload);
             return SaplProtobufCodec.readIdentifiableAuthorizationDecision(data);
         } catch (IOException e) {
-            log.error(ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION, e.getMessage());
+            log.error(ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return IdentifiableAuthorizationDecision.INDETERMINATE;
         } finally {
             payload.release();
@@ -312,7 +310,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             val data = extractData(payload);
             return SaplProtobufCodec.readMultiAuthorizationDecision(data);
         } catch (IOException e) {
-            log.error(ERROR_DECODE_MULTI_AUTHORIZATION_DECISION, e.getMessage());
+            log.error(ERROR_DECODE_MULTI_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return MultiAuthorizationDecision.indeterminate();
         } finally {
             payload.release();

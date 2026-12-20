@@ -14,6 +14,8 @@
          captured events via a ListAppender. Kept off the console. -->
     <logger name="io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint" level="WARN" additivity="false"/>
     <logger name="io.sapl.pdp.remote.RemotePdpRetry" level="WARN" additivity="false"/>
+    <logger name="io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint" level="DEBUG" additivity="false"/>
+    <logger name="io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint" level="WARN" additivity="false"/>
 
     <!-- A test deliberately presents an untrusted self-signed certificate to a
          strict-trust client and asserts it fails closed. The expected handshake

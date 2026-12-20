@@ -98,10 +98,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static final String MULTI_DECIDE_ALL      = "/api/pdp/multi-decide-all";
     private static final String MULTI_DECIDE_ALL_ONCE = "/api/pdp/multi-decide-all-once";
 
-    private static final String ERROR_AUTH_FAILED                   = "PDP authentication failed (HTTP {}). Check credentials configuration.";
-    private static final String ERROR_HTTP_STATUS                   = "PDP returned HTTP {} ({})";
-    private static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
-    private static final String ERROR_STREAM_FAILED                 = "PDP streaming communication error: {}";
+    static final String         ERROR_AUTH_FAILED                   = "PDP authentication failed (HTTP {}). Check credentials configuration.";
+    static final String         ERROR_HTTP_STATUS                   = "PDP returned HTTP {}.";
+    static final String         ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
+    static final String         ERROR_STREAM_FAILED                 = "PDP communication failed ({}).";
     private static final String WARN_INSECURE_CREDENTIAL_TRANSPORT  = "Sending remote PDP credentials over a plaintext http connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
     static final int            RETRY_ESCALATION_THRESHOLD          = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
@@ -317,12 +317,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }
         if (error instanceof WebClientResponseException wcre) {
             val statusCode = wcre.getStatusCode().value();
-            log.error(ERROR_HTTP_STATUS, statusCode, wcre.getStatusText());
+            log.error(ERROR_HTTP_STATUS, statusCode);
             if (statusCode == 401 || statusCode == 403) {
                 log.error(ERROR_AUTH_FAILED, statusCode);
             }
         } else {
-            log.error(ERROR_STREAM_FAILED, error.getMessage());
+            log.error(ERROR_STREAM_FAILED, error.getClass().getSimpleName());
         }
     }
 
