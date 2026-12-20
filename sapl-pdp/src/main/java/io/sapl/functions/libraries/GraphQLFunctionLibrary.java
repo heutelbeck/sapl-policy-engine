@@ -176,7 +176,7 @@ public class GraphQLFunctionLibrary {
             policy "mutations-require-admin"
             permit action == "execute";
               var gql = graphql.validateQuery(resource.query, resource["schema"]);
-              gql.operation != "mutation" || subject.role == "admin";
+              gql.valid && (gql.operation != "mutation" || subject.role == "admin");
             ```
 
             ### Batching Attack Prevention
@@ -216,13 +216,13 @@ public class GraphQLFunctionLibrary {
 
             ## Multiple operations
 
-            A document may declare several named operations. The one executed is chosen at request time by the
-            `operationName` parameter, which this analysis does not observe. The security metrics (`depth`, `fields`,
-            `complexity`, `security.*`) therefore describe the worst case across every operation in the document: the
-            maximum depth and pagination limit, the union of all field names, and the logical OR of the introspection
-            and circular-fragment flags. The descriptive `operation`, `ast.operationName` and `ast.variables` fields
-            reflect the first operation in source order. When a document may carry more than one operation, gate on the
-            aggregate security metrics rather than on the descriptive operation fields.
+            The server selects an operation by name at request time. These functions do not receive that name.
+            If a document mixes queries, mutations or subscriptions, both functions return `valid=false`.
+            Check `valid` before using `operation` or the metrics.
+
+            When all operations have the same kind, `operation` gives that kind. The metrics include fields from
+            every operation, the maximum depth and pagination limit, and any introspection or circular fragments.
+            Only `ast.operationName` and `ast.variables` describe the first operation in source order.
 
             ## Error Handling
 
@@ -279,6 +279,7 @@ public class GraphQLFunctionLibrary {
 
     static final String ERROR_CIRCULAR_FRAGMENT            = "Fragment '%s' contains a circular reference.";
     static final String ERROR_FRAGMENT_EXPANSION_TOO_LARGE = "Expanded fragments exceed the maximum size of %s bytes.";
+    static final String ERROR_MIXED_OPERATION_KINDS        = "All operations in a GraphQL document must be of the same kind.";
     static final String ERROR_NO_OPERATION_FOUND           = "No operation definition found.";
     static final String ERROR_QUERY_PARSE_FAILED           = "Failed to parse GraphQL query: %s";
     static final String ERROR_QUERY_TOO_DEEP               = "The query is too deeply nested to validate.";
@@ -637,38 +638,8 @@ public class GraphQLFunctionLibrary {
     }
 
     /**
-     * Collects all operation definitions from a parsed document.
-     * <p/>
-     * A GraphQL document may contain several named operations. The one actually
-     * executed is chosen at request time by the {@code operationName} parameter,
-     * which an authorization gate does not observe. All operations are therefore
-     * analyzed and the security metrics aggregate the worst case across them.
-     *
-     * @param document
-     * the parsed GraphQL document
-     *
-     * @return the operation definitions in source order
-     *
-     * @throws IllegalArgumentException
-     * if no operation definition is found
-     */
-    private static List<OperationDefinition> extractOperations(Document document) {
-        val operations = document.getDefinitions().stream().filter(OperationDefinition.class::isInstance)
-                .map(OperationDefinition.class::cast).toList();
-        if (operations.isEmpty()) {
-            throw new IllegalArgumentException(ERROR_NO_OPERATION_FOUND);
-        }
-        return operations;
-    }
-
-    /**
-     * Analyzes a GraphQL query in a single pass, collecting all metrics at once.
-     * <p/>
-     * Every operation definition in the document is traversed and the metrics
-     * aggregate the worst case (maximum depth and pagination limit, union of
-     * fields, logical OR of introspection and circular-fragment flags). The
-     * descriptive {@code operation}, {@code operationName} and {@code variables}
-     * fields reflect the first operation in source order.
+     * Aggregates metrics across operations of the same kind. The operation
+     * name and variables describe the first operation in source order.
      *
      * @param document
      * the parsed document
@@ -678,11 +649,19 @@ public class GraphQLFunctionLibrary {
      * @return the query result or a numeric error
      */
     private static Value analyzeDocument(Document document, ObjectValue.Builder result) {
-        val metrics    = new QueryMetrics();
-        val operations = extractOperations(document);
+        val operations = document.getDefinitionsOfType(OperationDefinition.class);
+        if (operations.isEmpty()) {
+            return createErrorResult(ERROR_QUERY_PARSE_FAILED.formatted(ERROR_NO_OPERATION_FOUND));
+        }
 
-        val firstOperation = operations.get(0);
-        metrics.operation     = switch (firstOperation.getOperation()) {
+        val firstOperation = operations.getFirst();
+        val kind           = firstOperation.getOperation();
+        if (operations.stream().anyMatch(operation -> operation.getOperation() != kind)) {
+            return createErrorResult(ERROR_MIXED_OPERATION_KINDS);
+        }
+
+        val metrics = new QueryMetrics();
+        metrics.operation     = switch (kind) {
                               case QUERY        -> OPERATION_QUERY;
                               case MUTATION     -> OPERATION_MUTATION;
                               case SUBSCRIPTION -> OPERATION_SUBSCRIPTION;
