@@ -65,7 +65,7 @@ final class Validation {
             List<Directive> applications) {
         for (val name : operations.values()) {
             val root = schema.type(name);
-            if (!check.require(roots.add(name) && root != null && "type".equals(root.kind()), ERROR_SCHEMA))
+            if (!check.require(roots.add(name) && root != null && root.isObject(), ERROR_SCHEMA))
                 return;
         }
         directives(applications, "SCHEMA");
@@ -83,7 +83,7 @@ final class Validation {
                 return;
             val type = entry.getValue();
             definition(entry.getKey(), type);
-            if ("input".equals(type.kind()))
+            if (type.isInputObject())
                 check.require(finite(entry.getKey(), new HashSet<>(), checked), ERROR_SCHEMA);
         }
     }
@@ -143,13 +143,7 @@ final class Validation {
         val choice = type.oneOf();
         var result = !choice;
         for (val input : type.inputs().values()) {
-            if (!choice && !input.type().endsWith("!"))
-                continue;
-            val child      = base(input.type());
-            val target     = schema.type(child);
-            val terminates = input.type().startsWith("[") || target == null || !"input".equals(target.kind())
-                    || finite(child, active, checked);
-            if (terminates == choice) {
+            if ((choice || input.type().endsWith("!")) && terminates(input, active, checked) == choice) {
                 result = choice;
                 break;
             }
@@ -160,55 +154,48 @@ final class Validation {
         return result;
     }
 
+    private boolean terminates(Input input, Set<String> active, Set<String> checked) {
+        val child  = base(input.type());
+        val target = schema.type(child);
+        return input.type().startsWith("[") || target == null || !target.isInputObject()
+                || finite(child, active, checked);
+    }
+
     // Only omission activates a default. Explicit null and empty lists stop that path.
     private void defaults(String name, Map<String, Literal> supplied, Type type, int level) {
         for (val entry : type.inputs().entrySet()) {
+            if (!check.ok())
+                return;
             val input = entry.getValue();
-            if (!check.ok() || input.defaultValue() == null || supplied.containsKey(entry.getKey()))
+            if (input.defaultValue() == null || supplied.containsKey(entry.getKey()))
                 continue;
             val target = schema.type(base(input.type()));
-            if (target == null || !"input".equals(target.kind()))
-                continue;
-            val field = path(name, entry.getKey());
-            if (checkedDefaults.contains(field))
-                continue;
-            if (!check.require(activeDefaults.add(field), ERROR_SCHEMA))
-                return;
-            value(input.defaultValue(), input.type(), false, level);
-            activeDefaults.remove(field);
-            checkedDefaults.add(field);
+            if (target != null && target.isInputObject())
+                validateDefault(path(name, entry.getKey()), input, level);
         }
     }
 
+    private void validateDefault(String field, Input input, int level) {
+        if (checkedDefaults.contains(field) || !check.require(activeDefaults.add(field), ERROR_SCHEMA))
+            return;
+        value(input.defaultValue(), input.type(), false, level);
+        activeDefaults.remove(field);
+        checkedDefaults.add(field);
+    }
+
     private void definition(String typeName, Type type) {
-        if (!check.require("scalar".equals(type.kind()) || type.hasBody(), ERROR_SCHEMA))
+        if (!check.require(type.isScalar() || type.hasBody(), ERROR_SCHEMA))
             return;
         if (builtin(typeName))
             check.require(type.directives().stream().noneMatch(d -> "specifiedBy".equals(d.name())), ERROR_SCHEMA);
-        val location = switch (type.kind()) {
-        case "type"  -> "OBJECT";
-        case "input" -> "INPUT_OBJECT";
-        default      -> type.kind().toUpperCase(Locale.ROOT);
-        };
-        directives(type.directives(), location);
-        for (val member : type.members()) {
-            val other = schema.type(member);
-            if (!check.require(other != null, ERROR_SCHEMA))
-                return;
-            if ("union".equals(type.kind()))
-                check.require("type".equals(other.kind()), ERROR_SCHEMA);
-            else {
-                if (!check.require("interface".equals(other.kind()) && !typeName.equals(member), ERROR_SCHEMA)
-                        || !check.charge(other.members().size())
-                        || !check.require(type.members().containsAll(other.members()), ERROR_SCHEMA))
-                    return;
-                implementation(type, other);
-            }
-        }
+        directives(type.directives(), type.location());
+        validateMembers(typeName, type);
+        if (!check.ok())
+            return;
         for (val field : type.fields().values()) {
             val name   = base(field.type());
             val output = schema.type(name);
-            if (!check.require(builtin(name) || output != null && !"input".equals(output.kind()), ERROR_SCHEMA))
+            if (!check.require(builtin(name) || output != null && !output.isInputObject(), ERROR_SCHEMA))
                 return;
             directives(field.directives(), "FIELD_DEFINITION");
             definitions(field.arguments(), "ARGUMENT_DEFINITION");
@@ -219,6 +206,23 @@ final class Validation {
                 check.require(!input.type().endsWith("!") && input.defaultValue() == null, ERROR_SCHEMA);
         for (val dirs : type.values().values())
             directives(dirs, "ENUM_VALUE");
+    }
+
+    private void validateMembers(String typeName, Type type) {
+        for (val member : type.members()) {
+            val other = schema.type(member);
+            if (!check.require(other != null, ERROR_SCHEMA))
+                return;
+            if (type.isUnion())
+                check.require(other.isObject(), ERROR_SCHEMA);
+            else {
+                if (!check.require(other.isInterface() && !typeName.equals(member), ERROR_SCHEMA)
+                        || !check.charge(other.members().size())
+                        || !check.require(type.members().containsAll(other.members()), ERROR_SCHEMA))
+                    return;
+                implementation(type, other);
+            }
+        }
     }
 
     private void implementation(Type object, Type contract) {
@@ -253,12 +257,9 @@ final class Validation {
         val parent = schema.type(expected);
         if (sub == null || parent == null)
             return false;
-        return switch (parent.kind()) {
-        case "union"     -> "type".equals(sub.kind()) && parent.members().contains(actual);
-        case "interface" ->
-            ("type".equals(sub.kind()) || "interface".equals(sub.kind())) && sub.members().contains(expected);
-        default          -> false;
-        };
+        if (parent.isUnion())
+            return sub.isObject() && parent.members().contains(actual);
+        return parent.isInterface() && (sub.isObject() || sub.isInterface()) && sub.members().contains(expected);
     }
 
     private static boolean deprecated(List<Directive> directives) {
@@ -310,22 +311,27 @@ final class Validation {
             if (!check.require(input != null, ERROR_INPUT))
                 return;
             val value = entry.getValue();
-            if (oneOf) {
-                check.require(!isNull(value), ERROR_INPUT);
-                if (value instanceof Variable(String name)) {
-                    val variable = variables.get(name);
-                    check.require(
-                            variable != null && (variable.type().endsWith("!")
-                                    || variable.defaultValue() != null && !isNull(variable.defaultValue())),
-                            ERROR_VARIABLE);
-                }
-            }
+            if (oneOf)
+                validateOneOfValue(value);
             value(value, input.type(), input.defaultValue() != null, level);
         }
         for (val entry : inputs.entrySet()) {
             if (!check.require(!entry.getValue().required() || args.containsKey(entry.getKey()), ERROR_INPUT))
                 return;
         }
+    }
+
+    private void validateOneOfValue(Literal value) {
+        check.require(!isNull(value), ERROR_INPUT);
+        if (value instanceof Variable(String name)) {
+            val variable = variables.get(name);
+            check.require(variable != null && (variable.type().endsWith("!") || hasNonNullDefault(variable)),
+                    ERROR_VARIABLE);
+        }
+    }
+
+    private static boolean hasNonNullDefault(Input input) {
+        return input.defaultValue() != null && !isNull(input.defaultValue());
     }
 
     private static boolean isNull(Literal value) {
@@ -341,7 +347,7 @@ final class Validation {
             val variable = variables.get(name);
             if (!check.require(variable != null, ERROR_VARIABLE))
                 return;
-            val relaxed = hasDefault || variable.defaultValue() != null && !isNull(variable.defaultValue());
+            val relaxed = hasDefault || hasNonNullDefault(variable);
             check.require(compatible(variable.type(), type, relaxed), ERROR_VARIABLE);
             used.add(name);
             return;
@@ -351,51 +357,59 @@ final class Validation {
             return;
         }
         val name = nullable(type);
-        if (name.startsWith("[")) {
-            val item = name.substring(1, name.length() - 1);
-            if (value instanceof Items(var items))
-                for (val v : items)
-                    value(v, item, false, level + 1);
-            else
-                value(value, item, false, level + 1);
-            return;
+        if (name.startsWith("["))
+            listValue(value, name.substring(1, name.length() - 1), level + 1);
+        else
+            namedValue(value, name, level);
+    }
+
+    private void listValue(Literal value, String itemType, int level) {
+        if (value instanceof Items(var items)) {
+            for (val item : items)
+                value(item, itemType, false, level);
+        } else {
+            value(value, itemType, false, level);
         }
-        namedValue(value, name, level);
     }
 
     private void namedValue(Literal value, String name, int level) {
         val definition = schema.type(name);
-        if (!builtin(name) && definition != null && "scalar".equals(definition.kind())) {
-            // Coercion belongs to the service. Variables still need a valid declaration.
-            if (value instanceof Items(var items))
-                for (val item : items)
-                    value(item, name, false, level + 1);
-            if (value instanceof Fields(var fields))
-                for (val item : fields.values())
-                    value(item, name, false, level + 1);
+        if (!builtin(name) && definition != null && definition.isScalar()) {
+            customScalar(value, name, level);
             return;
         }
         switch (value) {
-        case Numeric n             -> check.require(numeric(n, name, check), ERROR_INPUT);
-        case Scalar(Value scalar)  -> {
-            if (scalar instanceof TextValue)
-                check.require("String".equals(name) || "ID".equals(name), ERROR_INPUT);
-            else
-                check.require("Boolean".equals(name), ERROR_INPUT);
-        }
-        case Symbol(String symbol) ->
+        case Numeric n                                                                ->
+            check.require(numeric(n, name, check), ERROR_INPUT);
+        case Scalar(TextValue ignored)                                                ->
+            check.require("String".equals(name) || "ID".equals(name), ERROR_INPUT);
+        case Scalar ignored                                                           ->
+            check.require("Boolean".equals(name), ERROR_INPUT);
+        case Symbol(String symbol)                                                    ->
             check.require(definition != null && definition.values().containsKey(symbol), ERROR_INPUT);
-        case Fields(var fields)    -> {
-            if (check.require(definition != null && "input".equals(definition.kind()), ERROR_INPUT)
-                    && check.charge(definition.directives().size())) {
-                arguments(fields, definition.inputs(), level + 1, definition.oneOf());
-                defaults(name, fields, definition, level + 1);
-            }
+        case Fields(var fields) when definition != null && definition.isInputObject() -> {
+            if (!check.charge(definition.directives().size()))
+                return;
+            arguments(fields, definition.inputs(), level + 1, definition.oneOf());
+            defaults(name, fields, definition, level + 1);
         }
-        case Items ignored         -> check.require(false, ERROR_INPUT);
-        case Repeated ignored      -> check.require(false, ERROR_DUPLICATE);
-        case Variable ignored      -> check.require(false, ERROR_VARIABLE);
+        case Repeated ignored                                                         ->
+            check.require(false, ERROR_DUPLICATE);
+        case Variable ignored                                                         ->
+            check.require(false, ERROR_VARIABLE);
+        default                                                                       ->
+            check.require(false, ERROR_INPUT);
         }
+    }
+
+    // Coercion belongs to the service. Variables still need a valid declaration.
+    private void customScalar(Literal value, String name, int level) {
+        if (value instanceof Items(var items))
+            for (val item : items)
+                value(item, name, false, level + 1);
+        if (value instanceof Fields(var fields))
+            for (val item : fields.values())
+                value(item, name, false, level + 1);
     }
 
     static boolean numeric(Numeric literal, String name, Check check) {
@@ -454,17 +468,17 @@ final class Validation {
             if (!check.charge(1))
                 return;
             switch (selection) {
-            case Field field   -> field(doc, field, parent, prefix, multiplier);
-            case Inline inline -> {
-                selectionDirectives(inline.directives(), "INLINE_FRAGMENT", prefix);
-                val target = inline.condition().isEmpty() ? parent : inline.condition();
-                if (!inline.condition().isEmpty())
+            case Field field                                           -> field(doc, field, parent, prefix, multiplier);
+            case Inline(var condition, var applications, var children) -> {
+                selectionDirectives(applications, "INLINE_FRAGMENT", prefix);
+                val target = condition.isEmpty() ? parent : condition;
+                if (!condition.isEmpty())
                     overlap(parent, target);
-                fragment(doc, inline.children(), target, prefix, multiplier);
+                fragment(doc, children, target, prefix, multiplier);
             }
-            case Spread spread -> {
-                selectionDirectives(spread.directives(), "FRAGMENT_SPREAD", prefix);
-                val fragment = doc.fragments().get(spread.name()).getFirst();
+            case Spread(var name, var applications)                    -> {
+                selectionDirectives(applications, "FRAGMENT_SPREAD", prefix);
+                val fragment = doc.fragments().get(name).getFirst();
                 directives(fragment.directives(), "FRAGMENT_DEFINITION");
                 overlap(parent, fragment.condition());
                 fragment(doc, fragment.selections(), fragment.condition(), prefix, multiplier);
@@ -515,7 +529,7 @@ final class Validation {
         val composite = child != null && child.composite();
         if (!check.require(composite != field.children().isEmpty(), ERROR_FIELD))
             return;
-        val object = "type".equals(schema.type(parent).kind()) ? parent : "";
+        val object = schema.type(parent).isObject() ? parent : "";
         merging.enter(response, object, field, type, composite, check.work() - before);
         val copies = cost == null ? multiplier : cost.field(field, type, multiplier);
         if (check.ok() && composite)
@@ -527,15 +541,14 @@ final class Validation {
         val left  = schema.type(parent);
         val right = schema.type(target);
         if (!check.require(right != null && right.composite(), ERROR_FRAGMENT)
-                || parent.equals(target) && !"interface".equals(left.kind()))
+                || parent.equals(target) && !left.isInterface())
             return;
         if (!check.charge(schema.types().size()))
             return;
         for (val entry : schema.types().entrySet()) {
             val object = entry.getValue();
             val name   = entry.getKey();
-            if ("type".equals(object.kind()) && possible(name, object, parent, left)
-                    && possible(name, object, target, right))
+            if (object.isObject() && possible(name, object, parent, left) && possible(name, object, target, right))
                 return;
         }
         check.require(false, ERROR_FRAGMENT);
@@ -543,6 +556,6 @@ final class Validation {
 
     static boolean possible(String name, Type type, String target, Type condition) {
         return name.equals(target) || type.members().contains(target)
-                || "union".equals(condition.kind()) && condition.members().contains(name);
+                || condition.isUnion() && condition.members().contains(name);
     }
 }

@@ -66,8 +66,10 @@ final class Cost {
         if (!check.require(multiplier == 0 || weight <= (MAX_NODES - nodes) / multiplier, ERROR_LIMIT))
             return 0;
         nodes += weight * multiplier;
-        if (!type.startsWith("["))
-            return multiplier;
+        return type.startsWith("[") ? listMultiplier(field, type, multiplier) : multiplier;
+    }
+
+    private long listMultiplier(Field field, String type, long multiplier) {
         long size    = -1;
         var  unknown = type.startsWith("[[");
         for (val entry : field.arguments().entrySet()) {

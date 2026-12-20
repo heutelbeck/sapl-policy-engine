@@ -28,6 +28,18 @@ import static io.sapl.api.model.Value.*;
 import static io.sapl.graphql.Check.*;
 
 final class Schema {
+    private static final String      DIRECTIVE           = "directive";
+    private static final String      KIND_ENUM           = "enum";
+    private static final String      KIND_INPUT          = "input";
+    private static final String      KIND_INTERFACE      = "interface";
+    private static final String      KIND_OBJECT         = "type";
+    private static final String      KIND_SCALAR         = "scalar";
+    private static final String      KIND_UNION          = "union";
+    private static final String      REPORT_APPLICATIONS = "applications";
+    private static final String      REPORT_ROOTS        = "roots";
+    private static final String      REPORT_TYPES        = "types";
+    private static final Set<String> TYPES_WITH_BODY     = Set.of(KIND_OBJECT, KIND_INTERFACE, KIND_INPUT, KIND_ENUM);
+
     // Only output positions use the two introspection enums. They are leaves.
     private static final String              INTROSPECTION = """
             { schema:__Schema! type(name:String!):__Type }
@@ -93,13 +105,40 @@ final class Schema {
             Map<String, List<Directive>> values,
             Set<String> members,
             List<Directive> directives) {
+        boolean isInputObject() {
+            return KIND_INPUT.equals(kind);
+        }
+
+        boolean isInterface() {
+            return KIND_INTERFACE.equals(kind);
+        }
+
+        boolean isObject() {
+            return KIND_OBJECT.equals(kind);
+        }
+
+        boolean isScalar() {
+            return KIND_SCALAR.equals(kind);
+        }
+
+        boolean isUnion() {
+            return KIND_UNION.equals(kind);
+        }
+
+        String location() {
+            return switch (kind) {
+            case KIND_OBJECT -> "OBJECT";
+            case KIND_INPUT  -> "INPUT_OBJECT";
+            default          -> kind.toUpperCase(Locale.ROOT);
+            };
+        }
+
         boolean hasBody() {
-            return !fields.isEmpty() || !inputs.isEmpty() || !values.isEmpty()
-                    || "union".equals(kind) && !members.isEmpty();
+            return !fields.isEmpty() || !inputs.isEmpty() || !values.isEmpty() || isUnion() && !members.isEmpty();
         }
 
         boolean composite() {
-            return "type".equals(kind) || "interface".equals(kind) || "union".equals(kind);
+            return isObject() || isInterface() || isUnion();
         }
 
         boolean oneOf() {
@@ -110,7 +149,7 @@ final class Schema {
     Schema(String source, Check check) {
         this.check = check;
         val builtins = new Parser(BUILTINS, check);
-        while (builtins.eat("directive"))
+        while (builtins.eat(DIRECTIVE))
             directive(builtins, true);
         val parser = new Parser(source, check);
         check.require(!parser.done(), ERROR_SYNTAX);
@@ -121,38 +160,45 @@ final class Schema {
                 check.require(!described, ERROR_SYNTAX);
                 extensions.read(parser);
             } else {
-                val kind = parser.name();
-                switch (kind) {
-                case "schema"    -> {
-                    if (!roots.isEmpty())
-                        omit(ERROR_DUPLICATE, "roots");
-                    rootTypes(parser, roots, applications, false);
-                }
-                case "directive" -> directive(parser, false);
-                default          -> {
-                    val name = parser.name();
-                    if (META_TYPES.contains(name))
-                        check.report(ERROR_INTROSPECTION_TYPE);
-                    else if (name.startsWith("__"))
-                        check.report(ERROR_SCHEMA);
-                    else if (builtin(name))
-                        check.report(ERROR_BUILTIN_SCALAR);
-                    parser.insert(types, name, readType(parser, kind));
-                    checkTypeKeys(parser);
-                }
-                }
+                definition(parser);
             }
         }
-        if (roots.isEmpty()) {
-            for (val name : List.of("Query", "Mutation", "Subscription")) {
-                if (types.containsKey(name))
-                    roots.put(name.toLowerCase(Locale.ROOT), name);
-            }
-        }
+        if (roots.isEmpty())
+            inferRoots();
         if (check.ok()) {
             if (parser.ambiguousApplications())
-                omit(ERROR_DUPLICATE, "applications");
+                omit(ERROR_DUPLICATE, REPORT_APPLICATIONS);
             extensions.apply(parser);
+        }
+    }
+
+    private void definition(Parser parser) {
+        val kind = parser.name();
+        switch (kind) {
+        case "schema"  -> {
+            if (!roots.isEmpty())
+                omit(ERROR_DUPLICATE, REPORT_ROOTS);
+            rootTypes(parser, roots, applications, false);
+        }
+        case DIRECTIVE -> directive(parser, false);
+        default        -> {
+            val name = parser.name();
+            if (META_TYPES.contains(name))
+                check.report(ERROR_INTROSPECTION_TYPE);
+            else if (name.startsWith("__"))
+                check.report(ERROR_SCHEMA);
+            else if (builtin(name))
+                check.report(ERROR_BUILTIN_SCALAR);
+            parser.insert(types, name, readType(parser, kind));
+            checkTypeKeys(parser);
+        }
+        }
+    }
+
+    private void inferRoots() {
+        for (val name : List.of("Query", "Mutation", "Subscription")) {
+            if (types.containsKey(name))
+                roots.put(name.toLowerCase(Locale.ROOT), name);
         }
     }
 
@@ -163,7 +209,7 @@ final class Schema {
 
     private void checkTypeKeys(Parser parser) {
         if (parser.takeDuplicates())
-            omit(ERROR_DUPLICATE, "types", "applications");
+            omit(ERROR_DUPLICATE, REPORT_TYPES, REPORT_APPLICATIONS);
     }
 
     // Resolve against all base definitions before validating the assembled schema.
@@ -176,15 +222,15 @@ final class Schema {
         void read(Parser parser) {
             val kind = parser.name();
             switch (kind) {
-            case "schema"    -> rootTypes(parser, operations, schemaDirectives, true);
-            case "directive" -> {
+            case "schema"  -> rootTypes(parser, operations, schemaDirectives, true);
+            case DIRECTIVE -> {
                 parser.need("@");
                 val name = parser.name();
                 val dirs = parser.directives(true);
                 check.require(!dirs.isEmpty(), ERROR_SYNTAX);
                 annotations.computeIfAbsent(name, ignored -> new ArrayList<>()).addAll(dirs);
             }
-            default          -> {
+            default        -> {
                 val name = parser.name();
                 val type = readType(parser, kind);
                 check.require(type.hasBody() || !type.members().isEmpty() || !type.directives().isEmpty(),
@@ -202,35 +248,36 @@ final class Schema {
                 check.report(ERROR_SCHEMA);
             operations.forEach((key, value) -> parser.insert(roots, key, value));
             if (parser.takeDuplicates())
-                omit(ERROR_DUPLICATE, "roots");
+                omit(ERROR_DUPLICATE, REPORT_ROOTS);
             applications.addAll(schemaDirectives);
             for (val entry : annotations.entrySet()) {
                 val directive = directives.get(entry.getKey());
                 if (directive == null)
-                    omit(ERROR_SCHEMA, "applications");
+                    omit(ERROR_SCHEMA, REPORT_APPLICATIONS);
                 else
                     directive.directives().addAll(entry.getValue());
             }
-            for (val entry : additions) {
-                val name  = entry.getKey();
-                val extra = entry.getValue();
-                if (builtin(name) && "scalar".equals(extra.kind()))
-                    types.putIfAbsent(name,
-                            new Type("scalar", Map.of(), Map.of(), Map.of(), Set.of(), new ArrayList<>()));
-                val original = types.get(name);
-                if (original == null || !original.kind().equals(extra.kind())) {
-                    omit(ERROR_SCHEMA, "types", "applications");
-                    continue;
-                }
-                original.directives().addAll(extra.directives());
-                extra.fields().forEach((key, value) -> parser.insert(original.fields(), key, value));
-                extra.inputs().forEach((key, value) -> parser.insert(original.inputs(), key, value));
-                extra.values().forEach((key, value) -> parser.insert(original.values(), key, value));
-                checkTypeKeys(parser);
-                for (val member : extra.members())
-                    if (!original.members().add(member))
-                        check.report(ERROR_DUPLICATE);
+            for (val entry : additions)
+                extendType(parser, entry.getKey(), entry.getValue());
+        }
+
+        private void extendType(Parser parser, String name, Type extra) {
+            if (builtin(name) && extra.isScalar())
+                types.putIfAbsent(name,
+                        new Type(KIND_SCALAR, Map.of(), Map.of(), Map.of(), Set.of(), new ArrayList<>()));
+            val original = types.get(name);
+            if (original == null || !original.kind().equals(extra.kind())) {
+                omit(ERROR_SCHEMA, REPORT_TYPES, REPORT_APPLICATIONS);
+                return;
             }
+            original.directives().addAll(extra.directives());
+            extra.fields().forEach((key, value) -> parser.insert(original.fields(), key, value));
+            extra.inputs().forEach((key, value) -> parser.insert(original.inputs(), key, value));
+            extra.values().forEach((key, value) -> parser.insert(original.values(), key, value));
+            checkTypeKeys(parser);
+            for (val member : extra.members())
+                if (!original.members().add(member))
+                    check.report(ERROR_DUPLICATE);
         }
     }
 
@@ -279,12 +326,12 @@ final class Schema {
     // Add implicit fields only after validating the user schema in isolation.
     void addIntrospection() {
         val parser = new Parser(INTROSPECTION, check);
-        val meta   = readType(parser, "type");
+        val meta   = readType(parser, KIND_OBJECT);
         val query  = type(root("query"));
         meta.fields().forEach((name, field) -> query.fields().put("__" + name, field));
         while (!parser.done()) {
-            parser.need("type");
-            types.put(parser.name(), readType(parser, "type"));
+            parser.need(KIND_OBJECT);
+            types.put(parser.name(), readType(parser, KIND_OBJECT));
         }
     }
 
@@ -301,7 +348,7 @@ final class Schema {
             parser.insert(operations, kind, parser.name());
         } while (check.ok() && !parser.eat("}"));
         if (parser.takeDuplicates())
-            omit(ERROR_DUPLICATE, "roots");
+            omit(ERROR_DUPLICATE, REPORT_ROOTS);
     }
 
     private void directive(Parser parser, boolean builtin) {
@@ -317,7 +364,7 @@ final class Schema {
         check.require(LOCATIONS.containsAll(locations), ERROR_SYNTAX);
         val previous = directives.put(name, new DirectiveType(arguments, repeatable, locations, dirs, builtin));
         if (parser.takeDuplicates() || previous != null && !previous.builtin())
-            omit(ERROR_DUPLICATE, "directives", "applications");
+            omit(ERROR_DUPLICATE, "directives", REPORT_APPLICATIONS);
     }
 
     private Set<String> names(Parser parser, String separator, boolean requireUnique) {
@@ -332,45 +379,35 @@ final class Schema {
 
     private Type readType(Parser parser, String kind) {
         Set<String> members = new TreeSet<>();
-        if (("type".equals(kind) || "interface".equals(kind)) && parser.eat("implements"))
+        if ((KIND_OBJECT.equals(kind) || KIND_INTERFACE.equals(kind)) && parser.eat("implements"))
             members = names(parser, "&", true);
-        val dirs   = parser.directives(true);
-        val fields = new TreeMap<String, FieldType>();
-        val inputs = new TreeMap<String, Input>();
-        val values = new TreeMap<String, List<Directive>>();
-        switch (kind) {
-        case "union"                              -> {
-            if (parser.eat("="))
-                members = names(parser, "|", true);
-        }
-        case "scalar"                             -> {}
-        case "type", "interface", "input", "enum" -> {
-            if (!parser.eat("{"))
-                break;
-            readMembers(parser, kind, fields, inputs, values);
-        }
-        default                                   -> check.require(false, ERROR_SYNTAX);
-        }
-        return new Type(kind, fields, inputs, values, members, dirs);
+        val dirs = parser.directives(true);
+        if (KIND_UNION.equals(kind) && parser.eat("="))
+            members = names(parser, "|", true);
+        val type = new Type(kind, new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), members, dirs);
+        if (type.isScalar() || type.isUnion())
+            return type;
+        if (check.require(TYPES_WITH_BODY.contains(kind), ERROR_SYNTAX) && parser.eat("{"))
+            readMembers(parser, type);
+        return type;
     }
 
-    private void readMembers(Parser parser, String kind, Map<String, FieldType> fields, Map<String, Input> inputs,
-            Map<String, List<Directive>> values) {
+    private void readMembers(Parser parser, Type type) {
         do {
             parser.description();
             val name = parser.name();
             if (name.startsWith("__"))
                 check.report(ERROR_SCHEMA);
-            switch (kind) {
-            case "enum"  -> {
+            switch (type.kind()) {
+            case KIND_ENUM  -> {
                 check.require(!"true".equals(name) && !"false".equals(name) && !"null".equals(name), ERROR_SYNTAX);
-                parser.insert(values, name, parser.directives(true));
+                parser.insert(type.values(), name, parser.directives(true));
             }
-            case "input" -> parser.insert(inputs, name, parser.input());
-            default      -> {
+            case KIND_INPUT -> parser.insert(type.inputs(), name, parser.input());
+            default         -> {
                 val args = parser.inputs(false);
                 parser.need(":");
-                parser.insert(fields, name, new FieldType(parser.type(), args, parser.directives(true)));
+                parser.insert(type.fields(), name, new FieldType(parser.type(), args, parser.directives(true)));
             }
             }
         } while (check.ok() && !parser.eat("}"));
@@ -412,10 +449,10 @@ final class Schema {
             }
         });
         val result = check.status();
-        result.put("roots", ofObject(operations));
-        result.put("types", ofObject(declarations));
+        result.put(REPORT_ROOTS, ofObject(operations));
+        result.put(REPORT_TYPES, ofObject(declarations));
         result.put("directives", ofObject(declared));
-        result.put("applications", ofObject(applied));
+        result.put(REPORT_APPLICATIONS, ofObject(applied));
         unavailable.forEach(result::remove);
         return output.finish(ofObject(result));
     }

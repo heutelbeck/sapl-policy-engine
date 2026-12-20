@@ -24,6 +24,7 @@ import lombok.val;
 import java.math.BigDecimal;
 import java.util.*;
 
+import static io.sapl.api.model.Value.of;
 import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.Lexer.*;
 import static io.sapl.graphql.Output.MAX_EXPONENT_MAGNITUDE;
@@ -31,6 +32,7 @@ import static io.sapl.graphql.Parser.MAX_VALUE_LEVELS;
 import static io.sapl.graphql.Validation.MAX_INPUT_LEVELS;
 import static io.sapl.graphql.Validation.numeric;
 import static io.sapl.graphql.Schema.builtin;
+import static java.lang.Math.abs;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 final class Variables {
@@ -83,14 +85,8 @@ final class Variables {
             token(text, MAX_INPUT_BYTES);
             return new Scalar(value);
         }
-        if (value instanceof NumberValue(BigDecimal n)) {
-            if (!check.require(n.precision() <= MAX_NUMBER_BYTES
-                    && Math.abs((long) n.scale()) <= MAX_EXPONENT_MAGNITUDE + MAX_NUMBER_BYTES, ERROR_LIMIT))
-                return null;
-            val text = n.stripTrailingZeros().toPlainString();
-            token(text, MAX_NUMBER_BYTES);
-            return new Numeric(text);
-        }
+        if (value instanceof NumberValue(BigDecimal number))
+            return readNumber(number);
         if (!token("", 0))
             return null;
         if (value instanceof BooleanValue || Value.NULL.equals(value))
@@ -112,6 +108,15 @@ final class Variables {
         return null;
     }
 
+    private Numeric readNumber(BigDecimal number) {
+        if (!check.require(number.precision() <= MAX_NUMBER_BYTES
+                && abs((long) number.scale()) <= MAX_EXPONENT_MAGNITUDE + MAX_NUMBER_BYTES, ERROR_LIMIT))
+            return null;
+        val text = number.stripTrailingZeros().toPlainString();
+        token(text, MAX_NUMBER_BYTES);
+        return new Numeric(text);
+    }
+
     private Literal coerce(Literal value, String type, int level) {
         if (!check.require(level <= MAX_INPUT_LEVELS, ERROR_LIMIT) || !check.charge(1))
             return null;
@@ -120,21 +125,12 @@ final class Variables {
             return value;
         }
         val name = type.endsWith("!") ? type.substring(0, type.length() - 1) : type;
-        if (name.startsWith("[")) {
-            val item   = name.substring(1, name.length() - 1);
-            val list   = value instanceof Items(var items) ? items : List.of(value);
-            val result = new ArrayList<Literal>();
-            for (val element : list) {
-                if (!check.ok())
-                    break;
-                result.add(coerce(element, item, level + 1));
-            }
-            return new Items(result);
-        }
+        if (name.startsWith("["))
+            return coerceList(value, name.substring(1, name.length() - 1), level + 1);
         if (builtin(name))
             return scalar(value, name);
         val definition = schema.type(name);
-        if ("scalar".equals(definition.kind()))
+        if (definition.isScalar())
             return resolve(value, level);
         if ("enum".equals(definition.kind())) {
             if (value instanceof Symbol)
@@ -147,19 +143,34 @@ final class Variables {
         return null;
     }
 
+    private Items coerceList(Literal value, String itemType, int level) {
+        val list   = value instanceof Items(var items) ? items : List.of(value);
+        val result = new ArrayList<Literal>();
+        for (val element : list) {
+            if (!check.ok())
+                break;
+            result.add(coerce(element, itemType, level));
+        }
+        return new Items(result);
+    }
+
     private Literal scalar(Literal value, String name) {
-        if (value instanceof Numeric n) {
+        return switch (value) {
+        case Numeric n                      -> {
             check.require(numeric(n, name, check), ERROR_VARIABLE);
             val number = "-0".equals(n.text()) ? new Numeric("0") : n;
-            if ("ID".equals(name))
-                return new Scalar(Value.of(number.text()));
-            return number;
-        } else if (value instanceof Scalar(TextValue(String text))) {
+            yield "ID".equals(name) ? new Scalar(of(number.text())) : number;
+        }
+        case Scalar(TextValue(String text)) -> {
             check.charge(text.getBytes(UTF_8).length / 64);
             check.require("String".equals(name) || "ID".equals(name), ERROR_VARIABLE);
-        } else
+            yield value;
+        }
+        default                             -> {
             check.require(value instanceof Scalar(BooleanValue ignored) && "Boolean".equals(name), ERROR_VARIABLE);
-        return value;
+            yield value;
+        }
+        };
     }
 
     private Literal input(Map<String, Literal> fields, Schema.Type type, int level) {
@@ -226,18 +237,21 @@ final class Variables {
         }
         if (value instanceof Fields(var fields))
             return new Fields(resolveFields(fields, level + 1));
-        if (value instanceof Items(var items)) {
-            val result = new ArrayList<Literal>();
-            for (val item : items) {
-                if (!check.ok())
-                    break;
-                val resolved = resolve(item, level + 1);
-                result.add(resolved == null ? new Scalar(Value.NULL) : resolved);
-            }
-            return new Items(result);
-        }
+        if (value instanceof Items(var items))
+            return resolveItems(items, level + 1);
         if (value instanceof Scalar(TextValue(String text)))
             check.charge(text.getBytes(UTF_8).length / 64);
         return value;
+    }
+
+    private Items resolveItems(List<Literal> items, int level) {
+        val result = new ArrayList<Literal>();
+        for (val item : items) {
+            if (!check.ok())
+                break;
+            val resolved = resolve(item, level);
+            result.add(resolved == null ? new Scalar(Value.NULL) : resolved);
+        }
+        return new Items(result);
     }
 }

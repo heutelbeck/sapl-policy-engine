@@ -104,18 +104,21 @@ record FieldCollection(
             if (!check.charge(1))
                 break;
             val name = base(returnType(object, field));
-            if (!seen.add(name))
-                continue;
-            val type = schema.type(name);
-            if ("type".equals(type.kind()))
-                targets.add(name);
-            else if (check.charge(schema.types().size()))
-                schema.types().forEach((key, def) -> {
-                    if ("type".equals(def.kind()) && possible(key, def, name, type))
-                        targets.add(key);
-                });
+            if (seen.add(name))
+                addTargets(name, targets);
         }
         return List.copyOf(targets);
+    }
+
+    private void addTargets(String name, Set<String> targets) {
+        val type = schema.type(name);
+        if (type.isObject())
+            targets.add(name);
+        else if (check.charge(schema.types().size()))
+            schema.types().forEach((key, def) -> {
+                if (def.isObject() && possible(key, def, name, type))
+                    targets.add(key);
+            });
     }
 
     private final class SelectionSet {
@@ -136,18 +139,17 @@ record FieldCollection(
                 if (!variables.included(selection.directives()))
                     continue;
                 switch (selection) {
-                case Field field   ->
+                case Field field                                           ->
                     groups.computeIfAbsent(new Key(field.key(), scope.objects()), ignored -> new ArrayList<>())
                             .add(new Occurrence(field, scope));
-                case Inline inline -> {
-                    val narrowed = narrow(scope, inline.condition());
+                case Inline(var condition, var applications, var children) -> {
+                    val narrowed = narrow(scope, condition);
                     if (!narrowed.objects().isEmpty()) {
-                        report.directives(operation, "INLINE_FRAGMENT", parent, inline.condition(),
-                                inline.directives());
-                        visit(inline.children(), narrowed);
+                        report.directives(operation, "INLINE_FRAGMENT", parent, condition, applications);
+                        visit(children, narrowed);
                     }
                 }
-                case Spread spread -> spread(spread, scope);
+                case Spread spread                                         -> spread(spread, scope);
                 }
             }
         }

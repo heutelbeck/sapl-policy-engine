@@ -29,6 +29,7 @@ import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.Document.path;
 import static io.sapl.graphql.Parser.MAX_SELECTION_LEVELS;
 import static io.sapl.graphql.Lexer.MAX_NAME_BYTES;
+import static java.lang.Math.max;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static io.sapl.graphql.Validation.checkedSchema;
 
@@ -55,10 +56,10 @@ final class Inspection implements FieldCollection.Sink {
     private int                      visits;
     private int                      aliases;
     private int                      depth;
-    private boolean                  introspection;
+    private boolean                  usesIntrospection;
     private boolean                  dynamic;
     private boolean                  subscription;
-    private BigDecimal               pagination              = BigDecimal.ZERO;
+    private BigDecimal               maxPaginationLimit      = BigDecimal.ZERO;
 
     Inspection(String source, String schema) {
         this.schema = schema;
@@ -158,8 +159,8 @@ final class Inspection implements FieldCollection.Sink {
         result.put("directives", ofArray(directives));
         result.put("depth", of(depth));
         result.put("aliasCount", of(aliases));
-        result.put("introspection", of(introspection));
-        result.put("maxPaginationLimit", dynamic ? NULL : of(pagination));
+        result.put("introspection", of(usesIntrospection));
+        result.put("maxPaginationLimit", dynamic ? NULL : of(maxPaginationLimit));
         if (cost != null)
             cost.addTo(result);
         return output.finish(ofObject(result));
@@ -220,16 +221,12 @@ final class Inspection implements FieldCollection.Sink {
                     .anyMatch(dir -> "skip".equals(dir.name()) || "include".equals(dir.name())))
                 check.report(ERROR_OPERATION);
             switch (selection) {
-            case Field field   -> field(operation, parent, level, field);
-            case Inline inline -> {
-                directives(operation, "INLINE_FRAGMENT", parent, inline.condition(), inline.directives());
-                if (!inline.condition().isEmpty())
-                    conditions.add(of(inline.condition()));
-                visit(operation, parent, level + 1, inline.children());
-                if (!inline.condition().isEmpty())
-                    conditions.removeLast();
+            case Field field                                         -> field(operation, parent, level, field);
+            case Inline(var condition, var applications, var nested) -> {
+                directives(operation, "INLINE_FRAGMENT", parent, condition, applications);
+                visitFragment(operation, parent, level, condition, nested);
             }
-            case Spread spread -> spread(operation, parent, level, spread);
+            case Spread spread                                       -> spread(operation, parent, level, spread);
             }
         }
     }
@@ -248,11 +245,17 @@ final class Inspection implements FieldCollection.Sink {
             if (!check.ok())
                 return;
             directives(operation, "FRAGMENT_DEFINITION", parent, name, fragment.directives());
-            conditions.add(of(fragment.condition()));
-            visit(operation, parent, level + 1, fragment.selections());
-            conditions.removeLast();
+            visitFragment(operation, parent, level, fragment.condition(), fragment.selections());
         }
         active.remove(name);
+    }
+
+    private void visitFragment(String operation, String parent, int level, String condition, List<Selection> children) {
+        if (!condition.isEmpty())
+            conditions.add(of(condition));
+        visit(operation, parent, level + 1, children);
+        if (!condition.isEmpty())
+            conditions.removeLast();
     }
 
     private void field(String operation, String parent, int level, Field field) {
@@ -288,19 +291,20 @@ final class Inspection implements FieldCollection.Sink {
         }
         if (!field.alias().isEmpty())
             aliases++;
-        introspection |= INTROSPECTION.contains(name);
-        depth          = Math.max(depth, 1 + (int) current.chars().filter(c -> c == '.').count());
+        usesIntrospection |= INTROSPECTION.contains(name);
+        depth              = max(depth, 1 + (int) current.chars().filter(c -> c == '.').count());
         field.arguments().forEach(this::limit);
     }
 
     private void limit(String key, Literal value) {
         if (!PAGINATION.contains(key.toLowerCase(Locale.ROOT)))
             return;
-        if (value instanceof Repeated(var values))
+        switch (value) {
+        case Repeated(var values)                                                     ->
             values.forEach(item -> limit(key, item));
-        else if (value instanceof Numeric n && n.integer() && !n.text().startsWith("-"))
-            pagination = pagination.max(new BigDecimal(n.text()));
-        else
-            dynamic = true;
+        case Numeric(var text, boolean integer) when integer && !text.startsWith("-") ->
+            maxPaginationLimit = maxPaginationLimit.max(new BigDecimal(text));
+        default                                                                       -> dynamic = true;
+        }
     }
 }

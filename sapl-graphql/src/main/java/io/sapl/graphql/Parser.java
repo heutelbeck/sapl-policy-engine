@@ -48,7 +48,7 @@ final class Parser {
     }
 
     private Token peek() {
-        return !done() ? tokens.get(index) : END;
+        return done() ? END : tokens.get(index);
     }
 
     boolean done() {
@@ -139,23 +139,25 @@ final class Parser {
         need("{");
         val result = new ArrayList<Selection>();
         do {
-            if (eat("...")) {
-                if (peek().kind() == Kind.NAME && !at("on"))
-                    result.add(new Spread(name(), directives(false)));
-                else {
-                    val condition = eat("on") ? name() : "";
-                    result.add(new Inline(condition, directives(false), selections(level + 1)));
-                }
-            } else {
-                val first = name();
-                val alias = eat(":") ? first : "";
-                val name  = alias.isEmpty() ? first : name();
-                val args  = arguments(false);
-                val dirs  = directives(false);
-                result.add(new Field(name, alias, args, dirs, at("{") ? selections(level + 1) : List.of()));
-            }
+            result.add(eat("...") ? fragment(level) : field(level));
         } while (check.ok() && !eat("}"));
         return result;
+    }
+
+    private Selection fragment(int level) {
+        if (peek().kind() == Kind.NAME && !at("on"))
+            return new Spread(name(), directives(false));
+        val condition = eat("on") ? name() : "";
+        return new Inline(condition, directives(false), selections(level + 1));
+    }
+
+    private Field field(int level) {
+        val first = name();
+        val alias = eat(":") ? first : "";
+        val name  = alias.isEmpty() ? first : name();
+        val args  = arguments(false);
+        val dirs  = directives(false);
+        return new Field(name, alias, args, dirs, at("{") ? selections(level + 1) : List.of());
     }
 
     Map<String, Input> inputs(boolean variables) {
