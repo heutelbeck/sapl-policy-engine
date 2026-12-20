@@ -17,8 +17,15 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.sapl.pdp.remote.ClientUserAgent.value;
+import static io.sapl.pdp.remote.SuccessfulResponse.requireSuccess;
+import static java.net.URI.create;
 import static java.time.Instant.now;
 import static org.springframework.security.core.authority.AuthorityUtils.createAuthorityList;
+import static org.springframework.security.oauth2.client.OAuth2AuthorizeRequest.withClientRegistrationId;
+import static org.springframework.web.reactive.function.client.WebClient.builder;
+import static reactor.core.publisher.Mono.defer;
+import static reactor.core.publisher.Mono.error;
 
 import java.net.URI;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,12 +35,10 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.ClientCredentialsReactiveOAuth2AuthorizedClientProvider;
 import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
-import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.endpoint.WebClientReactiveClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.registration.InMemoryReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import lombok.extern.slf4j.Slf4j;
@@ -60,16 +65,15 @@ final class ClientCredentials {
         if (registrations instanceof InMemoryReactiveClientRegistrationRepository local) {
             for (val registration : local) {
                 if (id.equals(registration.getRegistrationId())) {
-                    policy.validate(URI.create(registration.getProviderDetails().getTokenUri()));
+                    policy.validate(create(registration.getProviderDetails().getTokenUri()));
                 }
             }
         }
         // Dynamic registrations are checked on every grant without blocking the builder.
-        val grants    = WebClient.builder().filter((request, next) -> {
+        val grants    = builder().filter((request, next) -> {
                           policy.validate(request.url());
                           return next.exchange(request);
-                      }).filter(SuccessfulResponse.REQUIRED)
-                .defaultHeader(HttpHeaders.USER_AGENT, ClientUserAgent.value()).build();
+                      }).filter(requireSuccess()).defaultHeader(HttpHeaders.USER_AGENT, value()).build();
         val responses = new WebClientReactiveClientCredentialsTokenResponseClient();
         responses.setWebClient(grants);
         val provider = new ClientCredentialsReactiveOAuth2AuthorizedClientProvider();
@@ -79,11 +83,12 @@ final class ClientCredentials {
         manager.setAuthorizedClientProvider(provider);
         val principal     = new AnonymousAuthenticationToken(principalName, principalName,
                 createAuthorityList("ROLE_ANONYMOUS"));
-        val authorization = OAuth2AuthorizeRequest.withClientRegistrationId(id).principal(principal).build();
-        return Mono.defer(() -> manager.authorize(authorization))
+        val authorization = withClientRegistrationId(id).principal(principal).build();
+        // A grant failure must not expose the token endpoint response.
+        return defer(() -> manager.authorize(authorization))
                 .onErrorMap(WebClientResponseException.class,
                         ignored -> new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT))
-                .switchIfEmpty(Mono.error(new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT)))
+                .switchIfEmpty(error(new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT)))
                 .map(client -> client.getAccessToken()).cacheInvalidateIf(ClientCredentials::needsRefresh)
                 .map(OAuth2AccessToken::getTokenValue);
     }

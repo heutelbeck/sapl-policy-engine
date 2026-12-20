@@ -17,11 +17,14 @@
  */
 package io.sapl.pdp.remote;
 
+import static java.nio.ByteBuffer.wrap;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
+import static reactor.core.publisher.Flux.empty;
+import static reactor.core.publisher.Flux.error;
+import static reactor.core.publisher.Flux.generate;
 
 import java.io.ByteArrayOutputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.util.Arrays;
 
@@ -39,7 +42,7 @@ final class DecisionEvents<T> {
     static final String         ERROR_MEDIA_TYPE    = "The decision response must be an event stream.";
     static final String         ERROR_NULL_DECISION = "The decision event must not contain JSON null.";
     static final String         ERROR_UTF8          = "The decision event is not valid UTF-8.";
-    static final int            MAX_EVENT_BYTES     = 256 * 1024;
+    private static final int    MAX_EVENT_BYTES     = 256 * 1024;
     private static final byte[] BYTE_ORDER_MARK     = "\uFEFF".getBytes(UTF_8);
 
     private final ObjectReader          reader;
@@ -57,17 +60,17 @@ final class DecisionEvents<T> {
         val media = response.getHeaders().getContentType();
         val body  = response.getBody();
         if (body == null) {
-            return Flux.empty();
+            return empty();
         }
         if (media == null || !TEXT_EVENT_STREAM.equalsTypeAndSubtype(media)) {
-            return body.next().flatMapMany(ignored -> Flux.error(new DecodingException(ERROR_MEDIA_TYPE)));
+            return body.next().flatMapMany(ignored -> error(new DecodingException(ERROR_MEDIA_TYPE)));
         }
         return body.concatMap(this::events, 1);
     }
 
     private Flux<ServerSentEvent<T>> events(byte[] bytes) {
-        val chunk = ByteBuffer.wrap(bytes);
-        return Flux.generate(sink -> {
+        val chunk = wrap(bytes);
+        return generate(sink -> {
             while (chunk.hasRemaining()) {
                 if (endsEvent(chunk.get())) {
                     sink.next(decode());
@@ -107,7 +110,7 @@ final class DecisionEvents<T> {
 
     private ServerSentEvent<T> decode() {
         try {
-            val text = UTF_8.newDecoder().decode(ByteBuffer.wrap(event.toByteArray())).toString();
+            val text = UTF_8.newDecoder().decode(wrap(event.toByteArray())).toString();
             val data = new StringBuilder();
             text.lines().filter(line -> line.startsWith("data:"))
                     .forEach(line -> data.append(line, line.startsWith("data: ") ? 6 : 5, line.length()).append('\n'));

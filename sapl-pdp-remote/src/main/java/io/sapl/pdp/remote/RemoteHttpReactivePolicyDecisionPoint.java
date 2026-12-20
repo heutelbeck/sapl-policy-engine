@@ -17,13 +17,21 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.sapl.api.pdp.MultiAuthorizationDecision.indeterminate;
+import static io.sapl.pdp.remote.ClientCredentials.tokens;
+import static io.sapl.pdp.remote.GroupResponses.checkBundle;
+import static io.sapl.pdp.remote.GroupResponses.verify;
+import static io.sapl.pdp.remote.RemotePdpRetry.createRetrySpec;
+import static io.sapl.pdp.remote.SuccessfulResponse.requireSuccess;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Duration.ofMillis;
+import static org.springframework.web.reactive.function.client.ClientRequest.from;
 import static reactor.core.publisher.Flux.concat;
 import static reactor.core.publisher.Flux.defer;
 import static reactor.core.publisher.Flux.error;
 import static reactor.core.publisher.Flux.just;
 import static reactor.core.publisher.Mono.delay;
+import static tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS;
 
 import java.io.Serial;
 import java.util.concurrent.atomic.AtomicLong;
@@ -69,7 +77,6 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
-import static tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -268,7 +275,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
         if (!multiAuthzSubscription.hasSubscriptions()) {
-            return lifecycle.untilClosed(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE));
+            return lifecycle.untilClosed(just(IdentifiableAuthorizationDecision.INDETERMINATE));
         }
         val sealed = sealing.seal(multiAuthzSubscription);
         val type   = IdentifiableAuthorizationDecision.class;
@@ -279,7 +286,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
         if (!multiAuthzSubscription.hasSubscriptions()) {
-            return lifecycle.untilClosed(Flux.just(MultiAuthorizationDecision.indeterminate()));
+            return lifecycle.untilClosed(just(indeterminate()));
         }
         val sealed = sealing.seal(multiAuthzSubscription);
         val type   = MultiAuthorizationDecision.class;
@@ -333,7 +340,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
     private static WebClient.Builder webClient(HttpClient transport, String baseUrl) {
         val connector = new ReactorClientHttpConnector(transport.headers(ClientUserAgent::setIfAbsent));
-        return WebClient.builder().filter(SuccessfulResponse.REQUIRED).exchangeStrategies(saplExchangeStrategies())
+        return WebClient.builder().filter(requireSuccess()).exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(connector).baseUrl(baseUrl);
     }
 
@@ -373,7 +380,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return Mono
                 .defer(() -> client.post().uri(path).accept(MediaType.APPLICATION_JSON)
                         .contentType(MediaType.APPLICATION_JSON).bodyValue(encode(sealed)).retrieve().bodyToMono(type)
-                        .map(value -> GroupResponses.checkBundle(sealed, value)))
+                        .map(value -> checkBundle(sealed, value)))
                 .timeout(ofMillis(timeoutMillis)).doOnError(this::logStreamError).onErrorReturn(fallback.get())
                 .transform(lifecycle::untilClosed).defaultIfEmpty(fallback.get());
     }
@@ -383,9 +390,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         val delays = backoff;
         return defer(() -> {
             val consecutiveFailures = new AtomicLong();
-            val retry               = RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, delays.first(),
-                    delays.maximum());
-            return defer(() -> GroupResponses.verify(sealed, streamSse(path, type, sealed)))
+            val retry               = createRetrySpec(consecutiveFailures, limit, delays.first(), delays.maximum());
+            return defer(() -> verify(sealed, streamSse(path, type, sealed)))
                     .doOnNext(ignored -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
                     .concatWith(error(new StreamEndedException()))
                     .onErrorResume(error -> afterFailure(error, fallback.get())).retryWhen(retry)
@@ -557,13 +563,13 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          * @param tokenSupplier supplies the bearer token for the current
          * request
          * @return this builder
+         * @throws IllegalStateException if an authentication method is already set
          */
         public RemoteHttpPolicyDecisionPointBuilder tokenRelay(Supplier<String> tokenSupplier) {
             setApplyAuthenticationFunction(builder -> builder.filter((request, next) -> {
                 val token = tokenSupplier.get();
                 if (token != null) {
-                    return next.exchange(
-                            ClientRequest.from(request).headers(h -> h.setBearerAuth(checkedToken(token))).build());
+                    return next.exchange(withBearerToken(request, token));
                 }
                 return next.exchange(request);
             }));
@@ -581,10 +587,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         public RemoteHttpPolicyDecisionPointBuilder oauth2(
                 ReactiveClientRegistrationRepository clientRegistrationRepository, String registrationId) {
             setApplyAuthenticationFunction(builder -> {
-                val tokens = ClientCredentials.tokens(clientRegistrationRepository, registrationId, registrationId,
+                val tokens = tokens(clientRegistrationRepository, registrationId, registrationId,
                         allowInsecureTransport);
-                return builder.filter((request, next) -> tokens.flatMap(token -> next.exchange(ClientRequest
-                        .from(request).headers(headers -> headers.setBearerAuth(checkedToken(token))).build())));
+                return builder.filter(
+                        (request, next) -> tokens.flatMap(token -> next.exchange(withBearerToken(request, token))));
             });
             return this;
         }
@@ -626,8 +632,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          * @return the remote PDP
          * @throws IllegalStateException if both a sealing key and plaintext
          * subscription secrets are configured
-         * @throws InsecureTransportException if the base URL is a plaintext http URL
-         * without {@link #allowInsecureTransport()}
+         * @throws IllegalArgumentException if the API key contains invalid HTTP header characters
+         * or a local OAuth2 registration has an invalid token URL
+         * @throws InsecureTransportException if the base URL or a locally configured token endpoint
+         * uses HTTP without {@link #allowInsecureTransport()}
          */
         public RemoteHttpReactivePolicyDecisionPoint build() {
             enforceTransportSecurity(baseUrl, allowInsecureTransport);
@@ -640,6 +648,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 builder = authenticationCustomizer.apply(builder);
             }
             return new RemoteHttpReactivePolicyDecisionPoint(builder.build(), clientSealing);
+        }
+
+        private static ClientRequest withBearerToken(ClientRequest request, String token) {
+            return from(request).headers(headers -> headers.setBearerAuth(checkedToken(token))).build();
         }
 
         private static String checkedToken(String token) {

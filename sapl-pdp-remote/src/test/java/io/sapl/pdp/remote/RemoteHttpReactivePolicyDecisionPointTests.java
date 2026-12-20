@@ -167,10 +167,10 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
     private static void assertBasicRequest(MockWebServer node) throws InterruptedException {
         val expected = Base64.getEncoder().encodeToString("user:caf\u00e9".getBytes(StandardCharsets.UTF_8));
-        assertThat(node.takeRequest(2, TimeUnit.SECONDS)).isNotNull().satisfies(request -> {
-            assertThat(request.getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Basic " + expected);
-            assertThat(request.getHeaders().values(HttpHeaders.USER_AGENT)).containsExactly(ClientUserAgent.value());
-        });
+        assertThat(node.takeRequest(2, TimeUnit.SECONDS)).isNotNull()
+                .returns("Basic " + expected, request -> request.getHeader(HttpHeaders.AUTHORIZATION))
+                .satisfies(request -> assertThat(request.getHeaders().values(HttpHeaders.USER_AGENT))
+                        .containsExactly(ClientUserAgent.value()));
     }
 
     @Test

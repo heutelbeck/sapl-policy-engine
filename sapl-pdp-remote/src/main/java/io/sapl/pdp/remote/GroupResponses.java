@@ -17,9 +17,13 @@
  */
 package io.sapl.pdp.remote;
 
+import static java.util.List.copyOf;
+import static java.util.List.of;
+import static reactor.core.publisher.Flux.defer;
+
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
@@ -41,7 +45,7 @@ final class GroupResponses<T> {
 
     static <T> Flux<T> verify(Object subscription, Flux<T> decisions) {
         if (subscription instanceof MultiAuthorizationSubscription group) {
-            return Flux.defer(() -> decisions.concatMapIterable(new GroupResponses<T>(group)::accept, 1));
+            return defer(() -> decisions.concatMapIterable(new GroupResponses<T>(group)::accept, 1));
         }
         return decisions;
     }
@@ -63,23 +67,23 @@ final class GroupResponses<T> {
 
     private List<T> accept(T value) {
         if (!(value instanceof IdentifiableAuthorizationDecision(var id, var ignored))) {
-            return List.of(checkBundle(group, value));
+            return of(checkBundle(group, value));
         }
         if (group.getSubscription(id) == null) {
             throw new IllegalArgumentException(ERROR_MEMBERSHIP);
         }
         if (complete) {
-            return List.of(value);
+            return of(value);
         }
         val previous = initial.putIfAbsent(id, value);
         if (previous != null && !previous.equals(value)) {
             throw new IllegalArgumentException(ERROR_MEMBERSHIP);
         }
         if (initial.size() != group.size()) {
-            return List.of();
+            return of();
         }
         complete = true;
-        val first = List.copyOf(initial.values());
+        val first = copyOf(initial.values());
         initial.clear();
         return first;
     }

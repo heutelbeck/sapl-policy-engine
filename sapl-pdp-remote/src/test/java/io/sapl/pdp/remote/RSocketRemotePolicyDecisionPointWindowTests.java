@@ -65,7 +65,7 @@ class RSocketRemotePolicyDecisionPointWindowTests {
     private final AtomicInteger emitted  = new AtomicInteger();
     private CloseableChannel    server;
 
-    enum Route {
+    private enum Route {
         SINGLE,
         MULTI,
         MULTI_ALL

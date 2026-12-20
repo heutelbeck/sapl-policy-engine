@@ -30,13 +30,16 @@ import static org.springframework.security.oauth2.core.AuthorizationGrantType.CL
 import java.io.IOException;
 import java.time.Duration;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.InMemoryReactiveClientRegistrationRepository;
@@ -46,7 +49,6 @@ import lombok.val;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import reactor.core.publisher.Flux;
-
 import reactor.test.StepVerifier;
 
 @Isolated
@@ -76,8 +78,11 @@ class ClientCredentialsTests {
 
     @AfterEach
     void stop() throws IOException {
-        node.shutdown();
-        grants.shutdown();
+        try {
+            node.shutdown();
+        } finally {
+            grants.shutdown();
+        }
     }
 
     private RemoteHttpReactivePolicyDecisionPoint client() {
@@ -108,75 +113,93 @@ class ClientCredentialsTests {
         }
     }
 
-    @Test
-    @DisplayName("A dynamic token endpoint is checked before sending credentials")
-    void whenDynamicTokenEndpointUsesPlaintextThenNoGrantIsSent() {
-        try (val http = RemoteHttpReactivePolicyDecisionPoint.builder().oauth2(registrations::findByRegistrationId, ID)
-                .build()) {
-            val decision = http.decideOnce(REQUEST);
-            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
-            assertThat(grants.getRequestCount()).isZero();
+    @Nested
+    @DisplayName("Token endpoint security")
+    class EndpointSecurity {
+
+        @Test
+        @DisplayName("A dynamic token endpoint is checked before sending credentials")
+        void whenDynamicTokenEndpointUsesPlaintextThenNoGrantIsSent() {
+            try (val http = RemoteHttpReactivePolicyDecisionPoint.builder()
+                    .oauth2(registrations::findByRegistrationId, ID).build()) {
+                val decision = http.decideOnce(REQUEST);
+                StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+                assertThat(grants.getRequestCount()).isZero();
+            }
+        }
+
+        @Test
+        @DisplayName("An allowed plaintext token endpoint has its own warning")
+        void whenPlaintextIsAllowedThenWarnSeparatelyForEachClient() {
+            try (val log = new CapturedLog(ClientCredentials.class);
+                    val http = client();
+                    val rsocket = RSocketRemotePolicyDecisionPoint.builder().secure().allowInsecureTransport()
+                            .oauth2(registrations, ID).build()) {
+                assertThat(log.warnings()).containsExactly(ClientCredentials.WARN_INSECURE_ENDPOINT,
+                        ClientCredentials.WARN_INSECURE_ENDPOINT);
+            }
+        }
+
+        @EnumSource(Transport.class)
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("TLS to the PDP does not authorize a plaintext token endpoint")
+        void whenTokenEndpointIsPlaintextThenRefuseIt(Transport transport) {
+            final ThrowingCallable build = switch (transport) {
+            case HTTP    -> RemoteHttpReactivePolicyDecisionPoint.builder().oauth2(registrations, ID)::build;
+            case RSOCKET -> RSocketRemotePolicyDecisionPoint.builder().secure().oauth2(registrations, ID)::build;
+            };
+            assertThatThrownBy(build).isInstanceOf(InsecureTransportException.class)
+                    .hasMessage(ClientCredentials.ERROR_INSECURE_ENDPOINT);
         }
     }
 
-    @Test
-    @DisplayName("An allowed plaintext token endpoint has its own warning")
-    void whenPlaintextIsAllowedThenWarnSeparatelyForEachClient() {
-        try (val log = new CapturedLog(ClientCredentials.class);
-                val http = client();
-                val rsocket = RSocketRemotePolicyDecisionPoint.builder().secure().allowInsecureTransport()
-                        .oauth2(registrations, ID).build()) {
-            assertThat(log.warnings()).containsExactly(ClientCredentials.WARN_INSECURE_ENDPOINT,
-                    ClientCredentials.WARN_INSECURE_ENDPOINT);
+    @Nested
+    @DisplayName("Grant failures and token reuse")
+    class TokenGrants {
+
+        @ParameterizedTest(name = "HTTP {0}")
+        @ValueSource(ints = { 302, 400, 401, 403, 500 })
+        @DisplayName("Tokens from failed grants never reach the PDP")
+        void whenGrantFailsThenIgnoreTheToken(int status) {
+            grants.enqueue(grant(3600).setResponseCode(status));
+            try (val client = client(); val log = new CapturedLog(RemoteHttpReactivePolicyDecisionPoint.class)) {
+                val decision = client.decideOnce(REQUEST);
+                StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+                assertThat(node.getRequestCount()).isZero();
+                assertThat(log.messages()).containsExactly(RemoteHttpReactivePolicyDecisionPoint.ERROR_REQUEST_FAILED
+                        .replace("{}", IllegalStateException.class.getSimpleName()));
+            }
+        }
+
+        @ValueSource(ints = { 0, 35 })
+        @ParameterizedTest(name = "Lifetime of {0} seconds")
+        @DisplayName("Short-lived credentials are fetched once per decision")
+        void whenTokenExpiresSoonThenOnlyOneGrantPerRequest(int seconds) {
+            for (var i = 0; i < 4; i++) {
+                grants.enqueue(grant(seconds));
+            }
+            try (val client = client()) {
+                val decisions = client.decideOnce(REQUEST).repeat(1);
+                StepVerifier.create(decisions).expectNext(PERMIT, PERMIT).expectComplete().verify(WAIT);
+                assertThat(grants.getRequestCount()).isEqualTo(2);
+            }
+        }
+
+        @Test
+        @DisplayName("Concurrent requests share a token refresh")
+        void whenAuthorizationsOverlapThenOnlyOneGrantIsSent() {
+            grants.enqueue(grant(3600).setBodyDelay(200, MILLISECONDS));
+            grants.enqueue(grant(3600));
+            try (val client = client()) {
+                val decisions = Flux.merge(client.decideOnce(REQUEST), client.decideOnce(REQUEST));
+                StepVerifier.create(decisions).expectNext(PERMIT, PERMIT).expectComplete().verify(WAIT);
+                assertThat(grants.getRequestCount()).isOne();
+            }
         }
     }
 
-    @Test
-    @DisplayName("TLS to the PDP does not authorize a plaintext token endpoint")
-    void whenTokenEndpointIsPlaintextThenBothClientsRefuseIt() {
-        val http    = RemoteHttpReactivePolicyDecisionPoint.builder().oauth2(registrations, ID);
-        val rsocket = RSocketRemotePolicyDecisionPoint.builder().secure().oauth2(registrations, ID);
-        assertThatThrownBy(http::build).isInstanceOf(InsecureTransportException.class);
-        assertThatThrownBy(rsocket::build).isInstanceOf(InsecureTransportException.class);
-    }
-
-    @ValueSource(ints = { 302, 400, 401, 403, 500 })
-    @ParameterizedTest(name = "HTTP {0}")
-    @DisplayName("Tokens from failed grants never reach the PDP")
-    void whenGrantFailsThenIgnoreTheToken(int status) {
-        grants.enqueue(grant(3600).setResponseCode(status));
-        try (val client = client(); val log = new CapturedLog(RemoteHttpReactivePolicyDecisionPoint.class)) {
-            val decision = client.decideOnce(REQUEST);
-            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
-            assertThat(node.getRequestCount()).isZero();
-            assertThat(log.messages()).containsExactly(RemoteHttpReactivePolicyDecisionPoint.ERROR_REQUEST_FAILED
-                    .replace("{}", IllegalStateException.class.getSimpleName()));
-        }
-    }
-
-    @ValueSource(ints = { 0, 35 })
-    @ParameterizedTest(name = "Lifetime of {0} seconds")
-    @DisplayName("Short-lived credentials are fetched once per decision")
-    void whenTokenExpiresSoonThenOnlyOneGrantPerRequest(int seconds) {
-        for (var i = 0; i < 4; i++) {
-            grants.enqueue(grant(seconds));
-        }
-        try (val client = client()) {
-            val decisions = client.decideOnce(REQUEST).repeat(1);
-            StepVerifier.create(decisions).expectNext(PERMIT, PERMIT).expectComplete().verify(WAIT);
-            assertThat(grants.getRequestCount()).isEqualTo(2);
-        }
-    }
-
-    @Test
-    @DisplayName("Concurrent requests share a token refresh")
-    void whenAuthorizationsOverlapThenOnlyOneGrantIsSent() {
-        grants.enqueue(grant(3600).setBodyDelay(200, MILLISECONDS));
-        grants.enqueue(grant(3600));
-        try (val client = client()) {
-            val decisions = Flux.merge(client.decideOnce(REQUEST), client.decideOnce(REQUEST));
-            StepVerifier.create(decisions).expectNext(PERMIT, PERMIT).expectComplete().verify(WAIT);
-            assertThat(grants.getRequestCount()).isOne();
-        }
+    private enum Transport {
+        HTTP,
+        RSOCKET
     }
 }

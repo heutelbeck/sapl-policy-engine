@@ -26,7 +26,9 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -58,53 +61,53 @@ class DelegatingBlockingPolicyDecisionPointTests {
     @Mock
     private ReactivePolicyDecisionPoint reactive;
 
+    @InjectMocks
+    private DelegatingBlockingPolicyDecisionPoint pdp;
+
     @Test
     @DisplayName("A paused reader has only the latest decision pending after a burst")
-    void whenDecisionsOutpaceTheReaderThenOnlyTheLatestIsAvailable() throws InterruptedException {
+    void whenDecisionsOutpaceTheReaderThenOnlyTheLatestIsAvailable() {
         val burst = Flux.range(0, 100_000).map(index -> index % 2 == 0 ? PERMIT : DENY);
         when(reactive.decide(REQUEST, DEFAULT_PDP_ID)).thenReturn(burst.concatWith(Flux.never()));
-        val pdp = new DelegatingBlockingPolicyDecisionPoint(reactive);
 
         try (val decisions = pdp.decide(REQUEST)) {
-            assertThat(decisions.awaitNext()).isSameAs(DENY);
-            assertThat(decisions.tryNext()).isEqualTo(Poll.empty());
+            assertThat(decisions).satisfies(stream -> assertThat(stream.awaitNext()).isSameAs(DENY),
+                    stream -> assertThat(stream.tryNext()).isEqualTo(Poll.empty()));
         }
     }
 
     @Test
     @DisplayName("Only the last member update remains readable after completion")
-    void whenMembersCompleteThenPollReturnsTheLastUpdateOnce() throws InterruptedException {
+    void whenMembersCompleteThenPollReturnsTheLastUpdateOnce() {
         val group = new MultiAuthorizationSubscription().addSubscription("one", REQUEST).addSubscription("two",
                 REQUEST);
         val first = new IdentifiableAuthorizationDecision("one", PERMIT);
         val last  = new IdentifiableAuthorizationDecision("two", DENY);
         when(reactive.decide(group, "tenant")).thenReturn(Flux.just(first, last));
-        val pdp = new DelegatingBlockingPolicyDecisionPoint(reactive);
 
         try (val decisions = pdp.decide(group, "tenant")) {
-            assertThat(decisions.tryNext()).isEqualTo(Poll.value(last));
-            assertThat(decisions.awaitNext()).isNull();
+            assertThat(decisions).satisfies(stream -> assertThat(stream.tryNext()).isEqualTo(Poll.value(last)),
+                    stream -> assertThat(stream.awaitNext()).isNull());
         }
     }
 
     @Test
     @DisplayName("A stream failure leaves the last bundle readable once")
-    void whenBundlesFailThenTheLastBundlePrecedesCompletion() throws InterruptedException {
+    void whenBundlesFailThenTheLastBundlePrecedesCompletion() {
         val group = new MultiAuthorizationSubscription().addSubscription("one", REQUEST);
         val first = new MultiAuthorizationDecision();
         first.setDecision("one", PERMIT);
         val last = MultiAuthorizationDecision.indeterminate();
         when(reactive.decideAll(group, DEFAULT_PDP_ID))
                 .thenReturn(Flux.just(first, last).concatWith(Flux.error(new IllegalStateException())));
-        val pdp = new DelegatingBlockingPolicyDecisionPoint(reactive);
 
         try (val decisions = pdp.decideAll(group)) {
-            assertThat(decisions.awaitNext()).isSameAs(last);
-            assertThat(decisions.tryNext()).isEqualTo(Poll.done());
+            assertThat(decisions).satisfies(stream -> assertThat(stream.awaitNext()).isSameAs(last),
+                    stream -> assertThat(stream.tryNext()).isEqualTo(Poll.done()));
         }
     }
 
-    enum Signal {
+    private enum Signal {
         DECISION,
         COMPLETE,
         CLOSE
@@ -113,10 +116,10 @@ class DelegatingBlockingPolicyDecisionPointTests {
     @EnumSource(Signal.class)
     @ParameterizedTest(name = "{0}")
     @DisplayName("A waiting reader wakes on a decision, completion or close")
-    void whenWaitingThenReaderWakesOnSignal(Signal signal) throws Exception {
+    void whenWaitingThenReaderWakesOnSignal(Signal signal)
+            throws InterruptedException, ExecutionException, TimeoutException {
         val source = TestPublisher.<AuthorizationDecision>create();
         when(reactive.decide(REQUEST, DEFAULT_PDP_ID)).thenReturn(source.flux());
-        val pdp = new DelegatingBlockingPolicyDecisionPoint(reactive);
 
         try (val decisions = pdp.decide(REQUEST)) {
             val read   = new FutureTask<AuthorizationDecision>(decisions::awaitNext);

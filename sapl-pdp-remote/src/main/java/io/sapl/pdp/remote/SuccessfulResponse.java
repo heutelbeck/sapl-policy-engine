@@ -17,11 +17,16 @@
  */
 package io.sapl.pdp.remote;
 
+import static org.springframework.web.reactive.function.client.ExchangeFilterFunction.ofResponseProcessor;
+import static org.springframework.web.reactive.function.client.WebClientResponseException.create;
+import static reactor.core.publisher.Mono.error;
+import static reactor.core.publisher.Mono.just;
+
+import org.jspecify.annotations.NonNull;
 import org.reactivestreams.Subscription;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -30,21 +35,24 @@ import reactor.core.publisher.Mono;
 
 @UtilityClass
 class SuccessfulResponse {
-    static final ExchangeFilterFunction REQUIRED = ExchangeFilterFunction
-            .ofResponseProcessor(SuccessfulResponse::check);
+    private static final ExchangeFilterFunction REQUIRED = ofResponseProcessor(SuccessfulResponse::check);
+
+    static ExchangeFilterFunction requireSuccess() {
+        return REQUIRED;
+    }
 
     private static Mono<ClientResponse> check(ClientResponse response) {
         val status = response.statusCode();
         if (status.is2xxSuccessful()) {
-            return Mono.just(response);
+            return just(response);
         }
         // Cancel immediately. An error response might never finish.
         response.releaseBody().subscribe(new BaseSubscriber<>() {
             @Override
-            protected void hookOnSubscribe(Subscription subscription) {
+            protected void hookOnSubscribe(@NonNull Subscription subscription) {
                 cancel();
             }
         });
-        return Mono.error(WebClientResponseException.create(status.value(), "", HttpHeaders.EMPTY, null, null));
+        return error(create(status.value(), "", HttpHeaders.EMPTY, null, null));
     }
 }

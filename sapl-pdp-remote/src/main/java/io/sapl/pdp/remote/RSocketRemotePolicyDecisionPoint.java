@@ -18,11 +18,19 @@
 package io.sapl.pdp.remote;
 
 import static io.netty.util.NetUtil.LOCALHOST;
+import static io.rsocket.metadata.AuthMetadataCodec.encodeBearerMetadata;
 import static io.rsocket.util.DefaultPayload.create;
 import static io.sapl.api.pdp.MultiAuthorizationDecision.indeterminate;
+import static io.sapl.pdp.remote.ClientCredentials.tokens;
+import static io.sapl.pdp.remote.GroupResponses.checkBundle;
+import static io.sapl.pdp.remote.GroupResponses.verify;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Duration.ofMillis;
+import static java.time.Duration.ofSeconds;
 import static reactor.core.publisher.Flux.concat;
+import static reactor.core.publisher.Flux.defer;
+import static reactor.core.publisher.Flux.error;
+import static reactor.core.publisher.Flux.just;
 import static reactor.core.publisher.Mono.delay;
 import static reactor.core.publisher.Mono.never;
 import static reactor.netty.transport.AddressUtils.createUnresolved;
@@ -219,7 +227,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
         if (!multiAuthzSubscription.hasSubscriptions()) {
-            return lifecycle.untilClosed(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE));
+            return lifecycle.untilClosed(just(IdentifiableAuthorizationDecision.INDETERMINATE));
         }
         val sealed = sealing.seal(multiAuthzSubscription);
         return stream(connection -> {
@@ -227,7 +235,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 val payload = createPayload(ROUTE_MULTI_DECIDE, connection.format().write(sealed));
                 return requestStream(connection, payload)
                         .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
-                        .transform(values -> GroupResponses.verify(sealed, values));
+                        .transform(values -> verify(sealed, values));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
@@ -239,14 +247,14 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
         if (!multiAuthzSubscription.hasSubscriptions()) {
-            return lifecycle.untilClosed(Flux.just(MultiAuthorizationDecision.indeterminate()));
+            return lifecycle.untilClosed(just(indeterminate()));
         }
         val sealed = sealing.seal(multiAuthzSubscription);
         return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL, connection.format().write(sealed));
-                return requestStream(connection, payload).map(answer -> GroupResponses.checkBundle(sealed,
-                        decodeMultiAuthorizationDecision(connection.format(), answer)));
+                return requestStream(connection, payload).map(
+                        answer -> checkBundle(sealed, decodeMultiAuthorizationDecision(connection.format(), answer)));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
@@ -274,8 +282,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return singleDecision(pool.request(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE, connection.format().write(sealed));
-                return connection.socket().requestResponse(payload).map(answer -> GroupResponses.checkBundle(sealed,
-                        decodeMultiAuthorizationDecision(connection.format(), answer)));
+                return connection.socket().requestResponse(payload).map(
+                        answer -> checkBundle(sealed, decodeMultiAuthorizationDecision(connection.format(), answer)));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(indeterminate());
@@ -317,12 +325,12 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     }
 
     private <T> Flux<T> stream(Function<Connection, Flux<T>> open, Supplier<T> fallback) {
-        return Flux.defer(() -> {
+        return defer(() -> {
             val consecutiveFailures = new AtomicLong();
             // Only the first decision has a deadline. An unchanged decision may remain valid indefinitely.
             return pool.stream(connection -> open.apply(connection).doOnNext(ignored -> consecutiveFailures.set(0)))
                     .timeout(delay(ofMillis(timeoutMillis)), ignored -> never())
-                    .concatWith(Flux.error(new StreamEndedException()))
+                    .concatWith(error(new StreamEndedException()))
                     .onErrorResume(error -> afterFailure(error, fallback.get()))
                     .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
         }).transform(lifecycle::untilClosed);
@@ -433,8 +441,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         // port(...) alone still constructs Reactor Netty's initial address from PORT.
         private TcpClient                        tcpClient   = TcpClient.create()
                 .remoteAddress(() -> createUnresolved(LOCALHOST.getHostAddress(), DEFAULT_PORT));
-        private Duration                         keepAlive   = Duration.ofSeconds(20);
-        private Duration                         maxLifeTime = Duration.ofSeconds(60);
+        private Duration                         keepAlive   = ofSeconds(20);
+        private Duration                         maxLifeTime = ofSeconds(60);
         private Function<Boolean, Mono<Payload>> setupPayload;
         private boolean                          secure;
         private boolean                          allowInsecureTransport;
@@ -601,10 +609,9 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          */
         public Builder oauth2(ReactiveClientRegistrationRepository clientRegistrationRepository, String registrationId,
                 String principalName) {
-            this.setupPayload = insecure -> ClientCredentials
-                    .tokens(clientRegistrationRepository, registrationId, principalName, insecure).map(token -> {
-                        val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT,
-                                token.toCharArray());
+            this.setupPayload = insecure -> tokens(clientRegistrationRepository, registrationId, principalName,
+                    insecure).map(token -> {
+                        val metadata = encodeBearerMetadata(ByteBufAllocator.DEFAULT, token.toCharArray());
                         return create(Unpooled.EMPTY_BUFFER, metadata);
                     });
             return this;
@@ -768,8 +775,9 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * @return a new instance
          * @throws IllegalStateException if both a sealing key and plaintext
          * subscription secrets are configured
-         * @throws InsecureTransportException if the connection goes over the network
-         * without TLS and without {@link #allowInsecureTransport()}
+         * @throws IllegalArgumentException if a local OAuth2 registration has an invalid token URL
+         * @throws InsecureTransportException if the connection or a locally configured token endpoint
+         * uses plaintext over the network without {@link #allowInsecureTransport()}
          */
         public RSocketRemotePolicyDecisionPoint build() {
             val connectionProtected = secure || connectsToUnixDomainSocket();

@@ -103,11 +103,13 @@ class RSocketRemotePolicyDecisionPointPoolTests {
         try (val client = new RSocketRemotePolicyDecisionPoint(opening, 1, 2)) {
             val request = client.decideOnce(SUBSCRIPTION);
             val first   = request.subscribe();
-            val second  = request.subscribe();
-            first.dispose();
-            assertThat(cancellations).hasValue(0);
-            second.dispose();
-            assertThat(cancellations).hasValue(1);
+            try {
+                StepVerifier.create(request).then(first::dispose).then(() -> assertThat(cancellations).hasValue(0))
+                        .thenCancel().verify(PATIENCE);
+                assertThat(cancellations).hasValue(1);
+            } finally {
+                first.dispose();
+            }
         }
     }
 
