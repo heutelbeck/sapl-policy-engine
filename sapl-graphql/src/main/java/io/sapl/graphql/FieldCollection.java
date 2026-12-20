@@ -17,15 +17,17 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.Value;
-import io.sapl.graphql.Document.*;
-import lombok.val;
-
-import java.util.*;
-
+import static io.sapl.api.model.Value.of;
 import static io.sapl.graphql.Document.path;
 import static io.sapl.graphql.Schema.base;
 import static io.sapl.graphql.Validation.possible;
+import static java.util.List.copyOf;
+
+import java.util.*;
+
+import io.sapl.api.model.Value;
+import io.sapl.graphql.Document.*;
+import lombok.val;
 
 // Each scope represents the concrete objects still possible on this fragment path.
 record FieldCollection(
@@ -36,7 +38,7 @@ record FieldCollection(
         Sink report,
         Cost cost,
         String operation) {
-    interface Sink {
+    sealed interface Sink permits Inspection {
         void recordField(String operation, String parent, Field field, List<Value> scope);
 
         void directives(String operation, String location, String parent, String target, List<Directive> applications);
@@ -50,9 +52,9 @@ record FieldCollection(
 
     private record Occurrence(Field field, Scope scope) {}
 
-    void collect(Operation op) {
-        val root = schema.root(op.kind());
-        collect(List.of(new Source(op.selections(), new Scope(List.of(root), List.of()))), "", 1);
+    void collect(Operation selected) {
+        val root = schema.root(selected.kind());
+        collect(List.of(new Source(selected.selections(), new Scope(List.of(root), List.of()))), "", 1);
     }
 
     private void collect(List<Source> sources, String parent, long multiplier) {
@@ -107,7 +109,7 @@ record FieldCollection(
             if (seen.add(name))
                 addTargets(name, targets);
         }
-        return List.copyOf(targets);
+        return copyOf(targets);
     }
 
     private void addTargets(String name, Set<String> targets) {
@@ -115,8 +117,8 @@ record FieldCollection(
         if (type.isObject())
             targets.add(name);
         else if (check.charge(schema.types().size()))
-            schema.types().forEach((key, def) -> {
-                if (def.isObject() && possible(key, def, name, type))
+            schema.types().forEach((key, candidate) -> {
+                if (candidate.isObject() && possible(key, candidate, name, type))
                     targets.add(key);
             });
     }
@@ -126,13 +128,13 @@ record FieldCollection(
         private final Map<Key, List<Occurrence>> groups;
         private final Set<Key>                   visited;
 
-        SelectionSet(String parent, Map<Key, List<Occurrence>> groups, Set<Key> visited) {
+        private SelectionSet(String parent, Map<Key, List<Occurrence>> groups, Set<Key> visited) {
             this.parent  = parent;
             this.groups  = groups;
             this.visited = visited;
         }
 
-        void visit(List<Selection> selections, Scope scope) {
+        private void visit(List<Selection> selections, Scope scope) {
             for (val selection : selections) {
                 if (!check.charge(1 + scope.objects().size()))
                     return;
@@ -171,7 +173,7 @@ record FieldCollection(
             val objects    = scope.objects().stream().filter(name -> possible(name, schema.type(name), target, type))
                     .toList();
             val conditions = new ArrayList<>(scope.conditions());
-            conditions.add(Value.of(target));
+            conditions.add(of(target));
             return new Scope(objects, conditions);
         }
     }

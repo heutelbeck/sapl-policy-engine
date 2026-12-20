@@ -17,21 +17,21 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.*;
-import io.sapl.graphql.Document.*;
-import lombok.val;
+import static io.sapl.api.model.Value.*;
+import static io.sapl.graphql.Check.*;
+import static io.sapl.graphql.Document.path;
+import static io.sapl.graphql.Lexer.MAX_NAME_BYTES;
+import static io.sapl.graphql.Parser.MAX_SELECTION_LEVELS;
+import static io.sapl.graphql.Validation.checkedSchema;
+import static java.lang.Math.max;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.math.BigDecimal;
 import java.util.*;
 
-import static io.sapl.api.model.Value.*;
-import static io.sapl.graphql.Check.*;
-import static io.sapl.graphql.Document.path;
-import static io.sapl.graphql.Parser.MAX_SELECTION_LEVELS;
-import static io.sapl.graphql.Lexer.MAX_NAME_BYTES;
-import static java.lang.Math.max;
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static io.sapl.graphql.Validation.checkedSchema;
+import io.sapl.api.model.*;
+import io.sapl.graphql.Document.*;
+import lombok.val;
 
 final class Inspection implements FieldCollection.Sink {
     static final int                 MAX_EXPANDED_SELECTIONS = 4096;
@@ -74,10 +74,10 @@ final class Inspection implements FieldCollection.Sink {
             return;
         }
         val names = new HashSet<String>();
-        for (val op : document.operations()) {
-            if (!names.add(op.name()) || op.name().isEmpty() && document.operations().size() > 1)
+        for (val operation : document.operations()) {
+            if (!names.add(operation.name()) || operation.name().isEmpty() && document.operations().size() > 1)
                 check.report(ERROR_OPERATION);
-            operation(op);
+            operation(operation);
             if (!check.ok())
                 return;
         }
@@ -101,27 +101,17 @@ final class Inspection implements FieldCollection.Sink {
         if (name != null && !check
                 .require(name.length() <= MAX_NAME_BYTES && name.getBytes(UTF_8).length <= MAX_NAME_BYTES, ERROR_LIMIT))
             return check.failure();
-        val op = getOperation(name);
-        if (!check.require(op != null, ERROR_OPERATION))
+        val operation = getOperation(name);
+        if (!check.require(operation != null, ERROR_OPERATION))
             return check.failure();
-        val coerced = new Variables(op, supplied, definitions, check);
+        val coerced = new Variables(operation, supplied, definitions, check);
         if (!check.ok())
             return check.failure();
         val selected = new Inspection(document, check, coerced);
         val cost     = new Cost(EMPTY_OBJECT, check);
-        selected.begin(op);
-        new FieldCollection(document, definitions, check, coerced, selected, cost, op.name()).collect(op);
+        selected.begin(operation);
+        new FieldCollection(document, definitions, check, coerced, selected, cost, operation.name()).collect(operation);
         return selected.finish(cost);
-    }
-
-    private Operation getOperation(String name) {
-        if (name == null)
-            return document.operations().size() == 1 ? document.operations().getFirst() : null;
-        if (!name.isEmpty())
-            for (val op : document.operations())
-                if (name.equals(op.name()))
-                    return op;
-        return null;
     }
 
     Value result(ObjectValue weights) {
@@ -133,6 +123,67 @@ final class Inspection implements FieldCollection.Sink {
             return check.failure();
         val report = finish(null);
         return cost != null && check.ok() ? cost.result() : report;
+    }
+
+    @Override
+    public void directives(String operation, String location, String parent, String target,
+            List<Directive> applications) {
+        for (val directive : applications) {
+            if (!check.charge(1))
+                return;
+            val values = new TreeMap<String, Value>();
+            values.put("operation", of(operation));
+            values.put("location", of(location));
+            values.put("path", of(parent));
+            values.put("target", of(target));
+            values.put("name", of(directive.name()));
+            output.selectionArguments(values,
+                    variables == null ? directive.arguments() : variables.arguments(directive.arguments()));
+            val entry = ofObject(values);
+            output.measure(entry);
+            directives.add(entry);
+        }
+    }
+
+    @Override
+    public void recordField(String operation, String parent, Field field, List<Value> scope) {
+        val name    = field.name();
+        val current = path(parent, name);
+        val values  = new TreeMap<String, Value>();
+        values.put("operation", of(operation));
+        values.put("path", of(current));
+        values.put("alias", of(field.alias()));
+        values.put("conditions", ofArray(scope));
+        output.selectionArguments(values, field.arguments());
+        val entry = ofObject(values);
+        output.measure(entry);
+        selections.add(entry);
+        fields.add(of(name));
+        paths.add(of(current));
+        if (parent.isEmpty()) {
+            roots.add(of(name));
+            if (subscription) {
+                responseKeys.add(field.key());
+                if (name.startsWith("__"))
+                    check.report(ERROR_OPERATION);
+            }
+        }
+        if (!field.alias().isEmpty())
+            aliases++;
+        usesIntrospection |= INTROSPECTION.contains(name);
+        depth              = max(depth, 1 + (int) current.chars().filter(c -> c == '.').count());
+        field.arguments().forEach(this::limit);
+    }
+
+    private Operation getOperation(String name) {
+        if (name == null)
+            return document.operations().size() == 1 ? document.operations().getFirst() : null;
+        if (name.isEmpty())
+            return null;
+        for (val operation : document.operations())
+            if (name.equals(operation.name()))
+                return operation;
+        return null;
     }
 
     private Schema validate(Cost cost) {
@@ -166,49 +217,30 @@ final class Inspection implements FieldCollection.Sink {
         return output.finish(ofObject(result));
     }
 
-    private void operation(Operation op) {
-        val name = op.name();
+    private void operation(Operation operation) {
+        val name = operation.name();
         output.beginOperation();
         responseKeys.clear();
-        subscription = schema == null && "subscription".equals(op.kind());
-        begin(op);
-        visit(name, "", 1, op.selections());
+        subscription = schema == null && "subscription".equals(operation.kind());
+        begin(operation);
+        visit(name, "", 1, operation.selections());
         if (subscription && responseKeys.size() != 1)
             check.report(ERROR_OPERATION);
-        if (schema == null && !op.ambiguousVariables() && !output.usesExactly(op.variables().keySet()))
+        if (schema == null && !operation.ambiguousVariables() && !output.usesExactly(operation.variables().keySet()))
             check.report(ERROR_VARIABLE);
     }
 
-    private void begin(Operation op) {
-        val name  = op.name();
+    private void begin(Operation operation) {
+        val name  = operation.name();
         val entry = new TreeMap<String, Value>();
-        entry.put("kind", of(op.kind()));
+        entry.put("kind", of(operation.kind()));
         entry.put("name", of(name));
-        if (!op.ambiguousVariables())
-            entry.put("variables", output.inputs(op.variables()));
+        if (!operation.ambiguousVariables())
+            entry.put("variables", output.inputs(operation.variables()));
         operations.add(ofObject(entry));
-        directives(name, op.kind().toUpperCase(Locale.ROOT), "", "", op.directives());
-        op.variables().forEach((key, input) -> directives(name, "VARIABLE_DEFINITION", "", key, input.directives()));
-    }
-
-    @Override
-    public void directives(String operation, String location, String parent, String target,
-            List<Directive> applications) {
-        for (val dir : applications) {
-            if (!check.charge(1))
-                return;
-            val values = new TreeMap<String, Value>();
-            values.put("operation", of(operation));
-            values.put("location", of(location));
-            values.put("path", of(parent));
-            values.put("target", of(target));
-            values.put("name", of(dir.name()));
-            output.selectionArguments(values,
-                    variables == null ? dir.arguments() : variables.arguments(dir.arguments()));
-            val entry = ofObject(values);
-            output.measure(entry);
-            directives.add(entry);
-        }
+        directives(name, operation.kind().toUpperCase(Locale.ROOT), "", "", operation.directives());
+        operation.variables()
+                .forEach((key, input) -> directives(name, "VARIABLE_DEFINITION", "", key, input.directives()));
     }
 
     private void visit(String operation, String parent, int level, List<Selection> children) {
@@ -218,7 +250,7 @@ final class Inspection implements FieldCollection.Sink {
             if (!check.charge(1) || !check.require(++visits <= MAX_EXPANDED_SELECTIONS, ERROR_LIMIT))
                 return;
             if (subscription && parent.isEmpty() && selection.directives().stream()
-                    .anyMatch(dir -> "skip".equals(dir.name()) || "include".equals(dir.name())))
+                    .anyMatch(directive -> "skip".equals(directive.name()) || "include".equals(directive.name())))
                 check.report(ERROR_OPERATION);
             switch (selection) {
             case Field field                                         -> field(operation, parent, level, field);
@@ -264,36 +296,6 @@ final class Inspection implements FieldCollection.Sink {
         directives(operation, "FIELD", current, field.key(), field.directives());
         if (!field.children().isEmpty())
             visit(operation, current, level + 1, field.children());
-    }
-
-    @Override
-    public void recordField(String operation, String parent, Field field, List<Value> scope) {
-        val name    = field.name();
-        val current = path(parent, name);
-        val values  = new TreeMap<String, Value>();
-        values.put("operation", of(operation));
-        values.put("path", of(current));
-        values.put("alias", of(field.alias()));
-        values.put("conditions", ofArray(scope));
-        output.selectionArguments(values, field.arguments());
-        val entry = ofObject(values);
-        output.measure(entry);
-        selections.add(entry);
-        fields.add(of(name));
-        paths.add(of(current));
-        if (parent.isEmpty()) {
-            roots.add(of(name));
-            if (subscription) {
-                responseKeys.add(field.key());
-                if (name.startsWith("__"))
-                    check.report(ERROR_OPERATION);
-            }
-        }
-        if (!field.alias().isEmpty())
-            aliases++;
-        usesIntrospection |= INTROSPECTION.contains(name);
-        depth              = max(depth, 1 + (int) current.chars().filter(c -> c == '.').count());
-        field.arguments().forEach(this::limit);
     }
 
     private void limit(String key, Literal value) {

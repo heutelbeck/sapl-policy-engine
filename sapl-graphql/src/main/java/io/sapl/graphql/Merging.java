@@ -17,16 +17,17 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.graphql.Document.Field;
-import lombok.val;
+import static io.sapl.graphql.Check.ERROR_FIELD;
+import static io.sapl.graphql.Schema.base;
+import static java.util.List.copyOf;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import static io.sapl.graphql.Check.ERROR_FIELD;
-import static io.sapl.graphql.Schema.base;
+import io.sapl.graphql.Document.Field;
+import lombok.val;
 
 // Each pair at a response path is compared once. Descendants check their own paths.
 final class Merging {
@@ -54,7 +55,7 @@ final class Merging {
                     ERROR_FIELD)))
                 return;
         }
-        group.add(new Occurrence(field, shape, List.copyOf(parents)));
+        group.add(new Occurrence(field, shape, copyOf(parents)));
     }
 
     void leave() {

@@ -17,9 +17,11 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.*;
-import io.sapl.graphql.Document.*;
-import lombok.val;
+import static io.sapl.api.model.Value.*;
+import static io.sapl.graphql.Check.ERROR_LIMIT;
+import static io.sapl.graphql.Check.ERROR_NUMBER;
+import static java.lang.Math.max;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -29,10 +31,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-import static io.sapl.api.model.Value.*;
-import static io.sapl.graphql.Check.ERROR_LIMIT;
-import static io.sapl.graphql.Check.ERROR_NUMBER;
-import static java.nio.charset.StandardCharsets.UTF_8;
+import io.sapl.api.model.*;
+import io.sapl.graphql.Document.*;
+import lombok.val;
 
 final class Output {
     private static final int  UNITS_PER_VALUE        = 16;
@@ -75,11 +76,6 @@ final class Output {
         }
     }
 
-    private void charge(int bytes) {
-        units += bytes;
-        check.require(units <= MAX_OUTPUT_UNITS, ERROR_LIMIT);
-    }
-
     Value finish(Value result) {
         units = 0;
         measure(result);
@@ -90,13 +86,13 @@ final class Output {
         if (directives.isEmpty())
             return;
         val list = new ArrayList<Value>();
-        for (val dir : directives)
-            list.add(ofObject(Map.of("name", of(dir.name()), "arguments", arguments(dir.arguments()))));
+        for (val directive : directives)
+            list.add(ofObject(Map.of("name", of(directive.name()), "arguments", arguments(directive.arguments()))));
         target.put(coordinate, ofArray(list));
     }
 
-    void argumentDirectives(Map<String, Value> target, String parent, Map<String, Input> args) {
-        args.forEach((name, input) -> applications(target, parent + "(" + name + ":)", input.directives()));
+    void argumentDirectives(Map<String, Value> target, String parent, Map<String, Input> arguments) {
+        arguments.forEach((name, input) -> applications(target, parent + "(" + name + ":)", input.directives()));
     }
 
     Value inputs(Map<String, Input> definitions) {
@@ -121,40 +117,9 @@ final class Output {
             entry.put("arguments", values);
     }
 
-    private Value arguments(Map<String, Literal> arguments) {
-        val result = new TreeMap<String, Value>();
-        arguments.forEach((key, value) -> result.put(key, literal(value)));
-        return ofObject(result);
-    }
-
-    private Value literal(Literal literal) {
-        return switch (literal) {
-        case Scalar(Value v)                    -> v;
-        case Numeric(String n, boolean ignored) -> of(number(n, check));
-        case Symbol(String name)                -> ofObject(Map.of("$enum", of(name)));
-        case Variable(String name)              -> {
-            variables.add(name);
-            yield ofObject(Map.of("$variable", of(name)));
-        }
-        case Repeated(var items)                -> {
-            ambiguous = true;
-            yield literals(items);
-        }
-        case Fields(var fields)                 -> arguments(fields);
-        case Items(var items)                   -> literals(items);
-        };
-    }
-
-    private Value literals(List<Literal> items) {
-        val values = new ArrayList<Value>();
-        for (val item : items)
-            values.add(literal(item));
-        return ofArray(values);
-    }
-
     static BigDecimal number(String text, Check check) {
         // The lexer guarantees decimal syntax. Bound the exponent before conversion.
-        val exponent = Math.max(text.indexOf('E'), text.indexOf('e'));
+        val exponent = max(text.indexOf('E'), text.indexOf('e'));
         if (exponent >= 0) {
             var magnitude = 0;
             for (int i = exponent + 1; i < text.length(); i++) {
@@ -168,4 +133,41 @@ final class Output {
         }
         return new BigDecimal(text);
     }
+
+    private void charge(int bytes) {
+        units += bytes;
+        check.require(units <= MAX_OUTPUT_UNITS, ERROR_LIMIT);
+    }
+
+    private Value arguments(Map<String, Literal> arguments) {
+        val result = new TreeMap<String, Value>();
+        arguments.forEach((key, value) -> result.put(key, literal(value)));
+        return ofObject(result);
+    }
+
+    private Value literal(Literal literal) {
+        return switch (literal) {
+        case Scalar(Value scalar)                  -> scalar;
+        case Numeric(String text, boolean ignored) -> of(number(text, check));
+        case Symbol(String name)                   -> ofObject(Map.of("$enum", of(name)));
+        case Variable(String name)                 -> {
+            variables.add(name);
+            yield ofObject(Map.of("$variable", of(name)));
+        }
+        case Repeated(var items)                   -> {
+            ambiguous = true;
+            yield literals(items);
+        }
+        case Fields(var fields)                    -> arguments(fields);
+        case Items(var items)                      -> literals(items);
+        };
+    }
+
+    private Value literals(List<Literal> items) {
+        val values = new ArrayList<Value>();
+        for (val item : items)
+            values.add(literal(item));
+        return ofArray(values);
+    }
+
 }

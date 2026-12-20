@@ -17,14 +17,21 @@
  */
 package io.sapl.graphql;
 
-import lombok.val;
+import static io.sapl.graphql.Check.ERROR_LIMIT;
+import static io.sapl.graphql.Check.ERROR_SYNTAX;
+import static java.lang.Character.digit;
+import static java.lang.Character.isHighSurrogate;
+import static java.lang.Character.isLowSurrogate;
+import static java.lang.Character.isValidCodePoint;
+import static java.lang.Character.toCodePoint;
+import static java.lang.Math.min;
+import static java.lang.String.valueOf;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static io.sapl.graphql.Check.ERROR_LIMIT;
-import static io.sapl.graphql.Check.ERROR_SYNTAX;
-import static java.nio.charset.StandardCharsets.UTF_8;
+import lombok.val;
 
 final class Lexer {
     enum Kind {
@@ -36,7 +43,7 @@ final class Lexer {
     }
 
     record Token(Kind kind, String text) {
-        Token(Kind kind, String input, int start, int end) {
+        private Token(Kind kind, String input, int start, int end) {
             this(kind, input.substring(start, end));
         }
     }
@@ -75,16 +82,27 @@ final class Lexer {
         return result;
     }
 
+    static boolean isName(String name) {
+        if (name.isEmpty() || name.length() > MAX_NAME_BYTES || !letter(name.charAt(0)))
+            return false;
+        for (int i = 1; i < name.length(); i++) {
+            val c = name.charAt(i);
+            if (!letter(c) && !isDecimalDigit(c))
+                return false;
+        }
+        return true;
+    }
+
     private Token token() {
         val start = index;
         val c     = source.charAt(index++);
         if (letter(c)) {
-            while (letter(peek()) || digit(peek()))
+            while (letter(peek()) || isDecimalDigit(peek()))
                 index++;
             check.require(index - start <= MAX_NAME_BYTES, ERROR_LIMIT);
             return new Token(Kind.NAME, source, start, index);
         }
-        if (c == '-' || digit(c)) {
+        if (c == '-' || isDecimalDigit(c)) {
             number(c);
             check.require(index - start <= MAX_NUMBER_BYTES, ERROR_LIMIT);
             return new Token(Kind.NUMBER, source, start, index);
@@ -97,7 +115,7 @@ final class Lexer {
         if (c == '.' && eat(".."))
             return new Token(Kind.SYMBOL, "...");
         check.require("!$&():=@[]{|}".indexOf(c) >= 0, ERROR_SYNTAX);
-        return new Token(Kind.SYMBOL, String.valueOf(c));
+        return new Token(Kind.SYMBOL, valueOf(c));
     }
 
     private boolean more() {
@@ -108,21 +126,10 @@ final class Lexer {
         return more() ? source.charAt(index) : '\0';
     }
 
-    private boolean eat(String s) {
-        if (!check.ok() || !source.startsWith(s, index))
+    private boolean eat(String token) {
+        if (!check.ok() || !source.startsWith(token, index))
             return false;
-        index += s.length();
-        return true;
-    }
-
-    static boolean isName(String name) {
-        if (name.isEmpty() || name.length() > MAX_NAME_BYTES || !letter(name.charAt(0)))
-            return false;
-        for (int i = 1; i < name.length(); i++) {
-            val c = name.charAt(i);
-            if (!letter(c) && !digit(c))
-                return false;
-        }
+        index += token.length();
         return true;
     }
 
@@ -130,19 +137,19 @@ final class Lexer {
         return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
     }
 
-    private static boolean digit(char c) {
+    private static boolean isDecimalDigit(char c) {
         return c >= '0' && c <= '9';
     }
 
     private void number(char first) {
         var leading = first;
         if (first == '-') {
-            if (!check.require(digit(peek()), ERROR_SYNTAX))
+            if (!check.require(isDecimalDigit(peek()), ERROR_SYNTAX))
                 return;
             leading = source.charAt(index++);
         }
         if (leading != '0')
-            while (digit(peek()))
+            while (isDecimalDigit(peek()))
                 index++;
         if (eat("."))
             digits();
@@ -151,12 +158,12 @@ final class Lexer {
                 index++;
             digits();
         }
-        check.require(!digit(peek()) && !letter(peek()) && peek() != '.', ERROR_SYNTAX);
+        check.require(!isDecimalDigit(peek()) && !letter(peek()) && peek() != '.', ERROR_SYNTAX);
     }
 
     private void digits() {
-        check.require(digit(peek()), ERROR_SYNTAX);
-        while (digit(peek()))
+        check.require(isDecimalDigit(peek()), ERROR_SYNTAX);
+        while (isDecimalDigit(peek()))
             index++;
     }
 
@@ -189,7 +196,7 @@ final class Lexer {
 
     private int hex() {
         val c     = peek();
-        val value = Character.digit(c, 16);
+        val value = digit(c, 16);
         if (!check.require(c < 128 && value >= 0, ERROR_SYNTAX))
             return 0;
         index++;
@@ -209,15 +216,15 @@ final class Lexer {
             value = hex();
             while (more() && peek() != '}') {
                 value = value * 16 + hex();
-                check.require(Character.isValidCodePoint(value), ERROR_SYNTAX);
+                check.require(isValidCodePoint(value), ERROR_SYNTAX);
             }
             check.require(eat("}"), ERROR_SYNTAX);
         } else {
             value = unit();
-            if (Character.isHighSurrogate((char) value) && eat("\\u")) {
+            if (isHighSurrogate((char) value) && eat("\\u")) {
                 val low = (char) unit();
-                check.require(Character.isLowSurrogate(low), ERROR_SYNTAX);
-                value = Character.toCodePoint((char) value, low);
+                check.require(isLowSurrogate(low), ERROR_SYNTAX);
+                value = toCodePoint((char) value, low);
             }
         }
         if (check.require(value < 0xd800 || value > 0xdfff, ERROR_SYNTAX))
@@ -252,10 +259,10 @@ final class Lexer {
             while (spaces < line.length() && (line.charAt(spaces) == ' ' || line.charAt(spaces) == '\t'))
                 spaces++;
             if (spaces < line.length()) {
-                first = Math.min(first, i);
+                first = min(first, i);
                 last  = i;
                 if (i > 0)
-                    indent = Math.min(indent, spaces);
+                    indent = min(indent, spaces);
             }
         }
         val result = new StringBuilder();
@@ -263,7 +270,7 @@ final class Lexer {
             if (i != first)
                 result.append('\n');
             val line = lines[i];
-            result.append(line, i == 0 ? 0 : Math.min(indent, line.length()), line.length());
+            result.append(line, i == 0 ? 0 : min(indent, line.length()), line.length());
         }
         return result.toString();
     }

@@ -17,12 +17,12 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.NumberValue;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.graphql.Document.Field;
-import io.sapl.graphql.Document.Numeric;
-import lombok.val;
+import static io.sapl.api.model.Value.*;
+import static io.sapl.graphql.Check.ERROR_LIMIT;
+import static io.sapl.graphql.Check.ERROR_WEIGHTS;
+import static io.sapl.graphql.Lexer.isName;
+import static java.lang.Math.max;
+import static java.math.BigDecimal.valueOf;
 
 import java.math.BigDecimal;
 import java.util.Locale;
@@ -30,14 +30,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-import static io.sapl.api.model.Value.*;
-import static io.sapl.graphql.Check.ERROR_LIMIT;
-import static io.sapl.graphql.Check.ERROR_WEIGHTS;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import io.sapl.graphql.Document.Field;
+import io.sapl.graphql.Document.Numeric;
+import lombok.val;
 
 final class Cost {
     private static final long        MAX_NODES         = 1_000_000_000_000L;
     private static final int         MAX_WEIGHTS       = 4096;
-    private static final BigDecimal  MAX_WEIGHT_POINTS = BigDecimal.valueOf(Integer.MAX_VALUE);
+    private static final BigDecimal  MAX_WEIGHT_POINTS = valueOf(Integer.MAX_VALUE);
     private static final Set<String> SIZES             = Set.of("first", "last", "limit", "take");
     private final Map<String, Long>  weights           = new TreeMap<>();
     private final Check              check;
@@ -49,12 +52,13 @@ final class Cost {
         if (!check.require(supplied.size() <= MAX_WEIGHTS, ERROR_WEIGHTS) || !check.charge(supplied.size()))
             return;
         for (val entry : supplied.entrySet()) {
-            if (!Lexer.isName(entry.getKey()) || !(entry.getValue() instanceof NumberValue(BigDecimal n))
-                    || n.signum() < 0 || n.compareTo(MAX_WEIGHT_POINTS) > 0 || n.stripTrailingZeros().scale() > 0) {
+            if (!isName(entry.getKey()) || !(entry.getValue() instanceof NumberValue(BigDecimal weight))
+                    || weight.signum() < 0 || weight.compareTo(MAX_WEIGHT_POINTS) > 0
+                    || weight.stripTrailingZeros().scale() > 0) {
                 check.require(false, ERROR_WEIGHTS);
                 return;
             }
-            weights.put(entry.getKey(), n.longValue());
+            weights.put(entry.getKey(), weight.longValue());
         }
     }
 
@@ -69,6 +73,17 @@ final class Cost {
         return type.startsWith("[") ? listMultiplier(field, type, multiplier) : multiplier;
     }
 
+    Value result() {
+        val result = check.status();
+        addTo(result);
+        return ofObject(result);
+    }
+
+    void addTo(Map<String, Value> result) {
+        result.put("bounded", of(bounded));
+        result.put("nodes", bounded ? of(nodes) : NULL);
+    }
+
     private long listMultiplier(Field field, String type, long multiplier) {
         long size    = -1;
         var  unknown = type.startsWith("[[");
@@ -77,9 +92,9 @@ final class Cost {
                 continue;
             if (entry.getValue() instanceof Numeric(String text, boolean integer) && integer && !text.startsWith("-")) {
                 val limit = new BigDecimal(text);
-                if (!check.require(limit.compareTo(BigDecimal.valueOf(MAX_NODES)) <= 0, ERROR_LIMIT))
+                if (!check.require(limit.compareTo(valueOf(MAX_NODES)) <= 0, ERROR_LIMIT))
                     return 0;
-                size = Math.max(size, limit.longValue());
+                size = max(size, limit.longValue());
             } else {
                 unknown = true;
             }
@@ -91,16 +106,5 @@ final class Cost {
         if (!check.require(multiplier == 0 || size <= MAX_NODES / multiplier, ERROR_LIMIT))
             return 0;
         return multiplier * size;
-    }
-
-    Value result() {
-        val result = check.status();
-        addTo(result);
-        return ofObject(result);
-    }
-
-    void addTo(Map<String, Value> result) {
-        result.put("bounded", of(bounded));
-        result.put("nodes", bounded ? of(nodes) : NULL);
     }
 }

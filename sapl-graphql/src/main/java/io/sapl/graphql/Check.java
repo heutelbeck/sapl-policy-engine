@@ -17,16 +17,16 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import lombok.val;
+import static io.sapl.api.model.Value.*;
 
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-import static io.sapl.api.model.Value.*;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import lombok.val;
 
 /** A failed read stops the current walk. Independent validation findings can accumulate. */
 final class Check {
@@ -92,7 +92,10 @@ final class Check {
     Map<String, Value> status() {
         val fields = new TreeMap<String, Value>();
         fields.put("isValid", of(valid()));
-        fields.put("errors", ok() ? ofArray(errors.stream().<Value>map(Value::of).toList()) : ofArray(of(failure)));
+        if (ok())
+            fields.put("errors", ofArray(errors.stream().<Value>map(Value::of).toList()));
+        else
+            fields.put("errors", ofArray(of(failure)));
         return fields;
     }
 

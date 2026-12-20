@@ -17,15 +17,15 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.functions.Function;
-import io.sapl.api.functions.FunctionLibrary;
-import io.sapl.api.model.*;
-import lombok.val;
-
 import static io.sapl.api.model.Value.error;
 import static io.sapl.api.model.Value.of;
 import static io.sapl.graphql.Check.ERROR_INPUT;
 import static io.sapl.graphql.Validation.checkedSchema;
+
+import io.sapl.api.functions.Function;
+import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.*;
+import lombok.val;
 
 /** Static inspection of GraphQL requests. All failures are SAPL values. */
 @FunctionLibrary(name = "graphql", description = "Inspect GraphQL requests and schemas without execution.", libraryDocumentation = """
@@ -79,6 +79,27 @@ import static io.sapl.graphql.Validation.checkedSchema;
         introspection type names are reserved.
         """)
 public final class GraphQLLibrary {
+
+    private static final String BOOLEAN_SCHEMA = "{\"type\":\"boolean\"}";
+    private static final String OBJECT_SCHEMA  = "{\"type\":\"object\"}";
+    private static final String QUERY_METRICS  = """
+            A parsed query retains all metrics even when validation fails. A query syntax
+            error or an exhausted limit leaves only `isValid: false` and `errors`.
+
+            `operations` lists all operations in source order. `fields`, `paths` and
+            `selections` describe every reachable field occurrence. `rootFields` lists
+            the top level occurrences. `directives` records each application. Each spread
+            visits every matching definition in order. Missing targets and a name already
+            on the current path add no fields. An ambiguous `variables` or `arguments`
+            map is absent from its entry when duplicate keys would overwrite a value.
+
+            `fieldCount`, `rootFieldCount`, `aliasCount` and `depth` count fields, roots,
+            aliases and the longest field path. `introspection` tests actual field names.
+            `maxPaginationLimit` is the largest explicit nonnegative pagination integer,
+            zero if none occurs and null if any pagination value is unresolved.
+
+            """;
+
     /** Creates a stateless library for registration with the SAPL function broker. */
     public GraphQLLibrary() {
     }
@@ -89,7 +110,7 @@ public final class GraphQLLibrary {
      * @param query GraphQL source
      * @return true only when the grammar check succeeds within the limits
      */
-    @Function(schema = "{\"type\":\"boolean\"}", docs = """
+    @Function(schema = BOOLEAN_SCHEMA, docs = """
             `graphql.isExecutable(query)`
 
             Checks executable syntax only. Unsupported syntax and exhausted budgets return false.
@@ -108,7 +129,7 @@ public final class GraphQLLibrary {
      * @param query GraphQL source
      * @return validity, messages and available query metrics
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = """
+    @Function(schema = OBJECT_SCHEMA, docs = """
             `graphql.analyzeQuery(query)`
 
             Returns an object with Boolean `isValid` and an `errors` array of message
@@ -117,21 +138,7 @@ public final class GraphQLLibrary {
             definitions and uses, and subscription root restrictions. At least one
             operation is required. Field existence and type checks require SDL.
 
-            A parsed query retains all metrics even when validation fails. A query syntax
-            error or an exhausted limit leaves only `isValid: false` and `errors`.
-
-            `operations` lists all operations in source order. `fields`, `paths` and
-            `selections` describe every reachable field occurrence. `rootFields` lists
-            the top level occurrences. `directives` records each application. Each spread
-            visits every matching definition in order. Missing targets and a name already
-            on the current path add no fields. An ambiguous `variables` or `arguments`
-            map is absent from its entry when duplicate keys would overwrite a value.
-
-            `fieldCount`, `rootFieldCount`, `aliasCount` and `depth` count fields, roots,
-            aliases and the longest field path. `introspection` tests actual field names.
-            `maxPaginationLimit` is the largest explicit nonnegative pagination integer,
-            zero if none occurs and null if any pagination value is unresolved.
-
+            """ + QUERY_METRICS + """
             For example, `graphql.analyzeQuery("{x}")` has `isValid: true`, `errors: []`
             and `fieldCount: 1`. For `"{x} fragment F on Query{y}"` the fragment is unused.
             The result has `isValid: false`, a fragment error and the same one field `x`.
@@ -149,7 +156,7 @@ public final class GraphQLLibrary {
      * @param schema type system definitions and extensions
      * @return schema-aware validity, messages and available query metrics
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = """
+    @Function(schema = OBJECT_SCHEMA, docs = """
             `graphql.analyzeQuery(query, schema)`
 
             Returns an object with Boolean `isValid` and an `errors` array of message
@@ -157,21 +164,7 @@ public final class GraphQLLibrary {
             successful static validation of every operation, as in `validateQuery`.
             An unreadable or invalid schema leaves the query metrics available.
 
-            A parsed query retains all metrics even when validation fails. A query syntax
-            error or an exhausted limit leaves only `isValid: false` and `errors`.
-
-            `operations` lists all operations in source order. `fields`, `paths` and
-            `selections` describe every reachable field occurrence. `rootFields` lists
-            the top level occurrences. `directives` records each application. Each spread
-            visits every matching definition in order. Missing targets and a name already
-            on the current path add no fields. An ambiguous `variables` or `arguments`
-            map is absent from its entry when duplicate keys would overwrite a value.
-
-            `fieldCount`, `rootFieldCount`, `aliasCount` and `depth` count fields, roots,
-            aliases and the longest field path. `introspection` tests actual field names.
-            `maxPaginationLimit` is the largest explicit nonnegative pagination integer,
-            zero if none occurs and null if any pagination value is unresolved.
-
+            """ + QUERY_METRICS + """
             For example, `graphql.analyzeQuery("{x}", "type Query{x:Int}")` has
             `isValid: true`, `errors: []`, `fields: ["x"]` and `fieldCount: 1`.
             Replacing the query with `"{missing}"` gives `isValid: false` and a field
@@ -192,7 +185,7 @@ public final class GraphQLLibrary {
      * @param schema type system definitions and extensions
      * @return validity, messages and the selected fields and cost when valid
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = """
+    @Function(schema = OBJECT_SCHEMA, docs = """
             `graphql.analyzeOperation(query, operationName, variables, schema)`
 
             Returns an object with Boolean `isValid` and an `errors` array of message
@@ -235,7 +228,7 @@ public final class GraphQLLibrary {
      * @param schema type system definitions and extensions
      * @return true only if all static checks succeed within the limits
      */
-    @Function(schema = "{\"type\":\"boolean\"}", docs = """
+    @Function(schema = BOOLEAN_SCHEMA, docs = """
             `graphql.validateQuery(query, schema)`
 
             Checks all operations against SDL. Invalid or unsupported input and exhausted budgets return false.
@@ -253,7 +246,7 @@ public final class GraphQLLibrary {
      * @param schema type system definitions and extensions
      * @return validity, messages and available schema declarations
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = """
+    @Function(schema = OBJECT_SCHEMA, docs = """
             `graphql.parseSchema(schema)`
 
             Returns an object with Boolean `isValid` and an `errors` array of message
@@ -289,7 +282,7 @@ public final class GraphQLLibrary {
      * @param weights nonnegative integer weights keyed by field name
      * @return validity, messages and cost fields for valid input
      */
-    @Function(schema = "{\"type\":\"object\"}", docs = """
+    @Function(schema = OBJECT_SCHEMA, docs = """
             `graphql.complexity(query, schema, weights)`
 
             Returns an object with Boolean `isValid` and an `errors` array of message

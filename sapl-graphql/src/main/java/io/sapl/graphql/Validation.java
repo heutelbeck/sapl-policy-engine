@@ -17,22 +17,23 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.Value;
-import io.sapl.api.model.TextValue;
-import io.sapl.graphql.Document.*;
-import io.sapl.graphql.Schema.DirectiveType;
-import io.sapl.graphql.Schema.Type;
-import lombok.val;
-
-import java.math.BigDecimal;
-import java.util.*;
-
 import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.Document.path;
 import static io.sapl.graphql.Output.number;
 import static io.sapl.graphql.Schema.base;
 import static io.sapl.graphql.Schema.builtin;
+import static java.lang.Double.isFinite;
+import static java.math.BigDecimal.valueOf;
 import static java.nio.charset.StandardCharsets.UTF_8;
+
+import java.util.*;
+
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
+import io.sapl.graphql.Document.*;
+import io.sapl.graphql.Schema.DirectiveType;
+import io.sapl.graphql.Schema.Type;
+import lombok.val;
 
 final class Validation {
     static final int           MAX_INPUT_LEVELS = 64;
@@ -59,6 +60,50 @@ final class Validation {
             check.collectValidationError();
         }
         return schema;
+    }
+
+    void validate(Document document, Cost cost) {
+        this.cost = cost;
+        schema.addIntrospection();
+        for (val operation : document.operations()) {
+            val root = schema.root(operation.kind());
+            if (!check.require(root != null, ERROR_OPERATION))
+                return;
+            checkedDefaults.clear();
+            variables = operation.variables();
+            used.clear();
+            merging = new Merging(check);
+            roots.clear();
+            subscription = "subscription".equals(operation.kind());
+            for (val variable : variables.values()) {
+                input(variable);
+                directives(variable.directives(), "VARIABLE_DEFINITION");
+            }
+            directives(operation.directives(), operation.kind().toUpperCase(Locale.ROOT));
+            selections(document, operation.selections(), root, "", 1);
+            check.require(!subscription || roots.size() == 1, ERROR_OPERATION);
+            check.require(used.size() == variables.size(), ERROR_VARIABLE);
+        }
+    }
+
+    static boolean numeric(Numeric literal, String name, Check check) {
+        val decimal = number(literal.text(), check);
+        return switch (name) {
+        case "Int"   -> literal.integer() && decimal.compareTo(valueOf(Integer.MIN_VALUE)) >= 0
+                && decimal.compareTo(valueOf(Integer.MAX_VALUE)) <= 0;
+        case "ID"    -> literal.integer();
+        case "Float" -> isFinite(decimal.doubleValue());
+        default      -> false;
+        };
+    }
+
+    static String nullable(String type) {
+        return type.endsWith("!") ? type.substring(0, type.length() - 1) : type;
+    }
+
+    static boolean possible(String name, Type type, String target, Type condition) {
+        return name.equals(target) || type.members().contains(target)
+                || condition.isUnion() && condition.members().contains(name);
     }
 
     private void schema(Map<String, String> operations, Map<String, DirectiveType> directives,
@@ -95,7 +140,7 @@ final class Validation {
                 references(directive.directives(), directive.arguments())));
         schema.types().forEach((name, type) -> {
             val edges = references(type.directives(), type.inputs());
-            type.values().values().forEach(dirs -> addDirectives(edges, dirs));
+            type.values().values().forEach(applications -> addDirectives(edges, applications));
             references.put(name, edges);
         });
         val pending = new ArrayDeque<String>();
@@ -187,7 +232,8 @@ final class Validation {
         if (!check.require(type.isScalar() || type.hasBody(), ERROR_SCHEMA))
             return;
         if (builtin(typeName))
-            check.require(type.directives().stream().noneMatch(d -> "specifiedBy".equals(d.name())), ERROR_SCHEMA);
+            check.require(type.directives().stream().noneMatch(directive -> "specifiedBy".equals(directive.name())),
+                    ERROR_SCHEMA);
         directives(type.directives(), type.location());
         validateMembers(typeName, type);
         if (!check.ok())
@@ -204,8 +250,8 @@ final class Validation {
         if (type.oneOf())
             for (val input : type.inputs().values())
                 check.require(!input.type().endsWith("!") && input.defaultValue() == null, ERROR_SCHEMA);
-        for (val dirs : type.values().values())
-            directives(dirs, "ENUM_VALUE");
+        for (val applications : type.values().values())
+            directives(applications, "ENUM_VALUE");
     }
 
     private void validateMembers(String typeName, Type type) {
@@ -234,13 +280,13 @@ final class Validation {
                 return;
             check.require(!deprecated(field.directives()) || deprecated(expected.directives()), ERROR_SCHEMA);
             check.require(subtype(field.type(), expected.type()), ERROR_SCHEMA);
-            for (val arg : expected.arguments().entrySet()) {
-                val actual = field.arguments().get(arg.getKey());
-                if (!check.require(actual != null && actual.type().equals(arg.getValue().type()), ERROR_SCHEMA))
+            for (val argument : expected.arguments().entrySet()) {
+                val actual = field.arguments().get(argument.getKey());
+                if (!check.require(actual != null && actual.type().equals(argument.getValue().type()), ERROR_SCHEMA))
                     return;
             }
-            field.arguments().forEach((key, arg) -> check
-                    .require(expected.arguments().containsKey(key) || !arg.required(), ERROR_SCHEMA));
+            field.arguments().forEach((key, argument) -> check
+                    .require(expected.arguments().containsKey(key) || !argument.required(), ERROR_SCHEMA));
         }
     }
 
@@ -253,17 +299,18 @@ final class Validation {
             return false;
         if (actual.startsWith("[") && expected.startsWith("["))
             return subtype(actual.substring(1, actual.length() - 1), expected.substring(1, expected.length() - 1));
-        val sub    = schema.type(actual);
-        val parent = schema.type(expected);
-        if (sub == null || parent == null)
+        val candidate = schema.type(actual);
+        val parent    = schema.type(expected);
+        if (candidate == null || parent == null)
             return false;
         if (parent.isUnion())
-            return sub.isObject() && parent.members().contains(actual);
-        return parent.isInterface() && (sub.isObject() || sub.isInterface()) && sub.members().contains(expected);
+            return candidate.isObject() && parent.members().contains(actual);
+        return parent.isInterface() && (candidate.isObject() || candidate.isInterface())
+                && candidate.members().contains(expected);
     }
 
     private static boolean deprecated(List<Directive> directives) {
-        return directives.stream().anyMatch(d -> "deprecated".equals(d.name()));
+        return directives.stream().anyMatch(directive -> "deprecated".equals(directive.name()));
     }
 
     private void definitions(Map<String, Input> inputs, String location) {
@@ -292,21 +339,22 @@ final class Validation {
 
     private void directives(List<Directive> directives, String location) {
         val names = new HashSet<String>();
-        for (val dir : directives) {
-            val type = schema.directive(dir.name());
+        for (val directive : directives) {
+            val type = schema.directive(directive.name());
             if (!check.require(type != null, ERROR_DIRECTIVE))
                 return;
-            if (!check.require(type.locations().contains(location) && (type.repeatable() || names.add(dir.name())),
+            if (!check.require(
+                    type.locations().contains(location) && (type.repeatable() || names.add(directive.name())),
                     ERROR_DIRECTIVE))
                 return;
-            arguments(dir.arguments(), type.arguments(), 0, false);
+            arguments(directive.arguments(), type.arguments(), 0, false);
         }
     }
 
-    private void arguments(Map<String, Literal> args, Map<String, Input> inputs, int level, boolean oneOf) {
-        if (!check.charge(inputs.size() + 1) || !check.require(!oneOf || args.size() == 1, ERROR_INPUT))
+    private void arguments(Map<String, Literal> arguments, Map<String, Input> inputs, int level, boolean oneOf) {
+        if (!check.charge(inputs.size() + 1) || !check.require(!oneOf || arguments.size() == 1, ERROR_INPUT))
             return;
-        for (val entry : args.entrySet()) {
+        for (val entry : arguments.entrySet()) {
             val input = inputs.get(entry.getKey());
             if (!check.require(input != null, ERROR_INPUT))
                 return;
@@ -316,7 +364,7 @@ final class Validation {
             value(value, input.type(), input.defaultValue() != null, level);
         }
         for (val entry : inputs.entrySet()) {
-            if (!check.require(!entry.getValue().required() || args.containsKey(entry.getKey()), ERROR_INPUT))
+            if (!check.require(!entry.getValue().required() || arguments.containsKey(entry.getKey()), ERROR_INPUT))
                 return;
         }
     }
@@ -379,8 +427,8 @@ final class Validation {
             return;
         }
         switch (value) {
-        case Numeric n                                                                ->
-            check.require(numeric(n, name, check), ERROR_INPUT);
+        case Numeric literal                                                          ->
+            check.require(numeric(literal, name, check), ERROR_INPUT);
         case Scalar(TextValue ignored)                                                ->
             check.require("String".equals(name) || "ID".equals(name), ERROR_INPUT);
         case Scalar ignored                                                           ->
@@ -412,21 +460,6 @@ final class Validation {
                 value(item, name, false, level + 1);
     }
 
-    static boolean numeric(Numeric literal, String name, Check check) {
-        val decimal = number(literal.text(), check);
-        return switch (name) {
-        case "Int"   -> literal.integer() && decimal.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE)) >= 0
-                && decimal.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0;
-        case "ID"    -> literal.integer();
-        case "Float" -> Double.isFinite(decimal.doubleValue());
-        default      -> false;
-        };
-    }
-
-    private static String nullable(String type) {
-        return type.endsWith("!") ? type.substring(0, type.length() - 1) : type;
-    }
-
     private static boolean compatible(String variable, String location, boolean relaxed) {
         if (location.endsWith("!") && !variable.endsWith("!") && !relaxed)
             return false;
@@ -438,56 +471,35 @@ final class Validation {
         return actual.equals(expected);
     }
 
-    void validate(Document document, Cost cost) {
-        this.cost = cost;
-        schema.addIntrospection();
-        for (val op : document.operations()) {
-            val root = schema.root(op.kind());
-            if (!check.require(root != null, ERROR_OPERATION))
-                return;
-            checkedDefaults.clear();
-            variables = op.variables();
-            used.clear();
-            merging = new Merging(check);
-            roots.clear();
-            subscription = "subscription".equals(op.kind());
-            for (val variable : variables.values()) {
-                input(variable);
-                directives(variable.directives(), "VARIABLE_DEFINITION");
-            }
-            directives(op.directives(), op.kind().toUpperCase(Locale.ROOT));
-            selections(document, op.selections(), root, "", 1);
-            check.require(!subscription || roots.size() == 1, ERROR_OPERATION);
-            check.require(used.size() == variables.size(), ERROR_VARIABLE);
-        }
-    }
-
     // Inspection has bounded the expanded tree and checked every spread.
-    private void selections(Document doc, List<Selection> selections, String parent, String prefix, long multiplier) {
+    private void selections(Document document, List<Selection> selections, String parent, String prefix,
+            long multiplier) {
         for (val selection : selections) {
             if (!check.charge(1))
                 return;
             switch (selection) {
-            case Field field                                           -> field(doc, field, parent, prefix, multiplier);
+            case Field field                                           ->
+                field(document, field, parent, prefix, multiplier);
             case Inline(var condition, var applications, var children) -> {
                 selectionDirectives(applications, "INLINE_FRAGMENT", prefix);
                 val target = condition.isEmpty() ? parent : condition;
                 if (!condition.isEmpty())
                     overlap(parent, target);
-                fragment(doc, children, target, prefix, multiplier);
+                fragment(document, children, target, prefix, multiplier);
             }
             case Spread(var name, var applications)                    -> {
                 selectionDirectives(applications, "FRAGMENT_SPREAD", prefix);
-                val fragment = doc.fragments().get(name).getFirst();
+                val fragment = document.fragments().get(name).getFirst();
                 directives(fragment.directives(), "FRAGMENT_DEFINITION");
                 overlap(parent, fragment.condition());
-                fragment(doc, fragment.selections(), fragment.condition(), prefix, multiplier);
+                fragment(document, fragment.selections(), fragment.condition(), prefix, multiplier);
             }
             }
         }
     }
 
-    private void fragment(Document doc, List<Selection> selections, String target, String prefix, long multiplier) {
+    private void fragment(Document document, List<Selection> selections, String target, String prefix,
+            long multiplier) {
         if (!check.ok())
             return;
         val previous = subscription;
@@ -495,27 +507,27 @@ final class Validation {
             val root = schema.root("subscription");
             subscription = possible(root, schema.type(root), target, schema.type(target));
         }
-        selections(doc, selections, target, prefix, multiplier);
+        selections(document, selections, target, prefix, multiplier);
         subscription = previous;
     }
 
-    private void selectionDirectives(List<Directive> dirs, String location, String prefix) {
+    private void selectionDirectives(List<Directive> applications, String location, String prefix) {
         if (subscription && prefix.isEmpty()) {
-            for (val d : dirs)
-                check.require(!"include".equals(d.name()) && !"skip".equals(d.name()), ERROR_OPERATION);
+            for (val directive : applications)
+                check.require(!"include".equals(directive.name()) && !"skip".equals(directive.name()), ERROR_OPERATION);
         }
-        directives(dirs, location);
+        directives(applications, location);
     }
 
-    private void field(Document doc, Field field, String parent, String prefix, long multiplier) {
+    private void field(Document document, Field field, String parent, String prefix, long multiplier) {
         selectionDirectives(field.directives(), "FIELD", prefix);
         val response = path(prefix, field.key());
         if (subscription && prefix.isEmpty()) {
             check.require(!field.name().startsWith("__"), ERROR_OPERATION);
             roots.add(field.key());
         }
-        val    before = check.work();
-        String type;
+        val          before = check.work();
+        final String type;
         if ("__typename".equals(field.name()) && field.arguments().isEmpty())
             type = "String!";
         else {
@@ -533,7 +545,7 @@ final class Validation {
         merging.enter(response, object, field, type, composite, check.work() - before);
         val copies = cost == null ? multiplier : cost.field(field, type, multiplier);
         if (check.ok() && composite)
-            selections(doc, field.children(), base(type), response, copies);
+            selections(document, field.children(), base(type), response, copies);
         merging.leave();
     }
 
@@ -554,8 +566,4 @@ final class Validation {
         check.require(false, ERROR_FRAGMENT);
     }
 
-    static boolean possible(String name, Type type, String target, Type condition) {
-        return name.equals(target) || type.members().contains(target)
-                || condition.isUnion() && condition.members().contains(name);
-    }
 }

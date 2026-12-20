@@ -17,19 +17,19 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.Value;
-import io.sapl.graphql.Document.*;
-import io.sapl.graphql.Lexer.Kind;
-import io.sapl.graphql.Lexer.Token;
-import lombok.val;
+import static io.sapl.api.model.Value.of;
+import static io.sapl.graphql.Check.*;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import static io.sapl.api.model.Value.of;
-import static io.sapl.graphql.Check.*;
+import io.sapl.api.model.Value;
+import io.sapl.graphql.Document.*;
+import io.sapl.graphql.Lexer.Kind;
+import io.sapl.graphql.Lexer.Token;
+import lombok.val;
 
 final class Parser {
     static final int           MAX_SELECTION_LEVELS = 32;
@@ -47,27 +47,19 @@ final class Parser {
         tokens     = new Lexer(source, check).tokens();
     }
 
-    private Token peek() {
-        return done() ? END : tokens.get(index);
-    }
-
     boolean done() {
         return !check.ok() || index >= tokens.size();
     }
 
-    private boolean at(String s) {
-        return peek().kind() != Kind.STRING && s.equals(peek().text());
-    }
-
-    boolean eat(String s) {
-        if (!at(s))
+    boolean eat(String token) {
+        if (!at(token))
             return false;
         index++;
         return true;
     }
 
-    void need(String s) {
-        check.require(eat(s), ERROR_SYNTAX);
+    void need(String token) {
+        check.require(eat(token), ERROR_SYNTAX);
     }
 
     boolean description() {
@@ -133,33 +125,6 @@ final class Parser {
         return kind;
     }
 
-    private List<Selection> selections(int level) {
-        if (!check.require(level <= MAX_SELECTION_LEVELS, ERROR_LIMIT))
-            return List.of();
-        need("{");
-        val result = new ArrayList<Selection>();
-        do {
-            result.add(eat("...") ? fragment(level) : field(level));
-        } while (check.ok() && !eat("}"));
-        return result;
-    }
-
-    private Selection fragment(int level) {
-        if (peek().kind() == Kind.NAME && !at("on"))
-            return new Spread(name(), directives(false));
-        val condition = eat("on") ? name() : "";
-        return new Inline(condition, directives(false), selections(level + 1));
-    }
-
-    private Field field(int level) {
-        val first = name();
-        val alias = eat(":") ? first : "";
-        val name  = alias.isEmpty() ? first : name();
-        val args  = arguments(false);
-        val dirs  = directives(false);
-        return new Field(name, alias, args, dirs, at("{") ? selections(level + 1) : List.of());
-    }
-
     Map<String, Input> inputs(boolean variables) {
         val result = new TreeMap<String, Input>();
         if (eat("(")) {
@@ -216,6 +181,41 @@ final class Parser {
             duplicates            = before;
         }
         return result;
+    }
+
+    private Token peek() {
+        return done() ? END : tokens.get(index);
+    }
+
+    private boolean at(String token) {
+        return peek().kind() != Kind.STRING && token.equals(peek().text());
+    }
+
+    private List<Selection> selections(int level) {
+        if (!check.require(level <= MAX_SELECTION_LEVELS, ERROR_LIMIT))
+            return List.of();
+        need("{");
+        val result = new ArrayList<Selection>();
+        do {
+            result.add(eat("...") ? fragment(level) : field(level));
+        } while (check.ok() && !eat("}"));
+        return result;
+    }
+
+    private Selection fragment(int level) {
+        if (peek().kind() == Kind.NAME && !at("on"))
+            return new Spread(name(), directives(false));
+        val condition = eat("on") ? name() : "";
+        return new Inline(condition, directives(false), selections(level + 1));
+    }
+
+    private Field field(int level) {
+        val first      = name();
+        val alias      = eat(":") ? first : "";
+        val name       = alias.isEmpty() ? first : name();
+        val arguments  = arguments(false);
+        val directives = directives(false);
+        return new Field(name, alias, arguments, directives, at("{") ? selections(level + 1) : List.of());
     }
 
     private Map<String, Literal> arguments(boolean constant) {

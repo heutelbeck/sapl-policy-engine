@@ -17,23 +17,24 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.*;
-import io.sapl.graphql.Document.*;
-import lombok.val;
-
-import java.math.BigDecimal;
-import java.util.*;
-
 import static io.sapl.api.model.Value.of;
 import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.Lexer.*;
 import static io.sapl.graphql.Output.MAX_EXPONENT_MAGNITUDE;
 import static io.sapl.graphql.Parser.MAX_VALUE_LEVELS;
-import static io.sapl.graphql.Validation.MAX_INPUT_LEVELS;
-import static io.sapl.graphql.Validation.numeric;
 import static io.sapl.graphql.Schema.builtin;
+import static io.sapl.graphql.Validation.MAX_INPUT_LEVELS;
+import static io.sapl.graphql.Validation.nullable;
+import static io.sapl.graphql.Validation.numeric;
 import static java.lang.Math.abs;
 import static java.nio.charset.StandardCharsets.UTF_8;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+import io.sapl.api.model.*;
+import io.sapl.graphql.Document.*;
+import lombok.val;
 
 final class Variables {
     private final Map<String, Literal> values = new TreeMap<>();
@@ -42,11 +43,11 @@ final class Variables {
     private int                        bytes;
     private int                        tokens;
 
-    Variables(Operation op, ObjectValue supplied, Schema schema, Check check) {
+    Variables(Operation operation, ObjectValue supplied, Schema schema, Check check) {
         this.schema = schema;
         this.check  = check;
         val raw = readObject(supplied, 0);
-        for (val entry : op.variables().entrySet()) {
+        for (val entry : operation.variables().entrySet()) {
             if (!check.ok())
                 return;
             val input    = entry.getValue();
@@ -57,6 +58,26 @@ final class Variables {
             else
                 values.put(name, coerce(provided, input.type(), 0));
         }
+    }
+
+    boolean included(List<Directive> directives) {
+        if (!check.charge(directives.size()))
+            return false;
+        for (val directive : directives) {
+            val skip = "skip".equals(directive.name());
+            if (skip || "include".equals(directive.name())) {
+                var condition = directive.arguments().get("if");
+                if (condition instanceof Variable(String name))
+                    condition = values.get(name);
+                if (skip == new Scalar(Value.TRUE).equals(condition))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    Map<String, Literal> arguments(Map<String, Literal> arguments) {
+        return resolveFields(arguments, 0);
     }
 
     // Count the entire transport map, including entries not declared by this operation.
@@ -124,7 +145,7 @@ final class Variables {
             check.require(!type.endsWith("!"), ERROR_VARIABLE);
             return value;
         }
-        val name = type.endsWith("!") ? type.substring(0, type.length() - 1) : type;
+        val name = nullable(type);
         if (name.startsWith("["))
             return coerceList(value, name.substring(1, name.length() - 1), level + 1);
         if (builtin(name))
@@ -156,9 +177,9 @@ final class Variables {
 
     private Literal scalar(Literal value, String name) {
         return switch (value) {
-        case Numeric n                      -> {
-            check.require(numeric(n, name, check), ERROR_VARIABLE);
-            val number = "-0".equals(n.text()) ? new Numeric("0") : n;
+        case Numeric literal                -> {
+            check.require(numeric(literal, name, check), ERROR_VARIABLE);
+            val number = "-0".equals(literal.text()) ? new Numeric("0") : literal;
             yield "ID".equals(name) ? new Scalar(of(number.text())) : number;
         }
         case Scalar(TextValue(String text)) -> {
@@ -193,26 +214,6 @@ final class Variables {
                 result.put(entry.getKey(), coerce(value, field.type(), level + 1));
         }
         return new Fields(result);
-    }
-
-    boolean included(List<Directive> directives) {
-        if (!check.charge(directives.size()))
-            return false;
-        for (val directive : directives) {
-            val skip = "skip".equals(directive.name());
-            if (skip || "include".equals(directive.name())) {
-                var condition = directive.arguments().get("if");
-                if (condition instanceof Variable(String name))
-                    condition = values.get(name);
-                if (skip == new Scalar(Value.TRUE).equals(condition))
-                    return false;
-            }
-        }
-        return true;
-    }
-
-    Map<String, Literal> arguments(Map<String, Literal> args) {
-        return resolveFields(args, 0);
     }
 
     private Map<String, Literal> resolveFields(Map<String, Literal> fields, int level) {

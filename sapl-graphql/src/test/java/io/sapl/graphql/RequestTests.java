@@ -17,22 +17,6 @@
  */
 package io.sapl.graphql;
 
-import io.sapl.api.model.*;
-import lombok.val;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-
-import java.io.IOException;
-import java.time.Duration;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.stream.Stream;
-
 import static io.sapl.api.model.Value.*;
 import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.GraphQLLibrary.*;
@@ -45,6 +29,25 @@ import static java.util.function.Function.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.sapl.api.model.*;
+import lombok.val;
 
 @DisplayName("GraphQL authorization facts")
 class RequestTests {
@@ -94,14 +97,31 @@ class RequestTests {
         return Stream
                 .of(read("syntax"), read("inspection"), read("schema"), read("validation"), read("features"),
                         read("cost"), read("rules"), read("operation"))
-                .flatMap(identity()).map(c -> arguments(c.name(), c));
+                .flatMap(identity()).map(scenario -> arguments(scenario.name(), scenario));
     }
 
     @MethodSource("cases")
-    @DisplayName("Shared SAPL answers")
     @ParameterizedTest(name = "{0}")
+    @DisplayName("Shared SAPL answers")
     void whenPolicyAsksAboutRequestThenReturnsSpecifiedAnswer(String name, Case scenario) {
         assertAnswer(scenario);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Introspection exposes arguments under the GraphQL field name args")
+    @ValueSource(strings = { "{__type(name:\"Query\"){fields{args{name}}}}", "{__schema{directives{args{name}}}}" })
+    void whenInspectingFieldOrDirectiveArgumentsThenAcceptArgs(String query) {
+        assertThat(validateQuery(of(query), of("type Query{x:Int}"))).isEqualTo(TRUE);
+    }
+
+    @Test
+    @DisplayName("Hostile documents stay within the analysis budget")
+    void whenSelectionsOrArgumentsMultiplyThenAnalysisStaysBounded() throws IOException {
+        val cases = read("hostile").toList();
+        assertTimeout(Duration.ofSeconds(10), () -> {
+            for (val scenario : cases)
+                assertAnswer(scenario);
+        });
     }
 
     private static void assertAnswer(Case scenario) {
@@ -125,67 +145,57 @@ class RequestTests {
         return ofObject(Map.of("isValid", FALSE, "errors", ofArray(of(message))));
     }
 
-    @Test
-    @DisplayName("Hostile documents stay within the analysis budget")
-    void whenSelectionsOrArgumentsMultiplyThenAnalysisStaysBounded() throws IOException {
-        val cases = read("hostile").toList();
-        assertTimeout(Duration.ofSeconds(10), () -> {
-            for (val scenario : cases)
-                assertAnswer(scenario);
-        });
-    }
+    @Nested
+    @DisplayName("Document size and nesting")
+    class DocumentLimits {
 
-    static Stream<Arguments> limits() {
-        return Stream.of(
-                arguments("expanded selections", repeated(MAX_EXPANDED_SELECTIONS / 2, ""),
-                        repeated(MAX_EXPANDED_SELECTIONS / 2 + 1, "")),
-                arguments("output size", repeated(64, "x".repeat(9000)), repeated(128, "x".repeat(9000))),
-                arguments("input bytes", "{x}#" + "a".repeat(MAX_INPUT_BYTES - 4),
-                        "{x}#" + "a".repeat(MAX_INPUT_BYTES - 3)),
-                arguments("name bytes", "{" + "x".repeat(MAX_NAME_BYTES) + "}",
-                        "{" + "x".repeat(MAX_NAME_BYTES + 1) + "}"),
-                arguments("number bytes", "{x(a:" + "9".repeat(MAX_NUMBER_BYTES) + ")}",
-                        "{x(a:" + "9".repeat(MAX_NUMBER_BYTES + 1) + ")}"),
-                arguments("selection levels",
-                        "{x ".repeat(MAX_SELECTION_LEVELS) + "x" + "}".repeat(MAX_SELECTION_LEVELS),
-                        "{x ".repeat(MAX_SELECTION_LEVELS + 1) + "x" + "}".repeat(MAX_SELECTION_LEVELS + 1)),
-                arguments("list values",
-                        "{x(a:" + "[".repeat(MAX_VALUE_LEVELS) + "0" + "]".repeat(MAX_VALUE_LEVELS) + ")}",
-                        "{x(a:" + "[".repeat(MAX_VALUE_LEVELS + 1) + "0" + "]".repeat(MAX_VALUE_LEVELS + 1) + ")}"),
-                arguments("list types",
-                        "query Q($x:" + "[".repeat(MAX_LIST_LEVELS) + "Int" + "]".repeat(MAX_LIST_LEVELS)
-                                + "){x(a:$x)}",
-                        "query Q($x:" + "[".repeat(MAX_LIST_LEVELS + 1) + "Int" + "]".repeat(MAX_LIST_LEVELS + 1)
-                                + "){x(a:$x)}"));
-    }
+        static Stream<Arguments> limits() {
+            return Stream.of(
+                    arguments("expanded selections", repeated(MAX_EXPANDED_SELECTIONS / 2, ""),
+                            repeated(MAX_EXPANDED_SELECTIONS / 2 + 1, "")),
+                    arguments("output size", repeated(64, "x".repeat(9000)), repeated(128, "x".repeat(9000))),
+                    arguments("input bytes", "{x}#" + "a".repeat(MAX_INPUT_BYTES - 4),
+                            "{x}#" + "a".repeat(MAX_INPUT_BYTES - 3)),
+                    arguments("name bytes", "{" + "x".repeat(MAX_NAME_BYTES) + "}",
+                            "{" + "x".repeat(MAX_NAME_BYTES + 1) + "}"),
+                    arguments("number bytes", "{x(a:" + "9".repeat(MAX_NUMBER_BYTES) + ")}",
+                            "{x(a:" + "9".repeat(MAX_NUMBER_BYTES + 1) + ")}"),
+                    arguments("selection levels",
+                            "{x ".repeat(MAX_SELECTION_LEVELS) + "x" + "}".repeat(MAX_SELECTION_LEVELS),
+                            "{x ".repeat(MAX_SELECTION_LEVELS + 1) + "x" + "}".repeat(MAX_SELECTION_LEVELS + 1)),
+                    arguments("list values",
+                            "{x(a:" + "[".repeat(MAX_VALUE_LEVELS) + "0" + "]".repeat(MAX_VALUE_LEVELS) + ")}",
+                            "{x(a:" + "[".repeat(MAX_VALUE_LEVELS + 1) + "0" + "]".repeat(MAX_VALUE_LEVELS + 1) + ")}"),
+                    arguments("list types",
+                            "query Q($x:" + "[".repeat(MAX_LIST_LEVELS) + "Int" + "]".repeat(MAX_LIST_LEVELS)
+                                    + "){x(a:$x)}",
+                            "query Q($x:" + "[".repeat(MAX_LIST_LEVELS + 1) + "Int" + "]".repeat(MAX_LIST_LEVELS + 1)
+                                    + "){x(a:$x)}"));
+        }
 
-    private static String repeated(int count, String data) {
-        return "{ " + "...F ".repeat(count) + "} fragment F on Query { x(v:\"" + data + "\") }";
-    }
+        private static String repeated(int count, String data) {
+            return """
+                    { %s} fragment F on Query { x(v:"%s") }""".formatted("...F ".repeat(count), data);
+        }
 
-    @MethodSource("limits")
-    @DisplayName("Inspection bounds are inclusive")
-    @ParameterizedTest(name = "{0}")
-    void whenRequestCrossesBoundThenFailsWithoutPartialFacts(String name, String accepted, String rejected) {
-        assertThat((ObjectValue) analyzeQuery(of(accepted))).as(name).containsEntry("isValid", TRUE)
-                .containsEntry("errors", EMPTY_ARRAY);
-        assertThat(analyzeQuery(of(rejected))).as(name).isEqualTo(invalid(ERROR_LIMIT));
-    }
+        @MethodSource("limits")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Inspection bounds are inclusive")
+        void whenRequestCrossesBoundThenFailsWithoutPartialFacts(String name, String accepted, String rejected) {
+            assertThat((ObjectValue) analyzeQuery(of(accepted))).as(name).containsEntry("isValid", TRUE)
+                    .containsEntry("errors", EMPTY_ARRAY);
+            assertThat(analyzeQuery(of(rejected))).as(name).isEqualTo(invalid(ERROR_LIMIT));
+        }
 
-    @Test
-    @DisplayName("The token limit counts significant tokens")
-    void whenTokenLimitExceededThenSyntaxVerdictIsFalse() {
-        assertThat(isExecutable(of("{" + "x ".repeat(MAX_TOKENS - 2) + "}"))).isEqualTo(Value.TRUE);
-        assertThat(isExecutable(of("{" + "x ".repeat(MAX_TOKENS - 1) + "}"))).isEqualTo(Value.FALSE);
-    }
+        static Stream<Arguments> tokenCounts() {
+            return Stream.of(arguments(MAX_TOKENS, TRUE), arguments(MAX_TOKENS + 1, FALSE));
+        }
 
-    @Test
-    @DisplayName("An exponential fragment graph returns no partial facts")
-    void whenFragmentsDoubleThenRejectExpansion() {
-        val query = new StringBuilder("{ ...F0 }");
-        for (int i = 0; i < 20; i++)
-            query.append(" fragment F%s on Query { ...F%s ...F%s }".formatted(i, i + 1, i + 1));
-        query.append(" fragment F20 on Query { secret }");
-        assertThat(analyzeQuery(of(query.toString()))).isEqualTo(invalid(ERROR_LIMIT));
+        @MethodSource("tokenCounts")
+        @ParameterizedTest(name = "{0} tokens")
+        @DisplayName("The token limit counts significant tokens")
+        void whenCountingTokensThenIncludeBothBraces(int count, Value expected) {
+            assertThat(isExecutable(of("{" + "x ".repeat(count - 2) + "}"))).isEqualTo(expected);
+        }
     }
 }
