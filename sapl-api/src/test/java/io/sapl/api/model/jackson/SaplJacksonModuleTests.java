@@ -395,6 +395,18 @@ class SaplJacksonModuleTests {
     }
 
     @Test
+    @DisplayName("JSON lists subscriptions in insertion order")
+    void whenSerializingMultiSubscriptionThenWriteMembersInInsertionOrder() {
+        val subscriptions = new MultiAuthorizationSubscription()
+                .addAuthorizationSubscription("b", "alice", "read", "file")
+                .addAuthorizationSubscription("a", "alice", "write", "file");
+
+        val json = mapper.writeValueAsBytes(subscriptions);
+
+        assertThat(mapper.readTree(json).propertyNames()).containsExactly("b", "a");
+    }
+
+    @Test
     @DisplayName("when round tripping multi subscription then preserved")
     void whenRoundTrippingMultiSubscriptionThenPreserved() throws JacksonException {
         val original = new MultiAuthorizationSubscription()

@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import io.sapl.api.model.ValueJsonMarshaller;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -57,11 +58,13 @@ import io.rsocket.core.RSocketServer;
 import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.rsocket.util.DefaultPayload;
+import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.IdentifiableAuthorizationSubscription;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
@@ -132,6 +135,24 @@ class SubscriptionSecretsSealingTests {
                 assertSealedTo(identifiable.subscription().secrets().expose(), original.secrets().expose());
             });
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(PayloadFormat.class)
+    @DisplayName("Sealed RSocket requests carry subscriptions in insertion order")
+    void whenWritingSealedSubscriptionsThenPreserveInsertionOrder(PayloadFormat format) throws IOException {
+        val subscriptions = new MultiAuthorizationSubscription().addSubscription("b", subscription(SECRETS))
+                .addSubscription("a", subscription(Value.EMPTY_OBJECT));
+        val sealed        = SubscriptionSealing.to(KEY).seal(subscriptions);
+
+        val payload  = format.write(sealed);
+        val received = switch (format) {
+                     case BINARY   -> SaplBinaryCodec.readMultiAuthorizationSubscription(payload, subscriptions.size());
+                     case PROTOBUF -> SaplProtobufCodec.readMultiAuthorizationSubscription(payload);
+                     };
+
+        assertThat(received).extracting(IdentifiableAuthorizationSubscription::subscriptionId).containsExactly("b",
+                "a");
     }
 
     @ParameterizedTest(name = "{0}")

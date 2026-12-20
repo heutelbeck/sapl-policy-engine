@@ -17,8 +17,8 @@
  */
 package io.sapl.api.pdp;
 
-import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -36,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  * A container for multiple authorization subscriptions, each identified by a
  * unique ID. This enables batch authorization requests where multiple access
  * control decisions can be requested and correlated with their subscriptions.
+ * Iteration and serialization preserve the order in which subscriptions were added.
  * <p>
  * Example usage:
  *
@@ -58,7 +59,7 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
     static final String ERROR_FIELD_CANNOT_BE_UNDEFINED   = "%s cannot be undefined.";
     static final String ERROR_SUBSCRIPTION_ID_BLANK       = "Subscription ID must not be empty or blank.";
 
-    private final Map<String, AuthorizationSubscription> subscriptions = new HashMap<>();
+    private final Map<String, AuthorizationSubscription> subscriptions = new LinkedHashMap<>();
 
     /**
      * Adds an authorization subscription with the given ID.
