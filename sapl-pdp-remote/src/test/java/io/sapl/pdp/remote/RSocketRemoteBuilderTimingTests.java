@@ -97,6 +97,22 @@ class RSocketRemoteBuilderTimingTests {
                 RSocketRemotePolicyDecisionPoint::getMaxBackOffMillis);
     }
 
+    static Stream<Arguments> invalidKeepAlive() {
+        val tiny = Duration.ofNanos(500000);
+        return Stream.of(arguments(tiny, SHORT_TIMEOUT), arguments(SHORT_TIMEOUT, tiny),
+                arguments(SHORT_TIMEOUT, TOO_LONG), arguments(TOO_LONG, TOO_LONG),
+                arguments(SHORT_TIMEOUT, Duration.ofMillis(10)));
+    }
+
+    @MethodSource("invalidKeepAlive")
+    @ParameterizedTest(name = "{0} with lifetime {1}")
+    @DisplayName("Keepalive times must fit the wire and allow a heartbeat")
+    void whenKeepAliveCannotWorkThenRejectConfiguration(Duration interval, Duration lifetime) {
+        val builder = RSocketRemotePolicyDecisionPoint.builder().secure();
+        assertThatThrownBy(() -> builder.keepAlive(interval, lifetime)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(RSocketRemotePolicyDecisionPoint.ERROR_INVALID_KEEP_ALIVE.formatted(Integer.MAX_VALUE));
+    }
+
     static Stream<Arguments> invalidSettings() {
         val backoffMessage = ERROR_INVALID_BACKOFF.formatted(Integer.MAX_VALUE);
         val timeoutMessage = ERROR_INVALID_TIMEOUT.formatted(Integer.MAX_VALUE);

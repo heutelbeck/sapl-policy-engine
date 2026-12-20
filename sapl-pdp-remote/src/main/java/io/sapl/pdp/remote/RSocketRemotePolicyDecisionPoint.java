@@ -122,6 +122,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     static final String ERROR_INSECURE_TRANSPORT                         = "Refusing to connect to the remote PDP over a plaintext RSocket connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...), connect over a unix domain socket with socketPath(...), or explicitly accept the risk with allowInsecureTransport().";
     static final String ERROR_INVALID_BACKOFF                            = "The first backoff must be at least 1 ms, and the maximum backoff must be at least the first and at most %d ms.";
     static final String ERROR_INVALID_CONNECTIONS                        = "The number of connections must be at least 1.";
+    static final String ERROR_INVALID_KEEP_ALIVE                         = "Keepalive and lifetime must be between 1 ms and %d ms and the lifetime must be at least the keepalive interval.";
     static final String ERROR_INVALID_TIMEOUT                            = "The timeout must be between 1 ms and %d ms.";
     static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
     static final String ERROR_RSOCKET_CONNECTION                         = "The RSocket connection failed ({}).";
@@ -643,8 +644,13 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * @param maxLifeTime how long to allow between KEEPALIVE frames from
          * the remote end before assuming connectivity is lost
          * @return this builder
+         * @throws IllegalArgumentException if either duration is outside the wire range or the lifetime is shorter
          */
         public Builder keepAlive(Duration keepAlive, Duration maxLifeTime) {
+            if (!isPositiveIntMillis(keepAlive) || !isPositiveIntMillis(maxLifeTime)
+                    || maxLifeTime.compareTo(keepAlive) < 0) {
+                throw new IllegalArgumentException(ERROR_INVALID_KEEP_ALIVE.formatted(Integer.MAX_VALUE));
+            }
             this.keepAlive   = keepAlive;
             this.maxLifeTime = maxLifeTime;
             return this;
