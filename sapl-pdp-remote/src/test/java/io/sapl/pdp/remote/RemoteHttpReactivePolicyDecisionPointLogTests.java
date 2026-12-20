@@ -24,6 +24,9 @@ import ch.qos.logback.core.read.ListAppender;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import lombok.val;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -35,9 +38,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
@@ -46,8 +52,11 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class RemoteHttpReactivePolicyDecisionPointLogTests {
 
@@ -215,6 +224,40 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
             assertThat(allLogMessages()).as("Full error body should not appear in log output")
                     .noneMatch(msg -> msg.contains(longBody));
         }
+    }
+
+    private static Stream<Arguments> invalidStreams() {
+        val nested       = Value.ofObject(Map.of("field", Value.error(SECRET_VALUE)));
+        val subscription = new AuthorizationSubscription(Value.of(SUBJECT), Value.of(ACTION), Value.of(RESOURCE),
+                Value.UNDEFINED, nested);
+        val multi        = new MultiAuthorizationSubscription().addSubscription("id", subscription);
+        return Stream.of(streamCase("single", pdp -> pdp.decide(subscription), AuthorizationDecision.INDETERMINATE),
+                streamCase("identified", pdp -> pdp.decide(multi), IdentifiableAuthorizationDecision.INDETERMINATE),
+                streamCase("bundled", pdp -> pdp.decideAll(multi), MultiAuthorizationDecision.indeterminate()));
+    }
+
+    private static <T> Arguments streamCase(String name,
+            Function<RemoteHttpReactivePolicyDecisionPoint, Flux<T>> decide, T indeterminate) {
+        return arguments(name, decide, indeterminate);
+    }
+
+    @Timeout(10)
+    @MethodSource("invalidStreams")
+    @ParameterizedTest(name = "{0} stream")
+    @DisplayName("An unencodable subscription fails closed once without reconnecting")
+    <T> void whenEncodingFailsThenStreamDoesNotRetry(String name,
+            Function<RemoteHttpReactivePolicyDecisionPoint, Flux<T>> decide, T indeterminate) {
+        val pdp = createPdpWithBasicAuth("user", "pass");
+        pdp.setMaxRetries(2);
+        val stream = decide.apply(pdp);
+        logAppender.list.clear();
+
+        StepVerifier.create(stream).expectNext(indeterminate)
+                .expectErrorSatisfies(error -> assertThat(error).hasRootCauseInstanceOf(IllegalArgumentException.class))
+                .verify();
+
+        assertThat(server.getRequestCount()).isZero();
+        assertThat(logAppender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.ERROR);
     }
 
     @Nested

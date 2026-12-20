@@ -137,8 +137,8 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     }
 
     private Retry createRetrySpec(AtomicLong consecutiveFailures) {
-        return RemotePdpRetry.createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis,
-                maxBackOffMillis);
+        return RemotePdpRetry.createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis, maxBackOffMillis,
+                ignored -> true);
     }
 
     @Override

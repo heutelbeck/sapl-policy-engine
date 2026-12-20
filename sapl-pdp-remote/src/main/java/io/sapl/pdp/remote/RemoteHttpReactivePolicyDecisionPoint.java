@@ -20,6 +20,7 @@ package io.sapl.pdp.remote;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.Serial;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import io.sapl.api.SaplVersion;
@@ -35,7 +36,13 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
+import org.springframework.core.codec.EncodingException;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.util.MimeType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
@@ -99,6 +106,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static final String MULTI_DECIDE_ALL_ONCE = "/api/pdp/multi-decide-all-once";
 
     static final String         ERROR_AUTH_FAILED                   = "PDP authentication failed (HTTP {}). Check credentials configuration.";
+    static final String         ERROR_ENCODE_SUBSCRIPTION           = "Failed to encode the authorization subscription.";
     static final String         ERROR_HTTP_STATUS                   = "PDP returned HTTP {}.";
     static final String         ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
     static final String         ERROR_STREAM_FAILED                 = "PDP communication failed ({}).";
@@ -190,7 +198,19 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static ExchangeStrategies saplExchangeStrategies() {
         val mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
         return ExchangeStrategies.builder().codecs(configurer -> {
-            configurer.defaultCodecs().jacksonJsonEncoder(new JacksonJsonEncoder(mapper));
+            configurer.defaultCodecs().jacksonJsonEncoder(new JacksonJsonEncoder(mapper) {
+                @Override
+                public @NonNull DataBuffer encodeValue(@NonNull Object value, @NonNull DataBufferFactory bufferFactory,
+                        @NonNull ResolvableType valueType, @Nullable MimeType mimeType,
+                        @Nullable Map<String, Object> hints) {
+                    try {
+                        return super.encodeValue(value, bufferFactory, valueType, mimeType, hints);
+                    } catch (RuntimeException error) {
+                        // SAPL serializers can throw plain IllegalArgumentException, also used by the transport.
+                        throw new EncodingException(ERROR_ENCODE_SUBSCRIPTION, error);
+                    }
+                }
+            });
             configurer.defaultCodecs().jacksonJsonDecoder(new JacksonJsonDecoder(mapper));
         }).build();
     }
@@ -308,7 +328,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     }
 
     private Retry createRetrySpec(AtomicLong consecutiveFailures) {
-        return RemotePdpRetry.createRetrySpec(consecutiveFailures, maxRetries, firstBackoffMillis, maxBackOffMillis);
+        return RemotePdpRetry.createRetrySpec(consecutiveFailures, maxRetries, firstBackoffMillis, maxBackOffMillis,
+                error -> !(error instanceof EncodingException));
     }
 
     private void logStreamError(Throwable error) {

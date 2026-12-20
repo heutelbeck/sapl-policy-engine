@@ -7,3 +7,4 @@
 - GraphQL pagination limits now recognize argument names such as `FIRST` regardless of the JVM locale.
 - The remote HTTP PDP client now uses UTF-8 for Basic authentication so usernames and passwords with non-ASCII characters work with SAPL Node.
 - Remote PDP client logs now omit exception messages and stack traces that could expose subscriptions, secrets, credentials, URLs or response data.
+- Remote HTTP decision streams now return an indeterminate decision and stop retrying when a subscription cannot be encoded.

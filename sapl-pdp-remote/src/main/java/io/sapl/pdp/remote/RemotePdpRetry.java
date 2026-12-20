@@ -20,6 +20,7 @@ package io.sapl.pdp.remote;
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -40,13 +41,13 @@ class RemotePdpRetry {
 
     static final int RETRY_ESCALATION_THRESHOLD = 5;
 
-    // Every error retries so the stream stays alive emitting INDETERMINATE and
-    // recovers when the
-    // dependency returns. A "permanent" auth error may just be an IdP lagging a
-    // rotated credential.
+    // Authentication can recover after credential rotation. Local encoding errors cannot.
     static Retry createRetrySpec(AtomicLong consecutiveFailures, long maxRetries, int firstBackoffMillis,
-            int maxBackOffMillis) {
+            int maxBackOffMillis, Predicate<Throwable> retryable) {
         return Retry.from(retrySignals -> retrySignals.concatMap(retrySignal -> {
+            if (!retryable.test(retrySignal.failure())) {
+                return Mono.error(retrySignal.failure());
+            }
             val attempt = consecutiveFailures.incrementAndGet();
             if (attempt > maxRetries) {
                 return Mono.error(retrySignal.failure());
