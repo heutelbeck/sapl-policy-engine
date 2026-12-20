@@ -109,7 +109,7 @@
 		<antlr.version>4.13.2</antlr.version>
 		<pf4j.version>3.16.1</pf4j.version>
 		<okhttp.version>5.5.1</okhttp.version>
-		<scalar.version>0.13.0</scalar.version>
+		<scalar.version>0.13.2</scalar.version>
 		<vaadin.version>25.4.0</vaadin.version>
 		<picocli.version>4.7.7</picocli.version>
 		<lombok.version>1.18.48</lombok.version>
@@ -120,10 +120,10 @@
 		<jspecify.version>1.0.1</jspecify.version>
 		<protobuf.version>4.37.0</protobuf.version>
 		<flexmark.version>0.64.8</flexmark.version>
-		<springdoc.version>3.2.1</springdoc.version>
+		<springdoc.version>3.3.0</springdoc.version>
 		<jsqlparser.version>5.4</jsqlparser.version>
 		<slf4j-test.version>3.0.3</slf4j-test.version>
-		<springboot.version>4.2.0</springboot.version>
+		<springboot.version>4.2.1</springboot.version>
 		<jackson-dataformat-toml.version>3.2.4</jackson-dataformat-toml.version>
 		<jackson-dataformat-csv.version>3.2.4</jackson-dataformat-csv.version>
 		<commons-io.version>2.22.0</commons-io.version>
