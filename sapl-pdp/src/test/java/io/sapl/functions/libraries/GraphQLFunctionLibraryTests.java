@@ -469,6 +469,26 @@ class GraphQLFunctionLibraryTests {
                 arguments("query { investigator(id: \"1\") { name sanity } }", "{}", 2, "no weights"));
     }
 
+    @ParameterizedTest(name = "Weight {0}, depth {1}, complexity {2}")
+    @DisplayName("Weighted complexity counts large whole numbers exactly")
+    @CsvSource({ "2147483647, 1, 2147483649", "2, 2147483648, 4294967298",
+            "9223372036854775808, 1, 9223372036854775810", "0, 0, 0", "3.00, 2.0, 7", "1E1000, 0, 1E1000" })
+    void whenComplexityFitsThenReturnExactTotal(BigDecimal weight, BigDecimal depth, BigDecimal expected) {
+        assertThat(weightedComplexity(weight, depth)).isEqualTo(Value.of(expected));
+    }
+
+    @ParameterizedTest(name = "Weight {0}, depth {1}")
+    @DisplayName("Invalid costs and totals outside the SAPL number range yield an error")
+    @CsvSource({ "-1, 1", "1.5, 1", "1, -1", "1, 2.5", "1E1000, 1" })
+    void whenComplexityIsInvalidThenReturnError(BigDecimal weight, BigDecimal depth) {
+        assertThat(weightedComplexity(weight, depth)).isInstanceOf(ErrorValue.class);
+    }
+
+    private static Value weightedComplexity(BigDecimal weight, BigDecimal depth) {
+        val parsed = Value.ofObject(Map.of("fields", Value.ofArray(Value.of("x")), "depth", Value.of(depth)));
+        return GraphQLFunctionLibrary.complexity(parsed, Value.ofObject(Map.of("x", Value.of(weight))));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideComplexityEdgeCases")
     void whenCalculateComplexityWithEdgeCasesThenHandlesGracefully(String parsedJson, String weightsJson,
