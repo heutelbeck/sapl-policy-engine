@@ -168,6 +168,8 @@
 
 ### Java API
 
+- A PDP configuration no longer advertises support for Java object serialization.
+
 - On the HTTP PDP client, `setBackoffMillis(first, max)` replaces `setFirstBackoffMillis` and `setMaxBackOffMillis`. Both delays must be between 1 and 2147483647 ms. The first delay must not exceed the maximum. The Spring Boot starter now accepts a first delay above 60 s when the configured maximum allows it.
 - The Spring Boot starter needs Spring Boot 4.2. An application on Spring Boot 4.1 has to move to 4.2 with SAPL 5.0.
 - The Spring Boot starter now defaults to RSocket with TLS over TCP and plaintext over Unix domain sockets. For an HTTP or HTTPS URL, set `io.sapl.pdp.remote.type=http`. Plaintext RSocket over TCP requires both `io.sapl.pdp.remote.tls=false` and `io.sapl.pdp.remote.allow-insecure-transport=true`.
@@ -187,6 +189,8 @@
 - A function library with functions of one name that a call could not tell apart is refused: two functions with the same number of parameters before any variable arguments, and two functions that both take variable arguments. Before, the library was loaded and such a call was an error.
 
 ## Fixes and improvements
+
+- Each PDP configuration keeps an immutable copy of its policy documents. Changes to the original list cannot alter a delivered configuration.
 
 - Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.
 - A failed token request no longer reports the identity provider response as a rejection by the PDP.
