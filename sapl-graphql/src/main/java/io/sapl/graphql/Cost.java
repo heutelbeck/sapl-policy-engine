@@ -93,8 +93,12 @@ final class Cost {
 
     Value result() {
         val result = check.status();
+        addTo(result);
+        return ofObject(result);
+    }
+
+    void addTo(Map<String, Value> result) {
         result.put("bounded", of(bounded));
         result.put("nodes", bounded ? of(nodes) : NULL);
-        return ofObject(result);
     }
 }

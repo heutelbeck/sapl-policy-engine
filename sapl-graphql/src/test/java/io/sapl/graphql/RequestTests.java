@@ -48,6 +48,17 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("GraphQL authorization facts")
 class RequestTests {
+    private static final Map<String, String> MESSAGES = Map.ofEntries(
+            Map.entry("ERROR_BUILTIN_DIRECTIVE", ERROR_BUILTIN_DIRECTIVE),
+            Map.entry("ERROR_BUILTIN_SCALAR", ERROR_BUILTIN_SCALAR), Map.entry("ERROR_DIRECTIVE", ERROR_DIRECTIVE),
+            Map.entry("ERROR_DIRECTIVE_LOCATION", ERROR_DIRECTIVE_LOCATION),
+            Map.entry("ERROR_DUPLICATE", ERROR_DUPLICATE), Map.entry("ERROR_FIELD", ERROR_FIELD),
+            Map.entry("ERROR_FRAGMENT", ERROR_FRAGMENT), Map.entry("ERROR_INPUT", ERROR_INPUT),
+            Map.entry("ERROR_INTROSPECTION_TYPE", ERROR_INTROSPECTION_TYPE), Map.entry("ERROR_LIMIT", ERROR_LIMIT),
+            Map.entry("ERROR_NUMBER", ERROR_NUMBER), Map.entry("ERROR_OPERATION", ERROR_OPERATION),
+            Map.entry("ERROR_SCHEMA", ERROR_SCHEMA), Map.entry("ERROR_SYNTAX", ERROR_SYNTAX),
+            Map.entry("ERROR_VARIABLE", ERROR_VARIABLE), Map.entry("ERROR_WEIGHTS", ERROR_WEIGHTS));
+
     record Case(String name, String function, List<Value> parameters, String expected) {
         TextValue source() {
             return (TextValue) parameters.getFirst();
@@ -55,14 +66,16 @@ class RequestTests {
 
         Value evaluate() {
             return switch (function) {
-            case "graphql.isExecutable"  -> isExecutable(parameters.getFirst());
-            case "graphql.analyzeQuery"  ->
+            case "graphql.isExecutable"     -> isExecutable(parameters.getFirst());
+            case "graphql.analyzeQuery"     ->
                 parameters.size() == 1 ? analyzeQuery(source()) : analyzeQuery(source(), (TextValue) parameters.get(1));
-            case "graphql.validateQuery" -> validateQuery(parameters.getFirst(), parameters.get(1));
-            case "graphql.parseSchema"   -> parseSchema(source());
-            case "graphql.complexity"    ->
+            case "graphql.analyzeOperation" -> analyzeOperation(source(), parameters.get(1),
+                    (ObjectValue) parameters.get(2), (TextValue) parameters.get(3));
+            case "graphql.validateQuery"    -> validateQuery(parameters.getFirst(), parameters.get(1));
+            case "graphql.parseSchema"      -> parseSchema(source());
+            case "graphql.complexity"       ->
                 complexity(source(), (TextValue) parameters.get(1), (ObjectValue) parameters.get(2));
-            default                      -> throw new AssertionError(function);
+            default                         -> throw new AssertionError(function);
             };
         }
     }
@@ -80,8 +93,10 @@ class RequestTests {
     }
 
     static Stream<Arguments> cases() throws IOException {
-        return Stream.of(read("syntax"), read("inspection"), read("schema"), read("validation"), read("features"),
-                read("cost")).flatMap(identity()).map(c -> arguments(c.name(), c));
+        return Stream
+                .of(read("syntax"), read("inspection"), read("schema"), read("validation"), read("features"),
+                        read("cost"), read("rules"), read("operation"))
+                .flatMap(identity()).map(c -> arguments(c.name(), c));
     }
 
     @MethodSource("cases")
@@ -105,22 +120,7 @@ class RequestTests {
     }
 
     private static Value message(Value code) {
-        return of(switch (((TextValue) code).value()) {
-        case "ERROR_DIRECTIVE"   -> ERROR_DIRECTIVE;
-        case "ERROR_DUPLICATE"   -> ERROR_DUPLICATE;
-        case "ERROR_FIELD"       -> ERROR_FIELD;
-        case "ERROR_FRAGMENT"    -> ERROR_FRAGMENT;
-        case "ERROR_INPUT"       -> ERROR_INPUT;
-        case "ERROR_LIMIT"       -> ERROR_LIMIT;
-        case "ERROR_NUMBER"      -> ERROR_NUMBER;
-        case "ERROR_OPERATION"   -> ERROR_OPERATION;
-        case "ERROR_SCHEMA"      -> ERROR_SCHEMA;
-        case "ERROR_SYNTAX"      -> ERROR_SYNTAX;
-        case "ERROR_UNSUPPORTED" -> ERROR_UNSUPPORTED;
-        case "ERROR_VARIABLE"    -> ERROR_VARIABLE;
-        case "ERROR_WEIGHTS"     -> ERROR_WEIGHTS;
-        default                  -> throw new AssertionError(code);
-        });
+        return of(requireNonNull(MESSAGES.get(((TextValue) code).value())));
     }
 
     static Value invalid(String message) {

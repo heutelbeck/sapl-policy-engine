@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.Value.of;
@@ -99,11 +100,30 @@ class BoundTests {
     }
 
     @Test
+    @DisplayName("An undefined operation name selects the only operation")
+    void whenNameIsUndefinedThenSelectSingleOperation() {
+        val query  = of("query Q{x}");
+        val schema = of("type Query{x:Int}");
+        assertThat(analyzeOperation(query, Value.UNDEFINED, Value.EMPTY_OBJECT, schema))
+                .isEqualTo(analyzeOperation(query, Value.NULL, Value.EMPTY_OBJECT, schema));
+    }
+
+    @Test
+    @DisplayName("Ignored variable values still consume the request byte budget")
+    void whenVariablesExceedByteLimitThenNoPartialFactsAreReturned() {
+        val supplied = Value.ofObject(Map.of("v", of("x".repeat(MAX_INPUT_BYTES))));
+        assertThat(analyzeOperation(of("{x}"), Value.NULL, supplied, of("type Query{x:Int}")))
+                .isEqualTo(invalid(ERROR_LIMIT));
+    }
+
+    @Test
     @DisplayName("Invalid Java inputs are reported as values")
     void whenArgumentsAreMissingOrMalformedThenReject() {
         assertThat(List.of(isExecutable(null), validateQuery(null, of("")), validateQuery(of(""), null)))
                 .containsOnly(Value.FALSE);
         assertThat(List.of(analyzeQuery(null), analyzeQuery(of(""), null), parseSchema(null),
+                analyzeOperation(of("{x}"), Value.TRUE, Value.EMPTY_OBJECT, of("type Query{x:Int}")),
+                analyzeOperation(of("{x}"), Value.NULL, null, of("type Query{x:Int}")),
                 complexity(null, of(""), Value.EMPTY_OBJECT), complexity(of(""), of(""), null)))
                 .containsOnly(Value.error(ERROR_INPUT));
         assertThat(analyzeQuery(of("{x}#\uD800"))).isEqualTo(invalid(ERROR_SYNTAX));

@@ -950,7 +950,7 @@ value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"
 graphql.parseSchema
 "type __Hidden{x:Int} type Query{x:Int} scalar Int"
 ---
-value: {"isValid":false,"errors":["ERROR_SCHEMA","ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"__Hidden":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":false,"errors":["ERROR_SCHEMA","ERROR_BUILTIN_SCALAR"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"__Hidden":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === duplicate variables retain all directive applications
 graphql.analyzeQuery

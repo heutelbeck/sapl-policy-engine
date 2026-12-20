@@ -146,6 +146,49 @@ public final class GraphQLLibrary {
     }
 
     /**
+     * Collects the selected operation up to field execution.
+     *
+     * @param query GraphQL source
+     * @param operationName operation name or null or undefined for a single operation
+     * @param variables supplied variable values
+     * @param schema type system definitions and extensions
+     * @return validity, messages and the selected fields and cost when valid
+     */
+    @Function(schema = "{\"type\":\"object\"}", docs = """
+            Returns an object with Boolean `isValid` and an `errors` array of message
+            texts, empty when valid. Test `isValid` first. The whole document and SDL
+            must validate. Supply a name, or null or undefined for a single operation.
+            Supply variables as an object keyed by name without the dollar sign.
+            Extra keys count against the limits and are ignored during coercion.
+            Defaults apply only to missing values. Custom scalar values pass through
+            for the service to check. Any failure leaves only `isValid: false` and
+            `errors`. There are no partial metrics or cost fields.
+
+            The `analyzeQuery` metrics cover just the chosen operation. Its variable
+            declarations remain visible. Field and directive arguments substitute
+            coerced variables. Skip and include conditions filter selections before
+            collection. Equal response keys merge within a concrete type scope.
+            For abstract results all possible branches count, with distinct sets of
+            possible objects counted separately. No fields are executed.
+
+            `nodes` and `bounded` use the rules of `complexity` with unit weights.
+            Pagination variables use their coerced values. An unknown size gives
+            `bounded: false` and `nodes: null`.
+
+            For example, with `type Query{x:Int}`, selecting `Q` in `query Q{x x}`
+            with `{}` gives `isValid: true`, `errors: []`, `fields: ["x"]` and
+            `nodes: 1`. Selecting `Z` gives `isValid: false` and an operation error.
+            """)
+    public static Value analyzeOperation(TextValue query, Value operationName, ObjectValue variables,
+            TextValue schema) {
+        if (query == null || variables == null || schema == null || !(operationName instanceof TextValue
+                || Value.NULL.equals(operationName) || Value.UNDEFINED.equals(operationName)))
+            return error(ERROR_INPUT);
+        val name = operationName instanceof TextValue(String text) ? text : null;
+        return new Inspection(query.value(), schema.value()).selected(name, variables);
+    }
+
+    /**
      * Checks every operation against the supplied schema.
      *
      * @param query GraphQL source

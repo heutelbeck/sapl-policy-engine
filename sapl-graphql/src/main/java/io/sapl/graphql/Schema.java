@@ -55,6 +55,8 @@ final class Schema {
                 args(includeDeprecated:Boolean!=false):[__InputValue!]!
             }
             """;
+    private static final Set<String>         META_TYPES    = Set.of("__Schema", "__Type", "__TypeKind", "__Field",
+            "__InputValue", "__EnumValue", "__Directive", "__DirectiveLocation");
     private static final String              BUILTINS      = """
             directive @include(if:Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
             directive @skip(if:Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
@@ -129,10 +131,12 @@ final class Schema {
                 case "directive" -> directive(parser, false);
                 default          -> {
                     val name = parser.name();
-                    if (name.startsWith("__"))
+                    if (META_TYPES.contains(name))
+                        check.report(ERROR_INTROSPECTION_TYPE);
+                    else if (name.startsWith("__"))
                         check.report(ERROR_SCHEMA);
-                    if (builtin(name))
-                        check.report(ERROR_UNSUPPORTED);
+                    else if (builtin(name))
+                        check.report(ERROR_BUILTIN_SCALAR);
                     parser.insert(types, name, readType(parser, kind));
                     checkTypeKeys(parser);
                 }
@@ -309,19 +313,23 @@ final class Schema {
         val dirs       = parser.directives(true);
         val repeatable = parser.eat("repeatable");
         parser.need("on");
-        val locations = names(parser, "|");
+        val locations = names(parser, "|", ERROR_DIRECTIVE_LOCATION);
         check.require(LOCATIONS.containsAll(locations), ERROR_SYNTAX);
-        parser.insert(directives, name, new DirectiveType(arguments, repeatable, locations, dirs, builtin));
+        val existing = directives.get(name);
+        if (existing != null && existing.builtin()) {
+            omit(ERROR_BUILTIN_DIRECTIVE, "directives", "applications");
+        } else
+            parser.insert(directives, name, new DirectiveType(arguments, repeatable, locations, dirs, builtin));
         if (parser.takeDuplicates())
             omit(ERROR_DUPLICATE, "directives", "applications");
     }
 
-    private Set<String> names(Parser parser, String separator) {
+    private Set<String> names(Parser parser, String separator, String duplicate) {
         val result = new TreeSet<String>();
         parser.eat(separator);
         do {
             if (!result.add(parser.name()))
-                check.report(ERROR_DUPLICATE);
+                check.report(duplicate);
         } while (parser.eat(separator));
         return result;
     }
@@ -329,7 +337,7 @@ final class Schema {
     private Type readType(Parser parser, String kind) {
         Set<String> members = new TreeSet<>();
         if (("type".equals(kind) || "interface".equals(kind)) && parser.eat("implements"))
-            members = names(parser, "&");
+            members = names(parser, "&", ERROR_DUPLICATE);
         val dirs   = parser.directives(true);
         val fields = new TreeMap<String, FieldType>();
         val inputs = new TreeMap<String, Input>();
@@ -337,34 +345,39 @@ final class Schema {
         switch (kind) {
         case "union"                              -> {
             if (parser.eat("="))
-                members = names(parser, "|");
+                members = names(parser, "|", ERROR_DUPLICATE);
         }
         case "scalar"                             -> {}
         case "type", "interface", "input", "enum" -> {
             if (!parser.eat("{"))
                 break;
-            do {
-                parser.description();
-                val name = parser.name();
-                if (name.startsWith("__"))
-                    check.report(ERROR_SCHEMA);
-                switch (kind) {
-                case "enum"  -> {
-                    check.require(!"true".equals(name) && !"false".equals(name) && !"null".equals(name), ERROR_SYNTAX);
-                    parser.insert(values, name, parser.directives(true));
-                }
-                case "input" -> parser.insert(inputs, name, parser.input());
-                default      -> {
-                    val args = parser.inputs(false);
-                    parser.need(":");
-                    parser.insert(fields, name, new FieldType(parser.type(), args, parser.directives(true)));
-                }
-                }
-            } while (check.ok() && !parser.eat("}"));
+            readMembers(parser, kind, fields, inputs, values);
         }
         default                                   -> check.require(false, ERROR_SYNTAX);
         }
         return new Type(kind, fields, inputs, values, members, dirs);
+    }
+
+    private void readMembers(Parser parser, String kind, Map<String, FieldType> fields, Map<String, Input> inputs,
+            Map<String, List<Directive>> values) {
+        do {
+            parser.description();
+            val name = parser.name();
+            if (name.startsWith("__"))
+                check.report(ERROR_SCHEMA);
+            switch (kind) {
+            case "enum"  -> {
+                check.require(!"true".equals(name) && !"false".equals(name) && !"null".equals(name), ERROR_SYNTAX);
+                parser.insert(values, name, parser.directives(true));
+            }
+            case "input" -> parser.insert(inputs, name, parser.input());
+            default      -> {
+                val args = parser.inputs(false);
+                parser.need(":");
+                parser.insert(fields, name, new FieldType(parser.type(), args, parser.directives(true)));
+            }
+            }
+        } while (check.ok() && !parser.eat("}"));
     }
 
     Value report() {

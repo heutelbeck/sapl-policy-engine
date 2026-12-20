@@ -28,15 +28,18 @@ import static io.sapl.api.model.Value.*;
 import static io.sapl.graphql.Check.*;
 import static io.sapl.graphql.Document.path;
 import static io.sapl.graphql.Parser.MAX_SELECTION_LEVELS;
+import static io.sapl.graphql.Lexer.MAX_NAME_BYTES;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static io.sapl.graphql.Validation.checkedSchema;
 
-final class Inspection {
+final class Inspection implements FieldCollection.Sink {
     static final int                 MAX_EXPANDED_SELECTIONS = 4096;
     private static final Set<String> PAGINATION              = Set.of("first", "last", "limit", "offset", "skip",
             "take");
     private static final Set<String> INTROSPECTION           = Set.of("__typename", "__schema", "__type");
-    private final Check              check                   = new Check();
-    private final Output             output                  = new Output(check);
+    private final Check              check;
+    private final Output             output;
+    private final Variables          variables;
     private final Document           document;
     private final String             schema;
     private final Set<String>        responseKeys            = new HashSet<>();
@@ -59,6 +62,9 @@ final class Inspection {
 
     Inspection(String source, String schema) {
         this.schema = schema;
+        check       = new Check();
+        output      = new Output(check);
+        variables   = null;
         document    = new Parser(source, check).document();
         if (!check.ok())
             return;
@@ -78,17 +84,68 @@ final class Inspection {
             check.report(ERROR_FRAGMENT);
     }
 
+    private Inspection(Document document, Check check, Variables variables) {
+        this.document  = document;
+        this.check     = check;
+        this.variables = variables;
+        schema         = null;
+        output         = new Output(check);
+    }
+
+    Value selected(String name, ObjectValue supplied) {
+        val definitions = validate(null);
+        if (!check.valid())
+            return check.failure();
+        finish(null);
+        if (name != null && !check
+                .require(name.length() <= MAX_NAME_BYTES && name.getBytes(UTF_8).length <= MAX_NAME_BYTES, ERROR_LIMIT))
+            return check.failure();
+        val op = getOperation(name);
+        if (!check.require(op != null, ERROR_OPERATION))
+            return check.failure();
+        val coerced = new Variables(op, supplied, definitions, check);
+        if (!check.ok())
+            return check.failure();
+        val selected = new Inspection(document, check, coerced);
+        val cost     = new Cost(EMPTY_OBJECT, check);
+        selected.begin(op);
+        new FieldCollection(document, definitions, check, coerced, selected, cost, op.name()).collect(op);
+        return selected.finish(cost);
+    }
+
+    private Operation getOperation(String name) {
+        if (name == null)
+            return document.operations().size() == 1 ? document.operations().getFirst() : null;
+        if (!name.isEmpty())
+            for (val op : document.operations())
+                if (name.equals(op.name()))
+                    return op;
+        return null;
+    }
+
     Value result(ObjectValue weights) {
         if (!check.ok())
             return check.failure();
         val cost = weights == null ? null : new Cost(weights, check);
-        if (schema != null && check.valid()) {
-            val definitions = checkedSchema(schema, check);
-            if (check.valid())
-                new Validation(definitions, check).validate(document, cost);
-            check.collectValidationError();
-        }
+        validate(cost);
         if (!check.ok() || cost != null && !check.valid())
+            return check.failure();
+        val report = finish(null);
+        return cost != null && check.ok() ? cost.result() : report;
+    }
+
+    private Schema validate(Cost cost) {
+        if (schema == null || !check.valid())
+            return null;
+        val definitions = checkedSchema(schema, check);
+        if (check.valid())
+            new Validation(definitions, check).validate(document, cost);
+        check.collectValidationError();
+        return definitions;
+    }
+
+    private Value finish(Cost cost) {
+        if (!check.ok())
             return check.failure();
         val result = check.status();
         result.put("operations", ofArray(operations));
@@ -103,8 +160,9 @@ final class Inspection {
         result.put("aliasCount", of(aliases));
         result.put("introspection", of(introspection));
         result.put("maxPaginationLimit", dynamic ? NULL : of(pagination));
-        val report = output.finish(ofObject(result));
-        return cost != null && check.ok() ? cost.result() : report;
+        if (cost != null)
+            cost.addTo(result);
+        return output.finish(ofObject(result));
     }
 
     private void operation(Operation op) {
@@ -112,6 +170,16 @@ final class Inspection {
         output.beginOperation();
         responseKeys.clear();
         subscription = schema == null && "subscription".equals(op.kind());
+        begin(op);
+        visit(name, "", 1, op.selections());
+        if (subscription && responseKeys.size() != 1)
+            check.report(ERROR_OPERATION);
+        if (schema == null && !op.ambiguousVariables() && !output.usesExactly(op.variables().keySet()))
+            check.report(ERROR_VARIABLE);
+    }
+
+    private void begin(Operation op) {
+        val name  = op.name();
         val entry = new TreeMap<String, Value>();
         entry.put("kind", of(op.kind()));
         entry.put("name", of(name));
@@ -120,14 +188,10 @@ final class Inspection {
         operations.add(ofObject(entry));
         directives(name, op.kind().toUpperCase(Locale.ROOT), "", "", op.directives());
         op.variables().forEach((key, input) -> directives(name, "VARIABLE_DEFINITION", "", key, input.directives()));
-        visit(name, "", 1, op.selections());
-        if (subscription && responseKeys.size() != 1)
-            check.report(ERROR_OPERATION);
-        if (schema == null && !op.ambiguousVariables() && !output.usesExactly(op.variables().keySet()))
-            check.report(ERROR_VARIABLE);
     }
 
-    private void directives(String operation, String location, String parent, String target,
+    @Override
+    public void directives(String operation, String location, String parent, String target,
             List<Directive> applications) {
         for (val dir : applications) {
             if (!check.charge(1))
@@ -138,7 +202,8 @@ final class Inspection {
             values.put("path", of(parent));
             values.put("target", of(target));
             values.put("name", of(dir.name()));
-            output.selectionArguments(values, dir.arguments());
+            output.selectionArguments(values,
+                    variables == null ? dir.arguments() : variables.arguments(dir.arguments()));
             val entry = ofObject(values);
             output.measure(entry);
             directives.add(entry);
@@ -191,13 +256,22 @@ final class Inspection {
     }
 
     private void field(String operation, String parent, int level, Field field) {
+        recordField(operation, parent, field, conditions);
+        val current = path(parent, field.name());
+        directives(operation, "FIELD", current, field.key(), field.directives());
+        if (!field.children().isEmpty())
+            visit(operation, current, level + 1, field.children());
+    }
+
+    @Override
+    public void recordField(String operation, String parent, Field field, List<Value> scope) {
         val name    = field.name();
         val current = path(parent, name);
         val values  = new TreeMap<String, Value>();
         values.put("operation", of(operation));
         values.put("path", of(current));
         values.put("alias", of(field.alias()));
-        values.put("conditions", ofArray(conditions));
+        values.put("conditions", ofArray(scope));
         output.selectionArguments(values, field.arguments());
         val entry = ofObject(values);
         output.measure(entry);
@@ -217,9 +291,6 @@ final class Inspection {
         introspection |= INTROSPECTION.contains(name);
         depth          = Math.max(depth, 1 + (int) current.chars().filter(c -> c == '.').count());
         field.arguments().forEach(this::limit);
-        directives(operation, "FIELD", current, field.key(), field.directives());
-        if (!field.children().isEmpty())
-            visit(operation, current, level + 1, field.children());
     }
 
     private void limit(String key, Literal value) {

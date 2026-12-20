@@ -149,7 +149,7 @@ value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"typ
 graphql.parseSchema
 "type Query { x: Int }scalar Int"
 ---
-value: {"isValid":false,"errors":["ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":false,"errors":["ERROR_BUILTIN_SCALAR"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === malformed wrapper
 graphql.parseSchema
@@ -173,7 +173,7 @@ value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"typ
 graphql.parseSchema
 "type Query { x: Int }input A{a:A={}}"
 ---
-value: {"isValid":false,"errors":["ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"A":{"kind":"input","fields":{},"inputs":{"a":{"type":"A","default":{}}},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"A":{"kind":"input","fields":{},"inputs":{"a":{"type":"A","default":{}}},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === invalid default
 graphql.parseSchema
@@ -221,7 +221,7 @@ value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 graphql.parseSchema
 "type Query { x: Int }directive @d on FIELD|FIELD"
 ---
-value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
+value: {"isValid":false,"errors":["ERROR_DIRECTIVE_LOCATION"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
 
 === duplicate directive
 graphql.parseSchema
@@ -233,7 +233,7 @@ value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"
 graphql.parseSchema
 "type Query { x: Int }directive @skip on FIELD"
 ---
-value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}}}
+value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}}}
 
 === directive argument cycle
 graphql.parseSchema
@@ -383,7 +383,7 @@ value: {"isValid":false,"errors":["ERROR_SCHEMA"],"roots":{"query":"Query"},"typ
 graphql.parseSchema
 "type Query{x:Int} type Int {k:String}"
 ---
-value: {"isValid":false,"errors":["ERROR_UNSUPPORTED"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"type","fields":{"k":{"type":"String","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+value: {"isValid":false,"errors":["ERROR_BUILTIN_SCALAR"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]},"Int":{"kind":"type","fields":{"k":{"type":"String","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
 
 === missing directive target
 graphql.parseSchema

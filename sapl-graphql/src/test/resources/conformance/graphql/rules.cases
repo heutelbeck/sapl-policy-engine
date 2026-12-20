@@ -1,0 +1,2737 @@
+Separate positive and negative witnesses for the GraphQL validation rules.
+
+=== T001a SDL definitions and extensions only accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}"
+---
+value: true
+
+=== T001b SDL definitions and extensions only rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} query A{x}"
+---
+value: false
+
+=== T002a Unique type names accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar S enum E{A}"
+---
+value: true
+
+=== T002b Unique type names rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar S enum S{A}"
+---
+value: false
+
+=== T003a Unique directive names accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on FIELD directive @b on FIELD"
+---
+value: true
+
+=== T003b Unique directive names rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on FIELD directive @a on FIELD"
+---
+value: false
+
+=== T004a Reserved type names accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar _T"
+---
+value: true
+
+=== T004b Reserved type names rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar __T"
+---
+value: false
+
+=== T005a Built-in scalar names accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar Integer"
+---
+value: true
+
+=== T005b Built-in scalar names rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar Int"
+---
+value: false
+
+=== T006a Introspection type names accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type SchemaInfo{x:Int}"
+---
+value: true
+
+=== T006b Introspection type names rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type __Schema{x:Int}"
+---
+value: false
+
+=== T007a Built-in directive names accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @keep on FIELD"
+---
+value: true
+
+=== T007b Built-in directive names rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @include(if:Boolean!) on FIELD"
+---
+value: false
+
+=== T008a At most one schema definition accepted
+graphql.validateQuery
+"{__typename}"
+"schema{query:Query} type Query{x:Int}"
+---
+value: true
+
+=== T008b At most one schema definition rejected
+graphql.validateQuery
+"{__typename}"
+"schema{query:Query} schema{query:Query} type Query{x:Int}"
+---
+value: false
+
+=== T009b Query root must exist rejected
+graphql.validateQuery
+"{__typename}"
+"type Other{x:Int}"
+---
+value: false
+
+=== T010b Query root is an object rejected
+graphql.validateQuery
+"{__typename}"
+"interface Query{x:Int}"
+---
+value: false
+
+=== T011a Mutation root is an object accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type Mutation{x:Int}"
+---
+value: true
+
+=== T011b Mutation root is an object rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface Mutation{x:Int}"
+---
+value: false
+
+=== T012a Subscription root is an object accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type Subscription{x:Int}"
+---
+value: true
+
+=== T012b Subscription root is an object rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface Subscription{x:Int}"
+---
+value: false
+
+=== T013a Distinct operation roots accepted
+graphql.validateQuery
+"{__typename}"
+"schema{query:Q mutation:M} type Q{x:Int} type M{x:Int}"
+---
+value: true
+
+=== T013b Distinct operation roots rejected
+graphql.validateQuery
+"{__typename}"
+"schema{query:Q mutation:Q} type Q{x:Int}"
+---
+value: false
+
+=== T014a Unique root mapping accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} schema{query:Query}"
+---
+value: true
+
+=== T014b Unique root mapping rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} schema{query:Query query:Query}"
+---
+value: false
+
+=== T015a Explicit schema replaces conventions accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} schema{query:Query} type Mutation{a:Int}"
+---
+value: true
+
+=== T015b Explicit schema replaces conventions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} schema{mutation:Mutation} type Mutation{a:Int}"
+---
+value: false
+
+=== T016a Schema extension needs a base accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} extend schema{mutation:M} type M{x:Int}"
+---
+value: true
+
+=== T016b Schema extension needs a base rejected
+graphql.validateQuery
+"{__typename}"
+"type Q{x:Int} extend schema{query:Q}"
+---
+value: false
+
+=== T017b New operation mapping rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} extend schema{query:M} type M{x:Int}"
+---
+value: false
+
+=== T018a Schema extension contributes content accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} extend schema @a directive @a on SCHEMA"
+---
+value: true
+
+=== T018b Schema extension contributes content rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} extend schema"
+---
+value: false
+
+=== T019a Schema extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCHEMA schema {query:Query}  extend schema @a"
+---
+value: true
+
+=== T019b Schema extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCHEMA schema @a {query:Query} extend schema @a"
+---
+value: false
+
+=== T020a Named references must resolve accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type X{x:S} scalar S"
+---
+value: true
+
+=== T020b Named references must resolve rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type X{x:S}"
+---
+value: false
+
+=== T021a Custom scalar literal and outer nullability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar Json type T{x(a:Json!={k:[1]}):Int}"
+---
+value: true
+
+=== T021b Custom scalar literal and outer nullability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar Json type T{x(a:Json!=null):Int}"
+---
+value: false
+
+=== T022a Int input coercion accepted
+graphql.validateQuery
+"{x(a:2147483647)}"
+"type Query{x(a:Int):Int}"
+---
+value: true
+
+=== T022b Int input coercion rejected
+graphql.validateQuery
+"{x(a:2147483648)}"
+"type Query{x(a:Int):Int}"
+---
+value: false
+
+=== T023a Float input coercion accepted
+graphql.validateQuery
+"{x(a:3)}"
+"type Query{x(a:Float):Int}"
+---
+value: true
+
+=== T023b Float input coercion rejected
+graphql.validateQuery
+"{x(a:1e400)}"
+"type Query{x(a:Float):Int}"
+---
+value: false
+
+=== T024a String input coercion accepted
+graphql.validateQuery
+"{x(a:\"ok\")}"
+"type Query{x(a:String):Int}"
+---
+value: true
+
+=== T024b String input coercion rejected
+graphql.validateQuery
+"{x(a:1)}"
+"type Query{x(a:String):Int}"
+---
+value: false
+
+=== T025a Boolean input coercion accepted
+graphql.validateQuery
+"{x(a:true)}"
+"type Query{x(a:Boolean):Int}"
+---
+value: true
+
+=== T025b Boolean input coercion rejected
+graphql.validateQuery
+"{x(a:\"true\")}"
+"type Query{x(a:Boolean):Int}"
+---
+value: false
+
+=== T026a ID input coercion accepted
+graphql.validateQuery
+"{x(a:3)}"
+"type Query{x(a:ID):Int}"
+---
+value: true
+
+=== T026b ID input coercion rejected
+graphql.validateQuery
+"{x(a:3.5)}"
+"type Query{x(a:ID):Int}"
+---
+value: false
+
+=== T027a Scalar extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCALAR scalar S   extend scalar S @a"
+---
+value: true
+
+=== T027b Scalar extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCALAR scalar S @a  extend scalar S @a"
+---
+value: false
+
+=== T028b Scalar extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCALAR scalar S   extend scalar S "
+---
+value: false
+
+=== T029b Scalar extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCALAR  extend scalar S @a"
+---
+value: false
+
+=== T030b Scalar extension kind rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on SCALAR type S{x:Int} extend scalar S @a"
+---
+value: false
+
+=== T031a Object has fields accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x:Int}"
+---
+value: true
+
+=== T031b Object has fields rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A"
+---
+value: false
+
+=== T032a Object field names unique accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x:Int y:Int}"
+---
+value: true
+
+=== T032b Object field names unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x:Int x:Int}"
+---
+value: false
+
+=== T033a Object field names unreserved accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{_x:Int}"
+---
+value: true
+
+=== T033b Object field names unreserved rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{__x:Int}"
+---
+value: false
+
+=== T034a Object field output type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x:[A!]}"
+---
+value: true
+
+=== T034b Object field output type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x:[I!]} input I{x:Int}"
+---
+value: false
+
+=== T035a Object argument names unique accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:Int b:Int):Int}"
+---
+value: true
+
+=== T035b Object argument names unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:Int a:Int):Int}"
+---
+value: false
+
+=== T036a Object argument names unreserved accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(_a:Int):Int}"
+---
+value: true
+
+=== T036b Object argument names unreserved rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(__a:Int):Int}"
+---
+value: false
+
+=== T037a Object argument input type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:[Int]):Int}"
+---
+value: true
+
+=== T037b Object argument input type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:[A]):Int}"
+---
+value: false
+
+=== T038a Object required argument cannot be deprecated accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:Int!=1 @deprecated):Int}"
+---
+value: true
+
+=== T038b Object required argument cannot be deprecated rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:Int! @deprecated):Int}"
+---
+value: false
+
+=== T039a Object argument default type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:Int=2):Int}"
+---
+value: true
+
+=== T039b Object argument default type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A{x(a:Int=\"2\"):Int}"
+---
+value: false
+
+=== T040a Object implements interfaces only accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A implements I{x:Int} interface I{x:Int}"
+---
+value: true
+
+=== T040b Object implements interfaces only rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A implements I{x:Int} type I{x:Int}"
+---
+value: false
+
+=== T041b Object implemented interfaces unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A implements I & I{x:Int} interface I{x:Int}"
+---
+value: false
+
+=== T042b Object satisfies implemented interface rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type A implements I{y:Int} interface I{x:Int}"
+---
+value: false
+
+=== T043a Explicit transitive interfaces accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} interface J implements I{x:Int} type A implements J & I{x:Int}"
+---
+value: true
+
+=== T043b Explicit transitive interfaces rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} interface J implements I{x:Int} type A implements J{x:Int}"
+---
+value: false
+
+=== T044a All interface arguments present accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x(n:Int):Int} type A implements I{x(n:Int):Int}"
+---
+value: true
+
+=== T044b All interface arguments present rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x(n:Int):Int} type A implements I{x:Int}"
+---
+value: false
+
+=== T045b Invariant interface arguments rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x(n:Int):Int} type A implements I{x(n:Int!):Int}"
+---
+value: false
+
+=== T046a Additional arguments optional accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type A implements I{x(n:Int!=1):Int}"
+---
+value: true
+
+=== T046b Additional arguments optional rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type A implements I{x(n:Int!):Int}"
+---
+value: false
+
+=== T047a Return type covariance accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:I} type A implements I{x:A}"
+---
+value: true
+
+=== T047b Return type covariance rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:I} type A implements I{x:Int}"
+---
+value: false
+
+=== T048a List item covariance accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:[I!]} type A implements I{x:[A!]!}"
+---
+value: true
+
+=== T048b List item covariance rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:[I!]} type A implements I{x:[A]}"
+---
+value: false
+
+=== T049a Non-null return covariance accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int!} type A implements I{x:Int!}"
+---
+value: true
+
+=== T049b Non-null return covariance rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int!} type A implements I{x:Int}"
+---
+value: false
+
+=== T050a Implementing field deprecation accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type A implements I{x:Int}"
+---
+value: true
+
+=== T050b Implementing field deprecation rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type A implements I{x:Int @deprecated}"
+---
+value: false
+
+=== T051a Covariance through union membership accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=A interface I{x:U} type A implements I{x:A}"
+---
+value: true
+
+=== T051b Covariance through union membership rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=Query interface I{x:U} type A implements I{x:A}"
+---
+value: false
+
+=== T052a Covariance through subinterface accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:I} interface A implements I{x:A}"
+---
+value: true
+
+=== T052b Covariance through subinterface rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:I} interface J{x:Int} interface A implements I{x:J}"
+---
+value: false
+
+=== T053a Nested argument defaults accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int!} type T{x(i:[[I!]]=[{x:1}]):Int}"
+---
+value: true
+
+=== T053b Nested argument defaults rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int!} type T{x(i:[[I!]]=[{x:\"1\"}]):Int}"
+---
+value: false
+
+=== T054a Object extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on OBJECT type S {x:Int}  extend type S @a"
+---
+value: true
+
+=== T054b Object extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on OBJECT type S @a {x:Int} extend type S @a"
+---
+value: false
+
+=== T055b Object extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on OBJECT type S {x:Int}  extend type S "
+---
+value: false
+
+=== T056b Object extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on OBJECT  extend type S @a"
+---
+value: false
+
+=== T057b Object extension kind rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on OBJECT scalar S extend type S @a"
+---
+value: false
+
+=== T058a Object extension unique additions accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type S {x:Int}  type A{x:Int}  extend type S {y:Int}"
+---
+value: true
+
+=== T058b Object extension unique additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type S {x:Int}  type A{x:Int}  extend type S {y:Int y:Int}"
+---
+value: false
+
+=== T059b Object extension fresh additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type S {x:Int}  type A{x:Int}  extend type S {x:Int}"
+---
+value: false
+
+=== T060a Object extension interfaces are new accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type T{x:Int} extend type T implements I"
+---
+value: true
+
+=== T060b Object extension interfaces are new rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type T implements I{x:Int} extend type T implements I"
+---
+value: false
+
+=== T061a Object extension satisfies interface accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type T{y:Int} extend type T implements I{x:Int}"
+---
+value: true
+
+=== T061b Object extension satisfies interface rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type T{y:Int} extend type T implements I"
+---
+value: false
+
+=== T062a Interface has fields accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x:Int}"
+---
+value: true
+
+=== T062b Interface has fields rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A"
+---
+value: false
+
+=== T063a Interface field names unique accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x:Int y:Int}"
+---
+value: true
+
+=== T063b Interface field names unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x:Int x:Int}"
+---
+value: false
+
+=== T064a Interface field names unreserved accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{_x:Int}"
+---
+value: true
+
+=== T064b Interface field names unreserved rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{__x:Int}"
+---
+value: false
+
+=== T065a Interface field output type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x:[A!]}"
+---
+value: true
+
+=== T065b Interface field output type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x:[I!]} input I{x:Int}"
+---
+value: false
+
+=== T066a Interface argument names unique accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:Int b:Int):Int}"
+---
+value: true
+
+=== T066b Interface argument names unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:Int a:Int):Int}"
+---
+value: false
+
+=== T067a Interface argument names unreserved accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(_a:Int):Int}"
+---
+value: true
+
+=== T067b Interface argument names unreserved rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(__a:Int):Int}"
+---
+value: false
+
+=== T068a Interface argument input type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:[Int]):Int}"
+---
+value: true
+
+=== T068b Interface argument input type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:[A]):Int}"
+---
+value: false
+
+=== T069a Interface required argument cannot be deprecated accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:Int!=1 @deprecated):Int}"
+---
+value: true
+
+=== T069b Interface required argument cannot be deprecated rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:Int! @deprecated):Int}"
+---
+value: false
+
+=== T070a Interface argument default type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:Int=2):Int}"
+---
+value: true
+
+=== T070b Interface argument default type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A{x(a:Int=\"2\"):Int}"
+---
+value: false
+
+=== T071a Interface implements interfaces only accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements I{x:Int} interface I{x:Int}"
+---
+value: true
+
+=== T071b Interface implements interfaces only rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements I{x:Int} type I{x:Int}"
+---
+value: false
+
+=== T072b Interface implemented interfaces unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements I & I{x:Int} interface I{x:Int}"
+---
+value: false
+
+=== T073b Interface satisfies implemented interface rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements I{y:Int} interface I{x:Int}"
+---
+value: false
+
+=== T074b Interface cannot implement itself rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements A{x:Int}"
+---
+value: false
+
+=== T075a Interface inheritance is acyclic accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements B{x:Int} interface B{x:Int}"
+---
+value: true
+
+=== T075b Interface inheritance is acyclic rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface A implements B{x:Int} interface B implements A{x:Int}"
+---
+value: false
+
+=== T076a Interface extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INTERFACE interface S {x:Int}  extend interface S @a"
+---
+value: true
+
+=== T076b Interface extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INTERFACE interface S @a {x:Int} extend interface S @a"
+---
+value: false
+
+=== T077b Interface extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INTERFACE interface S {x:Int}  extend interface S "
+---
+value: false
+
+=== T078b Interface extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INTERFACE  extend interface S @a"
+---
+value: false
+
+=== T079b Interface extension kind rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INTERFACE scalar S extend interface S @a"
+---
+value: false
+
+=== T080a Interface extension unique additions accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface S {x:Int}  type A{x:Int}  extend interface S {y:Int}"
+---
+value: true
+
+=== T080b Interface extension unique additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface S {x:Int}  type A{x:Int}  extend interface S {y:Int y:Int}"
+---
+value: false
+
+=== T081b Interface extension fresh additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface S {x:Int}  type A{x:Int}  extend interface S {x:Int}"
+---
+value: false
+
+=== T082a Interface extension satisfies parents accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} interface T{y:Int} extend interface T implements I{x:Int}"
+---
+value: true
+
+=== T082b Interface extension satisfies parents rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} interface T{y:Int} extend interface T implements I"
+---
+value: false
+
+=== T083a Extending interface preserves implementors accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type T implements I{x:Int} extend interface I{y:Int} extend type T{y:Int}"
+---
+value: true
+
+=== T083b Extending interface preserves implementors rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} interface I{x:Int} type T implements I{x:Int} extend interface I{y:Int}"
+---
+value: false
+
+=== T084a Nonempty union accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=Query"
+---
+value: true
+
+=== T084b Nonempty union rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U"
+---
+value: false
+
+=== T085b Unique union members rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=Query|Query"
+---
+value: false
+
+=== T086b Object union members rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=I interface I{x:Int}"
+---
+value: false
+
+=== T087b Unwrapped union members rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=[Query]"
+---
+value: false
+
+=== T088a Union extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on UNION union S =Query  extend union S @a"
+---
+value: true
+
+=== T088b Union extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on UNION union S @a =Query extend union S @a"
+---
+value: false
+
+=== T089b Union extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on UNION union S =Query  extend union S "
+---
+value: false
+
+=== T090b Union extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on UNION  extend union S @a"
+---
+value: false
+
+=== T091b Union extension kind rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on UNION scalar S extend union S @a"
+---
+value: false
+
+=== T092a Union extension unique additions accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union S =Query  type A{x:Int}  extend union S =A"
+---
+value: true
+
+=== T092b Union extension unique additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union S =Query  type A{x:Int}  extend union S =A|A"
+---
+value: false
+
+=== T093b Union extension fresh additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union S =Query  type A{x:Int}  extend union S =Query"
+---
+value: false
+
+=== T094a Union extension adds objects accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=Query extend union U=A type A{x:Int}"
+---
+value: true
+
+=== T094b Union extension adds objects rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} union U=Query extend union U=A scalar A"
+---
+value: false
+
+=== T095a Nonempty enum accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A}"
+---
+value: true
+
+=== T095b Nonempty enum rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E"
+---
+value: false
+
+=== T096a Unique enum values accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A B}"
+---
+value: true
+
+=== T096b Unique enum values rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A A}"
+---
+value: false
+
+=== T097a Enum value grammar accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{TRUE}"
+---
+value: true
+
+=== T097b Enum value grammar rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{true}"
+---
+value: false
+
+=== T098a Enum value names unreserved accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{_A}"
+---
+value: true
+
+=== T098b Enum value names unreserved rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{__A}"
+---
+value: false
+
+=== T099a Enum input membership accepted
+graphql.validateQuery
+"{x(a:A)}"
+"enum E{A} type Query{x(a:E):Int}"
+---
+value: true
+
+=== T099b Enum input membership rejected
+graphql.validateQuery
+"{x(a:B)}"
+"enum E{A} type Query{x(a:E):Int}"
+---
+value: false
+
+=== T100b Enum literal without quotes rejected
+graphql.validateQuery
+"{x(a:\"A\")}"
+"enum E{A} type Query{x(a:E):Int}"
+---
+value: false
+
+=== T101a Enum extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on ENUM enum S {X}  extend enum S @a"
+---
+value: true
+
+=== T101b Enum extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on ENUM enum S @a {X} extend enum S @a"
+---
+value: false
+
+=== T102b Enum extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on ENUM enum S {X}  extend enum S "
+---
+value: false
+
+=== T103b Enum extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on ENUM  extend enum S @a"
+---
+value: false
+
+=== T104b Enum extension kind rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on ENUM scalar S extend enum S @a"
+---
+value: false
+
+=== T105a Enum extension unique additions accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum S {X}  type A{x:Int}  extend enum S {Y}"
+---
+value: true
+
+=== T105b Enum extension unique additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum S {X}  type A{x:Int}  extend enum S {Y Y}"
+---
+value: false
+
+=== T106b Enum extension fresh additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum S {X}  type A{x:Int}  extend enum S {X}"
+---
+value: false
+
+=== T107a Nonempty input accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int}"
+---
+value: true
+
+=== T107b Nonempty input rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I"
+---
+value: false
+
+=== T108a Unique input fields accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int y:Int}"
+---
+value: true
+
+=== T108b Unique input fields rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int x:Int}"
+---
+value: false
+
+=== T109a Unreserved input fields accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{_x:Int}"
+---
+value: true
+
+=== T109b Unreserved input fields rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{__x:Int}"
+---
+value: false
+
+=== T110a Input field types accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:[Int!]}"
+---
+value: true
+
+=== T110b Input field types rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:[Query!]}"
+---
+value: false
+
+=== T111a Required field cannot be deprecated accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int!=1 @deprecated}"
+---
+value: true
+
+=== T111b Required field cannot be deprecated rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int! @deprecated}"
+---
+value: false
+
+=== T112a Required field cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{next:[I!]!}"
+---
+value: true
+
+=== T112b Required field cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{next:I!}"
+---
+value: false
+
+=== T113a Mutual required field cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{next:J!} input J{v:I}"
+---
+value: true
+
+=== T113b Mutual required field cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{next:J!} input J{v:I!}"
+---
+value: false
+
+=== T114a Object default cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:I={a:null}}"
+---
+value: true
+
+=== T114b Object default cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:I={}}"
+---
+value: false
+
+=== T115a Default cycle through lists accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:[I]=[]}"
+---
+value: true
+
+=== T115b Default cycle through lists rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:[I]=[{}]}"
+---
+value: false
+
+=== T116a Default cycle across types accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{b:J={}} input J{a:I={b:null}}"
+---
+value: true
+
+=== T116b Default cycle across types rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{b:J={}} input J{a:I={}}"
+---
+value: false
+
+=== T117a Required fields in defaults accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J={x:1}} input J{x:Int!}"
+---
+value: true
+
+=== T117b Required fields in defaults rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J={}} input J{x:Int!}"
+---
+value: false
+
+=== T118a Nested input field defaults accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:[[J!]]={x:1}} input J{x:Int!}"
+---
+value: true
+
+=== T118b Nested input field defaults rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:[[J!]]=[[{x:null}]]} input J{x:Int!}"
+---
+value: false
+
+=== T119a Unknown key in default accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J={x:1}} input J{x:Int}"
+---
+value: true
+
+=== T119b Unknown key in default rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J={y:1}} input J{x:Int}"
+---
+value: false
+
+=== T120a Explicit null default accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J=null} input J{x:Int}"
+---
+value: true
+
+=== T120b Explicit null default rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J!=null} input J{x:Int}"
+---
+value: false
+
+=== T121a Default cycle through supplied field accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J={b:{a:null}}} input J{b:I}"
+---
+value: true
+
+=== T121b Default cycle through supplied field rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{a:J={b:{}}} input J{b:I}"
+---
+value: false
+
+=== T122a Nullable OneOf fields accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{x:Int}"
+---
+value: true
+
+=== T122b Nullable OneOf fields rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{x:Int!}"
+---
+value: false
+
+=== T123b No OneOf field defaults rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{x:Int=1}"
+---
+value: false
+
+=== T124a OneOf must have a finite alternative accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{v:I x:Int}"
+---
+value: true
+
+=== T124b OneOf must have a finite alternative rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{v:I}"
+---
+value: false
+
+=== T125a OneOf indirect cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{v:J xs:[I]} input J{x:I!}"
+---
+value: true
+
+=== T125b OneOf indirect cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{v:J} input J{x:I!}"
+---
+value: false
+
+=== T126a Exactly one OneOf member accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{a:Int b:Int} input J{i:I={a:1}}"
+---
+value: true
+
+=== T126b Exactly one OneOf member rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{a:Int b:Int} input J{i:I={a:1 b:1}}"
+---
+value: false
+
+=== T127a Non-null OneOf member accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{a:Int} input J{i:I={a:1}}"
+---
+value: true
+
+=== T127b Non-null OneOf member rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{a:Int} input J{i:I={a:null}}"
+---
+value: false
+
+=== T128a Input object extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INPUT_OBJECT input S {x:Int}  extend input S @a"
+---
+value: true
+
+=== T128b Input object extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INPUT_OBJECT input S @a {x:Int} extend input S @a"
+---
+value: false
+
+=== T129b Input object extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INPUT_OBJECT input S {x:Int}  extend input S "
+---
+value: false
+
+=== T130b Input object extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INPUT_OBJECT  extend input S @a"
+---
+value: false
+
+=== T131b Input object extension kind rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on INPUT_OBJECT scalar S extend input S @a"
+---
+value: false
+
+=== T132a Input object extension unique additions accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input S {x:Int}  type A{x:Int}  extend input S {y:Int}"
+---
+value: true
+
+=== T132b Input object extension unique additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input S {x:Int}  type A{x:Int}  extend input S {y:Int y:Int}"
+---
+value: false
+
+=== T133b Input object extension fresh additions rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input S {x:Int}  type A{x:Int}  extend input S {x:Int}"
+---
+value: false
+
+=== T134a Cannot introduce OneOf by extension accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{x:Int} extend input I{y:Int}"
+---
+value: true
+
+=== T134b Cannot introduce OneOf by extension rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I{x:Int} extend input I @oneOf"
+---
+value: false
+
+=== T135b OneOf extension fields nullable rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{x:Int} extend input I{y:Int!}"
+---
+value: false
+
+=== T136b OneOf extension fields without defaults rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} input I @oneOf{x:Int} extend input I{y:Int=1}"
+---
+value: false
+
+=== T137a Singleton and nested list coercion accepted
+graphql.validateQuery
+"{x(a:1)}"
+"type Query{x(a:[[Int]]):Int}"
+---
+value: true
+
+=== T137b Singleton and nested list coercion rejected
+graphql.validateQuery
+"{x(a:[[1],[\"x\"]])}"
+"type Query{x(a:[[Int]]):Int}"
+---
+value: false
+
+=== T138a Non-null cannot wrap non-null accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type T{x:Int!}"
+---
+value: true
+
+=== T138b Non-null cannot wrap non-null rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type T{x:Int!!}"
+---
+value: false
+
+=== T139a Non-null list items accepted
+graphql.validateQuery
+"{x(a:[1])}"
+"type Query{x(a:[Int!]!):Int}"
+---
+value: true
+
+=== T139b Non-null list items rejected
+graphql.validateQuery
+"{x(a:[null])}"
+"type Query{x(a:[Int!]!):Int}"
+---
+value: false
+
+=== T140a At least one directive location accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on FIELD"
+---
+value: true
+
+=== T140b At least one directive location rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on"
+---
+value: false
+
+=== T141a Recognized directive locations accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on QUERY"
+---
+value: true
+
+=== T141b Recognized directive locations rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on UNKNOWN"
+---
+value: false
+
+=== T142a Distinct directive locations accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on FIELD|QUERY"
+---
+value: true
+
+=== T142b Distinct directive locations rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on FIELD|FIELD"
+---
+value: false
+
+=== T143a Unreserved directive name accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @_a on FIELD"
+---
+value: true
+
+=== T143b Unreserved directive name rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @__a on FIELD"
+---
+value: false
+
+=== T144a Direct directive cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on DIRECTIVE_DEFINITION"
+---
+value: true
+
+=== T144b Direct directive cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a @a on DIRECTIVE_DEFINITION"
+---
+value: false
+
+=== T145a Indirect directive cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(i:I) on INPUT_OBJECT input I{x:Int}"
+---
+value: true
+
+=== T145b Indirect directive cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(i:I) on INPUT_OBJECT input I @a{x:Int}"
+---
+value: false
+
+=== T146a Directive argument names unreserved accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(_x:Int) on FIELD"
+---
+value: true
+
+=== T146b Directive argument names unreserved rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(__x:Int) on FIELD"
+---
+value: false
+
+=== T147a Directive argument names unique accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:Int y:Int) on FIELD"
+---
+value: true
+
+=== T147b Directive argument names unique rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:Int x:Int) on FIELD"
+---
+value: false
+
+=== T148a Directive argument input types accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:Int) on FIELD"
+---
+value: true
+
+=== T148b Directive argument input types rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:Query) on FIELD"
+---
+value: false
+
+=== T149a Directive argument defaults accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:I={v:2}) on FIELD input I{v:Int!}"
+---
+value: true
+
+=== T149b Directive argument defaults rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:I={}) on FIELD input I{v:Int!}"
+---
+value: false
+
+=== T150a Required directive argument deprecation accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:Int!=1 @deprecated) on FIELD"
+---
+value: true
+
+=== T150b Required directive argument deprecation rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a(x:Int! @deprecated) on FIELD"
+---
+value: false
+
+=== T151a Indirect directive reference through enum value accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A} directive @a(e:E) on ENUM_VALUE"
+---
+value: true
+
+=== T151b Indirect directive reference through enum value rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A @a} directive @a(e:E) on ENUM_VALUE"
+---
+value: false
+
+=== T152a Skip requires a Boolean condition accepted
+graphql.validateQuery
+"{x @skip(if:true)}"
+"type Query{x:Int}"
+---
+value: true
+
+=== T152b Skip requires a Boolean condition rejected
+graphql.validateQuery
+"{x @skip(if:1)}"
+"type Query{x:Int}"
+---
+value: false
+
+=== T153a Include requires a Boolean condition accepted
+graphql.validateQuery
+"{x @include(if:false)}"
+"type Query{x:Int}"
+---
+value: true
+
+=== T153b Include requires a Boolean condition rejected
+graphql.validateQuery
+"{x @include(if:\"false\")}"
+"type Query{x:Int}"
+---
+value: false
+
+=== T154a Deprecated reason type accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A @deprecated(reason:\"old\")}"
+---
+value: true
+
+=== T154b Deprecated reason type rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} enum E{A @deprecated(reason:null)}"
+---
+value: false
+
+=== T155a Scalar specification on custom scalars only accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} scalar S @specifiedBy(url:\"https://example.org\")"
+---
+value: true
+
+=== T155b Scalar specification on custom scalars only rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} extend scalar Int @specifiedBy(url:\"https://example.org\")"
+---
+value: false
+
+=== T156b OneOf location rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} type I @oneOf{x:Int}"
+---
+value: false
+
+=== T157a Directive definition extension non-repeatability accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on DIRECTIVE_DEFINITION directive @s on FIELD  extend directive @s @a"
+---
+value: true
+
+=== T157b Directive definition extension non-repeatability rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on DIRECTIVE_DEFINITION directive @s @a on FIELD extend directive @s @a"
+---
+value: false
+
+=== T158b Directive definition extension contribution rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on DIRECTIVE_DEFINITION directive @s on FIELD  extend directive @s "
+---
+value: false
+
+=== T159b Directive definition extension target rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int}  directive @a on DIRECTIVE_DEFINITION  extend directive @s @a"
+---
+value: false
+
+=== T160a Directive extension direct cycle accepted
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on DIRECTIVE_DEFINITION directive @b on DIRECTIVE_DEFINITION extend directive @a @b"
+---
+value: true
+
+=== T160b Directive extension direct cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on DIRECTIVE_DEFINITION directive @b on DIRECTIVE_DEFINITION extend directive @a @a"
+---
+value: false
+
+=== T161b Directive extension indirect cycle rejected
+graphql.validateQuery
+"{__typename}"
+"type Query{x:Int} directive @a on DIRECTIVE_DEFINITION directive @b on DIRECTIVE_DEFINITION extend directive @a @b extend directive @b @a"
+---
+value: false
+
+=== V162a Executable definitions accepted
+graphql.validateQuery
+"{x}"
+"type Query{x:Int}"
+---
+value: true
+
+=== V162b Executable definitions rejected
+graphql.validateQuery
+"{x} scalar Result"
+"type Query{x:Int}"
+---
+value: false
+
+=== V163a Operation type existence accepted
+graphql.validateQuery
+"mutation{x}"
+"type Query{x:Int} type Mutation{x:Int}"
+---
+value: true
+
+=== V163b Operation type existence rejected
+graphql.validateQuery
+"mutation{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V164a Operation name uniqueness accepted
+graphql.validateQuery
+"query A{x} query B{x}"
+"type Query{x:Int}"
+---
+value: true
+
+=== V164b Operation name uniqueness rejected
+graphql.validateQuery
+"query A{x} query A{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V165b Lone anonymous operation rejected
+graphql.validateQuery
+"{x} query B{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V166a Single root field accepted
+graphql.validateQuery
+"subscription{a a}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: true
+
+=== V166b Single root field rejected
+graphql.validateQuery
+"subscription{a b}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: false
+
+=== V167a No introspection root accepted
+graphql.validateQuery
+"subscription{a}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: true
+
+=== V167b No introspection root rejected
+graphql.validateQuery
+"subscription{k:__typename}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: false
+
+=== V168a No root inclusion directives accepted
+graphql.validateQuery
+"subscription{...S} fragment S on Subscription{a}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: true
+
+=== V168b No root inclusion directives rejected
+graphql.validateQuery
+"subscription{...S @include(if:true)} fragment S on Subscription{a}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: false
+
+=== V169a Collect applicable subscription fragments accepted
+graphql.validateQuery
+"subscription{a ...on N{...on T{b}}}"
+"type Query{x:Int} interface N{a:Int} type T implements N{a:Int b:Int} type Subscription implements N{a:Int}"
+---
+value: true
+
+=== V169b Collect applicable subscription fragments rejected
+graphql.validateQuery
+"subscription{...on N{...on T{b}}}"
+"type Query{x:Int} interface N{a:Int} type T implements N{a:Int b:Int} type Subscription implements N{a:Int}"
+---
+value: false
+
+=== V170b No conditional root fields rejected
+graphql.validateQuery
+"subscription{a @skip(if:false)}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: false
+
+=== V171b Field selections rejected
+graphql.validateQuery
+"{y}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V172a Union fields require fragments accepted
+graphql.validateQuery
+"{u{...on T{x}}}"
+"type Query{u:U} type T{x:Int} union U=T"
+---
+value: true
+
+=== V172b Union fields require fragments rejected
+graphql.validateQuery
+"{u{x}}"
+"type Query{u:U} type T{x:Int} union U=T"
+---
+value: false
+
+=== V173a Introspection field placement accepted
+graphql.validateQuery
+"{__schema{queryType{name}}}"
+"type Query{x:Int}"
+---
+value: true
+
+=== V173b Introspection field placement rejected
+graphql.validateQuery
+"{__schema{__schema{queryType{name}}}}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V174b Type name meta field has no arguments rejected
+graphql.validateQuery
+"{__typename(a:1)}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V175a Field selection merging by response name accepted
+graphql.validateQuery
+"{k:x k:x}"
+"type Query{x:Int y:Int}"
+---
+value: true
+
+=== V175b Field selection merging by response name rejected
+graphql.validateQuery
+"{k:x k:y}"
+"type Query{x:Int y:Int}"
+---
+value: false
+
+=== V176a Same arguments regardless of order accepted
+graphql.validateQuery
+"{x(a:1 b:2) x(b:2 a:1)}"
+"type Query{x(a:Int b:Int):Int}"
+---
+value: true
+
+=== V176b Same arguments regardless of order rejected
+graphql.validateQuery
+"{x(a:1 b:2) x(b:1 a:2)}"
+"type Query{x(a:Int b:Int):Int}"
+---
+value: false
+
+=== V177a Same response shape across exclusive parents accepted
+graphql.validateQuery
+"{u{...on A{k:x} ...on B{k:y}}}"
+"type Query{u:U} union U=A|B type A{x:Int} type B{y:Int z:String}"
+---
+value: true
+
+=== V177b Same response shape across exclusive parents rejected
+graphql.validateQuery
+"{u{...on A{k:x} ...on B{k:z}}}"
+"type Query{u:U} union U=A|B type A{x:Int} type B{y:Int z:String}"
+---
+value: false
+
+=== V178a Recursive subfield merging accepted
+graphql.validateQuery
+"{u{k:x} u{k:x}}"
+"type Query{u:U} type U{x:Int y:Int}"
+---
+value: true
+
+=== V178b Recursive subfield merging rejected
+graphql.validateQuery
+"{u{k:x} u{k:y}}"
+"type Query{u:U} type U{x:Int y:Int}"
+---
+value: false
+
+=== V179a List and nullability shape accepted
+graphql.validateQuery
+"{u{...on A{k:x} ...on B{k:y}}}"
+"type Query{u:U} union U=A|B type A{x:[Int!]} type B{y:[Int!] z:[Int]}"
+---
+value: true
+
+=== V179b List and nullability shape rejected
+graphql.validateQuery
+"{u{...on A{k:x} ...on B{k:z}}}"
+"type Query{u:U} union U=A|B type A{x:[Int!]} type B{y:[Int!] z:[Int]}"
+---
+value: false
+
+=== V180a Variable identity in merged arguments accepted
+graphql.validateQuery
+"query A($a:Int){x(n:$a) x(n:$a)}"
+"type Query{x(n:Int):Int}"
+---
+value: true
+
+=== V180b Variable identity in merged arguments rejected
+graphql.validateQuery
+"query A($a:Int $b:Int){x(n:$a) x(n:$b)}"
+"type Query{x(n:Int):Int}"
+---
+value: false
+
+=== V181b Leaf field selections rejected
+graphql.validateQuery
+"{x{y}}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V182a Composite subselections accepted
+graphql.validateQuery
+"{u{x}}"
+"type Query{u:U} type U{x:Int}"
+---
+value: true
+
+=== V182b Composite subselections rejected
+graphql.validateQuery
+"{u}"
+"type Query{u:U} type U{x:Int}"
+---
+value: false
+
+=== V183a Argument names on field accepted
+graphql.validateQuery
+"{x(a:1)}"
+"type Query{x(a:Int!):Int}"
+---
+value: true
+
+=== V183b Argument names on field rejected
+graphql.validateQuery
+"{x(a:1 z:1)}"
+"type Query{x(a:Int!):Int}"
+---
+value: false
+
+=== V184a Argument names on directive accepted
+graphql.validateQuery
+"{x @d(a:1)}"
+"type Query{x:Int} directive @d(a:Int!) on FIELD"
+---
+value: true
+
+=== V184b Argument names on directive rejected
+graphql.validateQuery
+"{x @d(a:1 z:1)}"
+"type Query{x:Int} directive @d(a:Int!) on FIELD"
+---
+value: false
+
+=== V185b Argument uniqueness on field rejected
+graphql.validateQuery
+"{x(a:1 a:2)}"
+"type Query{x(a:Int!):Int}"
+---
+value: false
+
+=== V186b Argument uniqueness on directive rejected
+graphql.validateQuery
+"{x @d(a:1 a:2)}"
+"type Query{x:Int} directive @d(a:Int!) on FIELD"
+---
+value: false
+
+=== V187b Required arguments on field rejected
+graphql.validateQuery
+"{x}"
+"type Query{x(a:Int!):Int}"
+---
+value: false
+
+=== V188b Non-null arguments on field rejected
+graphql.validateQuery
+"{x(a:null)}"
+"type Query{x(a:Int!):Int}"
+---
+value: false
+
+=== V189b Required arguments on directive rejected
+graphql.validateQuery
+"{x @d}"
+"type Query{x:Int} directive @d(a:Int!) on FIELD"
+---
+value: false
+
+=== V190b Non-null arguments on directive rejected
+graphql.validateQuery
+"{x @d(a:null)}"
+"type Query{x:Int} directive @d(a:Int!) on FIELD"
+---
+value: false
+
+=== V191a Fragment name uniqueness accepted
+graphql.validateQuery
+"{...F} fragment F on Query{x}"
+"type Query{x:Int}"
+---
+value: true
+
+=== V191b Fragment name uniqueness rejected
+graphql.validateQuery
+"{...F} fragment F on Query{x} fragment F on Query{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V192b Fragment spread type existence rejected
+graphql.validateQuery
+"{...F} fragment F on Missing{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V193b Fragments on composite types rejected
+graphql.validateQuery
+"{...F} fragment F on Int{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V194b Fragments must be used rejected
+graphql.validateQuery
+"{x} fragment F on Query{x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V195b Spread target defined rejected
+graphql.validateQuery
+"{...F}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V196a Acyclic fragment graph accepted
+graphql.validateQuery
+"{...F ...F} fragment F on Query{x}"
+"type Query{x:Int}"
+---
+value: true
+
+=== V196b Acyclic fragment graph rejected
+graphql.validateQuery
+"{...F} fragment F on Query{...G} fragment G on Query{...F}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V197a Fragment spread is possible accepted
+graphql.validateQuery
+"{...F} fragment F on Query{x}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: true
+
+=== V197b Fragment spread is possible rejected
+graphql.validateQuery
+"{...F} fragment F on M{x}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: false
+
+=== V198a Object in object accepted
+graphql.validateQuery
+"{...on Query{x}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: true
+
+=== V198b Object in object rejected
+graphql.validateQuery
+"{...on T{x}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: false
+
+=== V199a Abstract in object accepted
+graphql.validateQuery
+"{...on N{x}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: true
+
+=== V199b Abstract in object rejected
+graphql.validateQuery
+"{...on M{x}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: false
+
+=== V200a Object in abstract accepted
+graphql.validateQuery
+"{n{...on Query{x}}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: true
+
+=== V200b Object in abstract rejected
+graphql.validateQuery
+"{n{...on T{x}}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: false
+
+=== V201a Abstract in abstract accepted
+graphql.validateQuery
+"{n{...on U{__typename}}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: true
+
+=== V201b Abstract in abstract rejected
+graphql.validateQuery
+"{n{...on M{__typename}}}"
+"type Query implements N{x:Int n:N} type T implements M{x:Int} interface N{x:Int} interface M{x:Int} union U=Query"
+---
+value: false
+
+=== V202a Values of correct type accepted
+graphql.validateQuery
+"{x(a:1)}"
+"type Query{x(a:Int):Int}"
+---
+value: true
+
+=== V202b Values of correct type rejected
+graphql.validateQuery
+"{x(a:\"1\")}"
+"type Query{x(a:Int):Int}"
+---
+value: false
+
+=== V203a Variable defaults accepted
+graphql.validateQuery
+"query Q($v:Int=1){x(a:$v)}"
+"type Query{x(a:Int):Int}"
+---
+value: true
+
+=== V203b Variable defaults rejected
+graphql.validateQuery
+"query Q($v:Int=\"1\"){x(a:$v)}"
+"type Query{x(a:Int):Int}"
+---
+value: false
+
+=== V204a Input object field names accepted
+graphql.validateQuery
+"{x(a:{n:1})}"
+"type Query{x(a:I):Int} input I{n:Int!}"
+---
+value: true
+
+=== V204b Input object field names rejected
+graphql.validateQuery
+"{x(a:{n:1 j:1})}"
+"type Query{x(a:I):Int} input I{n:Int!}"
+---
+value: false
+
+=== V205b Input object field uniqueness rejected
+graphql.validateQuery
+"{x(a:{n:1 n:2})}"
+"type Query{x(a:I):Int} input I{n:Int!}"
+---
+value: false
+
+=== V206b Required input fields rejected
+graphql.validateQuery
+"{x(a:{})}"
+"type Query{x(a:I):Int} input I{n:Int!}"
+---
+value: false
+
+=== V207b Non-null input fields rejected
+graphql.validateQuery
+"{x(a:{n:null})}"
+"type Query{x(a:I):Int} input I{n:Int!}"
+---
+value: false
+
+=== V208b Directives are defined rejected
+graphql.validateQuery
+"{x @missing}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V209b Directives in valid locations rejected
+graphql.validateQuery
+"query A @skip(if:true){x}"
+"type Query{x:Int}"
+---
+value: false
+
+=== V210a Directives unique per location accepted
+graphql.validateQuery
+"{x @r @r}"
+"type Query{x:Int} directive @r repeatable on FIELD directive @s on FIELD"
+---
+value: true
+
+=== V210b Directives unique per location rejected
+graphql.validateQuery
+"{x @s @s}"
+"type Query{x:Int} directive @r repeatable on FIELD directive @s on FIELD"
+---
+value: false
+
+=== V211a Variable uniqueness accepted
+graphql.validateQuery
+"query Q($v:Int){x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: true
+
+=== V211b Variable uniqueness rejected
+graphql.validateQuery
+"query Q($v:Int $v:Int){x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V212b Variables are input types rejected
+graphql.validateQuery
+"query Q($v:Query){x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V213a All variable uses defined per operation accepted
+graphql.validateQuery
+"query A($v:Int){...F} query B($v:Int){...F} fragment F on Query{x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: true
+
+=== V213b All variable uses defined per operation rejected
+graphql.validateQuery
+"query A($v:Int){...F} query B{...F} fragment F on Query{x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V214a All variables used accepted
+graphql.validateQuery
+"query Q($v:Int){...F} fragment F on Query{x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: true
+
+=== V214b All variables used rejected
+graphql.validateQuery
+"query Q($v:Int){...F} fragment F on Query{x}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V215a Variable usages allowed accepted
+graphql.validateQuery
+"query Q($v:Int!){x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: true
+
+=== V215b Variable usages allowed rejected
+graphql.validateQuery
+"query Q($v:String){x(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V216a Non-null variable default exception accepted
+graphql.validateQuery
+"query Q($v:Int=1){y(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: true
+
+=== V216b Non-null variable default exception rejected
+graphql.validateQuery
+"query Q($v:Int=null){y(a:$v)}"
+"type Query{x(a:Int):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V217a Location default exception accepted
+graphql.validateQuery
+"query Q($v:Int){x(a:$v)}"
+"type Query{x(a:Int!=1):Int y(a:Int!):Int}"
+---
+value: true
+
+=== V217b Location default exception rejected
+graphql.validateQuery
+"query Q($v:Int){y(a:$v)}"
+"type Query{x(a:Int!=1):Int y(a:Int!):Int}"
+---
+value: false
+
+=== V218a Recursive list compatibility accepted
+graphql.validateQuery
+"query Q($v:[Int!]!){x(a:$v)}"
+"type Query{x(a:[Int!]):Int}"
+---
+value: true
+
+=== V218b Recursive list compatibility rejected
+graphql.validateQuery
+"query Q($v:[Int]!){x(a:$v)}"
+"type Query{x(a:[Int!]):Int}"
+---
+value: false
+
+=== V219a OneOf member is a non-null position accepted
+graphql.validateQuery
+"query Q($v:Int=1){x(i:{n:$v})}"
+"type Query{x(i:I):Int} input I @oneOf{n:Int}"
+---
+value: true
+
+=== V219b OneOf member is a non-null position rejected
+graphql.validateQuery
+"query Q($v:Int){x(i:{n:$v})}"
+"type Query{x(i:I):Int} input I @oneOf{n:Int}"
+---
+value: false
+
+=== V220a Variable position in list of OneOf inputs accepted
+graphql.validateQuery
+"query Q($v:Int!){x(i:[{n:$v}])}"
+"type Query{x(i:[I]):Int} input I @oneOf{n:Int}"
+---
+value: true
+
+=== V220b Variable position in list of OneOf inputs rejected
+graphql.validateQuery
+"query Q($v:Int){x(i:[{n:$v}])}"
+"type Query{x(i:[I]):Int} input I @oneOf{n:Int}"
+---
+value: false
+
+=== reserved introspection type __Type
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __Type"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __Schema
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __Schema"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __TypeKind
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __TypeKind"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __Field
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __Field"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __InputValue
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __InputValue"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __EnumValue
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __EnumValue"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __Directive
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __Directive"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved introspection type __DirectiveLocation
+graphql.complexity
+"{x}"
+"type Query{x:Int} scalar __DirectiveLocation"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
+
+=== reserved directive skip
+graphql.complexity
+"{x}"
+"type Query{x:Int} directive @skip on FIELD"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+
+=== reserved directive include
+graphql.complexity
+"{x}"
+"type Query{x:Int} directive @include on FIELD"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+
+=== reserved directive deprecated
+graphql.complexity
+"{x}"
+"type Query{x:Int} directive @deprecated on FIELD"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+
+=== reserved directive oneOf
+graphql.complexity
+"{x}"
+"type Query{x:Int} directive @oneOf on FIELD"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+
+=== reserved directive specifiedBy
+graphql.complexity
+"{x}"
+"type Query{x:Int} directive @specifiedBy on FIELD"
+{}
+---
+value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
