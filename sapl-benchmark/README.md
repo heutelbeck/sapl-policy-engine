@@ -64,7 +64,7 @@ If the maximum forks are reached without convergence, the result is reported wit
 
 This follows the CoV heuristic from Georges et al. [4] applied at the fork level, where each sample is an independent VM invocation. Fork-level samples avoid the pseudoreplication problem of within-fork iteration samples.
 
-**Remote benchmarks (HTTP/RSocket):** warmup uses convergence-based detection: 3 consecutive 3-second intervals within 5% of their mean.
+For HTTP benchmarks, `run-server.sh` can wait for throughput to converge over three consecutive three-second intervals. For RSocket, it runs `sapl loadtest --warmup-seconds 5` for a fixed five-second warmup.
 
 ### One Benchmark Method Per JVM
 

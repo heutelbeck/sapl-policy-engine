@@ -171,9 +171,10 @@ Output:
 API Key
 =======
 
-User ID: my-client
-PDP ID:  default
-Key:     sapl_t18oOMEJp8_YN9QHFlgsbZ88lK82HyeoQbEAQU55vHV
+User ID:    my-client
+PDP ID:     default
+Key:        sapl_t18oOMEJp8_YN9QHFlgsbZ88lK82HyeoQbEAQU55vHV
+API Key ID: t18oOMEJp8
 
 Configuration (application.yml):
 --------------------------------
@@ -182,6 +183,7 @@ io.sapl.node:
   users:
     - id: "my-client"
       pdpId: "default"
+      apiKeyId: "t18oOMEJp8"
       apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 
 Usage (curl):
@@ -351,7 +353,7 @@ Options:
 
 ### generate apikey
 
-Generate an API key with Argon2-encoded hash.
+Generate an API key with its Argon2-encoded hash. Configure both `apiKeyId` and `apiKey` from the same run.
 
 ```
 sapl generate apikey --id <id> --pdp-id <pdpId>
@@ -442,6 +444,7 @@ io.sapl.node:
       basic:
         username: "my-client"
         secret: "$argon2id$v=19$m=16384,t=2,p=1$..."
+      apiKeyId: "<from-generator>"
       apiKey: "$argon2id$v=19$m=16384,t=2,p=1$..."
 ```
 
@@ -642,7 +645,7 @@ my-policies.saplbundle
 +-- ...
 ```
 
-Constraints: max 10 MB uncompressed, max 1000 entries, no subdirectories, no nested archives.
+The `sapl bundle` commands read up to 1000 UTF-8 files at the archive root and up to 256 MiB in total after decompression. They reject symbolic links, nested archives, inconsistent ZIP records and bundles that expand beyond 100 times their size.
 
 The manifest carries the bundle's configuration id and attribution. When signed, it also contains an Ed25519 signature over the manifest, covering the SHA-256 hashes of all files.
 
@@ -671,7 +674,7 @@ Variables defined here are available to all policies.
 
 ## Benchmarking
 
-SAPL Node includes a built-in benchmark command for measuring PDP evaluation throughput and latency. It uses JMH when running from a JAR and a built-in timing harness when running as a native binary.
+`sapl benchmark` measures embedded PDP throughput and latency with a built-in timing harness.
 
 ### Quick benchmark
 
@@ -682,39 +685,32 @@ sapl benchmark --dir ./policies -s '"alice"' -a '"read"' -r '"document"'
 ### Benchmark options
 
 ```
---warmup-iterations N    Number of warmup iterations (default: 3)
---warmup-time N          Seconds per warmup iteration (default: 1)
+--warmup-iterations N       Number of warmup iterations (default: 3)
+--warmup-time N             Seconds per warmup iteration (default: 45)
 --measurement-iterations N  Number of measurement iterations (default: 5)
---measurement-time N     Seconds per measurement iteration (default: 3)
--t, --threads N          Concurrent benchmark threads (default: 1)
--o, --output DIR         Output directory for JSON, Markdown, and CSV results
--c, --config FILE        JSON configuration file for reproducible runs
---remote                 Benchmark a remote PDP server instead of embedded
+--measurement-time N        Seconds per measurement iteration (default: 45)
+-t, --threads N             Concurrent benchmark threads (default: 1)
+-b, --benchmark METHOD      decideOnceBlocking (default) or decideStreamFirst
+--latency                   Measure latency after throughput (default: true)
+--latency=false             Measure throughput only
+-o, --output DIR            Output directory for benchmark results
 ```
 
-### Configuration file
+To measure the first decision of a stream with four threads, run
 
-For reproducible runs with multiple thread counts and method selection:
-
-```json
-{
-  "warmupIterations": 3,
-  "warmupTimeSeconds": 5,
-  "measurementIterations": 5,
-  "measurementTimeSeconds": 5,
-  "threads": [1, 2, 4, 8, 16, 24],
-  "benchmarks": ["decideOnceBlocking", "decideOnceReactive"]
-}
+```shell
+sapl benchmark --rbac --threads 4 -b decideStreamFirst -o ./results
 ```
 
 ### Remote benchmarking
 
-Start a server in one terminal and benchmark against it from another:
+Use `sapl loadtest` against a running server. For example, to warm up for five seconds before measuring, run
 
 ```shell
-sapl server --dir ./policies
-sapl benchmark --remote --url http://localhost:8080 -s '"alice"' -a '"read"' -r '"document"'
+sapl loadtest --url http://localhost:8080 --warmup-seconds 5 -s '"alice"' -a '"read"' -r '"document"'
 ```
+
+Use `--warmup-seconds 0` to skip warmup or `--warmup-until-converged` to wait for throughput to stabilize.
 
 ### Generating benchmark policy corpus
 
