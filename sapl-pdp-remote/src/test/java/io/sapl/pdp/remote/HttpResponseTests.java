@@ -1,0 +1,97 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.pdp.remote;
+
+import static io.sapl.api.pdp.AuthorizationDecision.INDETERMINATE;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.time.Duration;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.sapl.api.pdp.AuthorizationSubscription;
+import lombok.val;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import reactor.netty.http.client.HttpClient;
+import reactor.test.StepVerifier;
+
+@Isolated
+@Timeout(10)
+@DisplayName("HTTP decision responses")
+class HttpResponseTests {
+    private static final AuthorizationSubscription REQUEST = AuthorizationSubscription.of("alice", "read", "record");
+    private static final Duration                  WAIT    = Duration.ofSeconds(3);
+    private static final String                    JSON    = """
+            {"decision":"PERMIT"}""";
+    private static final String                    EVENT   = "data: " + JSON + "\n\n";
+    private final MockWebServer                    server  = new MockWebServer();
+    private RemoteHttpReactivePolicyDecisionPoint  client;
+
+    @BeforeEach
+    void start() throws IOException {
+        server.start();
+        client = RemoteHttpReactivePolicyDecisionPoint.builder().baseUrl(server.url("/").toString())
+                .withHttpClient(HttpClient.create()).allowInsecureTransport().build();
+        client.setMaxRetries(0);
+        client.setTimeoutMillis(6000);
+    }
+
+    @AfterEach
+    void stop() throws IOException {
+        client.close();
+        server.shutdown();
+    }
+
+    private static MockResponse response(String media, String body) {
+        return new MockResponse().setHeader("Content-Type", media).setBody(body);
+    }
+
+    @ValueSource(ints = { 300, 301, 302, 307, 308, 399 })
+    @ParameterizedTest(name = "HTTP {0}")
+    @DisplayName("Redirects cannot supply decisions")
+    void whenRedirectContainsPermitThenFailClosed(int status) {
+        server.enqueue(response("application/json", JSON).setResponseCode(status));
+        server.enqueue(response("text/event-stream", EVENT).setResponseCode(status));
+        val once   = client.decideOnce(REQUEST);
+        val stream = client.decide(REQUEST);
+        StepVerifier.create(once).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+        StepVerifier.create(stream).expectNext(INDETERMINATE).expectError().verify(WAIT);
+    }
+
+    @ValueSource(ints = { 401, 403 })
+    @ParameterizedTest(name = "HTTP {0}")
+    @DisplayName("Authentication failure is reported without waiting for the response body")
+    void whenErrorBodyStallsThenStatusIsReportedImmediately(int status) {
+        server.enqueue(response("application/json", JSON).setResponseCode(status).setBodyDelay(5, SECONDS));
+        try (val log = new CapturedLog(RemoteHttpReactivePolicyDecisionPoint.class)) {
+            val decision = client.decideOnce(REQUEST);
+            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+            assertThat(log.messages()).contains(
+                    RemoteHttpReactivePolicyDecisionPoint.ERROR_AUTH_FAILED.replace("{}", Integer.toString(status)));
+        }
+    }
+}

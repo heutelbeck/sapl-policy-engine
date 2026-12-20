@@ -186,6 +186,8 @@
 
 ## Fixes and improvements
 
+- The HTTP client rejects redirects and all other unsuccessful responses even when the response contains a permit.
+- The HTTP client reports failed authentication as soon as the response headers arrive, even if the body stalls.
 - The MQTT PIP shares a connection only between streams whose settings and credentials for the MQTT broker are all equal, and unsubscribes a topic filter with its last stream.
 - An MQTT user name or password that MQTT cannot carry gives an error that no longer repeats the user name.
 - A PIP connection survives a change of the PDP configuration if the attribute is unchanged.

@@ -197,7 +197,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             String clientSecret,
             HttpClient httpClient) {
         enforceTransportSecurity(baseUrl, false);
-        client  = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
+        client  = WebClient.builder().filter(SuccessfulResponse.REQUIRED).exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
                 .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, UTF_8)).build();
         sealing = SubscriptionSealing.REFUSING_SECRETS;
@@ -589,7 +589,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             val               clientSealing = usePlaintextSubscriptionSecrets
                     ? sealing.withPlaintextSubscriptionSecrets(isEncryptedBaseUrl(baseUrl))
                     : sealing;
-            WebClient.Builder builder       = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
+            WebClient.Builder builder       = WebClient.builder().filter(SuccessfulResponse.REQUIRED)
+                    .exchangeStrategies(saplExchangeStrategies())
                     .clientConnector(new ReactorClientHttpConnector(this.httpClient)).baseUrl(this.baseUrl);
 
             if (this.authenticationCustomizer != null) {
