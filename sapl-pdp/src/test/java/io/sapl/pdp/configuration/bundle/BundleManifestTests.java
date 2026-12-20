@@ -116,7 +116,7 @@ class BundleManifestTests {
                  "configurationId":"release","attribution":"issuer","files":{"pdp.json":null}}""" })
         void whenManifestIsMalformedThenRejectWithSafeMessage(String json) {
             assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class)
-                    .hasMessage(BundleManifest.ERROR_FAILED_TO_PARSE_MANIFEST);
+                    .hasMessage(BundleManifest.ERROR_FAILED_TO_PARSE_MANIFEST).hasNoCause();
         }
 
         @Test

@@ -422,7 +422,7 @@ class RemoteBundlePDPConfigurationSourceTests {
             val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
             logger.clearAll();
             pinnedUrls.put("orders", server.url("/bundles/orders").newBuilder().username("tenant")
-                    .password("private-marker").build().toString());
+                    .password("private-marker").build().uri().toASCIIString());
             putEntry("orders", "orders@1");
             putEntry("billing", "billing@1");
             val capture = subscribe();
@@ -440,7 +440,7 @@ class RemoteBundlePDPConfigurationSourceTests {
         void whenChildUrlHasPrivatePathThenKeepPathOutOfLogs() {
             val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
             logger.clearAll();
-            pinnedUrls.put("orders", server.url("/private-marker/bundles/orders").toString());
+            pinnedUrls.put("orders", server.url("/private-marker/bundles/orders").uri().toASCIIString());
             putEntry("orders", "orders@1");
             val capture = subscribe();
             await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(capture.configs()).hasSize(1));

@@ -280,8 +280,7 @@ public record BundleManifest(
             validateStructure(CANONICAL_MAPPER.readTree(json));
             manifest = CANONICAL_MAPPER.readValue(json, BundleManifest.class);
         } catch (JacksonException e) {
-            // Parser diagnostics can include untrusted manifest contents.
-            throw new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST);
+            throw malformedManifest(e);
         }
         validate(manifest);
         return manifest;
@@ -304,6 +303,14 @@ public record BundleManifest(
 
     static JsonNode parseAttributionJson(String attributionJson) {
         return CANONICAL_MAPPER.readTree(attributionJson);
+    }
+
+    private static BundleSignatureException malformedManifest(JacksonException failure) {
+        // Retain the parser stack for diagnostics. Its message and cause can include
+        // untrusted manifest contents.
+        val sanitized = new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST);
+        sanitized.setStackTrace(failure.getStackTrace());
+        return sanitized;
     }
 
     // Jackson would turn other scalars into text.
