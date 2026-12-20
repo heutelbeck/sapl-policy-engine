@@ -221,6 +221,9 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     @Override
     public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
+        if (!multiAuthzSubscription.hasSubscriptions()) {
+            return lifecycle.untilClosed(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE));
+        }
         val sealed = sealing.seal(multiAuthzSubscription);
         return stream(connection -> {
             try {
@@ -237,6 +240,9 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     @Override
     public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
+        if (!multiAuthzSubscription.hasSubscriptions()) {
+            return lifecycle.untilClosed(Flux.just(MultiAuthorizationDecision.indeterminate()));
+        }
         val sealed = sealing.seal(multiAuthzSubscription);
         return stream(connection -> {
             try {

@@ -186,6 +186,7 @@
 
 ## Fixes and improvements
 
+- An empty streaming group returns one indeterminate decision locally and completes without reconnecting.
 - Every subscriber to a remote decision stream gets its own retry budget and backoff.
 - The HTTP client rejects redirects and all other unsuccessful responses even when the response contains a permit.
 - The HTTP client reports failed authentication as soon as the response headers arrive, even if the body stalls.

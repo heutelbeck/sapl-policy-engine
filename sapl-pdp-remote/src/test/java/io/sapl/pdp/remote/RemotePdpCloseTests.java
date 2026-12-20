@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Timeout;
 
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 import okhttp3.mockwebserver.MockResponse;
@@ -87,6 +90,34 @@ class RemotePdpCloseTests {
                 assertThat(server.getRequestCount()).isOne();
             }
         }
+    }
+
+    @Test
+    @DisplayName("An empty group completes locally on both transports")
+    void whenStreamingAnEmptyGroupThenNoRequestIsSent() throws IOException {
+        val attempts = new AtomicInteger();
+        try (val server = new MockWebServer(); val rsocket = new RSocketRemotePolicyDecisionPoint(Mono.defer(() -> {
+            attempts.incrementAndGet();
+            return Mono.error(new IOException());
+        }), 1, 2)) {
+            server.start();
+            try (val http = RemoteHttpReactivePolicyDecisionPoint.builder().baseUrl(server.url("/").toString())
+                    .allowInsecureTransport().build()) {
+                assertEmptyGroup(rsocket);
+                assertEmptyGroup(http);
+                assertThat(attempts.get() + server.getRequestCount()).isZero();
+            }
+        }
+    }
+
+    private static void assertEmptyGroup(ReactivePolicyDecisionPoint client) {
+        val group    = new MultiAuthorizationSubscription();
+        val members  = client.decide(group);
+        val bundles  = client.decideAll(group);
+        val fallback = MultiAuthorizationDecision.indeterminate();
+        StepVerifier.create(members).expectNext(IdentifiableAuthorizationDecision.INDETERMINATE).expectComplete()
+                .verify(PATIENCE);
+        StepVerifier.create(bundles).expectNext(fallback).expectComplete().verify(PATIENCE);
     }
 
     private static void assertClosed(ReactivePolicyDecisionPoint client) {

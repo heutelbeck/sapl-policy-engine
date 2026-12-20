@@ -224,6 +224,9 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     @Override
     public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
+        if (!multiAuthzSubscription.hasSubscriptions()) {
+            return lifecycle.untilClosed(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE));
+        }
         val sealed = sealing.seal(multiAuthzSubscription);
         val type   = new ParameterizedTypeReference<ServerSentEvent<IdentifiableAuthorizationDecision>>() {};
         return stream(MULTI_DECIDE, type, sealed, () -> IdentifiableAuthorizationDecision.INDETERMINATE);
@@ -232,6 +235,9 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     @Override
     public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
+        if (!multiAuthzSubscription.hasSubscriptions()) {
+            return lifecycle.untilClosed(Flux.just(MultiAuthorizationDecision.indeterminate()));
+        }
         val sealed = sealing.seal(multiAuthzSubscription);
         val type   = new ParameterizedTypeReference<ServerSentEvent<MultiAuthorizationDecision>>() {};
         return stream(MULTI_DECIDE_ALL, type, sealed, MultiAuthorizationDecision::indeterminate);
