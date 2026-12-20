@@ -186,6 +186,10 @@
 
 ## Fixes and improvements
 
+- A failed OAuth grant can no longer supply a bearer token, even when its response contains one.
+- The HTTP and RSocket clients refuse plaintext token endpoints unless explicitly allowed and warn on opt-in.
+- The HTTP client requests short-lived credentials once per decision.
+- Concurrent requests on a client share a single token refresh.
 - A disconnected HTTP decision stream discards an unfinished event.
 - The HTTP client accepts streaming decisions only with the text/event-stream media type.
 - Malformed UTF-8 in a decision event fails closed instead of changing the resource.

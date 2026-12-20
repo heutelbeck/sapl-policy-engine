@@ -1,0 +1,163 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.pdp.remote;
+
+import static io.sapl.api.pdp.AuthorizationDecision.INDETERMINATE;
+import static io.sapl.api.pdp.AuthorizationDecision.PERMIT;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.oauth2.core.AuthorizationGrantType.CLIENT_CREDENTIALS;
+
+import java.io.IOException;
+import java.time.Duration;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.InMemoryReactiveClientRegistrationRepository;
+
+import io.sapl.api.pdp.AuthorizationSubscription;
+import lombok.val;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import reactor.core.publisher.Flux;
+
+import reactor.test.StepVerifier;
+
+@Isolated
+@Timeout(10)
+@DisplayName("Client credential grants")
+class ClientCredentialsTests {
+    private static final String                          ID      = "pdp";
+    private static final AuthorizationSubscription       REQUEST = AuthorizationSubscription.of("alice", "read",
+            "file");
+    private static final Duration                        WAIT    = Duration.ofSeconds(5);
+    private final MockWebServer                          grants  = new MockWebServer();
+    private final MockWebServer                          node    = new MockWebServer();
+    private InMemoryReactiveClientRegistrationRepository registrations;
+
+    @BeforeEach
+    void start() throws IOException {
+        grants.start();
+        node.start();
+        val registration = ClientRegistration.withRegistrationId(ID).clientId("client").clientSecret("secret")
+                .authorizationGrantType(CLIENT_CREDENTIALS).tokenUri(grants.url("/token").toString()).build();
+        registrations = new InMemoryReactiveClientRegistrationRepository(registration);
+        for (var i = 0; i < 2; i++) {
+            node.enqueue(json("""
+                    {"decision":"PERMIT"}"""));
+        }
+    }
+
+    @AfterEach
+    void stop() throws IOException {
+        node.shutdown();
+        grants.shutdown();
+    }
+
+    private RemoteHttpReactivePolicyDecisionPoint client() {
+        return RemoteHttpReactivePolicyDecisionPoint.builder().baseUrl(node.url("/").toString())
+                .allowInsecureTransport().oauth2(registrations, ID).build();
+    }
+
+    private static MockResponse json(String body) {
+        return new MockResponse().setHeader("Content-Type", "application/json").setBody(body);
+    }
+
+    private static MockResponse grant(int seconds) {
+        return json("""
+                {"access_token":"sample","token_type":"Bearer","expires_in":%d}""".formatted(seconds));
+    }
+
+    @Test
+    @DisplayName("A dynamic token endpoint is checked before sending credentials")
+    void whenDynamicTokenEndpointUsesPlaintextThenNoGrantIsSent() {
+        try (val http = RemoteHttpReactivePolicyDecisionPoint.builder().oauth2(registrations::findByRegistrationId, ID)
+                .build()) {
+            val decision = http.decideOnce(REQUEST);
+            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+            assertThat(grants.getRequestCount()).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("An allowed plaintext token endpoint has its own warning")
+    void whenPlaintextIsAllowedThenWarnSeparatelyForEachClient() {
+        try (val log = new CapturedLog(ClientCredentials.class);
+                val http = client();
+                val rsocket = RSocketRemotePolicyDecisionPoint.builder().secure().allowInsecureTransport()
+                        .oauth2(registrations, ID).build()) {
+            assertThat(log.warnings()).containsExactly(ClientCredentials.WARN_INSECURE_ENDPOINT,
+                    ClientCredentials.WARN_INSECURE_ENDPOINT);
+        }
+    }
+
+    @Test
+    @DisplayName("TLS to the PDP does not authorize a plaintext token endpoint")
+    void whenTokenEndpointIsPlaintextThenBothClientsRefuseIt() {
+        val http    = RemoteHttpReactivePolicyDecisionPoint.builder().oauth2(registrations, ID);
+        val rsocket = RSocketRemotePolicyDecisionPoint.builder().secure().oauth2(registrations, ID);
+        assertThatThrownBy(http::build).isInstanceOf(InsecureTransportException.class);
+        assertThatThrownBy(rsocket::build).isInstanceOf(InsecureTransportException.class);
+    }
+
+    @ValueSource(ints = { 302, 400, 401, 403, 500 })
+    @ParameterizedTest(name = "HTTP {0}")
+    @DisplayName("Tokens from failed grants never reach the PDP")
+    void whenGrantFailsThenIgnoreTheToken(int status) {
+        grants.enqueue(grant(3600).setResponseCode(status));
+        try (val client = client()) {
+            val decision = client.decideOnce(REQUEST);
+            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+            assertThat(node.getRequestCount()).isZero();
+        }
+    }
+
+    @ValueSource(ints = { 0, 35 })
+    @ParameterizedTest(name = "Lifetime of {0} seconds")
+    @DisplayName("Short-lived credentials are fetched once per decision")
+    void whenTokenExpiresSoonThenOnlyOneGrantPerRequest(int seconds) {
+        for (var i = 0; i < 4; i++) {
+            grants.enqueue(grant(seconds));
+        }
+        try (val client = client()) {
+            val decisions = client.decideOnce(REQUEST).repeat(1);
+            StepVerifier.create(decisions).expectNext(PERMIT, PERMIT).expectComplete().verify(WAIT);
+            assertThat(grants.getRequestCount()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    @DisplayName("Concurrent requests share a token refresh")
+    void whenAuthorizationsOverlapThenOnlyOneGrantIsSent() {
+        grants.enqueue(grant(3600).setBodyDelay(200, MILLISECONDS));
+        grants.enqueue(grant(3600));
+        try (val client = client()) {
+            val decisions = Flux.merge(client.decideOnce(REQUEST), client.decideOnce(REQUEST));
+            StepVerifier.create(decisions).expectNext(PERMIT, PERMIT).expectComplete().verify(WAIT);
+            assertThat(grants.getRequestCount()).isOne();
+        }
+    }
+}

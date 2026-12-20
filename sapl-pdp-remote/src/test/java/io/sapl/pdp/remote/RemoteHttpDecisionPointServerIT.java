@@ -387,8 +387,8 @@ class RemoteHttpDecisionPointServerIT {
                                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope(OAUTH2_SCOPE)
                                 .build());
                 val                                  pdp                          = RemotePolicyDecisionPoint.builder()
-                        .http().baseUrl(baseUrl).secure(trustingNode()).oauth2(clientRegistrationRepository, "saplPdp")
-                        .build();
+                        .http().baseUrl(baseUrl).secure(trustingNode()).allowInsecureTransport()
+                        .oauth2(clientRegistrationRepository, "saplPdp").build();
                 requestDecision(pdp);
                 oauth2Container.stop();
                 container.stop();

@@ -49,11 +49,6 @@ import io.rsocket.core.RSocketConnector;
 import io.rsocket.metadata.AuthMetadataCodec;
 import io.rsocket.transport.netty.client.TcpClientTransport;
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
-import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 
 import io.sapl.api.SaplVersion;
@@ -124,7 +119,6 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     static final String ERROR_INVALID_CONNECTIONS                        = "The number of connections must be at least 1.";
     static final String ERROR_INVALID_KEEP_ALIVE                         = "Keepalive and lifetime must be between 1 ms and %d ms and the lifetime must be at least the keepalive interval.";
     static final String ERROR_INVALID_TIMEOUT                            = "The timeout must be between 1 ms and %d ms.";
-    static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
     static final String ERROR_RSOCKET_CONNECTION                         = "The RSocket connection failed ({}).";
     static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_UNSENDABLE                    = "The subscription cannot be sent in the format of the connection.";
@@ -429,18 +423,18 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         private static final int DEFAULT_PORT = 7000;
 
         // port(...) alone still constructs Reactor Netty's initial address from PORT.
-        private TcpClient           tcpClient   = TcpClient.create()
+        private TcpClient                        tcpClient   = TcpClient.create()
                 .remoteAddress(() -> createUnresolved(LOCALHOST.getHostAddress(), DEFAULT_PORT));
-        private Duration            keepAlive   = Duration.ofSeconds(20);
-        private Duration            maxLifeTime = Duration.ofSeconds(60);
-        private Mono<Payload>       setupPayloadMono;
-        private boolean             secure;
-        private boolean             allowInsecureTransport;
-        private int                 connections = 1;
-        private PayloadFormat       format      = PayloadFormat.BINARY;
-        private boolean             mayFallBack = true;
-        private SubscriptionSealing sealing     = SubscriptionSealing.REFUSING_SECRETS;
-        private boolean             usePlaintextSubscriptionSecrets;
+        private Duration                         keepAlive   = Duration.ofSeconds(20);
+        private Duration                         maxLifeTime = Duration.ofSeconds(60);
+        private Function<Boolean, Mono<Payload>> setupPayload;
+        private boolean                          secure;
+        private boolean                          allowInsecureTransport;
+        private int                              connections = 1;
+        private PayloadFormat                    format      = PayloadFormat.BINARY;
+        private boolean                          mayFallBack = true;
+        private SubscriptionSealing              sealing     = SubscriptionSealing.REFUSING_SECRETS;
+        private boolean                          usePlaintextSubscriptionSecrets;
         // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
         private int firstBackoffMillis = 500;
         private int maxBackoffMillis   = 60000;
@@ -541,8 +535,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         public Builder basicAuth(String username, String password) {
             val metadata = AuthMetadataCodec.encodeSimpleMetadata(ByteBufAllocator.DEFAULT, username.toCharArray(),
                     password.toCharArray());
-            this.setupPayloadMono = Mono.just(create(Unpooled.EMPTY_BUFFER, metadata));
-            return this;
+            return setupPayloadMono(Mono.just(create(Unpooled.EMPTY_BUFFER, metadata)));
         }
 
         /**
@@ -557,8 +550,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          */
         public Builder apiKey(String token) {
             val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT, token.toCharArray());
-            this.setupPayloadMono = Mono.just(create(Unpooled.EMPTY_BUFFER, metadata));
-            return this;
+            return setupPayloadMono(Mono.just(create(Unpooled.EMPTY_BUFFER, metadata)));
         }
 
         /**
@@ -596,29 +588,17 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * @param registrationId the registration ID identifying the
          * client_credentials grant configuration
          * @param principalName the principal name used as cache key by
-         * {@link AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager}
+         * the authorized client manager
          * @return this builder
          */
         public Builder oauth2(ReactiveClientRegistrationRepository clientRegistrationRepository, String registrationId,
                 String principalName) {
-            val clientService           = new InMemoryReactiveOAuth2AuthorizedClientService(
-                    clientRegistrationRepository);
-            val authorizedClientManager = new AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager(
-                    clientRegistrationRepository, clientService);
-            val principal               = new AnonymousAuthenticationToken(principalName, principalName,
-                    AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
-            this.setupPayloadMono = Mono.defer(() -> {
-                val authorizeRequest = OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
-                        .principal(principal).build();
-                return authorizedClientManager.authorize(authorizeRequest)
-                        .switchIfEmpty(Mono
-                                .error(new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT.formatted(registrationId))))
-                        .map(client -> client.getAccessToken().getTokenValue()).map(token -> {
-                            val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT,
-                                    token.toCharArray());
-                            return (Payload) create(Unpooled.EMPTY_BUFFER, metadata);
-                        });
-            });
+            this.setupPayload = insecure -> ClientCredentials
+                    .tokens(clientRegistrationRepository, registrationId, principalName, insecure).map(token -> {
+                        val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT,
+                                token.toCharArray());
+                        return create(Unpooled.EMPTY_BUFFER, metadata);
+                    });
             return this;
         }
 
@@ -633,7 +613,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * @return this builder
          */
         public Builder setupPayloadMono(Mono<Payload> setupPayloadMono) {
-            this.setupPayloadMono = setupPayloadMono;
+            this.setupPayload = ignored -> setupPayloadMono;
             return this;
         }
 
@@ -791,10 +771,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 }
                 log.warn(WARN_INSECURE_TRANSPORT);
             }
-            val clientSealing = usePlaintextSubscriptionSecrets
+            val clientSealing    = usePlaintextSubscriptionSecrets
                     ? sealing.withPlaintextSubscriptionSecrets(connectionProtected)
                     : sealing;
-            val connectors    = new EnumMap<PayloadFormat, RSocketConnector>(PayloadFormat.class);
+            val setupPayloadMono = setupPayload == null ? null : setupPayload.apply(allowInsecureTransport);
+            val connectors       = new EnumMap<PayloadFormat, RSocketConnector>(PayloadFormat.class);
             for (val payloadFormat : PayloadFormat.values()) {
                 val connector = RSocketConnector.create().keepAlive(keepAlive, maxLifeTime)
                         .dataMimeType(payloadFormat.mimeType());

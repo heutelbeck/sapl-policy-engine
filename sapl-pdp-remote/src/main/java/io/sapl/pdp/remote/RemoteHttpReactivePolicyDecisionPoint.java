@@ -44,10 +44,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.http.codec.json.JacksonJsonDecoder;
-import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
-import org.springframework.security.oauth2.client.web.reactive.function.client.ServerOAuth2AuthorizedClientExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -529,14 +526,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          */
         public RemoteHttpPolicyDecisionPointBuilder oauth2(
                 ReactiveClientRegistrationRepository clientRegistrationRepository, String registrationId) {
-            val clientService           = new InMemoryReactiveOAuth2AuthorizedClientService(
-                    clientRegistrationRepository);
-            val authorizedClientManager = new AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager(
-                    clientRegistrationRepository, clientService);
-            val oauth2FilterFunction    = new ServerOAuth2AuthorizedClientExchangeFilterFunction(
-                    authorizedClientManager);
-            oauth2FilterFunction.setDefaultClientRegistrationId(registrationId);
-            setApplyAuthenticationFunction(builder -> builder.filter(oauth2FilterFunction));
+            setApplyAuthenticationFunction(builder -> {
+                val tokens = ClientCredentials.tokens(clientRegistrationRepository, registrationId, registrationId,
+                        allowInsecureTransport);
+                return builder.filter((request, next) -> tokens.flatMap(token -> next.exchange(ClientRequest
+                        .from(request).headers(headers -> headers.setBearerAuth(checkedToken(token))).build())));
+            });
             return this;
         }
 
