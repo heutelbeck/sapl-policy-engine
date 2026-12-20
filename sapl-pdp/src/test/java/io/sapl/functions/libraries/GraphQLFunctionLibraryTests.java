@@ -1272,6 +1272,37 @@ class GraphQLFunctionLibraryTests {
     @DisplayName("Multi-operation documents reflect worst-case security metrics")
     class MultiOperationAggregation {
 
+        private static final String SCHEMA = "type Query { x: Int } type Mutation { y: Int } type Subscription { z: Int }";
+
+        @ParameterizedTest(name = "Validate against schema = {0}, {1}")
+        @DisplayName("Mixed operation kinds invalidate the whole document")
+        @CsvSource({ "false, query A { x } mutation B { y }", "true, query A { x } mutation B { y }",
+                "false, mutation A { y } subscription B { z }", "true, mutation A { y } subscription B { z }",
+                "false, subscription A { z } subscription B { z } query C { x }",
+                "true, subscription A { z } subscription B { z } query C { x }" })
+        void whenOperationKindsDifferThenDocumentIsInvalid(boolean validate, String document) {
+            val query  = Value.of(document);
+            val result = validate ? GraphQLFunctionLibrary.validateQuery(query, Value.of(SCHEMA))
+                    : GraphQLFunctionLibrary.analyzeQuery(query);
+
+            assertThat(assertInvalidAnalysis(result))
+                    .containsExactly(Value.of(GraphQLFunctionLibrary.ERROR_MIXED_OPERATION_KINDS));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({ "query, x", "mutation, y", "subscription, z" })
+        @DisplayName("Operations of the same kind share one operation value")
+        void whenOperationKindsMatchThenDocumentIsValid(String kind, String field) {
+            val query = Value.of("%1$s A { %2$s } %1$s B { %2$s }".formatted(kind, field));
+
+            assertThat(new Value[] { GraphQLFunctionLibrary.analyzeQuery(query),
+                    GraphQLFunctionLibrary.validateQuery(query, Value.of(SCHEMA)) })
+                    .allSatisfy(result -> assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
+                            parsed -> assertThat(parsed).containsEntry("valid", Value.TRUE)
+                                    .containsEntry("operation", Value.of(kind))
+                                    .containsEntry("fieldCount", Value.of(2))));
+        }
+
         @Test
         @DisplayName("depth reflects the deepest operation, not the first")
         void whenDocumentHasMultipleOperationsThenDepthIsWorstCase() {
