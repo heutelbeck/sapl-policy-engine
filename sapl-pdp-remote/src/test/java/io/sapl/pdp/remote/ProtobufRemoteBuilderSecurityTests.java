@@ -40,8 +40,8 @@ class ProtobufRemoteBuilderSecurityTests {
     @Test
     @DisplayName("credentials over TLS build successfully")
     void whenCredentialsWithTlsThenBuildSucceeds() {
-        val pdp = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000)
-                .basicAuth("user", "secret").secure().build();
+        val pdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001).secure()
+                .basicAuth("clientKey", "clientSecret").build();
 
         assertThat(pdp).isNotNull();
     }

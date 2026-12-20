@@ -26,9 +26,11 @@ package io.sapl.pdp.remote;
  * // HTTP/HTTPS transport
  * var pdp = RemotePolicyDecisionPoint.builder().http().baseUrl("https://localhost:8443")
  *         .basicAuth("clientKey", "clientSecret").build();
+ * }</pre>
  *
- * // RSocket with protobuf (high performance)
- * var pdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001)
+ * <pre>{@code
+ * // RSocket with protobuf over TLS
+ * var pdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001).secure()
  *         .basicAuth("clientKey", "clientSecret").build();
  * }</pre>
  */

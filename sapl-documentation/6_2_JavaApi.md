@@ -204,7 +204,7 @@ For a non-Spring application that connects to a SAPL Node or other remote PDP se
 </dependency>
 ```
 
-`RemotePolicyDecisionPoint.builder()` selects the transport with `.http()` or `.rsocket()`, and returns a `ReactivePolicyDecisionPoint`:
+Choose one of the following transports to build a `ReactivePolicyDecisionPoint` with `RemotePolicyDecisionPoint.builder()`.
 
 ```java
 import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
@@ -215,8 +215,13 @@ ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
         .baseUrl("https://localhost:8443")
         .basicAuth("clientKey", "clientSecret")
         .build();
+```
 
-// RSocket (high-throughput protobuf transport)
+```java
+import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
+import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
+
+// RSocket with protobuf over TLS
 ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().rsocket()
         .host("localhost").port(7000)
         .secure()

@@ -9,3 +9,4 @@
 - Remote PDP client logs now omit exception messages and stack traces that could expose subscriptions, secrets, credentials, URLs or response data.
 - Remote HTTP decision streams now return an indeterminate decision and stop retrying when a subscription cannot be encoded.
 - Disposing the remote RSocket PDP client now ends open decision streams and stops reconnect attempts and their log messages.
+- The remote PDP examples now show HTTP and RSocket as separate alternatives and enable TLS for RSocket credentials.
