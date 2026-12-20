@@ -117,17 +117,19 @@ class SaplNodeSettingsBindingTests {
     }
 
     @MethodSource("ports")
-    @ParameterizedTest(name = "{0} selects web port {1} and RSocket port {2}")
     @DisplayName("bind both listener ports from the packaged configuration")
+    @ParameterizedTest(name = "{0} selects web port {1} and RSocket port {2}")
     void whenPortVariablesAreSetThenDirectSpringNamesTakePrecedence(Map<String, Object> variables, int web,
             int rsocket) {
         contextRunner.withPropertyValues("spring.config.location=file:./src/main/resources/application.yml")
                 .withInitializer(context -> context.getEnvironment().getPropertySources().replace("systemEnvironment",
                         new SystemEnvironmentPropertySource("systemEnvironment", variables)))
-                .withInitializer(new ConfigDataApplicationContextInitializer()).run(context -> {
-                    assertThat(context.getEnvironment().getProperty("server.port", Integer.class)).isEqualTo(web);
-                    assertThat(context.getBean(SaplNodeProperties.class).getRsocket().getPort()).isEqualTo(rsocket);
-                });
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .run(context -> assertThat(context).hasNotFailed().satisfies(
+                        app -> assertThat(app.getEnvironment().getProperty("server.port", Integer.class))
+                                .isEqualTo(web),
+                        app -> assertThat(app.getBean(SaplNodeProperties.class).getRsocket().getPort())
+                                .isEqualTo(rsocket)));
     }
 
     static Stream<Arguments> ports() {

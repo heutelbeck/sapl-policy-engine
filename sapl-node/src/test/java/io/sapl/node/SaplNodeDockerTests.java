@@ -36,6 +36,7 @@ import io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle;
 
 @DirtiesContext
 @ActiveProfiles("docker")
+@DisplayName("SAPL Node with the Docker profile")
 @SpringBootTest(properties = "spring.rsocket.server.port=0")
 class SaplNodeDockerTests {
 
@@ -52,8 +53,8 @@ class SaplNodeDockerTests {
     @Test
     @DisplayName("only the PDP listens on RSocket even when a Spring RSocket port is configured")
     void whenSpringRSocketPortIsSetThenOnlyPdpListens(ApplicationContext context) {
-        assertThat(context.getBean(RSocketPdpServerLifecycle.class).isRunning()).isTrue();
-        assertThat(context.getEnvironment().getProperty("local.rsocket.server.port")).isNull();
+        assertThat(context).returns(true, app -> app.getBean(RSocketPdpServerLifecycle.class).isRunning()).returns(null,
+                app -> app.getEnvironment().getProperty("local.rsocket.server.port"));
     }
 
 }
