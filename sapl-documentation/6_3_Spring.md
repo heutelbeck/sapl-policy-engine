@@ -1144,11 +1144,12 @@ When the server cannot be reached, the client waits before it tries again. The w
 
 | Method | HTTP | RSocket | Properties |
 |---|---|---|---|
-| No auth | yes | yes | omit all credential properties |
 | Bearer token (SAPL API key or static JWT) | yes | yes | `bearer-token` |
 | OAuth2 `client_credentials` (managed JWT lifecycle) | yes | yes | `oauth2.client-registration-id` |
 | Token relay (forward caller's JWT per request) | yes | no (by design) | `token-relay=true` |
 | Basic (weakest, the secret travels with every request) | yes | yes | `key` + `secret` |
+
+The starter requires one of these methods and refuses to start without credentials.
 
 OAuth2 `client_credentials` requires `spring-boot-starter-security-oauth2-client` on the classpath and a Spring Security OAuth2 client registration. The starter resolves the registration through Spring's `ReactiveClientRegistrationRepository`, so consumers configure both blocks in tandem:
 
