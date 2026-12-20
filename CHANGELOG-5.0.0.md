@@ -186,6 +186,8 @@
 
 ## Fixes and improvements
 
+- Remote decisions must identify a requested subscription with a string ID.
+- Remote group streams wait for all initial members before granting access and reject missing or extra bundle members.
 - A failed OAuth grant can no longer supply a bearer token, even when its response contains one.
 - The HTTP and RSocket clients refuse plaintext token endpoints unless explicitly allowed and warn on opt-in.
 - The HTTP client requests short-lived credentials once per decision.

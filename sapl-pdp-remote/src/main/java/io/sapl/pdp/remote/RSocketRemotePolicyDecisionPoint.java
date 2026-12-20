@@ -224,7 +224,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
-                        .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer));
+                        .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
+                        .transform(values -> GroupResponses.verify(sealed, values));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
@@ -242,8 +243,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL, connection.format().write(sealed));
-                return connection.socket().requestStream(payload)
-                        .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
+                return connection.socket().requestStream(payload).map(answer -> GroupResponses.checkBundle(sealed,
+                        decodeMultiAuthorizationDecision(connection.format(), answer)));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
@@ -271,8 +272,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return singleDecision(pool.request(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE, connection.format().write(sealed));
-                return connection.socket().requestResponse(payload)
-                        .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
+                return connection.socket().requestResponse(payload).map(answer -> GroupResponses.checkBundle(sealed,
+                        decodeMultiAuthorizationDecision(connection.format(), answer)));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(indeterminate());

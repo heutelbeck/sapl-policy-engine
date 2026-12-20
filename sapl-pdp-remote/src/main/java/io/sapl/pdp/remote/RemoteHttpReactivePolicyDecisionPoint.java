@@ -320,7 +320,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             Supplier<T> fallback) {
         return Mono
                 .defer(() -> client.post().uri(path).accept(MediaType.APPLICATION_JSON)
-                        .contentType(MediaType.APPLICATION_JSON).bodyValue(encode(sealed)).retrieve().bodyToMono(type))
+                        .contentType(MediaType.APPLICATION_JSON).bodyValue(encode(sealed)).retrieve().bodyToMono(type)
+                        .map(value -> GroupResponses.checkBundle(sealed, value)))
                 .timeout(ofMillis(timeoutMillis)).doOnError(this::logStreamError).onErrorReturn(fallback.get())
                 .transform(lifecycle::untilClosed).defaultIfEmpty(fallback.get());
     }
@@ -331,8 +332,9 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         val maximum = maxBackOffMillis;
         return defer(() -> {
             val consecutiveFailures = new AtomicLong();
-            return defer(() -> streamSse(path, type, sealed)).doOnNext(ignored -> consecutiveFailures.set(0))
-                    .doOnError(this::logStreamError).concatWith(error(new StreamEndedException()))
+            return defer(() -> GroupResponses.verify(sealed, streamSse(path, type, sealed)))
+                    .doOnNext(ignored -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
+                    .concatWith(error(new StreamEndedException()))
                     .onErrorResume(error -> afterFailure(error, fallback.get()))
                     .retryWhen(RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, first, maximum))
                     .distinctUntilChanged();

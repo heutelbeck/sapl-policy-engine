@@ -136,9 +136,6 @@ final class SubscriptionSealing {
      * secrets and neither a sealing key nor plaintext mode is configured
      */
     MultiAuthorizationSubscription seal(MultiAuthorizationSubscription subscriptions) {
-        if (usePlaintextSubscriptionSecrets) {
-            return subscriptions;
-        }
         val sealed = new MultiAuthorizationSubscription();
         for (val subscription : subscriptions) {
             sealed.addSubscription(subscription.subscriptionId(), seal(subscription.subscription()));

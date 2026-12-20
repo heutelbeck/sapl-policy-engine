@@ -40,6 +40,9 @@ import java.util.stream.Stream;
 import okio.Buffer;
 
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.pdp.AuthorizationDecision;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.val;
@@ -182,6 +185,43 @@ class HttpResponseTests {
         server.enqueue(response);
         val decisions = client.decide(REQUEST);
         StepVerifier.create(decisions).expectNext(INDETERMINATE).expectError().verify(WAIT);
+    }
+
+    private static MultiAuthorizationSubscription group() {
+        return new MultiAuthorizationSubscription().addSubscription("1", REQUEST).addSubscription("two", REQUEST);
+    }
+
+    @ValueSource(strings = { "1", "\" \"", "\"foreign\"", "\"1\"" })
+    @ParameterizedTest(name = "First member {0}")
+    @DisplayName("An incomplete or invalid initial group cannot authorize a member")
+    void whenFirstRoundIsInvalidThenOnlyTheGlobalFailureIsDelivered(String id) {
+        val first  = """
+                data: {"subscriptionId":%s,"decision":{"decision":"PERMIT"}}
+
+                """.formatted(id);
+        val second = """
+                data: {"subscriptionId":"two","decision":{"decision":"DENY"}}
+
+                """;
+        server.enqueue(response("text/event-stream", "\"1\"".equals(id) ? first : first + second));
+        val decisions = client.decide(group());
+        StepVerifier.create(decisions).expectNext(IdentifiableAuthorizationDecision.INDETERMINATE).expectError()
+                .verify(WAIT);
+    }
+
+    @ValueSource(strings = { "{}", """
+            {"1":{"decision":"PERMIT"}}""", """
+            {"1":{"decision":"PERMIT"},"other":{"decision":"DENY"}}""" })
+    @ParameterizedTest(name = "Bundle {0}")
+    @DisplayName("Every bundle must match exactly the requested IDs")
+    void whenBundleDoesNotMatchThenFailClosed(String body) {
+        server.enqueue(response("application/json", body));
+        server.enqueue(response("text/event-stream", "data: " + body + "\n\n"));
+        val once    = client.decideAllOnce(group());
+        val stream  = client.decideAll(group());
+        val failure = MultiAuthorizationDecision.indeterminate();
+        StepVerifier.create(once).expectNext(failure).expectComplete().verify(WAIT);
+        StepVerifier.create(stream).expectNext(failure).expectError().verify(WAIT);
     }
 
     @ValueSource(ints = { 401, 403 })
