@@ -30,7 +30,7 @@ sapl benchmark --dir ./policies -s '"alice"' -a '"read"' -r '"doc"' -o ./results
 | `--rbac`                   |                      | Use built-in RBAC benchmark (no files needed)             |
 | `--dir`, `--bundle`        | `~/.sapl/`           | Policy source                                             |
 | `-s`, `-a`, `-r`           |                      | Subscription components (JSON values)                     |
-| `-b`, `--benchmark`        | `decideOnceBlocking` | Method: `decideOnceBlocking`, `decideStreamFirst`, `noOp` |
+| `-b`, `--benchmark`        | `decideOnceBlocking` | Method: `decideOnceBlocking`, `decideStreamFirst`         |
 | `-t`, `--threads`          | `1`                  | Concurrent benchmark threads                              |
 | `--warmup-iterations`      | `3`                  | Number of warmup iterations                               |
 | `--warmup-time`            | `45`                 | Seconds per warmup iteration                              |

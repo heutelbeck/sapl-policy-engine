@@ -188,6 +188,8 @@
 
 ## Fixes and improvements
 
+- `sapl benchmark` rejects unknown methods. Its multithreaded example uses `--threads`, and `--latency` enables latency measurement. Use `--latency=false` to skip it.
+- `sapl benchmark` verifies bundles with the selected public key unless `--no-verify` is given.
 - When the RSocket port is set to zero, the startup banner shows the port assigned by the operating system.
 - `/api/pdp/decide-once` returns HTTP 400 for a JSON `null` body.
 - `sapl test` rejects `NaN` as a coverage threshold.

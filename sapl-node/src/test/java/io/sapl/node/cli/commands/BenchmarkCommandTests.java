@@ -26,17 +26,24 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.pdp.configuration.CombiningAlgorithm;
+import io.sapl.pdp.configuration.bundle.BundleBuilder;
 import lombok.val;
 import picocli.CommandLine;
 
@@ -57,6 +64,26 @@ class BenchmarkCommandTests {
             assertThat(exitCode).isZero();
             assertThat(out.toString()).contains("benchmark", "--dir", "--warmup-iterations", "--measurement-iterations",
                     "--threads");
+        }
+
+        @Test
+        @DisplayName("The RBAC examples in the help use supported options")
+        void whenParsingRbacExamplesThenAllAreValid() {
+            val command  = new CommandLine(new BenchmarkCommand());
+            val prefix   = "sapl benchmark ";
+            val examples = command.getUsageMessage(CommandLine.Help.Ansi.OFF).lines().map(String::strip)
+                    .filter(line -> line.startsWith(prefix + "--rbac")).toList();
+            assertThat(examples).isNotEmpty()
+                    .allSatisfy(line -> command.parseArgs(line.substring(prefix.length()).split("\\s+")));
+        }
+
+        @CsvSource({ "--latency,true", "--latency=true,true", "--latency=false,false" })
+        @ParameterizedTest(name = "{0} requests latency measurement: {1}")
+        @DisplayName("The latency flag enables the latency pass unless explicitly disabled")
+        void whenSelectingLatencyThenRunsRequestedPass(String option, boolean enabled) {
+            val cmd = new BenchmarkCommand();
+            new CommandLine(cmd).parseArgs("--rbac", option);
+            assertThat(cmd.benchmarkOptions.latency).isEqualTo(enabled);
         }
 
         @Test
@@ -129,7 +156,48 @@ class BenchmarkCommandTests {
         void setUp() {
             err = new StringWriter();
             cmd = new CommandLine(new BenchmarkCommand());
+            cmd.setOut(new PrintWriter(new StringWriter()));
             cmd.setErr(new PrintWriter(err));
+        }
+
+        @Timeout(30)
+        @ValueSource(strings = { "noOp", "invalid" })
+        @ParameterizedTest(name = "Unknown method {0}")
+        @DisplayName("An unknown method is a usage error and produces no results")
+        void whenUnknownMethodThenRejectsBeforeBenchmarking(String method, @TempDir Path directory) {
+            val output = directory.resolve("results");
+            val exit   = cmd.execute("--rbac", "-b", method, "--warmup-iterations", "0", "--measurement-iterations",
+                    "1", "--measurement-time", "1", "--latency=false", "-o", output.toString());
+            assertThat(exit).isEqualTo(CommandLine.ExitCode.USAGE);
+            assertThat(output).doesNotExist();
+        }
+
+        @Timeout(30)
+        @CsvSource({ "trusted,0", "untrusted,1", "unsigned,1", "opt-out,0" })
+        @ParameterizedTest(name = "{0} bundle exits with {1}")
+        @DisplayName("The benchmark applies the selected bundle verification policy")
+        void whenBenchmarkingABundleThenChecksItsSignature(String scenario, int expected, @TempDir Path directory)
+                throws Exception {
+            val generator = KeyPairGenerator.getInstance("Ed25519");
+            val key       = generator.generateKeyPair();
+            val bundle    = directory.resolve("policies.saplbundle");
+            val builder   = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT)
+                    .withPolicy("test.sapl", "policy \"test\" permit");
+            if ("trusted".equals(scenario) || "untrusted".equals(scenario)) {
+                builder.signWith(key.getPrivate(), "test");
+            }
+            builder.writeTo(bundle);
+            val publicKey    = "untrusted".equals(scenario) ? generator.generateKeyPair().getPublic() : key.getPublic();
+            val pem          = Files.writeString(directory.resolve("key.pem"), """
+                    -----BEGIN PUBLIC KEY-----
+                    %s
+                    -----END PUBLIC KEY-----
+                    """.formatted(Base64.getEncoder().encodeToString(publicKey.getEncoded())));
+            val verification = "opt-out".equals(scenario) ? "--no-verify" : "--public-key=" + pem;
+            val exit         = cmd.execute("--bundle", bundle.toString(), verification, "-s", "1", "-a", "2", "-r", "3",
+                    "--warmup-iterations", "0", "--measurement-iterations", "1", "--measurement-time", "1",
+                    "--latency=false");
+            assertThat(exit).as("stderr: %s", err).isEqualTo(expected);
         }
 
         @Test

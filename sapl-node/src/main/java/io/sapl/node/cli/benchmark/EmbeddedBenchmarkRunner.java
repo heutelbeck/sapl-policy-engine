@@ -17,6 +17,9 @@
  */
 package io.sapl.node.cli.benchmark;
 
+import static io.sapl.node.cli.options.BenchmarkOptions.DECIDE_ONCE;
+import static io.sapl.node.cli.options.BenchmarkOptions.DECIDE_STREAM;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
@@ -271,8 +274,8 @@ public class EmbeddedBenchmarkRunner {
         final Supplier<AuthorizationSubscription> nextSub = () -> subscriptions[Integer
                 .remainderUnsigned(index.getAndIncrement(), subscriptions.length)];
         val                                       all     = new LinkedHashMap<String, BenchmarkMethod>();
-        all.put("decideOnceBlocking", new BenchmarkMethod(() -> pdp.decideOnce(nextSub.get()), 1));
-        all.put("decideStreamFirst", new BenchmarkMethod(() -> {
+        all.put(DECIDE_ONCE, new BenchmarkMethod(() -> pdp.decideOnce(nextSub.get()), 1));
+        all.put(DECIDE_STREAM, new BenchmarkMethod(() -> {
             try (val stream = pdp.decide(nextSub.get())) {
                 return stream.awaitNext();
             } catch (InterruptedException e) {
@@ -290,7 +293,7 @@ public class EmbeddedBenchmarkRunner {
                 filtered.put(entry.getKey(), entry.getValue());
             }
         }
-        return filtered.isEmpty() ? all : filtered;
+        return filtered;
     }
 
     private static List<Double> runPhase(String phaseName, int iterations, int seconds, int threads, BenchmarkMethod bm,

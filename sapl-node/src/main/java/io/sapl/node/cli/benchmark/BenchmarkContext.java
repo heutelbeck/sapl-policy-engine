@@ -23,6 +23,8 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
@@ -50,14 +52,18 @@ import tools.jackson.databind.json.JsonMapper;
  * through, or null for the single subscription
  * @param policiesPath absolute path to the policy directory or bundle (null
  * for built-in RBAC preset)
- * @param configType DIRECTORY, BUNDLES, or RBAC
+ * @param configType DIRECTORY, SINGLE_BUNDLE, BUNDLE_DIRECTORY or RBAC
+ * @param bundleSecurityPolicy runtime trust settings for a bundle source, excluded from JSON
  */
 @Slf4j
 public record BenchmarkContext(
         String subscriptionJson,
         @Nullable String subscriptionsJson,
         @Nullable String policiesPath,
-        String configType) {
+        String configType,
+        @JsonIgnore @Nullable BundleSecurityPolicy bundleSecurityPolicy) {
+
+    static final String ERROR_MISSING_VERIFICATION = "A bundle benchmark requires a verification policy.";
 
     static final String WARN_SIGNATURE_VERIFICATION_DISABLED = "Benchmark loads bundles with signature verification disabled. Measurements reflect an unauthenticated bundle source and must not be read as a security baseline.";
 
@@ -77,6 +83,13 @@ public record BenchmarkContext(
     static final String RBAC_SUBSCRIPTION = """
             {"subject":{"username":"bob","role":"test"},"action":"write","resource":{"type":"%s"}}"""
             .formatted(RBAC_RESOURCE);
+
+    BenchmarkContext(String subscriptionJson,
+            @Nullable String subscriptionsJson,
+            @Nullable String policiesPath,
+            String configType) {
+        this(subscriptionJson, subscriptionsJson, policiesPath, configType, null);
+    }
 
     /**
      * Creates a context for the built-in RBAC benchmark preset. User "bob"
@@ -104,22 +117,15 @@ public record BenchmarkContext(
         val sourcePath = Path.of(policiesPath);
         switch (SourceKind.valueOf(configType)) {
         case DIRECTORY        -> builder.withDirectorySource(sourcePath);
-        case SINGLE_BUNDLE    -> {
-            log.warn(WARN_SIGNATURE_VERIFICATION_DISABLED);
-            builder.withBundle(sourcePath, StreamingPolicyDecisionPoint.DEFAULT_PDP_ID,
-                    BundleSecurityPolicy.builder().disableSignatureVerification().build());
-        }
-        case BUNDLE_DIRECTORY -> {
-            log.warn(WARN_SIGNATURE_VERIFICATION_DISABLED);
-            builder.withBundleDirectorySource(sourcePath,
-                    BundleSecurityPolicy.builder().disableSignatureVerification().build());
-        }
+        case SINGLE_BUNDLE    ->
+            builder.withBundle(sourcePath, StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, verificationPolicy());
+        case BUNDLE_DIRECTORY -> builder.withBundleDirectorySource(sourcePath, verificationPolicy());
         }
         return builder.build();
     }
 
     /**
-     * @return this context as JSON, for passing it to the benchmark runner
+     * @return the benchmark inputs as JSON, without runtime trust settings
      */
     public String toJson() {
         return MAPPER.writeValueAsString(this);
@@ -131,6 +137,16 @@ public record BenchmarkContext(
      */
     public static BenchmarkContext fromJson(String json) {
         return MAPPER.readValue(json, BenchmarkContext.class);
+    }
+
+    private BundleSecurityPolicy verificationPolicy() {
+        if (bundleSecurityPolicy == null) {
+            throw new IllegalStateException(ERROR_MISSING_VERIFICATION);
+        }
+        if (!bundleSecurityPolicy.signatureRequired()) {
+            log.warn(WARN_SIGNATURE_VERIFICATION_DISABLED);
+        }
+        return bundleSecurityPolicy;
     }
 
     private static PDPComponents buildRbacPdp() {

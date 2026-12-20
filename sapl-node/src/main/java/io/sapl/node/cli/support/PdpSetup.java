@@ -349,7 +349,12 @@ public record PdpSetup(
         }
     }
 
-    private static BundleSecurityPolicy bundleSecurityPolicy(ResolvedPolicy resolved) {
+    /**
+     * @param resolved the bundle source selected for a local PDP
+     * @return the verification policy selected by the user
+     * @throws IllegalStateException if neither a key nor an explicit opt-out was supplied
+     */
+    public static BundleSecurityPolicy bundleSecurityPolicy(ResolvedPolicy resolved) {
         if (resolved.publicKey() != null) {
             return BundleSecurityPolicy.builder(resolved.publicKey()).build();
         }

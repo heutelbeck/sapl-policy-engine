@@ -23,7 +23,9 @@ import io.sapl.node.cli.options.BenchmarkOptions;
 import io.sapl.node.cli.options.BundleVerificationOptions;
 import io.sapl.node.cli.options.PolicySourceOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
+import io.sapl.node.cli.support.PdpSetup;
 import io.sapl.node.cli.support.PolicySourceResolver;
+import io.sapl.node.cli.support.PolicySourceResolver.SourceKind;
 import io.sapl.node.cli.support.SubscriptionResolver;
 import lombok.val;
 import picocli.CommandLine.*;
@@ -79,8 +81,8 @@ import java.util.concurrent.Callable;
           # Quick benchmark with local policies
           sapl benchmark --dir ./policies -s '"alice"' -a '"read"' -r '"doc"'
 
-          # Multi-threaded benchmark with config file
-          sapl benchmark --rbac -c configs/standard.json -o ./results
+          # Multi-threaded benchmark
+          sapl benchmark --rbac --threads 4 -o ./results
 
         See Also: sapl-loadtest(1), sapl-check(1), sapl-decide-once(1)
         """ }
@@ -173,7 +175,8 @@ public class BenchmarkCommand implements Callable<Integer> {
         }
         val policyPath = resolved.path().toString();
         val subsJson   = loadSubscriptionsJson(policyPath, err);
-        return new BenchmarkContext(subJson, subsJson, policyPath, resolved.kind().name());
+        val security   = resolved.kind() == SourceKind.DIRECTORY ? null : PdpSetup.bundleSecurityPolicy(resolved);
+        return new BenchmarkContext(subJson, subsJson, policyPath, resolved.kind().name(), security);
     }
 
     private List<BenchmarkResult> runAllBenchmarks(BenchmarkContext ctx, BenchmarkRunConfig runCfg, PrintWriter out,
