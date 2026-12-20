@@ -188,6 +188,7 @@
 
 ## Fixes and improvements
 
+- When the RSocket port is set to zero, the startup banner shows the port assigned by the operating system.
 - `/api/pdp/decide-once` returns HTTP 400 for a JSON `null` body.
 - `sapl test` rejects `NaN` as a coverage threshold.
 - Attribute commands report malformed Basic credentials with a single error prefix.

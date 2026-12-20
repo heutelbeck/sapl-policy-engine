@@ -206,7 +206,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
      * @throws IllegalStateException if the server is not started or listens
      * on a Unix socket
      */
-    int boundPort() {
+    public int boundPort() {
         lifecycleLock.lock();
         try {
             val current = server;

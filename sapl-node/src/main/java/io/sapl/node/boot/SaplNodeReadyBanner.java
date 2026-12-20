@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 
 import io.sapl.node.NodeApis;
 import io.sapl.node.SaplNodeProperties;
+import io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -52,9 +53,10 @@ class SaplNodeReadyBanner {
     private static final String SEPARATOR      = ", ";
     private static final String DISABLED       = "disabled";
 
-    private final SaplNodeProperties properties;
-    private final NodeApis           apis;
-    private final ServerProperties   server;
+    private final RSocketPdpServerLifecycle rsocketServer;
+    private final SaplNodeProperties        properties;
+    private final NodeApis                  apis;
+    private final ServerProperties          server;
 
     private volatile int  httpPort     = -1;
     private volatile long readyAtNanos = 0L;
@@ -111,7 +113,7 @@ class SaplNodeReadyBanner {
         if (rsocket.usesUnixSocket()) {
             return "unix:%s  (%s)".formatted(rsocket.getSocketPath(), tls);
         }
-        return "%s://localhost:%d".formatted(tls, rsocket.getPort());
+        return "%s://localhost:%d".formatted(tls, rsocketServer.boundPort());
     }
 
     private String apis() {
