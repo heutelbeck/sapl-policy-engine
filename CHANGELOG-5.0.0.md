@@ -186,6 +186,7 @@
 
 ## Fixes and improvements
 
+- The HTTP client rejects invalid or non-ASCII bearer headers before connecting, including relayed tokens.
 - The HTTP client encodes subscriptions before requesting credentials or opening a connection.
 - HTTP trace logs no longer contain the subject, action, resource or other subscription data.
 - The HTTP client rejects duplicate JSON keys inside unknown fields of a decision.

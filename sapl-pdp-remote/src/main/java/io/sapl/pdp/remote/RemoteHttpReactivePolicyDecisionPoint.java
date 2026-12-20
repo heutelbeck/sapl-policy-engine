@@ -120,6 +120,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String ERROR_AUTH_METHOD_ALREADY_DEFINED = "Authentication method already defined.";
     static final String ERROR_HTTP_STATUS                 = "The PDP returned HTTP {}.";
     static final String ERROR_INSECURE_TRANSPORT          = "Refusing to connect to the remote PDP over a plaintext http connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_INVALID_BEARER              = "The bearer token contains invalid HTTP header characters.";
     static final String ERROR_REQUEST_FAILED              = "The request to the PDP failed ({}).";
     static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_ENCODING       = "The subscription cannot be encoded as JSON.";
@@ -492,7 +493,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          */
         public RemoteHttpPolicyDecisionPointBuilder apiKey(String apikey) {
             setApplyAuthenticationFunction(
-                    builder -> builder.defaultHeaders(header -> header.add("Authorization", "Bearer " + apikey)));
+                    builder -> builder.defaultHeaders(header -> header.setBearerAuth(checkedToken(apikey))));
             return this;
         }
 
@@ -510,7 +511,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             setApplyAuthenticationFunction(builder -> builder.filter((request, next) -> {
                 val token = tokenSupplier.get();
                 if (token != null) {
-                    return next.exchange(ClientRequest.from(request).headers(h -> h.setBearerAuth(token)).build());
+                    return next.exchange(
+                            ClientRequest.from(request).headers(h -> h.setBearerAuth(checkedToken(token))).build());
                 }
                 return next.exchange(request);
             }));
@@ -591,6 +593,13 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 builder = authenticationCustomizer.apply(builder);
             }
             return new RemoteHttpReactivePolicyDecisionPoint(builder.build(), clientSealing);
+        }
+
+        private static String checkedToken(String token) {
+            if (token.chars().anyMatch(c -> c != '\t' && (c < 32 || c > 126))) {
+                throw new IllegalArgumentException(ERROR_INVALID_BEARER);
+            }
+            return token;
         }
 
         private void setApplyAuthenticationFunction(UnaryOperator<WebClient.Builder> applyFunction) {

@@ -20,6 +20,7 @@ package io.sapl.pdp.remote;
 import static io.sapl.api.pdp.AuthorizationDecision.INDETERMINATE;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -124,6 +125,27 @@ class HttpResponseTests {
             val decision = secured.decideOnce(UnsendableSubscriptions.subscription());
             StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
             assertThat(calls).hasValue(0);
+        }
+    }
+
+    @ValueSource(strings = { "bad\nkey", "cl\u00e9" })
+    @ParameterizedTest(name = "Invalid bearer {index}")
+    @DisplayName("Bearer credentials must be HTTP header text")
+    void whenBearerIsInvalidThenRejectBeforeConnecting(String token) {
+        val builder = RemoteHttpReactivePolicyDecisionPoint.builder().apiKey(token);
+        assertThatThrownBy(builder::build).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(RemoteHttpReactivePolicyDecisionPoint.ERROR_INVALID_BEARER);
+    }
+
+    @Test
+    @DisplayName("Invalid relayed credentials cannot reach the server")
+    void whenRelayedTokenIsNotAsciiThenNoRequestIsSent() {
+        server.enqueue(response("application/json", JSON));
+        try (val secured = RemoteHttpReactivePolicyDecisionPoint.builder().baseUrl(server.url("/").toString())
+                .allowInsecureTransport().tokenRelay(() -> "cl\u00e9").build()) {
+            val decision = secured.decideOnce(REQUEST);
+            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+            assertThat(server.getRequestCount()).isZero();
         }
     }
 
