@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.validation.BindValidationException;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import lombok.val;
@@ -45,6 +46,7 @@ class RemotePDPPropertiesValidationTests {
     private static final String SECRET         = "io.sapl.pdp.remote.secret=aSecret";
     private static final String BEARER_TOKEN   = "io.sapl.pdp.remote.bearerToken=aApiKey";
     private static final String TLS            = "io.sapl.pdp.remote.tls=true";
+    private static final String NO_TLS         = "io.sapl.pdp.remote.tls=false";
     private static final String OAUTH2         = "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp";
     private static final String TOKEN_RELAY    = "io.sapl.pdp.remote.tokenRelay=true";
     private static final String ALLOW_INSECURE = "io.sapl.pdp.remote.allowInsecureTransport=true";
@@ -67,10 +69,9 @@ class RemotePDPPropertiesValidationTests {
                         new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, TLS, OAUTH2 }),
                 arguments("http credentials over plaintext with allow insecure",
                         new String[] { HTTP, PLAIN_HOST, KEY, SECRET, ALLOW_INSECURE }),
-                arguments("rsocket credentials with tls",
-                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, TLS }),
+                arguments("rsocket with default tls", new String[] { RSOCKET, RSOCKET_HOST, BEARER_TOKEN }),
                 arguments("rsocket credentials without tls but allow insecure",
-                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, ALLOW_INSECURE }));
+                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, NO_TLS, ALLOW_INSECURE }));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -85,8 +86,8 @@ class RemotePDPPropertiesValidationTests {
                 arguments("invalid host",
                         new String[] { HTTP, "io.sapl.pdp.remote.host=ht tps://loc alhost:8443", KEY, SECRET }),
                 arguments("host missing", new String[] { HTTP, "io.sapl.pdp.remote.host=", KEY, SECRET }),
-                arguments("key missing", new String[] { HTTPS_HOST, "io.sapl.pdp.remote.key=", SECRET }),
-                arguments("secret missing", new String[] { HTTPS_HOST, KEY, "io.sapl.pdp.remote.secret=" }),
+                arguments("key missing", new String[] { HTTP, HTTPS_HOST, "io.sapl.pdp.remote.key=", SECRET }),
+                arguments("secret missing", new String[] { HTTP, HTTPS_HOST, KEY, "io.sapl.pdp.remote.secret=" }),
                 arguments("invalid type", new String[] { "io.sapl.pdp.remote.type=other", HTTPS_HOST, KEY, SECRET }),
                 arguments("rsocket host missing", new String[] { RSOCKET, "io.sapl.pdp.remote.host=", BEARER_TOKEN }),
                 arguments("rsocket port out of range",
@@ -97,9 +98,7 @@ class RemotePDPPropertiesValidationTests {
                 arguments("oauth2 combined with bearer token",
                         new String[] { HTTP, HTTPS_HOST, "io.sapl.pdp.remote.bearer-token=aToken", OAUTH2 }),
                 arguments("oauth2 combined with token relay", new String[] { HTTP, HTTPS_HOST, TOKEN_RELAY, OAUTH2 }),
-                arguments("http credentials over plaintext", new String[] { HTTP, PLAIN_HOST, KEY, SECRET }),
-                arguments("rsocket credentials without tls",
-                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN }));
+                arguments("http credentials over plaintext", new String[] { HTTP, PLAIN_HOST, KEY, SECRET }));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -107,6 +106,29 @@ class RemotePDPPropertiesValidationTests {
     @DisplayName("when the properties are invalid then the configuration fails")
     void whenPropertiesAreInvalidThenConfigurationFails(String description, String[] properties) {
         contextRunner.withPropertyValues(properties).run(context -> assertThat(context).hasFailed());
+    }
+
+    static Stream<Arguments> invalidRSocketEndpoints() {
+        return Stream.of(
+                arguments("plaintext TCP without permission", RemotePDPProperties.ERROR_INSECURE_TRANSPORT,
+                        new String[] { RSOCKET, RSOCKET_HOST, NO_TLS }),
+                arguments("HTTPS URL without an explicit type", RemotePDPProperties.ERROR_HOST_URL_RSOCKET,
+                        new String[] { HTTPS_HOST }),
+                arguments("HTTP URL with RSocket", RemotePDPProperties.ERROR_HOST_URL_RSOCKET,
+                        new String[] { RSOCKET, PLAIN_HOST }),
+                arguments("RSocket URL instead of a hostname", RemotePDPProperties.ERROR_HOST_URL_RSOCKET,
+                        new String[] { RSOCKET, "io.sapl.pdp.remote.host=rsocket://localhost" }),
+                arguments("URL alongside a Unix domain socket", RemotePDPProperties.ERROR_HOST_URL_RSOCKET,
+                        new String[] { RSOCKET, HTTPS_HOST, "io.sapl.pdp.remote.socket-path=/tmp/sapl.sock" }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidRSocketEndpoints")
+    @DisplayName("An invalid RSocket endpoint stops startup with the configuration error")
+    void whenRSocketEndpointIsInvalidThenStartupFails(String description, String error, String[] properties) {
+        contextRunner.withPropertyValues(BEARER_TOKEN).withPropertyValues(properties)
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .isInstanceOf(BindValidationException.class).hasMessageContaining(error));
     }
 
     @Test
@@ -138,10 +160,9 @@ class RemotePDPPropertiesValidationTests {
     @ValueSource(strings = { HTTP, RSOCKET })
     @DisplayName("a backoff set in both bounds and a timeout are accepted on either transport")
     void whenBackoffAndTimeoutAreValidThenConfigurationIsAccepted(String transport) {
-        contextRunner
-                .withPropertyValues(transport, HTTPS_HOST, BEARER_TOKEN, TLS, "io.sapl.pdp.remote.first-backoff=1ms",
-                        "io.sapl.pdp.remote.max-backoff=1ms", "io.sapl.pdp.remote.timeout=1ms")
-                .run(context -> assertThat(context).hasNotFailed());
+        contextRunner.withPropertyValues(transport, HTTP.equals(transport) ? HTTPS_HOST : RSOCKET_HOST, BEARER_TOKEN,
+                TLS, "io.sapl.pdp.remote.first-backoff=1ms", "io.sapl.pdp.remote.max-backoff=1ms",
+                "io.sapl.pdp.remote.timeout=1ms").run(context -> assertThat(context).hasNotFailed());
     }
 
     static Stream<Arguments> invalidTimings() {

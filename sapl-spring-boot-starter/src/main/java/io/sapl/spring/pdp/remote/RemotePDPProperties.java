@@ -22,6 +22,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.Errors;
 import org.springframework.validation.ValidationUtils;
@@ -57,6 +58,7 @@ public class RemotePDPProperties implements Validator {
     static final String ERROR_HOST_INVALID              = "The host is not a valid URL.";
     static final String ERROR_HOST_REQUIRED_HTTP        = "The host containing the http URL is required.";
     static final String ERROR_HOST_REQUIRED_RSOCKET     = "The host (hostname) is required for the rsocket transport unless socketPath is set.";
+    static final String ERROR_HOST_URL_RSOCKET          = "A URL in io.sapl.pdp.remote.host requires io.sapl.pdp.remote.type=http. For RSocket, use a hostname without a scheme.";
     static final String ERROR_INSECURE_TRANSPORT        = "Refusing to connect to the remote PDP over an unencrypted channel. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-transport=true to permit this for local development only.";
     static final String ERROR_OAUTH2_WITH_BASIC         = "The oauth2.client-registration-id cannot be combined with key/secret authentication.";
     static final String ERROR_OAUTH2_WITH_BEARER        = "The oauth2.client-registration-id cannot be combined with bearer-token authentication.";
@@ -77,10 +79,11 @@ public class RemotePDPProperties implements Validator {
     private boolean enabled = false;
 
     /**
-     * The connection type, either http or rsocket.
+     * The connection type, rsocket by default. Set type=http for an HTTP or
+     * HTTPS URL.
      */
     @NotEmpty
-    private String type = TYPE_HTTP;
+    private String type = TYPE_RSOCKET;
 
     /**
      * Skips the validation of the TLS certificate of the PDP server. Not for
@@ -106,10 +109,12 @@ public class RemotePDPProperties implements Validator {
     private String socketPath = "";
 
     /**
-     * Turns on TLS for type rsocket. Type http selects TLS with an https URL
-     * as host.
+     * RSocket uses TLS by default over TCP and plaintext by default over a
+     * Unix domain socket (socket-path). An explicit value applies to either
+     * endpoint. Plaintext TCP requires allow-insecure-transport=true. The
+     * HTTP transport uses TLS for HTTPS URLs.
      */
-    private boolean tls = false;
+    private @Nullable Boolean tls;
 
     /**
      * The name of a Spring SSL bundle (spring.ssl.bundle.*) whose trust
@@ -151,10 +156,10 @@ public class RemotePDPProperties implements Validator {
     private String format = FORMAT_AUTO;
 
     /**
-     * Connects to the PDP over an unencrypted channel: plain http, or RSocket
-     * without TLS. Without TLS, subscriptions, decisions and credentials can be
-     * read and decisions forged on the network. A Unix domain socket needs no
-     * TLS. For development only.
+     * Permits plaintext HTTP or RSocket over TCP with tls=false. This setting
+     * does not disable TLS. Without TLS, subscriptions, decisions and
+     * credentials can be read and decisions forged on the network. Unix
+     * domain sockets need no opt-in. For development only.
      */
     private boolean allowInsecureTransport = false;
 
@@ -257,6 +262,18 @@ public class RemotePDPProperties implements Validator {
         validateTiming(properties, errors);
     }
 
+    boolean useRSocketTls() {
+        return tls != null ? tls : socketPath.isEmpty();
+    }
+
+    boolean isTransportProtected() {
+        if (TYPE_HTTP.equals(type)) {
+            return isHttpsHost(this);
+        }
+        // A Unix domain socket never leaves the host.
+        return !socketPath.isEmpty() || useRSocketTls() || ignoreCertificates || !sslBundle.isEmpty();
+    }
+
     private void validateSslBundle(RemotePDPProperties properties, Errors errors) {
         if (properties.sslBundle.isEmpty()) {
             return;
@@ -293,20 +310,10 @@ public class RemotePDPProperties implements Validator {
     }
 
     private void validateTransportSecurity(RemotePDPProperties properties, Errors errors) {
-        if (isChannelEncrypted(properties) || properties.allowInsecureTransport) {
+        if (properties.isTransportProtected() || properties.allowInsecureTransport) {
             return;
         }
         errors.reject("insecure-transport", ERROR_INSECURE_TRANSPORT);
-    }
-
-    private boolean isChannelEncrypted(RemotePDPProperties properties) {
-        if (TYPE_HTTP.equals(properties.type)) {
-            return isHttpsHost(properties);
-        }
-        // A unix domain socket is local IPC with no network hop, so it counts as a
-        // secure channel.
-        return properties.tls || properties.ignoreCertificates || !properties.sslBundle.isEmpty()
-                || !properties.socketPath.isEmpty();
     }
 
     private void validateHttpHost(String hostValue, Errors errors) {
@@ -321,6 +328,9 @@ public class RemotePDPProperties implements Validator {
     }
 
     private void validateRSocketEndpoint(RemotePDPProperties properties, Errors errors) {
+        if (properties.host.contains("://")) {
+            errors.rejectValue("host", "host-url-rsocket", ERROR_HOST_URL_RSOCKET);
+        }
         if (properties.socketPath.isEmpty()) {
             ValidationUtils.rejectIfEmpty(errors, "host", "requires-host", ERROR_HOST_REQUIRED_RSOCKET);
             if (properties.port <= 0 || properties.port > 65535) {

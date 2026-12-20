@@ -209,15 +209,12 @@ public class RemotePDPAutoConfiguration {
             builder.protobufFormat();
         }
         applyRSocketAuthentication(builder);
-        // A unix domain socket is local IPC with no network hop, so it counts as a
-        // secure channel.
-        val channelEncrypted = configuration.isTls() || configuration.isIgnoreCertificates()
-                || !configuration.getSslBundle().isEmpty() || !configuration.getSocketPath().isEmpty();
-        enforceTransportSecurity(channelEncrypted);
+        val transportProtected = configuration.isTransportProtected();
+        enforceTransportSecurity(transportProtected);
         applyRSocketTls(builder);
         // Transport decision already vetted above, so the builder's own guard needs the
         // opt-in. The builder counts a unix domain socket as protected by itself.
-        if (!channelEncrypted) {
+        if (!transportProtected) {
             builder.allowInsecureTransport();
         }
         if (!configuration.getSealTo().isEmpty()) {
@@ -251,7 +248,7 @@ public class RemotePDPAutoConfiguration {
             builder.withUnsecureSSL();
         } else if (!configuration.getSslBundle().isEmpty()) {
             builder.secure(sslBundleContext());
-        } else if (configuration.isTls()) {
+        } else if (configuration.useRSocketTls()) {
             builder.secure();
         }
     }
@@ -265,8 +262,8 @@ public class RemotePDPAutoConfiguration {
         return repo;
     }
 
-    private void enforceTransportSecurity(boolean channelEncrypted) {
-        if (channelEncrypted) {
+    private void enforceTransportSecurity(boolean transportProtected) {
+        if (transportProtected) {
             return;
         }
         if (!configuration.isAllowInsecureTransport()) {

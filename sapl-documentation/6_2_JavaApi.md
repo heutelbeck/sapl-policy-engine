@@ -283,11 +283,11 @@ By default the embedded PDP is active. To connect to a remote PDP server instead
 | Property             | Type      | Default  | Description                                                              |
 |----------------------|-----------|----------|-------------------------------------------------------------------------|
 | `enabled`            | `boolean` | `false`  | Activates the remote PDP client and disables the embedded PDP.          |
-| `type`               | `String`  | `"http"` | Connection transport, `http` or `rsocket`.                              |
-| `host`               | `String`  |          | Host of the remote PDP. An HTTP base URL, or a hostname for RSocket.    |
+| `type`               | `String`  | `"rsocket"` | Connection transport, `rsocket` or `http`.                           |
+| `host`               | `String`  |          | Hostname for RSocket. An HTTP or HTTPS URL requires `type=http`.        |
 | `port`               | `int`     | `7000`   | RSocket port.                                                           |
 | `socketPath`         | `String`  |          | RSocket Unix domain socket path, as an alternative to host and port.   |
-| `tls`                | `boolean` | `false`  | Enables TLS on the RSocket transport.                                   |
+| `tls`                | `Boolean` | `true` over TCP, `false` over a Unix domain socket | An explicit value overrides either RSocket default. |
 | `connections`        | `int`     | `1`      | Number of RSocket connections to the server, at least 1.                |
 | `format`             | `String`  | `"auto"` | RSocket data format, `auto`, `binary` or `protobuf`.                    |
 | `key`                | `String`  |          | Client key for basic authentication. Requires `secret`.                 |
@@ -301,7 +301,17 @@ By default the embedded PDP is active. To connect to a remote PDP server instead
 
 Configure exactly one authentication method: `key` and `secret` together, `bearerToken` alone, `tokenRelay`, or `oauth2`.
 
-Example using basic authentication over HTTP:
+By default the starter connects over RSocket with TLS on TCP port `7000`. This example uses a bearer token.
+
+```properties
+io.sapl.pdp.remote.enabled=true
+io.sapl.pdp.remote.host=pdp.example.com
+io.sapl.pdp.remote.bearerToken=sapl_7f3a...
+```
+
+For plaintext RSocket over TCP in local development, set both `io.sapl.pdp.remote.tls=false` and `io.sapl.pdp.remote.allow-insecure-transport=true`. A Unix domain socket needs neither setting.
+
+For HTTP or HTTPS, select `type=http` explicitly. This example uses basic authentication over HTTPS.
 
 ```properties
 io.sapl.pdp.remote.enabled=true
@@ -309,17 +319,6 @@ io.sapl.pdp.remote.type=http
 io.sapl.pdp.remote.host=https://pdp.example.com:8443
 io.sapl.pdp.remote.key=your-client-key
 io.sapl.pdp.remote.secret=your-client-secret
-```
-
-Example using a bearer token over RSocket:
-
-```properties
-io.sapl.pdp.remote.enabled=true
-io.sapl.pdp.remote.type=rsocket
-io.sapl.pdp.remote.host=pdp.example.com
-io.sapl.pdp.remote.port=7000
-io.sapl.pdp.remote.tls=true
-io.sapl.pdp.remote.bearerToken=sapl_7f3a...
 ```
 
 #### Reducing Application Footprint
