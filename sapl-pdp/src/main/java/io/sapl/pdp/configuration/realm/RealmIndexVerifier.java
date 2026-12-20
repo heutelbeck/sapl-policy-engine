@@ -17,8 +17,13 @@
  */
 package io.sapl.pdp.configuration.realm;
 
+import static io.sapl.pdp.configuration.source.PdpIdValidator.isValidPdpId;
+import static java.lang.String.format;
+
 import java.security.PublicKey;
 import java.text.ParseException;
+import java.util.HashSet;
+import java.util.Locale;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -126,7 +131,17 @@ public class RealmIndexVerifier {
 
     private static RealmIndex readIndex(JWSObject jws) {
         try {
-            return MAPPER.readValue(jws.getPayload().toString(), RealmIndex.class);
+            val index = MAPPER.readValue(jws.getPayload().toString(), RealmIndex.class);
+            if (index == null) {
+                throw new RealmIndexException(ERROR_MALFORMED_PAYLOAD);
+            }
+            val ids = new HashSet<String>();
+            for (val entry : index.bundles()) {
+                if (!isValidPdpId(entry.pdpId()) || !ids.add(entry.pdpId())) {
+                    throw new RealmIndexException(ERROR_MALFORMED_PAYLOAD);
+                }
+            }
+            return index;
         } catch (JacksonException e) {
             throw new RealmIndexException(ERROR_MALFORMED_PAYLOAD, e);
         }
@@ -140,7 +155,8 @@ public class RealmIndexVerifier {
 
     private static void requireNewerSequence(RealmIndex index, long lastAcceptedSequence) {
         if (index.sequence() <= lastAcceptedSequence) {
-            throw new RealmIndexException(ERROR_STALE_SEQUENCE.formatted(index.sequence(), lastAcceptedSequence));
+            throw new RealmIndexException(
+                    format(Locale.ROOT, ERROR_STALE_SEQUENCE, index.sequence(), lastAcceptedSequence));
         }
     }
 }

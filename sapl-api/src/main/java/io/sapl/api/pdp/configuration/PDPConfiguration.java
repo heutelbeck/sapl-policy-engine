@@ -17,15 +17,12 @@
  */
 package io.sapl.api.pdp.configuration;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
-import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.semver.VersionRange;
@@ -66,9 +63,7 @@ public record PDPConfiguration(
         Set<String> requiredExtensions,
         ConfigurationProvenance provenance,
         @Nullable String requiredEngineVersion,
-        @Nullable String attributeRepository) implements Serializable {
-    @Serial
-    private static final long serialVersionUID = SaplVersion.VERSION_UID;
+        @Nullable String attributeRepository) {
 
     static final String ERROR_INVALID_ENGINE_VERSION_RANGE = "Invalid requiredEngineVersion range: '%s'.";
 
@@ -82,6 +77,7 @@ public record PDPConfiguration(
         if (requiredEngineVersion != null && !isValidEngineVersionRange(requiredEngineVersion)) {
             throw new IllegalArgumentException(ERROR_INVALID_ENGINE_VERSION_RANGE.formatted(requiredEngineVersion));
         }
+        saplDocuments      = List.copyOf(saplDocuments);
         extensions         = extensions == null ? Map.of() : Map.copyOf(extensions);
         extensionSecrets   = extensionSecrets == null ? Map.of() : Map.copyOf(extensionSecrets);
         requiredExtensions = requiredExtensions == null ? Set.of() : Set.copyOf(requiredExtensions);

@@ -18,9 +18,11 @@
 package io.sapl.pdp.configuration.bundle;
 
 import static io.sapl.pdp.configuration.ConfigurationIds.fileHash;
+import static java.lang.String.format;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -138,7 +140,7 @@ public record BundleManifest(
             + MIGRATION_GUIDANCE;
     static final String ERROR_CONFIGURATION_ID_NOT_STRING = "Manifest field 'configurationId' must be a JSON string.";
     static final String ERROR_CREATED_MISSING = "Manifest is missing required field 'created'. " + MIGRATION_GUIDANCE;
-    static final String ERROR_FAILED_TO_PARSE_MANIFEST = "Failed to parse manifest: %s";
+    static final String ERROR_FAILED_TO_PARSE_MANIFEST = "The bundle manifest is malformed.";
     static final String ERROR_FAILED_TO_SERIALIZE_MANIFEST = "Failed to serialize manifest.";
     static final String ERROR_FILES_MISSING = "Manifest is missing required field 'files'.";
     static final String ERROR_UNSUPPORTED_MANIFEST_HASH = "Manifest field 'hashAlgorithm' must be '%s', got: '%s'.";
@@ -275,10 +277,10 @@ public record BundleManifest(
     public static BundleManifest fromJson(String json) {
         BundleManifest manifest;
         try {
-            requireTextConfigurationId(CANONICAL_MAPPER.readTree(json));
+            validateStructure(CANONICAL_MAPPER.readTree(json));
             manifest = CANONICAL_MAPPER.readValue(json, BundleManifest.class);
         } catch (JacksonException e) {
-            throw new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST.formatted(e.getMessage()), e);
+            throw malformedManifest(e);
         }
         validate(manifest);
         return manifest;
@@ -303,8 +305,24 @@ public record BundleManifest(
         return CANONICAL_MAPPER.readTree(attributionJson);
     }
 
+    private static BundleSignatureException malformedManifest(JacksonException failure) {
+        // Retain the parser stack for diagnostics. Its message and cause can include
+        // untrusted manifest contents.
+        val sanitized = new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST);
+        sanitized.setStackTrace(failure.getStackTrace());
+        return sanitized;
+    }
+
     // Jackson would turn other scalars into text.
-    private static void requireTextConfigurationId(JsonNode root) {
+    private static void validateStructure(JsonNode root) {
+        if (root == null || !root.isObject()) {
+            throw new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST);
+        }
+        val files = root.get("files");
+        if (files != null && files.isObject()
+                && files.properties().stream().anyMatch(file -> !file.getValue().isString())) {
+            throw new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST);
+        }
         val configurationId = root.get("configurationId");
         if (configurationId != null && !configurationId.isNull() && !configurationId.isString()) {
             throw new BundleSignatureException(ERROR_CONFIGURATION_ID_NOT_STRING);
@@ -344,7 +362,7 @@ public record BundleManifest(
         }
         val serializedSize = CANONICAL_MAPPER.writeValueAsBytes(attribution).length;
         if (serializedSize > MAX_ATTRIBUTION_BYTES) {
-            throw new BundleSignatureException(ERROR_ATTRIBUTION_TOO_LARGE.formatted(MAX_ATTRIBUTION_BYTES));
+            throw new BundleSignatureException(format(Locale.ROOT, ERROR_ATTRIBUTION_TOO_LARGE, MAX_ATTRIBUTION_BYTES));
         }
     }
 

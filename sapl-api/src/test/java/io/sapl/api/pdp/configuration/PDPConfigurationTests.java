@@ -20,6 +20,8 @@ package io.sapl.api.pdp.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,8 +36,36 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.sapl.api.model.Value;
 import lombok.val;
 
-@DisplayName("PDP configurations carry an optional engine version requirement")
+@DisplayName("PDP configurations")
 class PDPConfigurationTests {
+
+    @Test
+    @DisplayName("An assembled configuration retains its policies when the caller edits the input list")
+    void whenPolicyListChangesThenConfigurationRetainsItsDocuments() {
+        val documents     = new ArrayList<>(List.of("policy \"access\" permit"));
+        val configuration = new PDPConfiguration("pdp", "config", CombiningAlgorithm.DEFAULT, documents,
+                new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+
+        documents.clear();
+
+        assertThat(configuration.saplDocuments()).containsExactly("policy \"access\" permit");
+    }
+
+    @Test
+    @DisplayName("A consumer cannot change the policies delivered to other consumers")
+    void whenConsumerClearsDocumentsThenMutationIsRejected() {
+        val configuration = new PDPConfiguration("pdp", "config", CombiningAlgorithm.DEFAULT, new ArrayList<>(),
+                new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+        val documents     = configuration.saplDocuments();
+
+        assertThatThrownBy(documents::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("Java object serialization is unavailable for PDP configurations")
+    void whenChoosingASerializationFormatThenJavaSerializationIsNotAdvertised() {
+        assertThat(configurationWithEngineRequirement(null)).isNotInstanceOf(Serializable.class);
+    }
 
     @Test
     @DisplayName("Existing constructors leave the engine version requirement undeclared")

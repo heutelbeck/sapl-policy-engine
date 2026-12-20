@@ -61,6 +61,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -76,6 +77,7 @@ import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSourc
 import static java.util.Collections.synchronizedMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.ITERABLE;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.awaitility.Awaitility.await;
 
@@ -111,6 +113,28 @@ class RemoteBundlePDPConfigurationSourceTests {
             source.close();
         }
         server.shutdown();
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("Closing during registration releases the listener")
+    void whenClosedDuringRegistrationThenNoListenerIsRetained() {
+        source = new RemoteBundlePDPConfigurationSource(defaultConfig(developmentPolicy));
+        val listener = new Consumer<ConfigurationEvent>() {
+            @Override
+            public int hashCode() {
+                source.close();
+                return 1;
+            }
+
+            @Override
+            public void accept(ConfigurationEvent event) {
+                throw new AssertionError(event);
+            }
+        };
+        source.subscribe(listener);
+
+        assertThat(source).extracting("subscribers").asInstanceOf(ITERABLE).isEmpty();
     }
 
     private RemoteBundleSourceConfig defaultConfig(BundleSecurityPolicy securityPolicy) {
@@ -166,6 +190,34 @@ class RemoteBundlePDPConfigurationSourceTests {
     private void awaitRetries() {
         await().atMost(Duration.ofSeconds(2))
                 .untilAsserted(() -> assertThat(server.getRequestCount()).isGreaterThanOrEqualTo(2));
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("A rejected index keeps the accepted sequence and ETag until a corrected publication arrives")
+    void whenIndexHasDuplicateIdsThenRetrySameSequenceWithoutBackoff() throws InterruptedException {
+        val duplicate = new RealmIndexEntry("orders", null);
+        val logger    = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+        logger.clearAll();
+        server.enqueue(signedIndexResponse(1, List.of()).addHeader("ETag", "accepted"));
+        server.enqueue(signedIndexResponse(2, List.of(duplicate, duplicate)).addHeader("ETag", "invalid"));
+        server.enqueue(signedIndexResponse(2, List.of()).addHeader("ETag", "corrected"));
+        enqueueNotModified();
+
+        val store = new InMemoryRealmSequenceStore();
+        source = new RemoteBundlePDPConfigurationSource(multiConfig(), store);
+        val capture = new CapturingSubscriber();
+        source.subscribe(capture);
+        val requests = new ArrayList<RecordedRequest>();
+        for (var i = 0; i < 4; i++) {
+            requests.add(server.takeRequest(2, TimeUnit.SECONDS));
+        }
+        assertThat(requests).doesNotContainNull().extracting(request -> request.getHeader("If-None-Match"))
+                .containsExactly(null, "accepted", "accepted", "corrected");
+        assertThat(store.lastAcceptedSequence("acme")).isEqualTo(2);
+        assertThat(capture.removedPdpIds()).isEmpty();
+        assertThat(logger.getAllLoggingEvents()).extracting(LoggingEvent::getMessage)
+                .contains(RemoteBundlePDPConfigurationSource.WARN_INDEX_REJECTED).doesNotContain(WARN_FETCH_FAILED);
     }
 
     @Nested
@@ -362,6 +414,38 @@ class RemoteBundlePDPConfigurationSourceTests {
                     () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("shipping"));
 
             assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).doesNotContain("billing");
+        }
+
+        @Test
+        @DisplayName("A child URL with user information is skipped and its credentials stay out of logs")
+        void whenChildUrlHasCredentialsThenSkipWithoutLoggingThem() {
+            val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+            logger.clearAll();
+            pinnedUrls.put("orders", server.url("/bundles/orders").newBuilder().username("tenant")
+                    .password("private-marker").build().uri().toASCIIString());
+            putEntry("orders", "orders@1");
+            putEntry("billing", "billing@1");
+            val capture = subscribe();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(
+                    () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("billing"));
+            assertThat(logger.getAllLoggingEvents()).extracting(LoggingEvent::getFormattedMessage)
+                    .noneMatch(message -> message.contains("private-marker"));
+            assertThat(logger.getAllLoggingEvents()).extracting(LoggingEvent::getMessage)
+                    .contains(WARN_INVALID_INDEX_URL);
+            assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).containsOnly("billing");
+        }
+
+        @Test
+        @DisplayName("A usable child URL is logged only as its origin")
+        void whenChildUrlHasPrivatePathThenKeepPathOutOfLogs() {
+            val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+            logger.clearAll();
+            pinnedUrls.put("orders", server.url("/private-marker/bundles/orders").uri().toASCIIString());
+            putEntry("orders", "orders@1");
+            val capture = subscribe();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(capture.configs()).hasSize(1));
+            assertThat(logger.getAllLoggingEvents()).extracting(LoggingEvent::getFormattedMessage)
+                    .noneMatch(message -> message.contains("private-marker"));
         }
 
         @NullSource

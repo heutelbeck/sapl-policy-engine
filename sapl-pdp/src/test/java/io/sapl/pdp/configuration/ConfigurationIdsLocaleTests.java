@@ -18,6 +18,8 @@
 package io.sapl.pdp.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static java.lang.String.format;
 
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +45,24 @@ class ConfigurationIdsLocaleTests {
     private static final PDPConfiguration CONFIGURATION = new PDPConfiguration("pdp", "id", CombiningAlgorithm.DEFAULT,
             Value.EMPTY_OBJECT, List.of("policy \"a\" permit"), new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT),
             Map.of(), Map.of(), Set.of());
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    @DisplayName("Document limit errors use the same digits on every host")
+    void whenFormatLocaleUsesArabicDigitsThenFileCountUsesAsciiDigits() {
+        val previous = Locale.getDefault(Locale.Category.FORMAT);
+        val files    = Map.of("a.sapl", "first", "b.sapl", "second");
+        val json     = """
+                {"compilerOptions":{"maxPolicyDocuments":1}}""";
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG-u-nu-arab"));
+            assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent(json, files, "audit", "access"))
+                    .isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(format(Locale.ROOT, PDPConfigurationLoader.ERROR_FILE_COUNT_EXCEEDS_MAXIMUM, 1));
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previous);
+        }
+    }
 
     @Test
     @ResourceLock(Resources.LOCALE)

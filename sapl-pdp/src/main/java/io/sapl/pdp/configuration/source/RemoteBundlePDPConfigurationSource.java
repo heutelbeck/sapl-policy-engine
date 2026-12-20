@@ -45,18 +45,20 @@ import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.LONG_POLL;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.MULTI;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.isHttpUri;
+import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.origin;
+import static java.lang.String.format;
 
 /**
  * PDP configuration source that fetches {@code .saplbundle} files from a
@@ -115,17 +117,12 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     static final String WARN_STALE_NO_CONTACT                  = "Remote bundle for pdpId '{}' had no successful contact for over {}. Keeping the last-good configuration and marking it stale.";
     static final String WARN_SUBSCRIBER_THREW                  = "A subscriber threw while handling a configuration event: {}";
 
-    // A key for the index ETag that cannot collide with any pdpId (which match
-    // ^[a-zA-Z0-9._-]+$), so bundle and index ETags share one map safely.
-    private static final String INDEX_ETAG_KEY = "\u0000realm-index";
-
     private static final String CONTENT_TYPE_BUNDLE = "application/octet-stream";
     private static final String CONTENT_TYPE_INDEX  = "application/jose";
     private static final String EXPIRED_REASON      = "No successful contact with the bundle server within the configured fail-closed threshold.";
     private static final String STALE_REASON        = "No successful contact with the bundle server within the configured staleness threshold.";
 
     private static final int MAX_BUNDLE_RESPONSE_BYTES = 256 * 1024 * 1024;
-    private static final int MAX_PORT                  = 65535;
 
     private static final Duration CONNECT_TIMEOUT          = Duration.ofSeconds(10);
     private static final Duration POLLING_RESPONSE_TIMEOUT = Duration.ofSeconds(30);
@@ -141,9 +138,10 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             Duration.ofMinutes(1));
     private final ConcurrentHashMap<String, String> etags              = new ConcurrentHashMap<>();
     private final List<Thread>                      loopThreads        = new CopyOnWriteArrayList<>();
-    private final Set<Consumer<ConfigurationEvent>> subscribers        = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                     activated          = new AtomicBoolean(false);
-    private final AtomicBoolean                     closed             = new AtomicBoolean(false);
+    private final SourceSubscriptions               subscribers        = new SourceSubscriptions();
+
+    // Owned by the index loop. Child ETags belong to their individual fetch loops.
+    private @Nullable String indexEtag;
 
     // MULTI mode: one autonomous child fetch loop per pdpId, bound to the URL
     // the signed index assigns. The map is mutated only on the index-monitor
@@ -218,7 +216,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             return HttpClient.Redirect.NEVER;
         }
         if (config.authHeaderName() != null) {
-            log.warn(WARN_REDIRECTS_DISABLED_FOR_CREDENTIAL, config.baseUrl());
+            log.warn(WARN_REDIRECTS_DISABLED_FOR_CREDENTIAL, origin(URI.create(config.baseUrl())));
             return HttpClient.Redirect.NEVER;
         }
         return HttpClient.Redirect.NORMAL;
@@ -226,11 +224,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             startFetchLoops();
         }
     }
@@ -247,23 +241,22 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
      */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
+        if (subscribers.close()) {
             for (val thread : loopThreads) {
                 thread.interrupt();
             }
             httpClient.close();
-            subscribers.clear();
             log.debug("Closed remote bundle configuration source.");
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void emit(ConfigurationEvent event) {
-        if (closed.get()) {
+        if (subscribers.isClosed()) {
             return;
         }
         for (val subscriber : subscribers) {
@@ -302,7 +295,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         lastContact.putIfAbsent(pdpId, clock.instant());
         Duration backoff    = config.firstBackoff();
         long     retryCount = 0;
-        while (!closed.get() && !Thread.currentThread().isInterrupted()) {
+        while (!subscribers.isClosed() && !Thread.currentThread().isInterrupted()) {
             try {
                 attemptFetch(pdpId, uri, longPoll);
                 backoff    = config.firstBackoff();
@@ -333,7 +326,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         val      fetchFailureLog = new RateLimitedLogger(log, Duration.ofMinutes(1));
         Duration backoff         = config.firstBackoff();
         long     retryCount      = 0;
-        while (!closed.get() && !Thread.currentThread().isInterrupted()) {
+        while (!subscribers.isClosed() && !Thread.currentThread().isInterrupted()) {
             try {
                 attemptIndexFetch();
                 backoff    = config.firstBackoff();
@@ -360,7 +353,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     }
 
     private void attemptFetch(String pdpId, URI uri, boolean longPoll) throws IOException, InterruptedException {
-        val request  = buildRequest(uri, pdpId, CONTENT_TYPE_BUNDLE, longPoll);
+        val request  = buildRequest(uri, pdpId, etags.get(pdpId), CONTENT_TYPE_BUNDLE, longPoll);
         val response = httpClient.send(request, info -> new BoundedByteArrayBodySubscriber(MAX_BUNDLE_RESPONSE_BYTES));
         handleResponse(pdpId, response);
     }
@@ -368,16 +361,16 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private void attemptIndexFetch() throws IOException, InterruptedException {
         // The index loop only runs in MULTI mode, whose config validation guarantees a realm.
         val realm    = Objects.requireNonNull(config.realm());
-        val request  = buildRequest(indexUri(), INDEX_ETAG_KEY, CONTENT_TYPE_INDEX, false);
+        val request  = buildRequest(indexUri(), realm, indexEtag, CONTENT_TYPE_INDEX, false);
         val response = httpClient.send(request, info -> new BoundedByteArrayBodySubscriber(MAX_BUNDLE_RESPONSE_BYTES));
         val status   = response.statusCode();
         if (status == 304) {
-            requireStoredEtag(INDEX_ETAG_KEY, realm);
+            requireStoredEtag(indexEtag, realm);
             log.debug("Realm index unchanged for realm '{}' (304 Not Modified).", realm);
             return;
         }
         if (status < 200 || status >= 300) {
-            throw new IOException(ERROR_HTTP_STATUS.formatted(status, realm));
+            throw new IOException(format(Locale.ROOT, ERROR_HTTP_STATUS, status, realm));
         }
         val bytes = response.body();
         if (bytes == null || bytes.length == 0) {
@@ -395,7 +388,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         // Commit acceptance only after reconciliation ran, so an interrupted
         // reconciliation is repeated for the same sequence on the next poll.
         sequenceStore.recordAcceptedSequence(realm, index.sequence());
-        updateEtag(INDEX_ETAG_KEY, response.headers().firstValue("ETag").orElse(null));
+        indexEtag = response.headers().firstValue("ETag").orElse(null);
     }
 
     private void reconcile(RealmIndex index) throws InterruptedException {
@@ -426,7 +419,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
                 // to an older version.
                 stopChild(pdpId, child);
                 startChild(pdpId, targetUrl);
-                log.info("Rebound remote bundle for pdpId '{}' to '{}'.", pdpId, targetUrl);
+                log.info("Rebound remote bundle for pdpId '{}' to '{}'.", pdpId, origin(URI.create(targetUrl)));
             }
         }
         for (val entry : desired.entrySet()) {
@@ -443,7 +436,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
                 .start(() -> runFetchLoop(pdpId, URI.create(url), true));
         childLoops.put(pdpId, new ChildLoop(url, thread));
         loopThreads.add(thread);
-        log.info("Started remote bundle fetch loop for pdpId '{}' at '{}'.", pdpId, url);
+        log.info("Started remote bundle fetch loop for pdpId '{}' at '{}'.", pdpId, origin(URI.create(url)));
     }
 
     private void stopChild(String pdpId, ChildLoop child) throws InterruptedException {
@@ -464,9 +457,8 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         failClosedEscalated.remove(pdpId);
     }
 
-    private HttpRequest buildRequest(URI uri, String etagKey, String accept, boolean longPoll) {
+    private HttpRequest buildRequest(URI uri, String resource, @Nullable String etag, String accept, boolean longPoll) {
         val builder = HttpRequest.newBuilder(uri).GET().header("Accept", accept).timeout(responseTimeout(longPoll));
-        val etag    = etags.get(etagKey);
         if (etag != null) {
             builder.header("If-None-Match", etag);
         }
@@ -478,7 +470,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             // the credential, just as a cross-origin redirect must not (redirects are
             // disabled for the same reason when a credential is set).
             if (!sameOrigin(uri, baseUri)) {
-                log.warn(WARN_CREDENTIAL_WITHHELD_CROSS_ORIGIN, uri, baseUri);
+                log.warn(WARN_CREDENTIAL_WITHHELD_CROSS_ORIGIN, origin(uri), origin(baseUri));
             } else {
                 try {
                     builder.header(authName, authValue);
@@ -486,7 +478,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
                     // The rejected value is the credential. Keep the original stack trace for
                     // diagnostics, but never the original message or cause, which may carry
                     // the credential into the logs.
-                    val sanitized = new IllegalArgumentException(ERROR_ILLEGAL_AUTH_HEADER.formatted(etagKey));
+                    val sanitized = new IllegalArgumentException(ERROR_ILLEGAL_AUTH_HEADER.formatted(resource));
                     sanitized.setStackTrace(e.getStackTrace());
                     throw sanitized;
                 }
@@ -540,7 +532,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         }
         try {
             val uri = URI.create(url);
-            return isHttpUri(uri) && uri.getPort() != 0 && uri.getPort() <= MAX_PORT;
+            return isHttpUri(uri);
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -553,8 +545,8 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         return POLLING_RESPONSE_TIMEOUT;
     }
 
-    private void requireStoredEtag(String key, String resource) throws IOException {
-        if (!etags.containsKey(key)) {
+    private static void requireStoredEtag(@Nullable String etag, String resource) throws IOException {
+        if (etag == null) {
             throw new IOException(ERROR_UNEXPECTED_NOT_MODIFIED.formatted(resource));
         }
     }
@@ -570,7 +562,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private void handleResponse(String pdpId, HttpResponse<byte[]> response) throws IOException {
         val status = response.statusCode();
         if (status == 304) {
-            requireStoredEtag(pdpId, pdpId);
+            requireStoredEtag(etags.get(pdpId), pdpId);
             recordContact(pdpId);
             log.debug("Bundle unchanged for pdpId '{}' (304 Not Modified).", pdpId);
             return;
@@ -585,7 +577,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             loadBundle(pdpId, bytes, etag);
             return;
         }
-        throw new IOException(ERROR_HTTP_STATUS.formatted(status, pdpId));
+        throw new IOException(format(Locale.ROOT, ERROR_HTTP_STATUS, status, pdpId));
     }
 
     private void loadBundle(String pdpId, byte[] bundleBytes, @Nullable String etag) {

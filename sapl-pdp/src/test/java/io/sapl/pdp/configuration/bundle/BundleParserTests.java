@@ -37,22 +37,28 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static java.lang.String.format;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -77,6 +83,141 @@ class BundleParserTests {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    @DisplayName("Bundle documents follow relative file names in UTF-16 order")
+    void whenArchiveOrderDiffersThenPoliciesFollowFileNames() throws IOException {
+        val bytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "b.sapl", "second", "c.sapl", "third",
+                "a.sapl", "first", "\uE000.sapl", "last", "\uD800\uDC00.sapl", "fourth"));
+        assertThat(BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy).saplDocuments()).containsExactly("first",
+                "second", "third", "fourth", "last");
+    }
+
+    @Test
+    @DisplayName("A publisher can store files without compression and attach an archive comment")
+    void whenArchiveHasStoredFilesAndCommentThenReadItFromDisk() throws IOException {
+        val path     = tempDir.resolve("published.saplbundle");
+        val manifest = BundleManifest.builder().configurationId(TEST_CONFIG_ID)
+                .attribution(BundleManifest.attributionOfText("issuer")).addFile("pdp.json", DEFAULT_PDP_JSON)
+                .buildUnsigned();
+        try (val archive = new ZipOutputStream(Files.newOutputStream(path))) {
+            archive.setComment("Published policies");
+            val content  = DEFAULT_PDP_JSON.getBytes(StandardCharsets.UTF_8);
+            val checksum = new CRC32();
+            checksum.update(content);
+            val settings = new ZipEntry("pdp.json");
+            settings.setMethod(ZipEntry.STORED);
+            settings.setSize(content.length);
+            settings.setCrc(checksum.getValue());
+            archive.putNextEntry(settings);
+            archive.write(content);
+            archive.closeEntry();
+            archive.putNextEntry(new ZipEntry(BundleManifest.MANIFEST_FILENAME));
+            archive.write(manifest.toJson().getBytes(StandardCharsets.UTF_8));
+            archive.closeEntry();
+        }
+        assertThat(BundleParser.parse(path, TEST_PDP_ID, developmentPolicy).configurationId())
+                .isEqualTo(TEST_CONFIG_ID);
+    }
+
+    @Test
+    @DisplayName("The settings document must start without a byte order mark")
+    void whenPdpJsonHasByteOrderMarkThenRejectBundle() throws IOException {
+        val bytes = manifestedBundle(Map.of("pdp.json", "\uFEFF" + DEFAULT_PDP_JSON));
+        assertThatThrownBy(() -> BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class);
+    }
+
+    @Test
+    @DisplayName("An archive without a central directory cannot publish policies")
+    void whenCentralDirectoryIsMissingThenRejectBundle() throws IOException {
+        val bytes     = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON));
+        val truncated = Arrays.copyOf(bytes, firstCentralHeader(bytes));
+        assertThatThrownBy(() -> BundleParser.parse(truncated, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(BundleParser.ERROR_FAILED_TO_PARSE_BUNDLE.formatted(BundleParser.SOURCE_BYTE_ARRAY));
+    }
+
+    @ParameterizedTest(name = "Inconsistent ZIP {0}")
+    @ValueSource(strings = { "name", "size", "count", "offset", "method", "link", "crc" })
+    @DisplayName("Central metadata must describe the actual, regular files in the archive")
+    void whenDirectoryDisagreesWithLocalEntriesThenRejectBundle(String field) throws IOException {
+        val bytes   = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON));
+        val central = firstCentralHeader(bytes);
+        val zip     = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        switch (field) {
+        case "name"   -> bytes[central + ZipEntry.CENHDR] = 'x';
+        case "size"   -> zip.putInt(central + ZipEntry.CENLEN, 0);
+        case "count"  -> zip.putShort(bytes.length - ZipEntry.ENDHDR + ZipEntry.ENDTOT, (short) 1);
+        case "offset" -> zip.putInt(central + ZipEntry.CENOFF, 1);
+        case "method" -> zip.putShort(central + ZipEntry.CENHOW, (short) ZipEntry.STORED);
+        case "link"   -> {
+            bytes[central + ZipEntry.CENVEM + 1] = 3;
+            zip.putInt(central + ZipEntry.CENATX, 0120777 << 16);
+        }
+        case "crc"    -> zip.putInt(central + ZipEntry.CENCRC, 0);
+        default       -> throw new AssertionError(field);
+        }
+        assertThatThrownBy(() -> BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(BundleParser.ERROR_FAILED_TO_PARSE_BUNDLE.formatted(BundleParser.SOURCE_BYTE_ARRAY));
+    }
+
+    private static int firstCentralHeader(byte[] bytes) {
+        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                .getInt(bytes.length - ZipEntry.ENDHDR + ZipEntry.ENDOFF);
+    }
+
+    @Test
+    @DisplayName("Invalid UTF-8 in a policy cannot be replaced silently")
+    void whenPolicyContainsInvalidUtf8ThenRejectBundle() throws IOException {
+        val output = new ByteArrayOutputStream();
+        try (val zip = new ZipOutputStream(output)) {
+            addPdpJsonEntry(zip);
+            zip.putNextEntry(new ZipEntry("access.sapl"));
+            zip.write(0xff);
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry(BundleManifest.MANIFEST_FILENAME));
+            val manifest = BundleManifest.builder().configurationId(TEST_CONFIG_ID)
+                    .attribution(BundleManifest.attributionOfText("issuer")).addFile("pdp.json", DEFAULT_PDP_JSON)
+                    .addFile("access.sapl", new byte[] { (byte) 0xff }).buildUnsigned();
+            zip.write(manifest.toJson().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        val bytes = output.toByteArray();
+        assertThatThrownBy(() -> BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(BundleParser.ERROR_FAILED_TO_PARSE_BUNDLE.formatted(BundleParser.SOURCE_BYTE_ARRAY));
+    }
+
+    @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "Caller supplies inflated size = {0}")
+    @DisplayName("The actual stream length determines the compression ratio")
+    void whenStreamIsTooCompressedThenRejectIt(boolean sizeSupplied) throws IOException {
+        val bytes   = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "access.sapl", "a".repeat(200_000)));
+        val input   = new ByteArrayInputStream(bytes);
+        val reason  = format(Locale.ROOT, BundleParser.ERROR_COMPRESSION_RATIO_EXCEEDS,
+                (int) BundleParser.MAX_COMPRESSION_RATIO);
+        val message = BundleParser.ERROR_ZIP_BOMB_DETECTED.formatted(reason, BundleParser.SOURCE_STREAM);
+        assertThatThrownBy(() -> {
+            if (sizeSupplied) {
+                BundleParser.parse(input, 200_000L, TEST_PDP_ID, developmentPolicy);
+            } else {
+                BundleParser.parse(input, TEST_PDP_ID, developmentPolicy);
+            }
+        }).isInstanceOf(PDPConfigurationException.class).hasMessage(message);
+    }
+
+    @Test
+    @DisplayName("A stream cannot exceed its declared compressed size")
+    void whenStreamExceedsBoundThenRejectIt() throws IOException {
+        val bytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON));
+        val input = new ByteArrayInputStream(bytes);
+        val bound = bytes.length - 1L;
+        assertThatThrownBy(() -> BundleParser.parse(input, bound, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(format(Locale.ROOT, BundleParser.ERROR_COMPRESSED_SIZE_EXCEEDED, bound));
+    }
 
     @BeforeAll
     static void setupSecurityPolicy() throws NoSuchAlgorithmException {
@@ -187,6 +328,16 @@ class BundleParserTests {
             val recipient = SecretSealing.generateRecipientKey("recipient");
             return BundleBuilder.create().withPdpJson(DEFAULT_PDP_JSON).withSecrets("""
                     { "apiKey": "TOP-SECRET-VALUE" }""").sealSecretsWith(recipient.toPublicJWK()).build();
+        }
+
+        @Test
+        @DisplayName("A recipient header with only a key id is reported without exposing its contents")
+        void whenRecipientHeaderIsIncompleteThenRejectBundle() throws IOException {
+            val bytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "secrets.sealed.json", """
+                    {"token":"ENC[eyJraWQiOiJyIn0....]"}"""), "r");
+            assertThatThrownBy(() -> BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy))
+                    .isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(Bundle.ERROR_SEALED_RECIPIENT_UNREADABLE.formatted("secrets.sealed.json"));
         }
 
         @Test
@@ -479,12 +630,13 @@ class BundleParserTests {
     }
 
     @Test
-    @DisplayName("when parsing invalid zip data then throws exception for missing manifest")
-    void whenParsingInvalidZipDataThenThrowsExceptionForMissingManifest() {
+    @DisplayName("Arbitrary bytes are rejected as an invalid archive")
+    void whenInputIsNotAnArchiveThenRejectItBeforeReadingManifest() {
         val invalidData = "This is not a ZIP file".getBytes(StandardCharsets.UTF_8);
 
         assertThatThrownBy(() -> BundleParser.parse(invalidData, TEST_PDP_ID, developmentPolicy))
-                .isInstanceOf(PDPConfigurationException.class).hasMessage(Bundle.ERROR_MANIFEST_REQUIRED);
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(BundleParser.ERROR_FAILED_TO_PARSE_BUNDLE.formatted(BundleParser.SOURCE_BYTE_ARRAY));
     }
 
     @Test

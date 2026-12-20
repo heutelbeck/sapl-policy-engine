@@ -22,17 +22,13 @@ import io.sapl.pdp.configuration.PDPConfigurationException;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.monitor.FileAlterationListenerAdaptor;
-import org.apache.commons.io.monitor.FileAlterationMonitor;
-import org.apache.commons.io.monitor.FileAlterationObserver;
 
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.apache.commons.io.IOCase;
+import java.util.TreeSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -75,19 +71,13 @@ import java.util.function.Consumer;
 @Slf4j
 public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurationSource {
 
-    private static final long POLL_INTERVAL_MS        = 500;
-    private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
-
-    static final String ERROR_FAILED_TO_CREATE_CHILD_SOURCE          = "Failed to create child source for PDP '{}': {}";
-    static final String ERROR_FAILED_TO_CREATE_ROOT_SOURCE           = "Failed to create root source for default PDP: {}";
-    static final String ERROR_FAILED_TO_FORCE_STOP_DIRECTORY_MONITOR = "Failed to force stop directory monitor.";
-    static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS          = "Failed to load configurations from directory.";
-    static final String ERROR_FAILED_TO_START_MONITOR                = "Failed to start directory monitor.";
-    static final String ERROR_PATH_IS_NOT_DIRECTORY                  = "Configuration path is not a directory.";
+    static final String ERROR_FAILED_TO_CREATE_CHILD_SOURCE = "Failed to create child source for PDP '{}': {}";
+    static final String ERROR_FAILED_TO_CREATE_ROOT_SOURCE  = "Failed to create root source for default PDP: {}";
+    static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS = "Failed to load configurations from directory.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY         = "Configuration path is not a directory.";
 
     static final String WARN_CHILD_SOURCE_CLOSE_FAILED               = "Error closing child source for PDP '{}': {}";
     static final String WARN_DEFAULT_SUBDIRECTORY_SHADOWS_ROOT_FILES = "A subdirectory named 'default' exists. Root files will not be loaded as the default PDP.";
-    static final String WARN_DIRECTORY_MONITOR_STOP_FAILED           = "Error stopping directory monitor.";
     static final String WARN_DUPLICATE_PDP_ID                        = "Skipping the duplicate PDP ID '{}'.";
     static final String WARN_SUBDIRECTORY_INVALID_NAME               = "Skipping subdirectory with invalid name: {}.";
     static final String WARN_SUBDIRECTORY_WITHOUT_NAME               = "Skipping subdirectory with no name: {}.";
@@ -95,11 +85,10 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
     private final Path                                         directoryPath;
     private final boolean                                      includeRootFiles;
-    private final FileAlterationMonitor                        monitor;
+    private final DirectoryMonitor                             monitor;
+    private final Object                                       childrenLock = new Object();
     private final Map<String, DirectoryPDPConfigurationSource> childSources = new ConcurrentHashMap<>();
-    private final Set<Consumer<ConfigurationEvent>>            subscribers  = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                                activated    = new AtomicBoolean(false);
-    private final AtomicBoolean                                closed       = new AtomicBoolean(false);
+    private final SourceSubscriptions                          subscribers  = new SourceSubscriptions();
     private DirectoryPDPConfigurationSource                    rootSource;
 
     /**
@@ -122,16 +111,13 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     public MultiDirectoryPDPConfigurationSource(@NonNull Path directoryPath, boolean includeRootFiles) {
         this.directoryPath    = PdpIdValidator.resolveHomeFolderIfPresent(directoryPath).toAbsolutePath().normalize();
         this.includeRootFiles = includeRootFiles;
-        this.monitor          = new FileAlterationMonitor(POLL_INTERVAL_MS);
+        this.monitor          = new DirectoryMonitor(this.directoryPath, (name, attributes) -> attributes.isDirectory(),
+                this::onScan);
     }
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             activate();
         }
     }
@@ -143,29 +129,28 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            stopMonitorSafely();
+        if (subscribers.close()) {
+            monitor.close();
             closeAllChildSources();
-            subscribers.clear();
             log.debug("Closed multi-directory configuration source.");
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void activate() {
         log.info("Loading PDP configurations from multi-directory source: '{}'.", directoryPath);
         validateDirectory();
-        val observer = observer();
+        monitor.initialize();
         loadInitialSources();
-        startDirectoryMonitor(observer);
+        monitor.start();
     }
 
     private void emit(ConfigurationEvent event) {
-        if (closed.get()) {
+        if (subscribers.isClosed()) {
             return;
         }
         for (val subscriber : subscribers) {
@@ -230,7 +215,9 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             holder[0] = source;
             // Register before subscribing so a removal callback during activation can clean
             // up.
-            childSources.put(pdpId, source);
+            if (!registerChild(pdpId, source, false)) {
+                return;
+            }
             try {
                 source.subscribe(this::emit);
             } catch (Exception | Error e) {
@@ -252,49 +239,22 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         try {
             val source = new DirectoryPDPConfigurationSource(directoryPath,
                     StreamingPolicyDecisionPoint.DEFAULT_PDP_ID);
-            source.subscribe(this::emit);
-            rootSource = source;
-            childSources.put(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source);
+            if (!registerChild(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source, true)) {
+                return;
+            }
+            try {
+                source.subscribe(this::emit);
+            } catch (Exception | Error e) {
+                childSources.remove(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source);
+                rootSource = null;
+                throw e;
+            }
             log.debug("Created root source for default PDP.");
         } catch (Exception | Error e) {
             log.error(ERROR_FAILED_TO_CREATE_ROOT_SOURCE, e.getMessage(), e);
         }
     }
 
-    private FileAlterationObserver observer() {
-        try {
-            return DirectoryObservers.observe(directoryPath,
-                    file -> directoryPath.equals(file.toPath().getParent()) && file.isDirectory(),
-                    new SubdirectoryChangeListener());
-        } catch (Exception e) {
-            throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);
-        }
-    }
-
-    private void startDirectoryMonitor(FileAlterationObserver observer) {
-        try {
-            DirectoryObservers.start(monitor, observer);
-            log.debug("Started directory monitoring on: {}.", directoryPath);
-        } catch (Exception e) {
-            throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);
-        }
-    }
-
-    private void stopMonitorSafely() {
-        try {
-            monitor.stop(MONITOR_STOP_TIMEOUT_MS);
-        } catch (Exception e) {
-            log.warn(WARN_DIRECTORY_MONITOR_STOP_FAILED, e);
-            try {
-                monitor.stop(0);
-            } catch (Exception e2) {
-                log.error(ERROR_FAILED_TO_FORCE_STOP_DIRECTORY_MONITOR, e2);
-            }
-        }
-    }
-
-    // A child's own deferred removal (its directory vanished) must drop only that
-    // instance, never a live replacement re-registered under the same pdpId.
     void removeChildSourceIfCurrent(String pdpId, DirectoryPDPConfigurationSource source) {
         if (childSources.remove(pdpId, source)) {
             source.close();
@@ -308,45 +268,53 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         return childSources;
     }
 
+    private boolean registerChild(String id, DirectoryPDPConfigurationSource source, boolean root) {
+        synchronized (childrenLock) {
+            if (isClosed()) {
+                return false;
+            }
+            if (root) {
+                rootSource = source;
+            }
+            childSources.put(id, source);
+            return true;
+        }
+    }
+
     private void closeAllChildSources() {
-        for (val entry : childSources.entrySet()) {
+        final Map<String, DirectoryPDPConfigurationSource> children;
+        synchronized (childrenLock) {
+            children = Map.copyOf(childSources);
+            childSources.clear();
+            rootSource = null;
+        }
+        for (val entry : children.entrySet()) {
             try {
                 entry.getValue().close();
             } catch (Exception e) {
                 log.warn(WARN_CHILD_SOURCE_CLOSE_FAILED, entry.getKey(), e.getMessage());
             }
         }
-        childSources.clear();
-        rootSource = null;
     }
 
-    /**
-     * Listener for subdirectory additions and removals.
-     */
-    private class SubdirectoryChangeListener extends FileAlterationListenerAdaptor {
-
-        @Override
-        public void onDirectoryCreate(File directory) {
-            if (closed.get()) {
+    private void onScan(DirectoryMonitor.Listing previous, DirectoryMonitor.Listing current) {
+        // The child can observe its own removal between two identical parent listings.
+        val names = new TreeSet<String>(IOCase.SYSTEM::checkCompareTo);
+        names.addAll(current.entries().keySet());
+        names.addAll(childSources.keySet());
+        for (val id : names) {
+            if (isClosed()) {
                 return;
             }
-            val path = directory.toPath();
-            log.debug("Detected new subdirectory: {}.", directory.getName());
-            createChildSource(path);
-        }
-
-        @Override
-        public void onDirectoryDelete(File directory) {
-            if (closed.get()) {
-                return;
-            }
-            val pdpId = directory.getName();
-            log.debug("Detected subdirectory removal: {}.", pdpId);
-            val source = childSources.get(pdpId);
-            if (source != null && source != rootSource) {
-                removeChildSourceIfCurrent(pdpId, source);
+            val source = childSources.get(id);
+            if (current.entries().containsKey(id)) {
+                if (source == null && (PdpIdValidator.isValidPdpId(id) || previous == null
+                        || !previous.entries().containsKey(id))) {
+                    createChildSource(directoryPath.resolve(id));
+                }
+            } else if (source != null && source != rootSource) {
+                removeChildSourceIfCurrent(id, source);
             }
         }
     }
-
 }

@@ -81,8 +81,10 @@ class RemoteBundleSourceConfigTests {
     }
 
     @ParameterizedTest(name = "base URL {0}")
-    @DisplayName("a remote bundle base URL must be an absolute HTTP or HTTPS URL with a host")
-    @ValueSource(strings = { "bundles", "//example.com/bundles", "ftp://example.com/bundles", "https:/bundles" })
+    @DisplayName("a remote bundle base URL must allow a PDP id to be appended")
+    @ValueSource(strings = { "bundles", "//example.com/bundles", "ftp://example.com/bundles", "https:/bundles",
+            "https://example.com:0", "https://example.com:65536", "https://example.com/path?token=1",
+            "https://example.com/path#fragment" })
     void whenBaseUrlIsNotAbsoluteHttpOrHttpsThenConstructionFails(String baseUrl) {
         assertThatThrownBy(() -> config(baseUrl, null, null)).isInstanceOf(PDPConfigurationException.class)
                 .hasMessage(RemoteBundleSourceConfig.ERROR_BASE_URL_INVALID);

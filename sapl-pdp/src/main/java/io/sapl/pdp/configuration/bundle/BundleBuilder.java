@@ -23,7 +23,9 @@ import static io.sapl.pdp.configuration.ExtensionFiles.valueOf;
 import static io.sapl.pdp.configuration.PDPConfigurationWriter.withRequiredExtensions;
 import static io.sapl.pdp.configuration.PDPConfigurationWriter.writePdpJson;
 import static io.sapl.pdp.configuration.bundle.BundleParser.requireAllowedEntry;
+import static io.sapl.pdp.configuration.bundle.BundleParser.validateEntryCount;
 import static io.sapl.pdp.configuration.bundle.BundleParser.validateEntryName;
+import static io.sapl.pdp.configuration.bundle.BundleParser.validateOutputSize;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -155,6 +157,7 @@ public final class BundleBuilder {
     // engine and can overflow the stack on large inputs.
     private static final Pattern SLUG = Pattern.compile("^(?!-)(?!.*--)[a-z0-9-]+(?<!-)$");
 
+    static final String ERROR_AMBIGUOUS_EXTENSION_SECRETS              = "Extension '%s' has both cleartext and sealed secrets.";
     static final String ERROR_AMBIGUOUS_SECRETS                        = "Both cleartext and sealed PDP-level secrets were set. Use withSecrets or withSealedSecrets, not both.";
     static final String ERROR_ATTRIBUTION_JSON_INVALID                 = "Attribution must be valid JSON text.";
     static final String ERROR_BUNDLE_MISSING_PDP_JSON                  = "Bundle is missing pdp.json. Bundles require a pdp.json configuration file.";
@@ -637,9 +640,9 @@ public final class BundleBuilder {
      * if bundle creation fails
      */
     public BuildResult buildWithManifest() {
-        val outputStream = new ByteArrayOutputStream();
-        val manifest     = writeTo(outputStream);
-        return new BuildResult(outputStream.toByteArray(), manifest);
+        val output   = new ByteArrayOutputStream();
+        val manifest = writeArchive(output);
+        return new BuildResult(output.toByteArray(), manifest);
     }
 
     /**
@@ -683,28 +686,10 @@ public final class BundleBuilder {
      * if bundle creation fails
      */
     public BundleManifest writeTo(OutputStream outputStream) {
-        val configuration      = validatePdpJson();
-        val requiredExtensions = new TreeSet<>(configuration.requiredExtensions());
-        requiredExtensions.addAll(additionalRequiredExtensions);
-        validatePolicies();
-        if (secrets != null && sealedSecrets != null) {
-            throw new PDPConfigurationException(ERROR_AMBIGUOUS_SECRETS);
-        }
-        if ((secrets != null || !extensionSecrets.isEmpty()) && secretsSealingKey == null) {
-            throw new PDPConfigurationException(ERROR_SECRETS_REQUIRE_KEY);
-        }
-        val allSecretNames = new LinkedHashSet<>(extensionSecrets.keySet());
-        allSecretNames.addAll(sealedExtensionSecrets.keySet());
-        validateIntegrity(requiredExtensions, extensions.keySet(), allSecretNames);
-        val allFiles = assembleFiles(resolvePdpJson(requiredExtensions));
-        try (val zipStream = new ZipOutputStream(outputStream)) {
-            val manifest = buildManifest(allFiles);
-
-            for (val entry : allFiles.entrySet()) {
-                writeEntry(zipStream, entry.getKey(), entry.getValue());
-            }
-            writeEntry(zipStream, BundleManifest.MANIFEST_FILENAME, manifest.toJson());
-            return manifest;
+        val result = buildWithManifest();
+        try (outputStream) {
+            outputStream.write(result.bytes());
+            return result.manifest();
         } catch (IOException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_CREATE_BUNDLE, e);
         }
@@ -717,6 +702,41 @@ public final class BundleBuilder {
      */
     public boolean isSigned() {
         return signingKey != null;
+    }
+
+    private BundleManifest writeArchive(ByteArrayOutputStream outputStream) {
+        val configuration      = validatePdpJson();
+        val requiredExtensions = new TreeSet<>(configuration.requiredExtensions());
+        requiredExtensions.addAll(additionalRequiredExtensions);
+        validatePolicies();
+        if (secrets != null && sealedSecrets != null) {
+            throw new PDPConfigurationException(ERROR_AMBIGUOUS_SECRETS);
+        }
+        for (val name : extensionSecrets.keySet()) {
+            if (sealedExtensionSecrets.containsKey(name)) {
+                throw new PDPConfigurationException(ERROR_AMBIGUOUS_EXTENSION_SECRETS.formatted(name));
+            }
+        }
+        if ((secrets != null || !extensionSecrets.isEmpty()) && secretsSealingKey == null) {
+            throw new PDPConfigurationException(ERROR_SECRETS_REQUIRE_KEY);
+        }
+        val allSecretNames = new LinkedHashSet<>(extensionSecrets.keySet());
+        allSecretNames.addAll(sealedExtensionSecrets.keySet());
+        validateIntegrity(requiredExtensions, extensions.keySet(), allSecretNames);
+        val allFiles = assembleFiles(resolvePdpJson(requiredExtensions));
+        validateEntryCount(allFiles.size() + 1, SOURCE_BUILDER);
+        val manifest = buildManifest(allFiles);
+        var total    = 0L;
+        try (val zipStream = new ZipOutputStream(outputStream)) {
+            for (val entry : allFiles.entrySet()) {
+                total += writeEntry(zipStream, entry.getKey(), entry.getValue());
+            }
+            total += writeEntry(zipStream, BundleManifest.MANIFEST_FILENAME, manifest.toJson());
+        } catch (IOException e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_CREATE_BUNDLE, e);
+        }
+        validateOutputSize(outputStream.size(), total, SOURCE_BUILDER);
+        return manifest;
     }
 
     private static void validateExtensionName(String name) {
@@ -846,11 +866,13 @@ public final class BundleBuilder {
                 || ExtensionFiles.isSealedExtensionSecretsFile(fileName);
     }
 
-    private void writeEntry(ZipOutputStream zipStream, String name, String content) throws IOException {
+    private static int writeEntry(ZipOutputStream zipStream, String name, String content) throws IOException {
         val entry = new ZipEntry(name);
         zipStream.putNextEntry(entry);
-        zipStream.write(content.getBytes(StandardCharsets.UTF_8));
+        val bytes = content.getBytes(StandardCharsets.UTF_8);
+        zipStream.write(bytes);
         zipStream.closeEntry();
+        return bytes.length;
     }
 
     private String resolvePdpJson(Set<String> requiredExtensions) {
@@ -864,7 +886,8 @@ public final class BundleBuilder {
         if (pdpJson == null || pdpJson.isBlank()) {
             throw new PDPConfigurationException(ERROR_BUNDLE_MISSING_PDP_JSON);
         }
-        return PDPConfigurationLoader.loadFromBundle(pdpJson, null, Map.of(), "build-validation", "build-validation");
+        return PDPConfigurationLoader.loadFromBundle(pdpJson, secrets != null ? secrets : sealedSecrets, policies,
+                "build-validation", "build-validation");
     }
 
     private void validatePolicies() {

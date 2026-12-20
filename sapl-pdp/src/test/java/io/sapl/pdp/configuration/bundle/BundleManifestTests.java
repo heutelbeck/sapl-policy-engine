@@ -109,6 +109,16 @@ class BundleManifestTests {
     @DisplayName("strict validation")
     class StrictValidation {
 
+        @ParameterizedTest(name = "Malformed manifest {index}")
+        @DisplayName("Malformed manifests have a fixed diagnostic without parser input")
+        @ValueSource(strings = { "null", "{\"private-marker\":", """
+                {"version":"5","hashAlgorithm":"SHA-256","created":"2024-01-15T10:30:00Z",
+                 "configurationId":"release","attribution":"issuer","files":{"pdp.json":null}}""" })
+        void whenManifestIsMalformedThenRejectWithSafeMessage(String json) {
+            assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleManifest.ERROR_FAILED_TO_PARSE_MANIFEST).hasNoCause();
+        }
+
         @Test
         @DisplayName("rejects unknown top-level fields fail-closed")
         void whenParsingManifestWithUnknownFieldThenRejected() {

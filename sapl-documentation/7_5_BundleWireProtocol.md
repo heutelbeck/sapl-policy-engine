@@ -26,8 +26,8 @@ Bundles are addressed by convention:
 
 Example: `https://pap.example.com/bundles/production`
 
-The `pdpId` is a path segment appended to the configured base URL. No query parameters
-are used.
+The client appends `pdpId` as a path segment. The base URL must have no query,
+fragment or user information. An explicit port must be between 1 and 65535.
 
 ### Regular Polling
 
@@ -139,7 +139,7 @@ The `Prefer: wait=<seconds>` header is optional and requests long-poll of the in
 
 ##### Response (200)
 
-The body is a **compact JWS** signed with `EdDSA`.
+The body is a **compact JWS** signed with `EdDSA` using Ed25519. The decoded header can contain at most 20,000 UTF-16 code units.
 
 ```http
 HTTP/1.1 200 OK
@@ -188,18 +188,19 @@ when membership or a binding changes, so index traffic is light.
 The index verifier pins the algorithm exactly as bundle manifests do:
 
 1. The JWS `alg` MUST be `EdDSA`. Any other value, including `none`, is refused.
-2. The `kid` resolves the trusted public key through the same node key configuration used
-   for bundle manifests, so one trust anchor covers both.
-3. After the signature verifies, the client enforces the `realm` match and a strictly
-   greater `sequence`.
+2. The `kid` resolves the trusted Ed25519 public key through the same key configuration
+   used for bundle manifests. An explicit realm binding requires a `kid`.
+3. The client checks that each entry has a valid, unique PDP id, the `realm` matches
+   and the `sequence` is strictly greater than the last accepted sequence.
 
 When signature verification is disabled (development), the signature check is skipped but
-the realm and sequence checks still apply.
+the PDP id, realm and sequence checks still apply.
 
 #### Reconciliation
 
-On each verified, newer index the client diffs the listed bindings against its running
-fetch loops:
+For each verified, newer index the client compares the listed bindings with its running
+fetch loops. It skips an entry with a missing or unusable URL, including a URL with user
+information, and keeps any existing binding for that PDP id.
 
 | Case | Action |
 |------|--------|

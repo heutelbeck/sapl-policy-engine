@@ -37,6 +37,9 @@
 
 ### Policies and evaluation
 
+- Realm and bundle signatures require Ed25519. Trust bindings must refer to existing catalogue keys and signed content must identify the bound key.
+- An extension cannot supply both cleartext and sealed secrets.
+- Duplicate JSON keys in `pdp.json` and overlapping file names for embedded extension settings and secrets are rejected.
 - Configuration ids for directories, classpath resources and embedded policies change once. The same files now give the same hash across all sources. Bundle ids stay unchanged.
 - Regular expressions follow the syntax of the Rust `regex` crate and match in linear time, in `=~`, `patterns`, JSON Schema, the content filter and the test language. Look-around, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are gone. `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode.
 - A text searched by a regular expression is limited to 64 KiB, a pattern to 1024 bytes. A text that cannot be searched is an error, never a non-match.
@@ -168,6 +171,8 @@
 
 ### Java API
 
+- A PDP configuration no longer advertises support for Java object serialization.
+
 - On the HTTP PDP client, `setBackoffMillis(first, max)` replaces `setFirstBackoffMillis` and `setMaxBackOffMillis`. Both delays must be between 1 and 2147483647 ms. The first delay must not exceed the maximum. The Spring Boot starter now accepts a first delay above 60 s when the configured maximum allows it.
 - The Spring Boot starter needs Spring Boot 4.2. An application on Spring Boot 4.1 has to move to 4.2 with SAPL 5.0.
 - The Spring Boot starter now defaults to RSocket with TLS over TCP and plaintext over Unix domain sockets. For an HTTP or HTTPS URL, set `io.sapl.pdp.remote.type=http`. Plaintext RSocket over TCP requires both `io.sapl.pdp.remote.tls=false` and `io.sapl.pdp.remote.allow-insecure-transport=true`.
@@ -200,6 +205,16 @@
 - `sapl generate basic` and `apikey` preserve user and PDP IDs in the generated YAML. The API key instructions explain that the server requires both `apiKeyId` and `apiKey`.
 - The short and long forms of `--quiet` and `--verbose` select the same command, including `server`.
 - `sapl attributes` without an operation prints usage on standard error and exits with code 2.
+- Bundle loading rejects inconsistent ZIP directories, symbolic link entries and invalid UTF-8. Stream limits use the actual archive length. Publishing checks the PDP secrets object, document limits, entry count, size and compression ratio before writing.
+- Remote bundle sources log only URL origins, ignore child URLs with credentials and reject base URLs with a query, fragment or unusable port. Realm indexes and bundles keep separate ETags.
+- A malformed realm index or one with missing, invalid or duplicate PDP ids leaves existing bindings and the accepted sequence unchanged. Signing rejects headers over 20,000 UTF-16 code units.
+- Invalid manifests and incomplete recipient headers produce configuration errors without exposing parser input.
+- Directory sources stop cleanly even during the first delivery. Temporary listing failures keep the last configuration active. A missing directory causes one removal, and a returning directory or tenant loads again once.
+- Closing a configuration source releases listeners even if registration is still in progress.
+- Policy documents follow relative file names in UTF-16 order unless the caller supplies an explicit order. Directory provenance retains every file name for identical policies.
+- Configuration errors use the same digits and decimal point in every locale.
+- Each PDP configuration keeps an immutable copy of its policy documents. Changes to the original list cannot alter a delivered configuration.
+
 - Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.
 - A failed token request no longer reports the identity provider response as a rejection by the PDP.
 - The remote clients reject subscription secrets beyond the value nesting limit before sealing or connecting.

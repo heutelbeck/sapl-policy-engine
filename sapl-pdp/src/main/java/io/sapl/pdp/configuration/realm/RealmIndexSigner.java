@@ -17,8 +17,12 @@
  */
 package io.sapl.pdp.configuration.realm;
 
-import java.security.PrivateKey;
+import static java.lang.String.format;
 
+import java.security.PrivateKey;
+import java.util.Locale;
+
+import com.nimbusds.jose.Header;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -47,7 +51,8 @@ public class RealmIndexSigner {
     private static final JOSEObjectType INDEX_TYPE = new JOSEObjectType(TYPE);
     private static final JsonMapper     MAPPER     = JsonMapper.builder().build();
 
-    static final String ERROR_CANNOT_SIGN = "Cannot sign the realm index.";
+    static final String ERROR_CANNOT_SIGN     = "Cannot sign the realm index.";
+    static final String ERROR_HEADER_TOO_LONG = "The realm index header exceeds the maximum length of %d UTF-16 code units.";
 
     /**
      * Signs a realm index as a compact JWS.
@@ -63,7 +68,11 @@ public class RealmIndexSigner {
     public static String sign(RealmIndex index, PrivateKey signingKey, String keyId) {
         try {
             val header = new JWSHeader.Builder(JWSAlgorithm.EdDSA).keyID(keyId).type(INDEX_TYPE).build();
-            val jws    = new JWSObject(header, new Payload(MAPPER.writeValueAsString(index)));
+            if (header.toString().length() > Header.MAX_HEADER_STRING_LENGTH) {
+                throw new RealmIndexException(
+                        format(Locale.ROOT, ERROR_HEADER_TOO_LONG, Header.MAX_HEADER_STRING_LENGTH));
+            }
+            val jws = new JWSObject(header, new Payload(MAPPER.writeValueAsString(index)));
             jws.sign(new EdDsaJwsSigner(signingKey));
             return jws.serialize();
         } catch (JOSEException e) {

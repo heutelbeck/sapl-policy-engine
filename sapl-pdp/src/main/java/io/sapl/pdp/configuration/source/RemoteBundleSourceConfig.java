@@ -106,12 +106,13 @@ public record RemoteBundleSourceConfig(
         @Nullable Duration failClosedAfterNoContact) {
 
     private static final String BUNDLE_EXTENSION = ".saplbundle";
+    private static final int MAX_PORT = 65535;
     private static final int STALE_MULTIPLIER = 5;
     private static final Duration STALE_FLOOR = Duration.ofSeconds(60);
 
     static final String ERROR_AUTH_HEADER_INCOMPLETE = "Both authHeaderName and authHeaderValue must be provided together, or both must be null.";
     static final String ERROR_BASE_URL_BLANK = "The baseUrl must not be null or blank.";
-    static final String ERROR_BASE_URL_INVALID = "The baseUrl must be an absolute HTTP or HTTPS URI with a host.";
+    static final String ERROR_BASE_URL_INVALID = "The base URL must use HTTP or HTTPS with a host, an optional port from 1 to 65535, and no query or fragment.";
     static final String ERROR_BASE_URL_USERINFO = "The baseUrl must not contain URI userinfo.";
     static final String ERROR_FAIL_CLOSED_NOT_AFTER_STALE = "The failClosedAfterNoContact must be greater than staleAfterNoContact.";
     static final String ERROR_FIRST_BACKOFF_NON_POSITIVE = "The firstBackoff must be positive.";
@@ -323,7 +324,7 @@ public record RemoteBundleSourceConfig(
         if (!allowInsecureTransport) {
             throw new PDPConfigurationException(ERROR_INSECURE_CREDENTIAL_TRANSPORT);
         }
-        log.warn(WARN_CREDENTIALS_OVER_PLAINTEXT, baseUrl);
+        log.warn(WARN_CREDENTIALS_OVER_PLAINTEXT, origin(URI.create(baseUrl)));
     }
 
     private static void validateBaseUrl(String baseUrl) {
@@ -332,7 +333,7 @@ public record RemoteBundleSourceConfig(
             if (uri.getRawUserInfo() != null) {
                 throw new PDPConfigurationException(ERROR_BASE_URL_USERINFO);
             }
-            if (!isHttpUri(uri)) {
+            if (!isHttpUri(uri) || uri.getRawQuery() != null || uri.getRawFragment() != null) {
                 throw new PDPConfigurationException(ERROR_BASE_URL_INVALID);
             }
         } catch (IllegalArgumentException e) {
@@ -342,8 +343,12 @@ public record RemoteBundleSourceConfig(
 
     static boolean isHttpUri(URI uri) {
         val scheme = uri.getScheme();
-        return uri.isAbsolute() && uri.getHost() != null
-                && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        return uri.isAbsolute() && uri.getHost() != null && uri.getRawUserInfo() == null && uri.getPort() != 0
+                && uri.getPort() <= MAX_PORT && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+    }
+
+    static String origin(URI uri) {
+        return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() == -1 ? "" : ":" + uri.getPort());
     }
 
     private static boolean isEncryptedBaseUrl(String baseUrl) {
