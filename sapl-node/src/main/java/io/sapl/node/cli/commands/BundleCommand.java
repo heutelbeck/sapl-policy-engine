@@ -20,6 +20,7 @@ package io.sapl.node.cli.commands;
 import static io.sapl.functions.libraries.crypto.CryptoConstants.ALGORITHM_ED25519;
 import static io.sapl.node.SaplNodeBuildInfo.version;
 import static io.sapl.pdp.configuration.PDPConfigurationLoader.loadFromBundle;
+import static io.sapl.pdp.configuration.bundle.BundleParser.readArchive;
 import static java.util.Objects.requireNonNull;
 
 import java.io.IOException;
@@ -510,9 +511,6 @@ public class BundleCommand {
         }
 
         private static Path safeResolve(Path base, String entryName) throws IOException {
-            if (entryName.contains("/") || entryName.contains("\\") || entryName.contains("..")) {
-                throw new IOException(ERROR_UNSAFE_ENTRY_NAME.formatted(entryName));
-            }
             val target = base.resolve(entryName).normalize();
             if (!target.startsWith(base) || !base.equals(target.getParent())) {
                 throw new IOException(ERROR_UNSAFE_ENTRY_NAME.formatted(entryName));
@@ -1114,7 +1112,7 @@ public class BundleCommand {
             } catch (CommandFailedException e) {
                 e.printTo(err);
                 return 1;
-            } catch (IOException | BundleSignatureException | PDPConfigurationException e) {
+            } catch (BundleSignatureException | PDPConfigurationException e) {
                 err.println(ERROR_INSPECTING_BUNDLE.formatted(e.getMessage()));
                 return 1;
             }
@@ -1420,13 +1418,15 @@ public class BundleCommand {
 
     }
 
-    private static Map<String, String> extractBundleContents(Path bundlePath)
-            throws IOException, CommandFailedException {
-        val contents = BundleArchive.read(bundlePath);
-        if (contents.isEmpty()) {
-            throw new CommandFailedException(ERROR_NOT_A_BUNDLE.formatted(bundlePath));
+    private static Map<String, String> extractBundleContents(Path bundlePath) throws CommandFailedException {
+        try {
+            return readArchive(bundlePath);
+        } catch (PDPConfigurationException e) {
+            if (e.getCause() instanceof IOException) {
+                throw new CommandFailedException(ERROR_NOT_A_BUNDLE.formatted(bundlePath), e);
+            }
+            throw e;
         }
-        return contents;
     }
 
     private static PrivateKey loadEd25519PrivateKey(Path keyFile) throws IOException, GeneralSecurityException {
@@ -1502,12 +1502,18 @@ public class BundleCommand {
         private final String hint;
 
         CommandFailedException(String message) {
-            this(message, null);
+            super(message);
+            hint = null;
         }
 
-        CommandFailedException(String message, @Nullable String hint) {
+        CommandFailedException(String message, String hint) {
             super(message);
             this.hint = hint;
+        }
+
+        CommandFailedException(String message, Throwable cause) {
+            super(message, cause);
+            hint = null;
         }
 
         void printTo(PrintWriter err) {

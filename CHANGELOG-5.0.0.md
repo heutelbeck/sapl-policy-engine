@@ -193,7 +193,7 @@
 
 ## Fixes and improvements
 
-- `sapl bundle` rejects non-archives, inconsistent ZIP entries, symbolic links, invalid UTF-8 and mixed plaintext and sealed secrets before displaying or extracting files. It enforces the entry count, size and compression limits.
+- The PDP and `sapl bundle` accept ZIP and ZIP64 bundles with up to 1000 files, 1 GiB uncompressed and a compression ratio of at most 100:1 based on the actual archive length. Both reject invalid archives, unsafe names, symbolic links, invalid UTF-8 and mixed plaintext and sealed secrets before loading, displaying or extracting files.
 - `sapl loadtest --warmup-seconds` runs for the requested duration on HTTP and RSocket. `--warmup-until-converged` selects the adaptive warmup. Reports show the selected warmup.
 - `sapl benchmark` rejects unknown methods. Its multithreaded example uses `--threads`, and `--latency` enables latency measurement. Use `--latency=false` to skip it.
 - `sapl benchmark` verifies bundles with the selected public key unless `--no-verify` is given.
@@ -205,7 +205,7 @@
 - `sapl generate basic` and `apikey` preserve user and PDP IDs in the generated YAML. The API key instructions explain that the server requires both `apiKeyId` and `apiKey`.
 - The short and long forms of `--quiet` and `--verbose` select the same command, including `server`.
 - `sapl attributes` without an operation prints usage on standard error and exits with code 2.
-- Bundle loading rejects inconsistent ZIP directories, symbolic link entries and invalid UTF-8. Stream limits use the actual archive length. Publishing checks the PDP secrets object, document limits, entry count, size and compression ratio before writing.
+- Bundle publishing checks the PDP secrets object, document limits, entry count, size and compression ratio before writing.
 - Remote bundle sources log only URL origins, ignore child URLs with credentials and reject base URLs with a query, fragment or unusable port. Realm indexes and bundles keep separate ETags.
 - A malformed realm index or one with missing, invalid or duplicate PDP ids leaves existing bindings and the accepted sequence unchanged. Signing rejects headers over 20,000 UTF-16 code units.
 - Invalid manifests and incomplete recipient headers produce configuration errors without exposing parser input.

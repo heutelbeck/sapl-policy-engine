@@ -31,6 +31,7 @@ import static io.sapl.node.cli.commands.BundleCommand.ERROR_RESEAL_PLAINTEXT_SEC
 import static io.sapl.node.cli.commands.BundleCommand.ERROR_RESEAL_UNSEALED_LEAVES;
 import static io.sapl.node.cli.commands.BundleCommand.ERROR_VERIFICATION_FAILED;
 import static io.sapl.node.cli.commands.BundleCommand.HINT_USE_FORCE;
+import static io.sapl.pdp.configuration.bundle.BundleParser.readArchive;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -48,7 +49,6 @@ import java.util.Base64;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -389,7 +389,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", notABundle.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains(ERROR_NOT_A_BUNDLE.formatted(notABundle));
+            assertThat(err.toString().lines()).containsExactly(ERROR_NOT_A_BUNDLE.formatted(notABundle));
         }
 
     }
@@ -1264,16 +1264,8 @@ class BundleCommandTests {
         }
     }
 
-    private static String bundleEntry(Path bundle, String entryName) throws IOException {
-        try (val zip = new ZipInputStream(Files.newInputStream(bundle))) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.getName().equals(entryName)) {
-                    return new String(zip.readAllBytes(), StandardCharsets.UTF_8);
-                }
-            }
-        }
-        return "";
+    private static String bundleEntry(Path bundle, String entryName) {
+        return readArchive(bundle).get(entryName);
     }
 
     private Path policyDirWithSecrets() throws IOException {

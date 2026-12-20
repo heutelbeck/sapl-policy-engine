@@ -31,6 +31,8 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 
+import org.jspecify.annotations.Nullable;
+
 import lombok.val;
 
 /**
@@ -42,19 +44,25 @@ final class BundleDirectory {
 
     static final String ERROR_INCONSISTENT_ARCHIVE = "The bundle has an invalid ZIP directory or contains a symbolic link.";
 
-    private static final int MAX_COMMENT_BYTES = 0xffff;
-    private static final int UNIX_FILE_TYPE    = 0170000;
-    private static final int UNIX_LINK         = 0120000;
-    private static final int DATA_DESCRIPTOR   = 8;
-    private static final int SIGNATURE_BYTES   = 4;
-    private static final int DISK_NUMBER       = 4;
-    private static final int DIRECTORY_DISK    = 6;
+    // The JDK exposes ZIP32 field offsets but keeps its ZIP64 constants private.
+    private static final int ZIP64_EXTRA_ID          = 1;
+    private static final int ZIP64_END_SIGNATURE     = 0x06064b50;
+    private static final int ZIP64_LOCATOR_SIGNATURE = 0x07064b50;
+    private static final int ZIP64_END_SIZE          = 56;
+    private static final int ZIP64_LOCATOR_SIZE      = 20;
+    private static final int UNIX_FILE_TYPE          = 0_170000;
+    private static final int UNIX_LINK               = 0_120000;
+    private static final int DATA_DESCRIPTOR         = 8;
+    private static final int SIGNATURE_BYTES         = 4;
+    private static final int DISK_NUMBER             = 4;
+    private static final int DIRECTORY_DISK          = 6;
 
     @FunctionalInterface
     private interface Reader {
         ByteBuffer read(long offset, int length) throws IOException;
     }
 
+    private final @Nullable FileChannel file;
     private final Reader                reader;
     private final long                  size;
     private final Map<Long, LocalEntry> localEntries = new HashMap<>();
@@ -62,13 +70,17 @@ final class BundleDirectory {
 
     private record LocalEntry(ZipEntry entry, int flags) {}
 
+    private record EntryLocation(long size, long compressedSize, long localOffset) {}
+
     BundleDirectory(byte[] bytes) {
+        file   = null;
         size   = bytes.length;
         reader = (offset, length) -> ByteBuffer.wrap(bytes, (int) offset, length).slice();
     }
 
     BundleDirectory(FileChannel file) throws IOException {
-        size = file.size();
+        this.file = file;
+        size      = file.size();
         // Positional reads leave the stream used by ZipInputStream at its current position.
         reader = (offset, length) -> {
             val result = ByteBuffer.allocate(length);
@@ -83,7 +95,7 @@ final class BundleDirectory {
         return size;
     }
 
-    void record(ZipEntry entry) throws IOException {
+    void recordEntry(ZipEntry entry) throws IOException {
         val header = read(nextOffset, LOCHDR);
         require(unsigned(header, 0) == LOCSIG);
         val flags = field(header, LOCFLG);
@@ -97,42 +109,101 @@ final class BundleDirectory {
     }
 
     void verify() throws IOException {
-        val end = endRecord();
-        require(field(end, DISK_NUMBER) == 0 && field(end, DIRECTORY_DISK) == 0);
-        require(field(end, ENDSUB) == localEntries.size() && field(end, ENDTOT) == localEntries.size());
-        val limit = size - ENDHDR - field(end, ENDCOM);
-        require(unsigned(end, ENDOFF) == nextOffset && unsigned(end, ENDSIZ) == limit - nextOffset);
-        var position = nextOffset;
-        while (position < limit) {
-            position = verifyEntry(position);
+        val start = nextOffset;
+        val count = localEntries.size();
+        while (!localEntries.isEmpty()) {
+            verifyEntry();
         }
-        require(position == limit && localEntries.isEmpty());
+        val directorySize = nextOffset - start;
+        val zip64         = read(nextOffset, SIGNATURE_BYTES).getInt() == ZIP64_END_SIGNATURE;
+        if (zip64) {
+            verifyZip64End(start, directorySize, count);
+        }
+        val end = read(nextOffset, ENDHDR);
+        require(unsigned(end, 0) == ENDSIG && field(end, DISK_NUMBER) == 0 && field(end, DIRECTORY_DISK) == 0);
+        require(matches(end.getShort(ENDSUB), count, zip64) && matches(end.getShort(ENDTOT), count, zip64));
+        require(matches(end.getInt(ENDOFF), start, zip64) && matches(end.getInt(ENDSIZ), directorySize, zip64));
+        require(nextOffset + ENDHDR + field(end, ENDCOM) == size);
+        require(file == null || file.size() == size);
     }
 
-    private long verifyEntry(long position) throws IOException {
-        val header = read(position, CENHDR);
-        require(unsigned(header, 0) == CENSIG && field(header, CENDSK) == 0);
+    // ZIP64 permits an all-ones placeholder in the corresponding legacy field.
+    private static boolean matches(long field, long expected, boolean zip64) {
+        return field == expected || (zip64 && field == -1);
+    }
+
+    private void verifyZip64End(long start, long directorySize, int count) throws IOException {
+        val end     = read(nextOffset, ZIP64_END_SIZE);
+        val payload = end.getLong(4);
+        // The size excludes the signature and the size field itself.
+        val prefix = Integer.BYTES + Long.BYTES;
+        require(payload >= ZIP64_END_SIZE - prefix && payload <= size - nextOffset - prefix);
+        require(end.getInt(16) == 0 && end.getInt(20) == 0);
+        require(end.getLong(24) == count && end.getLong(32) == count);
+        require(end.getLong(40) == directorySize && end.getLong(48) == start);
+        val locator = read(nextOffset + prefix + payload, ZIP64_LOCATOR_SIZE);
+        require(locator.getInt(0) == ZIP64_LOCATOR_SIGNATURE && locator.getInt(4) == 0);
+        require(locator.getLong(8) == nextOffset && locator.getInt(16) == 1);
+        nextOffset += prefix + payload + ZIP64_LOCATOR_SIZE;
+    }
+
+    private void verifyEntry() throws IOException {
+        val header = read(nextOffset, CENHDR);
+        require(unsigned(header, 0) == CENSIG);
         require((field(header, CENATX + 2) & UNIX_FILE_TYPE) != UNIX_LINK);
-        val local = localEntries.remove(unsigned(header, CENOFF));
+        val location = entryLocation(header);
+        val local    = localEntries.remove(location.localOffset());
         if (local == null) {
             throw new ZipException(ERROR_INCONSISTENT_ARCHIVE);
         }
         val entry = local.entry();
         require(field(header, CENFLG) == local.flags() && field(header, CENHOW) == entry.getMethod());
-        require(unsigned(header, CENCRC) == entry.getCrc() && unsigned(header, CENSIZ) == entry.getCompressedSize()
-                && unsigned(header, CENLEN) == entry.getSize());
+        require(unsigned(header, CENCRC) == entry.getCrc() && location.compressedSize() == entry.getCompressedSize()
+                && location.size() == entry.getSize());
         val length = field(header, CENNAM);
-        require(read(position + CENHDR, length).equals(UTF_8.encode(entry.getName())));
-        return position + CENHDR + length + field(header, CENEXT) + field(header, CENCOM);
+        require(read(nextOffset + CENHDR, length).equals(UTF_8.encode(entry.getName())));
+        nextOffset += CENHDR + length + field(header, CENEXT) + field(header, CENCOM);
     }
 
-    private ByteBuffer endRecord() throws IOException {
-        val length = (int) Math.min(size, ENDHDR + MAX_COMMENT_BYTES);
-        val tail   = read(size - length, length);
-        for (var offset = length - ENDHDR; offset >= 0; offset--) {
-            if (unsigned(tail, offset) == ENDSIG && field(tail, offset + ENDCOM) == length - ENDHDR - offset) {
-                return tail.slice(offset, ENDHDR).order(LITTLE_ENDIAN);
+    private EntryLocation entryLocation(ByteBuffer header) throws IOException {
+        val uncompressed = header.getInt(CENLEN);
+        val compressed   = header.getInt(CENSIZ);
+        val position     = header.getInt(CENOFF);
+        val disk         = header.getShort(CENDSK);
+        require(disk == 0 || disk == -1);
+        if (uncompressed != -1 && compressed != -1 && position != -1 && disk == 0) {
+            return new EntryLocation(toUnsignedLong(uncompressed), toUnsignedLong(compressed),
+                    toUnsignedLong(position));
+        }
+        // Only fields with a placeholder occur in the extra block, in this order.
+        val extra    = zip64Extra(header);
+        val location = new EntryLocation(extendedValue(uncompressed, extra), extendedValue(compressed, extra),
+                extendedValue(position, extra));
+        if (disk == -1) {
+            require(extra.remaining() >= Integer.BYTES && extra.getInt() == 0);
+        }
+        return location;
+    }
+
+    private static long extendedValue(int field, ByteBuffer extra) throws ZipException {
+        if (field != -1) {
+            return toUnsignedLong(field);
+        }
+        require(extra.remaining() >= Long.BYTES);
+        return extra.getLong();
+    }
+
+    private ByteBuffer zip64Extra(ByteBuffer header) throws IOException {
+        val start = nextOffset + CENHDR + field(header, CENNAM);
+        val extra = read(start, field(header, CENEXT));
+        while (extra.remaining() >= 2 * Short.BYTES) {
+            val id     = toUnsignedInt(extra.getShort());
+            val length = toUnsignedInt(extra.getShort());
+            require(length <= extra.remaining());
+            if (id == ZIP64_EXTRA_ID) {
+                return extra.limit(extra.position() + length);
             }
+            extra.position(extra.position() + length);
         }
         throw new ZipException(ERROR_INCONSISTENT_ARCHIVE);
     }

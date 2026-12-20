@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -57,9 +58,8 @@ import java.util.zip.ZipInputStream;
  * <p>
  * This parser enforces a <b>secure-by-default</b> approach. All parse methods
  * require a {@link BundleSecurityPolicy}
- * that defines how signature verification should be handled. There are no
- * convenience methods that skip security
- * checks.
+ * that defines how signature verification should be handled.
+ * {@link #readArchive(Path)} exposes untrusted files for inspection only.
  * </p>
  * <h2>Bundle Structure</h2>
  *
@@ -88,9 +88,9 @@ import java.util.zip.ZipInputStream;
  * archives:
  * </p>
  * <ul>
- * <li><b>ZIP bomb protection:</b> Limits on uncompressed size (1 GB),
+ * <li><b>ZIP bomb protection:</b> Limits on uncompressed size (1 GiB),
  * compression ratio (100:1), entry count (1000),
- * and entry name length (255 characters).</li>
+ * and entry name length (255 UTF-16 code units).</li>
  * <li><b>Path traversal prevention:</b> Entries containing "..", or starting
  * with "/" or "\" are rejected.</li>
  * <li><b>Nested archive rejection:</b> Entries ending in .zip, .jar, .war, or
@@ -121,7 +121,7 @@ import java.util.zip.ZipInputStream;
  * BundleSecurityPolicy policy = BundleSecurityPolicy.builder(trustedKey).build();
  *
  * // Parse bundle with signature verification
- * PDPConfiguration security = BundleParser.parse(bundlePath, "production", "v1.0", policy);
+ * PDPConfiguration security = BundleParser.parse(bundlePath, "production", policy);
  *
  * }</pre>
  *
@@ -131,7 +131,7 @@ import java.util.zip.ZipInputStream;
  * // Only for isolated development environments
  * BundleSecurityPolicy policy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
  *
- * PDPConfiguration security = BundleParser.parse(bundlePath, "dev", "local", policy);
+ * PDPConfiguration security = BundleParser.parse(bundlePath, "dev", policy);
  * }</pre>
  *
  * @see BundleBuilder
@@ -153,7 +153,7 @@ public class BundleParser {
     private static final long MAX_UNCOMPRESSED_SIZE_BYTES = 1024L * 1024 * 1024;
     static final double       MAX_COMPRESSION_RATIO       = 100.0;
     static final int          MAX_ENTRY_COUNT             = 1000;
-    private static final int  MAX_ENTRY_NAME_LENGTH       = 255;
+    static final int          MAX_ENTRY_NAME_LENGTH       = 255;
 
     private static final int READ_BUFFER_SIZE = 4096;
 
@@ -161,6 +161,8 @@ public class BundleParser {
     static final String ERROR_COMPRESSION_RATIO_EXCEEDS         = "Compression ratio exceeds %d:1.";
     static final String ERROR_COMPRESSION_RATIO_EXCEEDS_MAXIMUM = "Compression ratio %.1f:1 exceeds maximum %d:1.";
     static final String ERROR_DUPLICATE_ENTRY                   = "The bundle contains more than one entry named '%s'.";
+    static final String ERROR_EMPTY_ARCHIVE                     = "The bundle contains no files.";
+    static final String ERROR_ENTRY_NAME_CONTAINS_NUL           = "A bundle entry name contains a NUL character.";
     static final String ERROR_ENTRY_NAME_TOO_LONG               = "Entry name too long (>%d).";
     static final String ERROR_FAILED_TO_PARSE_BUNDLE            = "Failed to parse bundle from %s.";
     static final String ERROR_FAILED_TO_READ_BUNDLE             = "Failed to read bundle file.";
@@ -196,9 +198,23 @@ public class BundleParser {
      * if signature verification fails or security policy is violated
      */
     public PDPConfiguration parse(Path bundlePath, String pdpId, BundleSecurityPolicy securityPolicy) {
+        return toBundleContent(readArchive(bundlePath)).toPDPConfiguration(pdpId, securityPolicy);
+    }
+
+    /**
+     * Reads the original files for inspection or extraction. Archive and secrets
+     * checks apply even when the manifest is absent or unreadable. The files are
+     * untrusted. To load a configuration with a security policy, use
+     * {@link #parse(Path, String, BundleSecurityPolicy)}.
+     *
+     * @param bundlePath the archive to read
+     * @return a caller-owned map of file names to UTF-8 text, including any manifest
+     * @throws PDPConfigurationException if the archive is unreadable, empty or unsafe
+     */
+    public Map<String, String> readArchive(Path bundlePath) {
         try (val file = FileChannel.open(bundlePath)) {
-            return parseInternal(Channels.newInputStream(file), new BundleDirectory(file), bundlePath.toString(),
-                    MAX_UNCOMPRESSED_SIZE_BYTES).toPDPConfiguration(pdpId, securityPolicy);
+            return readEntries(Channels.newInputStream(file), new BundleDirectory(file), bundlePath.toString(),
+                    MAX_UNCOMPRESSED_SIZE_BYTES);
         } catch (IOException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_READ_BUNDLE, e);
         }
@@ -366,11 +382,11 @@ public class BundleParser {
     }
 
     private Bundle parseInternal(byte[] bytes, String sourceDescription, long maxUncompressedBytes) {
-        return parseInternal(new ByteArrayInputStream(bytes), new BundleDirectory(bytes), sourceDescription,
-                maxUncompressedBytes);
+        return toBundleContent(readEntries(new ByteArrayInputStream(bytes), new BundleDirectory(bytes),
+                sourceDescription, maxUncompressedBytes));
     }
 
-    private Bundle parseInternal(InputStream input, BundleDirectory directory, String sourceDescription,
+    private Map<String, String> readEntries(InputStream input, BundleDirectory directory, String sourceDescription,
             long maxUncompressedBytes) {
         val compressedSize    = directory.size();
         val content           = new HashMap<String, String>();
@@ -392,7 +408,7 @@ public class BundleParser {
                         maxUncompressedBytes);
                 totalUncompressed += entryContent.uncompressedBytes();
 
-                directory.record(entry);
+                directory.recordEntry(entry);
                 requireAllowedEntry(entryName, sourceDescription);
                 content.put(entryName, entryContent.text());
             }
@@ -401,10 +417,31 @@ public class BundleParser {
             throw new PDPConfigurationException(ERROR_FAILED_TO_PARSE_BUNDLE.formatted(sourceDescription), e);
         }
 
-        return toBundleContent(content);
+        if (content.isEmpty()) {
+            throw new PDPConfigurationException(ERROR_EMPTY_ARCHIVE);
+        }
+        validateSecrets(content);
+        return content;
     }
 
-    private Bundle toBundleContent(HashMap<String, String> content) {
+    private void validateSecrets(Map<String, String> content) {
+        var hasPlaintext = false;
+        var hasSealed    = false;
+        for (val entry : content.entrySet()) {
+            val name = entry.getKey();
+            if (isSealedSecretsFile(name)) {
+                hasSealed = true;
+                requireSealedContent(name, entry.getValue());
+            } else if (isPlaintextSecretsFile(name)) {
+                hasPlaintext = true;
+            }
+        }
+        if (hasPlaintext && hasSealed) {
+            throw new PDPConfigurationException(ERROR_MIXED_SEALING_IN_BUNDLE);
+        }
+    }
+
+    private Bundle toBundleContent(Map<String, String> content) {
         val manifestJson           = content.remove(MANIFEST_FILENAME);
         val pdpJson                = content.remove(PDP_JSON);
         val plaintextSecrets       = content.remove(ExtensionFiles.SECRETS_FILE);
@@ -419,22 +456,12 @@ public class BundleParser {
             if (name.endsWith(SAPL_EXTENSION)) {
                 saplFiles.put(name, entry.getValue());
             } else if (ExtensionFiles.isSealedExtensionSecretsFile(name)) {
-                requireSealedContent(name, entry.getValue());
                 sealedExtensionSecrets.put(ExtensionFiles.sealedExtensionSecretsNameOf(name), entry.getValue());
             } else if (ExtensionFiles.isExtensionSecretsFile(name)) {
                 extensionSecrets.put(ExtensionFiles.extensionSecretsNameOf(name), entry.getValue());
             } else if (ExtensionFiles.isExtensionFile(name)) {
                 extensions.put(ExtensionFiles.extensionNameOf(name), entry.getValue());
             }
-        }
-
-        if (sealedSecrets != null) {
-            requireSealedContent(ExtensionFiles.SEALED_SECRETS_FILE, sealedSecrets);
-        }
-        val hasPlaintext = plaintextSecrets != null || !extensionSecrets.isEmpty();
-        val hasSealed    = sealedSecrets != null || !sealedExtensionSecrets.isEmpty();
-        if (hasPlaintext && hasSealed) {
-            throw new PDPConfigurationException(ERROR_MIXED_SEALING_IN_BUNDLE);
         }
 
         BundleManifest manifest = null;
@@ -461,16 +488,23 @@ public class BundleParser {
         }
     }
 
-    private boolean isAllowedFile(String normalizedName) {
-        return PDP_JSON.equals(normalizedName) || MANIFEST_FILENAME.equals(normalizedName)
-                || ExtensionFiles.SECRETS_FILE.equals(normalizedName)
-                || ExtensionFiles.SEALED_SECRETS_FILE.equals(normalizedName) || normalizedName.endsWith(SAPL_EXTENSION)
-                || ExtensionFiles.isExtensionFile(normalizedName)
-                || ExtensionFiles.isExtensionSecretsFile(normalizedName)
-                || ExtensionFiles.isSealedExtensionSecretsFile(normalizedName);
+    private boolean isAllowedFile(String name) {
+        return PDP_JSON.equals(name) || MANIFEST_FILENAME.equals(name) || name.endsWith(SAPL_EXTENSION)
+                || ExtensionFiles.isExtensionFile(name) || isPlaintextSecretsFile(name) || isSealedSecretsFile(name);
+    }
+
+    private boolean isPlaintextSecretsFile(String name) {
+        return ExtensionFiles.SECRETS_FILE.equals(name) || ExtensionFiles.isExtensionSecretsFile(name);
+    }
+
+    private boolean isSealedSecretsFile(String name) {
+        return ExtensionFiles.SEALED_SECRETS_FILE.equals(name) || ExtensionFiles.isSealedExtensionSecretsFile(name);
     }
 
     static void validateEntryName(String entryName, String sourceDescription) {
+        if (entryName.indexOf('\0') >= 0) {
+            throw new PDPConfigurationException(ERROR_ENTRY_NAME_CONTAINS_NUL);
+        }
         if (entryName.length() > MAX_ENTRY_NAME_LENGTH) {
             throw zipBombException(format(Locale.ROOT, ERROR_ENTRY_NAME_TOO_LONG, MAX_ENTRY_NAME_LENGTH),
                     sourceDescription);

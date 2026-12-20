@@ -40,6 +40,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -97,9 +98,7 @@ class BundleParserTests {
     @DisplayName("A publisher can store files without compression and attach an archive comment")
     void whenArchiveHasStoredFilesAndCommentThenReadItFromDisk() throws IOException {
         val path     = tempDir.resolve("published.saplbundle");
-        val manifest = BundleManifest.builder().configurationId(TEST_CONFIG_ID)
-                .attribution(BundleManifest.attributionOfText("issuer")).addFile("pdp.json", DEFAULT_PDP_JSON)
-                .buildUnsigned();
+        val manifest = settingsManifest();
         try (val archive = new ZipOutputStream(Files.newOutputStream(path))) {
             archive.setComment("Published policies");
             val content  = DEFAULT_PDP_JSON.getBytes(StandardCharsets.UTF_8);
@@ -118,6 +117,33 @@ class BundleParserTests {
         }
         assertThat(BundleParser.parse(path, TEST_PDP_ID, developmentPolicy).configurationId())
                 .isEqualTo(TEST_CONFIG_ID);
+    }
+
+    @Test
+    @DisplayName("A publisher may use ZIP64 end records for a small bundle")
+    void whenPublisherUsesZip64ThenLoadTheBundle() throws IOException {
+        val path     = tempDir.resolve("extended.saplbundle");
+        val manifest = settingsManifest();
+        try (val archive = FileSystems.newFileSystem(path, Map.of("create", "true", "forceZIP64End", "true"))) {
+            Files.writeString(archive.getPath("pdp.json"), DEFAULT_PDP_JSON);
+            Files.writeString(archive.getPath(BundleManifest.MANIFEST_FILENAME), manifest.toJson());
+        }
+        assertThat(BundleParser.parse(path, TEST_PDP_ID, developmentPolicy).configurationId())
+                .isEqualTo(TEST_CONFIG_ID);
+    }
+
+    private static BundleManifest settingsManifest() {
+        return BundleManifest.builder().configurationId(TEST_CONFIG_ID)
+                .attribution(BundleManifest.attributionOfText("issuer")).addFile("pdp.json", DEFAULT_PDP_JSON)
+                .buildUnsigned();
+    }
+
+    @Test
+    @DisplayName("An embedded NUL cannot become part of a policy file name")
+    void whenEntryNameContainsNulThenRejectBundle() throws IOException {
+        val bytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "access\0.sapl", "policy \"access\" permit"));
+        assertThatThrownBy(() -> BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class).hasMessage(BundleParser.ERROR_ENTRY_NAME_CONTAINS_NUL);
     }
 
     @Test

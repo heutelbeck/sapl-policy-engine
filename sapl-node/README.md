@@ -645,7 +645,7 @@ my-policies.saplbundle
 +-- ...
 ```
 
-The `sapl bundle` commands read up to 1000 UTF-8 files at the archive root and up to 256 MiB in total after decompression. They reject symbolic links, nested archives, inconsistent ZIP records and bundles that expand beyond 100 times their size.
+The PDP and the `sapl bundle` commands read up to 1000 UTF-8 files at the archive root and up to 1 GiB in total after decompression. They reject symbolic links, nested archives, inconsistent ZIP records and bundles that expand beyond 100 times their size.
 
 The manifest carries the bundle's configuration id and attribution. When signed, it also contains an Ed25519 signature over the manifest, covering the SHA-256 hashes of all files.
 
