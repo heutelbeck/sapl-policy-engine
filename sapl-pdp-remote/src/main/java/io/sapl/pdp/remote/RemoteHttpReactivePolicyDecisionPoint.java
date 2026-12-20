@@ -87,7 +87,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The client automatically handles connection failures with exponential backoff
  * (with jitter) and returns {@link AuthorizationDecision#INDETERMINATE} during
  * reconnection. Log severity escalates from WARN to ERROR after
- * {@value #RETRY_ESCALATION_THRESHOLD} consecutive failures.
+ * {@value RemotePdpRetry#RETRY_ESCALATION_THRESHOLD} consecutive failures.
  * <p>
  * A plaintext http connection is refused when the client is built, unless the
  * builder is told to allow it. The client never looks into the secrets of a
@@ -126,8 +126,6 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_ENCODING       = "The subscription cannot be encoded as JSON.";
     static final String WARN_INSECURE_TRANSPORT           = "Connecting to the remote PDP over a plaintext http connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl in production.";
-
-    private static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
     private final RemotePdpLifecycle  lifecycle = new RemotePdpLifecycle();
     private final WebClient           client;
