@@ -25,12 +25,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -506,8 +504,8 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
-    @DisplayName("the resource id equals the independently recomputed content derivation")
-    void whenLoadingFromContentThenIdEqualsRecomputedDerivation() {
+    @DisplayName("the resource id covers the hashes of pdp.json and the policy")
+    void whenLoadingFromContentThenIdCoversBothFiles() {
         val pdpJsonContent = """
                 { "algorithm": { "votingMode": "UNIQUE", "defaultDecision": "DENY", "errorHandling": "ABSTAIN" } }
                 """;
@@ -515,10 +513,7 @@ class PDPConfigurationLoaderTests {
 
         val config = PDPConfigurationLoader.loadFromContent(pdpJsonContent, saplDocuments, "test-pdp", "arkham");
 
-        val contents = new TreeMap<String, byte[]>();
-        contents.put("pdp.json", pdpJsonContent.getBytes(StandardCharsets.UTF_8));
-        contents.put("test.sapl", "policy \"test\" permit".getBytes(StandardCharsets.UTF_8));
-        assertThat(config.configurationId()).isEqualTo(ConfigurationIds.derive("res:arkham", contents));
+        assertThat(config.configurationId()).isEqualTo("res:arkham@3b56a152cf2b59e2");
     }
 
     @Test

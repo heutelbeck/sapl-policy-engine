@@ -39,22 +39,22 @@ import lombok.val;
 @DisplayName("Configuration hashes include declared engine version requirements")
 class ConfigurationIdsEngineVersionTests {
 
-    private static final String HASH_WITHOUT_ENGINE_REQUIREMENT = "fab3e13632399ef3";
+    private static final String ID_WITHOUT_ENGINE_REQUIREMENT = "embedded@99dd8b3edae1a098";
 
     @Test
     @DisplayName("An undeclared engine requirement uses the default configuration hash")
     void whenEngineRequirementIsAbsentThenDefaultHashIsUsed() {
-        val actual = hash(configuration(null));
+        val actual = ConfigurationIds.deriveEmbedded(configuration(null));
 
-        assertThat(actual).isEqualTo(HASH_WITHOUT_ENGINE_REQUIREMENT);
+        assertThat(actual).isEqualTo(ID_WITHOUT_ENGINE_REQUIREMENT);
     }
 
     @ValueSource(strings = { ">=5.0.0", "^5.0.0", ">=5.0.0-0", "*" })
     @ParameterizedTest(name = "Declaring requirement {0} changes the hash")
     @DisplayName("Declaring an engine requirement changes the configuration identity")
     void whenEngineRequirementIsDeclaredThenHashDiffersFromUndeclared(String requirement) {
-        val undeclared = hash(configuration(null));
-        val declared   = hash(configuration(requirement));
+        val undeclared = ConfigurationIds.deriveEmbedded(configuration(null));
+        val declared   = ConfigurationIds.deriveEmbedded(configuration(requirement));
 
         assertThat(declared).isNotEqualTo(undeclared);
     }
@@ -63,14 +63,10 @@ class ConfigurationIdsEngineVersionTests {
     @ParameterizedTest(name = "Changing the declaration to {0} changes the hash")
     @DisplayName("Different engine requirement declarations have different configuration identities")
     void whenEngineRequirementDeclarationChangesThenHashChanges(String replacement) {
-        val original = hash(configuration(">=5.0.0"));
-        val changed  = hash(configuration(replacement));
+        val original = ConfigurationIds.deriveEmbedded(configuration(">=5.0.0"));
+        val changed  = ConfigurationIds.deriveEmbedded(configuration(replacement));
 
         assertThat(changed).isNotEqualTo(original);
-    }
-
-    private static String hash(PDPConfiguration configuration) {
-        return ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(configuration));
     }
 
     private static PDPConfiguration configuration(String requirement) {

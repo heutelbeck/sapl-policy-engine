@@ -17,14 +17,11 @@
  */
 package io.sapl.pdp;
 
-import io.sapl.api.pdp.configuration.PdpData;
-import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.DecisionInterceptor;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.compiler.document.TracedVote;
-import io.sapl.pdp.configuration.ConfigurationIds;
 import io.sapl.pdp.configuration.DirectoryProvenance;
 import io.sapl.pdp.configuration.PDPConfigurationLoader;
 import io.sapl.pdp.configuration.bundle.BundleBuilder;
@@ -46,7 +43,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
@@ -98,9 +94,8 @@ class ConfigurationIdProvenanceTests {
     void whenDecidingWithDirectorySourceThenReportCarriesDerivedId(@TempDir Path policyDir) throws Exception {
         Files.writeString(policyDir.resolve("pdp.json"), PDP_JSON);
         Files.writeString(policyDir.resolve("permit-read.sapl"), PERMIT_READ_POLICY);
-        val expectedId = ConfigurationIds.derive(
-                "dir:" + requireNonNull(policyDir.toAbsolutePath().normalize().getFileName()),
-                utf8Contents(Map.of("pdp.json", PDP_JSON, "permit-read.sapl", PERMIT_READ_POLICY)));
+        val expectedId = bundleId(PDP_JSON, "permit-read.sapl", PERMIT_READ_POLICY).replace("bundle@",
+                "dir:" + policyDir.getFileName() + "@");
         val builder    = PolicyDecisionPointBuilder.withDefaults().withDirectorySource(policyDir);
 
         val report = decideAndCaptureReport(builder);
@@ -113,8 +108,7 @@ class ConfigurationIdProvenanceTests {
     void whenDecidingWithResourcesSourceThenReportCarriesDerivedId() throws Exception {
         val pdpJson    = resourceText("/single-pdp-policies/pdp.json");
         val policy     = resourceText("/single-pdp-policies/archives.sapl");
-        val expectedId = ConfigurationIds.derive("res:root",
-                utf8Contents(Map.of("pdp.json", pdpJson, "archives.sapl", policy)));
+        val expectedId = bundleId(pdpJson, "archives.sapl", policy).replace("bundle@", "res:root@");
         val builder    = PolicyDecisionPointBuilder.withDefaults().withResourcesSource("/single-pdp-policies");
 
         val report = decideAndCaptureReport(builder);
@@ -125,9 +119,9 @@ class ConfigurationIdProvenanceTests {
     @Test
     @DisplayName("embedded source: the report carries the recomputed embedded@<hash16> id")
     void whenDecidingWithEmbeddedPoliciesThenReportCarriesDerivedId() throws Exception {
-        val equivalent = new PDPConfiguration("default", "unidentified", CombiningAlgorithm.DEFAULT,
-                List.of(PERMIT_READ_POLICY), new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-        val expectedId = ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(equivalent));
+        val expectedId = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT)
+                .withPolicy("document-00000.sapl", PERMIT_READ_POLICY).buildWithManifest().manifest().configurationId()
+                .replace("bundle@", "embedded@");
         val builder    = PolicyDecisionPointBuilder.withDefaults().withPolicy(PERMIT_READ_POLICY);
 
         val report = decideAndCaptureReport(builder);
@@ -147,26 +141,24 @@ class ConfigurationIdProvenanceTests {
     }
 
     @Test
-    @DisplayName("identical content from a directory and a bundle derives the same content id but different provenance")
-    void whenSameContentLoadedFromDirectoryAndBundleThenContentIdMatchesButProvenanceDiffers(@TempDir Path policyDir)
-            throws Exception {
+    @DisplayName("the same files in a directory, resources and a bundle share the hash and keep their source labels")
+    void whenFilesMatchThenDerivedHashesMatchAcrossSources(@TempDir Path policyDir) throws IOException {
         Files.writeString(policyDir.resolve("pdp.json"), PDP_JSON);
         Files.writeString(policyDir.resolve("permit-read.sapl"), PERMIT_READ_POLICY);
-        val directoryConfiguration = PDPConfigurationLoader.loadFromDirectory(policyDir, DEFAULT_PDP_ID);
-
-        val bundleBytes         = BundleBuilder.create().withPdpJson(PDP_JSON)
-                .withPolicy("permit-read.sapl", PERMIT_READ_POLICY).withConfigurationId("provenance-bundle-id").build();
-        val bundleConfiguration = BundleParser.parse(bundleBytes, DEFAULT_PDP_ID,
+        val directory   = PDPConfigurationLoader.loadFromDirectory(policyDir, DEFAULT_PDP_ID);
+        val resources   = PDPConfigurationLoader.loadFromContent(PDP_JSON,
+                Map.of("permit-read.sapl", PERMIT_READ_POLICY), DEFAULT_PDP_ID, "archive");
+        val bundleBytes = BundleBuilder.create().withPdpJson(PDP_JSON)
+                .withPolicy("permit-read.sapl", PERMIT_READ_POLICY).build();
+        val bundle      = BundleParser.parse(bundleBytes, DEFAULT_PDP_ID,
                 BundleSecurityPolicy.builder().disableSignatureVerification().build());
 
-        val directoryContentId = ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(directoryConfiguration));
-        val bundleContentId    = ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(bundleConfiguration));
-
-        assertThat(directoryConfiguration.provenance()).isInstanceOf(DirectoryProvenance.class)
-                .isNotInstanceOf(BundleProvenance.class);
-        assertThat(bundleConfiguration.provenance()).isInstanceOf(BundleProvenance.class)
-                .isNotInstanceOf(DirectoryProvenance.class);
-        assertThat(directoryContentId).isEqualTo(bundleContentId);
+        assertThat(directory.provenance()).isInstanceOf(DirectoryProvenance.class);
+        assertThat(bundle.provenance()).isInstanceOf(BundleProvenance.class);
+        assertThat(bundle.configurationId()).startsWith("bundle@");
+        val suffix = bundle.configurationId().substring("bundle".length());
+        assertThat(List.of(directory.configurationId(), resources.configurationId()))
+                .containsExactly("dir:" + policyDir.getFileName() + suffix, "res:archive" + suffix);
     }
 
     private VoteReport decideAndCaptureReport(PolicyDecisionPointBuilder builder) throws Exception {
@@ -182,12 +174,9 @@ class ConfigurationIdProvenanceTests {
         return reports.getLast();
     }
 
-    private static Map<String, byte[]> utf8Contents(Map<String, String> textByName) {
-        val contents = new TreeMap<String, byte[]>();
-        for (val entry : textByName.entrySet()) {
-            contents.put(entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
-        }
-        return contents;
+    private static String bundleId(String pdpJson, String name, String policy) {
+        return BundleBuilder.create().withPdpJson(pdpJson).withPolicy(name, policy).buildWithManifest().manifest()
+                .configurationId();
     }
 
     private String resourceText(String resourcePath) {

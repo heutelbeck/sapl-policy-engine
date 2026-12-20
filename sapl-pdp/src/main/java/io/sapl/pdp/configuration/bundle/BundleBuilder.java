@@ -47,6 +47,7 @@ import io.sapl.pdp.configuration.ConfigurationIds;
 import io.sapl.pdp.configuration.ExtensionFiles;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.PDPConfigurationLoader;
+import io.sapl.pdp.configuration.PDPConfigurationWriter;
 import io.sapl.pdp.configuration.source.BundlePDPConfigurationSource;
 import io.sapl.secrets.SecretSealingException;
 import io.sapl.secrets.ValueSealer;
@@ -54,13 +55,7 @@ import io.sapl.secrets.ValueSealer;
 import lombok.val;
 
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.json.JsonReadFeature;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.cfg.JsonNodeFeature;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Builder for creating SAPL bundle files (.saplbundle).
@@ -178,13 +173,6 @@ public final class BundleBuilder {
     static final String ERROR_SEALING_RECIPIENT_WITHOUT_SEALED_CONTENT = "A sealing recipient is set but the bundle carries no sealed content. Remove withSealingRecipient or add sealed secrets.";
     static final String ERROR_SECRETS_NOT_SEALED                       = "Secrets must already be sealed. Use withSecrets to seal cleartext.";
     static final String ERROR_SECRETS_REQUIRE_KEY                      = "Secrets require a sealing key. Call sealSecretsWith before building.";
-    static final String ERROR_VARIABLE_JSON_INVALID                    = "The value of variable '%s' must be exactly one JSON value.";
-
-    private static final JsonMapper MAPPER = JsonMapper.builder()
-            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
-            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
-
-    private static final ObjectReader VARIABLE_READER = MAPPER.reader(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private String                    pdpJson;
     private String                    configurationId;
@@ -247,7 +235,7 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      */
     public BundleBuilder withCombiningAlgorithm(CombiningAlgorithm algorithm) {
-        this.pdpJson = MAPPER.writeValueAsString(configurationWithAlgorithm(algorithm));
+        this.pdpJson = PDPConfigurationWriter.writePdpJson(algorithm);
         return this;
     }
 
@@ -267,10 +255,7 @@ public final class BundleBuilder {
      * @throws IllegalArgumentException if a variable does not contain exactly one JSON value
      */
     public BundleBuilder withConfiguration(CombiningAlgorithm algorithm, Map<String, String> variables) {
-        val configuration = configurationWithAlgorithm(algorithm);
-        val values        = configuration.putObject("variables");
-        variables.forEach((name, json) -> values.set(name, parseVariable(name, json)));
-        this.pdpJson = MAPPER.writeValueAsString(configuration);
+        this.pdpJson = PDPConfigurationWriter.writePdpJson(algorithm, variables);
         return this;
     }
 
@@ -874,10 +859,7 @@ public final class BundleBuilder {
         if (additionalRequiredExtensions.isEmpty()) {
             return pdpJson;
         }
-        val configuration = (ObjectNode) MAPPER.readTree(pdpJson);
-        val names         = configuration.putArray("requiredExtensions");
-        requiredExtensions.forEach(names::add);
-        return MAPPER.writeValueAsString(configuration);
+        return PDPConfigurationWriter.withRequiredExtensions(pdpJson, requiredExtensions);
     }
 
     private PDPConfiguration validatePdpJson() {
@@ -902,26 +884,6 @@ public final class BundleBuilder {
 
     private String sealDocument(String fileName, String jsonContent) {
         return ValueJsonMarshaller.toJsonString(ValueSealer.seal(secretsSealingKey, valueOf(fileName, jsonContent)));
-    }
-
-    private static ObjectNode configurationWithAlgorithm(CombiningAlgorithm algorithm) {
-        val configuration = MAPPER.createObjectNode();
-        configuration.putObject("algorithm").put("votingMode", algorithm.votingMode().name())
-                .put("defaultDecision", algorithm.defaultDecision().name())
-                .put("errorHandling", algorithm.errorHandling().name());
-        return configuration;
-    }
-
-    private static JsonNode parseVariable(String name, String json) {
-        try {
-            val value = json == null ? null : VARIABLE_READER.readTree(json);
-            if (value == null || value.isMissingNode()) {
-                throw new IllegalArgumentException(ERROR_VARIABLE_JSON_INVALID.formatted(name));
-            }
-            return value;
-        } catch (JacksonException e) {
-            throw new IllegalArgumentException(ERROR_VARIABLE_JSON_INVALID.formatted(name), e);
-        }
     }
 
 }

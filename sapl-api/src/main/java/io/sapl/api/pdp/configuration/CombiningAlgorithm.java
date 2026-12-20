@@ -40,10 +40,6 @@ public record CombiningAlgorithm(VotingMode votingMode, DefaultDecision defaultD
      * <br>
      * Example: {@code PRIORITY_DENY:DENY:ABSTAIN}
      * </p>
-     * <p>
-     * This format is stable and used in configuration ID generation.
-     * Changes to this format are breaking changes.
-     * </p>
      *
      * @return canonical string representation
      */

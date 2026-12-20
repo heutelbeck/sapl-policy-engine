@@ -36,6 +36,7 @@
 
 ### Policies and evaluation
 
+- Configuration ids for directories, classpath resources and embedded policies change once. The same files now give the same hash across all sources. Bundle ids stay unchanged.
 - Regular expressions follow the syntax of the Rust `regex` crate and match in linear time, in `=~`, `patterns`, JSON Schema, the content filter and the test language. Look-around, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are gone. `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode.
 - A text searched by a regular expression is limited to 64 KiB, a pattern to 1024 bytes. A text that cannot be searched is an error, never a non-match.
 - The engine needs the native library of rustregex4j, for now for Linux x86_64 with glibc or musl.

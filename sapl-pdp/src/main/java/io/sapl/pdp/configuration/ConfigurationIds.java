@@ -17,16 +17,17 @@
  */
 package io.sapl.pdp.configuration;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
-import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 
 import lombok.experimental.UtilityClass;
@@ -39,10 +40,8 @@ import lombok.val;
  * <p>
  * A derived id has the form {@code <label>@<hash16>}, where the hash is the
  * 16-hex-character prefix of a SHA-256 digest over the name-sorted,
- * length-prefixed (name, content) pairs of the source. Length prefixing makes
- * the encoding injective, so shifting bytes between names and contents always
- * changes the id. Identical content always yields the identical id. The id is
- * recomputed on every load and never persisted.
+ * length-prefixed pairs of relative file name and manifest hash text.
+ * The label identifies the source and does not enter the digest.
  * </p>
  * <p>
  * A valid configuration id is 1 to {@value #MAX_CONFIGURATION_ID_LENGTH}
@@ -67,54 +66,38 @@ public class ConfigurationIds {
     static final String ERROR_HASH_ALGORITHM_NOT_AVAILABLE = "%s not available.";
 
     /**
-     * The canonical entry set of a complete assembled configuration: the
-     * closure authority for content-derived ids. Includes every component
-     * that influences PDP behavior: combining algorithm, engine version
-     * requirement, compiler options,
-     * variables, secrets, all documents as a sorted multiset (PDP-level
-     * voting modes are order-independent), extensions, extension secrets,
-     * and the required extension set. The pdpId and configurationId are
-     * excluded: they are instance and publication identity, never content.
-     * No call site may hand-roll its own entry assembly.
-     * An undeclared engine version requirement contributes no entry.
+     * Derives the id of the files representing an embedded configuration.
      *
-     * @param configuration the assembled configuration
-     * @return the canonical, name-sorted entry set for {@link #derive}
+     * @param configuration the configuration before unsealing
+     * @return the derived id with the label {@code embedded}
      */
-    public static Map<String, byte[]> entriesOf(PDPConfiguration configuration) {
-        val entries = new TreeMap<String, byte[]>();
-        entries.put("algorithm", utf8(configuration.combiningAlgorithm().toCanonicalString()));
-        val requiredEngineVersion = configuration.requiredEngineVersion();
-        if (requiredEngineVersion != null) {
-            entries.put("requiredEngineVersion", utf8(requiredEngineVersion));
-        }
-        entries.put("compilerOptions", utf8(ValueJsonMarshaller.toJsonString(configuration.compilerOptions())));
-        entries.put("variables", utf8(ValueJsonMarshaller.toJsonString(configuration.data().variables())));
-        entries.put("secrets", utf8(ValueJsonMarshaller.toJsonString(configuration.data().secrets().expose())));
-        val sortedDocuments = configuration.saplDocuments().stream().sorted().toList();
-        for (var i = 0; i < sortedDocuments.size(); i++) {
-            entries.put(String.format(Locale.ROOT, "document-%05d", i), utf8(sortedDocuments.get(i)));
-        }
-        configuration.extensions().forEach(
-                (name, value) -> entries.put("extension:" + name, utf8(ValueJsonMarshaller.toJsonString(value))));
-        configuration.extensionSecrets().forEach((name, value) -> entries.put("extension-secrets:" + name,
-                utf8(ValueJsonMarshaller.toJsonString(value))));
-        entries.put("requiredExtensions",
-                utf8(String.join("\n", configuration.requiredExtensions().stream().sorted().toList())));
-        return entries;
+    public static String deriveEmbedded(PDPConfiguration configuration) {
+        return deriveFromFiles("embedded", PDPConfigurationWriter.filesOf(configuration));
     }
 
-    private static byte[] utf8(String text) {
-        return text.getBytes(StandardCharsets.UTF_8);
+    static String deriveFromFiles(String label, Map<String, String> files) {
+        val hashes = new HashMap<String, byte[]>();
+        files.forEach((name, content) -> hashes.put(name, fileHash(content.getBytes(UTF_8)).getBytes(UTF_8)));
+        return derive(label, hashes);
     }
 
     /**
-     * Derives a configuration id of the form {@code <label>@<hash16>} from named
-     * contents.
+     * Computes a file hash in the format used by the bundle manifest.
+     *
+     * @param content the file bytes
+     * @return the SHA-256 digest in padded Base64 with the prefix {@code sha256:}
+     */
+    public static String fileHash(byte[] content) {
+        return "sha256:" + Base64.getEncoder().encodeToString(sha256().digest(content));
+    }
+
+    /**
+     * Derives a configuration id of the form {@code <label>@<hash16>} from the
+     * file hashes of a configuration.
      *
      * @param label a short source label, for example {@code bundle} or
      * {@code dir:policies}
-     * @param namedContents map of entry name to entry content bytes
+     * @param namedContents relative file names to UTF-8 bytes of manifest hash texts
      * @return the derived configuration id
      */
     public static String derive(String label, Map<String, byte[]> namedContents) {
@@ -123,16 +106,16 @@ public class ConfigurationIds {
 
     /**
      * Computes the 16-hex-character content hash over the name-sorted,
-     * length-prefixed (name, content) pairs.
+     * length-prefixed pairs of file name and hash text.
      *
-     * @param namedContents map of entry name to entry content bytes
+     * @param namedContents relative file names to UTF-8 bytes of manifest hash texts
      * @return the first 16 lowercase hex characters of the SHA-256 digest
      */
     public static String contentHash16(Map<String, byte[]> namedContents) {
         val sorted = new TreeMap<>(namedContents);
         val digest = sha256();
         for (val entry : sorted.entrySet()) {
-            val nameBytes = entry.getKey().getBytes(StandardCharsets.UTF_8);
+            val nameBytes = entry.getKey().getBytes(UTF_8);
             digest.update(lengthPrefix(nameBytes.length));
             digest.update(nameBytes);
             digest.update(lengthPrefix(entry.getValue().length));

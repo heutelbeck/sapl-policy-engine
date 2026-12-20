@@ -48,13 +48,13 @@ class ConfigurationIdsLocaleTests {
     @ResourceLock(Resources.LOCALE)
     @DisplayName("the same configuration has the same id on every host")
     void whenLocaleDiffersThenDerivedIdIsIdentical() {
-        val expected = ConfigurationIds.derive("dir", ConfigurationIds.entriesOf(CONFIGURATION));
+        val expected = ConfigurationIds.deriveEmbedded(CONFIGURATION);
         val previous = Locale.getDefault();
         val format   = Locale.getDefault(Locale.Category.FORMAT);
         val display  = Locale.getDefault(Locale.Category.DISPLAY);
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
-            assertThat(ConfigurationIds.derive("dir", ConfigurationIds.entriesOf(CONFIGURATION))).isEqualTo(expected);
+            assertThat(ConfigurationIds.deriveEmbedded(CONFIGURATION)).isEqualTo(expected);
         } finally {
             Locale.setDefault(previous);
             Locale.setDefault(Locale.Category.FORMAT, format);

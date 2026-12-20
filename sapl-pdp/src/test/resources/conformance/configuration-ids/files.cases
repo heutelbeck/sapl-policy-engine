@@ -1,0 +1,75 @@
+The same relative names and UTF-8 file contents give the same hash across sources.
+The file names are ordered by UTF-16 code units. A secrets file enters as it is read.
+
+=== an empty directory
+{}
+---
+dir:policies@e3b0c44298fc1c14
+
+=== the combining algorithm alone
+{
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}"
+}
+---
+bundle@99dd8b3edae1a098
+
+=== an empty policy file
+{
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}",
+  "empty.sapl": ""
+}
+---
+dir:policies@44fbeab00db3cd83
+
+=== a policy and the combining algorithm
+{
+  "read.sapl": "policy \"read\" permit",
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}"
+}
+---
+bundle@95c17ad0ba013967
+
+=== the same policy under a different name
+{
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}",
+  "access.sapl": "policy \"read\" permit"
+}
+---
+bundle@55b818a396787a94
+
+=== a final line feed in the policy
+{
+  "read.sapl": "policy \"read\" permit\n",
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}"
+}
+---
+bundle@8e2af1ae5f21b7bd
+
+=== names on either side of the UTF-16 surrogate range
+{
+  "\ue000.sapl": "policy \"west\" deny",
+  "\ud800\udc00.sapl": "policy \"east\" permit",
+  "caf\u00e9.sapl": "policy \"caf\u00e9\" permit",
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}"
+}
+---
+bundle@1c84b89834dc16c7
+
+=== plaintext secrets and extension data
+{
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}",
+  "secrets.json": "{ \"key\": \"plain\" }\n",
+  "ext-store.json": "{\"host\":\"archive\"}",
+  "ext-store-secrets.json": "{\"token\":\"test\"}"
+}
+---
+dir:policies@ff16e683d57ab4a1
+
+=== sealed secrets of the PDP and an extension
+{
+  "pdp.json": "{\"algorithm\":{\"votingMode\":\"PRIORITY_DENY\",\"defaultDecision\":\"DENY\",\"errorHandling\":\"PROPAGATE\"}}",
+  "secrets.sealed.json": "{ \"key\": \"ENC[eyJlcGsiOnsia3R5IjoiT0tQIiwiY3J2IjoiWDI1NTE5IiwieCI6InI1ampCakZZeDNyVmU3V1lid3o1dERMTm1xSmFvZ2IxTXpXQnFSM3FGd3MifSwia2lkIjoiamF2YS1yZWNpcGllbnQtMSIsImVuYyI6IkEyNTZHQ00iLCJhbGciOiJFQ0RILUVTIn0..1FyvC0qEHOlGTmyh.uxwzYp0yJA.aSmCh4AkV0L_qyzdLXlwuA]\" }\n",
+  "ext-store-secrets.sealed.json": "{\"token\":\"ENC[eyJlcGsiOnsia3R5IjoiT0tQIiwiY3J2IjoiWDI1NTE5IiwieCI6InI1ampCakZZeDNyVmU3V1lid3o1dERMTm1xSmFvZ2IxTXpXQnFSM3FGd3MifSwia2lkIjoiamF2YS1yZWNpcGllbnQtMSIsImVuYyI6IkEyNTZHQ00iLCJhbGciOiJFQ0RILUVTIn0..1FyvC0qEHOlGTmyh.uxwzYp0yJA.aSmCh4AkV0L_qyzdLXlwuA]\"}"
+}
+---
+bundle@ff96466fdb885485

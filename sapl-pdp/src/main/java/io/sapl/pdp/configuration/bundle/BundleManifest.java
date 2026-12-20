@@ -18,10 +18,7 @@
 package io.sapl.pdp.configuration.bundle;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -144,7 +141,6 @@ public record BundleManifest(
     static final String ERROR_FAILED_TO_PARSE_MANIFEST = "Failed to parse manifest: %s";
     static final String ERROR_FAILED_TO_SERIALIZE_MANIFEST = "Failed to serialize manifest.";
     static final String ERROR_FILES_MISSING = "Manifest is missing required field 'files'.";
-    static final String ERROR_HASH_ALGORITHM_NOT_AVAILABLE = "%s not available.";
     static final String ERROR_UNSUPPORTED_MANIFEST_HASH = "Manifest field 'hashAlgorithm' must be '%s', got: '%s'.";
 
     private static final JsonMapper CANONICAL_MAPPER = createCanonicalMapper();
@@ -203,13 +199,7 @@ public record BundleManifest(
      * @return the hash in "sha256:base64" format
      */
     public static String computeHash(byte[] bytes) {
-        try {
-            val digest = MessageDigest.getInstance(HASH_ALGORITHM);
-            val hash   = digest.digest(bytes);
-            return "sha256:" + Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(ERROR_HASH_ALGORITHM_NOT_AVAILABLE.formatted(HASH_ALGORITHM), e);
-        }
+        return ConfigurationIds.fileHash(bytes);
     }
 
     /**

@@ -634,9 +634,8 @@ public class PolicyDecisionPointBuilder {
     /**
      * Loads policies from a filesystem directory with a custom PDP ID.
      * <p>
-     * The configuration ID is determined from pdp.json if present, otherwise
-     * auto-generated in the format:
-     * {@code dir:<path>@<timestamp>}
+     * The file names and their hashes determine the configuration ID
+     * {@code dir:<dirName>@<hash16>}.
      * </p>
      *
      * @param directoryPath
@@ -1020,7 +1019,7 @@ public class PolicyDecisionPointBuilder {
         val documents    = List.copyOf(policyDocuments);
         val data         = new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val unidentified = new PDPConfiguration(DEFAULT_PDP_ID, "unidentified", algorithm, documents, data);
-        val derivedId    = ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(unidentified));
+        val derivedId    = ConfigurationIds.deriveEmbedded(unidentified);
         return new PDPConfiguration(DEFAULT_PDP_ID, derivedId, algorithm, documents, data);
     }
 

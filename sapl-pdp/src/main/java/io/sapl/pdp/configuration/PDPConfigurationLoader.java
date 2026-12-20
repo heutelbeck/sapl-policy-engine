@@ -174,13 +174,12 @@ public class PDPConfigurationLoader {
         validateIntegrity(pdpJson.requiredExtensions(), supplements.extensions().keySet(),
                 supplements.extensionSecrets().keySet());
 
-        val contents = new TreeMap<String, byte[]>();
+        val files = new HashMap<>(saplContents);
         if (pdpJsonFile.raw() != null) {
-            contents.put(PDP_JSON, pdpJsonFile.raw().getBytes(StandardCharsets.UTF_8));
+            files.put(PDP_JSON, pdpJsonFile.raw());
         }
-        putUtf8(contents, saplContents);
-        putUtf8(contents, supplements.rawFiles());
-        val configurationId = ConfigurationIds.derive("dir:" + directoryName(path), contents);
+        files.putAll(supplements.rawFiles());
+        val configurationId = ConfigurationIds.deriveFromFiles("dir:" + directoryName(path), files);
 
         // Key the provenance map by the document source string so a consumer holding a
         // saplDocuments() entry can recover its .sapl filename by direct lookup. The
@@ -194,12 +193,6 @@ public class PDPConfigurationLoader {
         val provenance            = new DirectoryProvenance(path.toString(), pdpJsonProvenancePath, documentFiles);
 
         return createConfiguration(pdpId, configurationId, pdpJson, documents, supplements, provenance);
-    }
-
-    private static void putUtf8(Map<String, byte[]> contents, Map<String, String> textByName) {
-        for (val entry : textByName.entrySet()) {
-            contents.put(entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
-        }
     }
 
     private static String directoryName(Path path) {
@@ -312,12 +305,9 @@ public class PDPConfigurationLoader {
         val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
         validateIntegrity(pdpJson.requiredExtensions(), Set.of(), Set.of());
 
-        val contents = new TreeMap<String, byte[]>();
-        if (pdpJsonContent != null) {
-            contents.put(PDP_JSON, pdpJsonContent.getBytes(StandardCharsets.UTF_8));
-        }
-        putUtf8(contents, saplDocuments);
-        val configurationId = ConfigurationIds.derive("res:" + sourceName, contents);
+        val files = new HashMap<>(saplDocuments);
+        files.put(PDP_JSON, pdpJsonContent);
+        val configurationId = ConfigurationIds.deriveFromFiles("res:" + sourceName, files);
 
         return createConfiguration(pdpId, configurationId, pdpJson, documents,
                 supplementsWithSecrets(Value.EMPTY_OBJECT), UnknownProvenance.INSTANCE);

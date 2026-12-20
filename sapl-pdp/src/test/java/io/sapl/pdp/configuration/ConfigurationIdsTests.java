@@ -22,7 +22,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +35,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -42,6 +47,7 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
+import io.sapl.pdp.configuration.bundle.BundleBuilder;
 
 import lombok.val;
 
@@ -145,8 +151,8 @@ class ConfigurationIdsTests {
     }
 
     @Nested
-    @DisplayName("entriesOf closure")
-    class EntriesOfClosure {
+    @DisplayName("embedded configuration files")
+    class EmbeddedFiles {
 
         private static final String POLICY_A = "policy \"a\" permit";
         private static final String POLICY_B = "policy \"b\" deny";
@@ -160,16 +166,61 @@ class ConfigurationIdsTests {
                     new PdpData(variables, Value.EMPTY_OBJECT), Map.of(), Map.of(), Set.of());
         }
 
+        @ParameterizedTest(name = "secrets in {1}")
+        @CsvSource({ "plain,secrets.json,ext-store-secrets.json,ext-mail-secrets.json",
+                "ENC[sealed],secrets.sealed.json,ext-store-secrets.sealed.json,ext-mail-secrets.sealed.json" })
+        @DisplayName("all configuration fields and the hash survive loading the embedded files from a directory")
+        void whenEmbeddedFilesAreLoadedThenConfigurationAndHashMatch(String secret, String secretsFile,
+                String extensionSecretsFile, String emptySecretsFile, @TempDir Path directory) throws IOException {
+            val options       = ObjectValue.builder().put("lowLatencyMode", Value.TRUE).build();
+            val variables     = ObjectValue.builder().put("region", Value.of("eu")).build();
+            val secrets       = ObjectValue.builder().put("key", Value.of(secret)).build();
+            val configuration = new PDPConfiguration("archive", "release",
+                    new CombiningAlgorithm(CombiningAlgorithm.VotingMode.UNIQUE,
+                            CombiningAlgorithm.DefaultDecision.ABSTAIN, CombiningAlgorithm.ErrorHandling.ABSTAIN),
+                    options, List.of(POLICY_B, POLICY_A), new PdpData(variables, secrets), Map.of("geo", variables),
+                    Map.of("store", secrets, "mail", Value.EMPTY_OBJECT), Set.of("store", "geo"), null, "^5.0.0",
+                    "archive");
+            val files         = PDPConfigurationWriter.filesOf(configuration);
+            assertThat(files)
+                    .containsOnlyKeys("pdp.json", "document-00000.sapl", "document-00001.sapl", "ext-geo.json",
+                            secretsFile, extensionSecretsFile, emptySecretsFile)
+                    .containsEntry("document-00000.sapl", POLICY_A).containsEntry("document-00001.sapl", POLICY_B);
+            for (val file : files.entrySet()) {
+                Files.writeString(directory.resolve(file.getKey()), file.getValue());
+            }
+
+            val loaded = PDPConfigurationLoader.loadFromDirectory(directory, configuration.pdpId());
+            assertThat(loaded).usingRecursiveComparison().ignoringFields("configurationId", "provenance")
+                    .ignoringCollectionOrderInFields("saplDocuments").isEqualTo(configuration);
+            assertThat(loaded.configurationId()).isEqualTo(ConfigurationIds.deriveEmbedded(configuration)
+                    .replace("embedded@", "dir:" + directory.getFileName() + "@"));
+        }
+
         @Test
-        @DisplayName("a configuration with secrets keeps its established id")
-        void whenConfigurationCarriesSecretsThenDerivedIdIsTheEstablishedOne() {
+        @DisplayName("the embedded id covers pdp.json, the policy and secrets.json")
+        void whenConfigurationCarriesSecretsThenIdCoversTheSecretsFile() {
             val secrets       = ObjectValue.builder().put("archiveKey", Value.of("miskatonic-restricted-section-7731"))
                     .build();
             val configuration = new PDPConfiguration("pdp-a", "id-a", CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
                     List.of(POLICY_A), new PdpData(Value.EMPTY_OBJECT, secrets), Map.of(), Map.of(), Set.of());
 
-            assertThat(ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(configuration)))
-                    .isEqualTo("embedded@df517a6bdc22f8c3");
+            assertThat(ConfigurationIds.deriveEmbedded(configuration)).isEqualTo("embedded@e57119ae7dc1d768");
+        }
+
+        @Test
+        @DisplayName("variables in an embedded configuration and in a bundle give the same hash")
+        void whenVariablesArePresentThenEmbeddedHashMatchesBundle() {
+            val value     = """
+                    {"region":"eu","limits":[1,2.5]}""";
+            val variables = ObjectValue.builder().put("access", Value.ofJson(value)).build();
+            val embedded  = configurationWith(List.of(POLICY_A), variables);
+            val bundle    = BundleBuilder.create()
+                    .withConfiguration(embedded.combiningAlgorithm(), Map.of("access", value))
+                    .withPolicy("document-00000.sapl", POLICY_A).buildWithManifest().manifest();
+
+            assertThat(ConfigurationIds.deriveEmbedded(embedded))
+                    .isEqualTo(bundle.configurationId().replace("bundle@", "embedded@"));
         }
 
         @Test
@@ -177,27 +228,25 @@ class ConfigurationIdsTests {
         void whenDocumentsPermutedThenDerivedIdIsIdentical() {
             val forward  = configurationWith(List.of(POLICY_A, POLICY_B), Value.EMPTY_OBJECT);
             val backward = configurationWith(List.of(POLICY_B, POLICY_A), Value.EMPTY_OBJECT);
-            assertThat(ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(forward)))
-                    .isEqualTo(ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(backward)));
+            assertThat(ConfigurationIds.deriveEmbedded(forward)).isEqualTo(ConfigurationIds.deriveEmbedded(backward));
         }
 
         @Test
-        @DisplayName("pdpId and configurationId are excluded from the closure")
-        void whenIdentityComponentsDifferThenEntriesAreEqual() {
+        @DisplayName("pdpId and configurationId are excluded from the embedded id")
+        void whenIdentityComponentsDifferThenDerivedIdsAreEqual() {
             val one   = base();
             val other = new PDPConfiguration("pdp-b", "id-b", one.combiningAlgorithm(), one.compilerOptions(),
                     one.saplDocuments(), one.data(), one.extensions(), one.extensionSecrets(),
                     one.requiredExtensions());
-            assertThat(ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(one)))
-                    .isEqualTo(ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(other)));
+            assertThat(ConfigurationIds.deriveEmbedded(one)).isEqualTo(ConfigurationIds.deriveEmbedded(other));
         }
 
         @MethodSource("contentMutations")
         @ParameterizedTest(name = "changing {0} changes the derived id")
         @DisplayName("when content component changes then derived id changes")
         void whenContentComponentChangesThenDerivedIdChanges(String description, PDPConfiguration mutated) {
-            val baseId    = ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(base()));
-            val mutatedId = ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(mutated));
+            val baseId    = ConfigurationIds.deriveEmbedded(base());
+            val mutatedId = ConfigurationIds.deriveEmbedded(mutated);
             assertThat(mutatedId).isNotEqualTo(baseId);
         }
 
@@ -215,6 +264,10 @@ class ConfigurationIdsTests {
                                             CombiningAlgorithm.ErrorHandling.PROPAGATE),
                                     base.compilerOptions(), base.saplDocuments(), base.data(), Map.of(), Map.of(),
                                     Set.of())),
+                    arguments("the attribute repository",
+                            new PDPConfiguration(base.pdpId(), base.configurationId(), base.combiningAlgorithm(),
+                                    base.compilerOptions(), base.saplDocuments(), base.data(), Map.of(), Map.of(),
+                                    Set.of(), base.provenance(), null, "archive")),
                     arguments("the variables",
                             new PDPConfiguration(base.pdpId(), base.configurationId(), base.combiningAlgorithm(),
                                     base.compilerOptions(), base.saplDocuments(),
