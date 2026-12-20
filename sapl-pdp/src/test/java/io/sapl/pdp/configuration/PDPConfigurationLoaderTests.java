@@ -28,6 +28,8 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -57,6 +59,50 @@ class PDPConfigurationLoaderTests {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    @DisplayName("Identical policies retain all their source file names")
+    void whenFilesHaveIdenticalPoliciesThenBothNamesAreAvailable() throws IOException {
+        val policy = "policy \"access\" deny";
+        Files.writeString(tempDir.resolve("b.sapl"), policy);
+        Files.writeString(tempDir.resolve("a.sapl"), policy);
+
+        val configuration = PDPConfigurationLoader.loadFromDirectory(tempDir, "audit");
+
+        assertThat(configuration.saplDocuments()).containsExactly(policy, policy);
+        val origin = (DirectoryProvenance) configuration.provenance();
+        assertThat(origin.documentFiles()).isEqualTo(Map.of(policy, List.of("a.sapl", "b.sapl")));
+    }
+
+    @Test
+    @DisplayName("A directory delivers documents in UTF-16 file name order")
+    void whenLoadingDirectoryThenPoliciesFollowFileNames() throws IOException {
+        for (val name : List.of("\uE000", "c", "a", "\uD800\uDC00", "b")) {
+            Files.writeString(tempDir.resolve(name + ".sapl"), name);
+        }
+        assertThat(PDPConfigurationLoader.loadFromDirectory(tempDir, "audit").saplDocuments()).containsExactly("a", "b",
+                "c", "\uD800\uDC00", "\uE000");
+    }
+
+    @Test
+    @DisplayName("Explicit policy order survives loading from supplied content")
+    void whenCallerSpecifiesOrderThenPreserveIt() {
+        val files = new LinkedHashMap<String, String>();
+        files.put("z.sapl", "first");
+        files.put("a.sapl", "second");
+        assertThat(PDPConfigurationLoader.loadFromContent("{}", files, "audit", "access").saplDocuments())
+                .containsExactly("first", "second");
+    }
+
+    @ParameterizedTest(name = "Reject duplicate keys in {0}")
+    @DisplayName("A duplicate key anywhere in pdp.json rejects the configuration")
+    @ValueSource(strings = { "{\"variables\":3,\"variables\":{}}", "{\"variables\":{\"limit\":1,\"limit\":2}}" })
+    void whenPdpJsonRepeatsAKeyThenRejectConfiguration(String json) {
+        val documents = Map.<String, String>of();
+        assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent(json, documents, "audit", "access"))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_FAILED_TO_PARSE_PDP_JSON);
+    }
 
     @Test
     @DisplayName("when loading from directory without pdp json then uses defaults")

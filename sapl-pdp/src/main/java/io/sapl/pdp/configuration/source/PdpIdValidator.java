@@ -17,11 +17,14 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static java.lang.String.format;
+
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
+import java.util.Locale;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -63,7 +66,8 @@ public class PdpIdValidator {
             throw new PDPConfigurationException(ERROR_PDP_ID_NULL_OR_EMPTY);
         }
         if (pdpId.length() > MAX_PDP_ID_LENGTH) {
-            throw new PDPConfigurationException(ERROR_PDP_ID_EXCEEDS_MAX_LENGTH.formatted(MAX_PDP_ID_LENGTH));
+            throw new PDPConfigurationException(
+                    format(Locale.ROOT, ERROR_PDP_ID_EXCEEDS_MAX_LENGTH, MAX_PDP_ID_LENGTH));
         }
         if (!VALID_PDP_ID_PATTERN.matcher(pdpId).matches()) {
             throw new PDPConfigurationException(ERROR_PDP_ID_INVALID_CHARACTERS);
@@ -89,7 +93,7 @@ public class PdpIdValidator {
      */
     public static String requireValidPdpId(@NonNull String pdpId) {
         if (!isValidPdpId(pdpId)) {
-            throw new IllegalArgumentException(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+            throw new IllegalArgumentException(format(Locale.ROOT, ERROR_INVALID_PDP_ID, MAX_PDP_ID_LENGTH));
         }
         return pdpId;
     }

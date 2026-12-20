@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static java.lang.String.format;
+
 import io.sapl.api.stream.EngineThreads;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.bundle.BundleParser;
@@ -32,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Locale;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -377,7 +380,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             return;
         }
         if (status < 200 || status >= 300) {
-            throw new IOException(ERROR_HTTP_STATUS.formatted(status, realm));
+            throw new IOException(format(Locale.ROOT, ERROR_HTTP_STATUS, status, realm));
         }
         val bytes = response.body();
         if (bytes == null || bytes.length == 0) {
@@ -585,7 +588,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             loadBundle(pdpId, bytes, etag);
             return;
         }
-        throw new IOException(ERROR_HTTP_STATUS.formatted(status, pdpId));
+        throw new IOException(format(Locale.ROOT, ERROR_HTTP_STATUS, status, pdpId));
     }
 
     private void loadBundle(String pdpId, byte[] bundleBytes, @Nullable String etag) {

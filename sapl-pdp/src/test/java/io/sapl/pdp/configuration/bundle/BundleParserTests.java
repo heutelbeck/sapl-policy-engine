@@ -78,6 +78,15 @@ class BundleParserTests {
     @TempDir
     Path tempDir;
 
+    @Test
+    @DisplayName("Bundle documents follow relative file names in UTF-16 order")
+    void whenArchiveOrderDiffersThenPoliciesFollowFileNames() throws IOException {
+        val bytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "b.sapl", "second", "c.sapl", "third",
+                "a.sapl", "first", "\uE000.sapl", "last", "\uD800\uDC00.sapl", "fourth"));
+        assertThat(BundleParser.parse(bytes, TEST_PDP_ID, developmentPolicy).saplDocuments()).containsExactly("first",
+                "second", "third", "fourth", "last");
+    }
+
     @BeforeAll
     static void setupSecurityPolicy() throws NoSuchAlgorithmException {
         developmentPolicy = BundleSecurityPolicy.builder().disableSignatureVerification().build();

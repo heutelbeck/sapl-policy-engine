@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration;
 
+import static java.lang.String.format;
+
 import static io.sapl.pdp.configuration.ConfigurationIds.deriveFromFiles;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
 
@@ -45,6 +47,7 @@ import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.JsonNodeFeature;
@@ -175,14 +178,9 @@ public class PDPConfigurationLoader {
         files.putAll(supplements.rawFiles());
         val configurationId = deriveFromFiles("dir:" + directoryName(path), files);
 
-        // Key the provenance map by the document source string so a consumer holding a
-        // saplDocuments() entry can recover its .sapl filename by direct lookup. The
-        // loader assembles saplContents as filename to source, but only the source
-        // strings survive into PDPConfiguration.saplDocuments(). Inverting to
-        // source to filename is the unambiguous join back to the originating file. Only
-        // policy filenames enter here, never the content of any secrets file.
-        val documentFiles = new HashMap<String, String>();
-        saplContents.forEach((fileName, source) -> documentFiles.put(source, fileName));
+        val documentFiles = new HashMap<String, List<String>>();
+        saplContents.forEach(
+                (name, source) -> documentFiles.computeIfAbsent(source, ignored -> new ArrayList<>()).add(name));
         val pdpJsonProvenancePath = pdpJsonFile.raw() != null ? pdpJsonPath.toString() : null;
         val provenance            = new DirectoryProvenance(path.toString(), pdpJsonProvenancePath, documentFiles);
 
@@ -269,7 +267,8 @@ public class PDPConfigurationLoader {
 
     private static JsonMapper createMapper() {
         return JsonMapper.builder().enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
-                .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
+                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .addModule(new SaplJacksonModule()).build();
     }
 
     private static String directoryName(Path path) {
@@ -500,7 +499,8 @@ public class PDPConfigurationLoader {
     private static List<String> validatedDocuments(Map<String, String> documents, CompilerOptions options) {
         val limits = new DocumentLimits(documents.size(), options);
         documents.values().forEach(limits::checkSize);
-        return new ArrayList<>(documents.values());
+        val ordered = documents.entrySet().spliterator().hasCharacteristics(Spliterator.ORDERED);
+        return new ArrayList<>(ordered ? documents.values() : new TreeMap<>(documents).values());
     }
 
     private static Map<String, String> loadSaplDocumentsAsMap(Path directory, CompilerOptions options) {
@@ -512,7 +512,7 @@ public class PDPConfigurationLoader {
         }
 
         val limits    = new DocumentLimits(saplPaths.size(), options);
-        val documents = new HashMap<String, String>();
+        val documents = new TreeMap<String, String>();
         for (val path : saplPaths) {
             val content = readSaplDocument(path);
             limits.checkSize(content);
@@ -533,7 +533,7 @@ public class PDPConfigurationLoader {
         private DocumentLimits(int count, CompilerOptions options) {
             if (count > options.maxPolicyDocuments()) {
                 throw new PDPConfigurationException(
-                        ERROR_FILE_COUNT_EXCEEDS_MAXIMUM.formatted(options.maxPolicyDocuments()));
+                        format(Locale.ROOT, ERROR_FILE_COUNT_EXCEEDS_MAXIMUM, options.maxPolicyDocuments()));
             }
             maxTotalSizeMegabytes = options.maxTotalSizeMegabytes();
         }
@@ -541,7 +541,8 @@ public class PDPConfigurationLoader {
         private void checkSize(String content) {
             totalSizeBytes += content.getBytes(StandardCharsets.UTF_8).length;
             if (totalSizeBytes > maxTotalSizeMegabytes * 1024L * 1024) {
-                throw new PDPConfigurationException(ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM.formatted(maxTotalSizeMegabytes));
+                throw new PDPConfigurationException(
+                        format(Locale.ROOT, ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM, maxTotalSizeMegabytes));
             }
         }
     }
@@ -579,8 +580,8 @@ public class PDPConfigurationLoader {
 
     private static void enforceConfigFileSize(Path path, long size) {
         if (size > MAX_PDP_JSON_BYTES) {
-            throw new PDPConfigurationException(
-                    ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM.formatted(path.getFileName(), MAX_PDP_JSON_SIZE_MEBIBYTES));
+            throw new PDPConfigurationException(format(Locale.ROOT, ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM,
+                    path.getFileName(), MAX_PDP_JSON_SIZE_MEBIBYTES));
         }
     }
 

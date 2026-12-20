@@ -17,8 +17,11 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static java.lang.String.format;
+
 import lombok.val;
 
+import java.util.Locale;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.http.HttpResponse.BodySubscriber;
@@ -67,7 +70,7 @@ final class BoundedByteArrayBodySubscriber implements BodySubscriber<byte[]> {
             val remaining = chunk.remaining();
             if (buffer.size() + remaining > maxBytes) {
                 subscription.cancel();
-                result.completeExceptionally(new IOException(ERROR_BODY_TOO_LARGE.formatted(maxBytes)));
+                result.completeExceptionally(new IOException(format(Locale.ROOT, ERROR_BODY_TOO_LARGE, maxBytes)));
                 return;
             }
             val dst = new byte[remaining];

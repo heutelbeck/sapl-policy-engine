@@ -153,6 +153,16 @@ class ConfigurationIdsTests {
     @DisplayName("embedded configuration files")
     class EmbeddedFiles {
 
+        @CsvSource({ "store-secrets,plain", "store-secrets.sealed,ENC[sealed]" })
+        @ParameterizedTest(name = "Configuration {0} collides with secrets containing {1}")
+        @DisplayName("An embedded configuration file cannot overwrite an extension secrets file")
+        void whenFileNamesCollideThenRejectEmbeddedId(String name, String secret) {
+            val configuration = base().withExtensions(Map.of(name, Value.TRUE), Map.of("store", Value.of(secret)));
+            assertThatThrownBy(() -> ConfigurationIds.deriveEmbedded(configuration))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(
+                            PDPConfigurationWriter.ERROR_EXTENSION_FILE_COLLISION.formatted("ext-" + name + ".json"));
+        }
+
         private static final String POLICY_A = "policy \"a\" permit";
         private static final String POLICY_B = "policy \"b\" deny";
 

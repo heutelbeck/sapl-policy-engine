@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration.bundle;
 
+import static java.lang.String.format;
+
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.pdp.configuration.ExtensionFiles;
@@ -26,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
+import java.util.Locale;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -368,7 +371,8 @@ public class BundleParser {
                 val entryName = entry.getName();
                 registerEntryName(entryNames, entryName);
                 if (entryNames.size() > MAX_ENTRY_COUNT) {
-                    throw zipBombException(ERROR_TOO_MANY_ENTRIES.formatted(MAX_ENTRY_COUNT), sourceDescription);
+                    throw zipBombException(format(Locale.ROOT, ERROR_TOO_MANY_ENTRIES, MAX_ENTRY_COUNT),
+                            sourceDescription);
                 }
                 validateEntryName(entryName, sourceDescription);
 
@@ -461,7 +465,8 @@ public class BundleParser {
 
     static void validateEntryName(String entryName, String sourceDescription) {
         if (entryName.length() > MAX_ENTRY_NAME_LENGTH) {
-            throw zipBombException(ERROR_ENTRY_NAME_TOO_LONG.formatted(MAX_ENTRY_NAME_LENGTH), sourceDescription);
+            throw zipBombException(format(Locale.ROOT, ERROR_ENTRY_NAME_TOO_LONG, MAX_ENTRY_NAME_LENGTH),
+                    sourceDescription);
         }
 
         if (isNestedArchive(entryName)) {
@@ -519,7 +524,8 @@ public class BundleParser {
 
     private void validateUncompressedSize(long totalUncompressed, String sourceDescription, long maxUncompressedBytes) {
         if (totalUncompressed > maxUncompressedBytes) {
-            throw zipBombException(ERROR_UNCOMPRESSED_SIZE_EXCEEDS.formatted(maxUncompressedBytes / 1024 / 1024),
+            throw zipBombException(
+                    format(Locale.ROOT, ERROR_UNCOMPRESSED_SIZE_EXCEEDS, maxUncompressedBytes / 1024 / 1024),
                     sourceDescription);
         }
     }
@@ -527,7 +533,7 @@ public class BundleParser {
     private void validateCompressionRatioDuringRead(long compressedSize, long uncompressedSize,
             String sourceDescription) {
         if (exceedsCompressionRatio(compressedSize, uncompressedSize)) {
-            throw zipBombException(ERROR_COMPRESSION_RATIO_EXCEEDS.formatted((int) MAX_COMPRESSION_RATIO),
+            throw zipBombException(format(Locale.ROOT, ERROR_COMPRESSION_RATIO_EXCEEDS, (int) MAX_COMPRESSION_RATIO),
                     sourceDescription);
         }
     }
@@ -536,7 +542,7 @@ public class BundleParser {
         if (exceedsCompressionRatio(compressedSize, uncompressedSize)) {
             val ratio = (double) uncompressedSize / compressedSize;
             throw zipBombException(
-                    ERROR_COMPRESSION_RATIO_EXCEEDS_MAXIMUM.formatted(ratio, (int) MAX_COMPRESSION_RATIO),
+                    format(Locale.ROOT, ERROR_COMPRESSION_RATIO_EXCEEDS_MAXIMUM, ratio, (int) MAX_COMPRESSION_RATIO),
                     sourceDescription);
         }
     }

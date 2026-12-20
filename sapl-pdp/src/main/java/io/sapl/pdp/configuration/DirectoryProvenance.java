@@ -17,7 +17,10 @@
  */
 package io.sapl.pdp.configuration;
 
+import static java.util.stream.Collectors.toUnmodifiableMap;
+
 import java.io.Serial;
+import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -28,7 +31,7 @@ import io.sapl.api.pdp.configuration.ConfigurationProvenance;
 /**
  * Provenance for a configuration loaded from a filesystem directory. Records the
  * directory root, the {@code pdp.json} file it was read from (if any), and the
- * mapping from each policy document to the {@code .sapl} file it came from.
+ * mapping from each policy document to the {@code .sapl} files it came from.
  * <p>
  * Lives beside the directory source that produces it ({@link PDPConfigurationLoader}),
  * mirroring how bundle provenance lives beside the bundle machinery. Only the
@@ -39,14 +42,18 @@ import io.sapl.api.pdp.configuration.ConfigurationProvenance;
  * @param pdpJsonPath the filesystem path of the {@code pdp.json} file, or
  * {@code null} if the directory carried no {@code pdp.json}
  * @param documentFiles maps each SAPL policy document to the {@code .sapl} file
- * name it was read from
+ * names it was read from
  */
-public record DirectoryProvenance(String rootPath, @Nullable String pdpJsonPath, Map<String, String> documentFiles)
-        implements ConfigurationProvenance {
+public record DirectoryProvenance(
+        String rootPath,
+        @Nullable String pdpJsonPath,
+        Map<String, List<String>> documentFiles) implements ConfigurationProvenance {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     public DirectoryProvenance {
-        documentFiles = documentFiles == null ? Map.of() : Map.copyOf(documentFiles);
+        documentFiles = documentFiles == null ? Map.of()
+                : documentFiles.entrySet().stream()
+                        .collect(toUnmodifiableMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
     }
 }

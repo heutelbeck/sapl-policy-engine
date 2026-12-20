@@ -37,6 +37,7 @@
 
 ### Policies and evaluation
 
+- Duplicate JSON keys in `pdp.json` and overlapping file names for embedded extension settings and secrets are rejected.
 - Configuration ids for directories, classpath resources and embedded policies change once. The same files now give the same hash across all sources. Bundle ids stay unchanged.
 - Regular expressions follow the syntax of the Rust `regex` crate and match in linear time, in `=~`, `patterns`, JSON Schema, the content filter and the test language. Look-around, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are gone. `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode.
 - A text searched by a regular expression is limited to 64 KiB, a pattern to 1024 bytes. A text that cannot be searched is an error, never a non-match.
@@ -190,6 +191,8 @@
 
 ## Fixes and improvements
 
+- Policy documents follow relative file names in UTF-16 order unless the caller supplies an explicit order. Directory provenance retains every file name for identical policies.
+- Configuration errors use the same digits and decimal point in every locale.
 - Each PDP configuration keeps an immutable copy of its policy documents. Changes to the original list cannot alter a delivered configuration.
 
 - Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.

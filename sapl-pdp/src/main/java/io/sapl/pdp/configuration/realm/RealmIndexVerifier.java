@@ -17,6 +17,9 @@
  */
 package io.sapl.pdp.configuration.realm;
 
+import static java.lang.String.format;
+
+import java.util.Locale;
 import java.security.PublicKey;
 import java.text.ParseException;
 
@@ -140,7 +143,8 @@ public class RealmIndexVerifier {
 
     private static void requireNewerSequence(RealmIndex index, long lastAcceptedSequence) {
         if (index.sequence() <= lastAcceptedSequence) {
-            throw new RealmIndexException(ERROR_STALE_SEQUENCE.formatted(index.sequence(), lastAcceptedSequence));
+            throw new RealmIndexException(
+                    format(Locale.ROOT, ERROR_STALE_SEQUENCE, index.sequence(), lastAcceptedSequence));
         }
     }
 }

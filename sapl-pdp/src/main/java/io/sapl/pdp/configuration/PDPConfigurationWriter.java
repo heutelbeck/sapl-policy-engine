@@ -48,7 +48,8 @@ import tools.jackson.databind.node.ObjectNode;
 @UtilityClass
 public class PDPConfigurationWriter {
 
-    static final String ERROR_VARIABLE_JSON_INVALID = "The value of variable '%s' must be exactly one JSON value.";
+    static final String ERROR_EXTENSION_FILE_COLLISION = "Extension configuration and secrets both use the file '%s'.";
+    static final String ERROR_VARIABLE_JSON_INVALID    = "The value of variable '%s' must be exactly one JSON value.";
 
     private static final JsonMapper MAPPER = builder()
             .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
@@ -102,8 +103,6 @@ public class PDPConfigurationWriter {
         for (var i = 0; i < documents.size(); i++) {
             files.put(format(Locale.ROOT, "document-%05d.sapl", i), documents.get(i));
         }
-        configuration.extensions().forEach((name, value) -> files
-                .put(ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.EXTENSION_SUFFIX, toJsonString(value)));
 
         // Empty objects fit either form, so choose the suffix for all secrets together.
         val secrets       = configuration.data().secrets().expose();
@@ -115,8 +114,15 @@ public class PDPConfigurationWriter {
         }
         val suffix = sealedSecrets ? ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX
                 : ExtensionFiles.EXTENSION_SECRETS_SUFFIX;
-        configuration.extensionSecrets().forEach(
-                (name, value) -> files.put(ExtensionFiles.EXTENSION_PREFIX + name + suffix, toJsonString(value)));
+        configuration.extensionSecrets().forEach((name, value) -> {
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + name + suffix;
+            if (configuration.extensions().containsKey(ExtensionFiles.extensionNameOf(fileName))) {
+                throw new IllegalArgumentException(ERROR_EXTENSION_FILE_COLLISION.formatted(fileName));
+            }
+            files.put(fileName, toJsonString(value));
+        });
+        configuration.extensions().forEach((name, value) -> files
+                .put(ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.EXTENSION_SUFFIX, toJsonString(value)));
         return files;
     }
 

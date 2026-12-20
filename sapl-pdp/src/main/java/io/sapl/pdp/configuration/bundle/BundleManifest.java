@@ -17,8 +17,11 @@
  */
 package io.sapl.pdp.configuration.bundle;
 
+import static java.lang.String.format;
+
 import static io.sapl.pdp.configuration.ConfigurationIds.fileHash;
 
+import java.util.Locale;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
@@ -344,7 +347,7 @@ public record BundleManifest(
         }
         val serializedSize = CANONICAL_MAPPER.writeValueAsBytes(attribution).length;
         if (serializedSize > MAX_ATTRIBUTION_BYTES) {
-            throw new BundleSignatureException(ERROR_ATTRIBUTION_TOO_LARGE.formatted(MAX_ATTRIBUTION_BYTES));
+            throw new BundleSignatureException(format(Locale.ROOT, ERROR_ATTRIBUTION_TOO_LARGE, MAX_ATTRIBUTION_BYTES));
         }
     }
 
