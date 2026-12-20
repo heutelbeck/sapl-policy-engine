@@ -217,11 +217,10 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         }
     }
 
-    private boolean isRelevantFile(Path file, BasicFileAttributes attributes) {
+    private boolean isRelevantFile(String name, BasicFileAttributes attributes) {
         if (attributes.isDirectory()) {
             return false;
         }
-        val name = file.getFileName().toString();
         return name.endsWith(SAPL_EXTENSION) || PDP_JSON.equals(name) || ExtensionFiles.SECRETS_FILE.equals(name)
                 || ExtensionFiles.SEALED_SECRETS_FILE.equals(name) || ExtensionFiles.isExtensionFile(name)
                 || ExtensionFiles.isExtensionSecretsFile(name) || ExtensionFiles.isSealedExtensionSecretsFile(name);

@@ -184,8 +184,8 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
 
     private void loadInitialBundles() {
         try (var stream = Files.list(directoryPath)) {
-            val bundles = stream.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().endsWith(BUNDLE_EXTENSION)).toList();
+            val bundles = stream.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(BUNDLE_EXTENSION))
+                    .toList();
 
             for (val bundlePath : bundles) {
                 loadBundle(bundlePath);
@@ -243,8 +243,8 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         }
     }
 
-    private boolean isBundleFile(Path file, BasicFileAttributes attributes) {
-        return attributes.isRegularFile() && file.getFileName().toString().endsWith(BUNDLE_EXTENSION);
+    private boolean isBundleFile(String name, BasicFileAttributes attributes) {
+        return attributes.isRegularFile() && name.endsWith(BUNDLE_EXTENSION);
     }
 
     private void onScan(DirectoryMonitor.Listing previous, DirectoryMonitor.Listing current) {

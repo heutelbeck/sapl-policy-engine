@@ -86,6 +86,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private final Path                                         directoryPath;
     private final boolean                                      includeRootFiles;
     private final DirectoryMonitor                             monitor;
+    private final Object                                       childrenLock = new Object();
     private final Map<String, DirectoryPDPConfigurationSource> childSources = new ConcurrentHashMap<>();
     private final SourceSubscriptions                          subscribers  = new SourceSubscriptions();
     private DirectoryPDPConfigurationSource                    rootSource;
@@ -110,7 +111,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     public MultiDirectoryPDPConfigurationSource(@NonNull Path directoryPath, boolean includeRootFiles) {
         this.directoryPath    = PdpIdValidator.resolveHomeFolderIfPresent(directoryPath).toAbsolutePath().normalize();
         this.includeRootFiles = includeRootFiles;
-        this.monitor          = new DirectoryMonitor(this.directoryPath, (path, attributes) -> attributes.isDirectory(),
+        this.monitor          = new DirectoryMonitor(this.directoryPath, (name, attributes) -> attributes.isDirectory(),
                 this::onScan);
     }
 
@@ -268,7 +269,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     }
 
     private boolean registerChild(String id, DirectoryPDPConfigurationSource source, boolean root) {
-        synchronized (childSources) {
+        synchronized (childrenLock) {
             if (isClosed()) {
                 return false;
             }
@@ -282,7 +283,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
     private void closeAllChildSources() {
         final Map<String, DirectoryPDPConfigurationSource> children;
-        synchronized (childSources) {
+        synchronized (childrenLock) {
             children = Map.copyOf(childSources);
             childSources.clear();
             rootSource = null;
