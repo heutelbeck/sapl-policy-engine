@@ -333,7 +333,7 @@ public class GraphQLFunctionLibrary {
     static final String ERROR_QUERY_TOO_LARGE              = "Query exceeds maximum size of %s bytes.";
     static final String ERROR_SCHEMA_PARSE_FAILED          = "Schema parsing failed: %s";
     static final String ERROR_SCHEMA_TOO_LARGE             = "Schema exceeds maximum size of %s bytes.";
-    static final String ERROR_SHA256_NOT_AVAILABLE         = "SHA-256 algorithm not available.";
+    static final String ERROR_SHA256_NOT_AVAILABLE         = "The SHA-256 algorithm is not available.";
     static final String ERROR_UNKNOWN_FRAGMENT             = "Fragment '%s' is not defined.";
 
     private static final String FIELD_VALID       = "valid";
@@ -427,8 +427,7 @@ public class GraphQLFunctionLibrary {
      * the GraphQL schema definition (SDL) to validate against
      *
      * @return Value containing parsed query object with all metrics and validation
-     * results
-     * @throws IllegalStateException if the runtime cannot provide SHA-256 for the schema cache
+     * results, or an ErrorValue if SHA-256 is unavailable for the schema cache
      */
     @Function(docs = """
             ```
@@ -458,7 +457,8 @@ public class GraphQLFunctionLibrary {
                 return createErrorResult(
                         ERROR_QUERY_PARSE_FAILED.formatted(ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES)));
             }
-            val graphQLSchema = parseSchemaWithCache(schema.value(), computeSchemaHash(schemaBytes));
+            val cacheKey      = HexFormat.of().formatHex(getInstance("SHA-256").digest(schemaBytes));
+            val graphQLSchema = parseSchemaWithCache(schema.value(), cacheKey);
 
             val result = ObjectValue.builder();
 
@@ -477,6 +477,8 @@ public class GraphQLFunctionLibrary {
 
             return analyzeDocument(document, result);
 
+        } catch (NoSuchAlgorithmException ignored) {
+            return error(ERROR_SHA256_NOT_AVAILABLE);
         } catch (StackOverflowError ignored) {
             // The schema validator follows fragment chains recursively.
             return createErrorResult(ERROR_QUERY_PARSE_FAILED.formatted(ERROR_QUERY_TOO_DEEP));
@@ -1259,15 +1261,6 @@ public class GraphQLFunctionLibrary {
             val schemaGenerator        = new SchemaGenerator();
             return schemaGenerator.makeExecutableSchema(typeDefinitionRegistry, runtimeWiring);
         });
-    }
-
-    private static String computeSchemaHash(byte[] schemaBytes) {
-        try {
-            return HexFormat.of().formatHex(getInstance("SHA-256").digest(schemaBytes));
-        } catch (NoSuchAlgorithmException exception) {
-            // A missing required algorithm is a runtime configuration failure.
-            throw new IllegalStateException(ERROR_SHA256_NOT_AVAILABLE, exception);
-        }
     }
 
     /**

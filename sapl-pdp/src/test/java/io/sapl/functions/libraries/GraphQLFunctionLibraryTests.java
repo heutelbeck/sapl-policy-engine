@@ -29,12 +29,16 @@ import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_MIXED_OPE
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_QUERY_PARSE_FAILED;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_QUERY_TOO_LARGE;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_SCHEMA_TOO_LARGE;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_SHA256_NOT_AVAILABLE;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.MAX_QUERY_SIZE_BYTES;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.MAX_SCHEMA_SIZE_BYTES;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.analyzeQuery;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.complexity;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.parseSchema;
 import static io.sapl.functions.libraries.GraphQLFunctionLibrary.validateQuery;
+import static java.security.Security.getProviders;
+import static java.security.Security.insertProviderAt;
+import static java.security.Security.removeProvider;
 import static java.util.Locale.Category.DISPLAY;
 import static java.util.Locale.Category.FORMAT;
 import static java.util.Locale.forLanguageTag;
@@ -47,6 +51,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -167,6 +172,24 @@ class GraphQLFunctionLibraryTests {
               newSanity: Int!
             }
             """;
+
+    @Test
+    @DisplayName("Query validation returns an error value when SHA-256 is unavailable")
+    void whenSha256IsUnavailableThenValidationReturnsAnErrorValue() {
+        val providers       = List.of(getProviders());
+        val sha256Providers = getProviders("MessageDigest.SHA-256");
+        try {
+            for (val provider : sha256Providers) {
+                removeProvider(provider.getName());
+            }
+            val result = validateQuery(Value.of("{ investigators { name } }"), Value.of(BASIC_SCHEMA));
+            assertThat(result).isEqualTo(error(ERROR_SHA256_NOT_AVAILABLE));
+        } finally {
+            for (val provider : sha256Providers) {
+                insertProviderAt(provider, providers.indexOf(provider) + 1);
+            }
+        }
+    }
 
     @Test
     @DisplayName("The function broker accepts the GraphQL library")
