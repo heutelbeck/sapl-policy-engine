@@ -1,0 +1,275 @@
+All reachable selections count, even when execution could skip or merge them.
+
+=== patient path inside two fragments
+graphql.analyzeQuery
+"{ ...F } fragment F on Query { patient { ...G } } fragment G on Patient { befunde { wert } }"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["patient","befunde","wert"],"fieldCount":3,"rootFields":["patient"],"rootFieldCount":1,"paths":["patient","patient.befunde","patient.befunde.wert"],"selections":[{"operation":"","path":"patient","alias":"","arguments":{},"conditions":["Query"]},{"operation":"","path":"patient.befunde","alias":"","arguments":{},"conditions":["Query","Patient"]},{"operation":"","path":"patient.befunde.wert","alias":"","arguments":{},"conditions":["Query","Patient"]}],"directives":[],"depth":3,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== named fragment exposes sensitive read
+graphql.validateQuery
+"{...F} fragment F on Query { ssn }"
+"type Query {ssn:String}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["ssn"],"fieldCount":1,"rootFields":["ssn"],"rootFieldCount":1,"paths":["ssn"],"selections":[{"operation":"","path":"ssn","alias":"","arguments":{},"conditions":["Query"]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== aliases preserve all occurrences
+graphql.analyzeQuery
+"{a:x(first:99) b:x(first:1) x}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x","x","x"],"fieldCount":3,"rootFields":["x","x","x"],"rootFieldCount":3,"paths":["x","x","x"],"selections":[{"operation":"","path":"x","alias":"a","arguments":{"first":99},"conditions":[]},{"operation":"","path":"x","alias":"b","arguments":{"first":1},"conditions":[]},{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":2,"introspection":false,"maxPaginationLimit":99}
+
+=== introspection behind an inline and repeated named spread
+graphql.analyzeQuery
+"{... on Query {...F ...F}} fragment F on Query { i:__schema {queryType{name}} }"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["__schema","queryType","name","__schema","queryType","name"],"fieldCount":6,"rootFields":["__schema","__schema"],"rootFieldCount":2,"paths":["__schema","__schema.queryType","__schema.queryType.name","__schema","__schema.queryType","__schema.queryType.name"],"selections":[{"operation":"","path":"__schema","alias":"i","arguments":{},"conditions":["Query","Query"]},{"operation":"","path":"__schema.queryType","alias":"","arguments":{},"conditions":["Query","Query"]},{"operation":"","path":"__schema.queryType.name","alias":"","arguments":{},"conditions":["Query","Query"]},{"operation":"","path":"__schema","alias":"i","arguments":{},"conditions":["Query","Query"]},{"operation":"","path":"__schema.queryType","alias":"","arguments":{},"conditions":["Query","Query"]},{"operation":"","path":"__schema.queryType.name","alias":"","arguments":{},"conditions":["Query","Query"]}],"directives":[],"depth":3,"aliasCount":2,"introspection":true,"maxPaginationLimit":0}
+
+=== operations remain distinguishable
+graphql.validateQuery
+"query A { x } mutation B { y }"
+"type Query{x:Int} type Mutation{y:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"A","variables":{}},{"kind":"mutation","name":"B","variables":{}}],"fields":["x","y"],"fieldCount":2,"rootFields":["x","y"],"rootFieldCount":2,"paths":["x","y"],"selections":[{"operation":"A","path":"x","alias":"","arguments":{},"conditions":[]},{"operation":"B","path":"y","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== each directive site and unresolved pagination
+graphql.analyzeQuery
+"query A($n:Int=42 @v) @op { ...F @s } fragment F on Query @f { ... @i { a:x(limit:$n) @skip(if:true) } }"
+---
+value: {"operations":[{"kind":"query","name":"A","variables":{"n":{"type":"Int","default":42}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"A","path":"x","alias":"a","arguments":{"limit":{"$variable":"n"}},"conditions":["Query"]}],"directives":[{"operation":"A","location":"QUERY","path":"","target":"","name":"op","arguments":{}},{"operation":"A","location":"VARIABLE_DEFINITION","path":"","target":"n","name":"v","arguments":{}},{"operation":"A","location":"FRAGMENT_SPREAD","path":"","target":"F","name":"s","arguments":{}},{"operation":"A","location":"FRAGMENT_DEFINITION","path":"","target":"F","name":"f","arguments":{}},{"operation":"A","location":"INLINE_FRAGMENT","path":"","target":"","name":"i","arguments":{}},{"operation":"A","location":"FIELD","path":"x","target":"a","name":"skip","arguments":{"if":true}}],"depth":1,"aliasCount":1,"introspection":false,"maxPaginationLimit":null}
+
+=== object enum variable and explicit null default
+graphql.analyzeQuery
+"query Get($id:ID=null,$ids:[ID!]){x(filter:{id:$id,status:ACTIVE,other:[\"ACTIVE\",true,null,-1.25e1]})}"
+---
+value: {"operations":[{"kind":"query","name":"Get","variables":{"id":{"type":"ID","default":null},"ids":{"type":"[ID!]"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Get","path":"x","alias":"","arguments":{"filter":{"id":{"$variable":"id"},"status":{"$enum":"ACTIVE"},"other":["ACTIVE",true,null,-12.5]}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== decoded escapes and block indentation
+graphql.analyzeQuery
+"{x(a:\"\\uD83D\\uDE80\\u{41}\\t\\/\\b\\f\\r\\n\" b:\"\"\"\r\n  alpha\r\n    beta\r\n  \\\"\"\"\r\n\"\"\")}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"a":"\ud83d\ude80A\t/\b\f\r\n","b":"alpha\n  beta\n\"\"\""},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== case independent pagination across aliases
+graphql.analyzeQuery
+"{x(FIRST:25 last:6 limit:7 offset:5 take:4 skip:8)}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"FIRST":25,"last":6,"limit":7,"offset":5,"take":4,"skip":8},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":25}
+
+=== unusable pagination value
+graphql.analyzeQuery
+"{x(skip:1 limit:\"100\")}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"skip":1,"limit":"100"},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":null}
+
+=== weights follow fragments and repetitions
+graphql.complexity
+"{...F ...F} fragment F on Query{x{y}}"
+{"x":5}
+---
+value: 16
+
+=== large weight cannot wrap
+graphql.complexity
+"{x x}"
+{"x":2147483647}
+---
+value: 4294967296
+
+=== zero weight still charges depth
+graphql.complexity
+"{x}"
+{"x":0}
+---
+value: 2
+
+=== missing operation
+graphql.analyzeQuery
+"fragment F on Query{x}"
+---
+error: Request rejected.
+
+=== unknown fragment
+graphql.analyzeQuery
+"{ ...X }"
+---
+error: Request rejected.
+
+=== unused fragment
+graphql.analyzeQuery
+"{x} fragment F on Query{y}"
+---
+error: Request rejected.
+
+=== self recursion
+graphql.analyzeQuery
+"{...X} fragment X on Query{...X}"
+---
+error: Request rejected.
+
+=== mutual recursion
+graphql.analyzeQuery
+"{...X} fragment X on Query{x{...Y}} fragment Y on X{...X}"
+---
+error: Request rejected.
+
+=== unreachable cycle
+graphql.analyzeQuery
+"{x} fragment F on Query{...F}"
+---
+error: Request rejected.
+
+=== ambiguous anonymous operation
+graphql.analyzeQuery
+"{x} query Q{y}"
+---
+error: Request rejected.
+
+=== duplicate operation
+graphql.analyzeQuery
+"query Q{x} mutation Q{y}"
+---
+error: Request rejected.
+
+=== duplicate variable
+graphql.analyzeQuery
+"query Q($a:Int $a:Int){x}"
+---
+error: Request rejected.
+
+=== duplicate argument
+graphql.analyzeQuery
+"{x(a:1,a:2)}"
+---
+error: Request rejected.
+
+=== duplicate input field
+graphql.analyzeQuery
+"{x(v:{a:1 a:2})}"
+---
+error: Request rejected.
+
+=== duplicate fragment
+graphql.analyzeQuery
+"{...F} fragment F on Q{x} fragment F on Q{y}"
+---
+error: Request rejected.
+
+=== unsupported exponent
+graphql.analyzeQuery
+"{x(v:1e2001)}"
+---
+error: Request rejected.
+
+=== exponent overflow
+graphql.analyzeQuery
+"{x(v:1e99999999999)}"
+---
+error: Request rejected.
+
+=== mixed definitions
+graphql.analyzeQuery
+"query Q { x } scalar X"
+---
+error: Request rejected.
+
+=== invalid query
+graphql.analyzeQuery
+"{x(}"
+---
+error: Request rejected.
+
+=== invalid weights negative
+graphql.complexity
+"{x}"
+{"x":-1}
+---
+error: Request rejected.
+
+=== invalid weights fraction
+graphql.complexity
+"{x}"
+{"x":1.5}
+---
+error: Request rejected.
+
+=== invalid weights overflow
+graphql.complexity
+"{x}"
+{"x":2147483648}
+---
+error: Request rejected.
+
+=== invalid weights text
+graphql.complexity
+"{x}"
+{"x":"1"}
+---
+error: Request rejected.
+
+=== invalid weights unused
+graphql.complexity
+"{x}"
+{"y":-1}
+---
+error: Request rejected.
+
+=== invalid weights malformed key
+graphql.complexity
+"{x}"
+{"x.y":3}
+---
+error: Request rejected.
+
+=== preserve exact literal precision and limits
+graphql.analyzeQuery
+"{x(first:9223372036854775808123 n:1.234567890123456789012345)}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"first":9223372036854775808123,"n":1.234567890123456789012345},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":9223372036854775808123}
+
+=== negative pagination is unresolved
+graphql.analyzeQuery
+"{x(last:-1)}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"last":-1},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":null}
+
+=== aliases cannot invent introspection
+graphql.analyzeQuery
+"{__schema:x}"
+---
+value: {"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"__schema","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":1,"introspection":false,"maxPaginationLimit":0}
+
+=== conditional fragments still cost
+graphql.complexity
+"{ ... @skip(if:true){ a:x { ...F } } } fragment F on A{ hidden }"
+{"hidden":100}
+---
+value: 105
+
+=== malformed cost request
+graphql.complexity
+"{...Absent}"
+{}
+---
+error: Request rejected.
+
+=== cost rejects circular fragments
+graphql.complexity
+"{...F} fragment F on Query { ...F }"
+{}
+---
+error: Request rejected.
+
+=== empty weight key
+graphql.complexity
+"{ x }"
+{"":7}
+---
+error: Request rejected.
+
+=== non numeric weight
+graphql.complexity
+"{ x }"
+{"x":null}
+---
+error: Request rejected.

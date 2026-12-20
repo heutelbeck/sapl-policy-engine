@@ -785,6 +785,7 @@
 		<!-- Core modules -->
 		<module>sapl-api</module>
 		<module>sapl-schema</module>
+		<module>sapl-graphql</module>
 		<module>sapl-api-codecs</module>
 		<module>sapl-api-test</module>
 		<module>sapl-secrets</module>

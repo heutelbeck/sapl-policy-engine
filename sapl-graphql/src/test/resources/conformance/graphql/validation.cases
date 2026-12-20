@@ -1,0 +1,624 @@
+Validation covers every operation, fragment, variable, argument and response path.
+
+=== default makes nullable variable usable
+graphql.validateQuery
+"query Q($v:Int=2){...F} fragment F on Query {find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"Q","variables":{"v":{"type":"Int","default":2}}}],"fields":["find"],"fieldCount":1,"rootFields":["find"],"rootFieldCount":1,"paths":["find"],"selections":[{"operation":"Q","path":"find","alias":"","arguments":{"n":{"$variable":"v"}},"conditions":["Query"]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== list accepts singleton and valid input
+graphql.validateQuery
+"{x(f:{status:A ids:4})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"f":{"status":{"$enum":"A"},"ids":4}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== inline fragment possible through union and interface
+graphql.validateQuery
+"{r{... on N{id} ... on User{name} __typename}}"
+"interface N{id:ID!} type User implements N{id:ID! name:String} type Item implements N{id:ID!} union Result = User | Item type Query{n:N r:Result}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["r","id","name","__typename"],"fieldCount":4,"rootFields":["r"],"rootFieldCount":1,"paths":["r","r.id","r.name","r.__typename"],"selections":[{"operation":"","path":"r","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"r.id","alias":"","arguments":{},"conditions":["N"]},{"operation":"","path":"r.name","alias":"","arguments":{},"conditions":["User"]},{"operation":"","path":"r.__typename","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":2,"aliasCount":0,"introspection":true,"maxPaginationLimit":0}
+
+=== subscription counts merged root
+graphql.validateQuery
+"subscription {a a}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"subscription","name":"","variables":{}}],"fields":["a","a"],"fieldCount":2,"rootFields":["a","a"],"rootFieldCount":2,"paths":["a","a"],"selections":[{"operation":"","path":"a","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"a","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== custom directive is repeatable
+graphql.validateQuery
+"{x @d @d}"
+"type Query { x: Int }directive @d repeatable on FIELD"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[{"operation":"","location":"FIELD","path":"x","target":"x","name":"d","arguments":{}},{"operation":"","location":"FIELD","path":"x","target":"x","name":"d","arguments":{}}],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== location default
+graphql.validateQuery
+"query Q($v:Int){x(n:$v)}"
+"type Query{x(n:Int!=1):Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"Q","variables":{"v":{"type":"Int"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","arguments":{"n":{"$variable":"v"}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== one of input
+graphql.validateQuery
+"{x(c:{b:\"B\"})}"
+"input Choice @oneOf{a:Int b:String} type Query{x(c:Choice):Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"c":{"b":"B"}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== optional list recursion
+graphql.validateQuery
+"{x(a:{items:[{}]})}"
+"type Query{x(a:A):Int} input A{items:[A!]}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"","path":"x","alias":"","arguments":{"a":{"items":[{}]}},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== same arguments reordered
+graphql.validateQuery
+"{find(n:1 flag:true) find(flag:true n:1)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["find","find"],"fieldCount":2,"rootFields":["find","find"],"rootFieldCount":2,"paths":["find","find"],"selections":[{"operation":"","path":"find","alias":"","arguments":{"n":1,"flag":true},"conditions":[]},{"operation":"","path":"find","alias":"","arguments":{"flag":true,"n":1},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== unknown field
+graphql.validateQuery
+"{z}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== missing mutation root
+graphql.validateQuery
+"mutation M{x}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== unknown nested field
+graphql.validateQuery
+"{user(id:1){ssn}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== scalar with children
+graphql.validateQuery
+"{x{y}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== composite leaf
+graphql.validateQuery
+"{user(id:1)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== missing argument
+graphql.validateQuery
+"{user{name}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== wrong ID literal
+graphql.validateQuery
+"{user(id:1.0){name}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== unknown argument
+graphql.validateQuery
+"{x(b:1)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== null required
+graphql.validateQuery
+"{find(n:null)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== float for Int
+graphql.validateQuery
+"{find(n:1.0)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== Int overflow
+graphql.validateQuery
+"{find(n:2147483648)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== enum for Boolean
+graphql.validateQuery
+"{find(n:2 flag:FALSE)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== unknown variable
+graphql.validateQuery
+"{find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== unused variable
+graphql.validateQuery
+"query Q($v:Int){x}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== non input variable
+graphql.validateQuery
+"query Q($v:User){find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== wrong variable type
+graphql.validateQuery
+"query Q($v:String!){find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== nullable in required position
+graphql.validateQuery
+"query Q($v:Int){find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== null default cannot relax
+graphql.validateQuery
+"query Q($v:Int=null){find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== incorrect default
+graphql.validateQuery
+"query Q($v:Int=\"no\"){find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== undefined in second operation
+graphql.validateQuery
+"query A($v:Int!){...F} query B{...F} fragment F on Query{find(n:$v)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== invalid second operation
+graphql.validateQuery
+"query A{x} query B{missing}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== invalid fragment body
+graphql.validateQuery
+"{...F} fragment F on Query{secret}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== fragment unknown type
+graphql.validateQuery
+"{... on Unknown{x}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== fragment on scalar
+graphql.validateQuery
+"{... on Int{x}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== impossible fragment
+graphql.validateQuery
+"{... on User{name}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== alias conflict
+graphql.validateQuery
+"{a:x a:y}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== different arguments
+graphql.validateQuery
+"{find(n:1) find(n:2)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== nested conflict across parents
+graphql.validateQuery
+"{user(id:1){k:id} user(id:1){k:name}}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== fragment conflict
+graphql.validateQuery
+"{x ...F} fragment F on Query{x:y}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== undefined directive
+graphql.validateQuery
+"{x @missing}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== invalid directive location
+graphql.validateQuery
+"query Q @include(if:true){x}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== non repeatable directive
+graphql.validateQuery
+"{x @skip(if:true) @skip(if:false)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== directive missing argument
+graphql.validateQuery
+"{x @skip}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== directive incorrect type
+graphql.validateQuery
+"{x @include(if:1)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== directive unknown argument
+graphql.validateQuery
+"{x @skip(if:true extra:1)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== type name argument
+graphql.validateQuery
+"{__typename(x:1)}"
+"type Query{x:Int y:String user(id:ID!):User find(n:Int!,flag:Boolean=false):Int} type User{id:ID! name:String friends:[User!]!}"
+---
+error: Request rejected.
+
+=== missing required input
+graphql.validateQuery
+"{x(f:{})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== not an object
+graphql.validateQuery
+"{x(f:1)}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== unknown input field
+graphql.validateQuery
+"{x(f:{status:A extra:1})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== unknown enum
+graphql.validateQuery
+"{x(f:{status:C})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== quoted enum
+graphql.validateQuery
+"{x(f:{status:\"A\"})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== null non nullable list element
+graphql.validateQuery
+"{x(f:{status:A ids:[null]})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== list variable mismatch
+graphql.validateQuery
+"query Q($v:[ID]){x(f:{status:A ids:$v})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== required field omitted via variable
+graphql.validateQuery
+"query Q($v:Status){x(f:{status:$v})}"
+"enum Status{A B} input Filter{status:Status! ids:[ID!] n:Int=1} type Query{x(f:Filter!):Int}"
+---
+error: Request rejected.
+
+=== no direct union members
+graphql.validateQuery
+"{r{id}}"
+"interface N{id:ID!} type User implements N{id:ID! name:String} type Item implements N{id:ID!} union Result = User | Item type Query{n:N r:Result}"
+---
+error: Request rejected.
+
+=== unrelated concrete spread
+graphql.validateQuery
+"{n{... on User{... on Item{id}}}}"
+"interface N{id:ID!} type User implements N{id:ID! name:String} type Item implements N{id:ID!} union Result = User | Item type Query{n:N r:Result}"
+---
+error: Request rejected.
+
+=== fields missing on interface
+graphql.validateQuery
+"{n{name}}"
+"interface N{id:ID!} type User implements N{id:ID! name:String} type Item implements N{id:ID!} union Result = User | Item type Query{n:N r:Result}"
+---
+error: Request rejected.
+
+=== multiple subscription fields
+graphql.validateQuery
+"subscription {a b}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+error: Request rejected.
+
+=== root introspection
+graphql.validateQuery
+"subscription {__typename}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+error: Request rejected.
+
+=== conditional subscription
+graphql.validateQuery
+"subscription {a @skip(if:false)}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+error: Request rejected.
+
+=== conditional root spread
+graphql.validateQuery
+"subscription {...F @include(if:true)} fragment F on Subscription{a}"
+"type Query{x:Int} type Subscription{a:Int b:Int}"
+---
+error: Request rejected.
+
+=== empty one of
+graphql.validateQuery
+"{x(c:{})}"
+"input Choice @oneOf{a:Int b:String} type Query{x(c:Choice):Int}"
+---
+error: Request rejected.
+
+=== two choices
+graphql.validateQuery
+"{x(c:{a:1 b:\"v\"})}"
+"input Choice @oneOf{a:Int b:String} type Query{x(c:Choice):Int}"
+---
+error: Request rejected.
+
+=== null choice
+graphql.validateQuery
+"{x(c:{a:null})}"
+"input Choice @oneOf{a:Int b:String} type Query{x(c:Choice):Int}"
+---
+error: Request rejected.
+
+=== nullable choice variable
+graphql.validateQuery
+"query Q($v:Int){x(c:{a:$v})}"
+"input Choice @oneOf{a:Int b:String} type Query{x(c:Choice):Int}"
+---
+error: Request rejected.
+
+=== non finite Float
+graphql.validateQuery
+"{x(n:1e400)}"
+"type Query{x(n:Float):Int}"
+---
+error: Request rejected.
+
+=== schema introspection
+graphql.validateQuery
+"{__schema{queryType{name}}}"
+"type Query{x:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["__schema","queryType","name"],"fieldCount":3,"rootFields":["__schema"],"rootFieldCount":1,"paths":["__schema","__schema.queryType","__schema.queryType.name"],"selections":[{"operation":"","path":"__schema","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"__schema.queryType","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"__schema.queryType.name","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":3,"aliasCount":0,"introspection":true,"maxPaginationLimit":0}
+
+=== type introspection
+graphql.validateQuery
+"{__type(name:\"Query\"){name}}"
+"type Query{x:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["__type","name"],"fieldCount":2,"rootFields":["__type"],"rootFieldCount":1,"paths":["__type","__type.name"],"selections":[{"operation":"","path":"__type","alias":"","arguments":{"name":"Query"},"conditions":[]},{"operation":"","path":"__type.name","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":2,"aliasCount":0,"introspection":true,"maxPaginationLimit":0}
+
+=== meta fields and argument through named fragment
+graphql.validateQuery
+"{...F} fragment F on Query { t:__type(name:\"Query\") { fields(includeDeprecated:true){name} } }"
+"type Query{x:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["__type","fields","name"],"fieldCount":3,"rootFields":["__type"],"rootFieldCount":1,"paths":["__type","__type.fields","__type.fields.name"],"selections":[{"operation":"","path":"__type","alias":"t","arguments":{"name":"Query"},"conditions":["Query"]},{"operation":"","path":"__type.fields","alias":"","arguments":{"includeDeprecated":true},"conditions":["Query"]},{"operation":"","path":"__type.fields.name","alias":"","arguments":{},"conditions":["Query"]}],"directives":[],"depth":3,"aliasCount":1,"introspection":true,"maxPaginationLimit":0}
+
+=== type introspection with input metadata
+graphql.validateQuery
+"{__type(name:\"Query\"){isOneOf ofType{kind}}}"
+"type Query{x:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["__type","isOneOf","ofType","kind"],"fieldCount":4,"rootFields":["__type"],"rootFieldCount":1,"paths":["__type","__type.isOneOf","__type.ofType","__type.ofType.kind"],"selections":[{"operation":"","path":"__type","alias":"","arguments":{"name":"Query"},"conditions":[]},{"operation":"","path":"__type.isOneOf","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"__type.ofType","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"__type.ofType.kind","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":3,"aliasCount":0,"introspection":true,"maxPaginationLimit":0}
+
+=== explicit root avoids naming conventions
+graphql.validateQuery
+"{version}"
+"schema{query:Root} type Root{version:String} type Mutation{x:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"","variables":{}}],"fields":["version"],"fieldCount":1,"rootFields":["version"],"rootFieldCount":1,"paths":["version"],"selections":[{"operation":"","path":"version","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== fragment variable defined independently for each operation
+graphql.validateQuery
+"query A($n:Int!){...F} query B($n:Int!){...F} fragment F on Query{x(n:$n)}"
+"type Query{x(n:Int!):Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"A","variables":{"n":{"type":"Int!"}}},{"kind":"query","name":"B","variables":{"n":{"type":"Int!"}}}],"fields":["x","x"],"fieldCount":2,"rootFields":["x","x"],"rootFieldCount":2,"paths":["x","x"],"selections":[{"operation":"A","path":"x","alias":"","arguments":{"n":{"$variable":"n"}},"conditions":["Query"]},{"operation":"B","path":"x","alias":"","arguments":{"n":{"$variable":"n"}},"conditions":["Query"]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== embedded skip remains a possible read
+graphql.validateQuery
+"query Q($hide:Boolean!){x @skip(if:$hide)}"
+"type Query{x:Int}"
+---
+value: {"valid":true,"operations":[{"kind":"query","name":"Q","variables":{"hide":{"type":"Boolean!"}}}],"fields":["x"],"fieldCount":1,"rootFields":["x"],"rootFieldCount":1,"paths":["x"],"selections":[{"operation":"Q","path":"x","alias":"","arguments":{},"conditions":[]}],"directives":[{"operation":"Q","location":"FIELD","path":"x","target":"x","name":"skip","arguments":{"if":{"$variable":"hide"}}}],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== unknown introspection field
+graphql.validateQuery
+"{__schema{password}}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== type query missing name
+graphql.validateQuery
+"{__type{name}}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== type query numeric name
+graphql.validateQuery
+"{__type(name:1){name}}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== meta field on mutation
+graphql.validateQuery
+"mutation {__schema{description}}"
+"type Query{x:Int} type Mutation{y:Int}"
+---
+error: Request rejected.
+
+=== introspection scalar as parent
+graphql.validateQuery
+"{__type(name:\"Query\"){kind{name}}}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== invalid introspection argument
+graphql.validateQuery
+"{__type(name:\"Query\"){fields(includeDeprecated:3){name}}}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== unexpected introspection arguments
+graphql.validateQuery
+"{__schema(name:\"X\"){description}}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== empty intersection on unimplemented interface
+graphql.validateQuery
+"{n{... on N{id}}}"
+"interface N{id:ID} type Query{n:N}"
+---
+error: Request rejected.
+
+=== unexpected variable type in nested list
+graphql.validateQuery
+"query Q($n:Int){x(n:[$n])}"
+"type Query{x(n:[Int!]):Int}"
+---
+error: Request rejected.
+
+=== different arguments in merged fragment
+graphql.validateQuery
+"{...F ...G} fragment F on Query { a:x(n:1) } fragment G on Query { a:x(n:2) }"
+"type Query{x(n:Int):Int}"
+---
+error: Request rejected.
+
+=== disjoint response keys require identical signatures
+graphql.validateQuery
+"{r{... on A{x:name} ... on B{x:label}}}"
+"type A{name:String} type B{label:String} union Result=A|B type Query{r:Result}"
+---
+error: Request rejected.
+
+=== no implicit mutation on explicit roots
+graphql.validateQuery
+"mutation {x}"
+"schema{query:Root} type Root{x:Int} type Mutation{x:Int}"
+---
+error: Request rejected.
+
+=== unused variable declared by second operation
+graphql.validateQuery
+"query A{x} query B($n:Int){x}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== non composite fragment body
+graphql.validateQuery
+"{...F} fragment F on String{__typename}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== unknown operation directive
+graphql.validateQuery
+"query Q @unsafe {x}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== unresolved fragment in second operation
+graphql.validateQuery
+"query A{x} query B{...Missing}"
+"type Query{x:Int}"
+---
+error: Request rejected.
+
+=== fragment definition directive on wrong site
+graphql.validateQuery
+"{...F} fragment F on Query @include(if:true){x}"
+"type Query{x:Int}"
+---
+error: Request rejected.

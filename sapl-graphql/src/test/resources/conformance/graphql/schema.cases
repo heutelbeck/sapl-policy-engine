@@ -1,0 +1,397 @@
+A schema must have distinct object roots and a closed, well-typed registry.
+
+=== scalar field
+graphql.parseSchema
+"type Query { x: Int }"
+---
+value: {"valid":true,"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+
+=== declarations for authorization
+graphql.parseSchema
+"schema {query:Root} directive @auth(role:Role!) repeatable on FIELD_DEFINITION | FIELD enum Role {USER ADMIN} input Filter {role:Role=USER} scalar Date type Root {events(filter:Filter):[Date!]! @auth(role:ADMIN)}"
+---
+value: {"valid":true,"roots":{"query":"Root"},"types":{"Role":{"kind":"enum","fields":{},"inputs":{},"values":["ADMIN","USER"],"members":[]},"Filter":{"kind":"input","fields":{},"inputs":{"role":{"type":"Role","default":{"$enum":"USER"}}},"values":[],"members":[]},"Date":{"kind":"scalar","fields":{},"inputs":{},"values":[],"members":[]},"Root":{"kind":"type","fields":{"events":{"type":"[Date!]!","arguments":{"filter":{"type":"Filter"}}}},"inputs":{},"values":[],"members":[]}},"directives":{"auth":{"arguments":{"role":{"type":"Role!"}},"repeatable":true,"locations":["FIELD","FIELD_DEFINITION"]}},"applications":{"Root.events":[{"name":"auth","arguments":{"role":{"$enum":"ADMIN"}}}]}}
+
+=== empty schema
+graphql.parseSchema
+""
+---
+error: Request rejected.
+
+=== no query root
+graphql.parseSchema
+"type Test{x:Int}"
+---
+error: Request rejected.
+
+=== invalid default root
+graphql.parseSchema
+"enum Query { VAL }"
+---
+error: Request rejected.
+
+=== non object mutation
+graphql.parseSchema
+"type Query{x:Int} scalar Mutation"
+---
+error: Request rejected.
+
+=== explicit root missing query
+graphql.parseSchema
+"schema {mutation:Query} type Query{x:Int}"
+---
+error: Request rejected.
+
+=== shared operation roots
+graphql.parseSchema
+"schema{query:Query mutation:Query} type Query{x:Int}"
+---
+error: Request rejected.
+
+=== duplicate root
+graphql.parseSchema
+"schema{query:Query query:Query} type Query{x:Int}"
+---
+error: Request rejected.
+
+=== multiple schema definitions
+graphql.parseSchema
+"schema{query:Query} schema{mutation:M} type M{x:Int} type Query{x:Int}"
+---
+error: Request rejected.
+
+=== empty object
+graphql.parseSchema
+"type Query{}"
+---
+error: Request rejected.
+
+=== missing field type
+graphql.parseSchema
+"type Query{x:}"
+---
+error: Request rejected.
+
+=== unknown output
+graphql.parseSchema
+"type Query{x:Missing}"
+---
+error: Request rejected.
+
+=== unknown argument
+graphql.parseSchema
+"type Query{x(a:Missing):Int}"
+---
+error: Request rejected.
+
+=== invalid output
+graphql.parseSchema
+"input A {x:Int} type Query{x:A}"
+---
+error: Request rejected.
+
+=== invalid input
+graphql.parseSchema
+"type Query{x(a:Query):Int}"
+---
+error: Request rejected.
+
+=== duplicate type
+graphql.parseSchema
+"type Query { x: Int }type Query { x: Int }"
+---
+error: Request rejected.
+
+=== duplicate field
+graphql.parseSchema
+"type Query{x:Int x:String}"
+---
+error: Request rejected.
+
+=== duplicate argument
+graphql.parseSchema
+"type Query{x(a:Int a:Int):Int}"
+---
+error: Request rejected.
+
+=== duplicate enum value
+graphql.parseSchema
+"type Query { x: Int }enum E{A A}"
+---
+error: Request rejected.
+
+=== reserved enum value
+graphql.parseSchema
+"type Query { x: Int }enum E{true}"
+---
+error: Request rejected.
+
+=== reserved type
+graphql.parseSchema
+"type Query { x: Int }type __T{x:Int}"
+---
+error: Request rejected.
+
+=== reserved field
+graphql.parseSchema
+"type Query{__x:Int}"
+---
+error: Request rejected.
+
+=== reserved argument
+graphql.parseSchema
+"type Query{x(__a:Int):Int}"
+---
+error: Request rejected.
+
+=== redefined scalar
+graphql.parseSchema
+"type Query { x: Int }scalar Int"
+---
+error: Request rejected.
+
+=== malformed wrapper
+graphql.parseSchema
+"type Query{x:[Int!!]}"
+---
+error: Request rejected.
+
+=== required self cycle
+graphql.parseSchema
+"type Query { x: Int }input A{a:A!}"
+---
+error: Request rejected.
+
+=== required mutual cycle
+graphql.parseSchema
+"type Query { x: Int }input A{b:B!} input B{a:A!}"
+---
+error: Request rejected.
+
+=== default cycle
+graphql.parseSchema
+"type Query { x: Int }input A{a:A={}}"
+---
+error: Request rejected.
+
+=== invalid default
+graphql.parseSchema
+"type Query{x(a:Int=\"3\"):Int}"
+---
+error: Request rejected.
+
+=== non-null default is null
+graphql.parseSchema
+"type Query{x(a:Int!=null):Int}"
+---
+error: Request rejected.
+
+=== required one of
+graphql.parseSchema
+"type Query { x: Int }input Pick @oneOf{x:Int!}"
+---
+error: Request rejected.
+
+=== default on one of
+graphql.parseSchema
+"type Query { x: Int }input Pick @oneOf{x:Int=1}"
+---
+error: Request rejected.
+
+=== duplicate input field
+graphql.parseSchema
+"type Query { x: Int }input A{a:Int a:Int}"
+---
+error: Request rejected.
+
+=== undefined directive
+graphql.parseSchema
+"type Query{x:Int @auth}"
+---
+error: Request rejected.
+
+=== invalid location
+graphql.parseSchema
+"type Query { x: Int }directive @d on NOT_A_LOCATION"
+---
+error: Request rejected.
+
+=== duplicate location
+graphql.parseSchema
+"type Query { x: Int }directive @d on FIELD|FIELD"
+---
+error: Request rejected.
+
+=== duplicate directive
+graphql.parseSchema
+"type Query { x: Int }directive @d on FIELD directive @d on QUERY"
+---
+error: Request rejected.
+
+=== built in override
+graphql.parseSchema
+"type Query { x: Int }directive @skip on FIELD"
+---
+error: Request rejected.
+
+=== directive argument cycle
+graphql.parseSchema
+"type Query { x: Int }directive @d(a:Int @d) on ARGUMENT_DEFINITION"
+---
+error: Request rejected.
+
+=== directive input cycle
+graphql.parseSchema
+"type Query { x: Int }enum Role @d{A} directive @d(a:Role) on ENUM"
+---
+error: Request rejected.
+
+=== directive application missing argument
+graphql.parseSchema
+"directive @d(a:Int!) on OBJECT type Query @d{x:Int}"
+---
+error: Request rejected.
+
+=== deprecated required input
+graphql.parseSchema
+"type Query{x(a:Int! @deprecated):Int}"
+---
+error: Request rejected.
+
+=== directive on wrong location
+graphql.parseSchema
+"type Query @skip(if:true){x:Int}"
+---
+error: Request rejected.
+
+=== union scalar
+graphql.parseSchema
+"type Query { x: Int }union U = Int"
+---
+error: Request rejected.
+
+=== union duplicate
+graphql.parseSchema
+"type Query { x: Int }union U = Query | Query"
+---
+error: Request rejected.
+
+=== not an interface
+graphql.parseSchema
+"type Query implements A {x:Int} type A{x:Int}"
+---
+error: Request rejected.
+
+=== missing interface field
+graphql.parseSchema
+"type Query implements A{x:Int} interface A{y:Int}"
+---
+error: Request rejected.
+
+=== interface return mismatch
+graphql.parseSchema
+"type Query implements A{x:Int} interface A{x:String}"
+---
+error: Request rejected.
+
+=== interface parameter mismatch
+graphql.parseSchema
+"type Query implements A{x(a:Int):Int} interface A{x(a:Float):Int}"
+---
+error: Request rejected.
+
+=== extra mandatory argument
+graphql.parseSchema
+"type Query implements A{x(a:Int!):Int} interface A{x:Int}"
+---
+error: Request rejected.
+
+=== implementation alone deprecated
+graphql.parseSchema
+"type Query implements A{x:Int @deprecated} interface A{x:Int}"
+---
+error: Request rejected.
+
+=== unsupported custom input
+graphql.parseSchema
+"scalar Date type Query{x(a:Date):Int}"
+---
+error: Request rejected.
+
+=== schema extension
+graphql.parseSchema
+"type Query { x: Int }extend type Query{y:Int}"
+---
+error: Request rejected.
+
+=== query mixed with schema
+graphql.parseSchema
+"type Query { x: Int }{x}"
+---
+error: Request rejected.
+
+=== directive applications are keyed by coordinate
+graphql.parseSchema
+"directive @scope(v:String) on SCHEMA | OBJECT schema @scope {query:Root} type Root @scope(v:\"staff\"){x(n:Int @deprecated):Int @deprecated(reason:\"old\")}"
+---
+value: {"valid":true,"roots":{"query":"Root"},"types":{"Root":{"kind":"type","fields":{"x":{"type":"Int","arguments":{"n":{"type":"Int"}}}},"inputs":{},"values":[],"members":[]}},"directives":{"scope":{"arguments":{"v":{"type":"String"}},"repeatable":false,"locations":["OBJECT","SCHEMA"]}},"applications":{"":[{"name":"scope","arguments":{}}],"Root":[{"name":"scope","arguments":{"v":"staff"}}],"Root.x":[{"name":"deprecated","arguments":{"reason":"old"}}],"Root.x(n:)":[{"name":"deprecated","arguments":{}}]}}
+
+=== external scalar specification
+graphql.parseSchema
+"type Query{x:Int} scalar Time @specifiedBy(url:\"https://example.org/time\")"
+---
+error: Request rejected.
+
+=== directive argument references itself
+graphql.parseSchema
+"type Query{x:Int} directive @flag(n:Int @flag) on ARGUMENT_DEFINITION"
+---
+error: Request rejected.
+
+=== reserved enum name
+graphql.parseSchema
+"type Query{x:Int} enum E { __HIDDEN }"
+---
+error: Request rejected.
+
+=== reserved input name
+graphql.parseSchema
+"type Query{x:Int} input F { __n:Int }"
+---
+error: Request rejected.
+
+=== unknown type on unreferenced field
+graphql.parseSchema
+"type Query{x:Int} type Extra { x:Missing }"
+---
+error: Request rejected.
+
+=== directive default type mismatch
+graphql.parseSchema
+"type Query{x:Int} directive @flag(b:Boolean=1) on FIELD"
+---
+error: Request rejected.
+
+=== union member is interface
+graphql.parseSchema
+"type Query{x:Int} interface N { id:ID } union U=N"
+---
+error: Request rejected.
+
+=== invalid object declared as scalar name
+graphql.parseSchema
+"type Query{x:Int} type Int {k:String}"
+---
+error: Request rejected.
+
+=== missing directive target
+graphql.parseSchema
+"type Query{x:Int} directive @flag on"
+---
+error: Request rejected.
+
+=== bad non null wrapper
+graphql.parseSchema
+"type Query{x:Int} input I { n: [Int]!! }"
+---
+error: Request rejected.

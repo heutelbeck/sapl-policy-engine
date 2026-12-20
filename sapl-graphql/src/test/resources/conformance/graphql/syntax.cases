@@ -1,0 +1,331 @@
+Executable syntax is independent of name resolution and schema validation.
+
+=== selection shorthand
+graphql.isExecutable
+"{ x }"
+---
+value: true
+
+=== description before operation and variable
+graphql.isExecutable
+"\"expense\" query A(\"size\" $x:[Int!]!=[1]){x}"
+---
+value: true
+
+=== fragment definition alone
+graphql.isExecutable
+"fragment F on Query { a }"
+---
+value: true
+
+=== duplicate arguments are a validation concern
+graphql.isExecutable
+"{ x(a:1 a:2) }"
+---
+value: true
+
+=== cycle is a validation concern
+graphql.isExecutable
+"{ ...F } fragment F on Query { ...F }"
+---
+value: true
+
+=== anonymous mutation
+graphql.isExecutable
+"mutation { remove }"
+---
+value: true
+
+=== optional inline condition
+graphql.isExecutable
+"{ ... @skip(if:false){x} }"
+---
+value: true
+
+=== hash in a string
+graphql.isExecutable
+"\ufeff{ ,x(v:\"#\")# comment\r\n}"
+---
+value: true
+
+=== paired surrogates
+graphql.isExecutable
+"{x(s:\"\\uD83D\\uDE80\")}"
+---
+value: true
+
+=== braced code point
+graphql.isExecutable
+"{x(s:\"\\u{1F680}\")}"
+---
+value: true
+
+=== complex input
+graphql.isExecutable
+"{x(a:{a:[-0,1.2e+3,-2E-3,ABC,{},[]]})}"
+---
+value: true
+
+=== empty input
+graphql.isExecutable
+""
+---
+value: false
+
+=== only comments
+graphql.isExecutable
+"# nothing"
+---
+value: false
+
+=== empty selections
+graphql.isExecutable
+"{}"
+---
+value: false
+
+=== incomplete argument
+graphql.isExecutable
+"{ x( }"
+---
+value: false
+
+=== empty arguments
+graphql.isExecutable
+"{x()}"
+---
+value: false
+
+=== empty variables
+graphql.isExecutable
+"query Q(){x}"
+---
+value: false
+
+=== unterminated query
+graphql.isExecutable
+"{ x"
+---
+value: false
+
+=== unexpected closing brace
+graphql.isExecutable
+"{x}}"
+---
+value: false
+
+=== spread with no target
+graphql.isExecutable
+"{...}"
+---
+value: false
+
+=== fragment named on
+graphql.isExecutable
+"fragment on on Q {x}"
+---
+value: false
+
+=== missing type condition
+graphql.isExecutable
+"fragment X {x}"
+---
+value: false
+
+=== wrong root keyword
+graphql.isExecutable
+"read A {x}"
+---
+value: false
+
+=== SDL mixed with reads
+graphql.isExecutable
+"{x} type Query{x:Int}"
+---
+value: false
+
+=== pure SDL
+graphql.isExecutable
+"type Query{x:Int}"
+---
+value: false
+
+=== description on shorthand
+graphql.isExecutable
+"\"d\" {x}"
+---
+value: false
+
+=== description on field
+graphql.isExecutable
+"{\"d\" x}"
+---
+value: false
+
+=== unicode field
+graphql.isExecutable
+"{f\u00e4}"
+---
+value: false
+
+=== nonbreaking space
+graphql.isExecutable
+"{x\u00a0y}"
+---
+value: false
+
+=== illegal punctuation
+graphql.isExecutable
+"{x;y}"
+---
+value: false
+
+=== incomplete alias
+graphql.isExecutable
+"{a:}"
+---
+value: false
+
+=== extra type marker
+graphql.isExecutable
+"query Q($v:Int!!){x}"
+---
+value: false
+
+=== variable in constant default
+graphql.isExecutable
+"query Q($v:Int=[$x]){x}"
+---
+value: false
+
+=== variable in variable directive
+graphql.isExecutable
+"query Q($v:Int@d(a:$v)){x}"
+---
+value: false
+
+=== invalid spread
+graphql.isExecutable
+"{..X}"
+---
+value: false
+
+=== invalid escaping
+graphql.isExecutable
+"{x(s:\"\\x01\")}"
+---
+value: false
+
+=== unclosed block
+graphql.isExecutable
+"{x(s:\"\"\"hello\")}"
+---
+value: false
+
+=== line break in string
+graphql.isExecutable
+"{x(s:\"a\nb\")}"
+---
+value: false
+
+=== surrogate without low
+graphql.isExecutable
+"{x(s:\"\\uD800\")}"
+---
+value: false
+
+=== low surrogate alone
+graphql.isExecutable
+"{x(s:\"\\uDC00\")}"
+---
+value: false
+
+=== invalid scalar
+graphql.isExecutable
+"{x(s:\"\\u{110000}\")}"
+---
+value: false
+
+=== empty braced escape
+graphql.isExecutable
+"{x(s:\"\\u{}\")}"
+---
+value: false
+
+=== digit outside hex
+graphql.isExecutable
+"{x(s:\"\\u00ZZ\")}"
+---
+value: false
+
+=== invalid number 01
+graphql.isExecutable
+"{x(a:01)}"
+---
+value: false
+
+=== invalid number -01
+graphql.isExecutable
+"{x(a:-01)}"
+---
+value: false
+
+=== invalid number -
+graphql.isExecutable
+"{x(a:-)}"
+---
+value: false
+
+=== invalid number 1.
+graphql.isExecutable
+"{x(a:1.)}"
+---
+value: false
+
+=== invalid number .1
+graphql.isExecutable
+"{x(a:.1)}"
+---
+value: false
+
+=== invalid number 1e
+graphql.isExecutable
+"{x(a:1e)}"
+---
+value: false
+
+=== invalid number 1e-
+graphql.isExecutable
+"{x(a:1e-)}"
+---
+value: false
+
+=== invalid number 0x10
+graphql.isExecutable
+"{x(a:0x10)}"
+---
+value: false
+
+=== invalid number 1foo
+graphql.isExecutable
+"{x(a:1foo)}"
+---
+value: false
+
+=== invalid number +1
+graphql.isExecutable
+"{x(a:+1)}"
+---
+value: false
+
+=== invalid number 1.1.1
+graphql.isExecutable
+"{x(a:1.1.1)}"
+---
+value: false
+
+=== invalid number 2_0
+graphql.isExecutable
+"{x(a:2_0)}"
+---
+value: false

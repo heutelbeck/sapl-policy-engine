@@ -1,0 +1,98 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.graphql;
+
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import lombok.val;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+import static io.sapl.api.model.Value.of;
+import static io.sapl.graphql.GraphQLLibrary.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+@DisplayName("Resource limits for untrusted GraphQL input")
+class BoundTests {
+    @Test
+    @DisplayName("A concise literal cannot expand into an oversized numeric report")
+    void whenManyLargeExponentsThenRejectOutput() {
+        val query = "{" + "...F ".repeat(1200) + "} fragment F on Query{x(v:1e900)}";
+        assertThat(analyzeQuery(of(query))).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
+    @DisplayName("Recursive list coercion has its own depth limit")
+    void whenInputCoercionExceedsBoundThenFailClosed() {
+        val query  = "{x(n:" + "{v:".repeat(6) + "{}" + "}".repeat(6) + ")}";
+        val schema = "type Query{x(n:N):Int} input N{v:" + "[".repeat(16) + "N" + "]".repeat(16) + "}";
+        assertThat(validateQuery(of(query), of(schema))).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
+    @DisplayName("Large argument lists also count towards validation work")
+    void whenManyArgumentsMustBeCheckedThenLimitValidationWork() {
+        val schema = new StringBuilder("type Query{x(");
+        for (int i = 0; i < 100; i++)
+            schema.append("a%s:Int ".formatted(i));
+        val source = of(schema.append("):Int}").toString());
+        assertThat(validateQuery(of("{" + "x ".repeat(1900) + "}"), source)).isInstanceOf(ObjectValue.class);
+        assertThat(validateQuery(of("{" + "x ".repeat(2100) + "}"), source)).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
+    @DisplayName("Oversized SDL is rejected even when all excess bytes are comments")
+    void whenSchemaExceedsByteLimitThenNoRegistryIsReturned() {
+        assertThat(parseSchema(of("type Query{x:Int}#" + "x".repeat(524288)))).isInstanceOf(ErrorValue.class);
+    }
+
+    static Stream<Arguments> documents() {
+        return Stream.of(
+                arguments("executable", false,
+                        "query Q($v:[Int!]=[2]){x(s:\"\\uD83D\\uDE80\" v:$v) ...on Query{secret}}"),
+                arguments("schema", true, "type Query{patient(id:ID!):String @deprecated(reason:\"new\")}"));
+    }
+
+    @MethodSource("documents")
+    @DisplayName("Truncation cannot conceal a forbidden selection or declaration")
+    @ParameterizedTest(name = "{0}")
+    void whenDocumentIsTruncatedThenRejectEveryIncompletePrefix(String name, boolean schema, String source) {
+        for (int i = 0; i < source.length(); i++) {
+            val prefix = of(source.substring(0, i));
+            assertThat(schema ? parseSchema(prefix) : analyzeQuery(prefix)).as(name).isInstanceOf(ErrorValue.class);
+        }
+        assertThat(schema ? parseSchema(of(source)) : analyzeQuery(of(source))).as(name)
+                .isInstanceOf(ObjectValue.class);
+    }
+
+    @Test
+    @DisplayName("Invalid Java inputs are reported as values")
+    void whenArgumentsAreMissingOrMalformedThenReject() {
+        assertThat(List.of(isExecutable(null), analyzeQuery(null), validateQuery(null, of("")),
+                validateQuery(of(""), null), parseSchema(null), complexity(null, Value.EMPTY_OBJECT),
+                complexity(of(""), null), analyzeQuery(of("{x}#\uD800")))).allMatch(ErrorValue.class::isInstance);
+    }
+}
