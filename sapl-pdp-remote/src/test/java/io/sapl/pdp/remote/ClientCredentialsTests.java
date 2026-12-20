@@ -19,9 +19,12 @@ package io.sapl.pdp.remote;
 
 import static io.sapl.api.pdp.AuthorizationDecision.INDETERMINATE;
 import static io.sapl.api.pdp.AuthorizationDecision.PERMIT;
+import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.http.HttpHeaders.USER_AGENT;
 import static org.springframework.security.oauth2.core.AuthorizationGrantType.CLIENT_CREDENTIALS;
 
 import java.io.IOException;
@@ -89,6 +92,20 @@ class ClientCredentialsTests {
     private static MockResponse grant(int seconds) {
         return json("""
                 {"access_token":"sample","token_type":"Bearer","expires_in":%d}""".formatted(seconds));
+    }
+
+    @Test
+    @DisplayName("The token endpoint and the PDP receive the same client name and version")
+    void whenObtainingTokenAndDecisionThenBothRequestsIdentifyTheClient() throws InterruptedException {
+        grants.enqueue(grant(3600));
+        try (val http = client()) {
+            val decision = http.decideOnce(REQUEST);
+            StepVerifier.create(decision).expectNext(PERMIT).expectComplete().verify(WAIT);
+            val tokenAgent    = requireNonNull(grants.takeRequest(2, SECONDS)).getHeaders().values(USER_AGENT);
+            val decisionAgent = requireNonNull(node.takeRequest(2, SECONDS)).getHeaders().values(USER_AGENT);
+            assertThat(tokenAgent).isEqualTo(decisionAgent).singleElement().asString()
+                    .matches("sapl-pdp-client-java/[0-9][0-9A-Za-z.+-]*");
+        }
     }
 
     @Test

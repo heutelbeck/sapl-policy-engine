@@ -95,6 +95,20 @@ class HttpResponseTests {
     }
 
     @Test
+    @DisplayName("A caller's User-Agent replaces the default on decision streams")
+    void whenCallerSetsUserAgentThenStreamUsesOnlyThatHeader() throws InterruptedException {
+        server.enqueue(response("text/event-stream", EVENT));
+        val transport = HttpClient.create().headers(headers -> headers.set("uSeR-aGeNt", "gateway/2"));
+        try (val custom = RemoteHttpReactivePolicyDecisionPoint.builder().baseUrl(server.url("/").toString())
+                .withHttpClient(transport).allowInsecureTransport().build()) {
+            val decisions = custom.decide(REQUEST);
+            StepVerifier.create(decisions).expectNext(AuthorizationDecision.PERMIT).thenCancel().verify(WAIT);
+            assertThat(server.takeRequest(2, SECONDS)).isNotNull().satisfies(
+                    request -> assertThat(request.getHeaders().values("User-Agent")).containsExactly("gateway/2"));
+        }
+    }
+
+    @Test
     @DisplayName("Every subscriber has its own retry budget")
     void whenTwoSubscribersExhaustRetriesThenBothRetry() {
         for (var i = 0; i < 4; i++) {

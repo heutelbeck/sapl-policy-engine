@@ -23,6 +23,7 @@ import static org.springframework.security.core.authority.AuthorityUtils.createA
 import java.net.URI;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.ClientCredentialsReactiveOAuth2AuthorizedClientProvider;
@@ -67,7 +68,8 @@ final class ClientCredentials {
         val grants    = WebClient.builder().filter((request, next) -> {
                           policy.validate(request.url());
                           return next.exchange(request);
-                      }).filter(SuccessfulResponse.REQUIRED).build();
+                      }).filter(SuccessfulResponse.REQUIRED)
+                .defaultHeader(HttpHeaders.USER_AGENT, ClientUserAgent.value()).build();
         val responses = new WebClientReactiveClientCredentialsTokenResponseClient();
         responses.setWebClient(grants);
         val provider = new ClientCredentialsReactiveOAuth2AuthorizedClientProvider();

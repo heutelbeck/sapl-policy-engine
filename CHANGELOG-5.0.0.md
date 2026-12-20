@@ -19,6 +19,7 @@
 - Bundles can carry extension data that is deployed with each configuration.
 - The SAPL binary format (`application/vnd.sapl.binary`) for RSocket and in `SaplBinaryCodec`, specified in the documentation.
 - The RSocket client keeps a pool of connections: `connections(int)`, `io.sapl.pdp.remote.connections` and `io.sapl.pdp.remote.format`.
+- The Java remote PDP client sends `sapl-pdp-client-java/<version>` as its `User-Agent` on HTTP decision and OAuth2 token requests. A custom `User-Agent` on the supplied HTTP client takes precedence.
 - The Spring Boot starter trusts the certificate of a remote PDP through a Spring SSL bundle, `io.sapl.pdp.remote.ssl-bundle`, on both transports.
 - The retry backoff and the timeout of a remote PDP can be set on both transports: `backoff(Duration, Duration)` and `timeout(Duration)` on the RSocket client, and `io.sapl.pdp.remote.first-backoff`, `max-backoff` and `timeout` in the Spring Boot starter.
 - SAPL Node can limit SSE streams, RSocket connections and streams, and request rates (`io.sapl.node.limits`, metric `sapl.limits.rejections`). All are unbounded by default.

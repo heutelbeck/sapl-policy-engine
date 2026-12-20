@@ -188,8 +188,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             String clientSecret,
             HttpClient httpClient) {
         enforceTransportSecurity(baseUrl, false);
-        client  = WebClient.builder().filter(SuccessfulResponse.REQUIRED).exchangeStrategies(saplExchangeStrategies())
-                .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
+        client  = webClient(httpClient, baseUrl)
                 .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, UTF_8)).build();
         sealing = SubscriptionSealing.REFUSING_SECRETS;
     }
@@ -342,6 +341,12 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      */
     public static RemoteHttpPolicyDecisionPointBuilder builder() {
         return new RemoteHttpPolicyDecisionPointBuilder();
+    }
+
+    private static WebClient.Builder webClient(HttpClient transport, String baseUrl) {
+        val connector = new ReactorClientHttpConnector(transport.headers(ClientUserAgent::setIfAbsent));
+        return WebClient.builder().filter(SuccessfulResponse.REQUIRED).exchangeStrategies(saplExchangeStrategies())
+                .clientConnector(connector).baseUrl(baseUrl);
     }
 
     private static ExchangeStrategies saplExchangeStrategies() {
@@ -641,9 +646,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             val               clientSealing = usePlaintextSubscriptionSecrets
                     ? sealing.withPlaintextSubscriptionSecrets(isEncryptedBaseUrl(baseUrl))
                     : sealing;
-            WebClient.Builder builder       = WebClient.builder().filter(SuccessfulResponse.REQUIRED)
-                    .exchangeStrategies(saplExchangeStrategies())
-                    .clientConnector(new ReactorClientHttpConnector(this.httpClient)).baseUrl(this.baseUrl);
+            WebClient.Builder builder       = webClient(httpClient, baseUrl);
 
             if (this.authenticationCustomizer != null) {
                 builder = authenticationCustomizer.apply(builder);

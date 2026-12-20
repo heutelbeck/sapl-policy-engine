@@ -162,14 +162,16 @@ class RemoteHttpReactivePolicyDecisionPointTests {
             val request  = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
             val decision = client.decideOnce(request);
             StepVerifier.create(decision).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
-            assertUtf8Credentials(server);
+            assertBasicRequest(server);
         }
     }
 
-    private static void assertUtf8Credentials(MockWebServer node) throws InterruptedException {
+    private static void assertBasicRequest(MockWebServer node) throws InterruptedException {
         val expected = Base64.getEncoder().encodeToString("user:caf\u00e9".getBytes(StandardCharsets.UTF_8));
-        assertThat(node.takeRequest(2, TimeUnit.SECONDS)).isNotNull()
-                .extracting(request -> request.getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Basic " + expected);
+        assertThat(node.takeRequest(2, TimeUnit.SECONDS)).isNotNull().satisfies(request -> {
+            assertThat(request.getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Basic " + expected);
+            assertThat(request.getHeaders().values(HttpHeaders.USER_AGENT)).containsExactly(ClientUserAgent.value());
+        });
     }
 
     @Test
@@ -194,7 +196,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
             val response     = constructed.decideOnce(subscription);
             StepVerifier.create(response).expectNext(decision).verifyComplete();
-            assertUtf8Credentials(tlsServer);
+            assertBasicRequest(tlsServer);
         }
     }
 
