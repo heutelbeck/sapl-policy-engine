@@ -114,7 +114,7 @@ class HttpResponseTests {
         for (var i = 0; i < 4; i++) {
             server.enqueue(new MockResponse().setResponseCode(503));
         }
-        client.setFirstBackoffMillis(5);
+        client.setBackoffMillis(5, client.getMaxBackOffMillis());
         client.setMaxRetries(1);
         val decisions = client.decide(REQUEST);
         client.setMaxRetries(0);

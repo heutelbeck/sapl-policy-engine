@@ -95,8 +95,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
         server.start();
         pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(this.server.url("/").toString())
                 .withHttpClient(HttpClient.create()).basicAuth("secret", "key").allowInsecureTransport().build();
-        pdp.setFirstBackoffMillis(100);
-        pdp.setMaxBackOffMillis(200);
+        pdp.setBackoffMillis(100, 200);
         pdp.setTimeoutMillis(30000);
     }
 
@@ -290,8 +289,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
             // self-signed cert.
             val strictPdp = RemotePolicyDecisionPoint.builder().http().baseUrl(tlsServer.url("/").toString())
                     .withHttpClient(HttpClient.create().secure()).basicAuth("secret", "key").build();
-            strictPdp.setFirstBackoffMillis(50);
-            strictPdp.setMaxBackOffMillis(100);
+            strictPdp.setBackoffMillis(50, 100);
             strictPdp.setTimeoutMillis(30000);
 
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
@@ -310,8 +308,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
     void settersAndGetters() {
         val pdpUnderTest = RemotePolicyDecisionPoint.builder().http().baseUrl("http://localhost")
                 .basicAuth("secret", "key").allowInsecureTransport().build();
-        pdpUnderTest.setFirstBackoffMillis(998);
-        pdpUnderTest.setMaxBackOffMillis(1001);
+        pdpUnderTest.setBackoffMillis(998, 1001);
         pdpUnderTest.setTimeoutMillis(997);
         assertThat(pdpUnderTest).satisfies(p -> {
             assertThat(p.getFirstBackoffMillis()).isEqualTo(998);

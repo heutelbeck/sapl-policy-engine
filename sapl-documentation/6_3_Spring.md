@@ -1138,7 +1138,7 @@ spring.ssl.bundle.pem.sapl-pdp:
 
 #### Retries and timeouts
 
-When the server cannot be reached, the client waits before it tries again. The wait starts at `first-backoff` and grows with each further failure up to `max-backoff`. A connection that does not open, or a first decision that does not arrive, within `timeout` yields `INDETERMINATE`. Unset values keep the defaults of the transport: HTTP waits 1 s to 60 s, RSocket 500 ms to 60 s, and both time out after 5 s.
+When the server cannot be reached, the client waits before it tries again. The wait starts at `first-backoff` and grows with each further failure up to `max-backoff`. Set both delays together, each between 1 and 2147483647 ms. The first delay can exceed the default maximum as long as it does not exceed the configured maximum. A connection that does not open, or a first decision that does not arrive, within `timeout` yields `INDETERMINATE`. By default HTTP waits 1 s to 60 s, RSocket 500 ms to 60 s, and both time out after 5 s.
 
 #### Authentication methods
 

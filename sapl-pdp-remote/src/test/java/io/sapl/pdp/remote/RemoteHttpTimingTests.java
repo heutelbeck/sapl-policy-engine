@@ -51,10 +51,9 @@ class RemoteHttpTimingTests {
 
     static Stream<Arguments> invalidSettings() {
         return Stream.of(
-                invalid("first backoff", RemoteHttpReactivePolicyDecisionPoint::setFirstBackoffMillis,
-                        ERROR_INVALID_BACKOFF, -1, 0, 3),
-                invalid("maximum backoff", RemoteHttpReactivePolicyDecisionPoint::setMaxBackOffMillis,
-                        ERROR_INVALID_BACKOFF, -1, 0, 1),
+                invalid("first backoff", (pdp, first) -> pdp.setBackoffMillis(first, 3), ERROR_INVALID_BACKOFF, -1, 0,
+                        4),
+                invalid("maximum backoff", (pdp, max) -> pdp.setBackoffMillis(2, max), ERROR_INVALID_BACKOFF, -1, 0, 1),
                 invalid("timeout", RemoteHttpReactivePolicyDecisionPoint::setTimeoutMillis, ERROR_INVALID_TIMEOUT, -1,
                         0),
                 invalid("inactivity timeout", RemoteHttpReactivePolicyDecisionPoint::setInactivityTimeoutMillis,
@@ -72,15 +71,14 @@ class RemoteHttpTimingTests {
     @DisplayName("An invalid duration is refused without changing the settings")
     void whenDurationIsInvalidThenKeepPreviousSettings(String name,
             ObjIntConsumer<RemoteHttpReactivePolicyDecisionPoint> change, int millis, String error) {
-        client.setFirstBackoffMillis(2);
-        client.setMaxBackOffMillis(2);
+        client.setBackoffMillis(5, 10);
         val timeout    = client.getTimeoutMillis();
         val inactivity = client.getInactivityTimeoutMillis();
 
         assertThatThrownBy(() -> change.accept(client, millis)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(error);
-        assertThat(client).returns(2, RemoteHttpReactivePolicyDecisionPoint::getFirstBackoffMillis)
-                .returns(2, RemoteHttpReactivePolicyDecisionPoint::getMaxBackOffMillis)
+        assertThat(client).returns(5, RemoteHttpReactivePolicyDecisionPoint::getFirstBackoffMillis)
+                .returns(10, RemoteHttpReactivePolicyDecisionPoint::getMaxBackOffMillis)
                 .returns(timeout, RemoteHttpReactivePolicyDecisionPoint::getTimeoutMillis)
                 .returns(inactivity, RemoteHttpReactivePolicyDecisionPoint::getInactivityTimeoutMillis);
     }
@@ -89,9 +87,7 @@ class RemoteHttpTimingTests {
     @ValueSource(ints = { 1, Integer.MAX_VALUE })
     @DisplayName("Both duration limits and equal backoffs are accepted")
     void whenDurationIsAtLimitThenAcceptIt(int millis) {
-        client.setFirstBackoffMillis(1);
-        client.setMaxBackOffMillis(millis);
-        client.setFirstBackoffMillis(millis);
+        client.setBackoffMillis(millis, millis);
         client.setTimeoutMillis(millis);
         client.setInactivityTimeoutMillis(millis);
 

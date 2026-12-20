@@ -188,22 +188,25 @@ class RemotePDPAutoConfigurationTests {
         }
     }
 
-    static Stream<Arguments> transports() {
-        return Stream.of(arguments("http", new String[] { HTTP, ENABLED, HTTPS_HOST, BEARER_TOKEN }),
-                arguments("rsocket", new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN,
-                        "io.sapl.pdp.remote.tls=true" }));
+    static Stream<Arguments> remoteTimings() {
+        val http    = List.of(HTTP, ENABLED, HTTPS_HOST, BEARER_TOKEN);
+        val rsocket = List.of(RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN,
+                "io.sapl.pdp.remote.tls=true");
+        return Stream.of(arguments("http", http, 250, 30_000), arguments("http", http, 61_000, 90_000),
+                arguments("rsocket", rsocket, 250, 30_000));
     }
 
-    @MethodSource("transports")
-    @ParameterizedTest(name = "{0}")
+    @MethodSource("remoteTimings")
+    @ParameterizedTest(name = "{0} with backoff from {2} to {3} ms")
     @DisplayName("the configured backoff and timeout are the ones the remote pdp uses")
-    void whenBackoffAndTimeoutAreConfiguredThenTheRemotePdpUsesThem(String transport, String[] properties) {
-        contextRunner.withPropertyValues(properties)
-                .withPropertyValues("io.sapl.pdp.remote.first-backoff=250ms", "io.sapl.pdp.remote.max-backoff=30s",
-                        "io.sapl.pdp.remote.timeout=2s")
-                .run(context -> assertThat(context.getBean(ReactivePolicyDecisionPoint.class)).extracting(CLIENT)
-                        .extracting("firstBackoffMillis", "maxBackOffMillis", "timeoutMillis")
-                        .containsExactly(250, 30_000, 2_000));
+    void whenBackoffAndTimeoutAreConfiguredThenTheRemotePdpUsesThem(String transport, List<String> properties,
+            int first, int max) {
+        contextRunner.withPropertyValues(properties.toArray(String[]::new))
+                .withPropertyValues("io.sapl.pdp.remote.first-backoff=" + first + "ms",
+                        "io.sapl.pdp.remote.max-backoff=" + max + "ms", "io.sapl.pdp.remote.timeout=2s")
+                .run(context -> assertThat(context).hasNotFailed().getBean(ReactivePolicyDecisionPoint.class)
+                        .extracting(CLIENT).extracting("firstBackoffMillis", "maxBackOffMillis", "timeoutMillis")
+                        .containsExactly(first, max, 2_000));
     }
 
     static Stream<Arguments> rejectedConfigurations() {

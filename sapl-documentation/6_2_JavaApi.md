@@ -211,10 +211,11 @@ import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 
 // HTTP
-ReactivePolicyDecisionPoint httpPdp = RemotePolicyDecisionPoint.builder().http()
+var httpPdp = RemotePolicyDecisionPoint.builder().http()
         .baseUrl("https://localhost:8443")
         .basicAuth("clientKey", "clientSecret")
         .build();
+httpPdp.setBackoffMillis(250, 30_000);
 
 // RSocket (high-throughput binary transport)
 ReactivePolicyDecisionPoint rsocketPdp = RemotePolicyDecisionPoint.builder().rsocket()
@@ -225,6 +226,8 @@ ReactivePolicyDecisionPoint rsocketPdp = RemotePolicyDecisionPoint.builder().rso
 ```
 
 Both examples assume the server has TLS enabled. Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` for authentication. The HTTP builder uses TLS with an `https://` base URL and defaults to `https://localhost:8443`. The RSocket builder enables TLS with `secure()` and defaults to TCP port 7000, matching SAPL Node. Use `port(...)` to select a different port or `socketPath(...)` to connect over a Unix domain socket. The builder also accepts `keepAlive(...)`.
+
+On the HTTP client, `setBackoffMillis(first, max)` sets the initial and maximum retry delays together for new streams. The example sets a first delay of 250 ms and a cap of 30 s before jitter. Both values must be between 1 and 2147483647 ms, and the first must not exceed the maximum. An invalid pair throws `IllegalArgumentException` and leaves both delays unchanged.
 
 Both builders accept `secure(SslContext)` to customize certificate trust. The option `withUnsecureSSL()` disables server certificate verification and leaves the connection vulnerable to impersonation.
 
@@ -290,6 +293,8 @@ By default the embedded PDP is active. To connect to a remote PDP server instead
 | `tls`                | `Boolean` | `true` over TCP, `false` over a Unix domain socket | An explicit value overrides either RSocket default. |
 | `connections`        | `int`     | `1`      | Number of RSocket connections to the server, at least 1.                |
 | `format`             | `String`  | `"auto"` | RSocket data format, `auto`, `binary` or `protobuf`.                    |
+| `first-backoff`      | duration  | `1s` over HTTP, `500ms` over RSocket | Initial retry delay. Set together with `max-backoff`. |
+| `max-backoff`        | duration  | `60s`    | Maximum retry delay. Must be at least `first-backoff`.                  |
 | `key`                | `String`  |          | Client key for basic authentication. Requires `secret`.                 |
 | `secret`             | `String`  |          | Client secret for basic authentication. Requires `key`.                 |
 | `bearerToken`        | `String`  |          | A SAPL API key or bearer token sent as `Authorization: Bearer`.         |

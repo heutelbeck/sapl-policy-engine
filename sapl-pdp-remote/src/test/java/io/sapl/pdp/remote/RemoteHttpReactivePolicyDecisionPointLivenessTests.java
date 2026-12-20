@@ -84,8 +84,7 @@ class RemoteHttpReactivePolicyDecisionPointLivenessTests {
         serverThread.start();
         val pdp = RemotePolicyDecisionPoint.builder().http().baseUrl("http://127.0.0.1:" + server.getLocalPort())
                 .withHttpClient(HttpClient.create()).basicAuth("key", "secret").allowInsecureTransport().build();
-        pdp.setFirstBackoffMillis(100);
-        pdp.setMaxBackOffMillis(200);
+        pdp.setBackoffMillis(100, 200);
         // Generous first-element budget so a slow CI connection setup cannot
         // preempt the initial decision with an INDETERMINATE timeout. Only
         // consumed when the stream is genuinely silent.

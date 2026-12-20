@@ -64,8 +64,7 @@ class RemoteHttpReactivePolicyDecisionPointUnsendableSubscriptionTests {
         node.start();
         pdp = RemotePolicyDecisionPoint.builder().http().baseUrl(node.url("/").toString())
                 .withHttpClient(HttpClient.create()).allowInsecureTransport().build();
-        pdp.setFirstBackoffMillis(50);
-        pdp.setMaxBackOffMillis(100);
+        pdp.setBackoffMillis(50, 100);
     }
 
     @AfterEach

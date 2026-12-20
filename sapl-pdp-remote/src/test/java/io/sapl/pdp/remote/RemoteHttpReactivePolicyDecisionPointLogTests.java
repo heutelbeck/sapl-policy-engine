@@ -110,8 +110,7 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
             builder.basicAuth("user", "pass");
         }
         client = builder.build();
-        client.setFirstBackoffMillis(50);
-        client.setMaxBackOffMillis(100);
+        client.setBackoffMillis(50, 100);
         client.setTimeoutMillis(2000);
         return client;
     }

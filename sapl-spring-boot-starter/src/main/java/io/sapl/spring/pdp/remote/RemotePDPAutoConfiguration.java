@@ -123,8 +123,8 @@ public class RemotePDPAutoConfiguration {
         }
         val pdp = builder.build();
         if (configuration.getFirstBackoff() != null) {
-            pdp.setFirstBackoffMillis((int) configuration.getFirstBackoff().toMillis());
-            pdp.setMaxBackOffMillis((int) configuration.getMaxBackoff().toMillis());
+            pdp.setBackoffMillis((int) configuration.getFirstBackoff().toMillis(),
+                    (int) configuration.getMaxBackoff().toMillis());
         }
         if (configuration.getTimeout() != null) {
             pdp.setTimeoutMillis((int) configuration.getTimeout().toMillis());

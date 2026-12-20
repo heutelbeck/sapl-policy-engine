@@ -27,7 +27,6 @@ import static reactor.core.publisher.Mono.delay;
 
 import java.io.Serial;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -134,7 +133,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private final WebClient           client;
     private final SubscriptionSealing sealing;
 
-    private final AtomicReference<Backoff> backoff = new AtomicReference<>(new Backoff(1000, 60_000));
+    private volatile Backoff backoff = new Backoff(1000, 60_000);
 
     @Setter
     @Getter
@@ -204,17 +203,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * @return the first backoff in milliseconds
      */
     public int getFirstBackoffMillis() {
-        return backoff.get().first();
-    }
-
-    /**
-     * Sets the delay before the first retry. Raise the maximum first if needed.
-     *
-     * @param millis the first backoff in milliseconds
-     * @throws IllegalArgumentException if the delay is below 1 ms or exceeds the maximum
-     */
-    public void setFirstBackoffMillis(int millis) {
-        backoff.updateAndGet(current -> new Backoff(millis, current.maximum()));
+        return backoff.first();
     }
 
     /**
@@ -223,17 +212,18 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      * @return the maximum backoff in milliseconds
      */
     public int getMaxBackOffMillis() {
-        return backoff.get().maximum();
+        return backoff.maximum();
     }
 
     /**
-     * Sets the maximum retry delay. Reduce the initial delay before setting a lower maximum.
+     * Sets both retry delays for new streams. Invalid settings leave both delays unchanged.
      *
-     * @param millis the maximum backoff in milliseconds
-     * @throws IllegalArgumentException if the delay is less than the first backoff
+     * @param first the delay before the first retry in milliseconds
+     * @param max the maximum retry delay in milliseconds
+     * @throws IllegalArgumentException if the first delay is below 1 ms or exceeds the maximum
      */
-    public void setMaxBackOffMillis(int millis) {
-        backoff.updateAndGet(current -> new Backoff(current.first(), millis));
+    public void setBackoffMillis(int first, int max) {
+        backoff = new Backoff(first, max);
     }
 
     /**
@@ -392,7 +382,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
     private <T> Flux<T> stream(String path, Class<T> type, Object sealed, Supplier<T> fallback) {
         val limit  = maxRetries;
-        val delays = backoff.get();
+        val delays = backoff;
         return defer(() -> {
             val consecutiveFailures = new AtomicLong();
             val retry               = RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, delays.first(),
