@@ -38,6 +38,7 @@ import java.security.PrivateKey;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
@@ -85,6 +86,70 @@ class BundleBuilderTests {
 
     private static BundleSecurityPolicy developmentPolicy;
     private static BundleSecurityPolicy signedPolicy;
+
+    @Nested
+    @DisplayName("Only readable bundles may be published")
+    class Publication {
+
+        @ParameterizedTest(name = "PDP secrets {0}")
+        @ValueSource(strings = { "[]", "1", "null" })
+        @DisplayName("PDP secrets must be an object before sealing")
+        void whenSecretsAreNotAnObjectThenRejectPublication(String json) {
+            val key = SecretSealing.generateRecipientKey("recipient").toPublicJWK();
+            assertUnpublished(
+                    BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withSecrets(json).sealSecretsWith(key));
+        }
+
+        @Test
+        @DisplayName("Presealed PDP secrets must also be an object")
+        void whenSealedSecretsAreAnArrayThenRejectPublication() {
+            assertUnpublished(BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withSealedSecrets("[]")
+                    .withSealingRecipient("recipient"));
+        }
+
+        @Test
+        @DisplayName("The selected document count limit applies at publication")
+        void whenPolicyCountExceedsConfigurationLimitThenRejectPublication() {
+            assertUnpublished(BundleBuilder.create().withPdpJson("""
+                    {"compilerOptions":{"maxPolicyDocuments":1}}""").withPolicy("p", "policy \"p\" permit")
+                    .withPolicy("q", "policy \"q\" deny"));
+        }
+
+        @Test
+        @DisplayName("The size of policy documents is checked before any bundle bytes are written")
+        void whenPolicyBytesExceedConfigurationLimitThenRejectPublication() {
+            val text   = new StringBuilder("policy \"access\" permit /*");
+            val random = new Random(23);
+            for (var i = 0; i < 1024 * 1024; i++) {
+                text.append((char) ('a' + random.nextInt(26)));
+            }
+            assertUnpublished(BundleBuilder.create().withPdpJson("""
+                    {"compilerOptions":{"maxTotalSizeMegabytes":1}}""").withPolicy("access", text + "*/"));
+        }
+
+        @Test
+        @DisplayName("Archive entry counts include the manifest and pdp.json")
+        void whenManifestExceedsEntryLimitThenRejectPublication() {
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON);
+            for (int i = 0; i < BundleParser.MAX_ENTRY_COUNT - 1; i++) {
+                builder.withExtension("store" + i, "0");
+            }
+            assertUnpublished(builder);
+        }
+
+        @Test
+        @DisplayName("A bundle exceeding the reader's compression ratio is never written")
+        void whenArchiveExceedsCompressionLimitThenRejectPublication() {
+            assertUnpublished(BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("store",
+                    "\"" + "a".repeat(200_000) + "\""));
+        }
+
+        private static void assertUnpublished(BundleBuilder builder) {
+            val output = new ByteArrayOutputStream();
+            assertThatThrownBy(() -> builder.writeTo(output)).isInstanceOf(PDPConfigurationException.class);
+            assertThat(output.size()).isZero();
+        }
+    }
 
     @BeforeAll
     static void setupKeys() throws NoSuchAlgorithmException {

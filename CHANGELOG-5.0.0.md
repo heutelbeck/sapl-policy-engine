@@ -193,6 +193,7 @@
 
 ## Fixes and improvements
 
+- Bundle loading rejects inconsistent ZIP directories, symbolic link entries and invalid UTF-8. Stream limits use the actual archive length. Publishing checks the PDP secrets object, document limits, entry count, size and compression ratio before writing.
 - Remote bundle sources log only URL origins, ignore child URLs with credentials and reject base URLs with a query, fragment or unusable port. Realm indexes and bundles keep separate ETags.
 - A malformed realm index or one with missing, invalid or duplicate PDP ids leaves existing bindings and the accepted sequence unchanged. Signing rejects headers over 20,000 UTF-16 code units.
 - Invalid manifests and incomplete recipient headers produce configuration errors without exposing parser input.
