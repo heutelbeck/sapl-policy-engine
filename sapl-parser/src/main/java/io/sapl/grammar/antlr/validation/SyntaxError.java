@@ -55,13 +55,13 @@ public record SyntaxError(String code, SourcePosition start, SourcePosition end,
         return new SyntaxError(code, SourcePosition.START, end, message, false);
     }
 
-    static SyntaxError at(Problem problem, SourcePosition start, SourcePosition end) {
-        return new SyntaxError(problem.code(), start, end, problem.message());
-    }
-
     @Override
     public String toString() {
         return hasPosition ? ERROR_SYNTAX.formatted(start.line(), start.column(), message) : message;
+    }
+
+    static SyntaxError at(Problem problem, SourcePosition start, SourcePosition end) {
+        return new SyntaxError(problem.code(), start, end, problem.message());
     }
 
 }

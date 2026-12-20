@@ -48,13 +48,12 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
-
 import lombok.val;
 
 @DisplayName("PDPConfigurationLoader")
 class PDPConfigurationLoaderTests {
 
-    private static final long MAX_PDP_JSON_BYTES = 1024L * 1024L * 1024L;
+    private static final long MAX_PDP_JSON_BYTES = PDPConfigurationLoader.MAX_PDP_JSON_SIZE_MEBIBYTES * 1024L * 1024L;
 
     @TempDir
     Path tempDir;
@@ -89,8 +88,8 @@ class PDPConfigurationLoaderTests {
     }
 
     @ParameterizedTest(name = "the name \"{0}\"")
-    @DisplayName("a variable in pdp.json with the empty name or a reserved name rejects the configuration")
     @ValueSource(strings = { "", "subject", "@" })
+    @DisplayName("a variable in pdp.json with the empty name or a reserved name rejects the configuration")
     void whenVariableNameIsEmptyOrReservedThenThrows(String name) throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
                 {"variables": {"%s": 1}}""".formatted(name));
@@ -470,8 +469,6 @@ class PDPConfigurationLoaderTests {
                         PDPConfigurationLoader.ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM.formatted(1)));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("a bundle whose pdp.json holds an invalid compiler option is not loaded")
     @ValueSource(strings = { """
             { "maxPolicyDocuments": 0 }""", """
             { "maxPolicyDocuments": 2.9 }""", """
@@ -479,6 +476,8 @@ class PDPConfigurationLoaderTests {
             { "indexing": "BOGUS" }""", """
             { "lowLatencyMode": "yes" }""", """
             { "indexng": "AUTO" }""" })
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a bundle whose pdp.json holds an invalid compiler option is not loaded")
     void whenCompilerOptionIsInvalidThenBundleIsRejected(String compilerOptions) {
         val pdpJson       = """
                 { "compilerOptions": %s }""".formatted(compilerOptions);
@@ -608,9 +607,9 @@ class PDPConfigurationLoaderTests {
     }
 
     @ParameterizedTest(name = "variable {0}")
+    @DisplayName("a number in the variables of pdp.json is kept exactly as written")
     @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
             "123456789012345678901234567890", "1E+30" })
-    @DisplayName("a number in the variables of pdp.json is kept exactly as written")
     void whenPdpJsonVariableIsNumberThenValueIsExact(String literal) {
         val config = PDPConfigurationLoader.loadFromContent("""
                 {

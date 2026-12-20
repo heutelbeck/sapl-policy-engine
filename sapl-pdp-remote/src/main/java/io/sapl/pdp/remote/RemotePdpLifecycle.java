@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.remote;
 
+import static reactor.core.publisher.Sinks.empty;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import reactor.core.publisher.Flux;
@@ -30,7 +32,7 @@ import reactor.core.publisher.Sinks;
 final class RemotePdpLifecycle {
 
     private final AtomicBoolean     closed   = new AtomicBoolean();
-    private final Sinks.Empty<Void> shutdown = Sinks.empty();
+    private final Sinks.Empty<Void> shutdown = empty();
 
     <T> Flux<T> untilClosed(Flux<T> stream) {
         return Flux.defer(() -> closed.get() ? Flux.empty() : stream.takeUntilOther(shutdown.asMono()));

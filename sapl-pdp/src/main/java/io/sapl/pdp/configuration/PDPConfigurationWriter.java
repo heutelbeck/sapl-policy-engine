@@ -20,6 +20,8 @@ package io.sapl.pdp.configuration;
 import static io.sapl.api.model.ValueJsonMarshaller.toJsonNode;
 import static io.sapl.api.model.ValueJsonMarshaller.toJsonString;
 import static io.sapl.secrets.ValueSealer.hasSealedShape;
+import static java.lang.String.format;
+import static tools.jackson.databind.json.JsonMapper.builder;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -48,7 +50,7 @@ public class PDPConfigurationWriter {
 
     static final String ERROR_VARIABLE_JSON_INVALID = "The value of variable '%s' must be exactly one JSON value.";
 
-    private static final JsonMapper MAPPER = JsonMapper.builder()
+    private static final JsonMapper MAPPER = builder()
             .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
             .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
@@ -84,6 +86,8 @@ public class PDPConfigurationWriter {
      * @param pdpJson the configuration document
      * @param requiredExtensions the extension names
      * @return the JSON document with the sorted extension names
+     * @throws JacksonException if the document cannot be parsed
+     * @throws ClassCastException if the JSON value is not an object
      */
     public static String withRequiredExtensions(String pdpJson, Set<String> requiredExtensions) {
         val configuration = (ObjectNode) MAPPER.readTree(pdpJson);
@@ -96,7 +100,7 @@ public class PDPConfigurationWriter {
         files.put("pdp.json", writePdpJson(configuration));
         val documents = configuration.saplDocuments().stream().sorted().toList();
         for (var i = 0; i < documents.size(); i++) {
-            files.put(String.format(Locale.ROOT, "document-%05d.sapl", i), documents.get(i));
+            files.put(format(Locale.ROOT, "document-%05d.sapl", i), documents.get(i));
         }
         configuration.extensions().forEach((name, value) -> files
                 .put(ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.EXTENSION_SUFFIX, toJsonString(value)));

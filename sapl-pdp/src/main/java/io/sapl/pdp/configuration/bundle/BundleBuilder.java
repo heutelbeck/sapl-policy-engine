@@ -20,6 +20,8 @@ package io.sapl.pdp.configuration.bundle;
 import static io.sapl.pdp.SaplBuildInfo.version;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
 import static io.sapl.pdp.configuration.ExtensionFiles.valueOf;
+import static io.sapl.pdp.configuration.PDPConfigurationWriter.withRequiredExtensions;
+import static io.sapl.pdp.configuration.PDPConfigurationWriter.writePdpJson;
 import static io.sapl.pdp.configuration.bundle.BundleParser.requireAllowedEntry;
 import static io.sapl.pdp.configuration.bundle.BundleParser.validateEntryName;
 
@@ -31,7 +33,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PrivateKey;
 import java.util.*;
-import java.util.Arrays;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -47,13 +48,10 @@ import io.sapl.pdp.configuration.ConfigurationIds;
 import io.sapl.pdp.configuration.ExtensionFiles;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.PDPConfigurationLoader;
-import io.sapl.pdp.configuration.PDPConfigurationWriter;
 import io.sapl.pdp.configuration.source.BundlePDPConfigurationSource;
 import io.sapl.secrets.SecretSealingException;
 import io.sapl.secrets.ValueSealer;
-
 import lombok.val;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
@@ -235,7 +233,7 @@ public final class BundleBuilder {
      * @return this builder for method chaining
      */
     public BundleBuilder withCombiningAlgorithm(CombiningAlgorithm algorithm) {
-        this.pdpJson = PDPConfigurationWriter.writePdpJson(algorithm);
+        this.pdpJson = writePdpJson(algorithm);
         return this;
     }
 
@@ -255,7 +253,7 @@ public final class BundleBuilder {
      * @throws IllegalArgumentException if a variable does not contain exactly one JSON value
      */
     public BundleBuilder withConfiguration(CombiningAlgorithm algorithm, Map<String, String> variables) {
-        this.pdpJson = PDPConfigurationWriter.writePdpJson(algorithm, variables);
+        this.pdpJson = writePdpJson(algorithm, variables);
         return this;
     }
 
@@ -590,29 +588,6 @@ public final class BundleBuilder {
         return this;
     }
 
-    private static void validateExtensionName(String name) {
-        if (name == null || !SLUG.matcher(name).matches()) {
-            throw new IllegalArgumentException(ERROR_EXTENSION_NAME_NOT_SLUG.formatted(name));
-        }
-    }
-
-    private static void requireValidEntryName(String name) {
-        try {
-            validateEntryName(name, SOURCE_BUILDER);
-            requireAllowedEntry(name, SOURCE_BUILDER);
-        } catch (PDPConfigurationException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_ENTRY_NAME.formatted(name), e);
-        }
-    }
-
-    private static String extensionFileName(String name) {
-        return ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.EXTENSION_SUFFIX;
-    }
-
-    private static String sealedExtensionSecretsFileName(String name) {
-        return ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX;
-    }
-
     /**
      * A built bundle together with the manifest that was written into it.
      *
@@ -735,6 +710,38 @@ public final class BundleBuilder {
         }
     }
 
+    /**
+     * Checks if this builder is configured to sign the bundle.
+     *
+     * @return true if signing is enabled
+     */
+    public boolean isSigned() {
+        return signingKey != null;
+    }
+
+    private static void validateExtensionName(String name) {
+        if (name == null || !SLUG.matcher(name).matches()) {
+            throw new IllegalArgumentException(ERROR_EXTENSION_NAME_NOT_SLUG.formatted(name));
+        }
+    }
+
+    private static void requireValidEntryName(String name) {
+        try {
+            validateEntryName(name, SOURCE_BUILDER);
+            requireAllowedEntry(name, SOURCE_BUILDER);
+        } catch (PDPConfigurationException e) {
+            throw new IllegalArgumentException(ERROR_INVALID_ENTRY_NAME.formatted(name), e);
+        }
+    }
+
+    private static String extensionFileName(String name) {
+        return ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.EXTENSION_SUFFIX;
+    }
+
+    private static String sealedExtensionSecretsFileName(String name) {
+        return ExtensionFiles.EXTENSION_PREFIX + name + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX;
+    }
+
     private TreeMap<String, String> assembleFiles(String resolvedPdpJson) {
         val allFiles = new TreeMap<String, String>();
 
@@ -839,15 +846,6 @@ public final class BundleBuilder {
                 || ExtensionFiles.isSealedExtensionSecretsFile(fileName);
     }
 
-    /**
-     * Checks if this builder is configured to sign the bundle.
-     *
-     * @return true if signing is enabled
-     */
-    public boolean isSigned() {
-        return signingKey != null;
-    }
-
     private void writeEntry(ZipOutputStream zipStream, String name, String content) throws IOException {
         val entry = new ZipEntry(name);
         zipStream.putNextEntry(entry);
@@ -859,7 +857,7 @@ public final class BundleBuilder {
         if (additionalRequiredExtensions.isEmpty()) {
             return pdpJson;
         }
-        return PDPConfigurationWriter.withRequiredExtensions(pdpJson, requiredExtensions);
+        return withRequiredExtensions(pdpJson, requiredExtensions);
     }
 
     private PDPConfiguration validatePdpJson() {

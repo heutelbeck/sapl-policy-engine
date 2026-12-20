@@ -17,6 +17,23 @@
  */
 package io.sapl.functions.libraries;
 
+import static graphql.language.AstPrinter.printAstCompact;
+import static io.sapl.api.model.Value.error;
+import static io.sapl.api.model.Value.of;
+import static io.sapl.api.model.Value.ofArray;
+import static java.lang.Math.clamp;
+import static java.lang.Math.max;
+import static java.math.BigDecimal.valueOf;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Map.entry;
+import static java.util.Objects.requireNonNullElse;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
+
 import graphql.language.*;
 import graphql.language.BooleanValue;
 import graphql.language.NullValue;
@@ -26,8 +43,11 @@ import graphql.schema.GraphQLSchema;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.SchemaGenerator;
 import graphql.schema.idl.SchemaParser;
+import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.schema.idl.errors.SchemaProblem;
 import graphql.validation.Validator;
+import org.jspecify.annotations.Nullable;
+
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.*;
@@ -36,16 +56,9 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.*;
-
 /**
  * GraphQL query parsing and analysis for authorization policies.
- * <p/>
+ * <p>
  * Provides query inspection capabilities including field analysis, complexity
  * calculation, and security metrics for
  * authorization decisions based on GraphQL query characteristics.
@@ -270,9 +283,9 @@ public class GraphQLFunctionLibrary {
      */
     public static final int DEPTH_COMPLEXITY_FACTOR = 2;
 
-    private static final int     MAX_QUERY_SIZE_BYTES  = 512 * 1024;
+    static final int             MAX_QUERY_SIZE_BYTES  = 512 * 1024;
     private static final int     MAX_SCHEMA_CACHE_SIZE = 20;
-    private static final int     MAX_SCHEMA_SIZE_BYTES = 512 * 1024;
+    static final int             MAX_SCHEMA_SIZE_BYTES = 512 * 1024;
     private static final float   CACHE_LOAD_FACTOR     = 0.75f;
     private static final boolean CACHE_ACCESS_ORDER    = true;
 
@@ -377,10 +390,8 @@ public class GraphQLFunctionLibrary {
 
     /**
      * Parses and validates a GraphQL query against a schema.
-     * <p/>
-     * Returns a object containing all security metrics and validation
-     * results. Parsing and validation
-     * happen in a single pass for optimal performance.
+     * <p>
+     * Reports validation errors or the security metrics of all operations.
      *
      * @param query
      * the GraphQL query string to parse and analyze
@@ -407,9 +418,15 @@ public class GraphQLFunctionLibrary {
             ```
             """, schema = RETURNS_PARSED_QUERY)
     public static Value validateQuery(TextValue query, TextValue schema) {
+        if (exceedsSizeLimit(query.value(), MAX_QUERY_SIZE_BYTES)) {
+            return querySizeError();
+        }
         try {
-            requireQueryWithinBounds(query.value());
-            val document      = new Parser().parseDocument(query.value());
+            val document = new Parser().parseDocument(query.value());
+            if (exceedsSizeLimit(schema.value(), MAX_SCHEMA_SIZE_BYTES)) {
+                return createErrorResult(
+                        ERROR_QUERY_PARSE_FAILED.formatted(ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES)));
+            }
             val graphQLSchema = parseSchemaWithCache(schema.value());
 
             val result = ObjectValue.builder();
@@ -417,11 +434,11 @@ public class GraphQLFunctionLibrary {
             val validationErrors = new Validator().validateDocument(graphQLSchema, document, Locale.ENGLISH);
             val isValid          = validationErrors.isEmpty();
 
-            result.put(FIELD_VALID, Value.of(isValid));
+            result.put(FIELD_VALID, of(isValid));
 
             if (!isValid) {
                 val errors = ArrayValue.builder();
-                validationErrors.forEach(error -> errors.add(Value.of(error.getMessage())));
+                validationErrors.forEach(error -> errors.add(of(error.getMessage())));
                 result.put(FIELD_ERRORS, errors.build());
                 addEmptyDefaults(result, false);
                 return result.build();
@@ -441,7 +458,7 @@ public class GraphQLFunctionLibrary {
 
     /**
      * Parses a GraphQL query without schema validation.
-     * <p/>
+     * <p>
      * Returns the same metrics as validateQuery() except for
      * validation results. Use this when you need
      * query analysis but don't have the schema available or want to analyze
@@ -468,12 +485,14 @@ public class GraphQLFunctionLibrary {
             ```
             """, schema = RETURNS_PARSED_QUERY)
     public static Value analyzeQuery(TextValue query) {
+        if (exceedsSizeLimit(query.value(), MAX_QUERY_SIZE_BYTES)) {
+            return querySizeError();
+        }
         try {
-            requireQueryWithinBounds(query.value());
             val document = new Parser().parseDocument(query.value());
             val result   = ObjectValue.builder();
 
-            result.put(FIELD_VALID, Value.of(true));
+            result.put(FIELD_VALID, of(true));
 
             return analyzeDocument(document, result);
 
@@ -484,7 +503,7 @@ public class GraphQLFunctionLibrary {
 
     /**
      * Calculates weighted complexity for a parsed query.
-     * <p/>
+     * <p>
      * Applies custom weights to fields based on their expected resource cost. Each
      * field can be assigned a custom
      * weight. Fields not specified in the weights object receive a default weight
@@ -522,30 +541,26 @@ public class GraphQLFunctionLibrary {
 
         val depth = parsed.get(FIELD_DEPTH) instanceof NumberValue(var number) ? number : BigDecimal.ONE;
         if (!isValidCost(depth)) {
-            return Value.error(ERROR_INVALID_DEPTH);
+            return error(ERROR_INVALID_DEPTH);
         }
 
-        var total = depth.multiply(BigDecimal.valueOf(DEPTH_COMPLEXITY_FACTOR));
+        var total = depth.multiply(valueOf(DEPTH_COMPLEXITY_FACTOR));
         for (val field : fields) {
             if (field instanceof TextValue(var name)) {
                 val weight = fieldWeights.get(name) instanceof NumberValue(var number) ? number : BigDecimal.ONE;
                 if (!isValidCost(weight)) {
-                    return Value.error(ERROR_INVALID_FIELD_WEIGHT, name);
+                    return error(ERROR_INVALID_FIELD_WEIGHT, name);
                 }
                 total = total.add(weight);
             }
         }
-        val result = Value.of(total);
-        return result instanceof ErrorValue ? Value.error(ERROR_COMPLEXITY_OUT_OF_RANGE) : result;
-    }
-
-    private static boolean isValidCost(BigDecimal cost) {
-        return cost.signum() >= 0 && (cost.scale() <= 0 || cost.stripTrailingZeros().scale() <= 0);
+        val result = of(total);
+        return result instanceof ErrorValue ? error(ERROR_COMPLEXITY_OUT_OF_RANGE) : result;
     }
 
     /**
      * Parses and validates a GraphQL schema definition.
-     * <p/>
+     * <p>
      * Returns an object indicating validity and containing the schema AST
      * representation.
      *
@@ -577,29 +592,32 @@ public class GraphQLFunctionLibrary {
             }
             """)
     public static Value parseSchema(TextValue schema) {
+        val schemaString = schema.value();
+        if (exceedsSizeLimit(schemaString, MAX_SCHEMA_SIZE_BYTES)) {
+            return invalidSchema(ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES));
+        }
         try {
-            val schemaString = schema.value();
-            requireSchemaWithinBounds(schemaString);
             val schemaParser           = new SchemaParser();
             val typeDefinitionRegistry = schemaParser.parse(schemaString);
 
             val result = ObjectValue.builder();
-            result.put(FIELD_VALID, Value.of(true));
+            result.put(FIELD_VALID, of(true));
             result.put(FIELD_AST, buildSchemaAst(typeDefinitionRegistry));
 
             return result.build();
 
         } catch (SchemaProblem | IllegalArgumentException exception) {
-            val result = ObjectValue.builder();
-            result.put(FIELD_VALID, Value.of(false));
-            result.put(FIELD_AST, ObjectValue.builder().build());
-
-            val errors = ArrayValue.builder();
-            errors.add(Value.of(exception.getMessage()));
-            result.put(FIELD_ERRORS, errors.build());
-
-            return result.build();
+            return invalidSchema(exception.getMessage());
         }
+    }
+
+    private static ObjectValue invalidSchema(String message) {
+        return ObjectValue.builder().put(FIELD_VALID, Value.FALSE).put(FIELD_AST, Value.EMPTY_OBJECT)
+                .put(FIELD_ERRORS, ofArray(of(message))).build();
+    }
+
+    private static boolean isValidCost(BigDecimal cost) {
+        return cost.signum() >= 0 && (cost.scale() <= 0 || cost.stripTrailingZeros().scale() <= 0);
     }
 
     /**
@@ -610,21 +628,21 @@ public class GraphQLFunctionLibrary {
      *
      * @return ObjectValue representing the schema structure
      */
-    private static ObjectValue buildSchemaAst(graphql.schema.idl.TypeDefinitionRegistry typeDefinitionRegistry) {
+    private static ObjectValue buildSchemaAst(TypeDefinitionRegistry typeDefinitionRegistry) {
         val astNode    = ObjectValue.builder();
         val typesArray = ArrayValue.builder();
 
         typeDefinitionRegistry.types().values().forEach(typeDef -> {
             val typeNode = ObjectValue.builder();
-            typeNode.put(FIELD_KIND, Value.of(typeDef.getClass().getSimpleName()));
-            typeNode.put(FIELD_NAME, Value.of(typeDef.getName()));
+            typeNode.put(FIELD_KIND, of(typeDef.getClass().getSimpleName()));
+            typeNode.put(FIELD_NAME, of(typeDef.getName()));
             typesArray.add(typeNode.build());
         });
 
         typeDefinitionRegistry.scalars().values().forEach(scalarDef -> {
             val typeNode = ObjectValue.builder();
-            typeNode.put(FIELD_KIND, Value.of(scalarDef.getClass().getSimpleName()));
-            typeNode.put(FIELD_NAME, Value.of(scalarDef.getName()));
+            typeNode.put(FIELD_KIND, of(scalarDef.getClass().getSimpleName()));
+            typeNode.put(FIELD_NAME, of(scalarDef.getName()));
             typesArray.add(typeNode.build());
         });
 
@@ -633,7 +651,7 @@ public class GraphQLFunctionLibrary {
         val directivesArray = ArrayValue.builder();
         typeDefinitionRegistry.getDirectiveDefinitions().values().forEach(directiveDef -> {
             val directiveNode = ObjectValue.builder();
-            directiveNode.put(FIELD_NAME, Value.of(directiveDef.getName()));
+            directiveNode.put(FIELD_NAME, of(directiveDef.getName()));
             directivesArray.add(directiveNode.build());
         });
         astNode.put(FIELD_DIRECTIVES, directivesArray.build());
@@ -670,7 +688,7 @@ public class GraphQLFunctionLibrary {
                               case MUTATION     -> OPERATION_MUTATION;
                               case SUBSCRIPTION -> OPERATION_SUBSCRIPTION;
                               };
-        metrics.operationName = Objects.requireNonNullElse(firstOperation.getName(), "");
+        metrics.operationName = requireNonNullElse(firstOperation.getName(), "");
         metrics.variables     = extractVariablesFromOperation(firstOperation, metrics);
 
         val fragments   = document.getDefinitionsOfType(FragmentDefinition.class);
@@ -679,7 +697,7 @@ public class GraphQLFunctionLibrary {
             definitions.put(fragment.getName(), fragment);
         }
         val inspection = new QueryInspection(metrics, definitions);
-        for (OperationDefinition operation : operations) {
+        for (val operation : operations) {
             val error = inspection.inspect(operation.getSelectionSet());
             if (error != null) {
                 return createErrorResult(ERROR_QUERY_PARSE_FAILED.formatted(error.message()),
@@ -704,24 +722,26 @@ public class GraphQLFunctionLibrary {
     private record FragmentSummary(OutputPosition start, OutputPosition end, int depth, int rootFields) {}
 
     private static final class SelectionFrame {
-        private final Iterator<?>    selections;
-        private final String         fragmentName;
-        private final OutputPosition start;
-        private int                  depth = 1;
-        private int                  rootFields;
+        private final Iterator<?>              selections;
+        private final @Nullable String         fragmentName;
+        private final @Nullable OutputPosition start;
+        private int                            depth = 1;
+        private int                            rootFields;
 
         private SelectionFrame(SelectionSet selectionSet) {
             this(selectionSet, null, null);
         }
 
-        private SelectionFrame(SelectionSet selectionSet, String fragmentName, OutputPosition start) {
+        private SelectionFrame(SelectionSet selectionSet,
+                @Nullable String fragmentName,
+                @Nullable OutputPosition start) {
             this.selections   = selectionSet.getSelections().iterator();
             this.fragmentName = fragmentName;
             this.start        = start;
         }
 
         private void includeSpread(int fragmentDepth, int fragmentRootFields) {
-            depth       = Math.max(depth, fragmentDepth);
+            depth       = max(depth, fragmentDepth);
             rootFields += fragmentRootFields;
         }
     }
@@ -744,7 +764,7 @@ public class GraphQLFunctionLibrary {
                     metrics.aliasCount, expandedBytes);
         }
 
-        private ErrorValue inspect(SelectionSet selectionSet) {
+        private @Nullable ErrorValue inspect(SelectionSet selectionSet) {
             stack.push(new SelectionFrame(selectionSet));
             while (!stack.isEmpty()) {
                 val frame = stack.peek();
@@ -798,35 +818,34 @@ public class GraphQLFunctionLibrary {
                         new FragmentSummary(frame.start, position(), frame.depth, frame.rootFields));
                 stack.peek().includeSpread(frame.depth, frame.rootFields);
             } else if (stack.isEmpty()) {
-                metrics.depth           = Math.clamp(frame.depth, metrics.depth, DEFAULT_MAX_DEPTH);
+                metrics.depth           = clamp(frame.depth, metrics.depth, DEFAULT_MAX_DEPTH);
                 metrics.rootFieldCount += frame.rootFields;
             } else {
                 val parent = stack.peek();
-                parent.depth = Math.max(parent.depth, frame.depth + 1);
+                parent.depth = max(parent.depth, frame.depth + 1);
             }
         }
 
-        private ErrorValue inspectSpread(String name, SelectionFrame parent) {
+        private @Nullable ErrorValue inspectSpread(String name, SelectionFrame parent) {
             val definition = definitions.get(name);
             if (definition == null) {
-                return Value.error(ERROR_UNKNOWN_FRAGMENT, name);
+                return error(ERROR_UNKNOWN_FRAGMENT, name);
             }
             if (active.contains(name)) {
                 metrics.hasCircularFragments = true;
-                return Value.error(ERROR_CIRCULAR_FRAGMENT, name);
+                return error(ERROR_CIRCULAR_FRAGMENT, name);
             }
 
             // Charge the compact body at every spread, including the cost of transitive spreads.
             val summary = summaries.get(name);
             val start   = position();
             if (summary == null) {
-                expandedBytes += AstPrinter.printAstCompact(definition.getSelectionSet())
-                        .getBytes(StandardCharsets.UTF_8).length;
+                expandedBytes += printAstCompact(definition.getSelectionSet()).getBytes(UTF_8).length;
             } else {
                 expandedBytes += summary.end.bytes - summary.start.bytes;
             }
             if (expandedBytes > MAX_QUERY_SIZE_BYTES) {
-                return Value.error(ERROR_FRAGMENT_EXPANSION_TOO_LARGE, MAX_QUERY_SIZE_BYTES);
+                return error(ERROR_FRAGMENT_EXPANSION_TOO_LARGE, MAX_QUERY_SIZE_BYTES);
             }
 
             if (summary == null) {
@@ -843,7 +862,7 @@ public class GraphQLFunctionLibrary {
         }
 
         private static <T> void repeatRange(List<T> output, int start, int end) {
-            for (int i = start; i < end; i++) {
+            for (var i = start; i < end; i++) {
                 output.add(output.get(i));
             }
         }
@@ -859,13 +878,14 @@ public class GraphQLFunctionLibrary {
      * the metrics accumulator
      */
     private static void processFieldArguments(Field field, QueryMetrics metrics) {
-        if (field.getArguments() == null || field.getArguments().isEmpty()) {
-            return; // No arguments
+        val arguments = field.getArguments();
+        if (arguments == null || arguments.isEmpty()) {
+            return;
         }
 
         val fieldArgs = ObjectValue.builder();
 
-        for (Argument argument : field.getArguments()) {
+        for (val argument : arguments) {
             val argName  = argument.getName();
             val argValue = argument.getValue();
 
@@ -877,7 +897,7 @@ public class GraphQLFunctionLibrary {
             }
         }
 
-        metrics.arguments.add(Map.entry(field.getName(), fieldArgs.build()));
+        metrics.arguments.add(entry(field.getName(), fieldArgs.build()));
     }
 
     /**
@@ -890,15 +910,14 @@ public class GraphQLFunctionLibrary {
      * the metrics accumulator
      */
     private static void processDirectivesContainer(DirectivesContainer<?> container, QueryMetrics metrics) {
-        if (container.getDirectives() == null || container.getDirectives().isEmpty()) {
-            return; // No directives
+        val directives = container.getDirectives();
+        if (directives == null || directives.isEmpty()) {
+            return;
         }
 
-        val directives = container.getDirectives();
-
-        for (Directive directive : directives) {
+        for (val directive : directives) {
             val directiveNode = ObjectValue.builder();
-            directiveNode.put(FIELD_NAME, Value.of(directive.getName()));
+            directiveNode.put(FIELD_NAME, of(directive.getName()));
 
             val argsNode = ObjectValue.builder();
             if (directive.getArguments() != null) {
@@ -918,7 +937,7 @@ public class GraphQLFunctionLibrary {
             extractFieldsFromSelectionSet(fragment.getSelectionSet(), fragmentFields);
 
             val fragmentInfo = ObjectValue.builder();
-            fragmentInfo.put(FIELD_TYPE_NAME, Value.of(typeName));
+            fragmentInfo.put(FIELD_TYPE_NAME, of(typeName));
             fragmentInfo.put(FIELD_FIELDS, arrayFrom(fragmentFields));
             metrics.fragments.put(fragment.getName(), fragmentInfo.build());
             metrics.types.add(typeName);
@@ -935,7 +954,7 @@ public class GraphQLFunctionLibrary {
      */
     private static void extractFieldsFromSelectionSet(SelectionSet selectionSet, List<String> accumulator) {
         if (selectionSet == null) {
-            return; // Null selection set
+            return;
         }
 
         for (Selection<?> selection : selectionSet.getSelections()) {
@@ -962,7 +981,7 @@ public class GraphQLFunctionLibrary {
 
     /**
      * Detects circular references in fragment definitions in a single linear pass.
-     * <p/>
+     * <p>
      * Performs an iterative depth-first search with WHITE/GRAY/BLACK colouring over
      * the fragment-spread graph. A fully explored fragment is marked BLACK and
      * never
@@ -1093,15 +1112,14 @@ public class GraphQLFunctionLibrary {
      */
     private static Value convertGraphQLValueToValue(graphql.language.Value<?> value, QueryMetrics metrics) {
         return switch (value) {
-        case IntValue intValue                        ->
-            metrics.checkedNumber(Value.of(new BigDecimal(intValue.getValue())));
-        case FloatValue floatValue                    -> metrics.checkedNumber(Value.of(floatValue.getValue()));
+        case IntValue intValue                        -> metrics.checkedNumber(of(new BigDecimal(intValue.getValue())));
+        case FloatValue floatValue                    -> metrics.checkedNumber(of(floatValue.getValue()));
         case StringValue stringValue                  -> {
             val string = stringValue.getValue();
-            yield string != null ? Value.of(string) : Value.NULL;
+            yield string != null ? of(string) : Value.NULL;
         }
-        case BooleanValue booleanValue                -> Value.of(booleanValue.isValue());
-        case EnumValue enumValue                      -> Value.of(enumValue.getName());
+        case BooleanValue booleanValue                -> of(booleanValue.isValue());
+        case EnumValue enumValue                      -> of(enumValue.getName());
         case NullValue ignored                        -> Value.NULL;
         case graphql.language.ArrayValue arrayValue   -> {
             val array = ArrayValue.builder();
@@ -1116,10 +1134,10 @@ public class GraphQLFunctionLibrary {
         }
         case VariableReference variableRef            -> {
             val varObject = ObjectValue.builder();
-            varObject.put(VARIABLE_MARKER, Value.of(variableRef.getName()));
+            varObject.put(VARIABLE_MARKER, of(variableRef.getName()));
             yield varObject.build();
         }
-        default                                       -> Value.of(value.toString());
+        default                                       -> of(value.toString());
         };
     }
 
@@ -1162,31 +1180,31 @@ public class GraphQLFunctionLibrary {
      * whether analysis found a fragment cycle
      */
     private static void addEmptyDefaults(ObjectValue.Builder result, boolean circularFragments) {
-        result.put(FIELD_OPERATION, Value.of(OPERATION_QUERY));
-        result.put(FIELD_DEPTH, Value.of(0));
-        result.put(FIELD_FIELD_COUNT, Value.of(0));
-        result.put(FIELD_COMPLEXITY, Value.of(0));
+        result.put(FIELD_OPERATION, of(OPERATION_QUERY));
+        result.put(FIELD_DEPTH, of(0));
+        result.put(FIELD_FIELD_COUNT, of(0));
+        result.put(FIELD_COMPLEXITY, of(0));
 
         result.put(FIELD_FIELDS, ArrayValue.builder().build());
 
         val security = ObjectValue.builder();
-        security.put(FIELD_ALIAS_COUNT, Value.of(0));
-        security.put(FIELD_ROOT_FIELD_COUNT, Value.of(0));
-        security.put(FIELD_BATCHING_SCORE, Value.of(0));
-        security.put(FIELD_MAX_PAGINATION_LIMIT, Value.of(0));
-        security.put(FIELD_HAS_CIRCULAR_FRAGMENTS, Value.of(circularFragments));
-        security.put(FIELD_IS_INTROSPECTION, Value.of(false));
-        security.put(FIELD_DIRECTIVE_COUNT, Value.of(0));
-        security.put(FIELD_DIRECTIVES_PER_FIELD, Value.of(0.0));
+        security.put(FIELD_ALIAS_COUNT, of(0));
+        security.put(FIELD_ROOT_FIELD_COUNT, of(0));
+        security.put(FIELD_BATCHING_SCORE, of(0));
+        security.put(FIELD_MAX_PAGINATION_LIMIT, of(0));
+        security.put(FIELD_HAS_CIRCULAR_FRAGMENTS, of(circularFragments));
+        security.put(FIELD_IS_INTROSPECTION, of(false));
+        security.put(FIELD_DIRECTIVE_COUNT, of(0));
+        security.put(FIELD_DIRECTIVES_PER_FIELD, of(0.0));
         result.put(FIELD_SECURITY, security.build());
 
         val ast = ObjectValue.builder();
-        ast.put(FIELD_OPERATION_NAME, Value.of(""));
+        ast.put(FIELD_OPERATION_NAME, of(""));
         ast.put(FIELD_TYPES, ArrayValue.builder().build());
         ast.put(FIELD_DIRECTIVES, ArrayValue.builder().build());
         ast.put(FIELD_VARIABLES, ObjectValue.builder().build());
         ast.put(FIELD_FRAGMENTS, ObjectValue.builder().build());
-        ast.put(FIELD_FRAGMENT_COUNT, Value.of(0));
+        ast.put(FIELD_FRAGMENT_COUNT, of(0));
         ast.put(FIELD_ARGUMENTS, ObjectValue.builder().build());
         result.put(FIELD_AST, ast.build());
     }
@@ -1205,9 +1223,9 @@ public class GraphQLFunctionLibrary {
 
     private static Value createErrorResult(String errorMessage, boolean circularFragments) {
         val result = ObjectValue.builder();
-        result.put(FIELD_VALID, Value.of(false));
+        result.put(FIELD_VALID, of(false));
         val errors = ArrayValue.builder();
-        errors.add(Value.of(errorMessage));
+        errors.add(of(errorMessage));
         result.put(FIELD_ERRORS, errors.build());
         addEmptyDefaults(result, circularFragments);
         return result.build();
@@ -1236,13 +1254,8 @@ public class GraphQLFunctionLibrary {
      * the schema definition string
      *
      * @return executable GraphQLSchema
-     *
-     * @throws IllegalArgumentException
-     * if schema exceeds maximum size
      */
     private static GraphQLSchema parseSchemaWithCache(String schemaString) {
-        requireSchemaWithinBounds(schemaString);
-
         val cacheKey = computeSchemaHash(schemaString);
         return SCHEMA_CACHE.computeIfAbsent(cacheKey, key -> {
             val schemaParser           = new SchemaParser();
@@ -1259,7 +1272,7 @@ public class GraphQLFunctionLibrary {
     private static String computeSchemaHash(String schemaString) {
         try {
             val digest    = MessageDigest.getInstance("SHA-256");
-            val hashBytes = digest.digest(schemaString.getBytes(StandardCharsets.UTF_8));
+            val hashBytes = digest.digest(schemaString.getBytes(UTF_8));
             return HexFormat.of().formatHex(hashBytes);
         } catch (NoSuchAlgorithmException exception) {
             // SHA-256 is guaranteed to be available
@@ -1267,16 +1280,13 @@ public class GraphQLFunctionLibrary {
         }
     }
 
-    private static void requireQueryWithinBounds(String query) {
-        if (query.getBytes(StandardCharsets.UTF_8).length > MAX_QUERY_SIZE_BYTES) {
-            throw new IllegalArgumentException(ERROR_QUERY_TOO_LARGE.formatted(MAX_QUERY_SIZE_BYTES));
-        }
+    private static boolean exceedsSizeLimit(String text, int limit) {
+        return text.getBytes(UTF_8).length > limit;
     }
 
-    private static void requireSchemaWithinBounds(String schema) {
-        if (schema.getBytes(StandardCharsets.UTF_8).length > MAX_SCHEMA_SIZE_BYTES) {
-            throw new IllegalArgumentException(ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES));
-        }
+    private static Value querySizeError() {
+        return createErrorResult(
+                ERROR_QUERY_PARSE_FAILED.formatted(ERROR_QUERY_TOO_LARGE.formatted(MAX_QUERY_SIZE_BYTES)));
     }
 
     /**
@@ -1289,7 +1299,7 @@ public class GraphQLFunctionLibrary {
      */
     private static ArrayValue arrayFrom(List<String> items) {
         val array = ArrayValue.builder();
-        items.forEach(item -> array.add(Value.of(item)));
+        items.forEach(item -> array.add(of(item)));
         return array.build();
     }
 
@@ -1298,22 +1308,22 @@ public class GraphQLFunctionLibrary {
      * single-pass traversal. Provides methods
      * to update metrics and populate the final result object.
      */
-    private static class QueryMetrics {
-        String                               operation            = OPERATION_QUERY;
-        String                               operationName        = "";
-        List<String>                         fields               = new ArrayList<>();
-        int                                  depth                = 0;
-        ObjectValue                          variables            = ObjectValue.builder().build();
-        Set<String>                          types                = new HashSet<>();
-        List<ObjectValue>                    directivesList       = new ArrayList<>();
-        ObjectValue.Builder                  fragments            = ObjectValue.builder();
-        int                                  aliasCount           = 0;
-        int                                  rootFieldCount       = 0;
-        long                                 maxPaginationLimit   = 0;
-        List<Map.Entry<String, ObjectValue>> arguments            = new ArrayList<>();
-        int                                  fragmentCount        = 0;
-        boolean                              hasCircularFragments = false;
-        ErrorValue                           numberError          = null;
+    private static final class QueryMetrics {
+        private final List<String>                         fields         = new ArrayList<>();
+        private final Set<String>                          types          = new HashSet<>();
+        private final List<ObjectValue>                    directivesList = new ArrayList<>();
+        private final ObjectValue.Builder                  fragments      = ObjectValue.builder();
+        private final List<Map.Entry<String, ObjectValue>> arguments      = new ArrayList<>();
+        private String                                     operation;
+        private String                                     operationName;
+        private ObjectValue                                variables;
+        private int                                        depth;
+        private int                                        aliasCount;
+        private int                                        rootFieldCount;
+        private long                                       maxPaginationLimit;
+        private int                                        fragmentCount;
+        private boolean                                    hasCircularFragments;
+        private @Nullable ErrorValue                       numberError;
 
         /**
          * Keeps the first error of a number the value model cannot hold.
@@ -1323,7 +1333,7 @@ public class GraphQLFunctionLibrary {
          *
          * @return the argument
          */
-        Value checkedNumber(Value number) {
+        private Value checkedNumber(Value number) {
             if (numberError == null && number instanceof ErrorValue error) {
                 numberError = error;
             }
@@ -1336,8 +1346,8 @@ public class GraphQLFunctionLibrary {
          * @param limit
          * the pagination limit value
          */
-        void updateMaxPaginationLimit(long limit) {
-            maxPaginationLimit = Math.max(maxPaginationLimit, limit);
+        private void updateMaxPaginationLimit(long limit) {
+            maxPaginationLimit = max(maxPaginationLimit, limit);
         }
 
         /**
@@ -1349,7 +1359,7 @@ public class GraphQLFunctionLibrary {
          * @param result
          * the result object builder to populate
          */
-        void populateResult(ObjectValue.Builder result) {
+        private void populateResult(ObjectValue.Builder result) {
             populateCommonFields(result);
             populateSecurityMetrics(result);
             populateAstDetails(result);
@@ -1363,11 +1373,11 @@ public class GraphQLFunctionLibrary {
          */
         private void populateCommonFields(ObjectValue.Builder result) {
             val fieldCount = fields.size();
-            result.put(FIELD_OPERATION, Value.of(operation));
+            result.put(FIELD_OPERATION, of(operation));
             result.put(FIELD_FIELDS, arrayFrom(fields));
-            result.put(FIELD_FIELD_COUNT, Value.of(fieldCount));
-            result.put(FIELD_DEPTH, Value.of(depth));
-            result.put(FIELD_COMPLEXITY, Value.of(fieldCount + ((long) depth * DEPTH_COMPLEXITY_FACTOR)));
+            result.put(FIELD_FIELD_COUNT, of(fieldCount));
+            result.put(FIELD_DEPTH, of(depth));
+            result.put(FIELD_COMPLEXITY, of(fieldCount + ((long) depth * DEPTH_COMPLEXITY_FACTOR)));
         }
 
         /**
@@ -1381,17 +1391,15 @@ public class GraphQLFunctionLibrary {
             val directiveCount = directivesList.size();
             val security       = ObjectValue.builder();
 
-            security.put(FIELD_ALIAS_COUNT, Value.of(aliasCount));
-            security.put(FIELD_ROOT_FIELD_COUNT, Value.of(rootFieldCount));
-            security.put(FIELD_BATCHING_SCORE,
-                    Value.of((long) aliasCount * BATCHING_SCORE_MULTIPLIER + rootFieldCount));
-            security.put(FIELD_MAX_PAGINATION_LIMIT, Value.of(maxPaginationLimit));
-            security.put(FIELD_HAS_CIRCULAR_FRAGMENTS, Value.of(hasCircularFragments));
+            security.put(FIELD_ALIAS_COUNT, of(aliasCount));
+            security.put(FIELD_ROOT_FIELD_COUNT, of(rootFieldCount));
+            security.put(FIELD_BATCHING_SCORE, of((long) aliasCount * BATCHING_SCORE_MULTIPLIER + rootFieldCount));
+            security.put(FIELD_MAX_PAGINATION_LIMIT, of(maxPaginationLimit));
+            security.put(FIELD_HAS_CIRCULAR_FRAGMENTS, of(hasCircularFragments));
             security.put(FIELD_IS_INTROSPECTION,
-                    Value.of(fields.stream().anyMatch(field -> field.startsWith(INTROSPECTION_PREFIX))));
-            security.put(FIELD_DIRECTIVE_COUNT, Value.of(directiveCount));
-            security.put(FIELD_DIRECTIVES_PER_FIELD,
-                    Value.of(fieldCount > 0 ? (double) directiveCount / fieldCount : 0.0));
+                    of(fields.stream().anyMatch(field -> field.startsWith(INTROSPECTION_PREFIX))));
+            security.put(FIELD_DIRECTIVE_COUNT, of(directiveCount));
+            security.put(FIELD_DIRECTIVES_PER_FIELD, of(fieldCount > 0 ? (double) directiveCount / fieldCount : 0.0));
 
             result.put(FIELD_SECURITY, security.build());
         }
@@ -1405,14 +1413,14 @@ public class GraphQLFunctionLibrary {
         private void populateAstDetails(ObjectValue.Builder result) {
             val ast = ObjectValue.builder();
 
-            ast.put(FIELD_OPERATION_NAME, Value.of(operationName));
+            ast.put(FIELD_OPERATION_NAME, of(operationName));
             ast.put(FIELD_TYPES, arrayFrom(new ArrayList<>(types)));
             ast.put(FIELD_VARIABLES, variables);
             val fieldArguments = ObjectValue.builder();
             arguments.forEach(entry -> fieldArguments.put(entry.getKey(), entry.getValue()));
             ast.put(FIELD_ARGUMENTS, fieldArguments.build());
             ast.put(FIELD_FRAGMENTS, fragments.build());
-            ast.put(FIELD_FRAGMENT_COUNT, Value.of(fragmentCount));
+            ast.put(FIELD_FRAGMENT_COUNT, of(fragmentCount));
 
             val directivesArray = ArrayValue.builder();
             directivesList.forEach(directivesArray::add);

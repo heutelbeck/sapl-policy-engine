@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration.bundle;
 
+import static io.sapl.pdp.configuration.ConfigurationIds.fileHash;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
@@ -28,9 +30,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import io.sapl.pdp.SaplBuildInfo;
 import io.sapl.pdp.configuration.ConfigurationIds;
-
 import lombok.val;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -185,6 +185,7 @@ public record BundleManifest(
      * the content to hash
      *
      * @return the hash in "sha256:base64" format
+     * @throws IllegalStateException if SHA-256 is unavailable
      */
     public static String computeHash(String content) {
         return computeHash(content.getBytes(StandardCharsets.UTF_8));
@@ -197,9 +198,10 @@ public record BundleManifest(
      * the bytes to hash
      *
      * @return the hash in "sha256:base64" format
+     * @throws IllegalStateException if SHA-256 is unavailable
      */
     public static String computeHash(byte[] bytes) {
-        return ConfigurationIds.fileHash(bytes);
+        return fileHash(bytes);
     }
 
     /**
@@ -211,6 +213,7 @@ public record BundleManifest(
      * </p>
      *
      * @return canonical JSON bytes
+     * @throws IllegalStateException if the manifest cannot be serialized
      */
     public byte[] toCanonicalBytes() {
         return toCanonicalBytes(this);
@@ -223,6 +226,7 @@ public record BundleManifest(
      * the manifest to serialize
      *
      * @return canonical JSON bytes
+     * @throws IllegalStateException if the manifest cannot be serialized
      */
     public static byte[] toCanonicalBytes(BundleManifest manifest) {
         try {
@@ -243,20 +247,10 @@ public record BundleManifest(
     }
 
     /**
-     * Creates a copy of this manifest with the given signature.
-     *
-     * @param newSignature the signature block
-     * @return manifest with the signature
-     */
-    BundleManifest withSignature(Signature newSignature) {
-        return new BundleManifest(version, hashAlgorithm, created, configurationId, attribution, audience, files,
-                newSignature);
-    }
-
-    /**
      * Serializes this manifest to JSON.
      *
      * @return JSON string
+     * @throws IllegalStateException if the manifest cannot be serialized
      */
     public String toJson() {
         try {
@@ -288,6 +282,17 @@ public record BundleManifest(
         }
         validate(manifest);
         return manifest;
+    }
+
+    /**
+     * Creates a copy of this manifest with the given signature.
+     *
+     * @param newSignature the signature block
+     * @return manifest with the signature
+     */
+    BundleManifest withSignature(Signature newSignature) {
+        return new BundleManifest(version, hashAlgorithm, created, configurationId, attribution, audience, files,
+                newSignature);
     }
 
     static JsonNode attributionOfText(String attributionTag) {

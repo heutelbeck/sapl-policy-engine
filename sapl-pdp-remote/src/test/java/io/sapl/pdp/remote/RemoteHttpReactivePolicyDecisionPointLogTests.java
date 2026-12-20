@@ -17,17 +17,18 @@
  */
 package io.sapl.pdp.remote;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.stream.Stream;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.api.pdp.AuthorizationDecision;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import lombok.val;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,17 +36,25 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import lombok.val;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
 import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
 
-import java.io.IOException;
-import java.time.Duration;
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-
+@Isolated
+@DisplayName("HTTP decision diagnostics")
 class RemoteHttpReactivePolicyDecisionPointLogTests {
 
     private static final String SUBJECT      = "subject";
@@ -54,10 +63,13 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
     private static final String SECRET_VALUE = "TOP_SECRET_CREDENTIAL_12345";
     private static final String AUTH_SECRET  = "my-secret-api-key-67890";
 
-    private MockWebServer               server;
-    private ListAppender<ILoggingEvent> logAppender;
-    private Logger                      pdpLogger;
-    private Logger                      retryLogger;
+    private MockWebServer                         server;
+    private ListAppender<ILoggingEvent>           logAppender;
+    private Logger                                pdpLogger;
+    private Logger                                retryLogger;
+    private Level                                 previousPdpLevel;
+    private Level                                 previousRetryLevel;
+    private RemoteHttpReactivePolicyDecisionPoint client;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -66,40 +78,42 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
 
         logAppender = new ListAppender<>();
         logAppender.start();
-        pdpLogger = (Logger) LoggerFactory.getLogger(RemoteHttpReactivePolicyDecisionPoint.class);
+        pdpLogger        = (Logger) LoggerFactory.getLogger(RemoteHttpReactivePolicyDecisionPoint.class);
+        previousPdpLevel = pdpLogger.getLevel();
         pdpLogger.addAppender(logAppender);
         pdpLogger.setLevel(Level.WARN);
-        retryLogger = (Logger) LoggerFactory.getLogger(RemotePdpRetry.class);
+        retryLogger        = (Logger) LoggerFactory.getLogger(RemotePdpRetry.class);
+        previousRetryLevel = retryLogger.getLevel();
         retryLogger.addAppender(logAppender);
         retryLogger.setLevel(Level.WARN);
     }
 
     @AfterEach
     void tearDown() throws IOException {
+        if (client != null) {
+            client.close();
+        }
         pdpLogger.detachAppender(logAppender);
-        pdpLogger.setLevel(null);
+        pdpLogger.setLevel(previousPdpLevel);
         retryLogger.detachAppender(logAppender);
-        retryLogger.setLevel(null);
+        retryLogger.setLevel(previousRetryLevel);
         logAppender.stop();
         server.shutdown();
     }
 
-    private RemoteHttpReactivePolicyDecisionPoint createPdpWithBasicAuth(String key, String secret) {
-        val p = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
-                .withHttpClient(HttpClient.create()).basicAuth(key, secret).allowInsecureTransport().build();
-        p.setFirstBackoffMillis(50);
-        p.setMaxBackOffMillis(100);
-        p.setTimeoutMillis(2000);
-        return p;
-    }
-
-    private RemoteHttpReactivePolicyDecisionPoint createPdpWithApiKey(String apiKey) {
-        val p = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
-                .withHttpClient(HttpClient.create()).apiKey(apiKey).allowInsecureTransport().build();
-        p.setFirstBackoffMillis(50);
-        p.setMaxBackOffMillis(100);
-        p.setTimeoutMillis(2000);
-        return p;
+    private RemoteHttpReactivePolicyDecisionPoint createClient(boolean useApiKey) {
+        val builder = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
+                .withHttpClient(HttpClient.create()).allowInsecureTransport();
+        if (useApiKey) {
+            builder.apiKey(AUTH_SECRET);
+        } else {
+            builder.basicAuth("user", "pass");
+        }
+        client = builder.build();
+        client.setFirstBackoffMillis(50);
+        client.setMaxBackOffMillis(100);
+        client.setTimeoutMillis(2000);
+        return client;
     }
 
     private List<String> allLogMessages() {
@@ -114,74 +128,41 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
         @Timeout(10)
         @DisplayName("An invalid secret cannot disclose its error text through request logs")
         void whenSecretCannotBeEncodedThenErrorLogOmitsItsContents() {
-            val pdp     = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
+            client = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
                     .withHttpClient(HttpClient.create()).allowInsecureTransport().usePlaintextSubscriptionSecrets()
                     .build();
             val secrets = ObjectValue.builder().put("key", Value.error(SECRET_VALUE)).build();
             val request = new AuthorizationSubscription(Value.of(SUBJECT), Value.of(ACTION), Value.of(RESOURCE),
                     Value.UNDEFINED, secrets);
 
-            StepVerifier.create(pdp.decideOnce(request)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .verifyComplete();
+            val decision = client.decideOnce(request);
+            StepVerifier.create(decision).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
 
-            assertThat(logAppender.list).filteredOn(event -> event.getLevel() == Level.ERROR).singleElement()
-                    .satisfies(event -> {
-                        assertThat(event.getFormattedMessage()).doesNotContain(SECRET_VALUE);
-                        assertThat(event.getThrowableProxy()).isNull();
-                    });
+            assertThat(logAppender.list).filteredOn(event -> event.getLevel() == Level.ERROR).singleElement().satisfies(
+                    event -> assertThat(event.getFormattedMessage()).doesNotContain(SECRET_VALUE),
+                    event -> assertThat(event.getThrowableProxy()).isNull());
         }
 
-        @Test
+        private static Stream<Arguments> sensitiveInputs() {
+            return Stream.of(arguments("subscription", false, SECRET_VALUE, "", SECRET_VALUE),
+                    arguments("API key", true, SUBJECT, "", AUTH_SECRET),
+                    arguments("response body", false, SUBJECT, "E".repeat(1000), "E".repeat(1000)));
+        }
+
         @Timeout(10)
-        @DisplayName("Subscription containing secrets does not appear in log output (REQ-LOG-1/SECRETS-2)")
-        void whenSubscriptionHasSecretsThenSecretsNotInLogs() {
-            val pdp = createPdpWithBasicAuth("user", "pass");
-            server.enqueue(new MockResponse().setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR.value()));
+        @MethodSource("sensitiveInputs")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Request failures keep credentials, subscription data and response bodies out of logs")
+        void whenRequestFailsThenLogsOmitSensitiveText(String source, boolean useApiKey, String subject, String body,
+                String sensitiveText) {
+            val pdp = createClient(useApiKey);
+            server.enqueue(new MockResponse().setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR.value()).setBody(body));
+            val subscription = AuthorizationSubscription.of(subject, ACTION, RESOURCE);
+            val decision     = pdp.decideOnce(subscription);
 
-            val subscription = AuthorizationSubscription.of(SECRET_VALUE, ACTION, RESOURCE);
+            StepVerifier.create(decision).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
 
-            StepVerifier.create(pdp.decideOnce(subscription)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .verifyComplete();
-
-            assertThat(allLogMessages()).noneMatch(msg -> msg.contains(SECRET_VALUE));
-        }
-
-        @Test
-        @Timeout(5)
-        @DisplayName("Auth credentials are not present in log output (REQ-LOG-2/AUTH-3)")
-        void whenAuthConfiguredThenCredentialsNotInLogs() {
-            val pdp = createPdpWithApiKey(AUTH_SECRET);
-            server.enqueue(new MockResponse().setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR.value()));
-
-            val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
-
-            StepVerifier.create(pdp.decideOnce(subscription)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .verifyComplete();
-
-            assertThat(allLogMessages()).noneMatch(msg -> msg.contains(AUTH_SECRET));
-        }
-    }
-
-    @Nested
-    @DisplayName("Error body truncation")
-    class ErrorBodyTruncation {
-
-        @Test
-        @Timeout(5)
-        @DisplayName("Long error response body does not appear in full in log output (REQ-LOG-3)")
-        void whenPdpReturnsErrorThenResponseBodyTruncatedInLog() {
-            val pdp      = createPdpWithBasicAuth("user", "pass");
-            val longBody = "E".repeat(1000);
-            server.enqueue(
-                    new MockResponse().setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR.value()).setBody(longBody));
-
-            val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
-
-            StepVerifier.create(pdp.decideOnce(subscription)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .verifyComplete();
-
-            assertThat(allLogMessages()).as("Full error body should not appear in log output")
-                    .noneMatch(msg -> msg.contains(longBody));
+            assertThat(allLogMessages()).isNotEmpty().noneMatch(message -> message.contains(sensitiveText));
         }
     }
 
@@ -191,9 +172,9 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
 
         @Test
         @Timeout(30)
-        @DisplayName("Repeated stream failures escalate log level from WARN to ERROR (REQ-STREAM-4)")
+        @DisplayName("Repeated stream failures escalate log level from WARN to ERROR")
         void whenRepeatedStreamFailuresThenLogEscalatesWarnToError() {
-            val pdp = createPdpWithBasicAuth("user", "pass");
+            val pdp = createClient(false);
             pdp.setMaxRetries(6);
 
             for (var i = 0; i < 7; i++) {
@@ -202,15 +183,13 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
 
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
 
-            StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.INDETERMINATE).verifyError();
+            val decisions = pdp.decide(subscription);
+            StepVerifier.create(decisions).expectNext(AuthorizationDecision.INDETERMINATE).verifyError();
 
             Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
                 val reconnectLogs = logAppender.list.stream()
                         .filter(e -> e.getFormattedMessage().contains("reconnecting")).toList();
-                val warnCount     = reconnectLogs.stream().filter(e -> e.getLevel() == Level.WARN).count();
-                val errorCount    = reconnectLogs.stream().filter(e -> e.getLevel() == Level.ERROR).count();
-                assertThat(warnCount).as("First retries should be WARN").isGreaterThan(0);
-                assertThat(errorCount).as("Later retries should escalate to ERROR").isGreaterThan(0);
+                assertThat(reconnectLogs).extracting(ILoggingEvent::getLevel).contains(Level.WARN, Level.ERROR);
             });
         }
 
@@ -218,7 +197,7 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
         @Timeout(10)
         @DisplayName("a 401 auth error keeps the decision stream alive and is retried, logged loudly each attempt")
         void whenAuthErrorThenRetriedAndStreamStaysAlive() {
-            val pdp = createPdpWithBasicAuth("user", "pass");
+            val pdp = createClient(false);
             pdp.setMaxRetries(3);
 
             for (var i = 0; i < 4; i++) {
@@ -226,11 +205,9 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
             }
 
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
-            // The stream ends only because the explicit maxRetries bound is reached, not
-            // because a
-            // permanent auth error is treated as terminal. In production maxRetries is
-            // unbounded.
-            StepVerifier.create(pdp.decide(subscription)).expectNext(AuthorizationDecision.INDETERMINATE).verifyError();
+            // The explicit retry limit ends a stream that would otherwise keep retrying.
+            val decisions = pdp.decide(subscription);
+            StepVerifier.create(decisions).expectNext(AuthorizationDecision.INDETERMINATE).verifyError();
 
             val authErrorLogs = logAppender.list.stream().filter(e -> e.getLevel() == Level.ERROR)
                     .filter(e -> e.getFormattedMessage().contains("PDP authentication failed")).toList();

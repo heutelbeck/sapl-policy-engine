@@ -17,19 +17,20 @@
  */
 package io.sapl.pdp.configuration;
 
+import static io.sapl.pdp.configuration.PDPConfigurationWriter.filesOf;
+import static java.nio.ByteBuffer.allocate;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.security.MessageDigest.getInstance;
+import static java.util.Base64.getEncoder;
+import static java.util.HexFormat.of;
 
-import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
 
 import io.sapl.api.pdp.configuration.PDPConfiguration;
-
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -70,15 +71,10 @@ public class ConfigurationIds {
      *
      * @param configuration the configuration before unsealing
      * @return the derived id with the label {@code embedded}
+     * @throws IllegalStateException if SHA-256 is unavailable
      */
     public static String deriveEmbedded(PDPConfiguration configuration) {
-        return deriveFromFiles("embedded", PDPConfigurationWriter.filesOf(configuration));
-    }
-
-    static String deriveFromFiles(String label, Map<String, String> files) {
-        val hashes = new HashMap<String, byte[]>();
-        files.forEach((name, content) -> hashes.put(name, fileHash(content.getBytes(UTF_8)).getBytes(UTF_8)));
-        return derive(label, hashes);
+        return deriveFromFiles("embedded", filesOf(configuration));
     }
 
     /**
@@ -86,9 +82,10 @@ public class ConfigurationIds {
      *
      * @param content the file bytes
      * @return the SHA-256 digest in padded Base64 with the prefix {@code sha256:}
+     * @throws IllegalStateException if SHA-256 is unavailable
      */
     public static String fileHash(byte[] content) {
-        return "sha256:" + Base64.getEncoder().encodeToString(sha256().digest(content));
+        return "sha256:" + getEncoder().encodeToString(sha256().digest(content));
     }
 
     /**
@@ -99,6 +96,7 @@ public class ConfigurationIds {
      * {@code dir:policies}
      * @param namedContents relative file names to UTF-8 bytes of manifest hash texts
      * @return the derived configuration id
+     * @throws IllegalStateException if SHA-256 is unavailable
      */
     public static String derive(String label, Map<String, byte[]> namedContents) {
         return label + "@" + contentHash16(namedContents);
@@ -110,6 +108,7 @@ public class ConfigurationIds {
      *
      * @param namedContents relative file names to UTF-8 bytes of manifest hash texts
      * @return the first 16 lowercase hex characters of the SHA-256 digest
+     * @throws IllegalStateException if SHA-256 is unavailable
      */
     public static String contentHash16(Map<String, byte[]> namedContents) {
         val sorted = new TreeMap<>(namedContents);
@@ -121,7 +120,7 @@ public class ConfigurationIds {
             digest.update(lengthPrefix(entry.getValue().length));
             digest.update(entry.getValue());
         }
-        return HexFormat.of().formatHex(digest.digest()).substring(0, HASH_PREFIX_CHARS);
+        return of().formatHex(digest.digest()).substring(0, HASH_PREFIX_CHARS);
     }
 
     /**
@@ -157,13 +156,19 @@ public class ConfigurationIds {
         }
     }
 
+    static String deriveFromFiles(String label, Map<String, String> files) {
+        val hashes = new HashMap<String, byte[]>();
+        files.forEach((name, content) -> hashes.put(name, fileHash(content.getBytes(UTF_8)).getBytes(UTF_8)));
+        return derive(label, hashes);
+    }
+
     private static byte[] lengthPrefix(long length) {
-        return ByteBuffer.allocate(Long.BYTES).putLong(length).array();
+        return allocate(Long.BYTES).putLong(length).array();
     }
 
     private static MessageDigest sha256() {
         try {
-            return MessageDigest.getInstance(HASH_ALGORITHM);
+            return getInstance(HASH_ALGORITHM);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(ERROR_HASH_ALGORITHM_NOT_AVAILABLE.formatted(HASH_ALGORITHM), e);
         }

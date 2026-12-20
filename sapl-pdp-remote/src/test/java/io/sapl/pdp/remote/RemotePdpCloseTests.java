@@ -23,11 +23,11 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.rsocket.RSocket;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import io.rsocket.RSocket;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -78,20 +78,24 @@ class RemotePdpCloseTests {
         try (val server = new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(503));
             server.start();
-            val client = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
-                    .allowInsecureTransport().build();
-            StepVerifier.create(client.decide(REQUEST)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .then(client::close).expectComplete().verify(PATIENCE);
-            assertClosed(client);
-            assertThat(server.getRequestCount()).isOne();
+            try (val client = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
+                    .allowInsecureTransport().build()) {
+                val decisions = client.decide(REQUEST);
+                StepVerifier.create(decisions).expectNext(AuthorizationDecision.INDETERMINATE).then(client::close)
+                        .expectComplete().verify(PATIENCE);
+                assertClosed(client);
+                assertThat(server.getRequestCount()).isOne();
+            }
         }
     }
 
     private static void assertClosed(ReactivePolicyDecisionPoint client) {
         try (val log = new CapturedLog(RemotePdpCloseTests.class.getPackageName())) {
-            StepVerifier.create(client.decide(REQUEST)).expectComplete().verify(PATIENCE);
-            StepVerifier.create(client.decideOnce(REQUEST)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .expectComplete().verify(PATIENCE);
+            val stream = client.decide(REQUEST);
+            StepVerifier.create(stream).expectComplete().verify(PATIENCE);
+            val response = client.decideOnce(REQUEST);
+            StepVerifier.create(response).expectNext(AuthorizationDecision.INDETERMINATE).expectComplete()
+                    .verify(PATIENCE);
             assertThat(log.messages()).isEmpty();
         }
     }

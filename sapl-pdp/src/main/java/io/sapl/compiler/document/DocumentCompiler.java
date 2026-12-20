@@ -17,6 +17,16 @@
  */
 package io.sapl.compiler.document;
 
+import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrors;
+import static io.sapl.grammar.antlr.validation.SourcePosition.endOf;
+import static io.sapl.grammar.antlr.validation.SyntaxError.documentWide;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.antlr.v4.runtime.*;
+
 import io.sapl.ast.Policy;
 import io.sapl.ast.PolicySet;
 import io.sapl.ast.SaplDocument;
@@ -34,14 +44,8 @@ import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.experimental.UtilityClass;
 import lombok.val;
-import org.antlr.v4.runtime.*;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-
-import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrors;
-
+/** Parses SAPL source and compiles validated documents into policy voters. */
 @UtilityClass
 public class DocumentCompiler {
     static final String ERROR_COMPILATION_TOO_DEEP = "Compilation of SAPL document failed: expression tree is too deep.";
@@ -64,6 +68,8 @@ public class DocumentCompiler {
     private final SAPLValidator validator = new SAPLValidator();
 
     /**
+     * Compiles a policy or policy set in the supplied context.
+     *
      * @param saplDocument the policy or policy set source
      * @param ctx the compilation context
      * @return the compiled document
@@ -81,14 +87,15 @@ public class DocumentCompiler {
     }
 
     /**
+     * Parses a policy or policy set and reports errors with their source ranges.
+     *
      * @param saplDefinition the policy or policy set source
      * @return the parsed document with its syntax and validation errors
      */
     public Document parseDocument(String saplDefinition) {
         if (saplDefinition.getBytes(StandardCharsets.UTF_8).length > MAX_DOCUMENT_SIZE_BYTES) {
-            return rejectedDocument(saplDefinition,
-                    SyntaxError.documentWide("document-too-large", SourcePosition.endOf(saplDefinition, false),
-                            ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES)));
+            return rejectedDocument(saplDefinition, documentWide("document-too-large", endOf(saplDefinition, false),
+                    ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES)));
         }
         val bidirectionalControls = bidirectionalControlErrors(saplDefinition);
         if (!bidirectionalControls.isEmpty()) {

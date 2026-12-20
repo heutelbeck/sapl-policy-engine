@@ -48,7 +48,6 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.pdp.configuration.bundle.BundleBuilder;
-
 import lombok.val;
 
 @DisplayName("ConfigurationIds")
@@ -133,10 +132,10 @@ class ConfigurationIdsTests {
 
         static Stream<Arguments> invalidIds() {
             return Stream.of(arguments("null", null), arguments("empty", ""), arguments("blank", " "),
-                    arguments("257 characters", "x".repeat(257)), arguments("inner space", "has space"),
-                    arguments("tab", "has\ttab"), arguments("forward slash", "has/slash"),
-                    arguments("backslash", "has\\backslash"), arguments("non-ASCII", "hasümlaut"),
-                    arguments("control character", "has\u0007bell"));
+                    arguments("above the maximum length", "x".repeat(ConfigurationIds.MAX_CONFIGURATION_ID_LENGTH + 1)),
+                    arguments("inner space", "has space"), arguments("tab", "has\ttab"),
+                    arguments("forward slash", "has/slash"), arguments("backslash", "has\\backslash"),
+                    arguments("non-ASCII", "hasümlaut"), arguments("control character", "has\u0007bell"));
         }
 
         @MethodSource("invalidIds")
@@ -190,11 +189,12 @@ class ConfigurationIdsTests {
                 Files.writeString(directory.resolve(file.getKey()), file.getValue());
             }
 
-            val loaded = PDPConfigurationLoader.loadFromDirectory(directory, configuration.pdpId());
-            assertThat(loaded).usingRecursiveComparison().ignoringFields("configurationId", "provenance")
+            val loaded     = PDPConfigurationLoader.loadFromDirectory(directory, configuration.pdpId());
+            val expectedId = ConfigurationIds.deriveEmbedded(configuration).replace("embedded@",
+                    "dir:" + directory.getFileName() + "@");
+            assertThat(loaded).satisfies(actual -> assertThat(actual.configurationId()).isEqualTo(expectedId))
+                    .usingRecursiveComparison().ignoringFields("configurationId", "provenance")
                     .ignoringCollectionOrderInFields("saplDocuments").isEqualTo(configuration);
-            assertThat(loaded.configurationId()).isEqualTo(ConfigurationIds.deriveEmbedded(configuration)
-                    .replace("embedded@", "dir:" + directory.getFileName() + "@"));
         }
 
         @Test
@@ -223,22 +223,21 @@ class ConfigurationIdsTests {
                     .isEqualTo(bundle.configurationId().replace("bundle@", "embedded@"));
         }
 
-        @Test
-        @DisplayName("document order does not change the derived id")
-        void whenDocumentsPermutedThenDerivedIdIsIdentical() {
-            val forward  = configurationWith(List.of(POLICY_A, POLICY_B), Value.EMPTY_OBJECT);
-            val backward = configurationWith(List.of(POLICY_B, POLICY_A), Value.EMPTY_OBJECT);
-            assertThat(ConfigurationIds.deriveEmbedded(forward)).isEqualTo(ConfigurationIds.deriveEmbedded(backward));
+        private static Stream<Arguments> equivalentConfigurations() {
+            val original = base();
+            val renamed  = new PDPConfiguration("pdp-b", "id-b", original.combiningAlgorithm(),
+                    original.compilerOptions(), original.saplDocuments(), original.data(), original.extensions(),
+                    original.extensionSecrets(), original.requiredExtensions());
+            return Stream.of(
+                    arguments("document order", configurationWith(List.of(POLICY_B, POLICY_A), Value.EMPTY_OBJECT)),
+                    arguments("PDP and publication identifiers", renamed));
         }
 
-        @Test
-        @DisplayName("pdpId and configurationId are excluded from the embedded id")
-        void whenIdentityComponentsDifferThenDerivedIdsAreEqual() {
-            val one   = base();
-            val other = new PDPConfiguration("pdp-b", "id-b", one.combiningAlgorithm(), one.compilerOptions(),
-                    one.saplDocuments(), one.data(), one.extensions(), one.extensionSecrets(),
-                    one.requiredExtensions());
-            assertThat(ConfigurationIds.deriveEmbedded(one)).isEqualTo(ConfigurationIds.deriveEmbedded(other));
+        @MethodSource("equivalentConfigurations")
+        @ParameterizedTest(name = "changing {0} preserves the embedded id")
+        @DisplayName("Document order and publication identity do not affect the embedded id")
+        void whenContentIsUnchangedThenDerivedIdsAreEqual(String change, PDPConfiguration equivalent) {
+            assertThat(ConfigurationIds.deriveEmbedded(equivalent)).isEqualTo(ConfigurationIds.deriveEmbedded(base()));
         }
 
         @MethodSource("contentMutations")

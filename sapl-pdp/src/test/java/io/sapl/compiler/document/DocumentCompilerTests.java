@@ -17,18 +17,19 @@
  */
 package io.sapl.compiler.document;
 
-import io.sapl.api.functions.FunctionBroker;
-import io.sapl.compiler.expressions.CompilationContext;
-import io.sapl.compiler.expressions.SaplCompilerException;
-import io.sapl.compiler.util.TrojanSourceUtil;
-import io.sapl.grammar.antlr.SAPLLexer;
-import io.sapl.grammar.antlr.SAPLParser;
-import io.sapl.grammar.antlr.validation.NestingGuard;
-import io.sapl.grammar.antlr.validation.SourcePosition;
-import io.sapl.grammar.antlr.validation.SyntaxError;
-import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
-import io.sapl.grammar.antlr.validation.ValidationError;
-import lombok.val;
+import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -44,18 +45,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
+import io.sapl.api.functions.FunctionBroker;
+import io.sapl.compiler.expressions.CompilationContext;
+import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.compiler.util.TrojanSourceUtil;
+import io.sapl.grammar.antlr.SAPLLexer;
+import io.sapl.grammar.antlr.SAPLParser;
+import io.sapl.grammar.antlr.validation.NestingGuard;
+import io.sapl.grammar.antlr.validation.SourcePosition;
+import io.sapl.grammar.antlr.validation.SyntaxError;
+import io.sapl.grammar.antlr.validation.SyntaxErrorReporter;
+import io.sapl.grammar.antlr.validation.ValidationError;
+import lombok.val;
 
 @DisplayName("DocumentCompiler")
 @ExtendWith(MockitoExtension.class)
@@ -241,10 +242,10 @@ class DocumentCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("throws on validation errors")
         @ValueSource(strings = { "policy \"test\" permit ,{ \"key\" : \"value\" } =~ 6432",
                 "policy \"p\" permit var subject = {};", "policy \"p\" permit var action = {};",
                 "policy \"p\" permit var resource = {};", "policy \"p\" permit var environment = {};" })
-        @DisplayName("throws on validation errors")
         void whenValidationErrorThenThrows(String policyDefinition) {
             assertThatThrownBy(() -> DocumentCompiler.compileDocument(policyDefinition, ctx))
                     .isInstanceOf(SaplCompilerException.class);
@@ -517,6 +518,8 @@ class DocumentCompilerTests {
                     ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(ExpressionDepth.MAX_EXPRESSION_DEPTH));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the limit holds for all expressions of a document")
         @ValueSource(strings = { "policy \"x\" permit %s;", "policy \"x\" permit var y = %s;",
                 "policy \"x\" permit var y = 1 schema %s;", "policy \"x\" permit obligation %s",
                 "policy \"x\" permit advice %s", "policy \"x\" permit transform %s",
@@ -524,18 +527,16 @@ class DocumentCompilerTests {
                 "set \"s\" priority deny or abstain errors propagate for %s policy \"x\" permit",
                 "set \"s\" priority deny or abstain errors propagate var y = %s; policy \"x\" permit",
                 "set \"s\" priority deny or abstain errors propagate policy \"x\" permit %s;" })
-        @ParameterizedTest(name = "{0}")
-        @DisplayName("the limit holds for all expressions of a document")
         void whenAnyExpressionIsTooDeepThenDocumentIsInvalid(String document) {
             val limit = ExpressionDepth.MAX_EXPRESSION_DEPTH;
             assertThat(DocumentCompiler.parseDocument(document.formatted("1" + " + 1".repeat(limit))).errorMessage())
                     .contains(ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(limit));
         }
 
-        @ValueSource(strings = { "policy \"x\" permit var v0 = subject; %s v%d;",
-                "set \"s\" priority deny or abstain errors propagate var v0 = subject; %s policy \"x\" permit v%d;" })
         @ParameterizedTest(name = "{0}")
         @DisplayName("variables have the depth of their expression")
+        @ValueSource(strings = { "policy \"x\" permit var v0 = subject; %s v%d;",
+                "set \"s\" priority deny or abstain errors propagate var v0 = subject; %s policy \"x\" permit v%d;" })
         void whenVariablesBuildOnEachOtherThenTheirDepthAddsUp(String document) {
             val last = ExpressionDepth.MAX_EXPRESSION_DEPTH - 1;
             assertThat(DocumentCompiler.parseDocument(document.formatted(chain(last), last)).isInvalid()).isFalse();

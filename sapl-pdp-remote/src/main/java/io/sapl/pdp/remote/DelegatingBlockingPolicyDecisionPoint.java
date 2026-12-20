@@ -30,16 +30,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 /**
  * Adapter exposing a reactive remote {@link ReactivePolicyDecisionPoint}
  * through the blocking {@link StreamingPolicyDecisionPoint} surface.
  * <p>
- * Symmetric counterpart of
- * {@code io.sapl.reactive.pdp.DelegatingReactivePolicyDecisionPoint},
- * which wraps a blocking PDP and exposes it as reactive. One-shot
- * decisions block on the underlying {@link Mono}. Streaming decisions
+ * One-shot decisions block until a response arrives. Streaming decisions
  * bridge each upstream emission into a {@link QueueStream} consumed
  * via {@code awaitNext()} / {@code tryNext()} and disposed on
  * {@code close()}.
@@ -78,8 +74,7 @@ public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPol
 
     private static <T> Stream<T> bridge(Flux<T> source) {
         val queue = new QueueStream<T>();
-        // onError is terminal here, firing at most once. Remote PDPs emit a
-        // fail-closed INDETERMINATE before erroring, so report only the failure type.
+        // Peer messages can carry subscription secrets. Log only the failure type.
         val subscription = source.subscribe(queue::put, error -> {
             log.warn(WARN_DECISION_STREAM_FAILED, error.getClass().getSimpleName());
             queue.complete();

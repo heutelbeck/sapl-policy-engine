@@ -17,13 +17,22 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.rsocket.util.DefaultPayload.create;
+import static io.sapl.api.pdp.MultiAuthorizationDecision.indeterminate;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.time.Duration.ofMillis;
+import static reactor.core.publisher.Flux.concat;
+import static reactor.core.publisher.Mono.delay;
+import static reactor.core.publisher.Mono.never;
+
 import java.io.IOException;
 import java.io.Serial;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.EnumMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import javax.net.ssl.SSLException;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import io.netty.buffer.ByteBufAllocator;
@@ -37,18 +46,6 @@ import io.rsocket.RSocket;
 import io.rsocket.core.RSocketConnector;
 import io.rsocket.metadata.AuthMetadataCodec;
 import io.rsocket.transport.netty.client.TcpClientTransport;
-import io.rsocket.util.DefaultPayload;
-import io.sapl.api.SaplVersion;
-import io.sapl.api.pdp.AuthorizationDecision;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
-import io.sapl.api.pdp.MultiAuthorizationDecision;
-import io.sapl.api.pdp.MultiAuthorizationSubscription;
-import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
-import javax.net.ssl.SSLException;
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
-import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -56,6 +53,18 @@ import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiv
 import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
+
+import io.sapl.api.SaplVersion;
+import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.pdp.remote.RSocketPool.Connection;
+import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.tcp.TcpClient;
@@ -88,6 +97,9 @@ import reactor.util.retry.Retry;
  * {@link UnsealedSubscriptionSecretsException} from the call
  * before anything is sent, unless the builder is told to let secrets leave
  * unsealed.
+ * <p>
+ * The server selects the tenant from the client credentials and ignores the
+ * local {@code pdpId} argument.
  *
  * @see RemotePolicyDecisionPoint#builder()
  */
@@ -114,8 +126,6 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_UNSENDABLE                    = "The subscription cannot be sent in the format of the connection.";
     static final String WARN_INSECURE_TRANSPORT                          = "Connecting to the remote PDP over a plaintext RSocket connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Enable TLS with secure(...) in production.";
-
-    static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
     private final RemotePdpLifecycle               lifecycle = new RemotePdpLifecycle();
     private final @Nullable RSocketClientResources clientResources;
@@ -169,54 +179,32 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         this.clientResources    = clientResources;
         this.sealing            = sealing;
         this.pool               = new RSocketPool(
-                connectionFormat -> connect.apply(connectionFormat).timeout(Duration.ofMillis(timeoutMillis)), format,
+                connectionFormat -> connect.apply(connectionFormat).timeout(ofMillis(timeoutMillis)), format,
                 mayFallBack, connections, firstBackoffMillis, maxBackOffMillis);
         this.firstBackoffMillis = firstBackoffMillis;
         this.maxBackOffMillis   = maxBackOffMillis;
         this.timeoutMillis      = timeoutMillis;
     }
 
-    private Retry createRetrySpec(AtomicLong consecutiveFailures) {
-        return RemotePdpRetry.createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis,
-                maxBackOffMillis);
-    }
-
     @Override
     public Flux<AuthorizationDecision> decide(AuthorizationSubscription authzSubscription, String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed              = sealing.seal(authzSubscription);
-        val consecutiveFailures = new AtomicLong();
-        return pool.stream(connection -> {
+        val sealed = sealing.seal(authzSubscription);
+        return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_DECIDE, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
-                        .map(answer -> decodeAuthorizationDecision(connection.format(), answer))
-                        .doOnNext(d -> consecutiveFailures.set(0));
+                        .map(answer -> decodeAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
             }
-        })
-                // Bound the wait for the first decision so a silent server retries. Later items
-                // are not timed, keeping a healthy stream open. Mirrors the HTTP client.
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> afterFailure(error, AuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
+        }, () -> AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
     public Mono<AuthorizationDecision> decideOnce(AuthorizationSubscription authzSubscription, String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
         val sealed = sealing.seal(authzSubscription);
-        return pool.request(connection -> {
+        return singleDecision(pool.request(connection -> {
             try {
                 val payload = createPayload(ROUTE_DECIDE_ONCE, connection.format().write(sealed));
                 return connection.socket().requestResponse(payload)
@@ -225,72 +213,39 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(AuthorizationDecision.INDETERMINATE);
             }
-        })
-                // Bound the wait for the response so a silent live server fails closed instead
-                // of
-                // hanging the caller. Mirrors the HTTP client.
-                .timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
-                .onErrorReturn(AuthorizationDecision.INDETERMINATE).transform(lifecycle::untilClosed)
-                .defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
+        }), () -> AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
     public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed              = sealing.seal(multiAuthzSubscription);
-        val consecutiveFailures = new AtomicLong();
-        return pool.stream(connection -> {
+        val sealed = sealing.seal(multiAuthzSubscription);
+        return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
-                        .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
-                        .doOnNext(d -> consecutiveFailures.set(0));
+                        .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
             }
-        })
-                // Bound the wait for the first decision so a silent server retries. Later items
-                // are not timed, keeping a healthy stream open. Mirrors the single decide().
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> afterFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
+        }, () -> IdentifiableAuthorizationDecision.INDETERMINATE);
     }
 
     @Override
     public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed              = sealing.seal(multiAuthzSubscription);
-        val consecutiveFailures = new AtomicLong();
-        return pool.stream(connection -> {
+        val sealed = sealing.seal(multiAuthzSubscription);
+        return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL, connection.format().write(sealed));
                 return connection.socket().requestStream(payload)
-                        .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer))
-                        .doOnNext(d -> consecutiveFailures.set(0));
+                        .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.error(new UnsendableSubscriptionException());
             }
-        })
-                // Bound the wait for the first decision so a silent server retries. Later items
-                // are not timed, keeping a healthy stream open. Mirrors the single decide().
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> afterFailure(error, MultiAuthorizationDecision.indeterminate()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
+        }, MultiAuthorizationDecision::indeterminate);
     }
 
     /**
@@ -310,25 +265,70 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
         val sealed = sealing.seal(multiAuthzSubscription);
-        return pool.request(connection -> {
+        return singleDecision(pool.request(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE, connection.format().write(sealed));
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
-                return Mono.just(MultiAuthorizationDecision.indeterminate());
+                return Mono.just(indeterminate());
             }
-        })
-                // Bound the wait so a silent server fails closed. Mirrors the HTTP client.
-                .timeout(Duration.ofMillis(timeoutMillis))
+        }), MultiAuthorizationDecision::indeterminate);
+    }
+
+    /**
+     * Closes the RSocket connections and releases their shared event loops.
+     */
+    @Override
+    public void close() {
+        dispose();
+    }
+
+    /**
+     * Dispose the RSocket connections and release their shared event loops.
+     */
+    public void dispose() {
+        lifecycle.close();
+        pool.dispose();
+        if (clientResources != null) {
+            clientResources.close();
+        }
+    }
+
+    /**
+     * Create a new builder.
+     *
+     * @return a new builder instance
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    private <T> Flux<T> stream(Function<Connection, Flux<T>> open, Supplier<T> fallback) {
+        val consecutiveFailures = new AtomicLong();
+        // Only the first decision has a deadline. An unchanged decision may remain valid indefinitely.
+        return pool.stream(connection -> open.apply(connection).doOnNext(ignored -> consecutiveFailures.set(0)))
+                .timeout(delay(ofMillis(timeoutMillis)), ignored -> never())
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> afterFailure(error, fallback.get()))
+                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
+                .transform(lifecycle::untilClosed);
+    }
+
+    private <T> Mono<T> singleDecision(Mono<T> response, Supplier<T> fallback) {
+        return response.timeout(ofMillis(timeoutMillis))
                 .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
-                .onErrorReturn(MultiAuthorizationDecision.indeterminate()).transform(lifecycle::untilClosed)
-                .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
+                .onErrorReturn(fallback.get()).transform(lifecycle::untilClosed).defaultIfEmpty(fallback.get());
+    }
+
+    private Retry createRetrySpec(AtomicLong consecutiveFailures) {
+        return RemotePdpRetry.createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis,
+                maxBackOffMillis);
     }
 
     private Payload createPayload(String route, byte[] data) {
-        return DefaultPayload.create(data, route.getBytes(StandardCharsets.UTF_8));
+        return create(data, route.getBytes(UTF_8));
     }
 
     private AuthorizationDecision decodeAuthorizationDecision(PayloadFormat format, Payload payload) {
@@ -359,7 +359,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             return format.readMultiDecision(extractData(payload));
         } catch (IOException e) {
             log.error(ERROR_DECODE_MULTI_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
-            return MultiAuthorizationDecision.indeterminate();
+            return indeterminate();
         } finally {
             payload.release();
         }
@@ -373,25 +373,6 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     }
 
     /**
-     * Closes the RSocket connections and releases their shared event loops.
-     */
-    @Override
-    public void close() {
-        dispose();
-    }
-
-    /**
-     * Dispose the RSocket connections and release their shared event loops.
-     */
-    public void dispose() {
-        lifecycle.close();
-        pool.dispose();
-        if (clientResources != null) {
-            clientResources.close();
-        }
-    }
-
-    /**
      * What a stream does after a failure. It decides indeterminate. Then it
      * fails, so that it is opened again, unless its subscription cannot be sent
      * at all. No further attempt can send that one, so its stream ends.
@@ -401,7 +382,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             return Flux.just(indeterminate);
         }
         log.debug(ERROR_RSOCKET_CONNECTION, failure.getClass().getSimpleName());
-        return Flux.concat(Flux.just(indeterminate), Flux.error(failure));
+        return concat(Flux.just(indeterminate), Flux.error(failure));
     }
 
     private static final class UnsendableSubscriptionException extends RuntimeException {
@@ -420,15 +401,6 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         StreamEndedException() {
             super(ERROR_STREAM_ENDED);
         }
-    }
-
-    /**
-     * Create a new builder.
-     *
-     * @return a new builder instance
-     */
-    public static Builder builder() {
-        return new Builder();
     }
 
     /**
@@ -553,7 +525,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         public Builder basicAuth(String username, String password) {
             val metadata = AuthMetadataCodec.encodeSimpleMetadata(ByteBufAllocator.DEFAULT, username.toCharArray(),
                     password.toCharArray());
-            this.setupPayloadMono = Mono.just(DefaultPayload.create(Unpooled.EMPTY_BUFFER, metadata));
+            this.setupPayloadMono = Mono.just(create(Unpooled.EMPTY_BUFFER, metadata));
             return this;
         }
 
@@ -569,7 +541,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          */
         public Builder apiKey(String token) {
             val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT, token.toCharArray());
-            this.setupPayloadMono = Mono.just(DefaultPayload.create(Unpooled.EMPTY_BUFFER, metadata));
+            this.setupPayloadMono = Mono.just(create(Unpooled.EMPTY_BUFFER, metadata));
             return this;
         }
 
@@ -628,7 +600,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                         .map(client -> client.getAccessToken().getTokenValue()).map(token -> {
                             val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT,
                                     token.toCharArray());
-                            return (Payload) DefaultPayload.create(Unpooled.EMPTY_BUFFER, metadata);
+                            return (Payload) create(Unpooled.EMPTY_BUFFER, metadata);
                         });
             });
             return this;
@@ -700,11 +672,6 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             }
             this.timeoutMillis = (int) timeout.toMillis();
             return this;
-        }
-
-        private static boolean isPositiveIntMillis(Duration duration) {
-            return duration.compareTo(Duration.ofMillis(1)) >= 0
-                    && duration.compareTo(Duration.ofMillis(Integer.MAX_VALUE)) <= 0;
         }
 
         /**
@@ -822,6 +789,10 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                             .connect(TcpClientTransport.create(clientResources.configure(client))));
             return new RSocketRemotePolicyDecisionPoint(connect, format, mayFallBack, firstBackoffMillis,
                     maxBackoffMillis, timeoutMillis, connections, clientResources, clientSealing);
+        }
+
+        private static boolean isPositiveIntMillis(Duration duration) {
+            return duration.compareTo(ofMillis(1)) >= 0 && duration.compareTo(ofMillis(Integer.MAX_VALUE)) <= 0;
         }
 
         // A unix domain socket is local IPC without a network hop.

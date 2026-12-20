@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration;
 
+import static io.sapl.pdp.configuration.ConfigurationIds.deriveFromFiles;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
 
 import java.io.ByteArrayOutputStream;
@@ -40,11 +41,9 @@ import io.sapl.api.pdp.configuration.UnknownProvenance;
 import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.secrets.ValueSealer;
-
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
@@ -135,11 +134,6 @@ public class PDPConfigurationLoader {
 
     private static final JsonMapper MAPPER = createMapper();
 
-    private static JsonMapper createMapper() {
-        return JsonMapper.builder().enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
-                .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
-    }
-
     /**
      * Loads a PDP configuration from a directory path.
      * <p>
@@ -179,7 +173,7 @@ public class PDPConfigurationLoader {
             files.put(PDP_JSON, pdpJsonFile.raw());
         }
         files.putAll(supplements.rawFiles());
-        val configurationId = ConfigurationIds.deriveFromFiles("dir:" + directoryName(path), files);
+        val configurationId = deriveFromFiles("dir:" + directoryName(path), files);
 
         // Key the provenance map by the document source string so a consumer holding a
         // saplDocuments() entry can recover its .sapl filename by direct lookup. The
@@ -193,6 +187,89 @@ public class PDPConfigurationLoader {
         val provenance            = new DirectoryProvenance(path.toString(), pdpJsonProvenancePath, documentFiles);
 
         return createConfiguration(pdpId, configurationId, pdpJson, documents, supplements, provenance);
+    }
+
+    /**
+     * Loads a PDP configuration from raw content.
+     * <p>
+     * The configuration ID is derived from the content in the format
+     * {@code res:<sourceName>@<hash16>}, covering the pdp.json content and every
+     * SAPL document.
+     * </p>
+     *
+     * @param pdpJsonContent
+     * the content of pdp.json (required, must contain algorithm)
+     * @param saplDocuments
+     * map of filename to SAPL document content
+     * @param pdpId
+     * the PDP identifier to use
+     * @param sourceName
+     * the source name for the derived ID (e.g., a resource directory name)
+     *
+     * @return the loaded configuration
+     *
+     * @throws PDPConfigurationException
+     * if loading fails
+     */
+    public static PDPConfiguration loadFromContent(String pdpJsonContent, Map<String, String> saplDocuments,
+            String pdpId, String sourceName) {
+        val pdpJson   = parsePdpJson(pdpJsonContent);
+        val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
+        validateIntegrity(pdpJson.requiredExtensions(), Set.of(), Set.of());
+
+        val files = new HashMap<>(saplDocuments);
+        files.put(PDP_JSON, pdpJsonContent);
+        val configurationId = deriveFromFiles("res:" + sourceName, files);
+
+        return createConfiguration(pdpId, configurationId, pdpJson, documents,
+                supplementsWithSecrets(Value.EMPTY_OBJECT), UnknownProvenance.INSTANCE);
+    }
+
+    /**
+     * Loads a PDP configuration from raw content for bundles.
+     * <p>
+     * The configuration ID is supplied by the caller from the bundle manifest and
+     * is required.
+     * </p>
+     *
+     * @param pdpJsonContent
+     * the content of pdp.json (required for bundles)
+     * @param secretsJsonContent
+     * the content of the bundle's secrets file, or null if the bundle carries none
+     * @param saplDocuments
+     * map of filename to SAPL document content
+     * @param pdpId
+     * the PDP identifier to use
+     * @param configurationId
+     * the configuration ID from the bundle manifest
+     *
+     * @return the loaded configuration
+     *
+     * @throws PDPConfigurationException
+     * if pdp.json is missing or the configuration ID is blank
+     */
+    public static PDPConfiguration loadFromBundle(String pdpJsonContent, String secretsJsonContent,
+            Map<String, String> saplDocuments, String pdpId, String configurationId) {
+        if (pdpJsonContent == null || pdpJsonContent.isBlank()) {
+            throw new PDPConfigurationException(ERROR_BUNDLE_MISSING_PDP_JSON.formatted(pdpId));
+        }
+        if (configurationId == null || configurationId.isBlank()) {
+            throw new PDPConfigurationException(ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED.formatted(pdpId));
+        }
+
+        val pdpJson = parsePdpJson(pdpJsonContent);
+
+        val secrets = secretsJsonContent != null ? parseSecretsObject(ExtensionFiles.SECRETS_FILE, secretsJsonContent)
+                : Value.EMPTY_OBJECT;
+
+        val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
+        return createConfiguration(pdpId, configurationId, pdpJson, documents, supplementsWithSecrets(secrets),
+                UnknownProvenance.INSTANCE);
+    }
+
+    private static JsonMapper createMapper() {
+        return JsonMapper.builder().enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
+                .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
     }
 
     private static String directoryName(Path path) {
@@ -276,84 +353,6 @@ public class PDPConfigurationLoader {
             Map<String, Value> extensions,
             Map<String, Value> extensionSecrets,
             Map<String, String> rawFiles) {}
-
-    /**
-     * Loads a PDP configuration from raw content.
-     * <p>
-     * The configuration ID is derived from the content in the format
-     * {@code res:<sourceName>@<hash16>}, covering the pdp.json content and every
-     * SAPL document.
-     * </p>
-     *
-     * @param pdpJsonContent
-     * the content of pdp.json (required, must contain algorithm)
-     * @param saplDocuments
-     * map of filename to SAPL document content
-     * @param pdpId
-     * the PDP identifier to use
-     * @param sourceName
-     * the source name for the derived ID (e.g., a resource directory name)
-     *
-     * @return the loaded configuration
-     *
-     * @throws PDPConfigurationException
-     * if loading fails
-     */
-    public static PDPConfiguration loadFromContent(String pdpJsonContent, Map<String, String> saplDocuments,
-            String pdpId, String sourceName) {
-        val pdpJson   = parsePdpJson(pdpJsonContent);
-        val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
-        validateIntegrity(pdpJson.requiredExtensions(), Set.of(), Set.of());
-
-        val files = new HashMap<>(saplDocuments);
-        files.put(PDP_JSON, pdpJsonContent);
-        val configurationId = ConfigurationIds.deriveFromFiles("res:" + sourceName, files);
-
-        return createConfiguration(pdpId, configurationId, pdpJson, documents,
-                supplementsWithSecrets(Value.EMPTY_OBJECT), UnknownProvenance.INSTANCE);
-    }
-
-    /**
-     * Loads a PDP configuration from raw content for bundles.
-     * <p>
-     * The configuration ID is supplied by the caller from the bundle manifest and
-     * is required.
-     * </p>
-     *
-     * @param pdpJsonContent
-     * the content of pdp.json (required for bundles)
-     * @param secretsJsonContent
-     * the content of the bundle's secrets file, or null if the bundle carries none
-     * @param saplDocuments
-     * map of filename to SAPL document content
-     * @param pdpId
-     * the PDP identifier to use
-     * @param configurationId
-     * the configuration ID from the bundle manifest
-     *
-     * @return the loaded configuration
-     *
-     * @throws PDPConfigurationException
-     * if pdp.json is missing or the configuration ID is blank
-     */
-    public static PDPConfiguration loadFromBundle(String pdpJsonContent, String secretsJsonContent,
-            Map<String, String> saplDocuments, String pdpId, String configurationId) {
-        if (pdpJsonContent == null || pdpJsonContent.isBlank()) {
-            throw new PDPConfigurationException(ERROR_BUNDLE_MISSING_PDP_JSON.formatted(pdpId));
-        }
-        if (configurationId == null || configurationId.isBlank()) {
-            throw new PDPConfigurationException(ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED.formatted(pdpId));
-        }
-
-        val pdpJson = parsePdpJson(pdpJsonContent);
-
-        val secrets = secretsJsonContent != null ? parseSecretsObject(ExtensionFiles.SECRETS_FILE, secretsJsonContent)
-                : Value.EMPTY_OBJECT;
-
-        val documents = validatedDocuments(saplDocuments, pdpJson.validatedCompilerOptions());
-        return createConfiguration(pdpId, configurationId, pdpJson, documents, supplementsWithSecrets(secrets),
-                UnknownProvenance.INSTANCE);
-    }
 
     private static ConfigurationSupplements supplementsWithSecrets(ObjectValue secrets) {
         return new ConfigurationSupplements(secrets, Map.of(), Map.of(), Map.of());

@@ -17,15 +17,16 @@
  */
 package io.sapl.lsp.core;
 
+import static io.sapl.compiler.util.TrojanSourceUtil.bidirectionalControlErrorsInCodeUnits;
+import static io.sapl.grammar.antlr.validation.SourcePosition.endOf;
+import static io.sapl.grammar.antlr.validation.SyntaxError.documentWide;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 import io.sapl.compiler.document.DocumentCompiler;
-import io.sapl.compiler.util.TrojanSourceUtil;
-import io.sapl.grammar.antlr.validation.SourcePosition;
 import io.sapl.grammar.antlr.validation.SyntaxError;
-
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -61,10 +62,10 @@ public class ParsedDocumentGuards {
     public static List<SyntaxError> preParseDiagnostics(String content) {
         val diagnostics = new ArrayList<SyntaxError>();
         if (exceedsMaxLength(content)) {
-            diagnostics.add(SyntaxError.documentWide("document-too-large", SourcePosition.endOf(content, true),
+            diagnostics.add(documentWide("document-too-large", endOf(content, true),
                     ERROR_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES)));
         }
-        for (val error : TrojanSourceUtil.bidirectionalControlErrorsInCodeUnits(content)) {
+        for (val error : bidirectionalControlErrorsInCodeUnits(content)) {
             diagnostics.add(new SyntaxError(error.code(), error.start(), error.end(), error.message()));
         }
         return diagnostics;

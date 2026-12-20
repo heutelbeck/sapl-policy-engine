@@ -17,24 +17,20 @@
  */
 package io.sapl.pdp.remote;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.SSLException;
+
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
-import io.sapl.api.model.Value;
-import io.sapl.api.model.jackson.SaplJacksonModule;
-import io.sapl.api.pdp.AuthorizationDecision;
-import io.sapl.api.pdp.Decision;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
-import io.sapl.api.pdp.MultiAuthorizationDecision;
-import io.sapl.api.pdp.MultiAuthorizationSubscription;
-import lombok.val;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.tls.HandshakeCertificates;
-import okhttp3.tls.HeldCertificate;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -47,21 +43,27 @@ import org.slf4j.bridge.SLF4JBridgeHandler;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+
+import io.sapl.api.model.Value;
+import io.sapl.api.model.jackson.SaplJacksonModule;
+import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.Decision;
+import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import lombok.val;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.tls.HandshakeCertificates;
+import okhttp3.tls.HeldCertificate;
 import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
-import javax.net.ssl.SSLException;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.Base64;
-import java.util.concurrent.TimeUnit;
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatObject;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
+@Timeout(30)
 @DisplayName("HTTP remote PDP")
 class RemoteHttpReactivePolicyDecisionPointTests {
 
@@ -100,6 +102,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
     @AfterEach
     void shutdownServer() throws IOException {
+        pdp.close();
         server.shutdown();
     }
 
@@ -128,7 +131,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
     @Test
     @Timeout(30)
-    @DisplayName("a healthy stream that reconnects more often than maxRetries survives: the retry budget resets on each genuine decision (run2-103)")
+    @DisplayName("a healthy stream that reconnects more often than maxRetries survives: the retry budget resets on each genuine decision")
     void whenStreamRecoversBetweenFailuresThenRetryBudgetResetsAndStreamSurvives() throws JacksonException {
         pdp.setMaxRetries(3);
         // Each connection delivers one genuine DENY then an invalid event forcing a
@@ -154,13 +157,13 @@ class RemoteHttpReactivePolicyDecisionPointTests {
     @DisplayName("HTTP Basic sends a non-ASCII password in UTF-8")
     void whenPasswordContainsNonAsciiThenBasicUsesUtf8() throws InterruptedException {
         server.enqueue(new MockResponse().setResponseCode(HttpStatus.NO_CONTENT.value()));
-        val client  = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
-                .basicAuth("user", "caf\u00e9").allowInsecureTransport().build();
-        val request = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
-
-        StepVerifier.create(client.decideOnce(request)).expectNext(AuthorizationDecision.INDETERMINATE)
-                .verifyComplete();
-        assertUtf8Credentials(server);
+        try (val client = RemotePolicyDecisionPoint.builder().http().baseUrl(server.url("/").toString())
+                .basicAuth("user", "caf\u00e9").allowInsecureTransport().build()) {
+            val request  = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
+            val decision = client.decideOnce(request);
+            StepVerifier.create(decision).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
+            assertUtf8Credentials(server);
+        }
     }
 
     private static void assertUtf8Credentials(MockWebServer node) throws InterruptedException {
@@ -172,30 +175,26 @@ class RemoteHttpReactivePolicyDecisionPointTests {
     @Test
     @DisplayName("a client built via a public constructor round-trips SAPL values in decisions")
     void whenBuiltViaPublicConstructorThenSaplValuesRoundTrip() throws Exception {
-        // Without SaplJacksonModule the WebClient cannot deserialize SAPL Value types
-        // and
-        // falls back to INDETERMINATE, so the public constructors must register it too.
         val decision          = new AuthorizationDecision(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                 Value.of("transformed-resource"));
         val serverCertificate = new HeldCertificate.Builder().commonName("localhost")
                 .addSubjectAlternativeName("localhost").build();
         val serverHandshake   = new HandshakeCertificates.Builder().heldCertificate(serverCertificate).build();
+        val sslContext        = SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE)
+                .build();
         val tlsServer         = new MockWebServer();
         tlsServer.useHttps(serverHandshake.sslSocketFactory(), false);
         tlsServer.enqueue(new MockResponse().setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .setResponseCode(HttpStatus.OK.value()).setBody(MAPPER.writeValueAsString(decision)));
         tlsServer.start();
 
-        try {
-            val sslContext   = SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build();
-            val constructed  = new RemoteHttpReactivePolicyDecisionPoint(tlsServer.url("/").toString(), "user",
-                    "caf\u00e9", sslContext);
+        try (tlsServer;
+                val constructed = new RemoteHttpReactivePolicyDecisionPoint(tlsServer.url("/").toString(), "user",
+                        "caf\u00e9", sslContext)) {
             val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
-
-            StepVerifier.create(constructed.decideOnce(subscription)).expectNext(decision).verifyComplete();
+            val response     = constructed.decideOnce(subscription);
+            StepVerifier.create(response).expectNext(decision).verifyComplete();
             assertUtf8Credentials(tlsServer);
-        } finally {
-            tlsServer.shutdown();
         }
     }
 
@@ -324,7 +323,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
     class AuthenticationValidation {
 
         @Test
-        @DisplayName("Builder rejects both basic and API key authentication (REQ-AUTH-4)")
+        @DisplayName("Builder rejects both basic and API key authentication")
         void whenDualAuthConfiguredThenThrows() {
             val              builder         = RemotePolicyDecisionPoint.builder().http().baseUrl("http://localhost")
                     .basicAuth("secret", "key");
@@ -340,7 +339,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
         @Test
         @Timeout(5)
-        @DisplayName("decideOnce does not retry on failure (REQ-RR-3)")
+        @DisplayName("decideOnce does not retry on failure")
         void whenRequestResponseFailsThenNoRetry() {
             server.enqueue(new MockResponse().setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR.value()));
 
@@ -373,7 +372,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
         @Test
         @Timeout(5)
-        @DisplayName("Oversized SSE data line triggers INDETERMINATE (REQ-SSE-5)")
+        @DisplayName("Oversized SSE data line triggers INDETERMINATE")
         void whenSseLineExceedsBufferLimitThenIndeterminate() {
             val largeAdvice   = "x".repeat(512 * 1024);
             val oversizedBody = "data: {\"decision\":\"PERMIT\",\"advice\":[\"" + largeAdvice + "\"]}\n\n";
@@ -394,7 +393,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
 
         @Test
         @Timeout(5)
-        @DisplayName("Deeply nested decisions with different leaf values are not deduplicated (REQ-DEDUP-2)")
+        @DisplayName("Deeply nested decisions with different leaf values are not deduplicated")
         void whenDeeplyNestedDecisionsThenTreatedAsDifferent() throws JacksonException {
             val deepValue1 = createDeeplyNestedValue("value1", 20);
             val deepValue2 = createDeeplyNestedValue("value2", 20);

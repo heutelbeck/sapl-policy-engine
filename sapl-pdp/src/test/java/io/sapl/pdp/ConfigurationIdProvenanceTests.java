@@ -17,6 +17,24 @@
  */
 package io.sapl.pdp;
 
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.DecisionInterceptor;
@@ -31,24 +49,6 @@ import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.interceptors.ReportBuilderUtil;
 import io.sapl.pdp.interceptors.VoteReport;
 import lombok.val;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
-
-import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
-import static java.util.Objects.requireNonNull;
-import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * End-to-end provenance tests: for every source mode a full
@@ -57,8 +57,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * decision (the manifest id for bundles, the independently recomputed
  * content derivation otherwise).
  */
-@DisplayName("Configuration id provenance in decision reports")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@DisplayName("Configuration id provenance in decision reports")
 class ConfigurationIdProvenanceTests {
 
     private static final String PERMIT_READ_POLICY = """
@@ -73,8 +73,6 @@ class ConfigurationIdProvenanceTests {
 
     private static final AuthorizationSubscription SUBSCRIPTION = AuthorizationSubscription.of(Value.of("alice"),
             Value.of("read"), Value.of("archive"), Value.NULL);
-
-    private final List<VoteReport> reports = new CopyOnWriteArrayList<>();
 
     @Test
     @DisplayName("bundle source: the report carries the manifest configuration id")
@@ -92,8 +90,7 @@ class ConfigurationIdProvenanceTests {
     @Test
     @DisplayName("directory source: the report carries the recomputed dir:<dirName>@<hash16> id")
     void whenDecidingWithDirectorySourceThenReportCarriesDerivedId(@TempDir Path policyDir) throws Exception {
-        Files.writeString(policyDir.resolve("pdp.json"), PDP_JSON);
-        Files.writeString(policyDir.resolve("permit-read.sapl"), PERMIT_READ_POLICY);
+        writePolicyDirectory(policyDir);
         val expectedId = bundleId(PDP_JSON, "permit-read.sapl", PERMIT_READ_POLICY).replace("bundle@",
                 "dir:" + policyDir.getFileName() + "@");
         val builder    = PolicyDecisionPointBuilder.withDefaults().withDirectorySource(policyDir);
@@ -143,8 +140,7 @@ class ConfigurationIdProvenanceTests {
     @Test
     @DisplayName("the same files in a directory, resources and a bundle share the hash and keep their source labels")
     void whenFilesMatchThenDerivedHashesMatchAcrossSources(@TempDir Path policyDir) throws IOException {
-        Files.writeString(policyDir.resolve("pdp.json"), PDP_JSON);
-        Files.writeString(policyDir.resolve("permit-read.sapl"), PERMIT_READ_POLICY);
+        writePolicyDirectory(policyDir);
         val directory   = PDPConfigurationLoader.loadFromDirectory(policyDir, DEFAULT_PDP_ID);
         val resources   = PDPConfigurationLoader.loadFromContent(PDP_JSON,
                 Map.of("permit-read.sapl", PERMIT_READ_POLICY), DEFAULT_PDP_ID, "archive");
@@ -153,25 +149,33 @@ class ConfigurationIdProvenanceTests {
         val bundle      = BundleParser.parse(bundleBytes, DEFAULT_PDP_ID,
                 BundleSecurityPolicy.builder().disableSignatureVerification().build());
 
-        assertThat(directory.provenance()).isInstanceOf(DirectoryProvenance.class);
-        assertThat(bundle.provenance()).isInstanceOf(BundleProvenance.class);
-        assertThat(bundle.configurationId()).startsWith("bundle@");
+        assertThat(bundle).satisfies(actual -> assertThat(actual.provenance()).isInstanceOf(BundleProvenance.class),
+                actual -> assertThat(actual.configurationId()).startsWith("bundle@"));
         val suffix = bundle.configurationId().substring("bundle".length());
-        assertThat(List.of(directory.configurationId(), resources.configurationId()))
-                .containsExactly("dir:" + policyDir.getFileName() + suffix, "res:archive" + suffix);
+        assertThat(directory).satisfies(
+                actual -> assertThat(actual.provenance()).isInstanceOf(DirectoryProvenance.class),
+                actual -> assertThat(actual.configurationId()).isEqualTo("dir:" + policyDir.getFileName() + suffix));
+        assertThat(resources.configurationId()).isEqualTo("res:archive" + suffix);
     }
 
     private VoteReport decideAndCaptureReport(PolicyDecisionPointBuilder builder) throws Exception {
+        val reports = new CopyOnWriteArrayList<VoteReport>();
         val capture = (DecisionInterceptor) (decision, timestamp, subscriptionId, authorizationSubscription) -> {
-            if (decision instanceof TracedVote tracedVote) {
-                reports.add(ReportBuilderUtil.extractReport(tracedVote, subscriptionId, authorizationSubscription));
-            }
-        };
+                        if (decision instanceof TracedVote tracedVote) {
+                            reports.add(ReportBuilderUtil.extractReport(tracedVote, subscriptionId,
+                                    authorizationSubscription));
+                        }
+                    };
         try (val components = builder.withDecisionInterceptor(capture).build()) {
             components.pdp().decideOnce(SUBSCRIPTION);
         }
         assertThat(reports).isNotEmpty();
         return reports.getLast();
+    }
+
+    private static void writePolicyDirectory(Path policyDir) throws IOException {
+        Files.writeString(policyDir.resolve("pdp.json"), PDP_JSON);
+        Files.writeString(policyDir.resolve("permit-read.sapl"), PERMIT_READ_POLICY);
     }
 
     private static String bundleId(String pdpJson, String name, String policy) {

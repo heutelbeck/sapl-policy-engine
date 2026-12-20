@@ -17,13 +17,22 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.sapl.pdp.remote.RemotePdpRetry.backoffWithJitter;
+import static java.lang.Math.floorMod;
+import static java.util.stream.IntStream.range;
+import static reactor.core.publisher.Mono.defer;
+import static reactor.core.publisher.Mono.delay;
+import static reactor.core.publisher.Mono.empty;
+import static reactor.core.publisher.Mono.fromRunnable;
+import static reactor.core.publisher.Mono.just;
+import static reactor.util.retry.Retry.from;
+
 import java.nio.channels.ClosedChannelException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 
 import io.rsocket.RSocket;
 import io.rsocket.exceptions.ConnectionCloseException;
@@ -33,13 +42,13 @@ import io.rsocket.exceptions.InvalidSetupException;
 import io.rsocket.exceptions.RejectedResumeException;
 import io.rsocket.exceptions.RejectedSetupException;
 import io.rsocket.exceptions.UnsupportedSetupException;
+import org.jspecify.annotations.Nullable;
+
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.jspecify.annotations.Nullable;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * The RSocket connections of a client to one node, one unless configured.
@@ -103,7 +112,7 @@ final class RSocketPool {
         this.connect            = connect;
         this.format             = format;
         this.mayFallBack        = mayFallBack && format == PayloadFormat.BINARY;
-        this.slots              = IntStream.range(0, connections).mapToObj(index -> new Slot()).toArray(Slot[]::new);
+        this.slots              = range(0, connections).mapToObj(index -> new Slot()).toArray(Slot[]::new);
         this.firstBackoffMillis = firstBackoffMillis;
         this.maxBackOffMillis   = maxBackOffMillis;
     }
@@ -117,6 +126,28 @@ final class RSocketPool {
      */
     <T> Mono<T> request(Function<Connection, Mono<T>> send) {
         return request(send, lease(), slots.length);
+    }
+
+    /**
+     * Opens a stream on the open connection with the fewest requests in flight.
+     * It stays on that connection and counts as in flight on it until it ends.
+     * Until its first item, the stream is opened again like a one-shot request
+     * is sent again: on another connection if its connection ends, and on a
+     * connection in protobuf if the node refuses the binary format and the pool
+     * may fall back.
+     */
+    <T> Flux<T> stream(Function<Connection, Flux<T>> open) {
+        return stream(open, lease(), slots.length);
+    }
+
+    /**
+     * Closes every connection and stops opening new ones.
+     */
+    void dispose() {
+        lifecycle.close();
+        for (val slot : slots) {
+            slot.dispose();
+        }
     }
 
     private <T> Mono<T> request(Function<Connection, Mono<T>> send, Mono<Lease> leasing, int resends) {
@@ -133,18 +164,6 @@ final class RSocketPool {
                 return Mono.error(error);
             });
         }, Lease::release);
-    }
-
-    /**
-     * Opens a stream on the open connection with the fewest requests in flight.
-     * It stays on that connection and counts as in flight on it until it ends.
-     * Until its first item, the stream is opened again like a one-shot request
-     * is sent again: on another connection if its connection ends, and on a
-     * connection in protobuf if the node refuses the binary format and the pool
-     * may fall back.
-     */
-    <T> Flux<T> stream(Function<Connection, Flux<T>> open) {
-        return stream(open, lease(), slots.length);
     }
 
     private <T> Flux<T> stream(Function<Connection, Flux<T>> open, Mono<Lease> leasing, int resends) {
@@ -179,24 +198,14 @@ final class RSocketPool {
                 || error instanceof ConnectionCloseException;
     }
 
-    /**
-     * Closes every connection and stops opening new ones.
-     */
-    void dispose() {
-        lifecycle.close();
-        for (val slot : slots) {
-            slot.dispose();
-        }
-    }
-
     private Mono<Lease> lease() {
-        return Mono.defer(() -> {
+        return defer(() -> {
             if (lifecycle.isClosed()) {
-                return Mono.empty();
+                return empty();
             }
             val leastBusy = leastBusy();
             if (leastBusy != null) {
-                return Mono.just(leastBusy);
+                return just(leastBusy);
             }
             val first = slots[0];
             return open(first).doOnNext(connection -> reopenClosed()).map(connection -> Lease.on(first, connection));
@@ -206,9 +215,9 @@ final class RSocketPool {
     // Replaces the connection of a lease, on which the node refused the binary
     // format, with one in protobuf, unless another request has done so meanwhile.
     private Mono<Lease> fallBack(Lease refused) {
-        return Mono.defer(() -> {
+        return defer(() -> {
             if (lifecycle.isClosed()) {
-                return Mono.empty();
+                return empty();
             }
             if (binaryRefused.compareAndSet(false, true)) {
                 log.warn(WARN_FALLBACK_TO_PROTOBUF);
@@ -226,7 +235,7 @@ final class RSocketPool {
     }
 
     private @Nullable Lease leastBusy() {
-        val        start          = Math.floorMod(turn.getAndIncrement(), slots.length);
+        val        start          = floorMod(turn.getAndIncrement(), slots.length);
         Slot       best           = null;
         Connection bestConnection = null;
         var        fewest         = Integer.MAX_VALUE;
@@ -260,15 +269,15 @@ final class RSocketPool {
     private Mono<Connection> open(Slot slot) {
         val live = slot.liveConnection();
         if (live != null) {
-            return Mono.just(live);
+            return just(live);
         }
         return slot.connecting.updateAndGet(current -> current != null ? current : connectFor(slot));
     }
 
     private Mono<Connection> connectFor(Slot slot) {
-        return Mono.defer(() -> {
+        return defer(() -> {
             if (lifecycle.isClosed()) {
-                return Mono.empty();
+                return empty();
             }
             val connectionFormat = binaryRefused.get() ? PayloadFormat.PROTOBUF : format;
             return connect.apply(connectionFormat).doOnDiscard(RSocket.class, RSocket::dispose)
@@ -282,17 +291,17 @@ final class RSocketPool {
     private void reopenClosed() {
         for (val slot : slots) {
             if (!lifecycle.isClosed() && slot.liveConnection() == null && slot.reopening.compareAndSet(false, true)) {
+                // Only shutdown ends the retry loop. No caller waits for a background connection.
                 val failures = new AtomicLong();
-                val reopen   = Mono.defer(() -> open(slot))
-                        .retryWhen(Retry.from(signals -> signals.concatMap(signal -> {
-                                         if (lifecycle.isClosed()) {
-                                             return Mono.error(signal.failure());
-                                         }
-                                         log.debug(ERROR_REOPEN_FAILED, signal.failure().getClass().getSimpleName());
-                                         return Mono.delay(RemotePdpRetry.backoffWithJitter(failures.incrementAndGet(),
-                                                 firstBackoffMillis, maxBackOffMillis));
-                                     })))
-                        .doFinally(signal -> slot.reopening.set(false)).subscribe(connection -> {}, error -> {});
+                val reopen   = defer(() -> open(slot)).retryWhen(from(signals -> signals.concatMap(signal -> {
+                                 if (lifecycle.isClosed()) {
+                                     return Mono.error(signal.failure());
+                                 }
+                                 log.debug(ERROR_REOPEN_FAILED, signal.failure().getClass().getSimpleName());
+                                 return delay(backoffWithJitter(failures.incrementAndGet(), firstBackoffMillis,
+                                         maxBackOffMillis));
+                             })))
+                        .doFinally(signal -> slot.reopening.set(false)).subscribe(ignored -> {}, ignored -> {});
                 slot.replaceReopener(reopen);
             }
         }
@@ -313,7 +322,7 @@ final class RSocketPool {
          * the connection: it refused the SETUP as unsupported, or a request as
          * invalid before it answered any.
          */
-        boolean refusesFormat(Throwable error) {
+        private boolean refusesFormat(Throwable error) {
             return format == PayloadFormat.BINARY && (error instanceof UnsupportedSetupException
                     || (error instanceof InvalidException && !answered.get()));
         }
@@ -331,32 +340,32 @@ final class RSocketPool {
         private final AtomicInteger                               inFlight   = new AtomicInteger();
 
         @Nullable
-        Connection liveConnection() {
+        private Connection liveConnection() {
             val current = connection.get();
             return current != null && !current.socket().isDisposed() ? current : null;
         }
 
         // A connection that arrives after disposal cannot survive shutdown.
-        void keepUnlessDisposed(Connection opened, RemotePdpLifecycle lifecycle) {
+        private void keepUnlessDisposed(Connection opened, RemotePdpLifecycle lifecycle) {
             connection.set(opened);
             if (lifecycle.isClosed() && connection.compareAndSet(opened, null)) {
                 opened.socket().dispose();
             }
         }
 
-        void close(Connection ended) {
+        private void close(Connection ended) {
             connection.compareAndSet(ended, null);
             ended.socket().dispose();
         }
 
-        void replaceReopener(Disposable reopen) {
+        private void replaceReopener(Disposable reopen) {
             val previous = reopener.getAndSet(reopen);
             if (previous != null) {
                 previous.dispose();
             }
         }
 
-        void dispose() {
+        private void dispose() {
             val reopen = reopener.getAndSet(null);
             if (reopen != null) {
                 reopen.dispose();
@@ -374,13 +383,13 @@ final class RSocketPool {
      */
     private record Lease(Slot slot, Connection connection) {
 
-        static Lease on(Slot slot, Connection connection) {
+        private static Lease on(Slot slot, Connection connection) {
             slot.inFlight.incrementAndGet();
             return new Lease(slot, connection);
         }
 
-        Mono<Void> release() {
-            return Mono.fromRunnable(slot.inFlight::decrementAndGet);
+        private Mono<Void> release() {
+            return fromRunnable(slot.inFlight::decrementAndGet);
         }
     }
 }

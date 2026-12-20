@@ -25,23 +25,23 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.rsocket.Payload;
+import io.rsocket.RSocket;
+import io.rsocket.util.DefaultPayload;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.oauth2.client.ClientAuthorizationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 
-import io.rsocket.Payload;
-import io.rsocket.RSocket;
-import io.rsocket.util.DefaultPayload;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
 import lombok.val;
-import org.springframework.security.oauth2.client.ClientAuthorizationException;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -53,6 +53,7 @@ import reactor.test.StepVerifier;
  * still listening.
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("RSocket connection recovery and diagnostics")
 class RSocketRemotePolicyDecisionPointReconnectTests {
 
     private static final AuthorizationSubscription SUBSCRIPTION = AuthorizationSubscription.of("subject", "action",
@@ -72,8 +73,8 @@ class RSocketRemotePolicyDecisionPointReconnectTests {
         val marker = "sensitive-peer-text";
         try (val log = new CapturedLog(RSocketRemotePolicyDecisionPoint.class);
                 val pdp = new RSocketRemotePolicyDecisionPoint(Mono.error(new IOException(marker)), 1, 2)) {
-            StepVerifier.create(pdp.decideOnce(SUBSCRIPTION)).expectNext(AuthorizationDecision.INDETERMINATE)
-                    .verifyComplete();
+            val decision = pdp.decideOnce(SUBSCRIPTION);
+            StepVerifier.create(decision).expectNext(AuthorizationDecision.INDETERMINATE).verifyComplete();
 
             assertThat(log.messages()).singleElement().asString().contains(IOException.class.getSimpleName())
                     .doesNotContain(marker);

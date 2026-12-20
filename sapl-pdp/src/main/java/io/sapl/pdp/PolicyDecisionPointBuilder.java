@@ -18,6 +18,7 @@
 package io.sapl.pdp;
 
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static io.sapl.pdp.configuration.ConfigurationIds.deriveEmbedded;
 
 import java.io.InputStream;
 import java.net.http.HttpClient;
@@ -35,15 +36,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import org.jspecify.annotations.Nullable;
-
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.OctetKeyPair;
+import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.DecisionInterceptor;
 import io.sapl.api.pdp.SubscriptionLifecycleListener;
+import io.sapl.api.pdp.TracedDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -61,7 +62,6 @@ import io.sapl.attributes.libraries.X509PolicyInformationPoint;
 import io.sapl.attributes.repository.AttributeRepositoryRegistry;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.DefaultLibraries;
-import io.sapl.pdp.configuration.ConfigurationIds;
 import io.sapl.pdp.configuration.EmptyExtensionsProcessor;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
 import io.sapl.pdp.configuration.PDPConfigurationException;
@@ -76,10 +76,8 @@ import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.pdp.plugins.PluginsSource;
 import io.sapl.pdp.plugins.StaticPluginsSource;
 import io.sapl.secrets.Keyring;
-
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -123,6 +121,23 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public class PolicyDecisionPointBuilder {
 
+    static final String ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES = "An attribute broker was given without its attribute repository registry. Give the registry the broker reads from with withAttributeRepositoryRegistry, or state with withNoRepositories that it reads from none.";
+    static final String ERROR_DECRYPTION_KEYRING_MUST_NOT_BE_EMPTY  = "Secrets decryption keyring must not be empty.";
+    static final String ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE        = "Secrets decryption key must contain a private key component.";
+    static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519         = "Secrets decryption key must be an X25519 key.";
+    static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL       = "Secrets decryption key must not be null.";
+    static final String ERROR_EXTENSIONS_PROCESSOR_NULL             = "The extensionsProcessor must not be null.";
+    static final String ERROR_INITIAL_CONFIGURATION_ALREADY_SET     = "An initial configuration for pdpId '%s' has already been registered.";
+    static final String ERROR_INITIAL_CONFIGURATION_FAILED          = "The initial configuration for pdpId '%s' failed to compile: %s";
+    static final String ERROR_NO_PLUGINS_AVAILABLE                  = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
+    static final String ERROR_REALM_SEQUENCE_STORE_NULL             = "The realmSequenceStore must not be null.";
+    static final String ERROR_REGISTRY_WITH_NO_REPOSITORIES         = "An attribute repository registry was given together with withNoRepositories, but a PDP has either attribute repository instances or none.";
+    static final String ERROR_SOURCE_ALREADY_REGISTERED             = "A configuration source has already been registered. Only one source is allowed.";
+    static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS          = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
+    static final String WARN_ERROR_CLOSING_RESOURCE                 = "Error closing {} during failed PDP build: {}";
+
+    private static final Duration HTTP_CONNECT_TIMEOUT = Duration.ofSeconds(10L);
+
     private final JsonMapper mapper;
     private Clock            clock;
 
@@ -157,23 +172,6 @@ public class PolicyDecisionPointBuilder {
 
     private Keyring secretsDecryptionKeyring;
     private boolean acceptUnencryptedSecrets;
-
-    static final String ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES = "An attribute broker was given without its attribute repository registry. Give the registry the broker reads from with withAttributeRepositoryRegistry, or state with withNoRepositories that it reads from none.";
-    static final String ERROR_DECRYPTION_KEYRING_MUST_NOT_BE_EMPTY  = "Secrets decryption keyring must not be empty.";
-    static final String ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE        = "Secrets decryption key must contain a private key component.";
-    static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519         = "Secrets decryption key must be an X25519 key.";
-    static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL       = "Secrets decryption key must not be null.";
-    static final String ERROR_EXTENSIONS_PROCESSOR_NULL             = "The extensionsProcessor must not be null.";
-    static final String ERROR_INITIAL_CONFIGURATION_ALREADY_SET     = "An initial configuration for pdpId '%s' has already been registered.";
-    static final String ERROR_INITIAL_CONFIGURATION_FAILED          = "The initial configuration for pdpId '%s' failed to compile: %s";
-    static final String ERROR_NO_PLUGINS_AVAILABLE                  = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
-    static final String ERROR_REALM_SEQUENCE_STORE_NULL             = "The realmSequenceStore must not be null.";
-    static final String ERROR_REGISTRY_WITH_NO_REPOSITORIES         = "An attribute repository registry was given together with withNoRepositories, but a PDP has either attribute repository instances or none.";
-    static final String ERROR_SOURCE_ALREADY_REGISTERED             = "A configuration source has already been registered. Only one source is allowed.";
-    static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS          = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
-    static final String WARN_ERROR_CLOSING_RESOURCE                 = "Error closing {} during failed PDP build: {}";
-
-    private static final Duration HTTP_CONNECT_TIMEOUT = Duration.ofSeconds(10L);
 
     private PolicyDecisionPointBuilder(JsonMapper mapper) {
         this.mapper = mapper;
@@ -454,7 +452,7 @@ public class PolicyDecisionPointBuilder {
 
     /**
      * Adds a decision interceptor that observes every
-     * {@link io.sapl.api.pdp.TracedDecision}
+     * {@link TracedDecision}
      * produced by the PDP.
      *
      * @param interceptor the decision interceptor to add
@@ -982,83 +980,6 @@ public class PolicyDecisionPointBuilder {
         }
     }
 
-    private static final class BuildResources {
-        private final Deque<AutoCloseable> owned = new ArrayDeque<>();
-
-        private <T extends AutoCloseable> T own(T resource) {
-            owned.push(resource);
-            return resource;
-        }
-
-        private void closeAfterFailure() {
-            for (val resource : owned) {
-                try {
-                    resource.close();
-                } catch (Exception | Error failure) {
-                    log.warn(WARN_ERROR_CLOSING_RESOURCE, resource.getClass().getSimpleName(),
-                            failure.getClass().getSimpleName());
-                }
-            }
-        }
-    }
-
-    private PolicyDecisionPointBuilder registerConfiguration(String pdpId, Supplier<PDPConfiguration> configuration) {
-        requireUnconfiguredPdp(pdpId);
-        initialConfigurations.put(pdpId, configuration.get());
-        return this;
-    }
-
-    private void requireUnconfiguredPdp(String pdpId) {
-        if (initialConfigurations.containsKey(pdpId) || (DEFAULT_PDP_ID.equals(pdpId) && !policyDocuments.isEmpty())) {
-            throw new IllegalStateException(ERROR_INITIAL_CONFIGURATION_ALREADY_SET.formatted(pdpId));
-        }
-    }
-
-    private PDPConfiguration embeddedConfiguration() {
-        val algorithm    = combiningAlgorithm != null ? combiningAlgorithm : CombiningAlgorithm.DEFAULT;
-        val documents    = List.copyOf(policyDocuments);
-        val data         = new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val unidentified = new PDPConfiguration(DEFAULT_PDP_ID, "unidentified", algorithm, documents, data);
-        val derivedId    = ConfigurationIds.deriveEmbedded(unidentified);
-        return new PDPConfiguration(DEFAULT_PDP_ID, derivedId, algorithm, documents, data);
-    }
-
-    private static void requireInitialConfigurationLoaded(PdpVoterSource voterSource, PDPConfiguration configuration) {
-        val status = voterSource.getPdpStatus(configuration.pdpId()).orElse(null);
-        if (status != null && status.state() == PdpState.ERROR) {
-            throw new PDPConfigurationException(
-                    ERROR_INITIAL_CONFIGURATION_FAILED.formatted(configuration.pdpId(), status.lastError()));
-        }
-    }
-
-    private PDPConfiguration unsealSecrets(PDPConfiguration configuration) {
-        return SecretsUnsealing.process(unsealingKeyring(), acceptsUnsealedSecrets(), configuration);
-    }
-
-    /**
-     * Without a decryption key the keyring is empty, so a sealed secret cannot be
-     * unsealed and its configuration is refused instead of reaching a PIP
-     * sealed.
-     */
-    private Keyring unsealingKeyring() {
-        return secretsDecryptionKeyring != null ? secretsDecryptionKeyring : Keyring.of();
-    }
-
-    /** Secrets in clear text are accepted without a decryption key or with the opt-in. */
-    private boolean acceptsUnsealedSecrets() {
-        return secretsDecryptionKeyring == null || acceptUnencryptedSecrets;
-    }
-
-    private PluginsSource resolvePluginsSource() {
-        if (externalPluginsSource != null) {
-            return externalPluginsSource;
-        }
-        val broker = externalFunctionBroker != null ? externalFunctionBroker
-                : buildFunctionBroker(functionCacheSize, includeDefaultFunctionLibraries, functionLibraries);
-        val bundle = new PluginsBundle(broker, List.copyOf(decisionInterceptors), List.copyOf(lifecycleListeners));
-        return new StaticPluginsSource(bundle);
-    }
-
     /**
      * Builds a {@link FunctionBroker} with the given configuration. Shared
      * by both this builder and external assemblers (for example the Spring
@@ -1088,40 +1009,6 @@ public class PolicyDecisionPointBuilder {
         }
 
         return functionBroker;
-    }
-
-    /**
-     * The resolved attribute broker with the attribute repository registry a
-     * configuration is checked against, and the registry the builder created
-     * so that {@link PDPComponents} can close it. A broker or a registry of
-     * the caller stays with the caller, so the owned registry is {@code null}
-     * then.
-     */
-    private record ResolvedBroker(
-            AttributeBroker broker,
-            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry,
-            @Nullable AttributeRepositoryRegistry ownedAttributeRepositoryRegistry) {}
-
-    private void requireConsistentAttributeRepositories() {
-        if (noRepositories && externalAttributeRepositoryRegistry != null) {
-            throw new IllegalStateException(ERROR_REGISTRY_WITH_NO_REPOSITORIES);
-        }
-        if (externalAttributeBroker != null && !noRepositories && externalAttributeRepositoryRegistry == null) {
-            throw new IllegalStateException(ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES);
-        }
-    }
-
-    private ResolvedBroker resolveAttributeBroker(InstantSource timestampSource, BuildResources resources) {
-        if (externalAttributeBroker != null) {
-            return new ResolvedBroker(externalAttributeBroker, externalAttributeRepositoryRegistry, null);
-        }
-        val ownedRegistry = !noRepositories && externalAttributeRepositoryRegistry == null
-                ? resources.own(AttributeRepositoryRegistry.builder().build())
-                : null;
-        val registry      = ownedRegistry != null ? ownedRegistry : externalAttributeRepositoryRegistry;
-        val broker        = createAttributeBroker(clock, timestampSource, mapper, includeDefaultPolicyInformationPoints,
-                policyInformationPoints, registry, resources);
-        return new ResolvedBroker(broker, registry, ownedRegistry);
     }
 
     /**
@@ -1204,6 +1091,123 @@ public class PolicyDecisionPointBuilder {
         }
     }
 
+    // The TCP connect cap, so that a stalled remote PIP host does not hang the
+    // calling decision indefinitely.
+    static HttpClient httpClientOfDefaultPips() {
+        return HttpClient.newBuilder().connectTimeout(HTTP_CONNECT_TIMEOUT).build();
+    }
+
+    private static final class BuildResources {
+        private final Deque<AutoCloseable> owned = new ArrayDeque<>();
+
+        private <T extends AutoCloseable> T own(T resource) {
+            owned.push(resource);
+            return resource;
+        }
+
+        private void closeAfterFailure() {
+            for (val resource : owned) {
+                try {
+                    resource.close();
+                } catch (Exception | Error failure) {
+                    log.warn(WARN_ERROR_CLOSING_RESOURCE, resource.getClass().getSimpleName(),
+                            failure.getClass().getSimpleName());
+                }
+            }
+        }
+    }
+
+    private PolicyDecisionPointBuilder registerConfiguration(String pdpId, Supplier<PDPConfiguration> configuration) {
+        requireUnconfiguredPdp(pdpId);
+        initialConfigurations.put(pdpId, configuration.get());
+        return this;
+    }
+
+    private void requireUnconfiguredPdp(String pdpId) {
+        if (initialConfigurations.containsKey(pdpId) || (DEFAULT_PDP_ID.equals(pdpId) && !policyDocuments.isEmpty())) {
+            throw new IllegalStateException(ERROR_INITIAL_CONFIGURATION_ALREADY_SET.formatted(pdpId));
+        }
+    }
+
+    private PDPConfiguration embeddedConfiguration() {
+        val algorithm    = combiningAlgorithm != null ? combiningAlgorithm : CombiningAlgorithm.DEFAULT;
+        val documents    = List.copyOf(policyDocuments);
+        val data         = new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        val unidentified = new PDPConfiguration(DEFAULT_PDP_ID, "unidentified", algorithm, documents, data);
+        val derivedId    = deriveEmbedded(unidentified);
+        return new PDPConfiguration(DEFAULT_PDP_ID, derivedId, algorithm, documents, data);
+    }
+
+    private static void requireInitialConfigurationLoaded(PdpVoterSource voterSource, PDPConfiguration configuration) {
+        val status = voterSource.getPdpStatus(configuration.pdpId()).orElse(null);
+        if (status != null && status.state() == PdpState.ERROR) {
+            throw new PDPConfigurationException(
+                    ERROR_INITIAL_CONFIGURATION_FAILED.formatted(configuration.pdpId(), status.lastError()));
+        }
+    }
+
+    private PDPConfiguration unsealSecrets(PDPConfiguration configuration) {
+        return SecretsUnsealing.process(unsealingKeyring(), acceptsUnsealedSecrets(), configuration);
+    }
+
+    /**
+     * Without a decryption key the keyring is empty, so a sealed secret cannot be
+     * unsealed and its configuration is refused instead of reaching a PIP
+     * sealed.
+     */
+    private Keyring unsealingKeyring() {
+        return secretsDecryptionKeyring != null ? secretsDecryptionKeyring : Keyring.of();
+    }
+
+    /** Secrets in clear text are accepted without a decryption key or with the opt-in. */
+    private boolean acceptsUnsealedSecrets() {
+        return secretsDecryptionKeyring == null || acceptUnencryptedSecrets;
+    }
+
+    private PluginsSource resolvePluginsSource() {
+        if (externalPluginsSource != null) {
+            return externalPluginsSource;
+        }
+        val broker = externalFunctionBroker != null ? externalFunctionBroker
+                : buildFunctionBroker(functionCacheSize, includeDefaultFunctionLibraries, functionLibraries);
+        val bundle = new PluginsBundle(broker, List.copyOf(decisionInterceptors), List.copyOf(lifecycleListeners));
+        return new StaticPluginsSource(bundle);
+    }
+
+    /**
+     * The resolved attribute broker with the attribute repository registry a
+     * configuration is checked against, and the registry the builder created
+     * so that {@link PDPComponents} can close it. A broker or a registry of
+     * the caller stays with the caller, so the owned registry is {@code null}
+     * then.
+     */
+    private record ResolvedBroker(
+            AttributeBroker broker,
+            @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry,
+            @Nullable AttributeRepositoryRegistry ownedAttributeRepositoryRegistry) {}
+
+    private void requireConsistentAttributeRepositories() {
+        if (noRepositories && externalAttributeRepositoryRegistry != null) {
+            throw new IllegalStateException(ERROR_REGISTRY_WITH_NO_REPOSITORIES);
+        }
+        if (externalAttributeBroker != null && !noRepositories && externalAttributeRepositoryRegistry == null) {
+            throw new IllegalStateException(ERROR_ATTRIBUTE_BROKER_WITHOUT_REPOSITORIES);
+        }
+    }
+
+    private ResolvedBroker resolveAttributeBroker(InstantSource timestampSource, BuildResources resources) {
+        if (externalAttributeBroker != null) {
+            return new ResolvedBroker(externalAttributeBroker, externalAttributeRepositoryRegistry, null);
+        }
+        val ownedRegistry = !noRepositories && externalAttributeRepositoryRegistry == null
+                ? resources.own(AttributeRepositoryRegistry.builder().build())
+                : null;
+        val registry      = ownedRegistry != null ? ownedRegistry : externalAttributeRepositoryRegistry;
+        val broker        = createAttributeBroker(clock, timestampSource, mapper, includeDefaultPolicyInformationPoints,
+                policyInformationPoints, registry, resources);
+        return new ResolvedBroker(broker, registry, ownedRegistry);
+    }
+
     private static PolicyInformationPointAttributeBroker createAttributeBroker(Clock clock,
             InstantSource timestampSource, JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips,
             @Nullable AttributeRepositoryRegistry attributeRepositoryRegistry, BuildResources resources) {
@@ -1226,12 +1230,6 @@ public class PolicyDecisionPointBuilder {
         }
 
         return broker;
-    }
-
-    // The TCP connect cap, so that a stalled remote PIP host does not hang the
-    // calling decision indefinitely.
-    static HttpClient httpClientOfDefaultPips() {
-        return HttpClient.newBuilder().connectTimeout(HTTP_CONNECT_TIMEOUT).build();
     }
 
     private IdFactory resolveIdFactory() {

@@ -21,6 +21,8 @@ import static io.sapl.grammar.antlr.SAPLLexer.COLON;
 import static io.sapl.grammar.antlr.SAPLLexer.MINUS;
 import static io.sapl.grammar.antlr.SAPLLexer.NUMBER;
 import static io.sapl.grammar.antlr.SAPLLexer.RBRACKET;
+import static io.sapl.grammar.antlr.validation.NestingGuard.ERROR_NESTING_TOO_DEEP;
+import static io.sapl.grammar.antlr.validation.NestingGuard.MAX_NESTING_DEPTH;
 import static io.sapl.grammar.antlr.validation.SyntaxErrorMessages.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -376,9 +378,11 @@ class SyntaxErrorReporterTests {
     @ValueSource(strings = { "(", "[", "{" })
     @DisplayName("a nesting error names the first opening bracket beyond the limit")
     void whenBracketExceedsNestingLimitThenErrorIncludesItsPosition(String bracket) {
-        val document = "policy \"p\" permit\n    " + bracket.repeat(NestingGuard.MAX_NESTING_DEPTH + 1);
-        val column   = NestingGuard.MAX_NESTING_DEPTH + 5;
-        val message  = NestingGuard.ERROR_NESTING_TOO_DEEP.message();
+        val document = """
+                policy "p" permit
+                """ + "    " + bracket.repeat(MAX_NESTING_DEPTH + 1);
+        val column   = MAX_NESTING_DEPTH + 5;
+        val message  = ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH);
 
         assertThat(NestingGuard.check(visibleTokens(document))).get()
                 .hasToString(SyntaxError.ERROR_SYNTAX.formatted(2, column, message))
@@ -389,7 +393,7 @@ class SyntaxErrorReporterTests {
     @Test
     @DisplayName("an overflow without an identifiable bracket has no position in its message")
     void whenStackOverflowsThenOnlyTheMessageIsRendered() {
-        assertThat(NestingGuard.overflow()).hasToString(NestingGuard.ERROR_NESTING_TOO_DEEP.message())
+        assertThat(NestingGuard.overflow()).hasToString(ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH))
                 .extracting(SyntaxError::start, SyntaxError::end)
                 .containsExactly(SourcePosition.START, SourcePosition.START);
     }
@@ -406,15 +410,15 @@ class SyntaxErrorReporterTests {
         return Files.list(VALID_POLICIES_DIR).filter(path -> path.toString().endsWith(".sapl")).sorted();
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("validDocuments")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a valid document has no syntax errors")
     void whenDocumentIsValidThenThereAreNoSyntaxErrors(Path document) throws IOException {
         assertThat(syntaxErrorsOf(Files.readString(document, StandardCharsets.UTF_8))).isEmpty();
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("validDocuments")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("no message of a broken document uses the wording of the parser generator")
     void whenDocumentIsBrokenThenNoMessageUsesTheWordingOfTheParserGenerator(Path document) throws IOException {
         val broken = brokenVariantsOf(Files.readString(document, StandardCharsets.UTF_8));

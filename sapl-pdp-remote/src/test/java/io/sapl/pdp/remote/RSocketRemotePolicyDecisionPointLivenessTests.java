@@ -17,22 +17,27 @@
  */
 package io.sapl.pdp.remote;
 
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.stream.Stream;
 
+import io.rsocket.Payload;
+import io.rsocket.RSocket;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import io.rsocket.Payload;
-import io.rsocket.RSocket;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
@@ -51,6 +56,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * connect is in flight does not leak the connection that arrives afterwards.
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("RSocket decision timeouts and disposal")
 class RSocketRemotePolicyDecisionPointLivenessTests {
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -107,32 +113,24 @@ class RSocketRemotePolicyDecisionPointLivenessTests {
                 .verifyComplete();
     }
 
-    @Test
-    @Timeout(10)
-    @DisplayName("A live server that never answers a one-shot decide-all-once request times out to INDETERMINATE")
-    void whenDecideAllOnceResponseNeverArrivesThenTimesOutToIndeterminate() {
-        when(rSocket.requestResponse(any(Payload.class))).thenAnswer(invocation -> {
-            ((Payload) invocation.getArgument(0)).release();
-            return Mono.never();
-        });
-        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
-
-        StepVerifier.create(pdp.decideAllOnce(MULTI_SUBSCRIPTION))
-                .expectNext(MultiAuthorizationDecision.indeterminate()).verifyComplete();
+    private static Stream<Arguments> missingResponses() {
+        return Stream.of(arguments("silent server", Mono.never()), arguments("empty response", Mono.empty()));
     }
 
-    @Test
     @Timeout(10)
-    @DisplayName("A server that completes a one-shot decide-all-once with no decision fails closed to INDETERMINATE")
-    void whenDecideAllOnceResponseIsEmptyThenFailsClosedToIndeterminate() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("missingResponses")
+    @DisplayName("A one-shot request for all decisions fails closed without an answer")
+    void whenDecideAllOnceHasNoAnswerThenIndeterminate(String scenario, Mono<Payload> response) {
         when(rSocket.requestResponse(any(Payload.class))).thenAnswer(invocation -> {
             ((Payload) invocation.getArgument(0)).release();
-            return Mono.empty();
+            return response;
         });
-        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
-
-        StepVerifier.create(pdp.decideAllOnce(MULTI_SUBSCRIPTION))
-                .expectNext(MultiAuthorizationDecision.indeterminate()).verifyComplete();
+        try (val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200)) {
+            val decisions = pdp.decideAllOnce(MULTI_SUBSCRIPTION);
+            val expected  = MultiAuthorizationDecision.indeterminate();
+            StepVerifier.create(decisions).expectNext(expected).verifyComplete();
+        }
     }
 
     @Test
@@ -140,10 +138,11 @@ class RSocketRemotePolicyDecisionPointLivenessTests {
     @DisplayName("Disposing the client while a connect is in flight disposes the socket that arrives afterwards")
     void whenDisposeRunsDuringInFlightConnectThenLateSocketIsDisposed() {
         val connect = Mono.just(rSocket).delayElement(Duration.ofMinutes(1));
-        val pdp     = new RSocketRemotePolicyDecisionPoint(connect, 1, 2, 5000);
-
-        StepVerifier.create(pdp.decideOnce(SUBSCRIPTION)).then(pdp::dispose)
-                .expectNext(AuthorizationDecision.INDETERMINATE).expectComplete().verify(Duration.ofSeconds(2));
+        try (val pdp = new RSocketRemotePolicyDecisionPoint(connect, 1, 2, 5000)) {
+            val decision = pdp.decideOnce(SUBSCRIPTION);
+            StepVerifier.create(decision).then(pdp::dispose).expectNext(AuthorizationDecision.INDETERMINATE)
+                    .expectComplete().verify(Duration.ofSeconds(2));
+        }
 
         verify(rSocket).dispose();
         verify(rSocket, never()).requestResponse(any(Payload.class));

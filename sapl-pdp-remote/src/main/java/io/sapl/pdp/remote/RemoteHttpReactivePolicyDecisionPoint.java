@@ -17,17 +17,51 @@
  */
 package io.sapl.pdp.remote;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.time.Duration.ofMillis;
+import static reactor.core.publisher.Flux.concat;
+import static reactor.core.publisher.Flux.defer;
+import static reactor.core.publisher.Flux.error;
+import static reactor.core.publisher.Flux.just;
+import static reactor.core.publisher.Mono.delay;
+
 import java.io.Serial;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import javax.net.ssl.SSLException;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
+import org.springframework.core.codec.EncodingException;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.http.codec.json.JacksonJsonDecoder;
+import org.springframework.http.codec.json.JacksonJsonEncoder;
+import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.reactive.function.client.ServerOAuth2AuthorizedClientExchangeFilterFunction;
+import org.springframework.util.MimeType;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
 import io.sapl.api.SaplVersion;
+import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
@@ -40,27 +74,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.core.ResolvableType;
-import org.springframework.core.codec.EncodingException;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.core.io.buffer.DataBufferFactory;
-import org.springframework.util.MimeType;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.reactive.ReactorClientHttpConnector;
-import org.springframework.http.codec.ServerSentEvent;
-import org.springframework.http.codec.json.JacksonJsonDecoder;
-import org.springframework.http.codec.json.JacksonJsonEncoder;
-import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
-import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
-import org.springframework.security.oauth2.client.web.reactive.function.client.ServerOAuth2AuthorizedClientExchangeFilterFunction;
-import org.springframework.web.reactive.function.client.ClientRequest;
-import org.springframework.web.reactive.function.client.ExchangeStrategies;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.HttpProtocol;
@@ -69,18 +82,8 @@ import reactor.netty.resources.ConnectionProvider;
 import reactor.util.retry.Retry;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
-import java.util.function.UnaryOperator;
-import javax.net.ssl.SSLException;
-
 /**
  * HTTP/HTTPS client for connecting to a remote SAPL Policy Decision Point.
- * <p>
- * This class implements the {@link ReactivePolicyDecisionPoint} interface,
- * allowing
- * seamless integration with applications that use SAPL for authorization.
  * <p>
  * Supports multiple authentication methods:
  * <ul>
@@ -101,6 +104,9 @@ import javax.net.ssl.SSLException;
  * {@link UnsealedSubscriptionSecretsException}
  * from the call before anything is sent, unless the builder is told to let
  * secrets leave unsealed.
+ * <p>
+ * The server selects the tenant from the client credentials and ignores the
+ * local {@code pdpId} argument.
  *
  * @see RemotePolicyDecisionPoint#builder()
  */
@@ -121,7 +127,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_ENCODING       = "The subscription cannot be encoded as JSON.";
     static final String WARN_INSECURE_TRANSPORT           = "Connecting to the remote PDP over a plaintext http connection because allowInsecureTransport() is set. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl in production.";
-    static final int    RETRY_ESCALATION_THRESHOLD        = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
+
+    private static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
     private final RemotePdpLifecycle  lifecycle = new RemotePdpLifecycle();
     private final WebClient           client;
@@ -192,13 +199,88 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         enforceTransportSecurity(baseUrl, false);
         client  = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
-                .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, StandardCharsets.UTF_8)).build();
+                .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, UTF_8)).build();
         sealing = SubscriptionSealing.REFUSING_SECRETS;
     }
 
     private RemoteHttpReactivePolicyDecisionPoint(WebClient client, SubscriptionSealing sealing) {
         this.client  = client;
         this.sealing = sealing;
+    }
+
+    @Override
+    public Flux<AuthorizationDecision> decide(AuthorizationSubscription authzSubscription, String pdpId) {
+        val sealed = sealing.seal(authzSubscription);
+        val type   = new ParameterizedTypeReference<ServerSentEvent<AuthorizationDecision>>() {};
+        return stream(DECIDE, type, sealed, () -> AuthorizationDecision.INDETERMINATE);
+    }
+
+    @Override
+    public Mono<AuthorizationDecision> decideOnce(AuthorizationSubscription authzSubscription, String pdpId) {
+        val sealed = sealing.seal(authzSubscription);
+        val type   = new ParameterizedTypeReference<AuthorizationDecision>() {};
+        return singleDecision(DECIDE_ONCE, type, sealed, () -> AuthorizationDecision.INDETERMINATE);
+    }
+
+    @Override
+    public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
+            String pdpId) {
+        val sealed = sealing.seal(multiAuthzSubscription);
+        val type   = new ParameterizedTypeReference<ServerSentEvent<IdentifiableAuthorizationDecision>>() {};
+        return stream(MULTI_DECIDE, type, sealed, () -> IdentifiableAuthorizationDecision.INDETERMINATE);
+    }
+
+    @Override
+    public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
+            String pdpId) {
+        val sealed = sealing.seal(multiAuthzSubscription);
+        val type   = new ParameterizedTypeReference<ServerSentEvent<MultiAuthorizationDecision>>() {};
+        return stream(MULTI_DECIDE_ALL, type, sealed, MultiAuthorizationDecision::indeterminate);
+    }
+
+    /**
+     * Evaluates multiple authorization subscriptions and returns all decisions
+     * in a single bundled response. This is a one-shot operation that completes
+     * after the first bundled result.
+     * <p>
+     * Not part of the {@link ReactivePolicyDecisionPoint} interface.
+     *
+     * @param multiAuthzSubscription the multi-subscription to evaluate
+     * @return the bundled authorization decisions
+     * @throws IllegalArgumentException if the client seals secrets and the secrets
+     * of a subscription cannot be sealed
+     * @throws UnsealedSubscriptionSecretsException if a subscription holds secrets and the client
+     * neither seals them nor was built to let them leave unsealed
+     */
+    public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
+        val sealed = sealing.seal(multiAuthzSubscription);
+        val type   = new ParameterizedTypeReference<MultiAuthorizationDecision>() {};
+        return singleDecision(MULTI_DECIDE_ALL_ONCE, type, sealed, MultiAuthorizationDecision::indeterminate);
+    }
+
+    /**
+     * Ends open streams and cancels outstanding requests and retries. The
+     * underlying connection provider remains available to other clients.
+     */
+    @Override
+    public void close() {
+        lifecycle.close();
+    }
+
+    /**
+     * Closes this client.
+     */
+    public void dispose() {
+        close();
+    }
+
+    /**
+     * Creates a builder for a remote PDP reached over HTTP.
+     *
+     * @return a new builder
+     */
+    public static RemoteHttpPolicyDecisionPointBuilder builder() {
+        return new RemoteHttpPolicyDecisionPointBuilder();
     }
 
     /**
@@ -243,111 +325,22 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return baseUrl.regionMatches(true, 0, "https://", 0, "https://".length());
     }
 
-    @Override
-    public Flux<AuthorizationDecision> decide(AuthorizationSubscription authzSubscription, String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed              = sealing.seal(authzSubscription);
+    private <T> Mono<T> singleDecision(String path, ParameterizedTypeReference<T> type, Object sealed,
+            Supplier<T> fallback) {
+        return client.post().uri(path).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(sealed).retrieve().bodyToMono(type).timeout(ofMillis(timeoutMillis))
+                .doOnError(this::logStreamError).onErrorReturn(fallback.get()).transform(lifecycle::untilClosed)
+                .defaultIfEmpty(fallback.get());
+    }
+
+    private <T> Flux<T> stream(String path, ParameterizedTypeReference<ServerSentEvent<T>> type, Object sealed,
+            Supplier<T> fallback) {
         val consecutiveFailures = new AtomicLong();
-        val type                = new ParameterizedTypeReference<ServerSentEvent<AuthorizationDecision>>() {};
-        return Flux
-                .defer(() -> streamSse(DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
-                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
-                .onErrorResume(error -> afterFailure(error, AuthorizationDecision.INDETERMINATE))
+        return defer(() -> streamSse(path, type, sealed).doOnNext(ignored -> consecutiveFailures.set(0))
+                .doOnError(this::logStreamError).concatWith(error(new StreamEndedException())))
+                .onErrorResume(error -> afterFailure(error, fallback.get()))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
                 .transform(lifecycle::untilClosed);
-    }
-
-    @Override
-    public Mono<AuthorizationDecision> decideOnce(AuthorizationSubscription authzSubscription, String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed = sealing.seal(authzSubscription);
-        val type   = new ParameterizedTypeReference<AuthorizationDecision>() {};
-        return client.post().uri(DECIDE_ONCE).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(sealed).retrieve().bodyToMono(type).timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(this::logStreamError).onErrorReturn(AuthorizationDecision.INDETERMINATE)
-                .transform(lifecycle::untilClosed).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
-    }
-
-    @Override
-    public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
-            String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed              = sealing.seal(multiAuthzSubscription);
-        val consecutiveFailures = new AtomicLong();
-        val type                = new ParameterizedTypeReference<ServerSentEvent<IdentifiableAuthorizationDecision>>() {};
-        return Flux
-                .defer(() -> streamSse(MULTI_DECIDE, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
-                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
-                .onErrorResume(error -> afterFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
-    }
-
-    @Override
-    public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
-            String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        val sealed              = sealing.seal(multiAuthzSubscription);
-        val consecutiveFailures = new AtomicLong();
-        val type                = new ParameterizedTypeReference<ServerSentEvent<MultiAuthorizationDecision>>() {};
-        return Flux
-                .defer(() -> streamSse(MULTI_DECIDE_ALL, type, sealed).doOnNext(d -> consecutiveFailures.set(0))
-                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
-                .onErrorResume(error -> afterFailure(error, MultiAuthorizationDecision.indeterminate()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged()
-                .transform(lifecycle::untilClosed);
-    }
-
-    /**
-     * Evaluates multiple authorization subscriptions and returns all decisions
-     * in a single bundled response. This is a one-shot operation that completes
-     * after the first bundled result.
-     * <p>
-     * Not part of the {@link ReactivePolicyDecisionPoint} interface.
-     *
-     * @param multiAuthzSubscription the multi-subscription to evaluate
-     * @return the bundled authorization decisions
-     * @throws IllegalArgumentException if the client seals secrets and the secrets
-     * of a subscription cannot be sealed
-     * @throws UnsealedSubscriptionSecretsException if a subscription holds secrets and the client
-     * neither seals them nor was built to let them leave unsealed
-     */
-    public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
-        val sealed = sealing.seal(multiAuthzSubscription);
-        val type   = new ParameterizedTypeReference<MultiAuthorizationDecision>() {};
-        return client.post().uri(MULTI_DECIDE_ALL_ONCE).accept(MediaType.APPLICATION_JSON)
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type)
-                .timeout(Duration.ofMillis(timeoutMillis)).doOnError(this::logStreamError)
-                .onErrorReturn(MultiAuthorizationDecision.indeterminate()).transform(lifecycle::untilClosed)
-                .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
-    }
-
-    /**
-     * Ends open streams and cancels outstanding requests and retries. The
-     * underlying connection provider remains available to other clients.
-     */
-    @Override
-    public void close() {
-        lifecycle.close();
-    }
-
-    /**
-     * Closes this client.
-     */
-    public void dispose() {
-        close();
     }
 
     private <T> Flux<T> streamSse(String path, ParameterizedTypeReference<ServerSentEvent<T>> type,
@@ -357,8 +350,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // keep a quiet stream alive.
         return client.post().uri(path).accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(authzSubscription).retrieve().bodyToFlux(type)
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)),
-                        ignored -> Mono.delay(Duration.ofMillis(inactivityTimeoutMillis)))
+                .timeout(delay(ofMillis(timeoutMillis)), ignored -> delay(ofMillis(inactivityTimeoutMillis)))
                 .mapNotNull(ServerSentEvent::data);
     }
 
@@ -370,10 +362,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static <T> Flux<T> afterFailure(Throwable failure, T indeterminate) {
         for (var cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof EncodingException) {
-                return Flux.just(indeterminate);
+                return just(indeterminate);
             }
         }
-        return Flux.concat(Flux.just(indeterminate), Flux.error(failure));
+        return concat(just(indeterminate), error(failure));
     }
 
     private Retry createRetrySpec(AtomicLong consecutiveFailures) {
@@ -393,15 +385,6 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         } else {
             log.error(ERROR_REQUEST_FAILED, error.getClass().getSimpleName());
         }
-    }
-
-    /**
-     * Creates a builder for a remote PDP reached over HTTP.
-     *
-     * @return a new builder
-     */
-    public static RemoteHttpPolicyDecisionPointBuilder builder() {
-        return new RemoteHttpPolicyDecisionPointBuilder();
     }
 
     /**
@@ -492,14 +475,6 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return this;
         }
 
-        private void setApplyAuthenticationFunction(UnaryOperator<WebClient.Builder> applyFunction) {
-            if (this.authenticationCustomizer == null) {
-                this.authenticationCustomizer = applyFunction;
-            } else {
-                throw new IllegalStateException(ERROR_AUTH_METHOD_ALREADY_DEFINED);
-            }
-        }
-
         /**
          * Authenticates with HTTP Basic authentication.
          *
@@ -509,8 +484,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
          * @throws IllegalStateException if an authentication method is already set
          */
         public RemoteHttpPolicyDecisionPointBuilder basicAuth(String clientKey, String clientSecret) {
-            setApplyAuthenticationFunction(builder -> builder
-                    .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, StandardCharsets.UTF_8)));
+            setApplyAuthenticationFunction(
+                    builder -> builder.defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret, UTF_8)));
             return this;
         }
 
@@ -622,6 +597,15 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             }
             return new RemoteHttpReactivePolicyDecisionPoint(builder.build(), clientSealing);
         }
+
+        private void setApplyAuthenticationFunction(UnaryOperator<WebClient.Builder> applyFunction) {
+            if (this.authenticationCustomizer == null) {
+                this.authenticationCustomizer = applyFunction;
+            } else {
+                throw new IllegalStateException(ERROR_AUTH_METHOD_ALREADY_DEFINED);
+            }
+        }
+
     }
 
     private static final class StreamEndedException extends RuntimeException {

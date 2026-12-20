@@ -27,6 +27,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpClient.Version;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,12 +90,11 @@ class Http2NodeTests {
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .POST(BodyPublishers.ofString(SUBSCRIPTION)).build();
             val response = client.send(request, BodyHandlers.ofString());
-            assertThat(response).satisfies(answer -> {
-                assertThat(answer.version()).isEqualTo(Version.HTTP_2);
-                assertThat(answer.statusCode()).isEqualTo(200);
-                assertThat(JsonMapper.builder().build().readTree(answer.body()).path("decision").asString())
-                        .isEqualTo("PERMIT");
-            });
+            val mapper   = JsonMapper.builder().build();
+            assertThat(response)
+                    .extracting(HttpResponse::version, HttpResponse::statusCode,
+                            answer -> mapper.readTree(answer.body()).path("decision").asString())
+                    .containsExactly(Version.HTTP_2, 200, "PERMIT");
         }
     }
 }

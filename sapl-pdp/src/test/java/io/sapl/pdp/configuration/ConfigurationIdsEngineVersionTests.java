@@ -18,22 +18,24 @@
 package io.sapl.pdp.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.pdp.configuration.UnknownProvenance;
-
 import lombok.val;
 
 @DisplayName("Configuration hashes include declared engine version requirements")
@@ -49,24 +51,18 @@ class ConfigurationIdsEngineVersionTests {
         assertThat(actual).isEqualTo(ID_WITHOUT_ENGINE_REQUIREMENT);
     }
 
-    @ValueSource(strings = { ">=5.0.0", "^5.0.0", ">=5.0.0-0", "*" })
-    @ParameterizedTest(name = "Declaring requirement {0} changes the hash")
-    @DisplayName("Declaring an engine requirement changes the configuration identity")
-    void whenEngineRequirementIsDeclaredThenHashDiffersFromUndeclared(String requirement) {
-        val undeclared = ConfigurationIds.deriveEmbedded(configuration(null));
-        val declared   = ConfigurationIds.deriveEmbedded(configuration(requirement));
-
-        assertThat(declared).isNotEqualTo(undeclared);
+    private static Stream<Arguments> declarations() {
+        return Stream.of(arguments(null, ">=5.0.0"), arguments(null, "^5.0.0"), arguments(null, ">=5.0.0-0"),
+                arguments(null, "*"), arguments(">=5.0.0", "^5.0.0"), arguments(">=5.0.0", ">=5.0.0-0"),
+                arguments(">=5.0.0", "  >=5.0.0  "));
     }
 
-    @ValueSource(strings = { "^5.0.0", ">=5.0.0-0", "  >=5.0.0  " })
-    @ParameterizedTest(name = "Changing the declaration to {0} changes the hash")
-    @DisplayName("Different engine requirement declarations have different configuration identities")
-    void whenEngineRequirementDeclarationChangesThenHashChanges(String replacement) {
-        val original = ConfigurationIds.deriveEmbedded(configuration(">=5.0.0"));
-        val changed  = ConfigurationIds.deriveEmbedded(configuration(replacement));
-
-        assertThat(changed).isNotEqualTo(original);
+    @MethodSource("declarations")
+    @ParameterizedTest(name = "from [{0}] to [{1}]")
+    @DisplayName("Adding or changing the engine requirement changes the configuration identity")
+    void whenEngineRequirementChangesThenHashChanges(String original, String replacement) {
+        assertThat(ConfigurationIds.deriveEmbedded(configuration(replacement)))
+                .isNotEqualTo(ConfigurationIds.deriveEmbedded(configuration(original)));
     }
 
     private static PDPConfiguration configuration(String requirement) {

@@ -17,6 +17,14 @@
  */
 package io.sapl.grammar.antlr.validation;
 
+import static io.sapl.grammar.antlr.validation.SourcePosition.endOf;
+import static io.sapl.grammar.antlr.validation.SourcePosition.startOf;
+import static io.sapl.grammar.antlr.validation.SyntaxError.at;
+import static io.sapl.grammar.antlr.validation.SyntaxError.documentWide;
+import static java.lang.Math.max;
+import static java.util.Optional.empty;
+import static java.util.Optional.of;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -32,9 +40,10 @@ public class NestingGuard {
     /** Maximum bracket depth in SAPL and SAPLtest. */
     public static final int MAX_NESTING_DEPTH = 32;
 
-    static final Problem ERROR_NESTING_TOO_DEEP = new Problem("nesting-too-deep",
-            "Nesting too deep. At most %s levels of parentheses, brackets and braces are allowed.")
-            .formatted(MAX_NESTING_DEPTH);
+    static final String ERROR_NESTING_TOO_DEEP = "Nesting too deep. At most %s levels of parentheses, brackets and braces are allowed.";
+
+    private static final Problem NESTING_TOO_DEEP = new Problem("nesting-too-deep",
+            ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH));
 
     /**
      * @param tokens all tokens in source order
@@ -48,15 +57,14 @@ public class NestingGuard {
             }
             depth = switch (token.getText()) {
             case "(", "[", "{" -> depth + 1;
-            case ")", "]", "}" -> Math.max(0, depth - 1);
+            case ")", "]", "}" -> max(0, depth - 1);
             default            -> depth;
             };
             if (depth > MAX_NESTING_DEPTH) {
-                return Optional.of(SyntaxError.at(ERROR_NESTING_TOO_DEEP, SourcePosition.startOf(token),
-                        SourcePosition.endOf(token)));
+                return of(at(NESTING_TOO_DEEP, startOf(token), endOf(token)));
             }
         }
-        return Optional.empty();
+        return empty();
     }
 
     /**
@@ -64,8 +72,7 @@ public class NestingGuard {
      * without an identifiable opening bracket
      */
     public static SyntaxError overflow() {
-        return SyntaxError.documentWide(ERROR_NESTING_TOO_DEEP.code(), SourcePosition.START,
-                ERROR_NESTING_TOO_DEEP.message());
+        return documentWide(NESTING_TOO_DEEP.code(), SourcePosition.START, NESTING_TOO_DEEP.message());
     }
 
 }
