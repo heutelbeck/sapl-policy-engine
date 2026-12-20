@@ -31,8 +31,8 @@ import org.springframework.context.annotation.Conditional;
  * Boot Actuator is on the classpath and the embedded PDP is enabled.
  */
 @Conditional(EmbeddedPdpCondition.class)
-@AutoConfiguration(after = PDPAutoConfiguration.class)
 @ConditionalOnClass(HealthIndicator.class)
+@AutoConfiguration(after = PDPAutoConfiguration.class)
 class PdpHealthIndicatorAutoConfiguration {
 
     @Bean
