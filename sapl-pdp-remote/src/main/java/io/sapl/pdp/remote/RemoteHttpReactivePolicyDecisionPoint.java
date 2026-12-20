@@ -27,6 +27,7 @@ import static reactor.core.publisher.Mono.delay;
 
 import java.io.Serial;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -118,7 +119,10 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String ERROR_AUTH_METHOD_ALREADY_DEFINED = "Authentication method already defined.";
     static final String ERROR_HTTP_STATUS                 = "The PDP returned HTTP {}.";
     static final String ERROR_INSECURE_TRANSPORT          = "Refusing to connect to the remote PDP over a plaintext http connection. Without TLS, subscriptions, decisions and credentials can be read and decisions forged on the network. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_INVALID_BACKOFF             = "The first backoff must be at least 1 ms and the maximum backoff must be at least the first backoff.";
     static final String ERROR_INVALID_BEARER              = "The bearer token contains invalid HTTP header characters.";
+    static final String ERROR_INVALID_INACTIVITY_TIMEOUT  = "The inactivity timeout must be at least 1 ms.";
+    static final String ERROR_INVALID_TIMEOUT             = "The timeout must be at least 1 ms.";
     static final String ERROR_REQUEST_FAILED              = "The request to the PDP failed ({}).";
     static final String ERROR_STREAM_ENDED                = "PDP decision stream ended.";
     static final String ERROR_SUBSCRIPTION_ENCODING       = "The subscription cannot be encoded as JSON.";
@@ -130,24 +134,15 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private final WebClient           client;
     private final SubscriptionSealing sealing;
 
-    @Setter
-    @Getter
-    private volatile int firstBackoffMillis = 1000;
-
-    // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
-    @Setter
-    @Getter
-    private volatile int maxBackOffMillis = 60000;
+    private final AtomicReference<Backoff> backoff = new AtomicReference<>(new Backoff(1000, 60_000));
 
     @Setter
     @Getter
     private volatile long maxRetries = Long.MAX_VALUE;
 
-    @Setter
     @Getter
     private volatile int timeoutMillis = 5000;
 
-    @Setter
     @Getter
     private volatile int inactivityTimeoutMillis = 60_000;
 
@@ -202,6 +197,70 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private RemoteHttpReactivePolicyDecisionPoint(WebClient client, SubscriptionSealing sealing) {
         this.client  = client;
         this.sealing = sealing;
+    }
+
+    /**
+     * Returns the delay before the first retry.
+     *
+     * @return the first backoff in milliseconds
+     */
+    public int getFirstBackoffMillis() {
+        return backoff.get().first();
+    }
+
+    /**
+     * Sets the delay before the first retry. Raise the maximum first if needed.
+     *
+     * @param millis the first backoff in milliseconds
+     * @throws IllegalArgumentException if the delay is below 1 ms or exceeds the maximum
+     */
+    public void setFirstBackoffMillis(int millis) {
+        backoff.updateAndGet(current -> new Backoff(millis, current.maximum()));
+    }
+
+    /**
+     * Returns the maximum retry delay.
+     *
+     * @return the maximum backoff in milliseconds
+     */
+    public int getMaxBackOffMillis() {
+        return backoff.get().maximum();
+    }
+
+    /**
+     * Sets the maximum retry delay. Reduce the initial delay before setting a lower maximum.
+     *
+     * @param millis the maximum backoff in milliseconds
+     * @throws IllegalArgumentException if the delay is less than the first backoff
+     */
+    public void setMaxBackOffMillis(int millis) {
+        backoff.updateAndGet(current -> new Backoff(current.first(), millis));
+    }
+
+    /**
+     * Sets how long to wait for a decision or the first event of a stream.
+     *
+     * @param millis the timeout in milliseconds
+     * @throws IllegalArgumentException if the timeout is below 1 ms
+     */
+    public void setTimeoutMillis(int millis) {
+        if (millis < 1) {
+            throw new IllegalArgumentException(ERROR_INVALID_TIMEOUT);
+        }
+        timeoutMillis = millis;
+    }
+
+    /**
+     * Sets how long to wait between stream events, including keepalives.
+     *
+     * @param millis the inactivity timeout in milliseconds
+     * @throws IllegalArgumentException if the timeout is below 1 ms
+     */
+    public void setInactivityTimeoutMillis(int millis) {
+        if (millis < 1) {
+            throw new IllegalArgumentException(ERROR_INVALID_INACTIVITY_TIMEOUT);
+        }
+        inactivityTimeoutMillis = millis;
     }
 
     @Override
@@ -327,16 +386,16 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     }
 
     private <T> Flux<T> stream(String path, Class<T> type, Object sealed, Supplier<T> fallback) {
-        val limit   = maxRetries;
-        val first   = firstBackoffMillis;
-        val maximum = maxBackOffMillis;
+        val limit  = maxRetries;
+        val delays = backoff.get();
         return defer(() -> {
             val consecutiveFailures = new AtomicLong();
+            val retry               = RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, delays.first(),
+                    delays.maximum());
             return defer(() -> GroupResponses.verify(sealed, streamSse(path, type, sealed)))
                     .doOnNext(ignored -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
                     .concatWith(error(new StreamEndedException()))
-                    .onErrorResume(error -> afterFailure(error, fallback.get()))
-                    .retryWhen(RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, first, maximum))
+                    .onErrorResume(error -> afterFailure(error, fallback.get())).retryWhen(retry)
                     .distinctUntilChanged();
         }).transform(lifecycle::untilClosed);
     }
@@ -607,6 +666,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             }
         }
 
+    }
+
+    private record Backoff(int first, int maximum) {
+        private Backoff {
+            if (first < 1 || maximum < first) {
+                throw new IllegalArgumentException(ERROR_INVALID_BACKOFF);
+            }
+        }
     }
 
     private static final class StreamEndedException extends RuntimeException {
