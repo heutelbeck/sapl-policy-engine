@@ -193,6 +193,7 @@
 
 ## Fixes and improvements
 
+- Remote bundle sources log only URL origins, ignore child URLs with credentials and reject base URLs with a query, fragment or unusable port. Realm indexes and bundles keep separate ETags.
 - A malformed realm index or one with missing, invalid or duplicate PDP ids leaves existing bindings and the accepted sequence unchanged. Signing rejects headers over 20,000 UTF-16 code units.
 - Invalid manifests and incomplete recipient headers produce configuration errors without exposing parser input.
 - Directory sources stop cleanly even during the first delivery. Temporary listing failures keep the last configuration active. A missing directory causes one removal, and a returning directory or tenant loads again once.

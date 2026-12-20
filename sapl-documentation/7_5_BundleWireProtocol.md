@@ -26,8 +26,8 @@ Bundles are addressed by convention:
 
 Example: `https://pap.example.com/bundles/production`
 
-The `pdpId` is a path segment appended to the configured base URL. No query parameters
-are used.
+The client appends `pdpId` as a path segment. The base URL must have no query,
+fragment or user information. An explicit port must be between 1 and 65535.
 
 ### Regular Polling
 
@@ -198,8 +198,9 @@ the PDP id, realm and sequence checks still apply.
 
 #### Reconciliation
 
-On each verified, newer index the client diffs the listed bindings against its running
-fetch loops:
+For each verified, newer index the client compares the listed bindings with its running
+fetch loops. It skips an entry with a missing or unusable URL, including a URL with user
+information, and keeps any existing binding for that PDP id.
 
 | Case | Action |
 |------|--------|
