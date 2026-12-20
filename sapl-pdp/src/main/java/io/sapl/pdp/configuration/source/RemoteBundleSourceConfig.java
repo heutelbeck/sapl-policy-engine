@@ -106,12 +106,11 @@ public record RemoteBundleSourceConfig(
         @Nullable Duration failClosedAfterNoContact) {
 
     private static final String BUNDLE_EXTENSION = ".saplbundle";
+    private static final int MAX_PORT = 65535;
     private static final int STALE_MULTIPLIER = 5;
     private static final Duration STALE_FLOOR = Duration.ofSeconds(60);
 
     static final String ERROR_AUTH_HEADER_INCOMPLETE = "Both authHeaderName and authHeaderValue must be provided together, or both must be null.";
-    private static final int MAX_PORT = 65535;
-
     static final String ERROR_BASE_URL_BLANK = "The baseUrl must not be null or blank.";
     static final String ERROR_BASE_URL_INVALID = "The base URL must use HTTP or HTTPS with a host, an optional port from 1 to 65535, and no query or fragment.";
     static final String ERROR_BASE_URL_USERINFO = "The baseUrl must not contain URI userinfo.";

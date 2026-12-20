@@ -20,10 +20,10 @@ package io.sapl.pdp.configuration.realm;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.isValidPdpId;
 import static java.lang.String.format;
 
-import java.util.HashSet;
-import java.util.Locale;
 import java.security.PublicKey;
 import java.text.ParseException;
+import java.util.HashSet;
+import java.util.Locale;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;

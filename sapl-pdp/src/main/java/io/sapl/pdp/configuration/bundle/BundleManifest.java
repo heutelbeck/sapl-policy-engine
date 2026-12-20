@@ -17,13 +17,12 @@
  */
 package io.sapl.pdp.configuration.bundle;
 
+import static io.sapl.pdp.configuration.ConfigurationIds.fileHash;
 import static java.lang.String.format;
 
-import static io.sapl.pdp.configuration.ConfigurationIds.fileHash;
-
-import java.util.Locale;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 

@@ -17,14 +17,16 @@
  */
 package io.sapl.pdp.configuration.realm;
 
+import static java.lang.String.format;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.text.ParseException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
+import java.text.ParseException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -121,7 +123,8 @@ class RealmIndexSignerVerifierTests {
         assertThat(RealmIndexVerifier.verify(token, signedPolicy, "acme", 5)).isEqualTo(index);
         val oversized = maximum + "k";
         assertThatThrownBy(() -> RealmIndexSigner.sign(index, key, oversized)).isInstanceOf(RealmIndexException.class)
-                .hasMessage(RealmIndexSigner.ERROR_HEADER_TOO_LONG.formatted(Header.MAX_HEADER_STRING_LENGTH));
+                .hasMessage(
+                        format(Locale.ROOT, RealmIndexSigner.ERROR_HEADER_TOO_LONG, Header.MAX_HEADER_STRING_LENGTH));
     }
 
     @Test

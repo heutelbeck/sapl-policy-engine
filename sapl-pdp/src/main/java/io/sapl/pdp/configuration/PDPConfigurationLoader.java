@@ -17,10 +17,9 @@
  */
 package io.sapl.pdp.configuration;
 
-import static java.lang.String.format;
-
 import static io.sapl.pdp.configuration.ConfigurationIds.deriveFromFiles;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
+import static java.lang.String.format;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

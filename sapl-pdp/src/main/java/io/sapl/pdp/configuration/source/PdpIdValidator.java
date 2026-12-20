@@ -24,10 +24,10 @@ import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
-import java.util.Locale;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**

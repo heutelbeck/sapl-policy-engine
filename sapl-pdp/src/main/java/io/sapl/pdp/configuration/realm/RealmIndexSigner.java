@@ -19,11 +19,11 @@ package io.sapl.pdp.configuration.realm;
 
 import static java.lang.String.format;
 
-import java.util.Locale;
 import java.security.PrivateKey;
+import java.util.Locale;
 
-import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.Header;
+import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;

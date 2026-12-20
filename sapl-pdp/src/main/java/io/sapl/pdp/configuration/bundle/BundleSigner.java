@@ -21,9 +21,9 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.security.*;
+import java.security.interfaces.EdECKey;
 import java.util.Base64;
 import java.util.Map;
-import java.security.interfaces.EdECKey;
 import java.util.TreeMap;
 
 /**

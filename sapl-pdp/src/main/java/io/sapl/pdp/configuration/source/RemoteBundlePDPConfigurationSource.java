@@ -17,8 +17,6 @@
  */
 package io.sapl.pdp.configuration.source;
 
-import static java.lang.String.format;
-
 import io.sapl.api.stream.EngineThreads;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.bundle.BundleParser;
@@ -34,7 +32,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Locale;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -48,6 +45,7 @@ import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -60,6 +58,7 @@ import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMod
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.MULTI;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.isHttpUri;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.origin;
+import static java.lang.String.format;
 
 /**
  * PDP configuration source that fetches {@code .saplbundle} files from a
