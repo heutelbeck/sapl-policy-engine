@@ -40,7 +40,7 @@ import lombok.val;
 /**
  * The settings of SAPL Node under {@code io.sapl.node}: authentication and
  * users, the APIs the node offers, and the settings and limits of its
- * transports. Every default of the node is set here.
+ * transports. The packaged application.yml sets the listener ports.
  */
 @Data
 @Slf4j
@@ -465,7 +465,7 @@ public class SaplNodeProperties implements InitializingBean {
         /**
          * The TCP port the RSocket transport listens on.
          */
-        private int port = 7000;
+        private int port;
 
         /**
          * A Unix domain socket to listen on instead of the address and port.

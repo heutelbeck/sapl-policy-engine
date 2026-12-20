@@ -47,7 +47,7 @@ blazon:
 
 server:
   address: 127.0.0.1
-  port: 8080
+  port: ${PORT:8080}
   jetty:
     threads:
       # Default 200 queues under high-RPS load on multi-core hosts.
@@ -376,10 +376,10 @@ scalar:
 # a specific interface) and enable TLS via io.sapl.node.rsocket.ssl.bundle. The
 # docker profile sets the address to 0.0.0.0 so the container is reachable.
 #
-# io.sapl.node.rsocket:
-#   enabled: false
-#   address: 127.0.0.1
-#   port: 7000
+io.sapl.node.rsocket:
+  port: ${RSOCKET_PORT:7000}
+  # enabled: false
+  # address: 127.0.0.1
 
 # --- Actuator Endpoints ---
 

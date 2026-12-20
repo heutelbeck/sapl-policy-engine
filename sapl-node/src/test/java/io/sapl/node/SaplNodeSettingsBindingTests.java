@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -31,7 +32,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 @DisplayName("The documented settings of SAPL Node")
 class SaplNodeSettingsBindingTests {
@@ -113,13 +116,33 @@ class SaplNodeSettingsBindingTests {
                 .getBean(SaplNodeProperties.class).usingRecursiveComparison().isEqualTo(new SaplNodeProperties()));
     }
 
+    @MethodSource("ports")
+    @ParameterizedTest(name = "{0} selects web port {1} and RSocket port {2}")
+    @DisplayName("bind both listener ports from the packaged configuration")
+    void whenPortVariablesAreSetThenDirectSpringNamesTakePrecedence(Map<String, Object> variables, int web,
+            int rsocket) {
+        contextRunner.withPropertyValues("spring.config.location=file:./src/main/resources/application.yml")
+                .withInitializer(context -> context.getEnvironment().getPropertySources().replace("systemEnvironment",
+                        new SystemEnvironmentPropertySource("systemEnvironment", variables)))
+                .withInitializer(new ConfigDataApplicationContextInitializer()).run(context -> {
+                    assertThat(context.getEnvironment().getProperty("server.port", Integer.class)).isEqualTo(web);
+                    assertThat(context.getBean(SaplNodeProperties.class).getRsocket().getPort()).isEqualTo(rsocket);
+                });
+    }
+
+    static Stream<Arguments> ports() {
+        return Stream.of(arguments(Map.of(), 8080, 7000),
+                arguments(Map.of("PORT", "8181", "RSOCKET_PORT", "7101"), 8181, 7101),
+                arguments(Map.of("PORT", "8181", "RSOCKET_PORT", "7101", "SERVER_PORT", "8182",
+                        "IO_SAPL_NODE_RSOCKET_PORT", "7102"), 8182, 7102));
+    }
+
     @Test
     @DisplayName("default to both APIs on, RSocket on loopback, and no admission limit")
     void whenNothingIsConfiguredThenDocumentedDefaultsApply() {
         contextRunner.run(context -> assertThat(context.getBean(SaplNodeProperties.class)).satisfies(properties -> {
             assertThat(NodeApis.of(properties)).isEqualTo(new NodeApis(true, true, true, true));
             assertThat(properties.getRsocket()).returns("127.0.0.1", SaplNodeProperties.RSocket::getAddress)
-                    .returns(7000, SaplNodeProperties.RSocket::getPort)
                     .returns(false, SaplNodeProperties.RSocket::usesUnixSocket)
                     .returns(false, SaplNodeProperties.RSocket::usesTls);
             assertThat(properties.getLimits().getHttp().getRequestsPerSecond()).isZero();
