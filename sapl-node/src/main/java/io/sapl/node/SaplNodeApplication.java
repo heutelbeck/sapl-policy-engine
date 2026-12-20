@@ -37,6 +37,7 @@ import org.springframework.aot.hint.TypeReference;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.rsocket.autoconfigure.RSocketServerAutoConfiguration;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.ImportRuntimeHints;
@@ -61,7 +62,8 @@ import tools.jackson.databind.json.JsonMapper;
 // Transaction + persistence autoconfigure classes live in transitive Spring Boot
 // jars not on this module's compile classpath. excludeName by string is the
 // only way to reference them without forcing a transitive-to-compile bump.
-@SpringBootApplication(excludeName = { "io.sapl.spring.config.AuthorizationManagerConfiguration",
+@SpringBootApplication(exclude = RSocketServerAutoConfiguration.class, excludeName = {
+        "io.sapl.spring.config.AuthorizationManagerConfiguration",
         "org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration",
         "org.springframework.boot.transaction.autoconfigure.TransactionManagerCustomizationAutoConfiguration",
         "org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration" })

@@ -17,6 +17,8 @@
  */
 package io.sapl.node;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,11 +32,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle;
 
 @DirtiesContext
-@SpringBootTest
-@ActiveProfiles(profiles = { "docker" })
+@ActiveProfiles("docker")
+@SpringBootTest(properties = "spring.rsocket.server.port=0")
 class SaplNodeDockerTests {
 
     @DynamicPropertySource
@@ -48,9 +50,10 @@ class SaplNodeDockerTests {
     }
 
     @Test
-    @DisplayName("the application context loads with the Docker profile")
-    void contextLoads(ApplicationContext context) {
-        assertThat(context).isNotNull();
+    @DisplayName("only the PDP listens on RSocket even when a Spring RSocket port is configured")
+    void whenSpringRSocketPortIsSetThenOnlyPdpListens(ApplicationContext context) {
+        assertThat(context.getBean(RSocketPdpServerLifecycle.class).isRunning()).isTrue();
+        assertThat(context.getEnvironment().getProperty("local.rsocket.server.port")).isNull();
     }
 
 }
