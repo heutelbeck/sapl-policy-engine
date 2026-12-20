@@ -29,7 +29,36 @@ import static io.sapl.graphql.Validation.checkedSchema;
 
 /** Static inspection of GraphQL requests. All failures are SAPL values. */
 @FunctionLibrary(name = "graphql", description = "Inspect GraphQL requests and schemas without execution.", libraryDocumentation = """
-        Inspect every operation and expand all fragments without executing the request.
+        Use `graphql.isExecutable(query)` to check syntax and
+        `graphql.validateQuery(query, schema)` to validate the whole document.
+        Both return a Boolean. Pass the query and the service schema as text in
+        GraphQL syntax and Schema Definition Language (SDL), respectively.
+
+        For a report, use `graphql.analyzeQuery(query, schema)` or omit the schema
+        for checks that need only the query. Static inspection includes every
+        operation and every reachable fragment spread. To authorize one operation
+        with its variables, use `graphql.analyzeOperation`. No function executes
+        the request or fetches a schema.
+
+        Check `isValid` before using a report. For a cost limit, also require
+        `bounded` before comparing `nodes`. For example, this policy limits the
+        selected operation to 1000 field occurrences with unit weights.
+
+        ```sapl
+        policy "limit selected GraphQL operation"
+        permit
+            var report = graphql.analyzeOperation(resource.query, resource.operationName,
+                resource.variables, resource["schema"]);
+            report.isValid;
+            report.bounded;
+            report.nodes <= 1000;
+        ```
+
+        The report keys `valid`, `operation`, `ast`, `security` and `complexity`
+        are gone. Read `operations`, `selections`, `directives` and the top-level
+        metrics instead. Use `graphql.complexity(query, schema, weights)` for a
+        weighted count across all operations.
+
         Custom input scalars accept any literal and compatible variables statically.
         Nullability still applies. Only the service can check scalar coercion.
 
@@ -60,7 +89,11 @@ public final class GraphQLLibrary {
      * @param query GraphQL source
      * @return true only when the grammar check succeeds within the limits
      */
-    @Function(schema = "{\"type\":\"boolean\"}", docs = "Checks executable syntax only. Unsupported syntax and exhausted budgets return false.")
+    @Function(schema = "{\"type\":\"boolean\"}", docs = """
+            `graphql.isExecutable(query)`
+
+            Checks executable syntax only. Unsupported syntax and exhausted budgets return false.
+            """)
     public static Value isExecutable(Value query) {
         if (!(query instanceof TextValue(String source)))
             return Value.FALSE;
@@ -76,6 +109,8 @@ public final class GraphQLLibrary {
      * @return validity, messages and available query metrics
      */
     @Function(schema = "{\"type\":\"object\"}", docs = """
+            `graphql.analyzeQuery(query)`
+
             Returns an object with Boolean `isValid` and an `errors` array of message
             texts, empty when valid. Test `isValid` first. Without SDL it covers syntax,
             operation names and anonymity, unique keys, fragment use and cycles, variable
@@ -115,6 +150,8 @@ public final class GraphQLLibrary {
      * @return schema-aware validity, messages and available query metrics
      */
     @Function(schema = "{\"type\":\"object\"}", docs = """
+            `graphql.analyzeQuery(query, schema)`
+
             Returns an object with Boolean `isValid` and an `errors` array of message
             texts, empty when valid. Test `isValid` first. It requires valid SDL and
             successful static validation of every operation, as in `validateQuery`.
@@ -156,6 +193,8 @@ public final class GraphQLLibrary {
      * @return validity, messages and the selected fields and cost when valid
      */
     @Function(schema = "{\"type\":\"object\"}", docs = """
+            `graphql.analyzeOperation(query, operationName, variables, schema)`
+
             Returns an object with Boolean `isValid` and an `errors` array of message
             texts, empty when valid. Test `isValid` first. The whole document and SDL
             must validate. Supply a name, or null or undefined for a single operation.
@@ -197,6 +236,8 @@ public final class GraphQLLibrary {
      * @return true only if all static checks succeed within the limits
      */
     @Function(schema = "{\"type\":\"boolean\"}", docs = """
+            `graphql.validateQuery(query, schema)`
+
             Checks all operations against SDL. Invalid or unsupported input and exhausted budgets return false.
             Custom scalar literals and variables of the declared type pass statically. The service checks coercion.
             """)
@@ -213,6 +254,8 @@ public final class GraphQLLibrary {
      * @return validity, messages and available schema declarations
      */
     @Function(schema = "{\"type\":\"object\"}", docs = """
+            `graphql.parseSchema(schema)`
+
             Returns an object with Boolean `isValid` and an `errors` array of message
             texts, empty when valid. Test `isValid` first. It means the SDL parses and
             passes static type system checks with all extensions applied. Unreadable SDL
@@ -223,7 +266,7 @@ public final class GraphQLLibrary {
             absent for multiple schema definitions or duplicate root mappings.
             `types` describes fields, inputs, enum values and members. It is absent for
             conflicting declaration keys or an extension without a matching type.
-            `directives` describes user directive definitions and is absent for conflicting
+            `directives` lists explicit directive definitions and is absent for conflicting
             directive or argument definitions. `applications` lists directives by schema
             coordinate. It is absent if a type or directive map is ambiguous, an extension
             cannot be attached or an application contains duplicate argument keys.
@@ -247,6 +290,8 @@ public final class GraphQLLibrary {
      * @return validity, messages and cost fields for valid input
      */
     @Function(schema = "{\"type\":\"object\"}", docs = """
+            `graphql.complexity(query, schema, weights)`
+
             Returns an object with Boolean `isValid` and an `errors` array of message
             texts, empty when valid. Test `isValid` first. It requires a valid query,
             schema and weights within the budgets. On failure both `nodes` and `bounded`

@@ -1,0 +1,50 @@
+The GraphQL functions inspect a request without executing it.
+
+=== the syntax of an unknown field is executable
+graphql.isExecutable
+"{salary}"
+---
+value: true
+
+=== the schema rules out the unknown field
+graphql.validateQuery
+"{salary}"
+"type Query { name: String }"
+---
+value: false
+
+=== a field alias does not hide the requested name
+graphql.analyzeQuery
+"{employee: name}"
+---
+value: {"isValid":true,"errors":[],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["name"],"fieldCount":1,"rootFields":["name"],"rootFieldCount":1,"paths":["name"],"selections":[{"operation":"","path":"name","alias":"employee","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":1,"introspection":false,"maxPaginationLimit":0}
+
+=== schema validation preserves each occurrence
+graphql.analyzeQuery
+"{name name}"
+"type Query { name: String }"
+---
+value: {"isValid":true,"errors":[],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["name","name"],"fieldCount":2,"rootFields":["name","name"],"rootFieldCount":2,"paths":["name","name"],"selections":[{"operation":"","path":"name","alias":"","arguments":{},"conditions":[]},{"operation":"","path":"name","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0}
+
+=== the selected operation merges equal response keys
+graphql.analyzeOperation
+"{name name}"
+null
+{}
+"type Query { name: String }"
+---
+value: {"isValid":true,"errors":[],"operations":[{"kind":"query","name":"","variables":{}}],"fields":["name"],"fieldCount":1,"rootFields":["name"],"rootFieldCount":1,"paths":["name"],"selections":[{"operation":"","path":"name","alias":"","arguments":{},"conditions":[]}],"directives":[],"depth":1,"aliasCount":0,"introspection":false,"maxPaginationLimit":0,"nodes":1,"bounded":true}
+
+=== a query root with one field
+graphql.parseSchema
+"type Query { name: String }"
+---
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"name":{"type":"String","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{},"applications":{}}
+
+=== a list multiplies the weight of each requested child
+graphql.complexity
+"{staff(first:3){name}}"
+"type Query { staff(first:Int): [Employee] } type Employee { name: String }"
+{"name":2}
+---
+value: {"isValid":true,"errors":[],"nodes":7,"bounded":true}

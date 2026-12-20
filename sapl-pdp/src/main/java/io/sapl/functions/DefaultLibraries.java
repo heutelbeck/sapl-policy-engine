@@ -18,6 +18,7 @@
 package io.sapl.functions;
 
 import io.sapl.functions.libraries.*;
+import io.sapl.graphql.GraphQLLibrary;
 import lombok.experimental.UtilityClass;
 
 import java.util.List;
@@ -37,6 +38,8 @@ public class DefaultLibraries {
     /**
      * Returns the cached list of default library instances, building
      * it on first call.
+     *
+     * @return the default function libraries
      */
     public static List<Object> defaults() {
         var current = CACHE.get();
@@ -50,7 +53,7 @@ public class DefaultLibraries {
     private static List<Object> build() {
         return List.of(new ArrayFunctionLibrary(), new BitwiseFunctionLibrary(), new CidrFunctionLibrary(),
                 new CsvFunctionLibrary(), new DigestFunctionLibrary(), new EncodingFunctionLibrary(),
-                new FilterFunctionLibrary(), new GraphFunctionLibrary(), new GraphQLFunctionLibrary(),
+                new FilterFunctionLibrary(), new GraphFunctionLibrary(), new GraphQLLibrary(),
                 new JsonFunctionLibrary(), new KeysFunctionLibrary(), new MacFunctionLibrary(),
                 new MathFunctionLibrary(), new NumeralFunctionLibrary(), new ObjectFunctionLibrary(),
                 new PatternsFunctionLibrary(), new PermissionsFunctionLibrary(), new ReflectionFunctionLibrary(),

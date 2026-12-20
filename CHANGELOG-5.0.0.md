@@ -107,6 +107,11 @@
 
 ### Functions
 
+- The `graphql` function library was rewritten from the GraphQL specification. `graphql.isExecutable(query)` checks syntax. `graphql.validateQuery(query, schema)` checks the schema and every operation. Both return a Boolean.
+- `graphql.analyzeQuery(query)`, `graphql.analyzeQuery(query, schema)`, `graphql.parseSchema(schema)`, `graphql.analyzeOperation` and `graphql.complexity` return objects with `isValid` and an `errors` array. Check `isValid` before using any other fields. For a validation report, replace `validateQuery` with the two-argument `analyzeQuery`.
+- `analyzeQuery` covers every operation, including documents with both queries and mutations, and counts each use of a fragment. Read `operations`, `selections`, `paths`, `directives` and top-level metrics such as `aliasCount`. The old `valid`, `operation`, `security`, `complexity` and raw `ast` fields are gone. `parseSchema` reports roots, types, directive definitions and applications.
+- `graphql.analyzeOperation(query, operationName, variables, schema)` validates the document, selects one operation, coerces variables, applies `@skip` and `@include` and merges fields by response key. It reports the selected fields and their cost with unit weights.
+- `graphql.complexity(query, schema, weights)` replaces the two-argument call and the depth score. Each field contributes its weight (default 1) times the sizes of all enclosing lists. List sizes come from `first`, `last`, `limit` or `take`. Both cost reports return `nodes` and `bounded` on success. An unknown list size gives `bounded: false` and `nodes: null`. Require `bounded` before comparing `nodes`.
 - `string` functions, `standard.length` and `filter.blacken` count Unicode code points.
 - `permissions.all()` and `permissions.none()` are `allPermissions()` and `noPermissions()`.
 - `patterns.replaceAll` uses the replacement syntax of the regex crate, and `patterns.split` keeps empty parts.
@@ -180,11 +185,6 @@
 
 ## Fixes and improvements
 
-- `graphql.analyzeQuery` and `graphql.validateQuery` now count fields and security metrics at every use of a named fragment. Before, a query could hide a field such as `ssn` from a policy by selecting it in a fragment.
-- `graphql.analyzeQuery` and `graphql.validateQuery` now return `valid=false` when a document mixes queries, mutations or subscriptions. Check `valid` before relying on `operation`.
-- `graphql.complexity` now calculates the exact cost without wrapping. Negative or fractional weights and depths, and totals outside the SAPL number range, return an error.
-- GraphQL pagination limits now recognize argument names such as `FIRST` regardless of the JVM locale.
-- If SHA-256 is unavailable, `graphql.validateQuery` now returns an error value so policy evaluation can continue.
 - The MQTT PIP shares a connection only between streams whose settings and credentials for the MQTT broker are all equal, and unsubscribes a topic filter with its last stream.
 - An MQTT user name or password that MQTT cannot carry gives an error that no longer repeats the user name.
 - A PIP connection survives a change of the PDP configuration if the attribute is unchanged.

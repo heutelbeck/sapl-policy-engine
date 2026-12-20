@@ -85,6 +85,11 @@
             <artifactId>sapl-schema</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>sapl-graphql</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- For file monitoring -->
         <dependency>
             <groupId>commons-io</groupId>
@@ -126,11 +131,6 @@
         <dependency>
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
-        </dependency>
-        <!-- GraphQL Support -->
-        <dependency>
-            <groupId>com.graphql-java</groupId>
-            <artifactId>graphql-java</artifactId>
         </dependency>
         <!-- Semantic Versioning Support -->
         <!-- IP Address Support -->

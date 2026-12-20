@@ -57,7 +57,7 @@ class RequestTests {
             Map.entry("ERROR_SCHEMA", ERROR_SCHEMA), Map.entry("ERROR_SYNTAX", ERROR_SYNTAX),
             Map.entry("ERROR_VARIABLE", ERROR_VARIABLE), Map.entry("ERROR_WEIGHTS", ERROR_WEIGHTS));
 
-    record Case(String name, String function, List<Value> parameters, String expected) {
+    private record Case(String name, String function, List<Value> parameters, String expected) {
         TextValue source() {
             return (TextValue) parameters.getFirst();
         }
@@ -78,7 +78,7 @@ class RequestTests {
         }
     }
 
-    static Stream<Case> read(String topic) throws IOException {
+    private static Stream<Case> read(String topic) throws IOException {
         try (val stream = requireNonNull(
                 RequestTests.class.getResourceAsStream("/conformance/graphql/" + topic + ".cases"))) {
             return Arrays.stream(new String(stream.readAllBytes(), UTF_8).split("\n=== ")).skip(1).map(body -> {

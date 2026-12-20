@@ -267,13 +267,6 @@
 										<exclude>META-INF/proguard/**</exclude>
 									</excludes>
 								</filter>
-								<!-- Exclude bundled ANTLR metadata from graphql-java -->
-								<filter>
-									<artifact>com.graphql-java:graphql-java</artifact>
-									<excludes>
-										<exclude>META-INF/maven/org.antlr/**</exclude>
-									</excludes>
-								</filter>
 								<!-- Exclude bundled gson metadata from nimbus-jose-jwt -->
 								<filter>
 									<artifact>com.nimbusds:nimbus-jose-jwt</artifact>

@@ -97,8 +97,6 @@ class FunctionErrorLocaleTests {
                 error("CIDR expansion", () -> CidrFunctionLibrary.expand(Value.of("10.0.0.0/8"))),
                 error("CIDR address array", () -> CidrFunctionLibrary.merge(addresses(1001))),
                 error("transitive closure", () -> GraphFunctionLibrary.transitiveClosure(chain(2000))),
-                error("GraphQL query", () -> GraphQLFunctionLibrary.analyzeQuery(textOfLength(512 * 1024 + 1))),
-                error("GraphQL schema", () -> GraphQLFunctionLibrary.parseSchema(textOfLength(512 * 1024 + 1))),
                 error("glob nesting", () -> glob("{".repeat(60) + "a" + "}".repeat(60))),
                 error("glob alternative groups", () -> glob("{a,b}".repeat(31))),
                 error("unclosed glob alternative group", () -> glob("a{b")),

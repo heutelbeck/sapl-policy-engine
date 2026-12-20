@@ -4579,7 +4579,7 @@
     "queryAllDeclaredMethods": true
   },
   {
-    "name": "io.sapl.functions.libraries.GraphQLFunctionLibrary",
+    "name": "io.sapl.graphql.GraphQLLibrary",
     "allDeclaredMethods": true,
     "queryAllDeclaredMethods": true
   },

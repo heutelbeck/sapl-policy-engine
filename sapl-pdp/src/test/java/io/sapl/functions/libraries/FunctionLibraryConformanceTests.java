@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.fail;
 class FunctionLibraryConformanceTests {
 
     private static final List<String> LIBRARIES = List.of("array", "bitwise", "cidr", "csv", "digest", "encoding",
-            "filter", "graph", "json", "jsonschema", "keys", "mac", "math", "numeral", "object", "patterns",
+            "filter", "graph", "graphql", "json", "jsonschema", "keys", "mac", "math", "numeral", "object", "patterns",
             "permissions", "reflect", "sanitize", "sapl", "semver", "signature", "standard", "string", "time", "toml",
             "units", "uuid", "x509", "xml", "yaml");
 
