@@ -179,35 +179,37 @@ class LexerErrors {
      */
     private static LocatedError unclosedOrEscape(CharStream input, String text, boolean inCodeUnits, int start,
             SourcePosition position, Enclosure enclosure) {
-        var offset = 1;
-        while (offset + 1 < text.length()) {
-            if (text.charAt(offset) != '\\') {
-                offset++;
-                continue;
-            }
+        val offset = firstInvalidEscape(text, enclosure);
+        if (offset < 0) {
+            val end = position.after(text, text.stripTrailing().length(), inCodeUnits);
+            return new LocatedError(start, Finder.LEXER, Reach.PART,
+                    SyntaxError.at(enclosure.unclosed(), position, end));
+        }
+        val at    = position.after(text, offset, inCodeUnits);
+        val index = start + (inCodeUnits ? offset : text.codePointCount(0, offset));
+        if (text.charAt(offset + 1) == 'u') {
+            return at(index, at, 2 + unicodeDigits(text, offset + 2), ERROR_INCOMPLETE_UNICODE_ESCAPE);
+        }
+        val written = text.substring(offset, offset + 2);
+        return at(index, at, 1 + characterAt(input, index + 1).width(), enclosure.invalidEscape().formatted(written));
+    }
+
+    private static int firstInvalidEscape(String text, Enclosure enclosure) {
+        var offset = text.indexOf('\\', 1);
+        while (offset >= 0 && offset + 1 < text.length()) {
             val escape = text.charAt(offset + 1);
-            if (escape == 'u') {
-                val digits = unicodeDigits(text, offset + 2);
-                if (digits < UNICODE_ESCAPE_DIGITS) {
-                    val at    = position.after(text, offset, inCodeUnits);
-                    val index = start + (inCodeUnits ? offset : text.codePointCount(0, offset));
-                    return at(index, at, 2 + digits, ERROR_INCOMPLETE_UNICODE_ESCAPE);
-                }
-                offset += 2 + UNICODE_ESCAPE_DIGITS;
-            } else if (enclosure.escaped().indexOf(escape) >= 0) {
-                offset += 2;
-            } else if (escape == '\n' || escape == '\r') {
+            if (escape == '\n' || escape == '\r') {
                 break;
+            }
+            if (escape == 'u' && unicodeDigits(text, offset + 2) == UNICODE_ESCAPE_DIGITS) {
+                offset = text.indexOf('\\', offset + 2 + UNICODE_ESCAPE_DIGITS);
+            } else if (enclosure.escaped().indexOf(escape) >= 0) {
+                offset = text.indexOf('\\', offset + 2);
             } else {
-                val written = text.substring(offset, offset + 2);
-                val at      = position.after(text, offset, inCodeUnits);
-                val index   = start + (inCodeUnits ? offset : text.codePointCount(0, offset));
-                return at(index, at, 1 + characterAt(input, index + 1).width(),
-                        enclosure.invalidEscape().formatted(written));
+                return offset;
             }
         }
-        val end = position.after(text, text.stripTrailing().length(), inCodeUnits);
-        return new LocatedError(start, Finder.LEXER, Reach.PART, SyntaxError.at(enclosure.unclosed(), position, end));
+        return -1;
     }
 
     private static int unicodeDigits(String text, int from) {

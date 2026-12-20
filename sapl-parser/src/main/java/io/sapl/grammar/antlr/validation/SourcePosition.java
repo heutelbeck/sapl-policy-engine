@@ -17,6 +17,8 @@
  */
 package io.sapl.grammar.antlr.validation;
 
+import static java.lang.Character.charCount;
+
 import org.antlr.v4.runtime.Token;
 
 import lombok.val;
@@ -63,18 +65,17 @@ public record SourcePosition(int line, int column) {
     SourcePosition after(String text, int length, boolean codeUnits) {
         var nextLine   = line;
         var nextColumn = column;
-        for (var index = 0; index < length; index++) {
-            val character = text.charAt(index);
+        var index      = 0;
+        while (index < length) {
+            val character = codeUnits ? text.charAt(index) : text.codePointAt(index);
+            index += charCount(character);
             if (character == '\r' || character == '\n') {
-                if (character == '\r' && index + 1 < length && text.charAt(index + 1) == '\n') {
+                if (character == '\r' && index < length && text.charAt(index) == '\n') {
                     index++;
                 }
                 nextLine++;
                 nextColumn = 1;
             } else {
-                if (!codeUnits && Character.isSupplementaryCodePoint(text.codePointAt(index))) {
-                    index++;
-                }
                 nextColumn++;
             }
         }
