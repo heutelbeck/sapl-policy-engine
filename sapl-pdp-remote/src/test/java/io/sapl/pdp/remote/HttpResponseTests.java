@@ -33,6 +33,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.Arguments;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import java.util.stream.Stream;
+import okio.Buffer;
 
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -156,6 +161,27 @@ class HttpResponseTests {
                 {"decision":"PERMIT","extra":{"x":1,"x":2}}"""));
         val decision = client.decideOnce(REQUEST);
         StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+    }
+
+    static Stream<Arguments> invalidStreams() {
+        val media     = "text/event-stream";
+        val malformed = new Buffer().writeUtf8("""
+                data: {"decision":"PERMIT","resource":"\s""").writeByte(255).writeUtf8("\"}\n\n");
+        return Stream.of(arguments("truncated line", response(media, EVENT.stripTrailing())),
+                arguments("truncated event", response(media, EVENT.stripTrailing() + "\n")),
+                arguments("plain", response("text/plain", EVENT)),
+                arguments("missing type", new MockResponse().setBody(EVENT)),
+                arguments("CBOR", response("application/cbor", EVENT)),
+                arguments("invalid UTF-8", response(media, "").setBody(malformed)));
+    }
+
+    @MethodSource("invalidStreams")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Only complete UTF-8 events with the event stream media type can grant access")
+    void whenStreamIsInvalidThenFailClosed(String reason, MockResponse response) {
+        server.enqueue(response);
+        val decisions = client.decide(REQUEST);
+        StepVerifier.create(decisions).expectNext(INDETERMINATE).expectError().verify(WAIT);
     }
 
     @ValueSource(ints = { 401, 403 })

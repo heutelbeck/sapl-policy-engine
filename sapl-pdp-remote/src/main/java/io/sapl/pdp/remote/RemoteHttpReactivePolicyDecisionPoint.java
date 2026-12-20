@@ -72,6 +72,7 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
+import static tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -209,7 +210,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     @Override
     public Flux<AuthorizationDecision> decide(AuthorizationSubscription authzSubscription, String pdpId) {
         val sealed = sealing.seal(authzSubscription);
-        val type   = new ParameterizedTypeReference<ServerSentEvent<AuthorizationDecision>>() {};
+        val type   = AuthorizationDecision.class;
         return stream(DECIDE, type, sealed, () -> AuthorizationDecision.INDETERMINATE);
     }
 
@@ -227,7 +228,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return lifecycle.untilClosed(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE));
         }
         val sealed = sealing.seal(multiAuthzSubscription);
-        val type   = new ParameterizedTypeReference<ServerSentEvent<IdentifiableAuthorizationDecision>>() {};
+        val type   = IdentifiableAuthorizationDecision.class;
         return stream(MULTI_DECIDE, type, sealed, () -> IdentifiableAuthorizationDecision.INDETERMINATE);
     }
 
@@ -238,7 +239,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return lifecycle.untilClosed(Flux.just(MultiAuthorizationDecision.indeterminate()));
         }
         val sealed = sealing.seal(multiAuthzSubscription);
-        val type   = new ParameterizedTypeReference<ServerSentEvent<MultiAuthorizationDecision>>() {};
+        val type   = MultiAuthorizationDecision.class;
         return stream(MULTI_DECIDE_ALL, type, sealed, MultiAuthorizationDecision::indeterminate);
     }
 
@@ -327,8 +328,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .transform(lifecycle::untilClosed).defaultIfEmpty(fallback.get());
     }
 
-    private <T> Flux<T> stream(String path, ParameterizedTypeReference<ServerSentEvent<T>> type, Object sealed,
-            Supplier<T> fallback) {
+    private <T> Flux<T> stream(String path, Class<T> type, Object sealed, Supplier<T> fallback) {
         val limit   = maxRetries;
         val first   = firstBackoffMillis;
         val maximum = maxBackOffMillis;
@@ -342,13 +342,13 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }).transform(lifecycle::untilClosed);
     }
 
-    private <T> Flux<T> streamSse(String path, ParameterizedTypeReference<ServerSentEvent<T>> type,
-            Object authzSubscription) {
+    private <T> Flux<T> streamSse(String path, Class<T> type, Object authzSubscription) {
         // Liveness runs before mapNotNull drops keep-alive frames, so total silence
         // past inactivityTimeoutMillis fails closed and reconnects, while keep-alives
         // keep a quiet stream alive.
         return client.post().uri(path).accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(encode(authzSubscription)).retrieve().bodyToFlux(type)
+                .bodyValue(encode(authzSubscription)).retrieve().toEntityFlux(byte[].class)
+                .flatMapMany(new DecisionEvents<T>(MAPPER.readerFor(type).with(FAIL_ON_TRAILING_TOKENS))::read)
                 .timeout(delay(ofMillis(timeoutMillis)), ignored -> delay(ofMillis(inactivityTimeoutMillis)))
                 .mapNotNull(ServerSentEvent::data);
     }

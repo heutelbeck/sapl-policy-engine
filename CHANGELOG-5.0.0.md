@@ -186,6 +186,10 @@
 
 ## Fixes and improvements
 
+- A disconnected HTTP decision stream discards an unfinished event.
+- The HTTP client accepts streaming decisions only with the text/event-stream media type.
+- Malformed UTF-8 in a decision event fails closed instead of changing the resource.
+- The HTTP client limits each complete event to 256 KiB including comments and framing.
 - The HTTP client rejects invalid or non-ASCII bearer headers before connecting, including relayed tokens.
 - The HTTP client encodes subscriptions before requesting credentials or opening a connection.
 - HTTP trace logs no longer contain the subject, action, resource or other subscription data.
