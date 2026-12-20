@@ -17,10 +17,11 @@
  */
 package io.sapl.node.cli.options;
 
+import java.nio.file.Path;
+
+import lombok.Getter;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.TypeConversionException;
-
-import java.nio.file.Path;
 
 /**
  * CLI options for the benchmark command controlling warmup, measurement, and
@@ -48,7 +49,8 @@ public class BenchmarkOptions {
     @Option(names = { "-t", "--threads" }, defaultValue = "1", description = "Number of concurrent benchmark threads")
     public int threads;
 
-    public String benchmark;
+    @Getter
+    private String benchmark;
 
     @Option(names = { "-b",
             "--benchmark" }, defaultValue = DECIDE_ONCE, description = "Benchmark method to run (decideOnceBlocking, decideStreamFirst)")

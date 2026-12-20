@@ -65,7 +65,7 @@ public record BenchmarkRunConfig(
      */
     public static BenchmarkRunConfig resolve(BenchmarkOptions opts) {
         val ts         = LocalDateTime.now(ZoneId.systemDefault()).format(TIMESTAMP_FORMAT);
-        val benchmarks = List.of(opts.benchmark);
+        val benchmarks = List.of(opts.getBenchmark());
         return new BenchmarkRunConfig(opts.warmupIterations, opts.warmupTimeSeconds, opts.measurementIterations,
                 opts.measurementTimeSeconds, List.of(opts.threads), benchmarks, opts.latency, opts.machineReadable,
                 opts.output, opts.outputPrefix, ts);

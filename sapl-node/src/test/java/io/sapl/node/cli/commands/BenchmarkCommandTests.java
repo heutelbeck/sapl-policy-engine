@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -188,11 +189,8 @@ class BenchmarkCommandTests {
             }
             builder.writeTo(bundle);
             val publicKey    = "untrusted".equals(scenario) ? generator.generateKeyPair().getPublic() : key.getPublic();
-            val pem          = Files.writeString(directory.resolve("key.pem"), """
-                    -----BEGIN PUBLIC KEY-----
-                    %s
-                    -----END PUBLIC KEY-----
-                    """.formatted(Base64.getEncoder().encodeToString(publicKey.getEncoded())));
+            val pem          = Files.write(directory.resolve("key.pem"), List.of("-----BEGIN PUBLIC KEY-----",
+                    Base64.getEncoder().encodeToString(publicKey.getEncoded()), "-----END PUBLIC KEY-----"));
             val verification = "opt-out".equals(scenario) ? "--no-verify" : "--public-key=" + pem;
             val exit         = cmd.execute("--bundle", bundle.toString(), verification, "-s", "1", "-a", "2", "-r", "3",
                     "--warmup-iterations", "0", "--measurement-iterations", "1", "--measurement-time", "1",
