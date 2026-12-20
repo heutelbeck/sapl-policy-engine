@@ -17,15 +17,12 @@
  */
 package io.sapl.pdp.remote;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -142,24 +139,13 @@ class RSocketRemotePolicyDecisionPointLivenessTests {
     @Timeout(10)
     @DisplayName("Disposing the client while a connect is in flight disposes the socket that arrives afterwards")
     void whenDisposeRunsDuringInFlightConnectThenLateSocketIsDisposed() {
-        val           connectStarted = new AtomicBoolean();
-        Mono<RSocket> connect        = Mono.fromCallable(() -> {
-                                         connectStarted.set(true);
-                                         return rSocket;
-                                     }).delayElement(Duration.ofMillis(300));
-        when(rSocket.requestResponse(any(Payload.class))).thenAnswer(invocation -> {
-            ((Payload) invocation.getArgument(0)).release();
-            return Mono.never();
-        });
-        val pdp = new RSocketRemotePolicyDecisionPoint(connect, 1, 2, 5000);
+        val connect = Mono.just(rSocket).delayElement(Duration.ofMinutes(1));
+        val pdp     = new RSocketRemotePolicyDecisionPoint(connect, 1, 2, 5000);
 
-        val inFlight = pdp.decideOnce(SUBSCRIPTION, "default").subscribe();
-        await().atMost(Duration.ofSeconds(2)).untilTrue(connectStarted);
+        StepVerifier.create(pdp.decideOnce(SUBSCRIPTION)).then(pdp::dispose)
+                .expectNext(AuthorizationDecision.INDETERMINATE).expectComplete().verify(Duration.ofSeconds(2));
 
-        pdp.dispose();
-
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(rSocket, atLeastOnce()).dispose());
-        inFlight.dispose();
-        assertThat(connectStarted).isTrue();
+        verify(rSocket).dispose();
+        verify(rSocket, never()).requestResponse(any(Payload.class));
     }
 }

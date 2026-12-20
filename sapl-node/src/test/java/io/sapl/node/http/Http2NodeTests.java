@@ -41,7 +41,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.Banner;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
@@ -69,8 +68,8 @@ class Http2NodeTests {
                 """);
         val identity    = TestTlsMaterial.generate(directory);
         val application = new SpringApplicationBuilder(SaplNodeApplication.class).bannerMode(Banner.Mode.OFF);
-        try (val context = (ServletWebServerApplicationContext) application.run("--server.port=0",
-                "--server.address=127.0.0.1", "--io.sapl.node.allowNoAuth=true", "--io.sapl.node.rsocket.port=0",
+        try (val context = application.run("--server.port=0", "--server.address=127.0.0.1",
+                "--io.sapl.node.allowNoAuth=true", "--io.sapl.node.rsocket.port=0",
                 "--io.sapl.pdp.embedded.configPath=" + directory, "--io.sapl.pdp.embedded.policiesPath=" + directory,
                 "--server.http2.enabled=true", "--server.ssl.enabled=" + tls,
                 "--server.ssl.key-store=" + identity.keyStoreFile().toUri(),
@@ -78,7 +77,8 @@ class Http2NodeTests {
                 val client = HttpClient.newBuilder().sslContext(identity.clientSslContext()).version(Version.HTTP_2)
                         .build()) {
             val scheme = tls ? "https" : "http";
-            val uri    = URI.create(scheme + "://127.0.0.1:" + context.getWebServer().getPort() + DECIDE_ONCE);
+            val port   = context.getEnvironment().getRequiredProperty("local.server.port");
+            val uri    = URI.create(scheme + "://127.0.0.1:" + port + DECIDE_ONCE);
             if (!tls) {
                 // Negotiate h2c with a bodyless request before sending the subscription.
                 val upgrade = HttpRequest.newBuilder(uri.resolve("/actuator/health")).timeout(Duration.ofSeconds(10))

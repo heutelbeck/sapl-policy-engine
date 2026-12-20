@@ -271,7 +271,8 @@ final class RSocketPool {
                 return Mono.empty();
             }
             val connectionFormat = binaryRefused.get() ? PayloadFormat.PROTOBUF : format;
-            return connect.apply(connectionFormat).map(socket -> new Connection(socket, connectionFormat));
+            return connect.apply(connectionFormat).doOnDiscard(RSocket.class, RSocket::dispose)
+                    .map(socket -> new Connection(socket, connectionFormat));
         }).transform(lifecycle::untilClosed).doOnNext(connection -> slot.keepUnlessDisposed(connection, lifecycle))
                 .doFinally(signal -> slot.connecting.set(null)).cache();
     }
