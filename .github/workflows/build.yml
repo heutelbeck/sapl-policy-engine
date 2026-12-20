@@ -1333,7 +1333,7 @@ jobs:
 
       - name: Update snapshot release
         if: ${{ needs.version-check.outputs.is_snapshot == 'true' }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: snapshot-node
           name: Latest SAPL Node Snapshot
@@ -1397,7 +1397,7 @@ jobs:
 
       - name: Create release
         if: ${{ needs.version-check.outputs.is_tag == 'true' }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           name: SAPL Node ${{ github.ref_name }}
           body: |
@@ -1489,7 +1489,7 @@ jobs:
 
       - name: Update snapshot release
         if: ${{ needs.version-check.outputs.is_snapshot == 'true' }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: snapshot
           name: Latest Snapshot
@@ -1538,7 +1538,7 @@ jobs:
 
       - name: Create release
         if: ${{ needs.version-check.outputs.is_tag == 'true' }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           name: SAPL Language Server ${{ github.ref_name }}
           body: |
