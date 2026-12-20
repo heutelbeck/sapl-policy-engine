@@ -26,8 +26,8 @@ import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.api.stream.QueueStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -35,25 +35,25 @@ import reactor.core.publisher.Mono;
  * Adapter exposing a reactive remote {@link ReactivePolicyDecisionPoint}
  * through the blocking {@link StreamingPolicyDecisionPoint} surface.
  * <p>
- * Symmetric counterpart of
- * {@code io.sapl.reactive.pdp.DelegatingReactivePolicyDecisionPoint},
- * which wraps a blocking PDP and exposes it as reactive. One-shot
- * decisions block on the underlying {@link Mono}; streaming decisions
- * bridge each upstream emission into a {@link QueueStream} consumed
- * via {@code awaitNext()} / {@code tryNext()} and disposed on
- * {@code close()}.
- * <p>
- * Used so that consumers wired to the blocking PDP shape (Spring
- * starter Servlet PEP, sapl-node CLI) work uniformly against remote
- * PDPs, which natively speak reactive over the wire.
+ * One-shot decisions block on the underlying {@link Mono}. Streaming
+ * decisions reach a {@link QueueStream} that cancels the subscription
+ * when closed.
  */
 @Slf4j
-@RequiredArgsConstructor
 public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPolicyDecisionPoint {
 
-    private static final String WARN_DECISION_STREAM_FAILED = "Remote PDP decision stream terminated with {}.";
+    static final String WARN_DECISION_STREAM_FAILED = "Remote PDP decision stream terminated with {}.";
 
     private final ReactivePolicyDecisionPoint reactive;
+
+    /**
+     * Adapts a reactive remote PDP for blocking callers.
+     *
+     * @param reactive the remote PDP to delegate to
+     */
+    public DelegatingBlockingPolicyDecisionPoint(ReactivePolicyDecisionPoint reactive) {
+        this.reactive = reactive;
+    }
 
     @Override
     public AuthorizationDecision decideOnce(AuthorizationSubscription subscription, String pdpId) {
@@ -76,10 +76,9 @@ public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPol
     }
 
     private static <T> Stream<T> bridge(Flux<T> source) {
-        final var queue = new QueueStream<T>();
-        // onError is terminal here, firing at most once. Remote PDPs emit a
-        // fail-closed INDETERMINATE before erroring, so we log the error type and end.
-        final var subscription = source.subscribe(queue::put, error -> {
+        val queue = new QueueStream<T>();
+        // The remote PDP has already emitted INDETERMINATE. Only the error type is safe to log.
+        val subscription = source.subscribe(queue::put, error -> {
             log.warn(WARN_DECISION_STREAM_FAILED, error.getClass().getSimpleName());
             queue.complete();
         }, queue::complete);

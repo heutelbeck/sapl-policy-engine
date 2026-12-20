@@ -17,28 +17,33 @@
  */
 package io.sapl.functions.libraries;
 
-import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.NumberValue;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.api.model.ValueJsonMarshaller;
-import io.sapl.functions.DefaultFunctionBroker;
-import lombok.val;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.api.parallel.Resources;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import static io.sapl.api.model.Value.error;
+import static io.sapl.api.model.Value.ofArray;
+import static io.sapl.api.model.Value.ofObject;
+import static io.sapl.api.model.ValueJsonMarshaller.toJsonNode;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_COMPLEXITY_OUT_OF_RANGE;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_FRAGMENT_EXPANSION_TOO_LARGE;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_INVALID_DEPTH;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_INVALID_FIELD_WEIGHT;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_MIXED_OPERATION_KINDS;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_QUERY_PARSE_FAILED;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_QUERY_TOO_LARGE;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.ERROR_SCHEMA_TOO_LARGE;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.MAX_QUERY_SIZE_BYTES;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.MAX_SCHEMA_SIZE_BYTES;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.analyzeQuery;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.complexity;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.parseSchema;
+import static io.sapl.functions.libraries.GraphQLFunctionLibrary.validateQuery;
+import static java.util.Locale.Category.DISPLAY;
+import static java.util.Locale.Category.FORMAT;
+import static java.util.Locale.forLanguageTag;
+import static java.util.Locale.getDefault;
+import static java.util.Locale.setDefault;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatObject;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -47,21 +52,35 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatObject;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-@DisplayName("GraphQLFunctionLibrary")
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.functions.DefaultFunctionBroker;
+import lombok.val;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Isolated
+@DisplayName("GraphQL query validation and security metrics")
 class GraphQLFunctionLibraryTests {
 
-    @Test
-    void whenLoadedIntoBrokerThenNoError() {
-        val functionBroker = new DefaultFunctionBroker();
-        assertThatCode(() -> functionBroker.load(new GraphQLFunctionLibrary())).doesNotThrowAnyException();
-    }
-
-    public static final String  MULTI_QUERY  = """
+    private static final String MULTI_QUERY  = """
             query {
               shallowBranch: investigator(id: "1") {
                 name
@@ -149,39 +168,47 @@ class GraphQLFunctionLibraryTests {
             }
             """;
 
-    @ParameterizedTest(name = "{0}")
+    @Test
+    @DisplayName("The function broker accepts the GraphQL library")
+    void whenLoadedIntoBrokerThenNoError() {
+        val functionBroker = new DefaultFunctionBroker();
+        assertThatCode(() -> functionBroker.load(new GraphQLFunctionLibrary())).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest(name = "{6}")
     @MethodSource("provideBasicParsingTestCases")
+    @DisplayName("Query validity and field counts reflect the supplied schema")
     void whenParseQueryThenReturnsExpectedResult(String query, String schema, boolean useSchema, boolean expectedValid,
             String expectedOperation, int minFieldCount, String scenario) {
-        val result = useSchema ? GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(schema))
-                : GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
+        val result = inspect(Value.of(query), useSchema, schema);
 
         assertThat(result).isNotNull();
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
-        assertThat(parsed.get("valid").asBoolean()).isEqualTo(expectedValid);
-
-        if (expectedValid) {
-            assertThat(parsed.get("operation").asString()).isEqualTo(expectedOperation);
-            assertThat(parsed.get("fields").size()).isGreaterThanOrEqualTo(minFieldCount);
-        } else {
-            assertThat(parsed.get("errors").size()).isGreaterThan(0);
-        }
+        val parsed = toJsonNode(result);
+        assertThatObject(parsed).as(scenario)
+                .satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isEqualTo(expectedValid), actual -> {
+                    if (expectedValid) {
+                        assertThatObject(actual).satisfies(
+                                valid -> assertThat(valid.get("operation").asString()).isEqualTo(expectedOperation),
+                                valid -> assertThat(valid.get("fields")).hasSizeGreaterThanOrEqualTo(minFieldCount));
+                    } else {
+                        assertThat(actual.get("errors")).isNotEmpty();
+                    }
+                });
     }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "analyze, false", "validate, true" })
+    @DisplayName("Oversized queries are rejected before parsing")
     void whenQueryExceedsPreparseLimitThenErrorResult(String scenario, boolean useSchema) {
-        val oversizedQuery = "query { " + "field".repeat(120_000) + " }";
-        val result         = useSchema
-                ? GraphQLFunctionLibrary.validateQuery(Value.of(oversizedQuery), Value.of(BASIC_SCHEMA))
-                : GraphQLFunctionLibrary.analyzeQuery(Value.of(oversizedQuery));
-        val parsed         = ValueJsonMarshaller.toJsonNode(result);
+        val query   = Value.of("x".repeat(MAX_QUERY_SIZE_BYTES + 1));
+        val result  = inspect(query, useSchema, BASIC_SCHEMA);
+        val message = ERROR_QUERY_TOO_LARGE.formatted(MAX_QUERY_SIZE_BYTES);
 
-        assertThat(parsed.get("valid").asBoolean()).as(scenario).isFalse();
-        assertThat(parsed.get("errors").get(0).asString()).contains("maximum size");
+        assertThat(assertInvalidAnalysis(result)).as(scenario)
+                .containsExactly(Value.of(ERROR_QUERY_PARSE_FAILED.formatted(message)));
     }
 
-    static Stream<Arguments> provideBasicParsingTestCases() {
+    private static Stream<Arguments> provideBasicParsingTestCases() {
         return Stream.of(
                 // Valid queries with schema
                 arguments("query { investigator(id: \"1\") { name sanity } }", BASIC_SCHEMA, true, true, "query", 3,
@@ -205,17 +232,19 @@ class GraphQLFunctionLibraryTests {
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("A named operation exposes its name and an anonymous one has an empty name")
     @CsvSource({ "query InvestigateArkham { investigator(id: \"1\") { name } }, InvestigateArkham",
             "query { investigator(id: \"1\") { name } }, ''" })
     void whenParseOperationWithNameThenExtractsCorrectName(String query, String expectedName) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("ast").get("operationName").asString()).isEqualTo(expectedName);
     }
 
     @Test
+    @DisplayName("Nested selections retain repeated fields")
     void whenParseNestedFieldsThenExtractsAllFields() {
         val query  = """
                 query {
@@ -231,8 +260,8 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val fields = parsed.get("fields");
@@ -247,10 +276,11 @@ class GraphQLFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideMetricCalculationTestCases")
+    @DisplayName("Query metrics count fields, fragments, directives and aliases")
     void whenParseQueryThenCalculatesMetricsCorrectly(String query, String metricName, int expectedValue,
             String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
 
@@ -263,7 +293,7 @@ class GraphQLFunctionLibraryTests {
         assertThat(node.asInt()).isEqualTo(expectedValue);
     }
 
-    static Stream<Arguments> provideMetricCalculationTestCases() {
+    private static Stream<Arguments> provideMetricCalculationTestCases() {
         return Stream.of(
                 arguments("query { investigator(id: \"1\") { name sanity forbiddenKnowledge } }", "fieldCount", 4,
                         "field count"),
@@ -281,30 +311,32 @@ class GraphQLFunctionLibraryTests {
                         "security.aliasCount", 3, "multiple aliases"));
     }
 
-    @ParameterizedTest(name = "pagination first:{0} reported as {1}")
     @MethodSource("providePaginationOverflowCases")
+    @ParameterizedTest(name = "pagination first:{0} reported as {1}")
+    @DisplayName("Pagination limits above the integer range retain their value")
     void whenPaginationLimitExceedsIntRangeThenReportedFaithfullyNotTruncated(String literal, long expected) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ users(first: " + literal + ") { id } }"));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of("{ users(first: " + literal + ") { id } }"));
+        val parsed = toJsonNode(result);
 
         assertThat(parsed.get("security").get("maxPaginationLimit").asLong()).isEqualTo(expected);
     }
 
-    static Stream<Arguments> providePaginationOverflowCases() {
+    private static Stream<Arguments> providePaginationOverflowCases() {
         return Stream.of(arguments("4294967297", 4294967297L), arguments("2147483648", 2147483648L));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideDepthTestCases")
+    @DisplayName("Depth reflects the longest field path up to the cap")
     void whenParseQueryThenCalculatesDepth(String query, int expectedDepth, String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("depth").asInt()).isEqualTo(expectedDepth);
     }
 
-    static Stream<Arguments> provideDepthTestCases() {
+    private static Stream<Arguments> provideDepthTestCases() {
         return Stream.of(
                 // Simple queries
                 arguments("query { investigator(id: \"1\") { name } }", 2, "simple query"),
@@ -326,21 +358,23 @@ class GraphQLFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideIntrospectionTestCases")
+    @DisplayName("Introspection fields are flagged at any depth")
     void whenParseQueryThenDetectsIntrospectionCorrectly(String query, boolean expectedIntrospection, String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("security").get("isIntrospection").asBoolean()).isEqualTo(expectedIntrospection);
     }
 
-    static Stream<Arguments> provideIntrospectionTestCases() {
+    private static Stream<Arguments> provideIntrospectionTestCases() {
         return Stream.of(arguments("query { __schema { types { name } } }", true, "schema introspection"),
                 arguments("query { investigator(id: \"1\") { __typename name } }", true, "typename introspection"),
                 arguments("query { investigator(id: \"1\") { name } }", false, "no introspection"));
     }
 
     @Test
+    @DisplayName("Basic complexity includes the field count and nesting depth")
     void whenParseQueryThenCalculatesBasicComplexity() {
         val query  = """
                 query {
@@ -352,8 +386,8 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val fieldCount         = parsed.get("fieldCount").asInt();
@@ -365,18 +399,19 @@ class GraphQLFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideComplexityTestCases")
+    @DisplayName("Field weights contribute to the complexity score")
     void whenCalculateWeightedComplexityThenAppliesWeightsCorrectly(String query, String weightsJson,
             int minExpectedComplexity, String scenario) throws JacksonException {
-        val parsed     = (ObjectValue) GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
+        val parsed     = (ObjectValue) analyzeQuery(Value.of(query));
         val weights    = (ObjectValue) ValueJsonMarshaller
                 .fromJsonNode(JsonMapper.builder().build().readTree(weightsJson));
-        val complexity = GraphQLFunctionLibrary.complexity(parsed, weights);
+        val complexity = complexity(parsed, weights);
 
-        assertThat(complexity).isNotNull();
-        assertThat(((NumberValue) complexity).value().intValue()).isGreaterThanOrEqualTo(minExpectedComplexity);
+        assertThat(complexity).isInstanceOfSatisfying(NumberValue.class,
+                number -> assertThat(number.value().intValue()).isGreaterThanOrEqualTo(minExpectedComplexity));
     }
 
-    static Stream<Arguments> provideComplexityTestCases() {
+    private static Stream<Arguments> provideComplexityTestCases() {
         return Stream.of(arguments("""
                 query {
                   investigator(id: "1") {
@@ -412,50 +447,69 @@ class GraphQLFunctionLibraryTests {
         assertThat(weightedComplexity(weight, depth)).isEqualTo(Value.of(expected));
     }
 
+    @MethodSource("invalidCosts")
     @ParameterizedTest(name = "Weight {0}, depth {1}")
-    @DisplayName("Invalid costs and totals outside the SAPL number range yield an error")
-    @CsvSource({ "-1, 1", "1.5, 1", "1, -1", "1, 2.5", "1E1000, 1", "1E1001, 0" })
-    void whenComplexityIsInvalidThenReturnError(BigDecimal weight, BigDecimal depth) {
-        assertThat(weightedComplexity(weight, depth)).isInstanceOf(ErrorValue.class);
+    @DisplayName("Invalid costs and totals outside the SAPL number range yield the corresponding error")
+    void whenComplexityIsInvalidThenReturnError(BigDecimal weight, BigDecimal depth, ErrorValue expected) {
+        assertThat(weightedComplexity(weight, depth)).isEqualTo(expected);
+    }
+
+    private static Stream<Arguments> invalidCosts() {
+        val invalidWeight = error(ERROR_INVALID_FIELD_WEIGHT, "x");
+        val invalidDepth  = error(ERROR_INVALID_DEPTH);
+        return Stream.of(arguments("-1", "1", invalidWeight), arguments("1.5", "1", invalidWeight),
+                arguments("1", "-1", invalidDepth), arguments("1", "2.5", invalidDepth),
+                arguments("1E1000", "1", error(ERROR_COMPLEXITY_OUT_OF_RANGE)),
+                arguments("1E1001", "0", invalidWeight));
     }
 
     private static Value weightedComplexity(BigDecimal weight, BigDecimal depth) {
-        val parsed = Value.ofObject(Map.of("fields", Value.ofArray(Value.of("x")), "depth", Value.of(depth)));
-        return GraphQLFunctionLibrary.complexity(parsed, Value.ofObject(Map.of("x", Value.of(weight))));
+        val parsed = ofObject(Map.of("fields", ofArray(Value.of("x")), "depth", Value.of(depth)));
+        return complexity(parsed, ofObject(Map.of("x", Value.of(weight))));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideComplexityEdgeCases")
+    @DisplayName("Absent or malformed fields have predictable complexity")
     void whenCalculateComplexityWithEdgeCasesThenHandlesGracefully(String parsedJson, String weightsJson,
             int expectedComplexity) throws JacksonException {
         val parsed     = (ObjectValue) ValueJsonMarshaller
                 .fromJsonNode(JsonMapper.builder().build().readTree(parsedJson));
         val weights    = (ObjectValue) ValueJsonMarshaller
                 .fromJsonNode(JsonMapper.builder().build().readTree(weightsJson));
-        val complexity = GraphQLFunctionLibrary.complexity(parsed, weights);
+        val complexity = complexity(parsed, weights);
 
         assertThat(complexity).isNotNull().isEqualTo(Value.of(expectedComplexity));
     }
 
-    static Stream<Arguments> provideComplexityEdgeCases() {
-        return Stream.of(arguments("{\"fields\": [], \"depth\": 0}", "{}", 0), arguments("{}", "{}", 0),
-                arguments("{\"fields\": \"not-an-array\"}", "{}", 0), arguments("{\"fields\": [\"name\"]}", "{}", 3),
-                arguments("{\"fields\": [\"name\", 42, \"sanity\", null], \"depth\": 2}", "{}", 6));
+    private static Stream<Arguments> provideComplexityEdgeCases() {
+        return Stream.of(arguments("""
+                {"fields": [], "depth": 0}
+                """, "{}", 0), arguments("{}", "{}", 0), arguments("""
+                {"fields": "not-an-array"}
+                """, "{}", 0), arguments("""
+                {"fields": ["name"]}
+                """, "{}", 3), arguments("""
+                {"fields": ["name", 42, "sanity", null], "depth": 2}
+                """, "{}", 6));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideAliasBatchingTestCases")
+    @DisplayName("Aliases increase the batching score")
     void whenParseQueryWithAliasesThenCalculatesBatchingMetrics(String query, int expectedAliasCount,
             int expectedBatchingScore, String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("security").get("aliasCount").asInt()).isEqualTo(expectedAliasCount);
-        assertThat(parsed.get("security").get("batchingScore").asInt()).isEqualTo(expectedBatchingScore);
+        assertThatObject(parsed).satisfies(
+                actual -> assertThat(actual.get("security").get("aliasCount").asInt()).isEqualTo(expectedAliasCount),
+                actual -> assertThat(actual.get("security").get("batchingScore").asInt())
+                        .isEqualTo(expectedBatchingScore));
     }
 
-    static Stream<Arguments> provideAliasBatchingTestCases() {
+    private static Stream<Arguments> provideAliasBatchingTestCases() {
         return Stream.of(arguments("""
                 query {
                   inv1: investigator(id: "1") { name }
@@ -472,6 +526,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("Field arguments retain their values")
     void whenParseQueryWithArgumentsThenExtractsArguments() {
         val query  = """
                 query {
@@ -483,42 +538,47 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val args = parsed.get("ast").get("arguments");
-        assertThat(args.has("investigator")).isTrue();
-        assertThat(args.get("investigator").get("id").asString()).contains("cthulhu-cultist-42");
+        assertThatObject(args).satisfies(actual -> assertThat(actual.has("investigator")).isTrue(),
+                actual -> assertThat(actual.get("investigator").get("id").asString()).contains("cthulhu-cultist-42"));
     }
 
-    @ResourceLock(Resources.LOCALE)
     @ParameterizedTest(name = "Locale {0}")
     @ValueSource(strings = { "en", "tr-TR" })
     @DisplayName("Pagination recognizes FIRST regardless of the JVM locale")
     void whenPaginationArgumentIsUppercaseThenLimitIsLocaleIndependent(String languageTag) {
-        val previous = Locale.getDefault();
+        val previous = getDefault();
+        val display  = getDefault(DISPLAY);
+        val format   = getDefault(FORMAT);
         try {
-            Locale.setDefault(Locale.forLanguageTag(languageTag));
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ f(FIRST: 25) }"));
+            setDefault(forLanguageTag(languageTag));
+            val result = analyzeQuery(Value.of("{ f(FIRST: 25) }"));
 
-            assertThat(ValueJsonMarshaller.toJsonNode(result).at("/security/maxPaginationLimit").asInt()).isEqualTo(25);
+            assertThat(toJsonNode(result).at("/security/maxPaginationLimit").asInt()).isEqualTo(25);
         } finally {
-            Locale.setDefault(previous);
+            // The general default also overwrites both category defaults.
+            setDefault(previous);
+            setDefault(DISPLAY, display);
+            setDefault(FORMAT, format);
         }
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("providePaginationTestCases")
+    @DisplayName("The largest pagination argument sets the reported limit")
     void whenParseQueryWithPaginationThenTracksMaxLimit(String query, int expectedMax, String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isEqualTo(expectedMax);
     }
 
-    static Stream<Arguments> providePaginationTestCases() {
+    private static Stream<Arguments> providePaginationTestCases() {
         return Stream.of(
                 // Basic pagination
                 arguments("query { investigators(first: 50) { name } tomes(limit: 100) { title } }", 100,
@@ -547,6 +607,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("Nested objects and arrays retain their argument types")
     void whenParseArgumentsWithComplexTypesThenPreservesStructure() {
         val query  = """
                 query {
@@ -561,30 +622,31 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val args = parsed.get("ast").get("arguments").get("investigator");
         assertThat(args).isNotNull();
 
         val filters = args.get("filters");
-        assertThat(filters.isObject()).isTrue();
-        assertThat(filters.get("sanityMin").asInt()).isEqualTo(50);
-        assertThat(filters.get("hasKnowledge").asBoolean()).isTrue();
-        assertThat(filters.get("names").isArray()).isTrue();
-        assertThat(filters.get("names")).hasSize(3);
-        assertThat(filters.get("names").get(0).asString()).isEqualTo("Carter");
+        assertThatObject(filters).satisfies(actual -> assertThat(actual.isObject()).isTrue(),
+                actual -> assertThat(actual.get("sanityMin").asInt()).isEqualTo(50),
+                actual -> assertThat(actual.get("hasKnowledge").asBoolean()).isTrue(),
+                actual -> assertThat(actual.get("names").isArray()).isTrue(),
+                actual -> assertThat(actual.get("names")).hasSize(3),
+                actual -> assertThat(actual.get("names").get(0).asString()).isEqualTo("Carter"));
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("Queries accept nulls, enums, lists and variable references")
     @ValueSource(strings = { "query { investigator(id: \"1\", filter: null) { name } }",
             "query { investigator(status: ACTIVE) { name } }",
             "query { investigator(coordinates: [[1, 2], [3, 4]]) { name } }",
             "query { investigator(id: $investigatorId) { name } }" })
     void whenParseArgumentsWithEdgeCasesThenHandlesCorrectly(String query) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("valid").asBoolean()).isTrue();
@@ -597,20 +659,19 @@ class GraphQLFunctionLibraryTests {
         @Test
         @DisplayName("A validated query exposes a sensitive field selected only through a fragment")
         void whenFragmentSelectsSensitiveFieldThenPolicySeesIt() {
-            val result = GraphQLFunctionLibrary.validateQuery(Value.of("{ ...F } fragment F on Query { ssn }"),
+            val result = validateQuery(Value.of("{ ...F } fragment F on Query { ssn }"),
                     Value.of("type Query { ssn: String }"));
 
             assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
                     query -> assertThat(query).containsEntry("valid", Value.TRUE)
-                            .containsEntry("fields", Value.ofArray(Value.of("ssn")))
-                            .containsEntry("fieldCount", Value.of(1)).containsEntry("depth", Value.of(1))
-                            .containsEntry("complexity", Value.of(3)));
+                            .containsEntry("fields", ofArray(Value.of("ssn"))).containsEntry("fieldCount", Value.of(1))
+                            .containsEntry("depth", Value.of(1)).containsEntry("complexity", Value.of(3)));
         }
 
         @Test
         @DisplayName("Repeated transitive spreads count at their own depth and preserve definition fields")
         void whenSpreadAtDifferentDepthsThenCountEverySelectionInOrder() {
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("""
+            val result = analyzeQuery(Value.of("""
                     query Public { name ...Details }
                     query Private { owner { ...Details } email }
                     fragment Details on User { id ...Contact }
@@ -622,14 +683,13 @@ class GraphQLFunctionLibraryTests {
                 assertThat(query).containsEntry("valid", Value.TRUE).containsEntry("fieldCount", Value.of(9))
                         .containsEntry("depth", Value.of(3)).containsEntry("complexity", Value.of(15))
                         .containsEntry("fields",
-                                Value.ofArray(Value.of("name"), Value.of("id"), Value.of("address"), Value.of("street"),
+                                ofArray(Value.of("name"), Value.of("id"), Value.of("address"), Value.of("street"),
                                         Value.of("owner"), Value.of("id"), Value.of("address"), Value.of("street"),
                                         Value.of("email")))
                         .satisfies(actual -> assertThat((ObjectValue) actual.get("security"))
                                 .containsEntry("rootFieldCount", Value.of(5)));
-                assertThat(GraphQLFunctionLibrary.complexity(query, Value.ofObject(Map.of("street", Value.of(5)))))
-                        .isEqualTo(Value.of(23));
-                val fragments = ValueJsonMarshaller.toJsonNode(query).at("/ast/fragments");
+                assertThat(complexity(query, ofObject(Map.of("street", Value.of(5))))).isEqualTo(Value.of(23));
+                val fragments = toJsonNode(query).at("/ast/fragments");
                 assertThatObject(fragments).satisfies(
                         actual -> assertThat(actual.propertyNames()).containsExactlyInAnyOrder("Details", "Contact",
                                 "Unused"),
@@ -642,11 +702,11 @@ class GraphQLFunctionLibraryTests {
         @DisplayName("Spreads and their selections contribute directives, aliases, arguments and introspection")
         void whenRepeatedSpreadsThenSecurityMetricsMatchDirectSelections() {
             val schema = Value.of("type Query { users(first: Int): [User] } type User { id: ID }");
-            val result = GraphQLFunctionLibrary.validateQuery(Value.of("""
+            val result = validateQuery(Value.of("""
                     { ...Page @include(if: true) users(first: 1) { id } ...Page }
                     fragment Page on Query { page: users(first: 80) @skip(if: false) { ... on User { __typename } } }
                     """), schema);
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
+            val parsed = toJsonNode(result);
 
             assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
                     actual -> assertThat(actual.get("depth").asInt()).isEqualTo(3),
@@ -672,7 +732,7 @@ class GraphQLFunctionLibraryTests {
                 "{ id ...F } fragment F on Query { ...G } fragment G on Query { ...F }",
                 "{ ...F } fragment F on Query { user { ... on User { ...F } } }" })
         void whenUnknownOrCyclicSpreadThenNoPartialMetrics(String query) {
-            assertInvalidAnalysis(GraphQLFunctionLibrary.analyzeQuery(Value.of(query)));
+            assertInvalidAnalysis(analyzeQuery(Value.of(query)));
         }
 
         @Test
@@ -683,12 +743,11 @@ class GraphQLFunctionLibraryTests {
                 query.append(" fragment F").append(i).append(" on Query { ...F").append(i + 1).append(" }");
             }
 
-            assertInvalidAnalysis(GraphQLFunctionLibrary.validateQuery(Value.of(query.toString()),
-                    Value.of("type Query { id: ID }")));
+            assertInvalidAnalysis(validateQuery(Value.of(query.toString()), Value.of("type Query { id: ID }")));
         }
 
-        @ParameterizedTest(name = "Validate against schema = {0}")
         @ValueSource(booleans = { true, false })
+        @ParameterizedTest(name = "Validate against schema = {0}")
         @DisplayName("A fragment expansion of exactly 512 KiB includes every field")
         void whenExpansionReachesLimitThenAllOccurrencesCount(boolean validate) {
             val result = inspectExpansion(validate, "");
@@ -697,8 +756,8 @@ class GraphQLFunctionLibraryTests {
                     .containsEntry("valid", Value.TRUE).containsEntry("fieldCount", Value.of(513)));
         }
 
-        @ParameterizedTest(name = "Validate against schema = {0}")
         @ValueSource(booleans = { true, false })
+        @ParameterizedTest(name = "Validate against schema = {0}")
         @DisplayName("One extra byte across the expanded fragments invalidates the query")
         void whenExpansionExceedsLimitByOneByteThenRejectQuery(boolean validate) {
             assertExpansionLimitExceeded(inspectExpansion(validate, "x"));
@@ -711,9 +770,9 @@ class GraphQLFunctionLibraryTests {
                     query A { ...F }
                     query B { ...F }
                     fragment F on Query { id @tag(value: "payload") }
-                    """.replace("payload", "x".repeat(256 * 1024));
+                    """.replace("payload", "x".repeat(MAX_QUERY_SIZE_BYTES / 2));
 
-            assertExpansionLimitExceeded(GraphQLFunctionLibrary.analyzeQuery(Value.of(query)));
+            assertExpansionLimitExceeded(analyzeQuery(Value.of(query)));
         }
 
         private static Value inspectExpansion(boolean validate, String extra) {
@@ -723,23 +782,29 @@ class GraphQLFunctionLibraryTests {
                 query.append(" fragment F").append(i).append(" on Query { ...F").append(i + 1).append(" ...F")
                         .append(i + 1).append(" }");
             }
-            val document = Value.of(query + " fragment F9 on Query { " + "x".repeat(1024 - 13 - 5) + ":id }"
-                    + " fragment Tail on Query { lastPage" + extra + ":id }");
-            return validate ? GraphQLFunctionLibrary.validateQuery(document, Value.of("type Query { id: ID }"))
-                    : GraphQLFunctionLibrary.analyzeQuery(document);
+            val document = Value.of(query + " fragment F9 on Query { " + "x".repeat(MAX_QUERY_SIZE_BYTES / 512 - 13 - 5)
+                    + ":id }" + " fragment Tail on Query { lastPage" + extra + ":id }");
+            return inspect(document, validate, "type Query { id: ID }");
         }
     }
 
+    private static Value inspect(TextValue query, boolean validate, String schema) {
+        if (validate) {
+            return validateQuery(query, Value.of(schema));
+        }
+        return analyzeQuery(query);
+    }
+
     private static void assertExpansionLimitExceeded(Value result) {
-        val message = GraphQLFunctionLibrary.ERROR_FRAGMENT_EXPANSION_TOO_LARGE.formatted(512 * 1024);
+        val message = ERROR_FRAGMENT_EXPANSION_TOO_LARGE.formatted(MAX_QUERY_SIZE_BYTES);
         assertThat(assertInvalidAnalysis(result))
-                .containsExactly(Value.of(GraphQLFunctionLibrary.ERROR_QUERY_PARSE_FAILED.formatted(message)));
+                .containsExactly(Value.of(ERROR_QUERY_PARSE_FAILED.formatted(message)));
     }
 
     private static ArrayValue assertInvalidAnalysis(Value result) {
         assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
                 query -> assertThat(query).containsEntry("valid", Value.FALSE).containsEntry("fieldCount", Value.of(0))
-                        .containsEntry("fields", Value.ofArray()).containsEntry("depth", Value.of(0))
+                        .containsEntry("fields", ofArray()).containsEntry("depth", Value.of(0))
                         .containsEntry("complexity", Value.of(0))
                         .satisfies(actual -> assertThat((ArrayValue) actual.get("errors")).isNotEmpty()));
         return (ArrayValue) ((ObjectValue) result).get("errors");
@@ -747,16 +812,17 @@ class GraphQLFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideFragmentCircularityTestCases")
+    @DisplayName("Fragment cycles are distinguished from repeated valid spreads")
     void whenParseQueryWithFragmentsThenDetectsCircularityCorrectly(String query, boolean expectedCircular,
             String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("security").get("hasCircularFragments").asBoolean()).isEqualTo(expectedCircular);
     }
 
-    static Stream<Arguments> provideFragmentCircularityTestCases() {
+    private static Stream<Arguments> provideFragmentCircularityTestCases() {
         return Stream.of(arguments("""
                 fragment InvestigatorWithTomes on Investigator {
                   name
@@ -812,6 +878,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("Fragment definitions expose their type and fields")
     void whenParseQueryWithFragmentsThenExtractsFragmentDetails() {
         val query  = """
                 fragment InvestigatorDetails on Investigator {
@@ -825,29 +892,33 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val fragments = parsed.get("ast").get("fragments");
-        assertThat(fragments.has("InvestigatorDetails")).isTrue();
-        assertThat(fragments.get("InvestigatorDetails").get("typeName").asString()).isEqualTo("Investigator");
-        assertThat(fragments.get("InvestigatorDetails").get("fields")).hasSize(2);
+        assertThatObject(fragments).satisfies(actual -> assertThat(actual.has("InvestigatorDetails")).isTrue(),
+                actual -> assertThat(actual.get("InvestigatorDetails").get("typeName").asString())
+                        .isEqualTo("Investigator"),
+                actual -> assertThat(actual.get("InvestigatorDetails").get("fields")).hasSize(2));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideDirectiveTestCases")
+    @DisplayName("Directive counts and density reflect all selections")
     void whenParseQueryWithDirectivesThenAnalyzesCorrectly(String query, int expectedCount, double minRatio,
             String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("security").get("directiveCount").asInt()).isEqualTo(expectedCount);
-        assertThat(parsed.get("security").get("directivesPerField").asDouble()).isGreaterThanOrEqualTo(minRatio);
+        assertThatObject(parsed).satisfies(
+                actual -> assertThat(actual.get("security").get("directiveCount").asInt()).isEqualTo(expectedCount),
+                actual -> assertThat(actual.get("security").get("directivesPerField").asDouble())
+                        .isGreaterThanOrEqualTo(minRatio));
     }
 
-    static Stream<Arguments> provideDirectiveTestCases() {
+    private static Stream<Arguments> provideDirectiveTestCases() {
         return Stream.of(
                 // No directives
                 arguments("query { investigator(id: \"1\") { name } }", 0, 0.0, "no directives"),
@@ -881,10 +952,11 @@ class GraphQLFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideVariableTestCases")
+    @DisplayName("Only variables with defaults contribute values")
     void whenParseQueryWithVariablesThenExtractsDefaults(String query, Map<String, Object> expectedVariables,
             String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val variables = parsed.get("ast").get("variables");
@@ -903,7 +975,7 @@ class GraphQLFunctionLibraryTests {
         });
     }
 
-    static Stream<Arguments> provideVariableTestCases() {
+    private static Stream<Arguments> provideVariableTestCases() {
         return Stream.of(
                 // With defaults
                 arguments(
@@ -929,6 +1001,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("An inline fragment exposes its type condition")
     void whenParseQueryWithInlineFragmentsThenExtractsTypes() {
         val query  = """
                 query {
@@ -940,8 +1013,8 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val types = parsed.get("ast").get("types");
@@ -949,6 +1022,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("A valid investigation query exposes its security metrics")
     void whenParseTypicalInvestigationQueryThenAnalyzesCorrectly() {
         val query  = """
                 query InvestigateArkham($investigatorId: ID!) {
@@ -968,18 +1042,19 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(BASIC_SCHEMA));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = validateQuery(Value.of(query), Value.of(BASIC_SCHEMA));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("valid").asBoolean()).isTrue();
-        assertThat(parsed.get("operation").asString()).isEqualTo("query");
-        assertThat(parsed.get("depth").asInt()).isLessThanOrEqualTo(5);
-        assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isEqualTo(10);
-        assertThat(parsed.get("security").get("isIntrospection").asBoolean()).isFalse();
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
+                actual -> assertThat(actual.get("operation").asString()).isEqualTo("query"),
+                actual -> assertThat(actual.get("depth").asInt()).isLessThanOrEqualTo(5),
+                actual -> assertThat(actual.get("security").get("maxPaginationLimit").asInt()).isEqualTo(10),
+                actual -> assertThat(actual.get("security").get("isIntrospection").asBoolean()).isFalse());
     }
 
     @Test
+    @DisplayName("The field list reveals requests for forbidden knowledge")
     void whenAnalyzeQueryForSensitiveFieldsThenDetectsForbiddenKnowledge() {
         val query  = """
                 query {
@@ -990,8 +1065,8 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(BASIC_SCHEMA));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = validateQuery(Value.of(query), Value.of(BASIC_SCHEMA));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val fields = parsed.get("fields");
@@ -999,6 +1074,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("A heavily weighted query exceeds the policy limit")
     void whenEnforceComplexityLimitThenDetectsViolation() throws JacksonException {
         val query   = """
                 query {
@@ -1012,7 +1088,7 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val parsed  = (ObjectValue) GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
+        val parsed  = (ObjectValue) analyzeQuery(Value.of(query));
         val weights = (ObjectValue) ValueJsonMarshaller.fromJsonNode(JsonMapper.builder().build().readTree("""
                 {
                   "tomes": 50,
@@ -1020,19 +1096,20 @@ class GraphQLFunctionLibraryTests {
                 }
                 """));
 
-        val complexity = GraphQLFunctionLibrary.complexity(parsed, weights);
+        val complexity = complexity(parsed, weights);
 
-        assertThat(complexity).isNotNull();
-        assertThat(((NumberValue) complexity).value().intValue()).isGreaterThan(50);
+        assertThat(complexity).isInstanceOfSatisfying(NumberValue.class,
+                number -> assertThat(number.value().intValue()).isGreaterThan(50));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideMaliciousQueryTestCases")
+    @DisplayName("Large queries expose their cost in security metrics")
     void whenParseMaliciousQueryThenDetectsThreatIndicators(String queryTemplate, int repetitions, String metric,
             int minExpectedValue, String scenario) {
         val query  = buildRepeatedQuery(queryTemplate, repetitions);
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         // Handle nested paths
@@ -1044,7 +1121,7 @@ class GraphQLFunctionLibraryTests {
         assertThat(node.asInt()).isGreaterThanOrEqualTo(minExpectedValue);
     }
 
-    static Stream<Arguments> provideMaliciousQueryTestCases() {
+    private static Stream<Arguments> provideMaliciousQueryTestCases() {
         return Stream.of(
                 arguments("investigator%d: investigator(id: \"%d\") { name sanity }", 100, "security.aliasCount", 100,
                         "alias batching attack"),
@@ -1078,6 +1155,7 @@ class GraphQLFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("A combined attack exposes depth, aliases, directives and pagination")
     void whenParseCombinedAttackQueryThenDetectsMultipleThreatIndicators() {
         val query  = """
                 query MaliciousQuery {
@@ -1104,27 +1182,28 @@ class GraphQLFunctionLibraryTests {
                   }
                 }
                 """;
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("depth").asInt()).isGreaterThan(4);
-        assertThat(parsed.get("security").get("aliasCount").asInt()).isGreaterThan(0);
-        assertThat(parsed.get("security").get("directiveCount").asInt()).isGreaterThan(0);
-        assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isGreaterThan(800000);
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("depth").asInt()).isGreaterThan(4),
+                actual -> assertThat(actual.get("security").get("aliasCount").asInt()).isGreaterThan(0),
+                actual -> assertThat(actual.get("security").get("directiveCount").asInt()).isGreaterThan(0),
+                actual -> assertThat(actual.get("security").get("maxPaginationLimit").asInt()).isGreaterThan(800000));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideEdgeCaseTestCases")
+    @DisplayName("GraphQL syntax determines whether unusual inputs are valid")
     void whenParseEdgeCasesThenHandlesCorrectly(String query, boolean shouldBeValid, String scenario) {
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = analyzeQuery(Value.of(query));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("valid").asBoolean()).isEqualTo(shouldBeValid);
     }
 
-    static Stream<Arguments> provideEdgeCaseTestCases() {
+    private static Stream<Arguments> provideEdgeCaseTestCases() {
         return Stream.of(
                 // Comments
                 arguments("""
@@ -1155,54 +1234,57 @@ class GraphQLFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideInvalidSchemaTestCases")
+    @DisplayName("Validation rejects malformed schemas")
     void whenParseWithInvalidSchemaThenReturnsError(String query, String schema) {
-        val result = GraphQLFunctionLibrary.validateQuery(Value.of(query), Value.of(schema));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = validateQuery(Value.of(query), Value.of(schema));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         assertThat(parsed.get("valid").asBoolean()).isFalse();
     }
 
-    static Stream<Arguments> provideInvalidSchemaTestCases() {
-        // Note: Removed test cases with invalid types (number, null) as these are now
-        // prevented by compile-time type checking
+    private static Stream<Arguments> provideInvalidSchemaTestCases() {
         return Stream.of(arguments("query { investigator(id: \"1\") { name } }", ""),
                 arguments("query { investigator(id: \"1\") { name } }", "type Query { investigator(id: ID! }"));
     }
 
     @Test
+    @DisplayName("A valid schema exposes its syntax tree")
     void whenParseValidSchemaThenReturnsValidResult() {
-        val result = GraphQLFunctionLibrary.parseSchema(Value.of(BASIC_SCHEMA));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = parseSchema(Value.of(BASIC_SCHEMA));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("valid").asBoolean()).isTrue();
-        assertThat(parsed.get("ast")).isNotNull();
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
+                actual -> assertThat(actual.get("ast")).isNotNull());
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
+    @DisplayName("An invalid schema returns diagnostics")
     @ValueSource(strings = { "type Query { invalid syntax }", "type Query {", "", "   \n\t  " })
     void whenParseInvalidSchemaThenReturnsError(String schema) {
-        val result = GraphQLFunctionLibrary.parseSchema(Value.of(schema));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = parseSchema(Value.of(schema));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("valid").asBoolean()).isFalse();
-        assertThat(parsed.get("errors").size()).isGreaterThan(0);
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isFalse(),
+                actual -> assertThat(actual.get("errors").size()).isGreaterThan(0));
     }
 
     @Test
+    @DisplayName("A parsed schema lists its types")
     void whenParseSchemaThenExtractsTypes() {
-        val result = GraphQLFunctionLibrary.parseSchema(Value.of(BASIC_SCHEMA));
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val result = parseSchema(Value.of(BASIC_SCHEMA));
+        val parsed = toJsonNode(result);
 
         assertThat(result).isNotNull();
         val ast = parsed.get("ast");
-        assertThat(ast.has("types")).isTrue();
-        assertThat(ast.get("types").size()).isGreaterThan(0);
+        assertThatObject(ast).satisfies(actual -> assertThat(actual.has("types")).isTrue(),
+                actual -> assertThat(actual.get("types").size()).isGreaterThan(0));
     }
 
     @Test
+    @DisplayName("The schema exposes directive definitions")
     void whenParseSchemaWithDirectivesThenExtractsDirectives() {
         val schemaWithDirectives = """
                 directive @auth(requires: String!) on FIELD_DEFINITION
@@ -1216,16 +1298,17 @@ class GraphQLFunctionLibraryTests {
                   name: String!
                 }
                 """;
-        val result               = GraphQLFunctionLibrary.parseSchema(Value.of(schemaWithDirectives));
+        val result               = parseSchema(Value.of(schemaWithDirectives));
 
         assertThat(result).isNotNull();
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val parsed = toJsonNode(result);
         assertThat(parsed.get("valid").asBoolean()).isTrue();
         val ast = parsed.get("ast");
         assertThat(ast.has("directives")).isTrue();
     }
 
     @Test
+    @DisplayName("A valid schema may declare custom scalars")
     void whenParseSchemaWithScalarsThenIncludesScalars() {
         val schemaWithScalars = """
                 scalar DateTime
@@ -1241,27 +1324,38 @@ class GraphQLFunctionLibraryTests {
                   metadata: JSON
                 }
                 """;
-        val result            = GraphQLFunctionLibrary.parseSchema(Value.of(schemaWithScalars));
+        val result            = parseSchema(Value.of(schemaWithScalars));
 
         assertThat(result).isNotNull();
-        val parsed = ValueJsonMarshaller.toJsonNode(result);
+        val parsed = toJsonNode(result);
         assertThat(parsed.get("valid").asBoolean()).isTrue();
     }
 
     @Test
+    @DisplayName("Oversized schemas are rejected before parsing")
     void whenParseSchemaExceedsMaximumSizeThenReturnsError() {
-        val oversizedSchema = "type Query { investigator(id: ID!): String }\n" + "# padding comment\n".repeat(40000);
-        val result          = GraphQLFunctionLibrary.parseSchema(Value.of(oversizedSchema));
-        val parsed          = ValueJsonMarshaller.toJsonNode(result);
+        val schema = Value.of("x".repeat(MAX_SCHEMA_SIZE_BYTES + 1));
+        val result = parseSchema(schema);
 
-        assertThat(oversizedSchema.length()).isGreaterThan(512 * 1024);
-        assertThat(parsed.get("valid").asBoolean()).isFalse();
-        assertThat(parsed.get("errors").size()).isGreaterThan(0);
-        assertThat(parsed.get("errors").get(0).asString()).contains("maximum size");
+        assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
+                parsed -> assertThat(parsed).containsEntry("valid", Value.FALSE).containsEntry("errors",
+                        ofArray(Value.of(ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES)))));
+    }
+
+    @Test
+    @DisplayName("Validation rejects an oversized schema before building it")
+    void whenValidationSchemaExceedsLimitThenNoPartialMetrics() {
+        val schema  = Value.of("x".repeat(MAX_SCHEMA_SIZE_BYTES + 1));
+        val result  = validateQuery(Value.of("{ name }"), schema);
+        val message = ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES);
+
+        assertThat(assertInvalidAnalysis(result))
+                .containsExactly(Value.of(ERROR_QUERY_PARSE_FAILED.formatted(message)));
     }
 
     @Test
     @Timeout(value = 2, unit = TimeUnit.SECONDS)
+    @DisplayName("A complex query produces a JSON-compatible result within two seconds")
     void whenParseComplexQueryThenCompletesQuickly() {
         val queryBuilder = new StringBuilder("query ComplexQuery {\n");
         for (int i = 0; i < 20; i++) {
@@ -1281,14 +1375,14 @@ class GraphQLFunctionLibraryTests {
         }
         queryBuilder.append('}');
 
-        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(queryBuilder.toString()));
+        val result = analyzeQuery(Value.of(queryBuilder.toString()));
 
-        assertThat(result).isNotNull();
-        assertThat(ValueJsonMarshaller.isJsonCompatible(result)).isTrue();
+        assertThat(result).isNotNull().matches(ValueJsonMarshaller::isJsonCompatible);
     }
 
     @Test
     @Timeout(value = 1, unit = TimeUnit.SECONDS)
+    @DisplayName("Repeated query analysis stays within the time budget")
     void whenParseMultipleTimesThenCompletesQuickly() {
         val query = """
                 query {
@@ -1303,10 +1397,9 @@ class GraphQLFunctionLibraryTests {
                 """;
 
         for (int i = 0; i < 100; i++) {
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
+            val result = analyzeQuery(Value.of(query));
 
-            assertThat(result).isNotNull();
-            assertThat(ValueJsonMarshaller.isJsonCompatible(result)).isTrue();
+            assertThat(result).isNotNull().matches(ValueJsonMarshaller::isJsonCompatible);
         }
     }
 
@@ -1324,11 +1417,9 @@ class GraphQLFunctionLibraryTests {
                 "true, subscription A { z } subscription B { z } query C { x }" })
         void whenOperationKindsDifferThenDocumentIsInvalid(boolean validate, String document) {
             val query  = Value.of(document);
-            val result = validate ? GraphQLFunctionLibrary.validateQuery(query, Value.of(SCHEMA))
-                    : GraphQLFunctionLibrary.analyzeQuery(query);
+            val result = inspect(query, validate, SCHEMA);
 
-            assertThat(assertInvalidAnalysis(result))
-                    .containsExactly(Value.of(GraphQLFunctionLibrary.ERROR_MIXED_OPERATION_KINDS));
+            assertThat(assertInvalidAnalysis(result)).containsExactly(Value.of(ERROR_MIXED_OPERATION_KINDS));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -1337,8 +1428,7 @@ class GraphQLFunctionLibraryTests {
         void whenOperationKindsMatchThenDocumentIsValid(String kind, String field) {
             val query = Value.of("%1$s A { %2$s } %1$s B { %2$s }".formatted(kind, field));
 
-            assertThat(new Value[] { GraphQLFunctionLibrary.analyzeQuery(query),
-                    GraphQLFunctionLibrary.validateQuery(query, Value.of(SCHEMA)) })
+            assertThat(new Value[] { analyzeQuery(query), validateQuery(query, Value.of(SCHEMA)) })
                     .allSatisfy(result -> assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
                             parsed -> assertThat(parsed).containsEntry("valid", Value.TRUE)
                                     .containsEntry("operation", Value.of(kind))
@@ -1369,8 +1459,8 @@ class GraphQLFunctionLibraryTests {
                       }
                     }
                     """;
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
+            val result = analyzeQuery(Value.of(query));
+            val parsed = toJsonNode(result);
 
             assertThat(parsed.get("depth").asInt()).isGreaterThanOrEqualTo(6);
         }
@@ -1391,8 +1481,8 @@ class GraphQLFunctionLibraryTests {
                       }
                     }
                     """;
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
+            val result = analyzeQuery(Value.of(query));
+            val parsed = toJsonNode(result);
 
             val fieldNames = new ArrayList<String>();
             parsed.get("fields").forEach(node -> fieldNames.add(node.asString()));
@@ -1417,8 +1507,8 @@ class GraphQLFunctionLibraryTests {
                       }
                     }
                     """;
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
+            val result = analyzeQuery(Value.of(query));
+            val parsed = toJsonNode(result);
 
             assertThat(parsed.get("security").get("isIntrospection").asBoolean()).isTrue();
         }
@@ -1443,8 +1533,8 @@ class GraphQLFunctionLibraryTests {
                       }
                     }
                     """;
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
+            val result = analyzeQuery(Value.of(query));
+            val parsed = toJsonNode(result);
 
             assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isEqualTo(9999);
         }
@@ -1470,8 +1560,8 @@ class GraphQLFunctionLibraryTests {
                       }
                     }
                     """;
-            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of(query));
-            val parsed = ValueJsonMarshaller.toJsonNode(result);
+            val result = analyzeQuery(Value.of(query));
+            val parsed = toJsonNode(result);
 
             assertThat(parsed.get("security").get("hasCircularFragments").asBoolean()).isTrue();
         }
@@ -1481,7 +1571,7 @@ class GraphQLFunctionLibraryTests {
     @Timeout(5)
     @DisplayName("A wide acyclic fragment graph exceeds the expansion limit")
     void whenWideAcyclicFragmentGraphThenRejectQuery() {
-        assertExpansionLimitExceeded(GraphQLFunctionLibrary.analyzeQuery(Value.of(buildDiamondFragmentLattice(120))));
+        assertExpansionLimitExceeded(analyzeQuery(Value.of(buildDiamondFragmentLattice(120))));
     }
 
     private static String buildDiamondFragmentLattice(int levels) {

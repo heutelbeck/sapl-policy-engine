@@ -17,23 +17,47 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.netty.handler.ssl.SslContextBuilder.forClient;
+import static io.rsocket.metadata.AuthMetadataCodec.encodeBearerMetadata;
+import static io.rsocket.metadata.AuthMetadataCodec.encodeSimpleMetadata;
+import static io.sapl.api.proto.SaplProtobufCodec.readAuthorizationDecision;
+import static io.sapl.api.proto.SaplProtobufCodec.readIdentifiableAuthorizationDecision;
+import static io.sapl.api.proto.SaplProtobufCodec.readMultiAuthorizationDecision;
+import static io.sapl.api.proto.SaplProtobufCodec.writeAuthorizationSubscription;
+import static io.sapl.api.proto.SaplProtobufCodec.writeMultiAuthorizationSubscription;
+import static io.sapl.pdp.remote.RemotePdpRetry.ERROR_STREAM_ENDED;
+import static io.sapl.pdp.remote.RemotePdpRetry.createRetrySpec;
+import static io.sapl.pdp.remote.RemotePdpRetry.logInsecureSslWarning;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.time.Duration.ofMillis;
+import static java.time.Duration.ofSeconds;
+import static org.springframework.security.core.authority.AuthorityUtils.createAuthorityList;
+import static org.springframework.security.oauth2.client.OAuth2AuthorizeRequest.withClientRegistrationId;
+import static reactor.core.publisher.Flux.concat;
+import static reactor.core.publisher.Mono.delay;
+
 import java.io.IOException;
 import java.io.Serial;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import javax.net.ssl.SSLException;
+
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.unix.DomainSocketAddress;
 import io.netty.handler.ssl.SslContext;
-import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
 import io.rsocket.core.RSocketConnector;
-import io.rsocket.metadata.AuthMetadataCodec;
 import io.rsocket.transport.netty.client.TcpClientTransport;
 import io.rsocket.util.DefaultPayload;
 import io.sapl.api.SaplVersion;
@@ -43,22 +67,13 @@ import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
-import io.sapl.api.proto.SaplProtobufCodec;
-import javax.net.ssl.SSLException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
-import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
-import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 import reactor.netty.tcp.TcpClient;
-import reactor.util.retry.Retry;
 
 /**
  * High-performance remote PDP client using direct RSocket API with protobuf
@@ -68,6 +83,9 @@ import reactor.util.retry.Retry;
  * client_credentials grant via RSocket setup frame metadata. For OAuth2 the
  * setup payload is recomputed on every connect, so the server's connection
  * disposal at JWT expiry triggers a reconnect with a freshly minted token.
+ *
+ * The remote server derives the tenant from the credentials. The local
+ * {@code pdpId} argument does not affect routing.
  *
  * @see RemotePolicyDecisionPoint#builder()
  */
@@ -80,16 +98,15 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     private static final String ROUTE_MULTI_DECIDE_ALL      = "multi-decide-all";
     private static final String ROUTE_MULTI_DECIDE_ALL_ONCE = "multi-decide-all-once";
 
-    static final String         ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision ({}).";
-    static final String         ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision ({}).";
-    static final String         ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision ({}).";
-    static final String         ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription ({}).";
-    static final String         ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription ({}).";
-    static final String         ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
-    static final String         ERROR_RSOCKET_CONNECTION                         = "RSocket connection failed ({}).";
-    private static final String WARN_INSECURE_CREDENTIAL_TRANSPORT               = "Sending remote PDP credentials over a plaintext RSocket connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
-
-    static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
+    static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision ({}).";
+    static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision ({}).";
+    static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision ({}).";
+    static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription ({}).";
+    static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription ({}).";
+    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_NO_AUTHORIZED_CLIENT                       = "The OAuth2 client manager returned no authorized client for registration '%s'.";
+    static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection failed ({}).";
+    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT               = "Sending remote PDP credentials over a plaintext RSocket connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
 
     private final Mono<RSocket>                  rSocketMono;
     private final AtomicReference<RSocket>       cachedSocket = new AtomicReference<>();
@@ -103,15 +120,9 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     @Getter
     private final int maxBackOffMillis;
 
-    // Bounds a fresh connect so a dead PDP cannot hang the client. Cached sockets
-    // are reused untimed. Mirrors the HTTP client.
     @Getter
     private final int timeoutMillis;
 
-    // Reconnecting cache: reuses the RSocket while alive, reconnects after
-    // connection drop. Mono.defer() re-evaluates on each subscription, so
-    // retryWhen in decide() naturally triggers reconnection when the cached
-    // socket is disposed.
     ProtobufRemoteReactivePolicyDecisionPoint(Mono<RSocket> rSocketMono, int firstBackoffMillis, int maxBackOffMillis) {
         this(rSocketMono, firstBackoffMillis, maxBackOffMillis, 5000);
     }
@@ -120,137 +131,79 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             int firstBackoffMillis,
             int maxBackOffMillis,
             int timeoutMillis) {
-        val connectMono = rSocketMono;
-        this.rSocketMono        = Mono.defer(() -> {
-                                    if (disposed.get()) {
-                                        return Mono.empty();
-                                    }
-                                    val existing = cachedSocket.get();
-                                    if (existing != null && !existing.isDisposed()) {
-                                        return Mono.just(existing);
-                                    }
-                                    // Single-flight the connect so concurrent first subscriptions share one attempt
-                                    // instead of each leaking a socket.
-                                    return connecting.updateAndGet(current -> current != null ? current
-                                            : connectMono.timeout(Duration.ofMillis(timeoutMillis))
-                                                    .doOnNext(this::cacheOrDisposeIfDisposed)
-                                                    .doFinally(signal -> connecting.set(null)).cache());
-                                });
+        this.rSocketMono        = Mono.defer(() -> connect(rSocketMono));
         this.firstBackoffMillis = firstBackoffMillis;
         this.maxBackOffMillis   = maxBackOffMillis;
         this.timeoutMillis      = timeoutMillis;
     }
 
-    private Retry createRetrySpec(AtomicLong consecutiveFailures) {
-        return RemotePdpRetry.createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis, maxBackOffMillis,
-                ignored -> !disposed.get());
-    }
-
     @Override
     public Flux<AuthorizationDecision> decide(AuthorizationSubscription authzSubscription, String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
         val consecutiveFailures = new AtomicLong();
-        return rSocketMono.flatMapMany(rSocket -> {
+
+        val decisions = rSocketMono.flatMapMany(rSocket -> {
             try {
-                val payload = createPayload(ROUTE_DECIDE,
-                        SaplProtobufCodec.writeAuthorizationSubscription(authzSubscription));
+                val payload = createPayload(ROUTE_DECIDE, writeAuthorizationSubscription(authzSubscription));
                 return rSocket.requestStream(payload).map(this::decodeAuthorizationDecision)
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.just(AuthorizationDecision.INDETERMINATE);
             }
-        })
-                // Bound the wait for the first decision so a silent server retries. Later items
-                // are not timed, keeping a healthy stream open. Mirrors the HTTP client.
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> streamFailure(error, AuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).takeUntilOther(shutdown.asMono())
-                .distinctUntilChanged();
+        });
+        return monitorStream(decisions, consecutiveFailures, () -> AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
     public Mono<AuthorizationDecision> decideOnce(AuthorizationSubscription authzSubscription, String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
-        return rSocketMono.flatMap(rSocket -> {
+        val response = rSocketMono.flatMap(rSocket -> {
             try {
-                val payload = createPayload(ROUTE_DECIDE_ONCE,
-                        SaplProtobufCodec.writeAuthorizationSubscription(authzSubscription));
+                val payload = createPayload(ROUTE_DECIDE_ONCE, writeAuthorizationSubscription(authzSubscription));
                 return rSocket.requestResponse(payload).map(this::decodeAuthorizationDecision);
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(AuthorizationDecision.INDETERMINATE);
             }
-        })
-                // Bound the wait for the response so a silent live server fails closed instead
-                // of
-                // hanging the caller. Mirrors the HTTP client.
-                .timeout(Duration.ofMillis(timeoutMillis)).takeUntilOther(shutdown.asMono())
-                .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
-                .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
+        });
+        return monitorResponse(response, () -> AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
     public Flux<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
         val consecutiveFailures = new AtomicLong();
-        return rSocketMono.flatMapMany(rSocket -> {
+
+        val decisions = rSocketMono.flatMapMany(rSocket -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE,
-                        SaplProtobufCodec.writeMultiAuthorizationSubscription(multiAuthzSubscription));
+                        writeMultiAuthorizationSubscription(multiAuthzSubscription));
                 return rSocket.requestStream(payload).map(this::decodeIdentifiableAuthorizationDecision)
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE);
             }
-        })
-                // Bound the wait for the first decision so a silent server retries. Later items
-                // are not timed, keeping a healthy stream open. Mirrors the single decide().
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> streamFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
-                .retryWhen(createRetrySpec(consecutiveFailures)).takeUntilOther(shutdown.asMono())
-                .distinctUntilChanged();
+        });
+        return monitorStream(decisions, consecutiveFailures, () -> IdentifiableAuthorizationDecision.INDETERMINATE);
     }
 
     @Override
     public Flux<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiAuthzSubscription,
             String pdpId) {
-        // The pdpId argument is intentionally unused. The remote SAPL server
-        // derives the tenant from the access token (JWT claim, API-key user
-        // record), so multi-tenant routing is determined entirely by the
-        // configured credentials of this client.
         val consecutiveFailures = new AtomicLong();
-        return rSocketMono.flatMapMany(rSocket -> {
+
+        val decisions = rSocketMono.flatMapMany(rSocket -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL,
-                        SaplProtobufCodec.writeMultiAuthorizationSubscription(multiAuthzSubscription));
+                        writeMultiAuthorizationSubscription(multiAuthzSubscription));
                 return rSocket.requestStream(payload).map(this::decodeMultiAuthorizationDecision)
                         .doOnNext(d -> consecutiveFailures.set(0));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Flux.just(MultiAuthorizationDecision.indeterminate());
             }
-        })
-                // Bound the wait for the first decision so a silent server retries. Later items
-                // are not timed, keeping a healthy stream open. Mirrors the single decide().
-                .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException()))
-                .onErrorResume(error -> streamFailure(error, MultiAuthorizationDecision.indeterminate()))
-                .retryWhen(createRetrySpec(consecutiveFailures)).takeUntilOther(shutdown.asMono())
-                .distinctUntilChanged();
+        });
+        return monitorStream(decisions, consecutiveFailures, MultiAuthorizationDecision::indeterminate);
     }
 
     /**
@@ -265,21 +218,75 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
      * @return the bundled authorization decisions
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
-        return rSocketMono.flatMap(rSocket -> {
+        val response = rSocketMono.flatMap(rSocket -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE,
-                        SaplProtobufCodec.writeMultiAuthorizationSubscription(multiAuthzSubscription));
+                        writeMultiAuthorizationSubscription(multiAuthzSubscription));
                 return rSocket.requestResponse(payload).map(this::decodeMultiAuthorizationDecision);
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
                 return Mono.just(MultiAuthorizationDecision.indeterminate());
             }
-        })
-                // Bound the wait so a silent server fails closed. Mirrors the HTTP client.
-                .timeout(Duration.ofMillis(timeoutMillis)).takeUntilOther(shutdown.asMono())
+        });
+        return monitorResponse(response, MultiAuthorizationDecision::indeterminate);
+    }
+
+    /**
+     * Complete active decision streams, stop retries and close the RSocket connection.
+     */
+    public void dispose() {
+        if (!disposed.compareAndSet(false, true)) {
+            return;
+        }
+        shutdown.tryEmitEmpty();
+        connecting.set(null);
+        val socket = cachedSocket.getAndSet(null);
+        if (socket != null) {
+            socket.dispose();
+        }
+    }
+
+    /**
+     * Create a new builder.
+     *
+     * @return a new builder instance
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    private Mono<RSocket> connect(Mono<RSocket> source) {
+        if (disposed.get()) {
+            return Mono.empty();
+        }
+        val existing = cachedSocket.get();
+        if (existing != null && !existing.isDisposed()) {
+            return Mono.just(existing);
+        }
+        // Concurrent subscribers share one connection attempt until it terminates.
+        return connecting.updateAndGet(current -> {
+            if (current != null) {
+                return current;
+            }
+            return source.timeout(ofMillis(timeoutMillis)).doOnNext(this::cacheOrDisposeIfDisposed)
+                    .doFinally(signal -> connecting.set(null)).cache();
+        });
+    }
+
+    private <T> Mono<T> monitorResponse(Mono<T> response, Supplier<T> indeterminate) {
+        return response.timeout(ofMillis(timeoutMillis)).takeUntilOther(shutdown.asMono())
                 .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
-                .onErrorReturn(MultiAuthorizationDecision.indeterminate())
-                .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
+                .onErrorReturn(indeterminate.get()).defaultIfEmpty(indeterminate.get());
+    }
+
+    private <T> Flux<T> monitorStream(Flux<T> decisions, AtomicLong consecutiveFailures, Supplier<T> indeterminate) {
+        // Only the first decision has a deadline. An unchanged decision can remain valid indefinitely.
+        val retry = createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis, maxBackOffMillis,
+                ignored -> !disposed.get());
+        return decisions.timeout(delay(ofMillis(timeoutMillis)), ignored -> Mono.never())
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> streamFailure(error, indeterminate.get())).retryWhen(retry)
+                .takeUntilOther(shutdown.asMono()).distinctUntilChanged();
     }
 
     private <T> Flux<T> streamFailure(Throwable error, T indeterminate) {
@@ -287,17 +294,17 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             return Flux.empty();
         }
         log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
-        return Flux.concat(Flux.just(indeterminate), Flux.error(error));
+        return concat(Flux.just(indeterminate), Flux.error(error));
     }
 
     private Payload createPayload(String route, byte[] data) {
-        return DefaultPayload.create(data, route.getBytes(StandardCharsets.UTF_8));
+        return DefaultPayload.create(data, route.getBytes(UTF_8));
     }
 
     private AuthorizationDecision decodeAuthorizationDecision(Payload payload) {
         try {
             val data = extractData(payload);
-            return SaplProtobufCodec.readAuthorizationDecision(data);
+            return readAuthorizationDecision(data);
         } catch (IOException e) {
             log.error(ERROR_DECODE_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return AuthorizationDecision.INDETERMINATE;
@@ -309,7 +316,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     private IdentifiableAuthorizationDecision decodeIdentifiableAuthorizationDecision(Payload payload) {
         try {
             val data = extractData(payload);
-            return SaplProtobufCodec.readIdentifiableAuthorizationDecision(data);
+            return readIdentifiableAuthorizationDecision(data);
         } catch (IOException e) {
             log.error(ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return IdentifiableAuthorizationDecision.INDETERMINATE;
@@ -321,7 +328,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     private MultiAuthorizationDecision decodeMultiAuthorizationDecision(Payload payload) {
         try {
             val data = extractData(payload);
-            return SaplProtobufCodec.readMultiAuthorizationDecision(data);
+            return readMultiAuthorizationDecision(data);
         } catch (IOException e) {
             log.error(ERROR_DECODE_MULTI_AUTHORIZATION_DECISION, e.getClass().getSimpleName());
             return MultiAuthorizationDecision.indeterminate();
@@ -345,37 +352,13 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
         }
     }
 
-    /**
-     * Complete active decision streams, stop retries and close the RSocket connection.
-     */
-    public void dispose() {
-        if (!disposed.compareAndSet(false, true)) {
-            return;
-        }
-        shutdown.tryEmitEmpty();
-        connecting.set(null);
-        val socket = cachedSocket.getAndSet(null);
-        if (socket != null) {
-            socket.dispose();
-        }
-    }
-
     private static final class StreamEndedException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         StreamEndedException() {
-            super("PDP decision stream ended");
+            super(ERROR_STREAM_ENDED);
         }
-    }
-
-    /**
-     * Create a new builder.
-     *
-     * @return a new builder instance
-     */
-    public static Builder builder() {
-        return new Builder();
     }
 
     /**
@@ -391,8 +374,8 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     public static class Builder {
 
         private TcpClient     tcpClient   = TcpClient.create();
-        private Duration      keepAlive   = Duration.ofSeconds(20);
-        private Duration      maxLifeTime = Duration.ofSeconds(60);
+        private Duration      keepAlive   = ofSeconds(20);
+        private Duration      maxLifeTime = ofSeconds(60);
         private Mono<Payload> setupPayloadMono;
         private boolean       secure;
         private boolean       allowInsecureTransport;
@@ -404,8 +387,8 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
          * @throws SSLException if SSL configuration fails
          */
         public Builder withUnsecureSSL() throws SSLException {
-            RemotePdpRetry.logInsecureSslWarning();
-            val sslContext = SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build();
+            logInsecureSslWarning();
+            val sslContext = forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build();
             return this.secure(sslContext);
         }
 
@@ -473,7 +456,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
          * @return this builder
          */
         public Builder socketPath(String path) {
-            tcpClient = tcpClient.remoteAddress(() -> new io.netty.channel.unix.DomainSocketAddress(path));
+            tcpClient = tcpClient.remoteAddress(() -> new DomainSocketAddress(path));
             return this;
         }
 
@@ -485,7 +468,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
          * @return this builder
          */
         public Builder basicAuth(String username, String password) {
-            val metadata = AuthMetadataCodec.encodeSimpleMetadata(ByteBufAllocator.DEFAULT, username.toCharArray(),
+            val metadata = encodeSimpleMetadata(ByteBufAllocator.DEFAULT, username.toCharArray(),
                     password.toCharArray());
             this.setupPayloadMono = Mono.just(DefaultPayload.create(Unpooled.EMPTY_BUFFER, metadata));
             return this;
@@ -502,7 +485,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
          * @return this builder
          */
         public Builder apiKey(String token) {
-            val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT, token.toCharArray());
+            val metadata = encodeBearerMetadata(ByteBufAllocator.DEFAULT, token.toCharArray());
             this.setupPayloadMono = Mono.just(DefaultPayload.create(Unpooled.EMPTY_BUFFER, metadata));
             return this;
         }
@@ -552,17 +535,14 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             val authorizedClientManager = new AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager(
                     clientRegistrationRepository, clientService);
             val principal               = new AnonymousAuthenticationToken(principalName, principalName,
-                    AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
+                    createAuthorityList("ROLE_ANONYMOUS"));
             this.setupPayloadMono = Mono.defer(() -> {
-                val authorizeRequest = OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
-                        .principal(principal).build();
+                val authorizeRequest = withClientRegistrationId(registrationId).principal(principal).build();
                 return authorizedClientManager.authorize(authorizeRequest)
-                        .switchIfEmpty(Mono.error(new IllegalStateException(
-                                "OAuth2 client manager returned no authorized client for registration: "
-                                        + registrationId)))
+                        .switchIfEmpty(Mono
+                                .error(new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT.formatted(registrationId))))
                         .map(client -> client.getAccessToken().getTokenValue()).map(token -> {
-                            val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT,
-                                    token.toCharArray());
+                            val metadata = encodeBearerMetadata(ByteBufAllocator.DEFAULT, token.toCharArray());
                             return (Payload) DefaultPayload.create(Unpooled.EMPTY_BUFFER, metadata);
                         });
             });
@@ -602,6 +582,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
          * Build the {@link ProtobufRemoteReactivePolicyDecisionPoint}.
          *
          * @return a new instance
+         * @throws IllegalStateException if configured credentials would be sent over plaintext without consent
          */
         public ProtobufRemoteReactivePolicyDecisionPoint build() {
             if (setupPayloadMono != null && !secure) {
@@ -615,7 +596,6 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 connector.setupPayload(setupPayloadMono);
             }
             val rSocketMono = connector.connect(TcpClientTransport.create(tcpClient));
-            // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
             return new ProtobufRemoteReactivePolicyDecisionPoint(rSocketMono, 500, 60000);
         }
     }

@@ -17,17 +17,17 @@
  */
 package io.sapl.node.http;
 
+import static java.net.URI.create;
 import static java.net.http.HttpClient.Version.HTTP_2;
 import static java.net.http.HttpResponse.BodyHandlers.discarding;
+import static java.time.Duration.ofSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
 import java.io.IOException;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,8 +50,8 @@ class Http2Tests {
     @DisplayName("The node answers a cleartext HTTP/2 request without falling back to HTTP/1.1")
     void whenHttp2IsEnabledThenNodeAnswersOverHttp2(@LocalServerPort int port)
             throws IOException, InterruptedException {
-        val uri     = URI.create("http://localhost:%s/".formatted(port));
-        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).build();
+        val uri     = create("http://localhost:%s/".formatted(port));
+        val request = HttpRequest.newBuilder(uri).timeout(ofSeconds(5)).build();
 
         try (val client = HttpClient.newBuilder().version(HTTP_2).build()) {
             val response = client.send(request, discarding());

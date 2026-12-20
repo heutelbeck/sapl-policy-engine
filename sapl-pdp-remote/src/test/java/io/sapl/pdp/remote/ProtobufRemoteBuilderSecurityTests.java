@@ -17,12 +17,20 @@
  */
 package io.sapl.pdp.remote;
 
+import static io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint.Builder;
 import lombok.val;
 
 @DisplayName("RSocket remote PDP builder transport security")
@@ -34,32 +42,28 @@ class ProtobufRemoteBuilderSecurityTests {
         val builder = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user",
                 "secret");
 
-        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class).hasMessageContaining("plaintext");
+        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
+                .hasMessage(ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
-    @Test
-    @DisplayName("credentials over TLS build successfully")
-    void whenCredentialsWithTlsThenBuildSucceeds() {
-        val pdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001).secure()
-                .basicAuth("clientKey", "clientSecret").build();
-
-        assertThat(pdp).isNotNull();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("allowedTransports")
+    @DisplayName("The builder accepts credentials only on TLS or with explicit plaintext consent")
+    void whenTransportIsAllowedThenClientCanBeBuilt(String scenario, Builder builder) {
+        val client = builder.build();
+        assertThat(client).isNotNull();
+        client.dispose();
     }
 
-    @Test
-    @DisplayName("credentials over plaintext build only with the explicit insecure opt-in")
-    void whenCredentialsPlaintextWithOptInThenBuildSucceeds() {
-        val pdp = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000)
-                .basicAuth("user", "secret").allowInsecureTransport().build();
-
-        assertThat(pdp).isNotNull();
-    }
-
-    @Test
-    @DisplayName("a connection without credentials does not require TLS")
-    void whenNoCredentialsThenBuildSucceedsWithoutTls() {
-        val pdp = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000).build();
-
-        assertThat(pdp).isNotNull();
+    private static Stream<Arguments> allowedTransports() {
+        return Stream.of(
+                arguments("Credentials over TLS",
+                        RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001).secure()
+                                .basicAuth("clientKey", "clientSecret")),
+                arguments("Plaintext credentials with opt-in",
+                        ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000)
+                                .basicAuth("user", "secret").allowInsecureTransport()),
+                arguments("Anonymous plaintext connection",
+                        ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000)));
     }
 }
