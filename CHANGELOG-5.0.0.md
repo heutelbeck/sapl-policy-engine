@@ -188,6 +188,7 @@
 
 ## Fixes and improvements
 
+- `/api/pdp/decide-once` returns HTTP 400 for a JSON `null` body.
 - `sapl test` rejects `NaN` as a coverage threshold.
 - Attribute commands report malformed Basic credentials with a single error prefix.
 - Local decisions write requested traces and reports to standard error, including in quiet mode.

@@ -96,6 +96,11 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             return;
         }
 
+        if (subscription == null) {
+            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            return;
+        }
+
         try {
             subscription = secretsUnsealing.unseal(subscription);
         } catch (SubscriptionSecretsException e) {

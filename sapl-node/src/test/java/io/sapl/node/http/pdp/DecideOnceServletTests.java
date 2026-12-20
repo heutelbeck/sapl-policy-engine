@@ -31,6 +31,8 @@ import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
@@ -59,12 +61,13 @@ class DecideOnceServletTests {
 
     private final JsonMapper mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
-    @Test
+    @ValueSource(strings = { "{ \"subject\": ", "null", "[]", "{}" })
+    @ParameterizedTest(name = "Rejected body {0}")
     @DisplayName("malformed subscription JSON is rejected with a problem detail of 400 and the PDP is never consulted")
-    void whenSubscriptionJsonIsMalformedThenBadRequestAndPdpNotCalled() throws Exception {
+    void whenSubscriptionJsonIsMalformedThenBadRequestAndPdpNotCalled(String body) throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
         val request = new MockHttpServletRequest();
-        request.setContent("{ \"subject\": ".getBytes(UTF_8));
+        request.setContent(body.getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
         new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
