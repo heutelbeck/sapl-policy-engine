@@ -54,7 +54,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.LONG_POLL;
@@ -144,9 +143,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             Duration.ofMinutes(1));
     private final ConcurrentHashMap<String, String> etags              = new ConcurrentHashMap<>();
     private final List<Thread>                      loopThreads        = new CopyOnWriteArrayList<>();
-    private final Set<Consumer<ConfigurationEvent>> subscribers        = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                     activated          = new AtomicBoolean(false);
-    private final AtomicBoolean                     closed             = new AtomicBoolean(false);
+    private final SourceSubscriptions               subscribers        = new SourceSubscriptions();
 
     // MULTI mode: one autonomous child fetch loop per pdpId, bound to the URL
     // the signed index assigns. The map is mutated only on the index-monitor
@@ -229,11 +226,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             startFetchLoops();
         }
     }
@@ -250,23 +243,22 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
      */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
+        if (subscribers.close()) {
             for (val thread : loopThreads) {
                 thread.interrupt();
             }
             httpClient.close();
-            subscribers.clear();
             log.debug("Closed remote bundle configuration source.");
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void emit(ConfigurationEvent event) {
-        if (closed.get()) {
+        if (subscribers.isClosed()) {
             return;
         }
         for (val subscriber : subscribers) {
@@ -305,7 +297,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         lastContact.putIfAbsent(pdpId, clock.instant());
         Duration backoff    = config.firstBackoff();
         long     retryCount = 0;
-        while (!closed.get() && !Thread.currentThread().isInterrupted()) {
+        while (!subscribers.isClosed() && !Thread.currentThread().isInterrupted()) {
             try {
                 attemptFetch(pdpId, uri, longPoll);
                 backoff    = config.firstBackoff();
@@ -336,7 +328,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         val      fetchFailureLog = new RateLimitedLogger(log, Duration.ofMinutes(1));
         Duration backoff         = config.firstBackoff();
         long     retryCount      = 0;
-        while (!closed.get() && !Thread.currentThread().isInterrupted()) {
+        while (!subscribers.isClosed() && !Thread.currentThread().isInterrupted()) {
             try {
                 attemptIndexFetch();
                 backoff    = config.firstBackoff();

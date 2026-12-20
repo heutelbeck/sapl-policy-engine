@@ -30,9 +30,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -97,9 +95,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private final boolean                                      includeRootFiles;
     private final FileAlterationMonitor                        monitor;
     private final Map<String, DirectoryPDPConfigurationSource> childSources = new ConcurrentHashMap<>();
-    private final Set<Consumer<ConfigurationEvent>>            subscribers  = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                                activated    = new AtomicBoolean(false);
-    private final AtomicBoolean                                closed       = new AtomicBoolean(false);
+    private final SourceSubscriptions                          subscribers  = new SourceSubscriptions();
     private DirectoryPDPConfigurationSource                    rootSource;
 
     /**
@@ -127,11 +123,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             activate();
         }
     }
@@ -143,17 +135,16 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
+        if (subscribers.close()) {
             stopMonitorSafely();
             closeAllChildSources();
-            subscribers.clear();
             log.debug("Closed multi-directory configuration source.");
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void activate() {
@@ -165,7 +156,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     }
 
     private void emit(ConfigurationEvent event) {
-        if (closed.get()) {
+        if (subscribers.isClosed()) {
             return;
         }
         for (val subscriber : subscribers) {
@@ -327,7 +318,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
         @Override
         public void onDirectoryCreate(File directory) {
-            if (closed.get()) {
+            if (subscribers.isClosed()) {
                 return;
             }
             val path = directory.toPath();
@@ -337,7 +328,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
 
         @Override
         public void onDirectoryDelete(File directory) {
-            if (closed.get()) {
+            if (subscribers.isClosed()) {
                 return;
             }
             val pdpId = directory.getName();

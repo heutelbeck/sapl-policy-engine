@@ -31,9 +31,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -87,10 +84,8 @@ public final class ResourcesPDPConfigurationSource implements PDPConfigurationSo
 
     static final String WARN_SUBDIRECTORY_INVALID_NAME = "Skipping subdirectory with invalid name: {}.";
 
-    private final String                            resourcePath;
-    private final Set<Consumer<ConfigurationEvent>> subscribers = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                     activated   = new AtomicBoolean(false);
-    private final AtomicBoolean                     closed      = new AtomicBoolean(false);
+    private final String              resourcePath;
+    private final SourceSubscriptions subscribers = new SourceSubscriptions();
 
     /**
      * Creates a source loading from the default resource path "/policies".
@@ -111,11 +106,7 @@ public final class ResourcesPDPConfigurationSource implements PDPConfigurationSo
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             loadAndEmit();
         }
     }
@@ -127,15 +118,14 @@ public final class ResourcesPDPConfigurationSource implements PDPConfigurationSo
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            subscribers.clear();
+        if (subscribers.close()) {
             log.debug("Closed resource configuration source.");
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void loadAndEmit() {

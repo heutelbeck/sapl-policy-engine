@@ -32,9 +32,6 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -115,12 +112,10 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             For production, enable signing with: sapl-node bundle keygen -o signing""";
     static final String WARN_SUBSCRIBER_THREW         = "Configuration subscriber threw on event {}: {}";
 
-    private final Path                              directoryPath;
-    private final BundleSecurityPolicy              securityPolicy;
-    private final FileAlterationMonitor             monitor;
-    private final Set<Consumer<ConfigurationEvent>> subscribers = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                     activated   = new AtomicBoolean(false);
-    private final AtomicBoolean                     closed      = new AtomicBoolean(false);
+    private final Path                  directoryPath;
+    private final BundleSecurityPolicy  securityPolicy;
+    private final FileAlterationMonitor monitor;
+    private final SourceSubscriptions   subscribers = new SourceSubscriptions();
 
     /**
      * Creates a source for the specified bundle directory.
@@ -143,11 +138,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             activate();
         }
     }
@@ -159,16 +150,15 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
+        if (subscribers.close()) {
             stopMonitorSafely();
-            subscribers.clear();
             log.debug("Closed bundle configuration source.");
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void activate() {
@@ -180,7 +170,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     }
 
     private void emit(ConfigurationEvent event) {
-        if (closed.get()) {
+        if (subscribers.isClosed()) {
             return;
         }
         for (val subscriber : subscribers) {
@@ -314,7 +304,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
 
         @Override
         public void onFileDelete(File file) {
-            if (closed.get()) {
+            if (subscribers.isClosed()) {
                 return;
             }
             val pdpId = derivePdpIdFromBundleName(file.toPath());
@@ -325,7 +315,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         }
 
         private void handleBundleChange(File file) {
-            if (closed.get()) {
+            if (subscribers.isClosed()) {
                 return;
             }
             val bundlePath = file.toPath();

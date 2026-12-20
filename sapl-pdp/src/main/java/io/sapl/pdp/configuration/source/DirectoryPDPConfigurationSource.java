@@ -32,8 +32,6 @@ import org.apache.commons.io.monitor.FileAlterationObserver;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -101,16 +99,14 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
     static final String WARN_FILE_MONITOR_STOP_FAILED = "Error stopping file monitor, attempting interrupt.";
     static final String WARN_SUBSCRIBER_THREW         = "Configuration subscriber for PDP '{}' threw and was isolated. Other subscribers and hot-reload are unaffected: {}";
 
-    private final Path                              directoryPath;
-    private final String                            pdpId;
-    private final Runnable                          onDirectoryRemoved;
-    private final boolean                           recoverOnDirectoryRemoval;
-    private final FileAlterationMonitor             monitor;
-    private final Set<Consumer<ConfigurationEvent>> subscribers      = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                     activated        = new AtomicBoolean(false);
-    private final AtomicBoolean                     closed           = new AtomicBoolean(false);
-    private final AtomicBoolean                     directoryPresent = new AtomicBoolean(true);
-    private final AtomicBoolean                     monitorStarted   = new AtomicBoolean(false);
+    private final Path                  directoryPath;
+    private final String                pdpId;
+    private final Runnable              onDirectoryRemoved;
+    private final boolean               recoverOnDirectoryRemoval;
+    private final FileAlterationMonitor monitor;
+    private final SourceSubscriptions   subscribers      = new SourceSubscriptions();
+    private final AtomicBoolean         directoryPresent = new AtomicBoolean(true);
+    private final AtomicBoolean         monitorStarted   = new AtomicBoolean(false);
 
     /**
      * Creates a source for the specified directory with default PDP ID.
@@ -156,11 +152,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
 
     @Override
     public void subscribe(@NonNull Consumer<ConfigurationEvent> listener) {
-        if (closed.get()) {
-            return;
-        }
-        subscribers.add(listener);
-        if (activated.compareAndSet(false, true)) {
+        if (subscribers.registerAndClaimActivation(listener)) {
             activate();
         }
     }
@@ -172,16 +164,15 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
+        if (subscribers.close()) {
             stopMonitorSafely();
-            subscribers.clear();
             log.debug("Closed directory configuration source for PDP '{}'.", pdpId);
         }
     }
 
     @Override
     public boolean isClosed() {
-        return closed.get();
+        return subscribers.isClosed();
     }
 
     private void activate() {
@@ -224,7 +215,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
     }
 
     private void emit(ConfigurationEvent event) {
-        if (closed.get()) {
+        if (subscribers.isClosed()) {
             return;
         }
         for (val subscriber : subscribers) {
@@ -294,7 +285,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
 
         @Override
         public void onStart(FileAlterationObserver observer) {
-            if (closed.get()) {
+            if (subscribers.isClosed()) {
                 return;
             }
             if (Files.isDirectory(directoryPath)) {
@@ -314,7 +305,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
                 }
                 return;
             }
-            if (closed.compareAndSet(false, true)) {
+            if (subscribers.close()) {
                 log.info("Directory for PDP '{}' no longer exists, triggering removal.", pdpId);
                 Thread.ofPlatform().uncaughtExceptionHandler(EngineThreads.uncaughtFailureLogger()).start(() -> {
                     stopMonitorSafely();
@@ -339,7 +330,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         }
 
         private void handleFileChange(File file) {
-            if (closed.get()) {
+            if (subscribers.isClosed()) {
                 return;
             }
             log.debug("Detected file change: {}.", file.getName());

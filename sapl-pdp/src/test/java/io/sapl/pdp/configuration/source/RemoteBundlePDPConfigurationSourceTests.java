@@ -61,6 +61,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -76,6 +77,7 @@ import static io.sapl.pdp.configuration.source.RemoteBundlePDPConfigurationSourc
 import static java.util.Collections.synchronizedMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.ITERABLE;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.awaitility.Awaitility.await;
 
@@ -111,6 +113,28 @@ class RemoteBundlePDPConfigurationSourceTests {
             source.close();
         }
         server.shutdown();
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("Closing during registration releases the listener")
+    void whenClosedDuringRegistrationThenNoListenerIsRetained() {
+        source = new RemoteBundlePDPConfigurationSource(defaultConfig(developmentPolicy));
+        val listener = new Consumer<ConfigurationEvent>() {
+            @Override
+            public int hashCode() {
+                source.close();
+                return 1;
+            }
+
+            @Override
+            public void accept(ConfigurationEvent event) {
+                throw new AssertionError(event);
+            }
+        };
+        source.subscribe(listener);
+
+        assertThat(source).extracting("subscribers").asInstanceOf(ITERABLE).isEmpty();
     }
 
     private RemoteBundleSourceConfig defaultConfig(BundleSecurityPolicy securityPolicy) {
