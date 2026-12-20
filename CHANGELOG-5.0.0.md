@@ -188,6 +188,8 @@
 
 ## Fixes and improvements
 
+- The short and long forms of `--quiet` and `--verbose` select the same command, including `server`.
+- `sapl attributes` without an operation prints usage on standard error and exits with code 2.
 - Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.
 - A failed token request no longer reports the identity provider response as a rejection by the PDP.
 - The remote clients reject subscription secrets beyond the value nesting limit before sealing or connecting.

@@ -70,6 +70,12 @@ class SaplNodeMainTests {
 
     static Stream<Arguments> serverModeCases() {
         return Stream.of(arguments("no arguments", new String[] {}, true),
+                arguments("quiet group", new String[] { "--quiet", "bundle" }, false),
+                arguments("verbose group", new String[] { "--verbose", "bundle" }, false),
+                arguments("verbose server", new String[] { "-v", "server", "--no-auth" }, true),
+                arguments("quiet server", new String[] { "-q", "server" }, true),
+                arguments("server help", new String[] { "--verbose", "server", "--help" }, false),
+                arguments("conflicting flags", new String[] { "--quiet", "-v", "server" }, false),
                 arguments("server", new String[] { "server" }, true),
                 arguments("property override", new String[] { "--server.port=9000" }, true),
                 arguments("mistyped subcommand", new String[] { "bundel", "create" }, false),

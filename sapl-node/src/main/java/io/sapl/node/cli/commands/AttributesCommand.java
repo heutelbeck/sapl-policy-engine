@@ -19,8 +19,6 @@ package io.sapl.node.cli.commands;
 
 import picocli.CommandLine.Command;
 
-import java.util.concurrent.Callable;
-
 /**
  * Groups the commands of the Attribute API: read, write, delete, list and
  * count.
@@ -31,9 +29,5 @@ import java.util.concurrent.Callable;
         " Run sapl attributes <command> --help for the options of a command." }, subcommands = {
                 ReadAttributeCommand.class, WriteAttributeCommand.class, DeleteAttributeCommand.class,
                 ListAttributeCommand.class, CountAttributeCommand.class })
-public class AttributesCommand implements Callable<Integer> {
-    @Override
-    public Integer call() {
-        return 0;
-    }
+public class AttributesCommand {
 }

@@ -77,7 +77,8 @@ public class SaplNodeApplication {
     static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allowNoAuth=true", "--no-pdp-api",
             "--io.sapl.node.pdpApi.enabled=false", "--no-attribute-api", "--io.sapl.node.attributeApi.enabled=false");
 
-    private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
+    private static final Set<String> VERBOSITY_FLAGS = Set.of("-q", "--quiet", "-v", "--verbose");
+    private static final Set<String> HELP_FLAGS      = Set.of("--help", "-h", "--version", "-V");
 
     /**
      * Starts the server, or runs the CLI command named in the arguments and
@@ -100,10 +101,7 @@ public class SaplNodeApplication {
      */
     static int run(String[] args) {
         if (isServerMode(args)) {
-            val stripped   = args.length > 0 && SERVER_COMMAND.equals(args[0])
-                    ? Arrays.copyOfRange(args, 1, args.length)
-                    : args;
-            val springArgs = expandShortcuts(stripped);
+            val springArgs = expandShortcuts(Arrays.copyOfRange(args, serverPrefixLength(args), args.length));
             val app        = new SpringApplication(SaplNodeApplication.class);
             app.run(springArgs);
             return 0;
@@ -176,14 +174,19 @@ public class SaplNodeApplication {
         return Arrays.stream(args).map(arg -> SHORTCUTS.getOrDefault(arg, arg)).toArray(String[]::new);
     }
 
+    private static int serverPrefixLength(String[] args) {
+        val index = args.length > 0 && VERBOSITY_FLAGS.contains(args[0]) ? 1 : 0;
+        return args.length > index && SERVER_COMMAND.equals(args[index]) ? index + 1 : 0;
+    }
+
     static boolean isServerMode(String[] args) {
         if (args.length == 0) {
             return true;
         }
-        if (SERVER_COMMAND.equals(args[0])) {
+        if (serverPrefixLength(args) > 0) {
             return Arrays.stream(args).noneMatch(HELP_FLAGS::contains);
         }
-        if (HELP_FLAGS.contains(args[0])) {
+        if (HELP_FLAGS.contains(args[0]) || VERBOSITY_FLAGS.contains(args[0])) {
             return false;
         }
         // Server mode for a leading property override. A registered subcommand or a

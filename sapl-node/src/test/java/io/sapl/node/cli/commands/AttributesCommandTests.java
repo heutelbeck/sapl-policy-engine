@@ -27,11 +27,13 @@ import picocli.CommandLine;
 
 @DisplayName("attribute command tests")
 class AttributesCommandTests {
+    private final StringWriter err = new StringWriter();
     private final StringWriter out = new StringWriter();
     private final CommandLine  cmd = new CommandLine(new AttributesCommand());
 
     @BeforeEach
     void setUp() {
+        cmd.setErr(new PrintWriter(err));
         cmd.setOut(new PrintWriter(out));
     }
 
@@ -40,6 +42,13 @@ class AttributesCommandTests {
     void whenHelpIsRequestedThenAllSubcommandsAreListed() {
         cmd.execute("--help");
         assertThat(out.toString()).contains("read", "write", "delete", "list", "count");
-        assertThat(cmd.execute()).isZero();
+    }
+
+    @Test
+    @DisplayName("An attribute operation is required")
+    void whenOperationMissingThenPrintsUsageToStandardError() {
+        assertThat(cmd.execute()).isEqualTo(CommandLine.ExitCode.USAGE);
+        assertThat(out.toString()).isEmpty();
+        assertThat(err.toString()).contains("Usage: attributes", "read", "write", "delete", "list", "count");
     }
 }
