@@ -196,9 +196,7 @@ class HttpResponseTests {
     @DisplayName("An incomplete or invalid initial group cannot authorize a member")
     void whenFirstRoundIsInvalidThenOnlyTheGlobalFailureIsDelivered(String id) {
         val first  = """
-                data: {"subscriptionId":%s,"decision":{"decision":"PERMIT"}}
-
-                """.formatted(id);
+                data: {"subscriptionId":%s,"decision":{"decision":"PERMIT"}}""".formatted(id) + "\n\n";
         val second = """
                 data: {"subscriptionId":"two","decision":{"decision":"DENY"}}
 
