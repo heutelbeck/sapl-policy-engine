@@ -45,8 +45,9 @@ import static io.sapl.graphql.Validation.checkedSchema;
         wrong argument type gives a SAPL error for a report. A policy should test
         `isValid` first. The `errors` array lists distinct message texts in discovery
         order. A failed check can prevent dependent checks from running.
-        SDL checks reject built-in redeclarations, repeated directive locations and
-        defaults on input object fields whose base type is another input object.
+        SDL may declare built-in directives explicitly. Repeated locations in a
+        definition count once. Directive names must be unique. Built-in scalar and
+        introspection type names are reserved.
         """)
 public final class GraphQLLibrary {
     /** Creates a stateless library for registration with the SAPL function broker. */

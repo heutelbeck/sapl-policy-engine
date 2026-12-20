@@ -217,11 +217,11 @@ graphql.parseSchema
 ---
 value: {"isValid":false,"errors":["ERROR_SYNTAX"]}
 
-=== duplicate location
+=== repeated location appears once
 graphql.parseSchema
 "type Query { x: Int }directive @d on FIELD|FIELD"
 ---
-value: {"isValid":false,"errors":["ERROR_DIRECTIVE_LOCATION"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"d":{"arguments":{},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
 
 === duplicate directive
 graphql.parseSchema
@@ -229,11 +229,11 @@ graphql.parseSchema
 ---
 value: {"isValid":false,"errors":["ERROR_DUPLICATE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}}}
 
-=== built in override
+=== explicit built-in directive declaration
 graphql.parseSchema
 "type Query { x: Int }directive @skip on FIELD"
 ---
-value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}}}
+value: {"isValid":true,"errors":[],"roots":{"query":"Query"},"types":{"Query":{"kind":"type","fields":{"x":{"type":"Int","arguments":{}}},"inputs":{},"values":[],"members":[]}},"directives":{"skip":{"arguments":{},"repeatable":false,"locations":["FIELD"]}},"applications":{}}
 
 === directive argument cycle
 graphql.parseSchema

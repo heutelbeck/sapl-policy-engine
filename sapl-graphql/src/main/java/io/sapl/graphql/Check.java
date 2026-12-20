@@ -30,10 +30,8 @@ import static io.sapl.api.model.Value.*;
 
 /** A failed read stops the current walk. Independent validation findings can accumulate. */
 final class Check {
-    static final String ERROR_BUILTIN_DIRECTIVE  = "A built-in GraphQL directive cannot be redeclared.";
     static final String ERROR_BUILTIN_SCALAR     = "A built-in GraphQL scalar cannot be redeclared.";
     static final String ERROR_DIRECTIVE          = "A GraphQL directive is used incorrectly.";
-    static final String ERROR_DIRECTIVE_LOCATION = "A GraphQL directive definition cannot repeat a location.";
     static final String ERROR_DUPLICATE          = "GraphQL names must be unique in this scope.";
     static final String ERROR_FIELD              = "A GraphQL field selection is invalid or conflicts with another selection.";
     static final String ERROR_FRAGMENT           = "A GraphQL fragment is invalid or unused.";

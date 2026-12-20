@@ -313,23 +313,19 @@ final class Schema {
         val dirs       = parser.directives(true);
         val repeatable = parser.eat("repeatable");
         parser.need("on");
-        val locations = names(parser, "|", ERROR_DIRECTIVE_LOCATION);
+        val locations = names(parser, "|", false);
         check.require(LOCATIONS.containsAll(locations), ERROR_SYNTAX);
-        val existing = directives.get(name);
-        if (existing != null && existing.builtin()) {
-            omit(ERROR_BUILTIN_DIRECTIVE, "directives", "applications");
-        } else
-            parser.insert(directives, name, new DirectiveType(arguments, repeatable, locations, dirs, builtin));
-        if (parser.takeDuplicates())
+        val previous = directives.put(name, new DirectiveType(arguments, repeatable, locations, dirs, builtin));
+        if (parser.takeDuplicates() || previous != null && !previous.builtin())
             omit(ERROR_DUPLICATE, "directives", "applications");
     }
 
-    private Set<String> names(Parser parser, String separator, String duplicate) {
+    private Set<String> names(Parser parser, String separator, boolean requireUnique) {
         val result = new TreeSet<String>();
         parser.eat(separator);
         do {
-            if (!result.add(parser.name()))
-                check.report(duplicate);
+            if (!result.add(parser.name()) && requireUnique)
+                check.report(ERROR_DUPLICATE);
         } while (parser.eat(separator));
         return result;
     }
@@ -337,7 +333,7 @@ final class Schema {
     private Type readType(Parser parser, String kind) {
         Set<String> members = new TreeSet<>();
         if (("type".equals(kind) || "interface".equals(kind)) && parser.eat("implements"))
-            members = names(parser, "&", ERROR_DUPLICATE);
+            members = names(parser, "&", true);
         val dirs   = parser.directives(true);
         val fields = new TreeMap<String, FieldType>();
         val inputs = new TreeMap<String, Input>();
@@ -345,7 +341,7 @@ final class Schema {
         switch (kind) {
         case "union"                              -> {
             if (parser.eat("="))
-                members = names(parser, "|", ERROR_DUPLICATE);
+                members = names(parser, "|", true);
         }
         case "scalar"                             -> {}
         case "type", "interface", "input", "enum" -> {

@@ -49,9 +49,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("GraphQL authorization facts")
 class RequestTests {
     private static final Map<String, String> MESSAGES = Map.ofEntries(
-            Map.entry("ERROR_BUILTIN_DIRECTIVE", ERROR_BUILTIN_DIRECTIVE),
             Map.entry("ERROR_BUILTIN_SCALAR", ERROR_BUILTIN_SCALAR), Map.entry("ERROR_DIRECTIVE", ERROR_DIRECTIVE),
-            Map.entry("ERROR_DIRECTIVE_LOCATION", ERROR_DIRECTIVE_LOCATION),
             Map.entry("ERROR_DUPLICATE", ERROR_DUPLICATE), Map.entry("ERROR_FIELD", ERROR_FIELD),
             Map.entry("ERROR_FRAGMENT", ERROR_FRAGMENT), Map.entry("ERROR_INPUT", ERROR_INPUT),
             Map.entry("ERROR_INTROSPECTION_TYPE", ERROR_INTROSPECTION_TYPE), Map.entry("ERROR_LIMIT", ERROR_LIMIT),

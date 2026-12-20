@@ -84,17 +84,31 @@ graphql.validateQuery
 ---
 value: false
 
-=== T007a Built-in directive names accepted
+=== T007a Built-in directive omitted
 graphql.validateQuery
 "{__typename}"
 "type Query{x:Int} directive @keep on FIELD"
 ---
 value: true
 
-=== T007b Built-in directive names rejected
+=== T007b Built-in directive explicitly defined
 graphql.validateQuery
 "{__typename}"
 "type Query{x:Int} directive @include(if:Boolean!) on FIELD"
+---
+value: true
+
+=== T007c Built-in directive with its specified definition
+graphql.validateQuery
+"{x @skip(if:true)}"
+"type Query{x:Int} directive @skip(if:Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT"
+---
+value: true
+
+=== T007d Two explicit definitions of the same built-in directive
+graphql.validateQuery
+"{x}"
+"type Query{x:Int} directive @skip(if:Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT directive @skip(if:Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT"
 ---
 value: false
 
@@ -1701,16 +1715,23 @@ graphql.validateQuery
 ---
 value: false
 
-=== T142a Distinct directive locations accepted
+=== T142a Distinct directive locations
 graphql.validateQuery
 "{__typename}"
 "type Query{x:Int} directive @a on FIELD|QUERY"
 ---
 value: true
 
-=== T142b Distinct directive locations rejected
+=== T142b Repeated directive location
 graphql.validateQuery
 "{__typename}"
+"type Query{x:Int} directive @a on FIELD|FIELD"
+---
+value: true
+
+=== T142c Repeated location does not make the directive repeatable
+graphql.validateQuery
+"{x @a @a}"
 "type Query{x:Int} directive @a on FIELD|FIELD"
 ---
 value: false
@@ -2696,42 +2717,42 @@ graphql.complexity
 ---
 value: {"isValid":false,"errors":["ERROR_INTROSPECTION_TYPE"]}
 
-=== reserved directive skip
+=== explicit directive skip
 graphql.complexity
 "{x}"
 "type Query{x:Int} directive @skip on FIELD"
 {}
 ---
-value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+value: {"isValid":true,"errors":[],"nodes":1,"bounded":true}
 
-=== reserved directive include
+=== explicit directive include
 graphql.complexity
 "{x}"
 "type Query{x:Int} directive @include on FIELD"
 {}
 ---
-value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+value: {"isValid":true,"errors":[],"nodes":1,"bounded":true}
 
-=== reserved directive deprecated
+=== explicit directive deprecated
 graphql.complexity
 "{x}"
 "type Query{x:Int} directive @deprecated on FIELD"
 {}
 ---
-value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+value: {"isValid":true,"errors":[],"nodes":1,"bounded":true}
 
-=== reserved directive oneOf
+=== explicit directive oneOf
 graphql.complexity
 "{x}"
 "type Query{x:Int} directive @oneOf on FIELD"
 {}
 ---
-value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+value: {"isValid":true,"errors":[],"nodes":1,"bounded":true}
 
-=== reserved directive specifiedBy
+=== explicit directive specifiedBy
 graphql.complexity
 "{x}"
 "type Query{x:Int} directive @specifiedBy on FIELD"
 {}
 ---
-value: {"isValid":false,"errors":["ERROR_BUILTIN_DIRECTIVE"]}
+value: {"isValid":true,"errors":[],"nodes":1,"bounded":true}
