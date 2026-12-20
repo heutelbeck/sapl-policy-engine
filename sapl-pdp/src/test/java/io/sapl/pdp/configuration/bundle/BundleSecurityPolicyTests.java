@@ -66,6 +66,25 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("An Ed448 key cannot be trusted through the catalogue")
+    void whenCatalogueKeyUsesEd448ThenRejectIt() throws NoSuchAlgorithmException {
+        val key     = KeyPairGenerator.getInstance("Ed448").generateKeyPair().getPublic();
+        val builder = BundleSecurityPolicy.builder().withKeyCatalogue(Map.of("k1", key));
+        assertThatThrownBy(builder::build).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(BundleSigner.ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(key.getAlgorithm()));
+    }
+
+    @Test
+    @DisplayName("A bundle with an explicit tenant binding must identify the signing key")
+    void whenBoundTenantOmitsKeyIdThenRejectBundle() {
+        val policy = BundleSecurityPolicy.builder().withKeyCatalogue(Map.of("k1", elderKeyPair.getPublic()))
+                .withTenantTrust(Map.of("production", Set.of("k1"))).build();
+        assertThatThrownBy(() -> policy.resolvePublicKey("production", null))
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSecurityPolicy.ERROR_MISSING_SIGNING_KEY_ID);
+    }
+
+    @Test
     @DisplayName("only the builder can construct a bundle security policy")
     void whenInspectingPolicyConstructorsThenAllArePrivate() {
         assertThat(BundleSecurityPolicy.class.getDeclaredConstructors())
@@ -198,7 +217,7 @@ class BundleSecurityPolicyTests {
     }
 
     static Stream<Arguments> nonEd25519KeyAlgorithms() {
-        return Stream.of(arguments("RSA"), arguments("EC"));
+        return Stream.of(arguments("RSA"), arguments("EC"), arguments("Ed448"));
     }
 
     @Nested
@@ -260,15 +279,12 @@ class BundleSecurityPolicyTests {
         }
 
         @Test
-        @DisplayName("validates tenant trust references during validate()")
-        void whenTenantReferencesInvalidKeyThenValidateFails() {
-            val catalogue   = Map.of("prod-key", elderKeyPair.getPublic());
-            val tenantTrust = Map.of("production", Set.of("prod-key", "nonexistent-key"));
+        @DisplayName("A missing catalogue reference prevents building the security policy")
+        void whenTenantReferencesInvalidKeyThenBuildFails() {
+            val builder = BundleSecurityPolicy.builder().withKeyCatalogue(Map.of("prod-key", elderKeyPair.getPublic()))
+                    .withTenantTrust(Map.of("production", Set.of("prod-key", "nonexistent-key")));
 
-            val policy = BundleSecurityPolicy.builder().withKeyCatalogue(catalogue).withTenantTrust(tenantTrust)
-                    .build();
-
-            assertThatThrownBy(policy::validate).isInstanceOf(BundleSignatureException.class).hasMessage(
+            assertThatThrownBy(builder::build).isInstanceOf(BundleSignatureException.class).hasMessage(
                     BundleSecurityPolicy.ERROR_KEY_ID_NOT_IN_CATALOGUE.formatted("nonexistent-key", "production"));
         }
 

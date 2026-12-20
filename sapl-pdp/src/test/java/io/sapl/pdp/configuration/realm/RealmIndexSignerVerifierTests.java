@@ -20,6 +20,7 @@ package io.sapl.pdp.configuration.realm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.text.ParseException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
@@ -31,8 +32,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.nimbusds.jose.Header;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -40,6 +43,7 @@ import com.nimbusds.jose.JWSObject;
 import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.crypto.MACSigner;
 
+import io.sapl.pdp.configuration.bundle.BundleSignatureException;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -68,6 +72,65 @@ class RealmIndexSignerVerifierTests {
     private static RealmIndex sampleIndex(long sequence) {
         return new RealmIndex("acme", sequence, "2026-07-04T12:31:00Z",
                 List.of(new RealmIndexEntry("odoo-erp", "https://regent.example.com/realms/acme/bundles/odoo-erp")));
+    }
+
+    @Test
+    @DisplayName("An explicit realm binding requires a signing key id even with a global key")
+    void whenBoundIndexOmitsKeyIdThenResolutionFails() {
+        val key    = trustedKeys.getPublic();
+        val policy = BundleSecurityPolicy.builder(key).withKeyCatalogue(Map.of("k1", key))
+                .withTenantTrust(Map.of("acme", Set.of("k1"))).build();
+        val token  = RealmIndexSigner.sign(sampleIndex(10), trustedKeys.getPrivate(), null);
+        assertThat(RealmIndexVerifier.verify(token, signedPolicy, "acme", 5)).isEqualTo(sampleIndex(10));
+        assertThatThrownBy(() -> RealmIndexVerifier.verify(token, policy, "acme", 5))
+                .isInstanceOf(RealmIndexException.class).hasCauseInstanceOf(BundleSignatureException.class);
+    }
+
+    @Test
+    @DisplayName("A signed JSON null is a malformed index payload")
+    void whenSignedPayloadIsNullThenRejectIndex() throws Exception {
+        val jws = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.EdDSA).keyID("k1")
+                .type(new JOSEObjectType(RealmIndexSigner.TYPE)).build(), new Payload("null"));
+        jws.sign(new EdDsaJwsSigner(trustedKeys.getPrivate()));
+        val token = jws.serialize();
+        assertThatThrownBy(() -> RealmIndexVerifier.verify(token, signedPolicy, "acme", 5))
+                .isInstanceOf(RealmIndexException.class).hasMessage(RealmIndexVerifier.ERROR_MALFORMED_PAYLOAD);
+    }
+
+    @NullAndEmptySource
+    @ValueSource(strings = { "a/b", "existing", "\u0000realm-index" })
+    @ParameterizedTest(name = "PDP id {0}")
+    @DisplayName("Missing, invalid and repeated PDP ids invalidate the entire index")
+    void whenTenantIdentityIsAmbiguousThenRejectIndex(String id) {
+        val index = new RealmIndex("acme", 10, null, List.of(new RealmIndexEntry("existing", "https://example.org/a"),
+                new RealmIndexEntry(id, "https://example.org/b")));
+        val token = RealmIndexSigner.sign(index, trustedKeys.getPrivate(), "k1");
+        assertThatThrownBy(() -> RealmIndexVerifier.verify(token, signedPolicy, "acme", 5))
+                .isInstanceOf(RealmIndexException.class).hasMessage(RealmIndexVerifier.ERROR_MALFORMED_PAYLOAD);
+    }
+
+    @Test
+    @DisplayName("The signer accepts exactly the header length the verifier can read")
+    void whenHeaderExceedsVerifierLimitThenRefuseToSign() throws ParseException {
+        val index     = sampleIndex(10);
+        val key       = trustedKeys.getPrivate();
+        val empty     = RealmIndexSigner.sign(index, key, "");
+        val available = Header.MAX_HEADER_STRING_LENGTH - JWSObject.parse(empty).getHeader().toString().length();
+        val maximum   = "\uD800\uDC00" + "k".repeat(available - 2);
+        val token     = RealmIndexSigner.sign(index, key, maximum);
+        assertThat(RealmIndexVerifier.verify(token, signedPolicy, "acme", 5)).isEqualTo(index);
+        val oversized = maximum + "k";
+        assertThatThrownBy(() -> RealmIndexSigner.sign(index, key, oversized)).isInstanceOf(RealmIndexException.class)
+                .hasMessage(RealmIndexSigner.ERROR_HEADER_TOO_LONG.formatted(Header.MAX_HEADER_STRING_LENGTH));
+    }
+
+    @Test
+    @DisplayName("Ed448 cannot sign a realm index")
+    void whenSigningKeyUsesEd448ThenRejectIt() throws NoSuchAlgorithmException {
+        val key   = KeyPairGenerator.getInstance("Ed448").generateKeyPair().getPrivate();
+        val index = sampleIndex(10);
+        assertThatThrownBy(() -> RealmIndexSigner.sign(index, key, "k1")).isInstanceOf(RealmIndexException.class)
+                .hasMessage(RealmIndexSigner.ERROR_CANNOT_SIGN);
     }
 
     @Test

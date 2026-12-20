@@ -17,8 +17,10 @@
  */
 package io.sapl.pdp.configuration.realm;
 
+import static io.sapl.pdp.configuration.source.PdpIdValidator.isValidPdpId;
 import static java.lang.String.format;
 
+import java.util.HashSet;
 import java.util.Locale;
 import java.security.PublicKey;
 import java.text.ParseException;
@@ -129,7 +131,17 @@ public class RealmIndexVerifier {
 
     private static RealmIndex readIndex(JWSObject jws) {
         try {
-            return MAPPER.readValue(jws.getPayload().toString(), RealmIndex.class);
+            val index = MAPPER.readValue(jws.getPayload().toString(), RealmIndex.class);
+            if (index == null) {
+                throw new RealmIndexException(ERROR_MALFORMED_PAYLOAD);
+            }
+            val ids = new HashSet<String>();
+            for (val entry : index.bundles()) {
+                if (!isValidPdpId(entry.pdpId()) || !ids.add(entry.pdpId())) {
+                    throw new RealmIndexException(ERROR_MALFORMED_PAYLOAD);
+                }
+            }
+            return index;
         } catch (JacksonException e) {
             throw new RealmIndexException(ERROR_MALFORMED_PAYLOAD, e);
         }

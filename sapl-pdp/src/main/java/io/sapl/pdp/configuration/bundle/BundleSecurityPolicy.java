@@ -103,13 +103,13 @@ import java.util.Set;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BundleSecurityPolicy {
 
-    private static final Set<String> ED25519_ALGORITHM_NAMES              = Set.of("Ed25519", "EdDSA");
-    static final String              ERROR_BUNDLE_NOT_SIGNED_REQUIRED     = "Bundle '%s' is not signed but signature verification is required.";
-    static final String              ERROR_KEY_ID_NOT_IN_CATALOGUE        = "Key '%s' referenced by tenant '%s' is not in the key catalogue.";
-    static final String              ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT  = "Key '%s' is not trusted for tenant '%s'. Trusted keys: %s.";
-    static final String              ERROR_NO_PUBLIC_KEY_FOR_TENANT       = "No public key available for tenant '%s' with key id '%s'. Configure a key catalogue with tenant bindings or a global public key.";
-    static final String              ERROR_NO_PUBLIC_KEY_FOR_VERIFICATION = "Bundle signature verification is required but no public key was provided.";
-    static final String              ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY  = "Signature verification requires a public key or a key catalogue. Use builder(publicKey), withKeyCatalogue(), or disable signature verification.";
+    static final String ERROR_BUNDLE_NOT_SIGNED_REQUIRED     = "Bundle '%s' is not signed but signature verification is required.";
+    static final String ERROR_KEY_ID_NOT_IN_CATALOGUE        = "Key '%s' referenced by tenant '%s' is not in the key catalogue.";
+    static final String ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT  = "Key '%s' is not trusted for tenant '%s'. Trusted keys: %s.";
+    static final String ERROR_MISSING_SIGNING_KEY_ID         = "An explicit trust binding requires a signing key id.";
+    static final String ERROR_NO_PUBLIC_KEY_FOR_TENANT       = "No public key available for tenant '%s' with key id '%s'. Configure a key catalogue with tenant bindings or a global public key.";
+    static final String ERROR_NO_PUBLIC_KEY_FOR_VERIFICATION = "Bundle signature verification is required but no public key was provided.";
+    static final String ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY  = "Signature verification requires a public key or a key catalogue. Use builder(publicKey), withKeyCatalogue(), or disable signature verification.";
 
     static final String WARN_SIGNATURE_VERIFICATION_DISABLED     = """
             SECURITY WARNING: Bundle signature verification is DISABLED. \
@@ -247,7 +247,6 @@ public final class BundleSecurityPolicy {
             if (publicKey == null && keyCatalogue.isEmpty()) {
                 throw new BundleSignatureException(ERROR_NO_PUBLIC_KEY_FOR_VERIFICATION);
             }
-            validateTenantTrustReferences();
             log.info(
                     "Bundle security policy: Signature verification ENABLED. "
                             + "All bundles must be signed with a trusted Ed25519 key. "
@@ -286,16 +285,15 @@ public final class BundleSecurityPolicy {
     }
 
     private PublicKey resolveFromTenantTrust(String pdpId, String keyId) {
+        if (keyId == null) {
+            throw new BundleSignatureException(ERROR_MISSING_SIGNING_KEY_ID);
+        }
         val trustedKeyIds = tenantTrust.get(pdpId);
         if (!trustedKeyIds.contains(keyId)) {
             throw new BundleSignatureException(
                     ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT.formatted(keyId, pdpId, trustedKeyIds));
         }
-        val resolvedKey = keyCatalogue.get(keyId);
-        if (resolvedKey == null) {
-            throw new BundleSignatureException(ERROR_KEY_ID_NOT_IN_CATALOGUE.formatted(keyId, pdpId));
-        }
-        return resolvedKey;
+        return keyCatalogue.get(keyId);
     }
 
     private void validateTenantTrustReferences() {
@@ -313,7 +311,7 @@ public final class BundleSecurityPolicy {
         if (publicKey == null) {
             throw new IllegalArgumentException(BundleSigner.ERROR_PUBLIC_KEY_NULL);
         }
-        if (!ED25519_ALGORITHM_NAMES.contains(publicKey.getAlgorithm())) {
+        if (!BundleSigner.isEd25519(publicKey)) {
             throw new IllegalArgumentException(
                     BundleSigner.ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(publicKey.getAlgorithm()));
         }
@@ -429,15 +427,20 @@ public final class BundleSecurityPolicy {
          * @return the configured security policy
          *
          * @throws IllegalStateException
-         * if the configuration is invalid
+         * if verification is enabled without keys
+         * @throws IllegalArgumentException if a catalogue key is not Ed25519
+         * @throws BundleSignatureException if a binding names an absent catalogue key
          */
         public BundleSecurityPolicy build() {
             if (signatureRequired && publicKey == null && keyCatalogue.isEmpty()) {
                 throw new IllegalStateException(ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY);
             }
 
-            return new BundleSecurityPolicy(publicKey, signatureRequired, unsignedTenants, keyCatalogue, tenantTrust,
-                    sealingKeyIds);
+            keyCatalogue.values().forEach(BundleSecurityPolicy::validatePublicKey);
+            val policy = new BundleSecurityPolicy(publicKey, signatureRequired, unsignedTenants, keyCatalogue,
+                    tenantTrust, sealingKeyIds);
+            policy.validateTenantTrustReferences();
+            return policy;
         }
 
         private static Map<String, Set<String>> copyTenantTrust(Map<String, Set<String>> tenantTrust) {

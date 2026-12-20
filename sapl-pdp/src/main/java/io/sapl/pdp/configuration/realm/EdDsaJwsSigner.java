@@ -39,7 +39,7 @@ import lombok.val;
  */
 final class EdDsaJwsSigner implements JWSSigner {
 
-    private static final String ALGORITHM_EDDSA = "EdDSA";
+    private static final String ALGORITHM_ED25519 = "Ed25519";
 
     static final String ERROR_SIGNING_FAILED = "EdDSA signing failed: %s";
 
@@ -63,7 +63,7 @@ final class EdDsaJwsSigner implements JWSSigner {
     @Override
     public Base64URL sign(JWSHeader header, byte[] signingInput) throws JOSEException {
         try {
-            val signer = Signature.getInstance(ALGORITHM_EDDSA);
+            val signer = Signature.getInstance(ALGORITHM_ED25519);
             signer.initSign(privateKey);
             signer.update(signingInput);
             return Base64URL.encode(signer.sign());

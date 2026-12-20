@@ -23,7 +23,7 @@ import lombok.val;
 import java.security.*;
 import java.util.Base64;
 import java.util.Map;
-import java.util.Set;
+import java.security.interfaces.EdECKey;
 import java.util.TreeMap;
 
 /**
@@ -57,8 +57,6 @@ import java.util.TreeMap;
  */
 @UtilityClass
 public class BundleSigner {
-
-    private static final Set<String> ED25519_ALGORITHM_NAMES = Set.of(BundleManifest.SIGNATURE_ALGORITHM, "EdDSA");
 
     static final String ERROR_ED25519_NOT_AVAILABLE           = "Ed25519 algorithm not available.";
     static final String ERROR_FILE_INTEGRITY_CHECK_FAILED     = "File integrity check failed for: %s. Expected hash: %s, actual: %s.";
@@ -161,11 +159,17 @@ public class BundleSigner {
         return manifest != null && manifest.signature() != null && manifest.signature().value() != null;
     }
 
+    static boolean isEd25519(Key key) {
+        // JDK Ed25519 and Ed448 keys both advertise the generic EdDSA algorithm.
+        return key instanceof EdECKey edKey ? BundleManifest.SIGNATURE_ALGORITHM.equals(edKey.getParams().getName())
+                : BundleManifest.SIGNATURE_ALGORITHM.equals(key.getAlgorithm());
+    }
+
     private void validatePrivateKey(PrivateKey privateKey) {
         if (privateKey == null) {
             throw new BundleSignatureException(ERROR_PRIVATE_KEY_NULL);
         }
-        if (!ED25519_ALGORITHM_NAMES.contains(privateKey.getAlgorithm())) {
+        if (!isEd25519(privateKey)) {
             throw new BundleSignatureException(ERROR_PRIVATE_KEY_MUST_BE_ED25519.formatted(privateKey.getAlgorithm()));
         }
     }
@@ -174,7 +178,7 @@ public class BundleSigner {
         if (publicKey == null) {
             throw new BundleSignatureException(ERROR_PUBLIC_KEY_NULL);
         }
-        if (!ED25519_ALGORITHM_NAMES.contains(publicKey.getAlgorithm())) {
+        if (!isEd25519(publicKey)) {
             throw new BundleSignatureException(ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(publicKey.getAlgorithm()));
         }
     }
