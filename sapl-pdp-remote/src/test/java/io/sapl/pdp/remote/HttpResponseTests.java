@@ -34,6 +34,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.AuthorizationDecision;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.val;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -97,6 +99,41 @@ class HttpResponseTests {
             StepVerifier.create(decisions).expectNext(INDETERMINATE).expectError().verify(WAIT);
         }
         assertThat(server.getRequestCount()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("Trace diagnostics omit subscription contents")
+    void whenTracingRequestsThenNoSubscriptionDataIsLogged() {
+        server.enqueue(response("application/json", JSON));
+        try (val log = new CapturedLog(getClass().getPackageName())) {
+            val decision = client.decideOnce(REQUEST);
+            StepVerifier.create(decision).expectNext(AuthorizationDecision.PERMIT).expectComplete().verify(WAIT);
+            assertThat(log.messages()).noneMatch(message -> message.contains("alice"));
+        }
+    }
+
+    @Test
+    @DisplayName("Unencodable requests skip authentication")
+    void whenEncodingFailsThenTokenSupplierIsNotInvoked() {
+        val calls = new AtomicInteger();
+        try (val secured = RemoteHttpReactivePolicyDecisionPoint.builder().baseUrl(server.url("/").toString())
+                .allowInsecureTransport().tokenRelay(() -> {
+                    calls.incrementAndGet();
+                    return "token";
+                }).build()) {
+            val decision = secured.decideOnce(UnsendableSubscriptions.subscription());
+            StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
+            assertThat(calls).hasValue(0);
+        }
+    }
+
+    @Test
+    @DisplayName("Duplicate names are rejected even in unknown fields")
+    void whenAnUnknownObjectHasDuplicateKeysThenFailClosed() {
+        server.enqueue(response("application/json", """
+                {"decision":"PERMIT","extra":{"x":1,"x":2}}"""));
+        val decision = client.decideOnce(REQUEST);
+        StepVerifier.create(decision).expectNext(INDETERMINATE).expectComplete().verify(WAIT);
     }
 
     @ValueSource(ints = { 401, 403 })

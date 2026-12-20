@@ -26,7 +26,6 @@ import static reactor.core.publisher.Flux.just;
 import static reactor.core.publisher.Mono.delay;
 
 import java.io.Serial;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -38,23 +37,17 @@ import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.core.ResolvableType;
 import org.springframework.core.codec.EncodingException;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.core.io.buffer.DataBufferFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.http.codec.json.JacksonJsonDecoder;
-import org.springframework.http.codec.json.JacksonJsonEncoder;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.reactive.function.client.ServerOAuth2AuthorizedClientExchangeFilterFunction;
-import org.springframework.util.MimeType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -79,6 +72,8 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -111,6 +106,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Slf4j
 public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePolicyDecisionPoint, AutoCloseable {
+
+    private static final JsonMapper MAPPER = JsonMapper.builder().addModule(new SaplJacksonModule())
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
 
     private static final String DECIDE                = "/api/pdp/decide";
     private static final String DECIDE_ONCE           = "/api/pdp/decide-once";
@@ -288,29 +286,18 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         return new RemoteHttpPolicyDecisionPointBuilder();
     }
 
-    /**
-     * Exchange strategies whose JSON codecs register {@link SaplJacksonModule}
-     * so SAPL {@link Value} types in subscriptions and decisions serialize and
-     * deserialize correctly. Used by every WebClient this class builds.
-     */
     private static ExchangeStrategies saplExchangeStrategies() {
-        val mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-        return ExchangeStrategies.builder().codecs(configurer -> {
-            configurer.defaultCodecs().jacksonJsonEncoder(new JacksonJsonEncoder(mapper) {
-                @Override
-                public @NonNull DataBuffer encodeValue(@NonNull Object value, @NonNull DataBufferFactory buffers,
-                        @NonNull ResolvableType type, @Nullable MimeType mimeType,
-                        @Nullable Map<String, Object> hints) {
-                    try {
-                        return super.encodeValue(value, buffers, type, mimeType, hints);
-                    } catch (IllegalArgumentException e) {
-                        // SAPL value serializers reject undefined and error values directly.
-                        throw new EncodingException(ERROR_SUBSCRIPTION_ENCODING, e);
-                    }
-                }
-            });
-            configurer.defaultCodecs().jacksonJsonDecoder(new JacksonJsonDecoder(mapper));
-        }).build();
+        return ExchangeStrategies.builder()
+                .codecs(configurer -> configurer.defaultCodecs().jacksonJsonDecoder(new JacksonJsonDecoder(MAPPER)))
+                .build();
+    }
+
+    private static byte[] encode(Object subscription) {
+        try {
+            return MAPPER.writeValueAsBytes(subscription);
+        } catch (IllegalArgumentException | JacksonException e) {
+            throw new EncodingException(ERROR_SUBSCRIPTION_ENCODING, e);
+        }
     }
 
     private static void enforceTransportSecurity(String baseUrl, boolean allowInsecureTransport) {
@@ -332,10 +319,11 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
 
     private <T> Mono<T> singleDecision(String path, ParameterizedTypeReference<T> type, Object sealed,
             Supplier<T> fallback) {
-        return client.post().uri(path).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(sealed).retrieve().bodyToMono(type).timeout(ofMillis(timeoutMillis))
-                .doOnError(this::logStreamError).onErrorReturn(fallback.get()).transform(lifecycle::untilClosed)
-                .defaultIfEmpty(fallback.get());
+        return Mono
+                .defer(() -> client.post().uri(path).accept(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON).bodyValue(encode(sealed)).retrieve().bodyToMono(type))
+                .timeout(ofMillis(timeoutMillis)).doOnError(this::logStreamError).onErrorReturn(fallback.get())
+                .transform(lifecycle::untilClosed).defaultIfEmpty(fallback.get());
     }
 
     private <T> Flux<T> stream(String path, ParameterizedTypeReference<ServerSentEvent<T>> type, Object sealed,
@@ -345,8 +333,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         val maximum = maxBackOffMillis;
         return defer(() -> {
             val consecutiveFailures = new AtomicLong();
-            return defer(() -> streamSse(path, type, sealed).doOnNext(ignored -> consecutiveFailures.set(0))
-                    .doOnError(this::logStreamError).concatWith(error(new StreamEndedException())))
+            return defer(() -> streamSse(path, type, sealed)).doOnNext(ignored -> consecutiveFailures.set(0))
+                    .doOnError(this::logStreamError).concatWith(error(new StreamEndedException()))
                     .onErrorResume(error -> afterFailure(error, fallback.get()))
                     .retryWhen(RemotePdpRetry.createRetrySpec(consecutiveFailures, limit, first, maximum))
                     .distinctUntilChanged();
@@ -359,7 +347,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // past inactivityTimeoutMillis fails closed and reconnects, while keep-alives
         // keep a quiet stream alive.
         return client.post().uri(path).accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(authzSubscription).retrieve().bodyToFlux(type)
+                .bodyValue(encode(authzSubscription)).retrieve().bodyToFlux(type)
                 .timeout(delay(ofMillis(timeoutMillis)), ignored -> delay(ofMillis(inactivityTimeoutMillis)))
                 .mapNotNull(ServerSentEvent::data);
     }

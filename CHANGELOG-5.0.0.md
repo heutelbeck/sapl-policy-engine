@@ -186,6 +186,9 @@
 
 ## Fixes and improvements
 
+- The HTTP client encodes subscriptions before requesting credentials or opening a connection.
+- HTTP trace logs no longer contain the subject, action, resource or other subscription data.
+- The HTTP client rejects duplicate JSON keys inside unknown fields of a decision.
 - The RSocket client rejects keepalive times outside 1 to 2147483647 milliseconds and lifetimes shorter than the interval.
 - An empty streaming group returns one indeterminate decision locally and completes without reconnecting.
 - Every subscriber to a remote decision stream gets its own retry budget and backoff.
