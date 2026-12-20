@@ -56,6 +56,7 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.netty.tcp.TcpClient;
 import reactor.util.retry.Retry;
 
@@ -94,6 +95,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     private final AtomicReference<RSocket>       cachedSocket = new AtomicReference<>();
     private final AtomicReference<Mono<RSocket>> connecting   = new AtomicReference<>();
     private final AtomicBoolean                  disposed     = new AtomicBoolean();
+    private final Sinks.Empty<Void>              shutdown     = Sinks.empty();
 
     @Getter
     private final int firstBackoffMillis;
@@ -120,6 +122,9 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             int timeoutMillis) {
         val connectMono = rSocketMono;
         this.rSocketMono        = Mono.defer(() -> {
+                                    if (disposed.get()) {
+                                        return Mono.empty();
+                                    }
                                     val existing = cachedSocket.get();
                                     if (existing != null && !existing.isDisposed()) {
                                         return Mono.just(existing);
@@ -138,7 +143,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
 
     private Retry createRetrySpec(AtomicLong consecutiveFailures) {
         return RemotePdpRetry.createRetrySpec(consecutiveFailures, Long.MAX_VALUE, firstBackoffMillis, maxBackOffMillis,
-                ignored -> true);
+                ignored -> !disposed.get());
     }
 
     @Override
@@ -162,10 +167,10 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // Bound the wait for the first decision so a silent server retries. Later items
                 // are not timed, keeping a healthy stream open. Mirrors the HTTP client.
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
-                    return Flux.concat(Flux.just(AuthorizationDecision.INDETERMINATE), Flux.error(error));
-                }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> streamFailure(error, AuthorizationDecision.INDETERMINATE))
+                .retryWhen(createRetrySpec(consecutiveFailures)).takeUntilOther(shutdown.asMono())
+                .distinctUntilChanged();
     }
 
     @Override
@@ -187,7 +192,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // Bound the wait for the response so a silent live server fails closed instead
                 // of
                 // hanging the caller. Mirrors the HTTP client.
-                .timeout(Duration.ofMillis(timeoutMillis))
+                .timeout(Duration.ofMillis(timeoutMillis)).takeUntilOther(shutdown.asMono())
                 .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
                 .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
@@ -214,10 +219,10 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // Bound the wait for the first decision so a silent server retries. Later items
                 // are not timed, keeping a healthy stream open. Mirrors the single decide().
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
-                    return Flux.concat(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE), Flux.error(error));
-                }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> streamFailure(error, IdentifiableAuthorizationDecision.INDETERMINATE))
+                .retryWhen(createRetrySpec(consecutiveFailures)).takeUntilOther(shutdown.asMono())
+                .distinctUntilChanged();
     }
 
     @Override
@@ -242,10 +247,10 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 // Bound the wait for the first decision so a silent server retries. Later items
                 // are not timed, keeping a healthy stream open. Mirrors the single decide().
                 .timeout(Mono.delay(Duration.ofMillis(timeoutMillis)), item -> Mono.never())
-                .concatWith(Flux.error(new StreamEndedException())).onErrorResume(error -> {
-                    log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
-                    return Flux.concat(Flux.just(MultiAuthorizationDecision.indeterminate()), Flux.error(error));
-                }).retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
+                .concatWith(Flux.error(new StreamEndedException()))
+                .onErrorResume(error -> streamFailure(error, MultiAuthorizationDecision.indeterminate()))
+                .retryWhen(createRetrySpec(consecutiveFailures)).takeUntilOther(shutdown.asMono())
+                .distinctUntilChanged();
     }
 
     /**
@@ -271,10 +276,18 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
             }
         })
                 // Bound the wait so a silent server fails closed. Mirrors the HTTP client.
-                .timeout(Duration.ofMillis(timeoutMillis))
+                .timeout(Duration.ofMillis(timeoutMillis)).takeUntilOther(shutdown.asMono())
                 .doOnError(error -> log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName()))
                 .onErrorReturn(MultiAuthorizationDecision.indeterminate())
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
+    }
+
+    private <T> Flux<T> streamFailure(Throwable error, T indeterminate) {
+        if (disposed.get()) {
+            return Flux.empty();
+        }
+        log.debug(ERROR_RSOCKET_CONNECTION, error.getClass().getSimpleName());
+        return Flux.concat(Flux.just(indeterminate), Flux.error(error));
     }
 
     private Payload createPayload(String route, byte[] data) {
@@ -324,22 +337,22 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
         return bytes;
     }
 
-    // Routes a freshly connected socket to the cache, unless dispose() has run in
-    // the meantime. A socket that arrives after dispose() is disposed here so an
-    // in-flight connect cannot leak a live connection past shutdown.
     private void cacheOrDisposeIfDisposed(RSocket socket) {
-        if (disposed.get()) {
+        // Publish first so a racing dispose cannot miss the new socket.
+        cachedSocket.set(socket);
+        if (disposed.get() && cachedSocket.compareAndSet(socket, null)) {
             socket.dispose();
-        } else {
-            cachedSocket.set(socket);
         }
     }
 
     /**
-     * Dispose the RSocket connection.
+     * Complete active decision streams, stop retries and close the RSocket connection.
      */
     public void dispose() {
-        disposed.set(true);
+        if (!disposed.compareAndSet(false, true)) {
+            return;
+        }
+        shutdown.tryEmitEmpty();
         connecting.set(null);
         val socket = cachedSocket.getAndSet(null);
         if (socket != null) {

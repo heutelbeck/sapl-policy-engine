@@ -21,6 +21,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.rsocket.RSocket;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
@@ -52,6 +53,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -224,6 +226,22 @@ class RemoteHttpReactivePolicyDecisionPointLogTests {
             assertThat(allLogMessages()).as("Full error body should not appear in log output")
                     .noneMatch(msg -> msg.contains(longBody));
         }
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("Disposing during RSocket backoff completes the stream without further attempts or logs")
+    void whenDisposedDuringBackoffThenRetriesAndLogsStop() {
+        val attempts     = new AtomicInteger();
+        val connect      = Mono.<RSocket>error(new IOException()).doOnSubscribe(ignored -> attempts.incrementAndGet());
+        val pdp          = new ProtobufRemoteReactivePolicyDecisionPoint(connect, 1, 1);
+        val subscription = AuthorizationSubscription.of(SUBJECT, ACTION, RESOURCE);
+
+        StepVerifier.withVirtualTime(() -> pdp.decide(subscription)).expectNext(AuthorizationDecision.INDETERMINATE)
+                .then(logAppender.list::clear).then(pdp::dispose).thenAwait(Duration.ofMillis(10))
+                .then(() -> assertThat(attempts).hasValue(1)).expectComplete().verify(Duration.ofSeconds(2));
+
+        assertThat(logAppender.list).isEmpty();
     }
 
     private static Stream<Arguments> invalidStreams() {
