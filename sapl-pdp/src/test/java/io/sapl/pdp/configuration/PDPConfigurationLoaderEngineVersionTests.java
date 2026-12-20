@@ -22,10 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -55,27 +53,22 @@ class PDPConfigurationLoaderEngineVersionTests {
     @TempDir
     Path directory;
 
-    private enum LoadingPath {
-        DIRECTORY,
-        RESOURCE_CONTENT,
-        BUNDLE
-    }
-
     @MethodSource("acceptedRequirements")
     @DisplayName("Every loading path preserves a declared requirement or its absence")
     @ParameterizedTest(name = "{0} preserves requirement {1}, with null representing a missing field")
-    void whenConfigurationIsLoadedThenEngineRequirementIsPreserved(LoadingPath path, String requirement)
+    void whenConfigurationIsLoadedThenEngineRequirementIsPreserved(ConfigurationLoadingPath path, String requirement)
             throws IOException {
-        val configuration = load(path, jsonWithRequirement(requirement));
+        val configuration = path.load(directory, jsonWithRequirement(requirement));
 
         assertThat(configuration.requiredEngineVersion()).isEqualTo(requirement);
     }
 
-    @EnumSource(LoadingPath.class)
+    @EnumSource(ConfigurationLoadingPath.class)
     @ParameterizedTest(name = "{0} accepts an explicit null requirement")
     @DisplayName("An explicit null requirement is undeclared in every loading path")
-    void whenRequirementIsExplicitlyNullThenLoadingLeavesItUndeclared(LoadingPath path) throws IOException {
-        val configuration = load(path, jsonWithLiteral("null"));
+    void whenRequirementIsExplicitlyNullThenLoadingLeavesItUndeclared(ConfigurationLoadingPath path)
+            throws IOException {
+        val configuration = path.load(directory, jsonWithLiteral("null"));
 
         assertThat(configuration.requiredEngineVersion()).isNull();
     }
@@ -83,19 +76,19 @@ class PDPConfigurationLoaderEngineVersionTests {
     @MethodSource("invalidRanges")
     @ParameterizedTest(name = "{0} rejects malformed requirement {1}")
     @DisplayName("Every loading path reports a configuration error for a malformed version range")
-    void whenRequirementIsMalformedThenLoadingRejectsConfiguration(LoadingPath path, String requirement) {
+    void whenRequirementIsMalformedThenLoadingRejectsConfiguration(ConfigurationLoadingPath path, String requirement) {
         val json = jsonWithRequirement(requirement);
 
-        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class);
+        assertThatThrownBy(() -> path.load(directory, json)).isInstanceOf(PDPConfigurationException.class);
     }
 
     @MethodSource("invalidJsonTypes")
     @ParameterizedTest(name = "{0} rejects requirement JSON value {1}")
     @DisplayName("Every loading path requires an engine requirement to be a string or null")
-    void whenRequirementHasWrongJsonTypeThenLoadingRejectsConfiguration(LoadingPath path, String literal) {
+    void whenRequirementHasWrongJsonTypeThenLoadingRejectsConfiguration(ConfigurationLoadingPath path, String literal) {
         val json = jsonWithLiteral(literal);
 
-        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class)
+        assertThatThrownBy(() -> path.load(directory, json)).isInstanceOf(PDPConfigurationException.class)
                 .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_ENGINE_VERSION_TYPE);
     }
 
@@ -135,7 +128,7 @@ class PDPConfigurationLoaderEngineVersionTests {
     }
 
     private static Stream<Arguments> cases(String... values) {
-        return Arrays.stream(LoadingPath.values())
+        return Arrays.stream(ConfigurationLoadingPath.values())
                 .flatMap(path -> Arrays.stream(values).map(value -> arguments(path, value)));
     }
 
@@ -150,16 +143,5 @@ class PDPConfigurationLoaderEngineVersionTests {
     private static String jsonWithLiteral(String literal) {
         return """
                 { "requiredEngineVersion": %s }""".formatted(literal);
-    }
-
-    private PDPConfiguration load(LoadingPath path, String json) throws IOException {
-        return switch (path) {
-        case DIRECTORY        -> {
-            Files.writeString(directory.resolve("pdp.json"), json);
-            yield PDPConfigurationLoader.loadFromDirectory(directory, "pdp");
-        }
-        case RESOURCE_CONTENT -> PDPConfigurationLoader.loadFromContent(json, Map.of(), "pdp", "resources");
-        case BUNDLE           -> PDPConfigurationLoader.loadFromBundle(json, null, Map.of(), "pdp", "manifest-config");
-        };
     }
 }

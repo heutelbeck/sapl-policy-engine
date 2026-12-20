@@ -22,10 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -49,18 +47,12 @@ class PDPConfigurationLoaderAttributeRepositoryTests {
     @TempDir
     Path directory;
 
-    private enum LoadingPath {
-        DIRECTORY,
-        RESOURCE_CONTENT,
-        BUNDLE
-    }
-
     @MethodSource("choices")
     @ParameterizedTest(name = "{0} reads {1} as {2}")
     @DisplayName("Every loading path preserves a chosen instance, and a missing or null choice stays undeclared")
-    void whenConfigurationIsLoadedThenChoiceIsPreserved(LoadingPath path, String literal, String expected)
+    void whenConfigurationIsLoadedThenChoiceIsPreserved(ConfigurationLoadingPath path, String literal, String expected)
             throws IOException {
-        val configuration = load(path, json(literal));
+        val configuration = path.load(directory, json(literal));
 
         assertThat(configuration.attributeRepository()).isEqualTo(expected);
     }
@@ -68,10 +60,10 @@ class PDPConfigurationLoaderAttributeRepositoryTests {
     @MethodSource("wrongTypes")
     @ParameterizedTest(name = "{0} rejects the JSON value {1}")
     @DisplayName("Every loading path requires the choice to be a string or null")
-    void whenChoiceHasWrongJsonTypeThenLoadingRejectsConfiguration(LoadingPath path, String literal) {
+    void whenChoiceHasWrongJsonTypeThenLoadingRejectsConfiguration(ConfigurationLoadingPath path, String literal) {
         val json = json(literal);
 
-        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class)
+        assertThatThrownBy(() -> path.load(directory, json)).isInstanceOf(PDPConfigurationException.class)
                 .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_ATTRIBUTE_REPOSITORY_TYPE);
     }
 
@@ -91,12 +83,13 @@ class PDPConfigurationLoaderAttributeRepositoryTests {
     }
 
     static Stream<Arguments> choices() {
-        return Arrays.stream(LoadingPath.values()).flatMap(path -> Stream.of(arguments(path, "\"kundea\"", "kundea"),
-                arguments(path, "null", null), arguments(path, null, null)));
+        return Arrays.stream(ConfigurationLoadingPath.values())
+                .flatMap(path -> Stream.of(arguments(path, "\"kundea\"", "kundea"), arguments(path, "null", null),
+                        arguments(path, null, null)));
     }
 
     static Stream<Arguments> wrongTypes() {
-        return Arrays.stream(LoadingPath.values())
+        return Arrays.stream(ConfigurationLoadingPath.values())
                 .flatMap(path -> Stream.of("42", "true", "[]", "{}").map(literal -> arguments(path, literal)));
     }
 
@@ -106,16 +99,5 @@ class PDPConfigurationLoaderAttributeRepositoryTests {
         }
         return """
                 { "attributeRepository": %s }""".formatted(literal);
-    }
-
-    private PDPConfiguration load(LoadingPath path, String json) throws IOException {
-        return switch (path) {
-        case DIRECTORY        -> {
-            Files.writeString(directory.resolve("pdp.json"), json);
-            yield PDPConfigurationLoader.loadFromDirectory(directory, "pdp");
-        }
-        case RESOURCE_CONTENT -> PDPConfigurationLoader.loadFromContent(json, Map.of(), "pdp", "resources");
-        case BUNDLE           -> PDPConfigurationLoader.loadFromBundle(json, null, Map.of(), "pdp", "manifest-config");
-        };
     }
 }

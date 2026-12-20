@@ -19,6 +19,8 @@ package io.sapl.pdp.configuration;
 
 import static io.sapl.pdp.configuration.ConfigurationIds.deriveFromFiles;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
+import static java.lang.Character.MAX_SURROGATE;
+import static java.lang.Character.MIN_SURROGATE;
 import static java.lang.String.format;
 
 import java.io.ByteArrayOutputStream;
@@ -398,6 +400,7 @@ public class PDPConfigurationLoader {
             if (!node.isObject()) {
                 throw new PDPConfigurationException(ERROR_PDP_JSON_EXPECTED_OBJECT);
             }
+            validateJsonStrings(node);
             for (val fieldName : node.propertyNames()) {
                 if (!PDP_JSON_FIELDS.contains(fieldName) && !SECRETS_SECTION.equals(fieldName)) {
                     throw new PDPConfigurationException(ERROR_PDP_JSON_UNKNOWN_FIELD.formatted(fieldName));
@@ -417,6 +420,22 @@ public class PDPConfigurationLoader {
                     parseRequiredEngineVersion(node), parseRequiredExtensions(node), parseAttributeRepository(node));
         } catch (JacksonException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_PARSE_PDP_JSON, e);
+        }
+    }
+
+    private static void validateJsonStrings(JsonNode node) {
+        if (node.isString()) {
+            requireUnicode(node.stringValue());
+        } else if (node.isContainer()) {
+            node.propertyNames().forEach(PDPConfigurationLoader::requireUnicode);
+            node.forEach(PDPConfigurationLoader::validateJsonStrings);
+        }
+    }
+
+    private static void requireUnicode(String text) {
+        // codePoints combines valid pairs, leaving only unpaired surrogates in this range.
+        if (text.codePoints().anyMatch(codePoint -> codePoint >= MIN_SURROGATE && codePoint <= MAX_SURROGATE)) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_PARSE_PDP_JSON);
         }
     }
 

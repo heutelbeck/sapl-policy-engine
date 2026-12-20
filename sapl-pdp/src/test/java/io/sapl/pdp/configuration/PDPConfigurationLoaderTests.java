@@ -28,6 +28,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,6 +61,48 @@ class PDPConfigurationLoaderTests {
 
     @TempDir
     Path tempDir;
+
+    @MethodSource("unpairedSurrogates")
+    @ParameterizedTest(name = "{0} rejects {1}")
+    @DisplayName("An unpaired surrogate rejects pdp.json before extension or version checks")
+    void whenJsonContainsAnUnpairedSurrogateThenRejectConfiguration(ConfigurationLoadingPath path, String json) {
+        assertThatThrownBy(() -> path.load(tempDir, json)).isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_FAILED_TO_PARSE_PDP_JSON);
+    }
+
+    static Stream<Arguments> unpairedSurrogates() {
+        return Arrays.stream(ConfigurationLoadingPath.values()).flatMap(path -> Stream.of("""
+                {"attributeRepository":"\\uD800"}""", """
+                {"attributeRepository":"a\\uDC00b"}""", """
+                {"requiredExtensions":["\\uD800"]}""", """
+                {"requiredExtensions":["\\uDC00"]}""", """
+                {"requiredEngineVersion":"\\uD800"}""", """
+                {"variables":{"\\uDC00":1}}""", """
+                {"variables":{"x":[{"key":"\\uD800"}]}}""", """
+                {"\\uDC00":1}""").map(json -> arguments(path, json)));
+    }
+
+    @EnumSource(ConfigurationLoadingPath.class)
+    @ParameterizedTest(name = "{0} preserves supplementary characters and literal escapes")
+    @DisplayName("Only decoded JSON strings are checked for unpaired surrogates")
+    void whenSurrogatesArePairedThenPreserveTheText(ConfigurationLoadingPath path) throws IOException {
+        val configuration = path.load(tempDir, """
+                {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"},
+                 "attributeRepository":"\\uD836\\uDC00-\\\\uD800"}""");
+        assertThat(configuration.attributeRepository()).isEqualTo("\uD836\uDC00-\\uD800");
+    }
+
+    @ValueSource(strings = { "\uD800", "\uDC00" })
+    @ParameterizedTest(name = "Malformed UTF-16 input {index}")
+    @DisplayName("An unpaired code unit supplied directly in a Java string rejects the configuration")
+    void whenContentContainsAnUnescapedSurrogateThenRejectConfiguration(String surrogate) {
+        val json      = """
+                {"attributeRepository":"%s"}""".formatted(surrogate);
+        val documents = Map.<String, String>of();
+        assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent(json, documents, "audit", "access"))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_FAILED_TO_PARSE_PDP_JSON);
+    }
 
     @Test
     @DisplayName("Identical policies retain all their source file names")

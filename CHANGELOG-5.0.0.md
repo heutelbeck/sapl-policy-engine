@@ -105,7 +105,7 @@
 - Equal numbers have one form. `1E2` and `100.0` are `100`, and `"n=" + 2.50` is `"n=2.5"`.
 - A JSON object with a member twice is rejected wherever SAPL reads JSON, at the APIs of the node, in configurations and in `json.jsonToVal`.
 - Protobuf and the SAPL binary format reject an object with a key twice, and protobuf rejects a value with two fields or another field given twice that is not a list.
-- A JSON text with a surrogate escape without its pair is rejected.
+- JSON strings and member names with an unpaired surrogate are rejected. This includes repository and required extension names in `pdp.json`.
 - Values nest at most 500 deep in every format.
 - `Value.ofJson`, `ValueJsonMarshaller.json` and `ValueJsonMarshaller.fromJsonNode` return one error value for a whole document. `NumberValue` refuses a number outside the value model.
 
