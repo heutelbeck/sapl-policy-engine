@@ -260,8 +260,8 @@ public class GraphQLFunctionLibrary {
     private static final BigInteger LONG_MIN = BigInteger.valueOf(Long.MIN_VALUE);
 
     private static final int BATCHING_SCORE_MULTIPLIER = 5;
-    private static final int DEFAULT_FIELD_WEIGHT      = 1;
     private static final int DEFAULT_MAX_DEPTH         = 100;
+    private static final int MAX_COMPLEXITY_PRECISION  = 1000;
 
     /**
      * Complexity factor applied to query depth. Each level of nesting multiplies
@@ -278,7 +278,10 @@ public class GraphQLFunctionLibrary {
     private static final boolean CACHE_ACCESS_ORDER    = true;
 
     static final String ERROR_CIRCULAR_FRAGMENT            = "Fragment '%s' contains a circular reference.";
+    static final String ERROR_COMPLEXITY_OUT_OF_RANGE      = "The query complexity is outside the SAPL number range.";
     static final String ERROR_FRAGMENT_EXPANSION_TOO_LARGE = "Expanded fragments exceed the maximum size of %s bytes.";
+    static final String ERROR_INVALID_DEPTH                = "The query depth must be a non-negative integer.";
+    static final String ERROR_INVALID_FIELD_WEIGHT         = "The weight for field '%s' must be a non-negative integer.";
     static final String ERROR_MIXED_OPERATION_KINDS        = "All operations in a GraphQL document must be of the same kind.";
     static final String ERROR_NO_OPERATION_FOUND           = "No operation definition found.";
     static final String ERROR_QUERY_PARSE_FAILED           = "Failed to parse GraphQL query: %s";
@@ -492,14 +495,16 @@ public class GraphQLFunctionLibrary {
      * @param fieldWeights
      * object mapping field names to numeric weights
      *
-     * @return Value containing the weighted complexity score
+     * @return the exact weighted complexity or an error for an invalid cost or total
      */
     @Function(docs = """
             ```
             graphql.complexity(OBJECT parsed, OBJECT fieldWeights) -> NUMBER
             ```
 
-            Calculates weighted complexity with custom field weights.
+            Adds the weight of each field occurrence and twice the query depth. A field without a numeric
+            weight counts as 1. Numeric weights and depth must be non-negative integers. The function returns
+            an error for a negative or fractional cost or if the exact total is outside the SAPL number range.
 
             **Example:**
             ```sapl
@@ -511,31 +516,39 @@ public class GraphQLFunctionLibrary {
             {"type": "integer", "minimum": 0}
             """)
     public static Value complexity(ObjectValue parsed, ObjectValue fieldWeights) {
-
-        val fieldsValue = parsed.get(FIELD_FIELDS);
-        val depthValue  = parsed.get(FIELD_DEPTH);
-
-        if (!(fieldsValue instanceof ArrayValue fieldsArray)) {
-            return Value.of(0);
+        if (!(parsed.get(FIELD_FIELDS) instanceof ArrayValue fields)) {
+            return Value.ZERO;
         }
 
-        var fieldComplexity = 0;
+        val depth = parsed.get(FIELD_DEPTH) instanceof NumberValue(var number) ? number : BigDecimal.ONE;
+        if (!isValidCost(depth)) {
+            return Value.error(ERROR_INVALID_DEPTH);
+        }
 
-        for (Value field : fieldsArray) {
-            if (field instanceof TextValue textValue) {
-                val fieldName   = textValue.value();
-                val weightValue = fieldWeights.get(fieldName);
-                val weight      = weightValue instanceof NumberValue numberValue ? numberValue.value().intValue()
-                        : DEFAULT_FIELD_WEIGHT;
-                fieldComplexity += weight;
+        var total = depth.multiply(BigDecimal.valueOf(DEPTH_COMPLEXITY_FACTOR));
+        for (val field : fields) {
+            if (field instanceof TextValue(var name)) {
+                val weight = fieldWeights.get(name) instanceof NumberValue(var number) ? number : BigDecimal.ONE;
+                if (!isValidCost(weight)) {
+                    return Value.error(ERROR_INVALID_FIELD_WEIGHT, name);
+                }
+                total = total.add(weight);
             }
         }
+        // Keep the exact total if removing trailing zeros brings it within the arithmetic limits.
+        if (total.precision() > MAX_COMPLEXITY_PRECISION) {
+            total = total.stripTrailingZeros();
+            if (total.scale() < -NumberValueLimits.MAX_SCALE) {
+                total = total.setScale(-NumberValueLimits.MAX_SCALE);
+            }
+        }
+        return total.precision() > MAX_COMPLEXITY_PRECISION ? Value.error(ERROR_COMPLEXITY_OUT_OF_RANGE)
+                : Value.of(total);
+    }
 
-        val depth           = depthValue instanceof NumberValue depthNumber ? depthNumber.value().intValue() : 1;
-        val depthComplexity = depth * DEPTH_COMPLEXITY_FACTOR;
-        val totalComplexity = fieldComplexity + depthComplexity;
-
-        return Value.of(totalComplexity);
+    private static boolean isValidCost(BigDecimal cost) {
+        return Math.abs((long) cost.scale()) <= NumberValueLimits.MAX_SCALE && cost.signum() >= 0
+                && (cost.scale() <= 0 || cost.stripTrailingZeros().scale() <= 0);
     }
 
     /**
