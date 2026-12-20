@@ -253,7 +253,7 @@ public class TestCommand implements Callable<Integer> {
     }
 
     private static boolean validateThreshold(String name, float value, PrintWriter err) {
-        if (value < 0 || value > 100) {
+        if (!Float.isFinite(value) || value < 0 || value > 100) {
             err.println(ERROR_INVALID_THRESHOLD.formatted(name, value));
             return false;
         }

@@ -22,18 +22,22 @@ import static io.sapl.node.cli.commands.TestCommand.ERROR_NO_POLICIES_FOUND;
 import static io.sapl.node.cli.commands.TestCommand.ERROR_NO_TESTS_FOUND;
 import static io.sapl.node.cli.commands.TestCommand.ERROR_QUALITY_GATE_FAILED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -341,18 +345,25 @@ class TestCommandTests {
             assertThat(out.toString()).contains(metric.getLabel(), "FAIL");
         }
 
-        @EnumSource(CoverageMetric.class)
-        @ParameterizedTest(name = "{0}")
+        static Stream<Arguments> invalidThresholds() {
+            return Arrays.stream(CoverageMetric.values())
+                    .flatMap(metric -> Stream
+                            .of(101.0f, -1.0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+                            .map(value -> arguments(metric, value)));
+        }
+
+        @MethodSource("invalidThresholds")
+        @ParameterizedTest(name = "{0} at {1}")
         @DisplayName("invalid threshold returns exit code 1")
-        void whenInvalidThresholdThenExitCode1(CoverageMetric metric, @TempDir Path tempDir) {
+        void whenInvalidThresholdThenExitCode1(CoverageMetric metric, float threshold, @TempDir Path tempDir) {
             val out      = new StringWriter();
             val err      = new StringWriter();
             val cmd      = newCommand(out, err);
             val option   = "--" + metric.optionName();
-            val exitCode = cmd.execute("--dir", tempDir.toString(), option, "101");
+            val exitCode = cmd.execute("--dir", tempDir.toString(), option, Float.toString(threshold));
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains(ERROR_INVALID_THRESHOLD.formatted(option, 101.0f));
+            assertThat(err.toString()).contains(ERROR_INVALID_THRESHOLD.formatted(option, threshold));
         }
 
         @ValueSource(strings = { "--condition-hit-ratio" })

@@ -188,6 +188,7 @@
 
 ## Fixes and improvements
 
+- `sapl test` rejects `NaN` as a coverage threshold.
 - Attribute commands report malformed Basic credentials with a single error prefix.
 - Local decisions write requested traces and reports to standard error, including in quiet mode.
 - `sapl generate basic` and `apikey` preserve user and PDP IDs in the generated YAML. The API key instructions explain that the server requires both `apiKeyId` and `apiKey`.
