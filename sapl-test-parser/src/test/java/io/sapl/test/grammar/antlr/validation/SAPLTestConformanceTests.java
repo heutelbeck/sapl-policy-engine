@@ -74,9 +74,9 @@ class SAPLTestConformanceTests {
         var count = 0;
         try (val files = Files.list(CORPUS)) {
             for (val file : files.sorted().toList()) {
+                val semantic = CORPUS.relativize(file).toString().startsWith("validation");
                 for (val item : readCases(Files.readString(file))) {
-                    val semantic = file.getFileName().toString().startsWith("validation");
-                    val actual   = report(item.source(), semantic);
+                    val actual = report(item.source(), semantic);
                     assertThat(actual.isEmpty() ? List.of("accepted") : actual).as("%s %s", file, item.title())
                             .containsExactlyElementsOf(item.expected());
                     count++;
