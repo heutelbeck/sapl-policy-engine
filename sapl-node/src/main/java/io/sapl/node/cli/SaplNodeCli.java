@@ -102,14 +102,15 @@ public class SaplNodeCli implements Callable<Integer> {
 
     /**
      * Mutually exclusive verbosity flags. {@code --quiet}/{@code -q}
-     * suppresses everything below ERROR. {@code --verbose}/{@code -v}
+     * keeps errors and requested reports. {@code --verbose}/{@code -v}
      * raises {@code io.sapl} to DEBUG and the rest to INFO. Each
      * subcommand's primary stdout output (decision JSON, report tables)
      * is unaffected by either flag, so {@code sapl decide -q ... | jq}
      * works.
      */
     static class Verbosity {
-        @Option(names = { "-q", "--quiet" }, description = "Only show errors. Subcommand primary output is unaffected.")
+        @Option(names = { "-q",
+                "--quiet" }, description = "Keep errors and requested reports. Command output is unaffected.")
         boolean quiet;
 
         @Option(names = { "-v", "--verbose" }, description = "Enable diagnostic logging (io.sapl=DEBUG, others=INFO).")

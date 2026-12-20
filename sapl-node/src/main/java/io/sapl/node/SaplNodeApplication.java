@@ -142,7 +142,7 @@ public class SaplNodeApplication {
     }
 
     /**
-     * Configures logback to route all log output to stderr at ERROR level.
+     * Routes errors and explicitly requested decision reports to stderr.
      * This prevents CLI commands from polluting stdout, which is reserved
      * for command output (JSON decisions, bundle info, etc.).
      * <p>

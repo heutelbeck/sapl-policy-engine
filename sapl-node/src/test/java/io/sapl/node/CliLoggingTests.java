@@ -39,8 +39,8 @@ class CliLoggingTests {
     }
 
     @Test
-    @DisplayName("configureCliLogging routes all log output to stderr at ERROR level")
-    void whenConfigureCliLoggingThenAllLogOutputGoesToStderrAtErrorLevel() {
+    @DisplayName("The root logger writes errors to standard error")
+    void whenCliLoggingIsConfiguredThenRootLoggerWritesErrorsToStderr() {
         SaplNodeApplication.configureCliLogging();
 
         val context = (LoggerContext) LoggerFactory.getILoggerFactory();

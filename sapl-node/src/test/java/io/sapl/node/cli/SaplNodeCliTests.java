@@ -64,7 +64,7 @@ class SaplNodeCliTests {
 
             assertThat(exitCode).isZero();
             assertThat(out.toString()).contains("bundle").contains("check").contains("decide ").contains("decide-once")
-                    .contains("generate");
+                    .contains("generate", "--quiet", "requested reports");
         }
 
     }
