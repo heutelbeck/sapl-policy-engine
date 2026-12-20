@@ -876,7 +876,8 @@ public class GraphQLFunctionLibrary {
 
             fieldArgs.put(argName, convertGraphQLValueToValue(argValue));
 
-            if (PAGINATION_ARGS_LOWER.contains(argName.toLowerCase()) && argValue instanceof IntValue intValue) {
+            if (PAGINATION_ARGS_LOWER.contains(argName.toLowerCase(Locale.ROOT))
+                    && argValue instanceof IntValue intValue) {
                 metrics.updateMaxPaginationLimit(saturatedLong(intValue.getValue()));
             }
         }

@@ -29,6 +29,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -487,6 +490,22 @@ class GraphQLFunctionLibraryTests {
         val args = parsed.get("ast").get("arguments");
         assertThat(args.has("investigator")).isTrue();
         assertThat(args.get("investigator").get("id").asString()).contains("cthulhu-cultist-42");
+    }
+
+    @ResourceLock(Resources.LOCALE)
+    @ParameterizedTest(name = "Locale {0}")
+    @ValueSource(strings = { "en", "tr-TR" })
+    @DisplayName("Pagination recognizes FIRST regardless of the JVM locale")
+    void whenPaginationArgumentIsUppercaseThenLimitIsLocaleIndependent(String languageTag) {
+        val previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag(languageTag));
+            val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ f(FIRST: 25) }"));
+
+            assertThat(ValueJsonMarshaller.toJsonNode(result).at("/security/maxPaginationLimit").asInt()).isEqualTo(25);
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

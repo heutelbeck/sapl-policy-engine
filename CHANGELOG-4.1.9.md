@@ -4,3 +4,4 @@
 - `graphql.analyzeQuery` and `graphql.validateQuery` now count fields and security metrics at every use of a named fragment. Before, a query could hide a field such as `ssn` from a policy by selecting it in a fragment.
 - `graphql.analyzeQuery` and `graphql.validateQuery` now return `valid=false` when a document mixes queries, mutations or subscriptions. Check `valid` before relying on `operation`.
 - `graphql.complexity` now calculates the exact cost without wrapping. Negative or fractional weights and depths, and totals outside the SAPL number range, return an error.
+- GraphQL pagination limits now recognize argument names such as `FIRST` regardless of the JVM locale.
