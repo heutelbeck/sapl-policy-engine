@@ -25,12 +25,12 @@ import static java.lang.Math.clamp;
 import static java.lang.Math.max;
 import static java.math.BigDecimal.valueOf;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.security.MessageDigest.getInstance;
 import static java.util.Map.entry;
 import static java.util.Objects.requireNonNullElse;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
@@ -301,7 +301,7 @@ public class GraphQLFunctionLibrary {
     static final String ERROR_QUERY_TOO_LARGE              = "Query exceeds maximum size of %s bytes.";
     static final String ERROR_SCHEMA_PARSE_FAILED          = "Schema parsing failed: %s";
     static final String ERROR_SCHEMA_TOO_LARGE             = "Schema exceeds maximum size of %s bytes.";
-    static final String ERROR_SHA256_NOT_AVAILABLE         = "SHA-256 algorithm not available.";
+    static final String ERROR_SHA256_NOT_AVAILABLE         = "The SHA-256 algorithm is not available.";
     static final String ERROR_UNKNOWN_FRAGMENT             = "Fragment '%s' is not defined.";
 
     // JSON field names: common fields
@@ -400,6 +400,7 @@ public class GraphQLFunctionLibrary {
      *
      * @return Value containing parsed query object with all metrics and validation
      * results, or an ErrorValue if the value model cannot hold a number of the query
+     * or SHA-256 is unavailable for the schema cache
      */
     @Function(docs = """
             ```
@@ -422,12 +423,14 @@ public class GraphQLFunctionLibrary {
             return querySizeError();
         }
         try {
-            val document = new Parser().parseDocument(query.value());
-            if (exceedsSizeLimit(schema.value(), MAX_SCHEMA_SIZE_BYTES)) {
+            val document    = new Parser().parseDocument(query.value());
+            val schemaBytes = schema.value().getBytes(UTF_8);
+            if (schemaBytes.length > MAX_SCHEMA_SIZE_BYTES) {
                 return createErrorResult(
                         ERROR_QUERY_PARSE_FAILED.formatted(ERROR_SCHEMA_TOO_LARGE.formatted(MAX_SCHEMA_SIZE_BYTES)));
             }
-            val graphQLSchema = parseSchemaWithCache(schema.value());
+            val cacheKey      = HexFormat.of().formatHex(getInstance("SHA-256").digest(schemaBytes));
+            val graphQLSchema = parseSchemaWithCache(schema.value(), cacheKey);
 
             val result = ObjectValue.builder();
 
@@ -446,6 +449,8 @@ public class GraphQLFunctionLibrary {
 
             return analyzeDocument(document, result);
 
+        } catch (NoSuchAlgorithmException ignored) {
+            return error(ERROR_SHA256_NOT_AVAILABLE);
         } catch (StackOverflowError ignored) {
             // The schema validator follows fragment chains recursively.
             return createErrorResult(ERROR_QUERY_PARSE_FAILED.formatted(ERROR_QUERY_TOO_DEEP));
@@ -1245,18 +1250,7 @@ public class GraphQLFunctionLibrary {
         return createErrorResult(template.formatted(exception.getMessage()));
     }
 
-    /**
-     * Parses a GraphQL schema from a string and creates an executable schema with
-     * caching. Uses SHA-256 hash as cache
-     * key to bound memory usage.
-     *
-     * @param schemaString
-     * the schema definition string
-     *
-     * @return executable GraphQLSchema
-     */
-    private static GraphQLSchema parseSchemaWithCache(String schemaString) {
-        val cacheKey = computeSchemaHash(schemaString);
+    private static GraphQLSchema parseSchemaWithCache(String schemaString, String cacheKey) {
         return SCHEMA_CACHE.computeIfAbsent(cacheKey, key -> {
             val schemaParser           = new SchemaParser();
             val typeDefinitionRegistry = schemaParser.parse(schemaString);
@@ -1264,20 +1258,6 @@ public class GraphQLFunctionLibrary {
             val schemaGenerator        = new SchemaGenerator();
             return schemaGenerator.makeExecutableSchema(typeDefinitionRegistry, runtimeWiring);
         });
-    }
-
-    /**
-     * Computes SHA-256 hash of schema string for use as cache key.
-     */
-    private static String computeSchemaHash(String schemaString) {
-        try {
-            val digest    = MessageDigest.getInstance("SHA-256");
-            val hashBytes = digest.digest(schemaString.getBytes(UTF_8));
-            return HexFormat.of().formatHex(hashBytes);
-        } catch (NoSuchAlgorithmException exception) {
-            // SHA-256 is guaranteed to be available
-            throw new IllegalStateException(ERROR_SHA256_NOT_AVAILABLE, exception);
-        }
     }
 
     private static boolean exceedsSizeLimit(String text, int limit) {
