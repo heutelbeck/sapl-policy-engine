@@ -191,6 +191,7 @@
 - Setting `io.sapl.pdp.remote.enabled=true` in the Spring starter now turns the embedded PDP off. Before, the embedded PDP stayed active and the remote PDP was silently not used unless `io.sapl.pdp.embedded.enabled=false` was set as well.
 - A failed token request no longer reports the identity provider response as a rejection by the PDP.
 - The remote clients reject subscription secrets beyond the value nesting limit before sealing or connecting.
+- When a reader falls behind on a decision stream, the Java RSocket client now slows the PDP server down instead of buffering decisions without bound.
 - The RSocket pool repairs a closed connection on the next request even when another connection is equally busy.
 - An RSocket connection attempt stops when its last waiting caller cancels.
 - Replacing an RSocket connection lets other requests on the old connection finish.

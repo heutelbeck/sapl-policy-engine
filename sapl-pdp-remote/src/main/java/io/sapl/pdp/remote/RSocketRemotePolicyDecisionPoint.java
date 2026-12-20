@@ -109,6 +109,8 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
     private static final String ROUTE_MULTI_DECIDE_ALL      = "multi-decide-all";
     private static final String ROUTE_MULTI_DECIDE_ALL_ONCE = "multi-decide-all-once";
 
+    private static final int STREAM_WINDOW = 32;
+
     static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision ({}).";
     static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision ({}).";
     static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision ({}).";
@@ -189,7 +191,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_DECIDE, connection.format().write(sealed));
-                return connection.socket().requestStream(payload)
+                return requestStream(connection, payload)
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getClass().getSimpleName());
@@ -223,7 +225,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE, connection.format().write(sealed));
-                return connection.socket().requestStream(payload)
+                return requestStream(connection, payload)
                         .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
                         .transform(values -> GroupResponses.verify(sealed, values));
             } catch (IOException e) {
@@ -243,7 +245,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return stream(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL, connection.format().write(sealed));
-                return connection.socket().requestStream(payload).map(answer -> GroupResponses.checkBundle(sealed,
+                return requestStream(connection, payload).map(answer -> GroupResponses.checkBundle(sealed,
                         decodeMultiAuthorizationDecision(connection.format(), answer)));
             } catch (IOException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getClass().getSimpleName());
@@ -307,6 +309,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      */
     public static Builder builder() {
         return new Builder();
+    }
+
+    private static Flux<Payload> requestStream(Connection connection, Payload payload) {
+        return connection.socket().requestStream(payload).limitRate(STREAM_WINDOW, STREAM_WINDOW / 2)
+                .doOnDiscard(Payload.class, Payload::release);
     }
 
     private <T> Flux<T> stream(Function<Connection, Flux<T>> open, Supplier<T> fallback) {
