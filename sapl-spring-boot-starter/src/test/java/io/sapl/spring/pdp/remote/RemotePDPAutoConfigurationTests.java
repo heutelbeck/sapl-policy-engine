@@ -62,6 +62,10 @@ class RemotePDPAutoConfigurationTests {
     private static final String RSOCKET_PORT   = "io.sapl.pdp.remote.port=7000";
     private static final String SOCKET_PATH    = "io.sapl.pdp.remote.socket-path=/tmp/sapl-pdp.sock";
     private static final String BEARER_TOKEN   = "io.sapl.pdp.remote.bearerToken=anApiKey";
+    private static final String TLS            = "io.sapl.pdp.remote.tls=true";
+    private static final String OAUTH2         = "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp";
+    private static final String KEY            = "io.sapl.pdp.remote.key=aKey";
+    private static final String SECRET         = "io.sapl.pdp.remote.secret=aSecret";
     private static final String NO_TLS         = "io.sapl.pdp.remote.tls=false";
     private static final String ALLOW_INSECURE = "io.sapl.pdp.remote.allow-insecure-transport=true";
 
@@ -83,32 +87,26 @@ class RemotePDPAutoConfigurationTests {
     static Stream<Arguments> validConfigurations() {
         return Stream.of(
                 arguments("http basic", RemoteHttpReactivePolicyDecisionPoint.class, false,
-                        new String[] { HTTP, HTTPS_HOST, "io.sapl.pdp.remote.key=aKey",
-                                "io.sapl.pdp.remote.secret=aSecret", ENABLED }),
+                        new String[] { HTTP, HTTPS_HOST, KEY, SECRET, ENABLED }),
                 arguments("http api key", RemoteHttpReactivePolicyDecisionPoint.class, false,
                         new String[] { HTTP, ENABLED, HTTPS_HOST, BEARER_TOKEN }),
                 arguments("http ignoring certificates", RemoteHttpReactivePolicyDecisionPoint.class, false,
-                        new String[] { HTTP, ENABLED, HTTPS_HOST, "io.sapl.pdp.remote.key=aKey",
-                                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.ignoreCertificates=true" }),
+                        new String[] { HTTP, ENABLED, HTTPS_HOST, KEY, SECRET,
+                                "io.sapl.pdp.remote.ignoreCertificates=true" }),
                 arguments("rsocket basic", RSocketRemotePolicyDecisionPoint.class, false,
-                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, "io.sapl.pdp.remote.key=aKey",
-                                "io.sapl.pdp.remote.secret=aSecret" }),
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, KEY, SECRET }),
                 arguments("rsocket tls", RSocketRemotePolicyDecisionPoint.class, false,
-                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN,
-                                "io.sapl.pdp.remote.tls=true" }),
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, TLS }),
                 arguments("rsocket ignoring certificates", RSocketRemotePolicyDecisionPoint.class, false,
                         new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN,
                                 "io.sapl.pdp.remote.ignoreCertificates=true" }),
                 arguments("http oauth2 with registration bean", RemoteHttpReactivePolicyDecisionPoint.class, true,
-                        new String[] { HTTP, ENABLED, HTTPS_HOST,
-                                "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp" }),
+                        new String[] { HTTP, ENABLED, HTTPS_HOST, OAUTH2 }),
                 arguments("rsocket oauth2 with registration bean", RSocketRemotePolicyDecisionPoint.class, true,
-                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
-                                "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp" }),
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, OAUTH2 }),
                 arguments("http credentials over plaintext explicitly allowed",
-                        RemoteHttpReactivePolicyDecisionPoint.class, false,
-                        new String[] { HTTP, ENABLED, "io.sapl.pdp.remote.host=http://localhost:8080",
-                                "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret", ALLOW_INSECURE }));
+                        RemoteHttpReactivePolicyDecisionPoint.class, false, new String[] { HTTP, ENABLED,
+                                "io.sapl.pdp.remote.host=http://localhost:8080", KEY, SECRET, ALLOW_INSECURE }));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -144,8 +142,7 @@ class RemotePDPAutoConfigurationTests {
                 arguments("plaintext TCP requires an explicit opt-in", false,
                         new String[] { RSOCKET, RSOCKET_HOST, NO_TLS, ALLOW_INSECURE }),
                 arguments("a Unix domain socket defaults to plaintext", false, new String[] { RSOCKET, SOCKET_PATH }),
-                arguments("a Unix domain socket accepts TLS", true,
-                        new String[] { RSOCKET, SOCKET_PATH, "io.sapl.pdp.remote.tls=true" }),
+                arguments("a Unix domain socket accepts TLS", true, new String[] { RSOCKET, SOCKET_PATH, TLS }),
                 arguments("a Unix domain socket accepts explicit plaintext", false,
                         new String[] { RSOCKET, SOCKET_PATH, NO_TLS }));
     }
@@ -154,11 +151,12 @@ class RemotePDPAutoConfigurationTests {
     @ParameterizedTest(name = "{0}")
     @DisplayName("RSocket uses the TLS setting or the default for the endpoint")
     void whenRSocketIsConfiguredThenTlsMatchesTheEndpoint(String description, boolean tls, String[] properties) {
-        contextRunner.withPropertyValues(ENABLED, BEARER_TOKEN).withPropertyValues(properties).run(context -> {
-            assertThat(context).hasNotFailed().getBean(ReactivePolicyDecisionPoint.class).extracting(CLIENT)
-                    .isInstanceOf(RSocketRemotePolicyDecisionPoint.class);
-            assertThat(context.getBean(RemotePDPProperties.class).useRSocketTls()).isEqualTo(tls);
-        });
+        contextRunner.withPropertyValues(ENABLED, BEARER_TOKEN).withPropertyValues(properties)
+                .run(context -> assertThat(context).hasNotFailed()
+                        .satisfies(app -> assertThat(app.getBean(RemotePDPProperties.class).useRSocketTls())
+                                .isEqualTo(tls))
+                        .getBean(ReactivePolicyDecisionPoint.class).extracting(CLIENT)
+                        .isInstanceOf(RSocketRemotePolicyDecisionPoint.class));
     }
 
     @Test
@@ -190,8 +188,7 @@ class RemotePDPAutoConfigurationTests {
 
     static Stream<Arguments> remoteTimings() {
         val http    = List.of(HTTP, ENABLED, HTTPS_HOST, BEARER_TOKEN);
-        val rsocket = List.of(RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN,
-                "io.sapl.pdp.remote.tls=true");
+        val rsocket = List.of(RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, TLS);
         return Stream.of(arguments("http", http, 250, 30_000), arguments("http", http, 61_000, 90_000),
                 arguments("rsocket", rsocket, 250, 30_000));
     }
@@ -212,12 +209,11 @@ class RemotePDPAutoConfigurationTests {
     static Stream<Arguments> rejectedConfigurations() {
         return Stream.of(
                 arguments("http credentials over plaintext not allowed",
-                        new String[] { HTTP, ENABLED, "io.sapl.pdp.remote.host=http://localhost:8080",
-                                "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret" }),
+                        new String[] { HTTP, ENABLED, "io.sapl.pdp.remote.host=http://localhost:8080", KEY, SECRET }),
                 arguments("rsocket credentials without tls not allowed",
                         new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, NO_TLS }),
-                arguments("oauth2 registration id set but no repository bean", new String[] { HTTP, ENABLED, HTTPS_HOST,
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp" }));
+                arguments("oauth2 registration id set but no repository bean",
+                        new String[] { HTTP, ENABLED, HTTPS_HOST, OAUTH2 }));
     }
 
     @ParameterizedTest(name = "{0}")

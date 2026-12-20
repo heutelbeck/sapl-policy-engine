@@ -69,9 +69,16 @@ class RemotePDPPropertiesValidationTests {
                         new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, TLS, OAUTH2 }),
                 arguments("http credentials over plaintext with allow insecure",
                         new String[] { HTTP, PLAIN_HOST, KEY, SECRET, ALLOW_INSECURE }),
+                arguments("http with minimum retry and timeout settings", minimumTimings(HTTP, HTTPS_HOST)),
+                arguments("rsocket with minimum retry and timeout settings", minimumTimings(RSOCKET, RSOCKET_HOST)),
                 arguments("rsocket with default tls", new String[] { RSOCKET, RSOCKET_HOST, BEARER_TOKEN }),
                 arguments("rsocket credentials without tls but allow insecure",
                         new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, NO_TLS, ALLOW_INSECURE }));
+    }
+
+    private static String[] minimumTimings(String transport, String host) {
+        return new String[] { transport, host, BEARER_TOKEN, TLS, "io.sapl.pdp.remote.first-backoff=1ms",
+                "io.sapl.pdp.remote.max-backoff=1ms", "io.sapl.pdp.remote.timeout=1ms" };
     }
 
     @ParameterizedTest(name = "{0}")
@@ -154,15 +161,6 @@ class RemotePDPPropertiesValidationTests {
     @DisplayName("the rsocket transport refuses an unknown payload format and a pool without connections")
     void whenRSocketFormatOrPoolIsInvalidThenConfigurationFails(String property) {
         rsocket(property).run(context -> assertThat(context).hasFailed());
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { HTTP, RSOCKET })
-    @DisplayName("a backoff set in both bounds and a timeout are accepted on either transport")
-    void whenBackoffAndTimeoutAreValidThenConfigurationIsAccepted(String transport) {
-        contextRunner.withPropertyValues(transport, HTTP.equals(transport) ? HTTPS_HOST : RSOCKET_HOST, BEARER_TOKEN,
-                TLS, "io.sapl.pdp.remote.first-backoff=1ms", "io.sapl.pdp.remote.max-backoff=1ms",
-                "io.sapl.pdp.remote.timeout=1ms").run(context -> assertThat(context).hasNotFailed());
     }
 
     static Stream<Arguments> invalidTimings() {
