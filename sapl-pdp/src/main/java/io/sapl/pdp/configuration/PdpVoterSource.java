@@ -340,7 +340,9 @@ public class PdpVoterSource implements AutoCloseable {
      * {@code RETAIN_LAST_GOOD} is the config-update mode (the runtime is unchanged,
      * so the last-good voter can keep serving). {@code FAIL_CLOSED} is the
      * plugin-swap mode (the runtime changed, so the last-good voter is bound to a
-     * retired bundle and cannot be retained).
+     * retired bundle and cannot be retained). In that mode an unexpected failure,
+     * also an {@link Error}, is recorded for the PDP id and not rethrown, so that
+     * the other PDP ids still follow the plugin change.
      */
     private enum OnCompileError {
         RETAIN_LAST_GOOD,
@@ -367,14 +369,11 @@ public class PdpVoterSource implements AutoCloseable {
                 commitExtensions(pdpId, pdpConfiguration);
                 retainedConfigurations.put(pdpId, new RetainedConfiguration(pdpConfiguration, true));
             }
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             recordUnexpectedFailure(pdpConfiguration, onCompileError, plugins, previous, failure);
             if (onCompileError == OnCompileError.RETAIN_LAST_GOOD) {
                 throw failure;
             }
-        } catch (Error failure) {
-            recordUnexpectedFailure(pdpConfiguration, onCompileError, plugins, previous, failure);
-            throw failure;
         }
     }
 
@@ -421,13 +420,14 @@ public class PdpVoterSource implements AutoCloseable {
         val reason   = ERROR_CONFIGURATION_REJECTED.formatted(configuration.configurationId(), pdpId,
                 ERROR_UNEXPECTED_CONFIGURATION_FAILURE.formatted(exceptionDetail(failure)));
         val lastGood = previous.configuration().orElse(null);
+        val now      = failureTimestamp(pdpId);
         if (failure instanceof RuntimeException && onCompileError == OnCompileError.RETAIN_LAST_GOOD
                 && hasLastGood(previous.status().state()) && lastGood != null && lastGood.plugins() == plugins) {
             val voterChanged = getCurrentConfiguration(pdpId).orElse(null) != lastGood;
             getConfigRef(pdpId).set(previous.configuration());
             val status = previous.status();
             getStatusRef(pdpId).set(new PdpStatus(PdpState.STALE, status.configurationId(), status.combiningAlgorithm(),
-                    status.documentCount(), status.lastSuccessfulLoad(), null, reason));
+                    status.documentCount(), status.lastSuccessfulLoad(), now, reason));
             if (previous.generation() == null) {
                 servedGeneration.remove(pdpId);
             } else {
@@ -438,11 +438,15 @@ public class PdpVoterSource implements AutoCloseable {
             }
         } else {
             getStatusRef(pdpId).set(
-                    new PdpStatus(PdpState.ERROR, null, null, 0, previous.status().lastSuccessfulLoad(), null, reason));
+                    new PdpStatus(PdpState.ERROR, null, null, 0, previous.status().lastSuccessfulLoad(), now, reason));
             val error = new SaplCompilerException(reason, failure);
             publishVoter(pdpId, PdpCompiler.createErrorVoter(configuration, error, plugins));
         }
-        log.warn("{}", reason, failure);
+        if (failure instanceof Error) {
+            log.error("{}", reason, failure);
+        } else {
+            log.warn("{}", reason, failure);
+        }
     }
 
     private void handleCompileFailure(PDPConfiguration pdpConfiguration, OnCompileError onCompileError,
@@ -622,6 +626,16 @@ public class PdpVoterSource implements AutoCloseable {
         try {
             return clock.instant();
         } catch (RuntimeException e) {
+            log.warn(WARN_STATUS_TIMESTAMP_UNAVAILABLE, pdpId, e);
+            return null;
+        }
+    }
+
+    /** A clock that fails fatally must not keep an unexpected failure from being recorded. */
+    private @Nullable Instant failureTimestamp(String pdpId) {
+        try {
+            return statusTimestamp(pdpId);
+        } catch (Error e) {
             log.warn(WARN_STATUS_TIMESTAMP_UNAVAILABLE, pdpId, e);
             return null;
         }

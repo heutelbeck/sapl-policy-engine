@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration;
 
+import static com.github.valfirst.slf4jtest.LoggingEvent.error;
 import static com.github.valfirst.slf4jtest.LoggingEvent.warn;
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,6 +69,7 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.compiler.pdp.CompiledPdp;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
@@ -84,8 +86,9 @@ import lombok.val;
 @DisplayName("Configuration failures preserve a usable status and explain recovery and cleanup")
 class PdpVoterSourceFailureRecoveryTests {
 
-    private static final String  PDP_ID = "orders";
-    private static final Instant NOW    = Instant.parse("2026-10-31T12:00:00Z");
+    private static final String       PDP_ID  = "orders";
+    private static final List<String> PDP_IDS = List.of(PDP_ID, "billing", "shipping");
+    private static final Instant      NOW     = Instant.parse("2026-10-31T12:00:00Z");
 
     @Mock
     private Clock               clock;
@@ -135,7 +138,7 @@ class PdpVoterSourceFailureRecoveryTests {
             assertSoftly(softly -> {
                 softly.assertThat(failedStatus).hasValueSatisfying(status -> {
                     softly.assertThat(status.state()).isEqualTo(previous ? PdpState.STALE : PdpState.ERROR);
-                    softly.assertThat(status.lastFailedLoad()).isNull();
+                    softly.assertThat(status.lastFailedLoad()).isEqualTo(NOW);
                     softly.assertThat(status.lastError()).contains("replacement", PDP_ID, "IllegalStateException",
                             failure.getMessage());
                 });
@@ -203,6 +206,55 @@ class PdpVoterSourceFailureRecoveryTests {
             events.publish(plugins());
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state);
             assertThat(decision(source)).isEqualTo(Decision.PERMIT);
+        }
+    }
+
+    static Stream<String> pdpIds() {
+        return PDP_IDS.stream();
+    }
+
+    @MethodSource("pdpIds")
+    @ParameterizedTest(name = "PDP id failing fatally: {0}")
+    @DisplayName("A fatal failure of one PDP id during a plugin change fails only that PDP id closed")
+    void whenOnePdpIdFailsFatallyDuringPluginChangeThenOnlyThatPdpIdFailsClosed(String failingPdpId) {
+        when(clock.instant()).thenReturn(NOW);
+        val events  = new MutablePluginsSource(plugins());
+        val failure = new NoClassDefFoundError("The plugin class is missing.");
+        val failing = spy(configuration(failingPdpId, "active", false));
+        try (val source = source(events)) {
+            for (val pdpId : PDP_IDS) {
+                source.loadConfiguration(pdpId.equals(failingPdpId) ? failing : configuration(pdpId, "active", false));
+            }
+            doThrow(failure).doCallRealMethod().when(failing).data();
+            val replacement = plugins();
+
+            assertThatCode(() -> events.publish(replacement)).doesNotThrowAnyException();
+
+            val detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            val reason = PdpVoterSource.ERROR_CONFIGURATION_REJECTED.formatted("active", failingPdpId,
+                    PdpVoterSource.ERROR_UNEXPECTED_CONFIGURATION_FAILURE.formatted(detail));
+            assertSoftly(softly -> {
+                for (val pdpId : PDP_IDS) {
+                    val status = source.getPdpStatus(pdpId);
+                    if (pdpId.equals(failingPdpId)) {
+                        softly.assertThat(status).get().returns(PdpState.ERROR, PdpStatus::state)
+                                .returns(NOW, PdpStatus::lastFailedLoad).returns(reason, PdpStatus::lastError);
+                        softly.assertThat(decision(source, pdpId)).isEqualTo(Decision.INDETERMINATE);
+                    } else {
+                        softly.assertThat(status).get().returns(PdpState.LOADED, PdpStatus::state);
+                        softly.assertThat(source.getCurrentConfiguration(pdpId)).get().extracting(CompiledPdp::plugins)
+                                .isSameAs(replacement);
+                        softly.assertThat(decision(source, pdpId)).isEqualTo(Decision.PERMIT);
+                    }
+                }
+                softly.assertThat(getTestLogger(PdpVoterSource.class).getLoggingEvents())
+                        .filteredOn(event -> event.getThrowable().isPresent())
+                        .containsExactly(error(failure, "{}", reason));
+                softly.assertThat(getTestLogger(ConfigurationUpdateQueue.class).getLoggingEvents()).isEmpty();
+            });
+            events.publish(plugins());
+            assertThat(source.getPdpStatus(failingPdpId)).get().returns(PdpState.LOADED, PdpStatus::state);
+            assertThat(decision(source, failingPdpId)).isEqualTo(Decision.PERMIT);
         }
     }
 
@@ -409,9 +461,13 @@ class PdpVoterSourceFailureRecoveryTests {
     }
 
     private Decision decision(PdpVoterSource source) {
+        return decision(source, PDP_ID);
+    }
+
+    private Decision decision(PdpVoterSource source, String pdpId) {
         val pdp = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
                 new ThreadLocalRandomIdFactory());
-        return pdp.decideOnce(AuthorizationSubscription.of("alice", "read", "archive"), PDP_ID).decision();
+        return pdp.decideOnce(AuthorizationSubscription.of("alice", "read", "archive"), pdpId).decision();
     }
 
     private static void assertOriginalCause(Throwable failure, String... details) {
@@ -425,7 +481,11 @@ class PdpVoterSourceFailureRecoveryTests {
     }
 
     private static PDPConfiguration configuration(String id, boolean deny) {
-        return new PDPConfiguration(PDP_ID, id, CombiningAlgorithm.DEFAULT, List.of(deny ? """
+        return configuration(PDP_ID, id, deny);
+    }
+
+    private static PDPConfiguration configuration(String pdpId, String id, boolean deny) {
+        return new PDPConfiguration(pdpId, id, CombiningAlgorithm.DEFAULT, List.of(deny ? """
                 policy "access" deny""" : """
                 policy "access" permit"""), new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT))
                 .withExtensions(Map.of("upstreams", Value.of(id)), Map.of());
