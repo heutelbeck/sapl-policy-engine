@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -100,15 +101,9 @@ class PdpVoterSourceFailureRecoveryTests {
     @ParameterizedTest(name = "Previous configuration: {0}")
     @DisplayName("An unexpected publication failure records rejection and a later retry commits matching extensions")
     void whenLoadThrowsUnexpectedlyThenStatusAndLaterExtensionsMatchPolicies(boolean previous) {
+        when(clock.instant()).thenReturn(NOW);
         val events  = new MutablePluginsSource(plugins());
-        val armed   = new AtomicBoolean();
-        val failure = new IllegalStateException("Clock contract violation");
-        when(clock.instant()).thenAnswer(ignored -> {
-            if (armed.get()) {
-                throw failure;
-            }
-            return NOW;
-        });
+        val failure = new IllegalStateException("Configuration data is unavailable.");
         try (val source = source(events)) {
             val commits = new ArrayList<PDPConfiguration>();
             doAnswer(invocation -> {
@@ -119,14 +114,13 @@ class PdpVoterSourceFailureRecoveryTests {
                 source.loadConfiguration(configuration("active", false));
             }
             val original    = source.getCurrentConfiguration(PDP_ID);
-            val replacement = configuration("replacement", true);
-            armed.set(true);
+            val replacement = spy(configuration("replacement", true));
+            doThrow(failure).doCallRealMethod().when(replacement).data();
 
             assertThatThrownBy(() -> source.loadConfiguration(replacement)).isSameAs(failure);
 
             val failedStatus = source.getPdpStatus(PDP_ID);
             val failedVoter  = source.getCurrentConfiguration(PDP_ID);
-            armed.set(false);
 
             events.publish(plugins());
 
@@ -137,7 +131,7 @@ class PdpVoterSourceFailureRecoveryTests {
                     softly.assertThat(status.state()).isEqualTo(previous ? PdpState.STALE : PdpState.ERROR);
                     softly.assertThat(status.lastFailedLoad()).isNull();
                     softly.assertThat(status.lastError()).contains("replacement", PDP_ID, "IllegalStateException",
-                            "Clock contract violation");
+                            failure.getMessage());
                 });
                 if (previous) {
                     softly.assertThat(failedVoter).containsSame(original.orElseThrow());
@@ -184,28 +178,22 @@ class PdpVoterSourceFailureRecoveryTests {
     @Test
     @DisplayName("Unexpected migration failure fails closed and a later plugin update can recover")
     void whenMigrationThrowsUnexpectedlyThenRetiredVoterCannotKeepServing() {
+        when(clock.instant()).thenReturn(NOW);
         val events  = new MutablePluginsSource(plugins());
-        val armed   = new AtomicBoolean();
-        val failure = new IllegalStateException("Clock contract violation");
-        when(clock.instant()).thenAnswer(ignored -> {
-            if (armed.get()) {
-                throw failure;
-            }
-            return NOW;
-        });
+        val failure = new IllegalStateException("Configuration data is unavailable.");
         try (val source = source(events)) {
-            source.loadConfiguration(configuration("active", false));
-            armed.set(true);
+            val active = spy(configuration("active", false));
+            source.loadConfiguration(active);
+            doThrow(failure).doCallRealMethod().when(active).data();
             val replacement = plugins();
 
             assertThatCode(() -> events.publish(replacement)).doesNotThrowAnyException();
 
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.ERROR, PdpStatus::state)
                     .satisfies(status -> assertThat(status.lastError()).contains("active", PDP_ID,
-                            "IllegalStateException", "Clock contract violation"));
+                            "IllegalStateException", failure.getMessage()));
             assertThat(decision(source)).isEqualTo(Decision.INDETERMINATE);
             assertOriginalCause(failure, "active", PDP_ID, "IllegalStateException");
-            armed.set(false);
             events.publish(plugins());
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state);
             assertThat(decision(source)).isEqualTo(Decision.PERMIT);

@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -78,8 +80,6 @@ class PdpVoterSourceQueuedUpdatesTests {
 
     @Mock
     private ExtensionsProcessor host;
-    @Mock
-    private Clock               clock;
 
     @ValueSource(booleans = { false, true })
     @ParameterizedTest(name = "Initial subscription delivery: {0}")
@@ -306,23 +306,16 @@ class PdpVoterSourceQueuedUpdatesTests {
     @Test
     @DisplayName("An unexpected failure in a queued load cannot strand the next queued configuration")
     void whenQueuedLoadFailsUnexpectedlyThenLaterQueuedLoadStillCompletes() {
-        val events       = new MutablePluginsSource(plugins());
-        val failureArmed = new AtomicBoolean();
-        when(host.prepare(anyString(), any(PDPConfiguration.class))).thenAnswer(invocation -> {
-            failureArmed.set("failed".equals(invocation.getArgument(1, PDPConfiguration.class).configurationId()));
-            return new Accepted();
-        });
+        val events         = new MutablePluginsSource(plugins());
+        val failed         = spy(configuration("failed"));
         val failureReached = new AtomicBoolean();
-        when(clock.instant()).thenAnswer(ignored -> {
-            if (failureArmed.get()) {
-                failureReached.set(true);
-                throw new IllegalStateException("Clock contract violation");
-            }
-            return NOW;
-        });
-        try (val source = new PdpVoterSource(events, clock, host, null)) {
+        doAnswer(ignored -> {
+            failureReached.set(true);
+            throw new IllegalStateException("Configuration data is unavailable.");
+        }).when(failed).data();
+        try (val source = source(events)) {
             source.subscribeToUpdates(PDP_ID, onceForOriginal(() -> {
-                source.loadConfiguration(configuration("failed"));
+                source.loadConfiguration(failed);
                 source.loadConfiguration(configuration("replacement"));
             }));
             val original = configuration("original");
@@ -337,22 +330,11 @@ class PdpVoterSourceQueuedUpdatesTests {
     @Test
     @DisplayName("An unexpected load failure reaches its caller unchanged and does not block a later load")
     void whenTopLevelLoadFailsThenOriginalExceptionReachesCallerAndLaterLoadSucceeds() {
-        val events       = new MutablePluginsSource(plugins());
-        val failureArmed = new AtomicBoolean();
-        when(host.prepare(anyString(), any(PDPConfiguration.class))).thenAnswer(invocation -> {
-            failureArmed.set("original".equals(invocation.getArgument(1, PDPConfiguration.class).configurationId()));
-            return new Accepted();
-        });
-        val failure = new IllegalStateException("Clock contract violation");
-        when(clock.instant()).thenAnswer(ignored -> {
-            if (failureArmed.get()) {
-                throw failure;
-            }
-            return NOW;
-        });
-        try (val source = new PdpVoterSource(events, clock, host, null)) {
-            val original = configuration("original");
-
+        val events   = new MutablePluginsSource(plugins());
+        val original = spy(configuration("original"));
+        val failure  = new IllegalStateException("Configuration data is unavailable.");
+        doThrow(failure).when(original).data();
+        try (val source = source(events)) {
             assertThatThrownBy(() -> source.loadConfiguration(original)).isSameAs(failure);
 
             source.loadConfiguration(configuration("replacement"));

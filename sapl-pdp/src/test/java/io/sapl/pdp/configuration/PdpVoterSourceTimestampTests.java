@@ -17,9 +17,11 @@
  */
 package io.sapl.pdp.configuration;
 
+import static com.github.valfirst.slf4jtest.LoggingEvent.warn;
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -27,13 +29,15 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -76,12 +80,17 @@ class PdpVoterSourceTimestampTests {
         getTestLogger(PdpVoterSource.class).clear();
     }
 
-    @ValueSource(booleans = { false, true })
-    @ParameterizedTest(name = "Previous configuration: {0}")
+    static Stream<Arguments> clockFailures() {
+        val message = "The clock is unavailable.";
+        return Stream.of(false, true).flatMap(previous -> Stream.of(arguments(previous, new DateTimeException(message)),
+                arguments(previous, new IllegalStateException(message))));
+    }
+
+    @MethodSource("clockFailures")
+    @ParameterizedTest(name = "Previous configuration {0}, clock failure {1}")
     @DisplayName("A valid configuration becomes active without an available status timestamp")
-    void whenSuccessTimestampIsUnavailableThenConfigurationIsLoaded(boolean previous) {
-        try (val source = source(previous)) {
-            val failure     = failClock();
+    void whenSuccessTimestampIsUnavailableThenConfigurationIsLoaded(boolean previous, RuntimeException failure) {
+        try (val source = source(previous, failure)) {
             val replacement = configuration("replacement", DENY_POLICY);
 
             assertThatCode(() -> source.loadConfiguration(replacement)).doesNotThrowAnyException();
@@ -96,13 +105,12 @@ class PdpVoterSourceTimestampTests {
         }
     }
 
-    @ValueSource(booleans = { false, true })
-    @ParameterizedTest(name = "Previous configuration: {0}")
+    @MethodSource("clockFailures")
+    @ParameterizedTest(name = "Previous configuration {0}, clock failure {1}")
     @DisplayName("A compilation failure retains its cause when the failure timestamp is unavailable")
-    void whenCompilationFailureTimestampIsUnavailableThenFailureIsRecorded(boolean previous) {
-        try (val source = source(previous)) {
+    void whenCompilationFailureTimestampIsUnavailableThenFailureIsRecorded(boolean previous, RuntimeException failure) {
+        try (val source = source(previous, failure)) {
             val original = source.getCurrentConfiguration(PDP_ID);
-            val failure  = failClock();
             val rejected = configuration("rejected", "not a SAPL document");
 
             assertThatCode(() -> source.loadConfiguration(rejected)).doesNotThrowAnyException();
@@ -120,13 +128,12 @@ class PdpVoterSourceTimestampTests {
         }
     }
 
-    @ValueSource(booleans = { false, true })
-    @ParameterizedTest(name = "Previous configuration: {0}")
+    @MethodSource("clockFailures")
+    @ParameterizedTest(name = "Previous configuration {0}, clock failure {1}")
     @DisplayName("A source rejection retains its cause when the failure timestamp is unavailable")
-    void whenSourceRejectionTimestampIsUnavailableThenFailureIsRecorded(boolean previous) {
-        try (val source = source(previous)) {
+    void whenSourceRejectionTimestampIsUnavailableThenFailureIsRecorded(boolean previous, RuntimeException failure) {
+        try (val source = source(previous, failure)) {
             val original = source.getCurrentConfiguration(PDP_ID);
-            val failure  = failClock();
             val reason   = "Invalid configuration signature.";
             val event    = new ConfigurationError(PDP_ID, reason);
 
@@ -140,17 +147,16 @@ class PdpVoterSourceTimestampTests {
         }
     }
 
-    @ValueSource(booleans = { false, true })
-    @ParameterizedTest(name = "Previous configuration: {0}")
+    @MethodSource("clockFailures")
+    @ParameterizedTest(name = "Previous configuration {0}, clock failure {1}")
     @DisplayName("An expired configuration stops serving even when its failure timestamp is unavailable")
-    void whenExpirationTimestampIsUnavailableThenPdpFailsClosed(boolean previous) {
-        try (val source = source(previous)) {
+    void whenExpirationTimestampIsUnavailableThenPdpFailsClosed(boolean previous, RuntimeException failure) {
+        try (val source = source(previous, failure)) {
             val updates = new ArrayList<PdpUpdateEvent>();
             source.subscribeToUpdates(PDP_ID, updates::add);
             updates.clear();
-            val failure = failClock();
-            val reason  = "Configuration freshness limit exceeded.";
-            val event   = new ConfigurationExpired(PDP_ID, reason);
+            val reason = "Configuration freshness limit exceeded.";
+            val event  = new ConfigurationExpired(PDP_ID, reason);
 
             assertThatCode(() -> source.handle(event)).doesNotThrowAnyException();
 
@@ -165,20 +171,15 @@ class PdpVoterSourceTimestampTests {
         }
     }
 
-    private PdpVoterSource source(boolean previous) {
+    private PdpVoterSource source(boolean previous, RuntimeException failure) {
         val plugins = new StaticPluginsSource(new PluginsBundle(new DefaultFunctionBroker()));
         val source  = new PdpVoterSource(plugins, clock, null);
         if (previous) {
             when(clock.instant()).thenReturn(NOW);
             source.loadConfiguration(configuration("active", PERMIT_POLICY));
         }
-        return source;
-    }
-
-    private DateTimeException failClock() {
-        val failure = new DateTimeException("Clock unavailable while recording configuration status");
         when(clock.instant()).thenThrow(failure);
-        return failure;
+        return source;
     }
 
     private void assertFailureStatus(PdpVoterSource source, boolean previous) {
@@ -195,12 +196,10 @@ class PdpVoterSourceTimestampTests {
         assertThat(pdp.decideOnce(subscription, PDP_ID).decision()).isEqualTo(expected);
     }
 
-    private static void assertTimestampWarning(DateTimeException failure) {
+    private static void assertTimestampWarning(RuntimeException failure) {
         assertThat(getTestLogger(PdpVoterSource.class).getLoggingEvents())
-                .filteredOn(event -> event.getThrowable().isPresent()).singleElement().satisfies(event -> {
-                    assertThat(event.getThrowable()).containsSame(failure);
-                    assertThat(event.getFormattedMessage()).contains(PDP_ID, "without a timestamp");
-                });
+                .filteredOn(event -> event.getThrowable().isPresent())
+                .containsExactly(warn(failure, PdpVoterSource.WARN_STATUS_TIMESTAMP_UNAVAILABLE, PDP_ID));
     }
 
     private static PDPConfiguration configuration(String id, String policy) {

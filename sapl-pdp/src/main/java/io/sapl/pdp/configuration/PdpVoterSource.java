@@ -23,7 +23,6 @@ import static io.sapl.pdp.SaplBuildInfo.version;
 import static java.util.List.copyOf;
 
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -608,7 +607,7 @@ public class PdpVoterSource implements AutoCloseable {
     private @Nullable Instant statusTimestamp(String pdpId) {
         try {
             return clock.instant();
-        } catch (DateTimeException e) {
+        } catch (RuntimeException e) {
             log.warn(WARN_STATUS_TIMESTAMP_UNAVAILABLE, pdpId, e);
             return null;
         }
