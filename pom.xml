@@ -118,7 +118,7 @@
 		<guava.version>33.8.0-jre</guava.version>
 		<assertj.version>3.27.7</assertj.version>
 		<jspecify.version>1.0.1</jspecify.version>
-		<protobuf.version>4.37.0</protobuf.version>
+		<protobuf.version>4.37.1</protobuf.version>
 		<flexmark.version>0.64.8</flexmark.version>
 		<springdoc.version>3.3.0</springdoc.version>
 		<jsqlparser.version>5.4</jsqlparser.version>
