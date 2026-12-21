@@ -17,13 +17,14 @@
  */
 package io.sapl.node.cli.commands;
 
+import static io.sapl.node.cli.support.PdpSetup.bundleSecurityPolicy;
+
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.node.cli.benchmark.*;
 import io.sapl.node.cli.options.BenchmarkOptions;
 import io.sapl.node.cli.options.BundleVerificationOptions;
 import io.sapl.node.cli.options.PolicySourceOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
-import io.sapl.node.cli.support.PdpSetup;
 import io.sapl.node.cli.support.PolicySourceResolver;
 import io.sapl.node.cli.support.PolicySourceResolver.SourceKind;
 import io.sapl.node.cli.support.SubscriptionResolver;
@@ -97,19 +98,19 @@ public class BenchmarkCommand implements Callable<Integer> {
     static final String WARN_SUBSCRIPTIONS_UNREADABLE = "Failed to read %s: %s. Falling back to a single hard-coded subscription.";
 
     @Spec
-    CommandSpec spec;
+    private CommandSpec spec;
 
     @Option(names = "--rbac", description = "Use built-in RBAC benchmark (no policy files or subscription needed).")
-    boolean rbac;
+    private boolean rbac;
 
     @ArgGroup(exclusive = true, heading = "%nPolicy Source:%n")
-    PolicySourceOptions policySource;
+    private PolicySourceOptions policySource;
 
     @ArgGroup(exclusive = true, heading = "%nBundle Verification:%n")
-    BundleVerificationOptions bundleVerification;
+    private BundleVerificationOptions bundleVerification;
 
     @ArgGroup(exclusive = true, multiplicity = "0..1", heading = "%nSubscription Input:%n")
-    SubscriptionInputOptions subscriptionInput;
+    private SubscriptionInputOptions subscriptionInput;
 
     @Mixin
     public BenchmarkOptions benchmarkOptions;
@@ -175,7 +176,7 @@ public class BenchmarkCommand implements Callable<Integer> {
         }
         val policyPath = resolved.path().toString();
         val subsJson   = loadSubscriptionsJson(policyPath, err);
-        val security   = resolved.kind() == SourceKind.DIRECTORY ? null : PdpSetup.bundleSecurityPolicy(resolved);
+        val security   = resolved.kind() == SourceKind.DIRECTORY ? null : bundleSecurityPolicy(resolved);
         return new BenchmarkContext(subJson, subsJson, policyPath, resolved.kind().name(), security);
     }
 

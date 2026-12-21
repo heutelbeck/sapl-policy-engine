@@ -17,24 +17,23 @@
  */
 package io.sapl.node.cli.commands;
 
-import lombok.val;
-import tools.jackson.core.json.JsonWriteFeature;
-import tools.jackson.databind.json.JsonMapper;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Option;
-import picocli.CommandLine.Spec;
-
-import java.util.concurrent.Callable;
-
-import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
-
 import static io.sapl.node.auth.SecretGenerator.encodeWithArgon2;
 import static io.sapl.node.auth.SecretGenerator.newApiKey;
 import static io.sapl.node.auth.SecretGenerator.newKey;
 import static io.sapl.node.auth.SecretGenerator.newSecret;
 import static io.sapl.node.cli.support.ShellQuoting.posix;
 import static io.sapl.node.cli.support.ShellQuoting.powerShell;
+import static tools.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII;
+
+import java.util.concurrent.Callable;
+
+import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
+import lombok.val;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Commands for generating authentication credentials.
@@ -61,8 +60,7 @@ public class GenerateCredentialsCommand {
     static final String ERROR_CREDENTIALS_GENERATION = "Error: Failed to generate credentials: %s";
 
     // JSON strings are valid double-quoted YAML scalars, including escaped line breaks.
-    private static final JsonMapper YAML_SCALARS = JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII)
-            .build();
+    private static final JsonMapper YAML_SCALARS = JsonMapper.builder().enable(ESCAPE_NON_ASCII).build();
 
     // @formatter:off
     @Command(

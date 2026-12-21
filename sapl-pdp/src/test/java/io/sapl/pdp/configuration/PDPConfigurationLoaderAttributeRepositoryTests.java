@@ -17,13 +17,14 @@
  */
 package io.sapl.pdp.configuration;
 
+import static io.sapl.pdp.configuration.ConfigurationLoadingPath.nonStringValues;
+import static java.util.Arrays.stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -83,14 +84,13 @@ class PDPConfigurationLoaderAttributeRepositoryTests {
     }
 
     static Stream<Arguments> choices() {
-        return Arrays.stream(ConfigurationLoadingPath.values())
+        return stream(ConfigurationLoadingPath.values())
                 .flatMap(path -> Stream.of(arguments(path, "\"kundea\"", "kundea"), arguments(path, "null", null),
                         arguments(path, null, null)));
     }
 
     static Stream<Arguments> wrongTypes() {
-        return Arrays.stream(ConfigurationLoadingPath.values())
-                .flatMap(path -> Stream.of("42", "true", "[]", "{}").map(literal -> arguments(path, literal)));
+        return nonStringValues();
     }
 
     private static String json(String literal) {

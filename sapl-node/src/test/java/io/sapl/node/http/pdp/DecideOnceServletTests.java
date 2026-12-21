@@ -61,8 +61,8 @@ class DecideOnceServletTests {
 
     private final JsonMapper mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
-    @ValueSource(strings = { "{ \"subject\": ", "null", "[]", "{}" })
     @ParameterizedTest(name = "Rejected body {0}")
+    @ValueSource(strings = { "{ \"subject\": ", "null", "[]", "{}" })
     @DisplayName("malformed subscription JSON is rejected with a problem detail of 400 and the PDP is never consulted")
     void whenSubscriptionJsonIsMalformedThenBadRequestAndPdpNotCalled(String body) throws Exception {
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));

@@ -98,7 +98,7 @@ import picocli.CommandLine.IVersionProvider;
 public class SaplNodeCli implements Callable<Integer> {
 
     @ArgGroup(exclusive = true)
-    Verbosity verbosity;
+    private Verbosity verbosity;
 
     /**
      * Mutually exclusive verbosity flags. {@code --quiet}/{@code -q}
@@ -108,13 +108,13 @@ public class SaplNodeCli implements Callable<Integer> {
      * is unaffected by either flag, so {@code sapl decide -q ... | jq}
      * works.
      */
-    static class Verbosity {
+    private static class Verbosity {
         @Option(names = { "-q",
                 "--quiet" }, description = "Keep errors and requested reports. Command output is unaffected.")
-        boolean quiet;
+        private boolean quiet;
 
         @Option(names = { "-v", "--verbose" }, description = "Enable diagnostic logging (io.sapl=DEBUG, others=INFO).")
-        boolean verbose;
+        private boolean verbose;
     }
 
     /**

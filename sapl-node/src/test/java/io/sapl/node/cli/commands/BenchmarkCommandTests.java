@@ -27,6 +27,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
 import java.util.stream.Stream;
@@ -78,8 +79,8 @@ class BenchmarkCommandTests {
                     .allSatisfy(line -> command.parseArgs(line.substring(prefix.length()).split("\\s+")));
         }
 
-        @CsvSource({ "--latency,true", "--latency=true,true", "--latency=false,false" })
         @ParameterizedTest(name = "{0} requests latency measurement: {1}")
+        @CsvSource({ "--latency,true", "--latency=true,true", "--latency=false,false" })
         @DisplayName("The latency flag enables the latency pass unless explicitly disabled")
         void whenSelectingLatencyThenRunsRequestedPass(String option, boolean enabled) {
             val cmd = new BenchmarkCommand();
@@ -90,9 +91,9 @@ class BenchmarkCommandTests {
         @Test
         @DisplayName("--dir sets policy source directory")
         void whenDirOptionThenPolicySourceDirIsSet() {
-            val cmd = new BenchmarkCommand();
-            new CommandLine(cmd).parseArgs("--dir", "/tmp/policies", "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\"");
-            assertThat(cmd.policySource.dir).isEqualTo(Path.of("/tmp/policies"));
+            val cmd    = new BenchmarkCommand();
+            val parsed = new CommandLine(cmd).parseArgs("--dir", "/tmp/policies", "-s", "1", "-a", "2", "-r", "3");
+            assertThat(parsed.<Path>matchedOptionValue("--dir", null)).isEqualTo(Path.of("/tmp/policies"));
         }
 
         @Test
@@ -174,16 +175,17 @@ class BenchmarkCommandTests {
         }
 
         @Timeout(30)
-        @CsvSource({ "trusted,0", "untrusted,1", "unsigned,1", "opt-out,0" })
         @ParameterizedTest(name = "{0} bundle exits with {1}")
+        @CsvSource({ "trusted,0", "untrusted,1", "unsigned,1", "opt-out,0" })
         @DisplayName("The benchmark applies the selected bundle verification policy")
         void whenBenchmarkingABundleThenChecksItsSignature(String scenario, int expected, @TempDir Path directory)
-                throws Exception {
+                throws IOException, NoSuchAlgorithmException {
             val generator = KeyPairGenerator.getInstance("Ed25519");
             val key       = generator.generateKeyPair();
             val bundle    = directory.resolve("policies.saplbundle");
             val builder   = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT)
-                    .withPolicy("test.sapl", "policy \"test\" permit");
+                    .withPolicy("test.sapl", """
+                            policy "test" permit""");
             if ("trusted".equals(scenario) || "untrusted".equals(scenario)) {
                 builder.signWith(key.getPrivate(), "test");
             }

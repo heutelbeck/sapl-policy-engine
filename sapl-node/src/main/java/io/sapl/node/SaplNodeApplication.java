@@ -17,12 +17,13 @@
  */
 package io.sapl.node;
 
+import static java.util.Arrays.copyOfRange;
+import static java.util.Arrays.stream;
 import static org.slf4j.Logger.ROOT_LOGGER_NAME;
 
-import java.util.Map;
-import java.util.Arrays;
-import java.util.Locale;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
@@ -75,8 +76,9 @@ public class SaplNodeApplication {
     private static final String SERVER_COMMAND = "server";
 
     /** Flags of the server command and the properties they stand for. */
-    static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allowNoAuth=true", "--no-pdp-api",
-            "--io.sapl.node.pdpApi.enabled=false", "--no-attribute-api", "--io.sapl.node.attributeApi.enabled=false");
+    private static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allowNoAuth=true",
+            "--no-pdp-api", "--io.sapl.node.pdpApi.enabled=false", "--no-attribute-api",
+            "--io.sapl.node.attributeApi.enabled=false");
 
     private static final Set<String> VERBOSITY_FLAGS = Set.of("-q", "--quiet", "-v", "--verbose");
     private static final Set<String> HELP_FLAGS      = Set.of("--help", "-h", "--version", "-V");
@@ -98,11 +100,11 @@ public class SaplNodeApplication {
     }
 
     /**
-     * Runs the application and returns an exit code. Testable entry point.
+     * Runs the application and returns its exit code.
      */
     static int run(String[] args) {
         if (isServerMode(args)) {
-            val springArgs = expandShortcuts(Arrays.copyOfRange(args, serverPrefixLength(args), args.length));
+            val springArgs = expandShortcuts(copyOfRange(args, serverPrefixLength(args), args.length));
             val app        = new SpringApplication(SaplNodeApplication.class);
             app.run(springArgs);
             return 0;
@@ -135,7 +137,7 @@ public class SaplNodeApplication {
             }
             err.println(message);
             if (cli.isVerbose()) {
-                ex.printStackTrace(cmdLine.getErr());
+                ex.printStackTrace(err);
             }
             return cmdLine.getCommandSpec().exitCodeOnExecutionException();
         };
@@ -143,16 +145,7 @@ public class SaplNodeApplication {
 
     /**
      * Routes errors and explicitly requested decision reports to stderr.
-     * This prevents CLI commands from polluting stdout, which is reserved
-     * for command output (JSON decisions, bundle info, etc.).
-     * <p>
-     * Called after {@link #isServerMode} but before any subcommand runs. Any
-     * log statement emitted between {@link #main} entry and this call uses
-     * Logback's bootstrap defaults (root INFO to stdout) and is therefore
-     * not subject to the stderr routing above. In practice nothing in
-     * {@link #isServerMode} or {@link #run} logs before this method, so the
-     * gap is empty. Callers adding new code in that window should keep it
-     * silent or expect those messages to escape the stderr discipline.
+     * Standard output is reserved for the command result.
      */
     static void configureCliLogging() {
         val context = (LoggerContext) LoggerFactory.getILoggerFactory();
@@ -178,12 +171,7 @@ public class SaplNodeApplication {
     }
 
     static String[] expandShortcuts(String[] args) {
-        return Arrays.stream(args).map(arg -> SHORTCUTS.getOrDefault(arg, arg)).toArray(String[]::new);
-    }
-
-    private static int serverPrefixLength(String[] args) {
-        val index = args.length > 0 && VERBOSITY_FLAGS.contains(args[0]) ? 1 : 0;
-        return args.length > index && SERVER_COMMAND.equals(args[index]) ? index + 1 : 0;
+        return stream(args).map(arg -> SHORTCUTS.getOrDefault(arg, arg)).toArray(String[]::new);
     }
 
     static boolean isServerMode(String[] args) {
@@ -191,7 +179,7 @@ public class SaplNodeApplication {
             return true;
         }
         if (serverPrefixLength(args) > 0) {
-            return Arrays.stream(args).noneMatch(HELP_FLAGS::contains);
+            return stream(args).noneMatch(HELP_FLAGS::contains);
         }
         if (HELP_FLAGS.contains(args[0]) || VERBOSITY_FLAGS.contains(args[0])) {
             return false;
@@ -199,6 +187,11 @@ public class SaplNodeApplication {
         // Server mode for a leading property override. A registered subcommand or a
         // bare word goes to picocli, which reports an unknown command for a typo.
         return args[0].startsWith("--");
+    }
+
+    private static int serverPrefixLength(String[] args) {
+        val index = args.length > 0 && VERBOSITY_FLAGS.contains(args[0]) ? 1 : 0;
+        return args.length > index && SERVER_COMMAND.equals(args[index]) ? index + 1 : 0;
     }
 
     /**

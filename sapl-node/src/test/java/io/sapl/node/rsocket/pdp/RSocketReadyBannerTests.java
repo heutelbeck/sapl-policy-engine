@@ -17,16 +17,17 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static java.nio.file.Files.writeString;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.slf4j.LoggerFactory.getLogger;
 
-import java.nio.file.Files;
+import java.io.IOException;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.Banner;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
@@ -45,25 +46,27 @@ class RSocketReadyBannerTests {
     @Test
     @Timeout(60)
     @DisplayName("The banner advertises the TCP port assigned to the listener")
-    void whenPortIsZeroThenShowsBoundPort(@TempDir Path directory) throws Exception {
-        Files.writeString(directory.resolve("allow.sapl"), """
+    void whenPortIsZeroThenShowsBoundPort(@TempDir Path directory) throws IOException {
+        writeString(directory.resolve("allow.sapl"), """
                 policy "allow" permit
                 """);
         val messages = new ListAppender<ILoggingEvent>();
         messages.start();
-        val                                          logger  = (Logger) LoggerFactory
-                .getLogger("io.sapl.node.boot.SaplNodeReadyBanner");
-        val                                          level   = logger.getLevel();
-        ApplicationListener<ApplicationStartedEvent> capture = event -> {
-                                                                 logger.setLevel(Level.INFO);
-                                                                 logger.addAppender(messages);
-                                                             };
-        val                                          app     = new SpringApplicationBuilder(SaplNodeApplication.class)
-                .bannerMode(Banner.Mode.OFF).listeners(capture);
+        val logger = (Logger) getLogger("io.sapl.node.boot.SaplNodeReadyBanner");
+        val level  = logger.getLevel();
+
+        final ApplicationListener<ApplicationStartedEvent> capture = event -> {
+            logger.setLevel(Level.INFO);
+            logger.addAppender(messages);
+        };
+
+        val app = new SpringApplicationBuilder(SaplNodeApplication.class).bannerMode(Banner.Mode.OFF)
+                .listeners(capture);
         try (val context = app.run("--server.port=0", "--server.address=127.0.0.1", "--io.sapl.node.allowNoAuth=true",
                 "--io.sapl.node.rsocket.port=0", "--io.sapl.pdp.embedded.configPath=" + directory,
                 "--io.sapl.pdp.embedded.policiesPath=" + directory)) {
             val port = context.getBean(RSocketPdpServerLifecycle.class).boundPort();
+            assertThat(port).isPositive();
             assertThat(messages.list).extracting(ILoggingEvent::getFormattedMessage)
                     .contains("RSocket tcp://localhost:" + port);
         } finally {

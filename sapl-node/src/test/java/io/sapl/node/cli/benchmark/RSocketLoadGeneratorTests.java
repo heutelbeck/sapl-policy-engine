@@ -29,10 +29,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -68,7 +68,7 @@ class RSocketLoadGeneratorTests {
     @Test
     @Timeout(30)
     @DisplayName("returns null with a clean error and no stack trace when the server is unreachable")
-    void whenServerUnreachableThenReturnsNullWithCleanError() throws Exception {
+    void whenServerUnreachableThenReturnsNullWithCleanError() throws IOException {
         val sw  = new StringWriter();
         val out = new PrintWriter(sw);
         try (val reserved = portWithoutListener()) {
@@ -140,14 +140,7 @@ class RSocketLoadGeneratorTests {
     @DisplayName("ends with an error naming the other format when the server refuses the payload format")
     void whenServerRefusesThePayloadFormatThenTheLoadTestEndsWithAnError(String dataMimeType, String format,
             String otherOption) {
-        server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
-            @Override
-            public Mono<Payload> requestResponse(Payload payload) {
-                payload.release();
-                return Mono.error(new InvalidException("The server of the test does not read the payload."));
-            }
-        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
-        assertThat(server).isNotNull();
+        startServer(() -> Mono.error(new InvalidException("Unsupported payload format.")));
         val port = server.address().getPort();
         val out  = new PrintWriter(new StringWriter());
 
@@ -168,11 +161,15 @@ class RSocketLoadGeneratorTests {
     }
 
     private void startServer() {
+        startServer(() -> Mono.just(DefaultPayload.create("permit")));
+    }
+
+    private void startServer(Supplier<Mono<Payload>> response) {
         server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
             @Override
             public Mono<Payload> requestResponse(Payload payload) {
                 payload.release();
-                return Mono.just(DefaultPayload.create("permit"));
+                return response.get();
             }
         })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
         assertThat(server).isNotNull();

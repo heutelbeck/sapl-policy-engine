@@ -18,19 +18,11 @@
 package io.sapl.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.parallel.Resources.SYSTEM_OUT;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.parallel.ResourceAccessMode;
-import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,27 +30,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
 
-import ch.qos.logback.core.joran.spi.JoranException;
-
 import lombok.val;
 
 @DisplayName("SAPL Node entry point")
-@ResourceLock(value = SYSTEM_OUT, mode = ResourceAccessMode.READ_WRITE)
-class SaplNodeMainTests {
-
-    private PrintStream originalOut;
-
-    @BeforeEach
-    void suppressOutput() {
-        originalOut = System.out;
-        System.setOut(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
-    }
-
-    @AfterEach
-    void restoreOutput() throws JoranException {
-        System.setOut(originalOut);
-        AbstractCliIntegrationTests.restoreTestLogging();
-    }
+class SaplNodeMainTests extends AbstractCliIntegrationTests {
 
     @ValueSource(strings = { "apikey", "basic" })
     @DisplayName("generating credentials exits with zero")
@@ -91,9 +66,9 @@ class SaplNodeMainTests {
     }
 
     @ParameterizedTest(name = "{0} sets {1} to {2}")
+    @DisplayName("a shortcut flag sets its property for the server")
     @CsvSource({ "--no-auth, io.sapl.node.allowNoAuth, true", "--no-pdp-api, io.sapl.node.pdpApi.enabled, false",
             "--no-attribute-api, io.sapl.node.attributeApi.enabled, false" })
-    @DisplayName("a shortcut flag sets its property for the server")
     void whenShortcutGivenThenServerGetsItsProperty(String flag, String property, String value) {
         val arguments = SaplNodeApplication.expandShortcuts(new String[] { "--server.port=9000", flag });
 

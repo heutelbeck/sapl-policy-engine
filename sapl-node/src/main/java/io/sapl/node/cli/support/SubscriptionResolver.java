@@ -22,6 +22,7 @@ import io.sapl.node.cli.options.NamedSubscriptionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,7 +55,8 @@ public class SubscriptionResolver {
      * @throws IllegalArgumentException if no subscription was given or it cannot
      * be read
      */
-    public static AuthorizationSubscription resolve(SubscriptionInputOptions subscriptionInput, JsonMapper mapper) {
+    public static AuthorizationSubscription resolve(@Nullable SubscriptionInputOptions subscriptionInput,
+            JsonMapper mapper) {
         if (subscriptionInput != null) {
             return buildSubscription(subscriptionInput, mapper);
         }

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -44,6 +45,11 @@ import lombok.val;
 
 @DisplayName("decide-once integration")
 class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
+
+    private static final String PERMIT_POLICY   = """
+            policy "test" permit""";
+    private static final String PERMIT_DECISION = """
+            {"decision":"PERMIT"}""";
 
     static Stream<Arguments> reports() {
         return Stream.of("", "-q", "-v")
@@ -57,14 +63,14 @@ class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
     @DisplayName("Requested reports go to standard error at every verbosity")
     void whenReportRequestedThenDecisionStaysOnStandardOutput(String flag, String option, String heading,
             @TempDir Path directory) throws IOException {
-        Files.writeString(directory.resolve("test.sapl"), "policy \"test\" permit");
+        Files.writeString(directory.resolve("test.sapl"), PERMIT_POLICY);
         val args = new ArrayList<String>();
         if (!flag.isEmpty()) {
             args.add(flag);
         }
         args.addAll(List.of("decide-once", "--dir", directory.toString(), "-s", "1", "-a", "2", "-r", "3", option));
         assertThat(SaplNodeApplication.run(args.toArray(String[]::new))).isZero();
-        assertThat(capturedOutput()).isEqualTo("{\"decision\":\"PERMIT\"}");
+        assertThat(capturedOutput()).isEqualTo(PERMIT_DECISION);
         assertThat(capturedError()).contains(heading);
     }
 
@@ -75,16 +81,22 @@ class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
         @TempDir
         Path policyDir;
 
-        @Test
-        @DisplayName("permit-all policy outputs PERMIT JSON")
-        void whenPermitPolicyThenPermitJson() throws IOException {
-            Files.writeString(policyDir.resolve("test.sapl"), "policy \"test\" permit");
+        static Stream<Arguments> permittedSubjects() {
+            return Stream.of(arguments("text subject", PERMIT_POLICY, "\"alice\""), arguments("object subject", """
+                    policy "by-name" permit subject.name == "alice";""", """
+                    {"name":"alice"}"""));
+        }
 
+        @MethodSource("permittedSubjects")
+        @ParameterizedTest(name = "Permit a {0}")
+        @DisplayName("A matching policy returns a single PERMIT decision for named input")
+        void whenPolicyMatchesThenPermit(String description, String policy, String subject) throws IOException {
+            Files.writeString(policyDir.resolve("test.sapl"), policy);
             val exitCode = SaplNodeApplication.run(new String[] { "decide-once", "--dir", policyDir.toString(), "-s",
-                    "\"alice\"", "-a", "\"read\"", "-r", "\"document\"" });
+                    subject, "-a", "\"read\"", "-r", "\"document\"" });
 
             assertThat(exitCode).isZero();
-            assertThat(capturedOutput()).isEqualTo("{\"decision\":\"PERMIT\"}");
+            assertThat(capturedOutput()).isEqualTo(PERMIT_DECISION);
         }
 
         @Test
@@ -98,18 +110,6 @@ class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
             assertThat(exitCode).isZero();
             assertThat(capturedOutput()).contains("\"decision\":");
         }
-
-        @Test
-        @DisplayName("JSON object subject is accessible in policy conditions")
-        void whenJsonObjectSubjectThenPolicyMatchesFields() throws IOException {
-            Files.writeString(policyDir.resolve("test.sapl"), "policy \"by-name\" permit subject.name == \"alice\";");
-
-            val exitCode = SaplNodeApplication.run(new String[] { "decide-once", "--dir", policyDir.toString(), "-s",
-                    "{\"name\":\"alice\"}", "-a", "\"read\"", "-r", "\"document\"" });
-
-            assertThat(exitCode).isZero();
-            assertThat(capturedOutput()).isEqualTo("{\"decision\":\"PERMIT\"}");
-        }
     }
 
     @Nested
@@ -122,7 +122,7 @@ class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
         @Test
         @DisplayName("subscription from JSON file produces correct decision")
         void whenSubscriptionFileThenCorrectDecision() throws IOException {
-            Files.writeString(policyDir.resolve("test.sapl"), "policy \"test\" permit");
+            Files.writeString(policyDir.resolve("test.sapl"), PERMIT_POLICY);
             val subscriptionFile = policyDir.resolve("request.json");
             Files.writeString(subscriptionFile, SUBSCRIPTION_JSON);
 
@@ -130,11 +130,12 @@ class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
                     new String[] { "decide-once", "--dir", policyDir.toString(), "-f", subscriptionFile.toString() });
 
             assertThat(exitCode).isZero();
-            assertThat(capturedOutput()).isEqualTo("{\"decision\":\"PERMIT\"}");
+            assertThat(capturedOutput()).isEqualTo(PERMIT_DECISION);
         }
     }
 
     @Nested
+    @ResourceLock("java.lang.System.in")
     @DisplayName("directory mode with stdin input")
     class DirectoryWithStdinInputTests {
 
@@ -156,14 +157,14 @@ class DecideOnceIntegrationTests extends AbstractCliIntegrationTests {
         @Test
         @DisplayName("-f - reads subscription from stdin")
         void whenStdinInputThenCorrectDecision() throws IOException {
-            Files.writeString(policyDir.resolve("test.sapl"), "policy \"test\" permit");
+            Files.writeString(policyDir.resolve("test.sapl"), PERMIT_POLICY);
             System.setIn(new ByteArrayInputStream(SUBSCRIPTION_JSON.getBytes(StandardCharsets.UTF_8)));
 
             val exitCode = SaplNodeApplication
                     .run(new String[] { "decide-once", "--dir", policyDir.toString(), "-f", "-" });
 
             assertThat(exitCode).isZero();
-            assertThat(capturedOutput()).isEqualTo("{\"decision\":\"PERMIT\"}");
+            assertThat(capturedOutput()).isEqualTo(PERMIT_DECISION);
         }
     }
 

@@ -69,8 +69,8 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
 
     static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. io.sapl.node.rsocket.maxInboundPayloadSize is %d, must be at least %d.";
     private static final String ACTION_PAYLOAD_SIZE = """
-            Set io.sapl.node.rsocket.maxInboundPayloadSize to at least %d,
-            the RSocket protocol per frame ceiling. Lower values are not legal
+            Set io.sapl.node.rsocket.maxInboundPayloadSize to at least %d,%n\
+            the RSocket protocol per frame ceiling. Lower values are not legal%n\
             because a single decision frame can already reach that size.""";
 
     static final String ERROR_PORT_IN_USE  = "SAPL Node refused to start. The RSocket server address %s:%d is already in use.";
@@ -219,23 +219,6 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
         }
     }
 
-    private CloseableChannel bind(SocketAcceptor acceptor, TcpServerTransport transport) {
-        try {
-            return RSocketServer.create(acceptor).maxInboundPayloadSize(maxInboundPayloadSize)
-                    .interceptors(registry -> registry.forConnection(new UnsupportedSetupInterceptor()))
-                    .bindNow(transport);
-        } catch (RuntimeException e) {
-            if (isAddressInUse(e)) {
-                val bindError  = channelBindExceptionOf(e);
-                val failedHost = bindError != null ? bindError.localHost() : bindAddress;
-                val failedPort = bindError != null ? bindError.localPort() : port;
-                throw new SaplStartupConfigurationException(ERROR_PORT_IN_USE.formatted(failedHost, failedPort),
-                        ACTION_PORT_IN_USE, e);
-            }
-            throw e;
-        }
-    }
-
     /**
      * Walks the cause chain to recognise the address-in-use bind failure by its
      * message. The concrete root cause varies by transport: the NIO transport
@@ -258,6 +241,23 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
             }
         }
         return false;
+    }
+
+    private CloseableChannel bind(SocketAcceptor acceptor, TcpServerTransport transport) {
+        try {
+            return RSocketServer.create(acceptor).maxInboundPayloadSize(maxInboundPayloadSize)
+                    .interceptors(registry -> registry.forConnection(new UnsupportedSetupInterceptor()))
+                    .bindNow(transport);
+        } catch (RuntimeException e) {
+            if (isAddressInUse(e)) {
+                val bindError  = channelBindExceptionOf(e);
+                val failedHost = bindError != null ? bindError.localHost() : bindAddress;
+                val failedPort = bindError != null ? bindError.localPort() : port;
+                throw new SaplStartupConfigurationException(ERROR_PORT_IN_USE.formatted(failedHost, failedPort),
+                        ACTION_PORT_IN_USE, e);
+            }
+            throw e;
+        }
     }
 
     private static @Nullable ChannelBindException channelBindExceptionOf(Throwable failure) {

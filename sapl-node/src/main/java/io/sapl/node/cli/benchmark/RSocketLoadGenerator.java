@@ -38,7 +38,6 @@ import io.rsocket.util.DefaultPayload;
 import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.pdp.remote.RSocketClientResources;
 import lombok.experimental.UtilityClass;
-import lombok.RequiredArgsConstructor;
 import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -72,12 +71,7 @@ public class RSocketLoadGenerator {
     private static final String   OPTION_BINARY         = "--binary";
     private static final String   OPTION_PROTOBUF       = "--protobuf";
 
-    @RequiredArgsConstructor
-    private static final class LoadResources {
-        private final List<RSocket> sockets;
-        private final byte[]        payload;
-        private final byte[]        routeBytes;
-    }
+    private record LoadResources(List<RSocket> sockets, byte[] payload, byte[] routeBytes) {}
 
     /**
      * Runs an RSocket load test against a SAPL PDP server.
@@ -97,7 +91,7 @@ public class RSocketLoadGenerator {
      * @return the benchmark result with throughput and latency distribution
      * @throws IllegalArgumentException if the server refuses the payload format
      */
-    public static LoadtestOutcome run(String host, int port, String socketPath, @Nullable String dataMimeType,
+    public static LoadtestOutcome run(String host, int port, @Nullable String socketPath, @Nullable String dataMimeType,
             byte[] payload, int connections, int concurrencyPerConnection, @Nullable Integer warmupSeconds,
             int measureSeconds, int targetRate, PrintWriter out) {
         try (val clientResources = RSocketClientResources.acquire()) {
@@ -109,17 +103,17 @@ public class RSocketLoadGenerator {
                 return new LoadtestOutcome(null, 0);
             }
 
-            val res = new LoadResources(sockets, payload, ROUTE.getBytes(StandardCharsets.UTF_8));
+            val resources = new LoadResources(sockets, payload, ROUTE.getBytes(StandardCharsets.UTF_8));
 
             try {
-                requireFormatAccepted(res, dataMimeType);
+                requireFormatAccepted(resources, dataMimeType);
                 val endpoint = socketPath != null ? "unix://" + socketPath : host + ":" + port;
                 out.printf("  Connected %d socket(s) to %s, %d concurrent/conn = %d total%n", connections, endpoint,
                         concurrencyPerConnection, totalConcurrency);
 
                 LoadtestWarmup.run(warmupSeconds, out, seconds -> {
                     val completed = new AtomicLong();
-                    runSaturationPhase(res, totalConcurrency, seconds, completed, new AtomicLong(),
+                    runSaturationPhase(resources, totalConcurrency, seconds, completed, new AtomicLong(),
                             new LatencyCollector(1));
                     return completed.get();
                 });
@@ -130,9 +124,9 @@ public class RSocketLoadGenerator {
                 val start    = System.nanoTime();
 
                 if (targetRate > 0) {
-                    runPacedPhase(res, totalConcurrency, measureSeconds, targetRate, ops, failures, latency);
+                    runPacedPhase(resources, totalConcurrency, measureSeconds, targetRate, ops, failures, latency);
                 } else {
-                    runSaturationPhase(res, totalConcurrency, measureSeconds, ops, failures, latency);
+                    runSaturationPhase(resources, totalConcurrency, measureSeconds, ops, failures, latency);
                 }
 
                 val elapsed    = (System.nanoTime() - start) / 1_000_000_000.0;
@@ -199,9 +193,9 @@ public class RSocketLoadGenerator {
 
     // There is no fallback to the other format: a server that refuses the format
     // of the first request ends the load test.
-    private static void requireFormatAccepted(LoadResources res, @Nullable String dataMimeType) {
+    private static void requireFormatAccepted(LoadResources resources, @Nullable String dataMimeType) {
         try {
-            sendOnce(res, 0).block(FIRST_REQUEST_TIMEOUT);
+            sendOnce(resources, 0).block(FIRST_REQUEST_TIMEOUT);
         } catch (UnsupportedSetupException | InvalidException refusal) {
             if (SaplBinaryCodec.MIME_TYPE.equals(dataMimeType)) {
                 throw new IllegalArgumentException(ERROR_FORMAT_REFUSED.formatted(NAME_BINARY, OPTION_PROTOBUF),
@@ -213,20 +207,20 @@ public class RSocketLoadGenerator {
         }
     }
 
-    private static Mono<Void> sendOnce(LoadResources res, int workerIndex) {
-        val rsocket = res.sockets.get(workerIndex % res.sockets.size());
-        val payload = DefaultPayload.create(res.payload, res.routeBytes);
+    private static Mono<Void> sendOnce(LoadResources resources, int workerIndex) {
+        val rsocket = resources.sockets().get(workerIndex % resources.sockets().size());
+        val payload = DefaultPayload.create(resources.payload(), resources.routeBytes());
         return rsocket.requestResponse(payload).doOnNext(r -> r.release()).then();
     }
 
-    private static void runSaturationPhase(LoadResources res, int totalConcurrency, int seconds, AtomicLong ops,
+    private static void runSaturationPhase(LoadResources resources, int totalConcurrency, int seconds, AtomicLong ops,
             AtomicLong failures, LatencyCollector latency) {
         val running = new AtomicBoolean(true);
         Schedulers.parallel().schedule(() -> running.set(false), seconds, TimeUnit.SECONDS);
 
         Flux.range(0, totalConcurrency).flatMap(worker -> Mono.defer(() -> {
             val sendTime = System.nanoTime();
-            return sendOnce(res, worker).doOnSuccess(ignored -> {
+            return sendOnce(resources, worker).doOnSuccess(ignored -> {
                 latency.addSample(System.nanoTime() - sendTime);
                 ops.incrementAndGet();
             }).onErrorResume(e -> {
@@ -236,9 +230,9 @@ public class RSocketLoadGenerator {
         }).repeat(running::get), totalConcurrency).blockLast();
     }
 
-    private static void runPacedPhase(LoadResources res, int totalConcurrency, int seconds, int targetRate,
+    private static void runPacedPhase(LoadResources resources, int totalConcurrency, int seconds, int targetRate,
             AtomicLong ops, AtomicLong failures, LatencyCollector latency) {
-        val workerCount = res.sockets.size();
+        val workerCount = resources.sockets().size();
         // Round up so the aggregate rate covers the target. Plain integer division
         // silently caps below the requested rate (e.g. target=100 / 8 workers => 12
         // each => 96 total).
@@ -252,7 +246,7 @@ public class RSocketLoadGenerator {
                         pacer -> Flux.interval(Duration.ofNanos(workerIntervalNs), pacer).take(ticksPerWorker)
                                 .onBackpressureDrop().flatMap(tick -> Mono.defer(() -> {
                                     val sendTime = System.nanoTime();
-                                    return sendOnce(res, worker).doOnSuccess(ignored -> {
+                                    return sendOnce(resources, worker).doOnSuccess(ignored -> {
                                         latency.addSample(System.nanoTime() - sendTime);
                                         ops.incrementAndGet();
                                     }).onErrorResume(e -> {

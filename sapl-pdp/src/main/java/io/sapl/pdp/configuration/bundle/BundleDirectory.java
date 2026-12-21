@@ -57,16 +57,16 @@ final class BundleDirectory {
     private static final int DISK_NUMBER             = 4;
     private static final int DIRECTORY_DISK          = 6;
 
-    @FunctionalInterface
-    private interface Reader {
-        ByteBuffer read(long offset, int length) throws IOException;
-    }
-
     private final @Nullable FileChannel file;
     private final Reader                reader;
     private final long                  size;
     private final Map<Long, LocalEntry> localEntries = new HashMap<>();
     private long                        nextOffset;
+
+    @FunctionalInterface
+    private interface Reader {
+        ByteBuffer read(long offset, int length) throws IOException;
+    }
 
     private record LocalEntry(ZipEntry entry, int flags) {}
 

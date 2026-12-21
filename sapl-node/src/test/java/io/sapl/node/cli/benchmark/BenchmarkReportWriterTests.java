@@ -25,6 +25,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import lombok.val;
 
@@ -181,13 +183,15 @@ class BenchmarkReportWriterTests {
             assertThat(md).contains("4000");
         }
 
-        @Test
-        @DisplayName("Load test reports give the selected warmup duration")
-        void whenWarmupHasADurationThenBothReportsShowIt() {
+        @ParameterizedTest(name = "Reported warmup is {1}")
+        @CsvSource({ "7, 7 s", "0, 0 s", ", convergence-based" })
+        @DisplayName("Markdown and CSV reports identify the selected warmup schedule")
+        void whenReportingLoadTestsThenBothReportsShowTheWarmup(Integer seconds, String expected) {
             val results = List.of(BenchmarkResult.fromIterations("test", 1, List.of(100.0)));
-            val ctx     = LoadtestContext.http("http://localhost", 1, 7, 5, "20260323-120000", null);
-            assertThat(BenchmarkReportWriter.buildLoadtestMarkdown(results, ctx)).contains("Warmup         | 7 s");
-            assertThat(BenchmarkReportWriter.buildLoadtestCsv(results, ctx)).contains("# Warmup: 7 s");
+            val ctx     = LoadtestContext.http("http://localhost", 1, seconds, 5, "20260323-120000", null);
+            assertThat(BenchmarkReportWriter.buildLoadtestMarkdown(results, ctx))
+                    .contains("Warmup         | " + expected);
+            assertThat(BenchmarkReportWriter.buildLoadtestCsv(results, ctx)).contains("# Warmup: " + expected);
         }
 
         @Test

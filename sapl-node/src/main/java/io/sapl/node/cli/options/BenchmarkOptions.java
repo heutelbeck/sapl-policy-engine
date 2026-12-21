@@ -29,7 +29,10 @@ import picocli.CommandLine.TypeConversionException;
  */
 public class BenchmarkOptions {
 
-    public static final String DECIDE_ONCE   = "decideOnceBlocking";
+    /** Measures a single blocking decision. */
+    public static final String DECIDE_ONCE = "decideOnceBlocking";
+
+    /** Measures the first decision of a stream. */
     public static final String DECIDE_STREAM = "decideStreamFirst";
 
     static final String ERROR_UNKNOWN_METHOD = "Unknown benchmark method '%s'. Choose %s or %s.";
@@ -49,17 +52,9 @@ public class BenchmarkOptions {
     @Option(names = { "-t", "--threads" }, defaultValue = "1", description = "Number of concurrent benchmark threads")
     public int threads;
 
+    /** The selected benchmark method name. */
     @Getter
     private String benchmark;
-
-    @Option(names = { "-b",
-            "--benchmark" }, defaultValue = DECIDE_ONCE, description = "Benchmark method to run (decideOnceBlocking, decideStreamFirst)")
-    private void setBenchmark(String method) {
-        if (!DECIDE_ONCE.equals(method) && !DECIDE_STREAM.equals(method)) {
-            throw new TypeConversionException(ERROR_UNKNOWN_METHOD.formatted(method, DECIDE_ONCE, DECIDE_STREAM));
-        }
-        benchmark = method;
-    }
 
     @Option(names = "--latency", defaultValue = "true", fallbackValue = "true", description = "Run a separate latency measurement pass after throughput")
     public boolean latency;
@@ -72,5 +67,14 @@ public class BenchmarkOptions {
 
     @Option(names = "--output-prefix", description = "Filename prefix for output files (e.g., scenario_indexing)")
     public String outputPrefix;
+
+    @Option(names = { "-b",
+            "--benchmark" }, defaultValue = DECIDE_ONCE, description = "Benchmark method to run (decideOnceBlocking, decideStreamFirst)")
+    private void setBenchmark(String method) {
+        if (!DECIDE_ONCE.equals(method) && !DECIDE_STREAM.equals(method)) {
+            throw new TypeConversionException(ERROR_UNKNOWN_METHOD.formatted(method, DECIDE_ONCE, DECIDE_STREAM));
+        }
+        benchmark = method;
+    }
 
 }

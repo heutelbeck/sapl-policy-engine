@@ -17,11 +17,20 @@
  */
 package io.sapl.pdp.configuration.bundle;
 
+import static io.sapl.pdp.configuration.ExtensionFiles.SEALED_SECRETS_FILE;
+import static io.sapl.pdp.configuration.ExtensionFiles.SECRETS_FILE;
+import static io.sapl.pdp.configuration.ExtensionFiles.extensionNameOf;
+import static io.sapl.pdp.configuration.ExtensionFiles.extensionSecretsNameOf;
+import static io.sapl.pdp.configuration.ExtensionFiles.isExtensionFile;
+import static io.sapl.pdp.configuration.ExtensionFiles.isExtensionSecretsFile;
+import static io.sapl.pdp.configuration.ExtensionFiles.isSealedExtensionSecretsFile;
+import static io.sapl.pdp.configuration.ExtensionFiles.sealedExtensionSecretsNameOf;
 import static java.lang.String.format;
+import static java.nio.channels.Channels.newInputStream;
+import static java.nio.channels.FileChannel.open;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
-import io.sapl.pdp.configuration.ExtensionFiles;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.secrets.ValueSealer;
 import org.jspecify.annotations.Nullable;
@@ -34,8 +43,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.channels.Channels;
-import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashMap;
@@ -212,8 +219,8 @@ public class BundleParser {
      * @throws PDPConfigurationException if the archive is unreadable, empty or unsafe
      */
     public Map<String, String> readArchive(Path bundlePath) {
-        try (val file = FileChannel.open(bundlePath)) {
-            return readEntries(Channels.newInputStream(file), new BundleDirectory(file), bundlePath.toString(),
+        try (val file = open(bundlePath)) {
+            return readEntries(newInputStream(file), new BundleDirectory(file), bundlePath.toString(),
                     MAX_UNCOMPRESSED_SIZE_BYTES);
         } catch (IOException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_READ_BUNDLE, e);
@@ -381,6 +388,43 @@ public class BundleParser {
                 securityPolicy);
     }
 
+    static void requireAllowedEntry(String entryName, String sourceDescription) {
+        val normalizedName = entryName.replace('\\', '/');
+        if (normalizedName.contains("/") || !isAllowedFile(normalizedName)) {
+            throw new PDPConfigurationException(
+                    ERROR_UNEXPECTED_FILE_IN_BUNDLE.formatted(sourceDescription, normalizedName));
+        }
+    }
+
+    static void validateEntryName(String entryName, String sourceDescription) {
+        if (entryName.indexOf('\0') >= 0) {
+            throw new PDPConfigurationException(ERROR_ENTRY_NAME_CONTAINS_NUL);
+        }
+        if (entryName.length() > MAX_ENTRY_NAME_LENGTH) {
+            throw zipBombException(format(Locale.ROOT, ERROR_ENTRY_NAME_TOO_LONG, MAX_ENTRY_NAME_LENGTH),
+                    sourceDescription);
+        }
+
+        if (isNestedArchive(entryName)) {
+            throw zipBombException(ERROR_NESTED_ARCHIVE_DETECTED, sourceDescription);
+        }
+
+        if (isPathTraversalAttempt(entryName)) {
+            throw new PDPConfigurationException(ERROR_PATH_TRAVERSAL_ATTEMPT.formatted(sourceDescription));
+        }
+    }
+
+    static void validateEntryCount(int count, String sourceDescription) {
+        if (count > MAX_ENTRY_COUNT) {
+            throw zipBombException(format(Locale.ROOT, ERROR_TOO_MANY_ENTRIES, MAX_ENTRY_COUNT), sourceDescription);
+        }
+    }
+
+    static void validateOutputSize(long compressed, long uncompressed, String sourceDescription) {
+        validateUncompressedSize(uncompressed, sourceDescription, MAX_UNCOMPRESSED_SIZE_BYTES);
+        validateCompressionRatio(compressed, uncompressed, sourceDescription);
+    }
+
     private Bundle parseInternal(byte[] bytes, String sourceDescription, long maxUncompressedBytes) {
         return toBundleContent(readEntries(new ByteArrayInputStream(bytes), new BundleDirectory(bytes),
                 sourceDescription, maxUncompressedBytes));
@@ -444,8 +488,8 @@ public class BundleParser {
     private Bundle toBundleContent(Map<String, String> content) {
         val manifestJson           = content.remove(MANIFEST_FILENAME);
         val pdpJson                = content.remove(PDP_JSON);
-        val plaintextSecrets       = content.remove(ExtensionFiles.SECRETS_FILE);
-        val sealedSecrets          = content.remove(ExtensionFiles.SEALED_SECRETS_FILE);
+        val plaintextSecrets       = content.remove(SECRETS_FILE);
+        val sealedSecrets          = content.remove(SEALED_SECRETS_FILE);
         val saplFiles              = new HashMap<String, String>();
         val extensions             = new HashMap<String, String>();
         val extensionSecrets       = new HashMap<String, String>();
@@ -455,12 +499,12 @@ public class BundleParser {
             val name = entry.getKey();
             if (name.endsWith(SAPL_EXTENSION)) {
                 saplFiles.put(name, entry.getValue());
-            } else if (ExtensionFiles.isSealedExtensionSecretsFile(name)) {
-                sealedExtensionSecrets.put(ExtensionFiles.sealedExtensionSecretsNameOf(name), entry.getValue());
-            } else if (ExtensionFiles.isExtensionSecretsFile(name)) {
-                extensionSecrets.put(ExtensionFiles.extensionSecretsNameOf(name), entry.getValue());
-            } else if (ExtensionFiles.isExtensionFile(name)) {
-                extensions.put(ExtensionFiles.extensionNameOf(name), entry.getValue());
+            } else if (isSealedExtensionSecretsFile(name)) {
+                sealedExtensionSecrets.put(sealedExtensionSecretsNameOf(name), entry.getValue());
+            } else if (isExtensionSecretsFile(name)) {
+                extensionSecrets.put(extensionSecretsNameOf(name), entry.getValue());
+            } else if (isExtensionFile(name)) {
+                extensions.put(extensionNameOf(name), entry.getValue());
             }
         }
 
@@ -480,43 +524,17 @@ public class BundleParser {
         }
     }
 
-    static void requireAllowedEntry(String entryName, String sourceDescription) {
-        val normalizedName = entryName.replace('\\', '/');
-        if (normalizedName.contains("/") || !isAllowedFile(normalizedName)) {
-            throw new PDPConfigurationException(
-                    ERROR_UNEXPECTED_FILE_IN_BUNDLE.formatted(sourceDescription, normalizedName));
-        }
-    }
-
     private boolean isAllowedFile(String name) {
         return PDP_JSON.equals(name) || MANIFEST_FILENAME.equals(name) || name.endsWith(SAPL_EXTENSION)
-                || ExtensionFiles.isExtensionFile(name) || isPlaintextSecretsFile(name) || isSealedSecretsFile(name);
+                || isExtensionFile(name) || isPlaintextSecretsFile(name) || isSealedSecretsFile(name);
     }
 
     private boolean isPlaintextSecretsFile(String name) {
-        return ExtensionFiles.SECRETS_FILE.equals(name) || ExtensionFiles.isExtensionSecretsFile(name);
+        return SECRETS_FILE.equals(name) || isExtensionSecretsFile(name);
     }
 
     private boolean isSealedSecretsFile(String name) {
-        return ExtensionFiles.SEALED_SECRETS_FILE.equals(name) || ExtensionFiles.isSealedExtensionSecretsFile(name);
-    }
-
-    static void validateEntryName(String entryName, String sourceDescription) {
-        if (entryName.indexOf('\0') >= 0) {
-            throw new PDPConfigurationException(ERROR_ENTRY_NAME_CONTAINS_NUL);
-        }
-        if (entryName.length() > MAX_ENTRY_NAME_LENGTH) {
-            throw zipBombException(format(Locale.ROOT, ERROR_ENTRY_NAME_TOO_LONG, MAX_ENTRY_NAME_LENGTH),
-                    sourceDescription);
-        }
-
-        if (isNestedArchive(entryName)) {
-            throw zipBombException(ERROR_NESTED_ARCHIVE_DETECTED, sourceDescription);
-        }
-
-        if (isPathTraversalAttempt(entryName)) {
-            throw new PDPConfigurationException(ERROR_PATH_TRAVERSAL_ATTEMPT.formatted(sourceDescription));
-        }
+        return SEALED_SECRETS_FILE.equals(name) || isSealedExtensionSecretsFile(name);
     }
 
     private boolean isNestedArchive(String entryName) {
@@ -561,17 +579,6 @@ public class BundleParser {
      * text (the two differ for multibyte UTF-8 content).
      */
     private record EntryContent(String text, long uncompressedBytes) {}
-
-    static void validateEntryCount(int count, String sourceDescription) {
-        if (count > MAX_ENTRY_COUNT) {
-            throw zipBombException(format(Locale.ROOT, ERROR_TOO_MANY_ENTRIES, MAX_ENTRY_COUNT), sourceDescription);
-        }
-    }
-
-    static void validateOutputSize(long compressed, long uncompressed, String sourceDescription) {
-        validateUncompressedSize(uncompressed, sourceDescription, MAX_UNCOMPRESSED_SIZE_BYTES);
-        validateCompressionRatio(compressed, uncompressed, sourceDescription);
-    }
 
     private void validateUncompressedSize(long totalUncompressed, String sourceDescription, long maxUncompressedBytes) {
         if (totalUncompressed > maxUncompressedBytes) {

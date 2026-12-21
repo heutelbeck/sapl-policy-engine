@@ -17,6 +17,7 @@
  */
 package io.sapl.node;
 
+import static io.sapl.node.AbstractCliIntegrationTests.restoreTestLogging;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.AfterEach;
@@ -28,14 +29,15 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.core.ConsoleAppender;
+import ch.qos.logback.core.joran.spi.JoranException;
 import lombok.val;
 
+@DisplayName("CLI logging")
 class CliLoggingTests {
 
     @AfterEach
-    void resetLogback() {
-        val context = (LoggerContext) LoggerFactory.getILoggerFactory();
-        context.reset();
+    void restoreLogging() throws JoranException {
+        restoreTestLogging();
     }
 
     @Test

@@ -17,6 +17,8 @@
  */
 package io.sapl.node.cli.benchmark;
 
+import static java.lang.Math.abs;
+
 import java.io.PrintWriter;
 import java.util.function.IntToLongFunction;
 
@@ -29,10 +31,10 @@ import lombok.val;
 @UtilityClass
 class LoadtestWarmup {
 
-    private static final int CONVERGENCE_THRESHOLD = 5;
-    private static final int CONVERGENCE_WINDOW    = 3;
-    private static final int MAX_WARMUP_ITERATIONS = 15;
-    private static final int WARMUP_INTERVAL_SECS  = 3;
+    private static final int CONVERGENCE_THRESHOLD   = 5;
+    private static final int CONVERGENCE_WINDOW      = 3;
+    private static final int MAX_WARMUP_ITERATIONS   = 15;
+    private static final int WARMUP_INTERVAL_SECONDS = 3;
 
     static void run(@Nullable Integer seconds, PrintWriter out, IntToLongFunction runInterval) {
         if (seconds != null) {
@@ -47,7 +49,7 @@ class LoadtestWarmup {
         out.print("  Warmup: ");
         val samples = new long[MAX_WARMUP_ITERATIONS];
         for (int i = 0; i < MAX_WARMUP_ITERATIONS; i++) {
-            samples[i] = runInterval.applyAsLong(WARMUP_INTERVAL_SECS) / WARMUP_INTERVAL_SECS;
+            samples[i] = runInterval.applyAsLong(WARMUP_INTERVAL_SECONDS) / WARMUP_INTERVAL_SECONDS;
             out.printf("%d/s ", samples[i]);
             out.flush();
             if (isConverged(samples, i)) {
@@ -64,8 +66,8 @@ class LoadtestWarmup {
         }
         val current = samples[currentIndex];
         for (int j = 1; j < CONVERGENCE_WINDOW; j++) {
-            val prev = samples[currentIndex - j];
-            if (prev > 0 && Math.abs(current - prev) * 100 / prev > CONVERGENCE_THRESHOLD) {
+            val previous = samples[currentIndex - j];
+            if (previous > 0 && abs(current - previous) * 100 / previous > CONVERGENCE_THRESHOLD) {
                 return false;
             }
         }

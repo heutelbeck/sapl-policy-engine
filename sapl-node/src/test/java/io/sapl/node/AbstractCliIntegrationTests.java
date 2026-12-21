@@ -17,12 +17,16 @@
  */
 package io.sapl.node;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.parallel.Resources.SYSTEM_ERR;
+import static org.junit.jupiter.api.parallel.Resources.SYSTEM_OUT;
+
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.LoggerContext;
@@ -31,9 +35,12 @@ import ch.qos.logback.core.joran.spi.JoranException;
 
 import lombok.val;
 
+@ResourceLock(SYSTEM_ERR)
+@ResourceLock(SYSTEM_OUT)
 abstract class AbstractCliIntegrationTests {
 
-    static final String SUBSCRIPTION_JSON = "{\"subject\":\"alice\",\"action\":\"read\",\"resource\":\"document\"}";
+    static final String SUBSCRIPTION_JSON = """
+            {"subject":"alice","action":"read","resource":"document"}""";
 
     private PrintStream           originalOut;
     private PrintStream           originalErr;
@@ -41,17 +48,17 @@ abstract class AbstractCliIntegrationTests {
     private ByteArrayOutputStream capturedErr;
 
     @BeforeEach
-    void captureStdout() {
+    void captureCommandOutput() {
         originalOut = System.out;
         capturedOut = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(capturedOut, true, StandardCharsets.UTF_8));
+        System.setOut(new PrintStream(capturedOut, true, UTF_8));
         originalErr = System.err;
         capturedErr = new ByteArrayOutputStream();
-        System.setErr(new PrintStream(capturedErr, true, StandardCharsets.UTF_8));
+        System.setErr(new PrintStream(capturedErr, true, UTF_8));
     }
 
     @AfterEach
-    void restoreStdout() throws JoranException {
+    void restoreCommandOutput() throws JoranException {
         System.setOut(originalOut);
         System.setErr(originalErr);
         restoreTestLogging();
@@ -68,11 +75,11 @@ abstract class AbstractCliIntegrationTests {
     }
 
     String capturedOutput() {
-        return capturedOut.toString(StandardCharsets.UTF_8).trim();
+        return capturedOut.toString(UTF_8).trim();
     }
 
     String capturedError() {
-        return capturedErr.toString(StandardCharsets.UTF_8).trim();
+        return capturedErr.toString(UTF_8).trim();
     }
 
     int capturedSize() {

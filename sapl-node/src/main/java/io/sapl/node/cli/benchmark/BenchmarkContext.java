@@ -17,6 +17,11 @@
  */
 package io.sapl.node.cli.benchmark;
 
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static io.sapl.node.SaplExtensions.functionLibraries;
+import static io.sapl.node.SaplExtensions.policyInformationPoints;
+import static io.sapl.pdp.PolicyDecisionPointBuilder.withDefaults;
+
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +32,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
@@ -35,12 +39,11 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.node.cli.support.PolicySourceResolver.SourceKind;
-import io.sapl.pdp.PolicyDecisionPointBuilder;
-import io.sapl.node.SaplExtensions;
 import io.sapl.pdp.PDPComponents;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -69,18 +72,18 @@ public record BenchmarkContext(
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    static final String RBAC_CONFIG_TYPE = "RBAC";
+    private static final String RBAC_CONFIG_TYPE = "RBAC";
 
     private static final String RBAC_ACTION = "action";
     private static final String RBAC_RESOURCE = "foo123";
 
-    static final String RBAC_POLICY = """
+    private static final String RBAC_POLICY = """
             policy "RBAC"
             permit
                 { "type" : resource.type, "action": action } in permissions[(subject.role)];
             """;
 
-    static final String RBAC_SUBSCRIPTION = """
+    private static final String RBAC_SUBSCRIPTION = """
             {"subject":{"username":"bob","role":"test"},"action":"write","resource":{"type":"%s"}}"""
             .formatted(RBAC_RESOURCE);
 
@@ -106,26 +109,27 @@ public record BenchmarkContext(
      * Builds an embedded PDP from the policy source configured in this context.
      *
      * @return the built PDP components (caller must dispose)
+     * @throws IllegalArgumentException if the configuration type is unknown
+     * @throws IllegalStateException if a bundle source lacks a verification policy
      */
     public PDPComponents buildEmbeddedPdp() {
         if (RBAC_CONFIG_TYPE.equals(configType)) {
             return buildRbacPdp();
         }
-        val builder    = PolicyDecisionPointBuilder.withDefaults()
-                .withFunctionLibraries(SaplExtensions.functionLibraries())
-                .withPolicyInformationPoints(SaplExtensions.policyInformationPoints(MAPPER));
+        val builder    = withDefaults().withFunctionLibraries(functionLibraries())
+                .withPolicyInformationPoints(policyInformationPoints(MAPPER));
         val sourcePath = Path.of(policiesPath);
-        switch (SourceKind.valueOf(configType)) {
-        case DIRECTORY        -> builder.withDirectorySource(sourcePath);
-        case SINGLE_BUNDLE    ->
-            builder.withBundle(sourcePath, StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, verificationPolicy());
-        case BUNDLE_DIRECTORY -> builder.withBundleDirectorySource(sourcePath, verificationPolicy());
-        }
-        return builder.build();
+        val configured = switch (SourceKind.valueOf(configType)) {
+                       case DIRECTORY        -> builder.withDirectorySource(sourcePath);
+                       case SINGLE_BUNDLE    -> builder.withBundle(sourcePath, DEFAULT_PDP_ID, verificationPolicy());
+                       case BUNDLE_DIRECTORY -> builder.withBundleDirectorySource(sourcePath, verificationPolicy());
+                       };
+        return configured.build();
     }
 
     /**
      * @return the benchmark inputs as JSON, without runtime trust settings
+     * @throws JacksonException if the inputs cannot be serialized
      */
     public String toJson() {
         return MAPPER.writeValueAsString(this);
@@ -134,6 +138,7 @@ public record BenchmarkContext(
     /**
      * @param json a context as {@link #toJson()} writes it
      * @return the context
+     * @throws JacksonException if the JSON cannot be read as a benchmark context
      */
     public static BenchmarkContext fromJson(String json) {
         return MAPPER.readValue(json, BenchmarkContext.class);
@@ -162,6 +167,6 @@ public record BenchmarkContext(
         val variables   = ObjectValue.builder().put("permissions", permissions).build();
         val data        = new PdpData(variables, Value.EMPTY_OBJECT);
         val config      = new PDPConfiguration("benchmark", "rbac-builtin", algorithm, List.of(RBAC_POLICY), data);
-        return PolicyDecisionPointBuilder.withDefaults().withConfiguration(config).build();
+        return withDefaults().withConfiguration(config).build();
     }
 }

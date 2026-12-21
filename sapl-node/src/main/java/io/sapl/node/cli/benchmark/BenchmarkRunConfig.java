@@ -17,9 +17,10 @@
  */
 package io.sapl.node.cli.benchmark;
 
+import static java.time.LocalDateTime.now;
+import static java.time.ZoneId.systemDefault;
+
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -40,6 +41,7 @@ import lombok.val;
  * @param latency whether to run a separate latency pass
  * @param machineReadable whether to output single-line parseable results
  * @param output output directory (null = no file output)
+ * @param outputPrefix optional prefix for result files
  * @param timestamp run timestamp for output filenames
  */
 public record BenchmarkRunConfig(
@@ -64,11 +66,11 @@ public record BenchmarkRunConfig(
      * @return the resolved configuration
      */
     public static BenchmarkRunConfig resolve(BenchmarkOptions opts) {
-        val ts         = LocalDateTime.now(ZoneId.systemDefault()).format(TIMESTAMP_FORMAT);
+        val timestamp  = now(systemDefault()).format(TIMESTAMP_FORMAT);
         val benchmarks = List.of(opts.getBenchmark());
         return new BenchmarkRunConfig(opts.warmupIterations, opts.warmupTimeSeconds, opts.measurementIterations,
                 opts.measurementTimeSeconds, List.of(opts.threads), benchmarks, opts.latency, opts.machineReadable,
-                opts.output, opts.outputPrefix, ts);
+                opts.output, opts.outputPrefix, timestamp);
     }
 
     /**

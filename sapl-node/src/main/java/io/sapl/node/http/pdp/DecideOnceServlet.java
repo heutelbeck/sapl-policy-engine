@@ -18,6 +18,10 @@
 package io.sapl.node.http.pdp;
 
 import static io.sapl.node.http.ProblemResponses.sendProblem;
+import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
+import static jakarta.servlet.http.HttpServletResponse.SC_OK;
+import static jakarta.servlet.http.HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE;
+import static jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -76,8 +80,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
             authHandler.challenge(request, response, e);
-            sendProblem(request, response, HttpServletResponse.SC_UNAUTHORIZED,
-                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
+            sendProblem(request, response, SC_UNAUTHORIZED, HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
 
@@ -87,17 +90,16 @@ public class DecideOnceServlet extends AbstractBypassServlet {
         } catch (IOException | JacksonException e) {
             if (RequestBodyTooLargeException.isCausedBy(e)) {
                 log.debug("Rejected oversized authorization subscription: {}", e.getMessage());
-                sendProblem(request, response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
-                        ERROR_REQUEST_BODY_TOO_LARGE);
+                sendProblem(request, response, SC_REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
                 return;
             }
             log.debug("Failed to parse authorization subscription: {}", e.getMessage());
-            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            sendProblem(request, response, SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
 
         if (subscription == null) {
-            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            sendProblem(request, response, SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
 
@@ -105,7 +107,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             subscription = secretsUnsealing.unseal(subscription);
         } catch (SubscriptionSecretsException e) {
             log.debug("Refused the secrets of a subscription: {}", e.getMessage());
-            sendProblem(request, response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            sendProblem(request, response, SC_BAD_REQUEST, e.getMessage());
             return;
         }
 
@@ -132,7 +134,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             log.error(ERROR_DECISION_SERIALIZATION, e);
             body = mapper.writeValueAsBytes(AuthorizationDecision.INDETERMINATE);
         }
-        response.setStatus(HttpServletResponse.SC_OK);
+        response.setStatus(SC_OK);
         response.setContentType(CONTENT_TYPE_JSON);
         response.setContentLength(body.length);
         try (val out = response.getOutputStream()) {

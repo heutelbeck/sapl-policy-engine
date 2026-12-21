@@ -243,8 +243,8 @@ class BundleCommandTests {
     @DisplayName("bundle inspect")
     class InspectTests {
 
-        @ValueSource(strings = { "test.sapl", "files/" })
         @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "test.sapl", "files/" })
         @DisplayName("inspection rejects duplicate ZIP entry names")
         void whenBundleContainsDuplicateEntryThenInspectionFails(String name) throws IOException {
             val bundle = tempDir.resolve("duplicate.saplbundle");
@@ -369,27 +369,18 @@ class BundleCommandTests {
             assertThat(out.toString()).contains("Secrets:").contains("Extensions:").contains("(none)");
         }
 
-        @Test
-        @DisplayName("fails when bundle file not found")
-        void whenBundleNotFoundThenFails() {
-            val bundleFile = tempDir.resolve("nonexistent.saplbundle");
-
-            val exitCode = cmd.execute("bundle", "inspect", "-b", bundleFile.toString());
-
-            assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains(ERROR_BUNDLE_NOT_FOUND.formatted(bundleFile));
-        }
-
-        @Test
-        @DisplayName("fails when the file exists but is not a valid bundle")
-        void whenFileIsNotABundleThenFails() throws Exception {
-            val notABundle = tempDir.resolve("notabundle.json");
-            Files.writeString(notABundle, "{\"not\":\"a bundle\"}");
-
-            val exitCode = cmd.execute("bundle", "inspect", "-b", notABundle.toString());
-
-            assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString().lines()).containsExactly(ERROR_NOT_A_BUNDLE.formatted(notABundle));
+        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "Invalid bundle file exists = {0}")
+        @DisplayName("Inspection distinguishes a missing bundle from an invalid archive")
+        void whenBundleCannotBeReadThenReportTheCause(boolean exists) throws IOException {
+            val bundle = tempDir.resolve("invalid.saplbundle");
+            if (exists) {
+                Files.writeString(bundle, """
+                        {"not":"a bundle"}""");
+            }
+            val expected = exists ? ERROR_NOT_A_BUNDLE : ERROR_BUNDLE_NOT_FOUND;
+            assertThat(cmd.execute("bundle", "inspect", "-b", bundle.toString())).isEqualTo(1);
+            assertThat(err.toString().lines()).containsExactly(expected.formatted(bundle));
         }
 
     }

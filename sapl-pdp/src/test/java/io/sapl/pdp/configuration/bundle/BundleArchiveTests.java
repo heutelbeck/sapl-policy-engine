@@ -20,19 +20,20 @@ package io.sapl.pdp.configuration.bundle;
 import static io.sapl.pdp.configuration.bundle.BundleParser.MAX_ENTRY_COUNT;
 import static io.sapl.pdp.configuration.bundle.BundleParser.MAX_ENTRY_NAME_LENGTH;
 import static io.sapl.pdp.configuration.bundle.BundleParser.readArchive;
+import static java.nio.ByteBuffer.allocate;
+import static java.nio.ByteBuffer.wrap;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Arrays.copyOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
@@ -54,7 +55,8 @@ import lombok.val;
 class BundleArchiveTests {
 
     private static final String POLICY = "access.sapl";
-    private static final byte[] PERMIT = "policy \"access\" permit".getBytes(UTF_8);
+    private static final byte[] PERMIT = """
+            policy "access" permit""".getBytes(UTF_8);
 
     @TempDir
     Path directory;
@@ -77,16 +79,16 @@ class BundleArchiveTests {
     static Stream<Arguments> invalidArchives() throws IOException {
         val valid   = archive(POLICY, PERMIT);
         val end     = valid.length - ZipEntry.ENDHDR;
-        val central = ByteBuffer.wrap(valid).order(LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF);
-        val link    = ByteBuffer.wrap(valid.clone()).order(LITTLE_ENDIAN);
+        val central = wrap(valid).order(LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF);
+        val link    = wrap(valid.clone()).order(LITTLE_ENDIAN);
         link.put(central + ZipEntry.CENVEM + 1, (byte) 3);
         link.putInt(central + ZipEntry.CENATX, 0_120777 << 16);
         return Stream.of(arguments("plain text", PERMIT), arguments("empty file", new byte[0]),
-                arguments("empty archive", policies(0)), arguments("missing directory", Arrays.copyOf(valid, central)),
-                arguments("truncated end record", Arrays.copyOf(valid, valid.length - 1)),
+                arguments("empty archive", policies(0)), arguments("missing directory", copyOf(valid, central)),
+                arguments("truncated end record", copyOf(valid, valid.length - 1)),
                 arguments("unlisted local name", changed(valid, ZipEntry.LOCHDR)),
                 arguments("invalid UTF-8 name",
-                        ByteBuffer.wrap(valid.clone()).put(central + ZipEntry.CENHDR, (byte) 0xff).array()),
+                        wrap(valid.clone()).put(central + ZipEntry.CENHDR, (byte) 0xff).array()),
                 arguments("incorrect size", changed(valid, central + ZipEntry.CENLEN)),
                 arguments("incorrect ZIP64 size", extendedDirectoryEntry(PERMIT.length + 1)),
                 arguments("incorrect checksum", changed(valid, central + ZipEntry.CENCRC)),
@@ -94,8 +96,7 @@ class BundleArchiveTests {
                 arguments("incorrect count", changed(valid, end + ZipEntry.ENDTOT)),
                 arguments("split directory", changed(valid, end + Integer.BYTES)),
                 arguments("entry on another disk", changed(valid, central + ZipEntry.CENDSK)),
-                arguments("invalid local UTF-8 name",
-                        ByteBuffer.wrap(valid.clone()).put(ZipEntry.LOCHDR, (byte) 0xff).array()),
+                arguments("invalid local UTF-8 name", wrap(valid.clone()).put(ZipEntry.LOCHDR, (byte) 0xff).array()),
                 arguments("symbolic link", link.array()),
                 arguments("invalid UTF-8 text", archive(POLICY, new byte[] { (byte) 0xff })),
                 arguments("embedded NUL", archive("nul\0.sapl", PERMIT)),
@@ -105,8 +106,8 @@ class BundleArchiveTests {
                         archive("x".repeat(MAX_ENTRY_NAME_LENGTH + 1 - POLICY.length()) + POLICY, PERMIT)),
                 arguments("too many entries", policies(MAX_ENTRY_COUNT + 1)),
                 arguments("excessive expansion", archive(POLICY, new byte[200_000])),
-                arguments("unsealed value", archive("secrets.sealed.json", "{\"key\":1}".getBytes(UTF_8))),
-                arguments("mixed secrets", mixedSecrets()));
+                arguments("unsealed value", archive("secrets.sealed.json", """
+                        {"key":1}""".getBytes(UTF_8))), arguments("mixed secrets", mixedSecrets()));
     }
 
     @MethodSource("invalidArchives")
@@ -124,8 +125,8 @@ class BundleArchiveTests {
         assertThat(readArchive(bundle)).hasSize(MAX_ENTRY_COUNT);
     }
 
-    @ValueSource(strings = { "stored", "ZIP64 end", "ZIP64 placeholders", "ZIP64 entry" })
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "stored", "ZIP64 end", "ZIP64 placeholders", "ZIP64 entry" })
     @DisplayName("Stored entries with comments and small ZIP64 bundles retain their contents")
     void whenArchiveIsValidThenInspectionPreservesTheText(String format) throws IOException {
         val bundle = switch (format) {
@@ -139,11 +140,11 @@ class BundleArchiveTests {
     }
 
     @ParameterizedTest(name = "Inconsistent ZIP64 {0}")
-    @ValueSource(strings = { "count", "directory size", "directory offset", "locator", "disk", "record length" })
     @DisplayName("ZIP64 end records and the locator must agree with the actual directory")
+    @ValueSource(strings = { "count", "directory size", "directory offset", "locator", "disk", "record length" })
     void whenZip64EndDisagreesThenInspectionFails(String field) throws IOException {
         val bundle = withZip64End();
-        val bytes  = ByteBuffer.wrap(Files.readAllBytes(bundle)).order(LITTLE_ENDIAN);
+        val bytes  = wrap(Files.readAllBytes(bundle)).order(LITTLE_ENDIAN);
         val end    = bytes.limit() - ZipEntry.ENDHDR;
         val end64  = bytes.getInt(end + ZipEntry.ENDOFF) + bytes.getInt(end + ZipEntry.ENDSIZ);
         switch (field) {
@@ -182,9 +183,9 @@ class BundleArchiveTests {
         val original  = archive(POLICY, PERMIT);
         val end       = original.length - ZipEntry.ENDHDR;
         val extraSize = 2 * Short.BYTES + 3 * Long.BYTES;
-        val bytes     = ByteBuffer.allocate(original.length + extraSize).order(LITTLE_ENDIAN);
+        val bytes     = allocate(original.length + extraSize).order(LITTLE_ENDIAN);
         bytes.put(original, 0, end);
-        val central = ByteBuffer.wrap(original).order(LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF);
+        val central = wrap(original).order(LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF);
         bytes.putShort((short) 1).putShort((short) (3 * Long.BYTES));
         bytes.putLong(size).putLong(bytes.getInt(central + ZipEntry.CENSIZ)).putLong(0);
         bytes.putInt(central + ZipEntry.CENLEN, -1).putInt(central + ZipEntry.CENSIZ, -1);
@@ -204,7 +205,7 @@ class BundleArchiveTests {
 
     private Path withZip64Placeholders() throws IOException {
         val bundle = withZip64End();
-        val bytes  = ByteBuffer.wrap(Files.readAllBytes(bundle)).order(LITTLE_ENDIAN);
+        val bytes  = wrap(Files.readAllBytes(bundle)).order(LITTLE_ENDIAN);
         val end    = bytes.limit() - ZipEntry.ENDHDR;
         bytes.putShort(end + ZipEntry.ENDSUB, (short) -1).putShort(end + ZipEntry.ENDTOT, (short) -1);
         bytes.putInt(end + ZipEntry.ENDOFF, -1).putInt(end + ZipEntry.ENDSIZ, -1);

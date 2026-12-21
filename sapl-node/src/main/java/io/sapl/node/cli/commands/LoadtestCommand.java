@@ -106,70 +106,62 @@ public class LoadtestCommand implements Callable<Integer> {
     static final String ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET = "Error: --host and --port require --rsocket, --protobuf or --binary.";
     static final String ERROR_SUBSCRIPTION_MISSING           = "Error: Subscription is required. Use -s/-a/-r or -f.";
 
-    static final String DEFAULT_URL          = "http://localhost:8080";
-    static final String DEFAULT_RSOCKET_HOST = "localhost";
-    static final int    DEFAULT_RSOCKET_PORT = 7000;
+    private static final String DEFAULT_URL          = "http://localhost:8080";
+    private static final String DEFAULT_RSOCKET_HOST = "localhost";
+    private static final int    DEFAULT_RSOCKET_PORT = 7000;
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     @Spec
-    CommandSpec spec;
+    private CommandSpec spec;
 
     @Option(names = "--url", description = "HTTP server URL (default: http://localhost:8080). Not with --rsocket, --protobuf or --binary")
-    String url;
+    private String url;
 
     @ArgGroup(exclusive = true)
-    TransportOptions transport;
+    private TransportOptions transport;
 
     @Option(names = "--host", description = "RSocket server host (default: localhost). Requires --rsocket, --protobuf or --binary")
-    String host;
+    private String host;
 
     @Option(names = "--port", description = "RSocket server port (default: 7000). Requires --rsocket, --protobuf or --binary")
-    Integer port;
+    private Integer port;
 
     @Option(names = "--socket-path", description = "Unix domain socket path for RSocket (alternative to host/port)")
-    String socketPath;
+    private String socketPath;
 
     @Option(names = "--insecure", description = "Skip TLS certificate verification (development only)")
-    boolean insecure;
+    private boolean insecure;
 
     @Option(names = "--concurrency", defaultValue = "64", description = "Concurrent in-flight requests for HTTP (default: ${DEFAULT-VALUE})")
-    int concurrency;
+    private int concurrency;
 
     @Option(names = "--connections", defaultValue = "8", description = "Number of TCP connections for RSocket (default: ${DEFAULT-VALUE})")
-    int connections;
+    private int connections;
 
     @Option(names = "--vt-per-connection", defaultValue = "512", description = "Virtual threads per RSocket connection (default: ${DEFAULT-VALUE})")
-    int vtPerConnection;
+    private int vtPerConnection;
 
     @Option(names = "--rate", defaultValue = "0", description = "Target request rate in req/s (0 = saturation, default: ${DEFAULT-VALUE})")
-    int rate;
+    private int rate;
 
     @ArgGroup(exclusive = true)
     private WarmupOptions warmup = new WarmupOptions();
 
-    static class WarmupOptions {
-        @Option(names = "--warmup-seconds", description = "Warmup duration in seconds (default: 5, zero skips warmup).")
-        private int seconds = 5;
-
-        @Option(names = "--warmup-until-converged", description = "Warm up until throughput stabilizes, for at most 15 intervals of 3 seconds.")
-        private boolean untilConverged;
-    }
-
     @Option(names = "--measurement-seconds", defaultValue = "10", description = "Measurement duration in seconds (default: ${DEFAULT-VALUE})")
-    int measureSeconds;
+    private int measureSeconds;
 
     @Option(names = { "-o", "--output" }, description = "Output directory for results (Markdown, CSV)")
-    Path output;
+    private Path output;
 
     @Option(names = "--label", description = "Label for the report (e.g., 'Server pinned to CPUs 0-7')")
-    String label;
+    private String label;
 
     @Option(names = "--machine-readable", defaultValue = "false", description = "Output single-line parseable results for script integration")
-    boolean machineReadable;
+    private boolean machineReadable;
 
     @ArgGroup(exclusive = true, multiplicity = "0..1", heading = "%nSubscription Input:%n")
-    SubscriptionInputOptions subscriptionInput;
+    private SubscriptionInputOptions subscriptionInput;
 
     /**
      * Runs the load test and writes results.
@@ -286,8 +278,9 @@ public class LoadtestCommand implements Callable<Integer> {
         return warmup.untilConverged ? null : warmup.seconds;
     }
 
-    static LoadtestContext rsocketContext(String host, int port, String socketPath, int connections,
-            int vtPerConnection, @Nullable Integer warmupSeconds, int measureSeconds, String timestamp, String label) {
+    static LoadtestContext rsocketContext(String host, int port, @Nullable String socketPath, int connections,
+            int vtPerConnection, @Nullable Integer warmupSeconds, int measureSeconds, String timestamp,
+            @Nullable String label) {
         val byHostPort = LoadtestContext.rsocket(host, port, connections, vtPerConnection, warmupSeconds,
                 measureSeconds, timestamp, label);
         if (socketPath == null) {
@@ -320,6 +313,14 @@ public class LoadtestCommand implements Callable<Integer> {
         out.printf(Locale.US, "    p99.9: %.1f us%n", latency.p999() / 1000.0);
         out.printf(Locale.US, "    max:   %.1f us%n", latency.max() / 1000.0);
         out.flush();
+    }
+
+    private static class WarmupOptions {
+        @Option(names = "--warmup-seconds", description = "Warmup duration in seconds (default: 5, zero skips warmup).")
+        private int seconds = 5;
+
+        @Option(names = "--warmup-until-converged", description = "Warm up until throughput stabilizes, for at most 15 intervals of 3 seconds.")
+        private boolean untilConverged;
     }
 
 }

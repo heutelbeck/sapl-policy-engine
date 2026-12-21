@@ -85,6 +85,13 @@ class BundleParserTests {
     @TempDir
     Path tempDir;
 
+    @BeforeAll
+    static void setupSecurityPolicy() throws NoSuchAlgorithmException {
+        developmentPolicy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
+        signingKeyPair    = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        signedPolicy      = BundleSecurityPolicy.builder(signingKeyPair.getPublic()).build();
+    }
+
     @Test
     @DisplayName("Bundle documents follow relative file names in UTF-16 order")
     void whenArchiveOrderDiffersThenPoliciesFollowFileNames() throws IOException {
@@ -94,48 +101,21 @@ class BundleParserTests {
                 "second", "third", "fourth", "last");
     }
 
-    @Test
-    @DisplayName("A publisher can store files without compression and attach an archive comment")
-    void whenArchiveHasStoredFilesAndCommentThenReadItFromDisk() throws IOException {
+    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "ZIP64 end records = {0}")
+    @DisplayName("Stored bundles with comments and small ZIP64 bundles preserve the manifest configuration ID")
+    void whenPublisherUsesAnAlternativeZipFormatThenLoadTheBundle(boolean zip64) throws IOException {
         val path     = tempDir.resolve("published.saplbundle");
-        val manifest = settingsManifest();
-        try (val archive = new ZipOutputStream(Files.newOutputStream(path))) {
-            archive.setComment("Published policies");
-            val content  = DEFAULT_PDP_JSON.getBytes(StandardCharsets.UTF_8);
-            val checksum = new CRC32();
-            checksum.update(content);
-            val settings = new ZipEntry("pdp.json");
-            settings.setMethod(ZipEntry.STORED);
-            settings.setSize(content.length);
-            settings.setCrc(checksum.getValue());
-            archive.putNextEntry(settings);
-            archive.write(content);
-            archive.closeEntry();
-            archive.putNextEntry(new ZipEntry(BundleManifest.MANIFEST_FILENAME));
-            archive.write(manifest.toJson().getBytes(StandardCharsets.UTF_8));
-            archive.closeEntry();
-        }
-        assertThat(BundleParser.parse(path, TEST_PDP_ID, developmentPolicy).configurationId())
-                .isEqualTo(TEST_CONFIG_ID);
-    }
-
-    @Test
-    @DisplayName("A publisher may use ZIP64 end records for a small bundle")
-    void whenPublisherUsesZip64ThenLoadTheBundle() throws IOException {
-        val path     = tempDir.resolve("extended.saplbundle");
-        val manifest = settingsManifest();
-        try (val archive = FileSystems.newFileSystem(path, Map.of("create", "true", "forceZIP64End", "true"))) {
-            Files.writeString(archive.getPath("pdp.json"), DEFAULT_PDP_JSON);
-            Files.writeString(archive.getPath(BundleManifest.MANIFEST_FILENAME), manifest.toJson());
-        }
-        assertThat(BundleParser.parse(path, TEST_PDP_ID, developmentPolicy).configurationId())
-                .isEqualTo(TEST_CONFIG_ID);
-    }
-
-    private static BundleManifest settingsManifest() {
-        return BundleManifest.builder().configurationId(TEST_CONFIG_ID)
+        val manifest = BundleManifest.builder().configurationId(TEST_CONFIG_ID)
                 .attribution(BundleManifest.attributionOfText("issuer")).addFile("pdp.json", DEFAULT_PDP_JSON)
                 .buildUnsigned();
+        if (zip64) {
+            writeZip64Bundle(path, manifest);
+        } else {
+            writeStoredBundle(path, manifest);
+        }
+        assertThat(BundleParser.parse(path, TEST_PDP_ID, developmentPolicy).configurationId())
+                .isEqualTo(TEST_CONFIG_ID);
     }
 
     @Test
@@ -189,11 +169,6 @@ class BundleParserTests {
                 .hasMessage(BundleParser.ERROR_FAILED_TO_PARSE_BUNDLE.formatted(BundleParser.SOURCE_BYTE_ARRAY));
     }
 
-    private static int firstCentralHeader(byte[] bytes) {
-        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                .getInt(bytes.length - ZipEntry.ENDHDR + ZipEntry.ENDOFF);
-    }
-
     @Test
     @DisplayName("Invalid UTF-8 in a policy cannot be replaced silently")
     void whenPolicyContainsInvalidUtf8ThenRejectBundle() throws IOException {
@@ -243,13 +218,6 @@ class BundleParserTests {
         assertThatThrownBy(() -> BundleParser.parse(input, bound, TEST_PDP_ID, developmentPolicy))
                 .isInstanceOf(PDPConfigurationException.class)
                 .hasMessage(format(Locale.ROOT, BundleParser.ERROR_COMPRESSED_SIZE_EXCEEDED, bound));
-    }
-
-    @BeforeAll
-    static void setupSecurityPolicy() throws NoSuchAlgorithmException {
-        developmentPolicy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
-        signingKeyPair    = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        signedPolicy      = BundleSecurityPolicy.builder(signingKeyPair.getPublic()).build();
     }
 
     @Test
@@ -348,13 +316,7 @@ class BundleParserTests {
 
     @Nested
     @DisplayName("audience possession pre-check")
-    class AudiencePossessionPreCheck {
-
-        private byte[] sealedBundle() {
-            val recipient = SecretSealing.generateRecipientKey("recipient");
-            return BundleBuilder.create().withPdpJson(DEFAULT_PDP_JSON).withSecrets("""
-                    { "apiKey": "TOP-SECRET-VALUE" }""").sealSecretsWith(recipient.toPublicJWK()).build();
-        }
+    class AudiencePossessionPreCheckTests {
 
         @Test
         @DisplayName("A recipient header with only a key id is reported without exposing its contents")
@@ -443,6 +405,12 @@ class BundleParserTests {
             val configuration = BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy);
 
             assertThat(configuration.data().secrets().expose()).isEmpty();
+        }
+
+        private byte[] sealedBundle() {
+            val recipient = SecretSealing.generateRecipientKey("recipient");
+            return BundleBuilder.create().withPdpJson(DEFAULT_PDP_JSON).withSecrets("""
+                    { "apiKey": "TOP-SECRET-VALUE" }""").sealSecretsWith(recipient.toPublicJWK()).build();
         }
     }
 
@@ -595,15 +563,6 @@ class BundleParserTests {
 
         assertThatThrownBy(() -> BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy, 260_000L))
                 .isInstanceOf(PDPConfigurationException.class);
-    }
-
-    private static String pseudoRandomTwoByteUtf8(int charCount) {
-        val random  = new Random(7L);
-        val builder = new StringBuilder(charCount);
-        for (int i = 0; i < charCount; i++) {
-            builder.append((char) (0x00A1 + random.nextInt(0x07FF - 0x00A1)));
-        }
-        return builder.toString();
     }
 
     @Test
@@ -776,6 +735,46 @@ class BundleParserTests {
 
         assertThatThrownBy(() -> BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy))
                 .isInstanceOf(PDPConfigurationException.class);
+    }
+
+    private static void writeStoredBundle(Path path, BundleManifest manifest) throws IOException {
+        try (val archive = new ZipOutputStream(Files.newOutputStream(path))) {
+            archive.setComment("Published policies");
+            val content  = DEFAULT_PDP_JSON.getBytes(StandardCharsets.UTF_8);
+            val checksum = new CRC32();
+            checksum.update(content);
+            val settings = new ZipEntry("pdp.json");
+            settings.setMethod(ZipEntry.STORED);
+            settings.setSize(content.length);
+            settings.setCrc(checksum.getValue());
+            archive.putNextEntry(settings);
+            archive.write(content);
+            archive.closeEntry();
+            archive.putNextEntry(new ZipEntry(BundleManifest.MANIFEST_FILENAME));
+            archive.write(manifest.toJson().getBytes(StandardCharsets.UTF_8));
+            archive.closeEntry();
+        }
+    }
+
+    private static void writeZip64Bundle(Path path, BundleManifest manifest) throws IOException {
+        try (val archive = FileSystems.newFileSystem(path, Map.of("create", "true", "forceZIP64End", "true"))) {
+            Files.writeString(archive.getPath("pdp.json"), DEFAULT_PDP_JSON);
+            Files.writeString(archive.getPath(BundleManifest.MANIFEST_FILENAME), manifest.toJson());
+        }
+    }
+
+    private static int firstCentralHeader(byte[] bytes) {
+        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                .getInt(bytes.length - ZipEntry.ENDHDR + ZipEntry.ENDOFF);
+    }
+
+    private static String pseudoRandomTwoByteUtf8(int charCount) {
+        val random  = new Random(7L);
+        val builder = new StringBuilder(charCount);
+        for (int i = 0; i < charCount; i++) {
+            builder.append((char) (0x00A1 + random.nextInt(0x07FF - 0x00A1)));
+        }
+        return builder.toString();
     }
 
     private static byte[] manifestedBundle(Map<String, String> files) throws IOException {

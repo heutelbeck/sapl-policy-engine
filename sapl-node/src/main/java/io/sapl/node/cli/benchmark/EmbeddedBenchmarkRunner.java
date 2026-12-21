@@ -65,7 +65,7 @@ public class EmbeddedBenchmarkRunner {
     static final String WARN_JSON_WRITE_FAILED    = "Warning: Failed to write JSON results: %s";
     static final String WARN_WARMUP_NOT_CONVERGED = "WARNING: Warmup may not have converged (last two iterations differ by %.1f%%). Consider increasing warmup iterations.";
 
-    static final double WARMUP_CV_THRESHOLD = 10.0;
+    private static final double WARMUP_CV_THRESHOLD = 10.0;
 
     private static final PrintWriter SILENT_OUT = new PrintWriter(OutputStream.nullOutputStream(), false,
             StandardCharsets.UTF_8);

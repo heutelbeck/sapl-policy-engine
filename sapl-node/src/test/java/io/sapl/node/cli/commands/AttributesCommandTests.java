@@ -18,11 +18,16 @@
 package io.sapl.node.cli.commands;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.PrintWriter;
 import java.io.StringWriter;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import lombok.val;
 import picocli.CommandLine;
 
 @DisplayName("attribute command tests")
@@ -37,18 +42,15 @@ class AttributesCommandTests {
         cmd.setOut(new PrintWriter(out));
     }
 
-    @Test
-    @DisplayName("when help is requested then all subcommands are listed")
-    void whenHelpIsRequestedThenAllSubcommandsAreListed() {
-        cmd.execute("--help");
-        assertThat(out.toString()).contains("read", "write", "delete", "list", "count");
+    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "Help requested = {0}")
+    @DisplayName("Help lists the operations on stdout and missing operations print usage on stderr")
+    void whenNoOperationIsSelectedThenShowAvailableOperations(boolean help) {
+        val exit = cmd.execute(help ? new String[] { "--help" } : new String[0]);
+        assertThat(exit).isEqualTo(help ? CommandLine.ExitCode.OK : CommandLine.ExitCode.USAGE);
+        assertThat((help ? out : err).toString()).contains("Usage: attributes", "read", "write", "delete", "list",
+                "count");
+        assertThat((help ? err : out).toString()).isEmpty();
     }
 
-    @Test
-    @DisplayName("An attribute operation is required")
-    void whenOperationMissingThenPrintsUsageToStandardError() {
-        assertThat(cmd.execute()).isEqualTo(CommandLine.ExitCode.USAGE);
-        assertThat(out.toString()).isEmpty();
-        assertThat(err.toString()).contains("Usage: attributes", "read", "write", "delete", "list", "count");
-    }
 }

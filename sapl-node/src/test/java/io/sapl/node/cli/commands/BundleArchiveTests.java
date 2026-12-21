@@ -18,6 +18,7 @@
 package io.sapl.node.cli.commands;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Arrays.copyOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -28,7 +29,6 @@ import java.io.StringWriter;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -48,7 +48,8 @@ import picocli.CommandLine;
 class BundleArchiveTests {
 
     private static final String POLICY = "access.sapl";
-    private static final byte[] PERMIT = "policy \"access\" permit".getBytes(UTF_8);
+    private static final byte[] PERMIT = """
+            policy "access" permit""".getBytes(UTF_8);
 
     @TempDir
     Path directory;
@@ -71,22 +72,32 @@ class BundleArchiveTests {
 
     static Stream<Arguments> invalidArchives() throws IOException {
         val valid = archive(POLICY, PERMIT);
-        return Stream.of(arguments("truncated directory", Arrays.copyOf(valid, valid.length - 1)),
-                arguments("invalid text", archive(POLICY, new byte[] { (byte) 0xff })),
-                arguments("nested file", archive("policies/access.sapl", PERMIT)),
-                arguments("embedded NUL", archive("nul\0.sapl", PERMIT)),
-                arguments("excessive expansion", archive(POLICY, new byte[200_000])),
-                arguments("unsealed value", archive("secrets.sealed.json", "{\"key\":1}".getBytes(UTF_8))));
+        return Stream
+                .of(new InvalidArchive("truncated directory", copyOf(valid, valid.length - 1)),
+                        new InvalidArchive("invalid text", archive(POLICY, new byte[] { (byte) 0xff })),
+                        new InvalidArchive("nested file", archive("policies/access.sapl", PERMIT)),
+                        new InvalidArchive("embedded NUL", archive("nul\0.sapl", PERMIT)),
+                        new InvalidArchive("excessive expansion", archive(POLICY, new byte[200_000])),
+                        new InvalidArchive("unsealed value", archive("secrets.sealed.json", """
+                                {"key":1}""".getBytes(UTF_8))))
+                .flatMap(input -> Stream.of(arguments("inspect", input.description(), input.bytes()),
+                        arguments("unpack", input.description(), input.bytes())));
     }
 
     @MethodSource("invalidArchives")
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{0} rejects {1}")
     @DisplayName("Unsafe archives cannot be displayed or extracted")
-    void whenArchiveIsInvalidThenRejectItBeforeOutput(String description, byte[] bytes) throws IOException {
-        val bundle = Files.write(directory.resolve("bad.saplbundle"), bytes);
-        val output = directory.resolve("out");
-        assertThat(command.execute("inspect", "-b", bundle.toString())).isEqualTo(1);
-        assertThat(command.execute("unpack", "-b", bundle.toString(), "-o", output.toString())).isEqualTo(1);
+    void whenArchiveIsInvalidThenRejectItBeforeOutput(String operation, String description, byte[] bytes)
+            throws IOException {
+        val       bundle = Files.write(directory.resolve("bad.saplbundle"), bytes);
+        val       output = directory.resolve("out");
+        final int exit;
+        if ("unpack".equals(operation)) {
+            exit = command.execute(operation, "-b", bundle.toString(), "-o", output.toString());
+        } else {
+            exit = command.execute(operation, "-b", bundle.toString());
+        }
+        assertThat(exit).isEqualTo(1);
         assertThat(out.toString()).isEmpty();
         assertThat(err.toString()).isNotBlank();
         assertThat(output).doesNotExist();
@@ -112,4 +123,6 @@ class BundleArchiveTests {
         }
         return bytes.toByteArray();
     }
+
+    private record InvalidArchive(String description, byte[] bytes) {}
 }

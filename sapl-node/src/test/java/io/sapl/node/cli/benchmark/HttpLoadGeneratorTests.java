@@ -41,7 +41,7 @@ class HttpLoadGeneratorTests {
     @Test
     @Timeout(60)
     @DisplayName("One second of HTTP warmup precedes the one-second measurement")
-    void whenWarmupDurationIsOneSecondThenDoesNotWaitForConvergence() throws Exception {
+    void whenWarmupDurationIsOneSecondThenDoesNotWaitForConvergence() throws IOException {
         val server = serverAnswering(200);
         try (val out = new PrintWriter(new StringWriter())) {
             val url     = "http://127.0.0.1:" + server.getAddress().getPort();

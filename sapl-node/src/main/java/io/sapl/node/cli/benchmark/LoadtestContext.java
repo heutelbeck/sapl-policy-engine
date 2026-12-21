@@ -44,10 +44,6 @@ public record LoadtestContext(
         String timestamp,
         @Nullable String label) {
 
-    String warmupDescription() {
-        return warmupSeconds == null ? "convergence-based" : warmupSeconds + " s";
-    }
-
     /**
      * Creates an HTTP loadtest context.
      *
@@ -82,4 +78,9 @@ public record LoadtestContext(
         return new LoadtestContext("RSocket", host + ":" + port, connections * vtPerConnection, connections,
                 vtPerConnection, warmupSeconds, measureSeconds, timestamp, label);
     }
+
+    String warmupDescription() {
+        return warmupSeconds == null ? "convergence-based" : warmupSeconds + " s";
+    }
+
 }

@@ -23,14 +23,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
-import io.sapl.node.cli.options.RemoteConnectionOptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.node.cli.benchmark.LoadtestContext;
+import io.sapl.node.cli.options.RemoteConnectionOptions;
 import lombok.val;
 import picocli.CommandLine;
 import picocli.CommandLine.MutuallyExclusiveArgsException;
@@ -54,49 +56,46 @@ class LoadtestCommandTests {
         }
 
         @Test
-        @DisplayName("parses HTTP options with defaults")
-        void whenDefaultsThenHttpOptionsPopulated() {
-            val cmd = new LoadtestCommand();
-            new CommandLine(cmd).parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
-            assertThat(cmd).satisfies(c -> {
-                assertThat(c.transport).isNull();
-                assertThat(c.url).isNull();
-                assertThat(c.concurrency).isEqualTo(64);
-                assertThat(c.warmupSeconds()).isEqualTo(5);
-            });
+        @DisplayName("HTTP is the default transport with 64 concurrent requests")
+        void whenNoTransportIsRequestedThenUseHttpDefaults() {
+            val command = new CommandLine(new LoadtestCommand());
+            val parsed  = command.parseArgs("-s", "1", "-a", "2", "-r", "3");
+            assertThat(parsed.matchedOptions()).extracting(option -> option.longestName()).doesNotContain("--rsocket",
+                    "--binary", "--protobuf", "--url");
+            assertThat(optionValue(command, "--concurrency")).isEqualTo(64);
         }
 
         @Test
-        @DisplayName("parses RSocket options")
+        @DisplayName("RSocket options select the endpoint and connection concurrency")
         void whenRsocketThenRsocketOptionsPopulated() {
-            val cmd = new LoadtestCommand();
-            new CommandLine(cmd).parseArgs("--rsocket", "--host", "pdp.example.com", "--port", "9000", "--connections",
-                    "4", "--vt-per-connection", "256", "-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
-            assertThat(cmd).satisfies(c -> {
-                assertThat(c.transport.rsocket).isTrue();
-                assertThat(c.host).isEqualTo("pdp.example.com");
-                assertThat(c.port).isEqualTo(9000);
-                assertThat(c.connections).isEqualTo(4);
-                assertThat(c.vtPerConnection).isEqualTo(256);
+            val parsed = new CommandLine(new LoadtestCommand()).parseArgs("--rsocket", "--host", "pdp.example.com",
+                    "--port", "9000", "--connections", "4", "--vt-per-connection", "256", "-s", "1", "-a", "2", "-r",
+                    "3");
+            assertThat(parsed).satisfies(options -> {
+                assertThat(options.<Boolean>matchedOptionValue("--rsocket", null)).isTrue();
+                assertThat(options.<String>matchedOptionValue("--host", null)).isEqualTo("pdp.example.com");
+                assertThat(options.<Integer>matchedOptionValue("--port", null)).isEqualTo(9000);
+                assertThat(options.<Integer>matchedOptionValue("--connections", null)).isEqualTo(4);
+                assertThat(options.<Integer>matchedOptionValue("--vt-per-connection", null)).isEqualTo(256);
             });
         }
 
-        @Test
-        @DisplayName("Warmup until convergence can be selected separately from a duration")
-        void whenConvergenceIsSelectedThenASeparateDurationIsRefused() {
-            val cmd         = new LoadtestCommand();
-            val commandLine = new CommandLine(cmd);
-            commandLine.parseArgs("--warmup-until-converged");
-            assertThat(cmd.warmupSeconds()).isNull();
-            assertThatThrownBy(() -> commandLine.parseArgs("--warmup-until-converged", "--warmup-seconds", "1"))
-                    .isInstanceOf(MutuallyExclusiveArgsException.class);
+        @ParameterizedTest(name = "Warmup options [{0}] select {1} seconds")
+        @DisplayName("Warmup lasts five seconds by default and has no fixed duration in convergence mode")
+        @CsvSource({ "'', 5", "'--warmup-seconds 10', 10", "'--warmup-seconds 0', 0", "--warmup-until-converged," })
+        void whenSelectingWarmupThenUseRequestedSchedule(String options, Integer seconds) {
+            val command = new LoadtestCommand();
+            new CommandLine(command).parseArgs(options.isEmpty() ? new String[0] : options.split(" "));
+            assertThat(command.warmupSeconds()).isEqualTo(seconds);
         }
 
-        @Test
-        @DisplayName("refuses two transport options together")
-        void whenTwoTransportOptionsThenParsingFails() {
+        @ParameterizedTest(name = "Reject {0}")
+        @DisplayName("Each run accepts only one transport and one warmup schedule")
+        @ValueSource(strings = { "--warmup-until-converged --warmup-seconds 1", "--protobuf --binary" })
+        void whenOptionsConflictThenParsingFails(String options) {
             val commandLine = new CommandLine(new LoadtestCommand());
-            assertThatThrownBy(() -> commandLine.parseArgs("--protobuf", "--binary", "-s", "\"alice\""))
+            val arguments   = options.split(" ");
+            assertThatThrownBy(() -> commandLine.parseArgs(arguments))
                     .isInstanceOf(MutuallyExclusiveArgsException.class);
         }
 
@@ -115,40 +114,33 @@ class LoadtestCommandTests {
         }
 
         @Test
-        @DisplayName("parses label option")
+        @DisplayName("The report label can contain spaces")
         void whenLabelThenLabelPopulated() {
-            val cmd = new LoadtestCommand();
-            new CommandLine(cmd).parseArgs("--label", "Server pinned to CPUs 0-7", "-s", "\"alice\"", "-a", "\"read\"",
-                    "-r", "\"doc\"");
-            assertThat(cmd.label).isEqualTo("Server pinned to CPUs 0-7");
+            val label  = "Server pinned to CPUs 0-7";
+            val parsed = new CommandLine(new LoadtestCommand()).parseArgs("--label", label);
+            assertThat(parsed.<String>matchedOptionValue("--label", null)).isEqualTo(label);
         }
 
         @Test
-        @DisplayName("parses measurement options")
+        @DisplayName("Warmup and measurement durations can be set independently")
         void whenMeasurementOptionsThenPopulated() {
-            val cmd = new LoadtestCommand();
-            new CommandLine(cmd).parseArgs("--warmup-seconds", "10", "--measurement-seconds", "30", "-s", "\"alice\"",
-                    "-a", "\"read\"", "-r", "\"doc\"");
-            assertThat(cmd).satisfies(actual -> {
-                assertThat(actual.warmupSeconds()).isEqualTo(10);
-                assertThat(actual.measureSeconds).isEqualTo(30);
-            });
+            val command = new LoadtestCommand();
+            val parsed  = new CommandLine(command).parseArgs("--warmup-seconds", "10", "--measurement-seconds", "30");
+            assertThat(command.warmupSeconds()).isEqualTo(10);
+            assertThat(parsed.<Integer>matchedOptionValue("--measurement-seconds", null)).isEqualTo(30);
         }
 
-        @Test
-        @DisplayName("machine-readable defaults to false")
-        void whenDefaultThenMachineReadableFalse() {
-            val cmd = new LoadtestCommand();
-            new CommandLine(cmd).parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
-            assertThat(cmd.machineReadable).isFalse();
+        @ValueSource(booleans = { false, true })
+        @DisplayName("Machine-readable output requires an explicit flag")
+        @ParameterizedTest(name = "Machine-readable output requested = {0}")
+        void whenMachineReadableSelectedThenUseRequestedFormat(boolean enabled) {
+            val command = new CommandLine(new LoadtestCommand());
+            command.parseArgs(enabled ? new String[] { "--machine-readable" } : new String[0]);
+            assertThat(optionValue(command, "--machine-readable")).isEqualTo(enabled);
         }
 
-        @Test
-        @DisplayName("parses machine-readable flag")
-        void whenMachineReadableThenTrue() {
-            val cmd = new LoadtestCommand();
-            new CommandLine(cmd).parseArgs("--machine-readable", "-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
-            assertThat(cmd.machineReadable).isTrue();
+        private static Object optionValue(CommandLine command, String name) {
+            return command.getCommandSpec().findOption(name).getValue();
         }
     }
 
@@ -156,26 +148,15 @@ class LoadtestCommandTests {
     @DisplayName("RSocket report target")
     class RsocketReportTargetTests {
 
-        @Test
-        @DisplayName("uses host:port when no socket path is given")
-        void whenNoSocketPathThenTargetIsHostPort() {
-            val ctx = LoadtestCommand.rsocketContext("pdp.example.com", 9000, null, 4, 256, 5, 10, "20260618-120000",
+        @ParameterizedTest(name = "Report target {3}")
+        @DisplayName("The report identifies the RSocket listener by TCP address or Unix socket")
+        @CsvSource({ "pdp.example.com,9000,,pdp.example.com:9000",
+                "localhost,7000,/tmp/sapl.sock,unix:///tmp/sapl.sock" })
+        void whenReportingRsocketThenIdentifyListener(String host, int port, String socketPath, String expected) {
+            val context = LoadtestCommand.rsocketContext(host, port, socketPath, 4, 256, 5, 10, "20260618-120000",
                     null);
-            assertThat(ctx).satisfies(c -> {
-                assertThat(c.protocol()).isEqualTo("RSocket");
-                assertThat(c.target()).isEqualTo("pdp.example.com:9000");
-            });
-        }
-
-        @Test
-        @DisplayName("uses the socket path when a Unix domain socket is given")
-        void whenSocketPathThenTargetIsSocketPath() {
-            val ctx = LoadtestCommand.rsocketContext("localhost", 7000, "/tmp/sapl.sock", 8, 512, 5, 10,
-                    "20260618-120000", null);
-            assertThat(ctx).satisfies(c -> {
-                assertThat(c.protocol()).isEqualTo("RSocket");
-                assertThat(c.target()).isEqualTo("unix:///tmp/sapl.sock");
-            });
+            assertThat(context).returns("RSocket", LoadtestContext::protocol).returns(expected,
+                    LoadtestContext::target);
         }
     }
 

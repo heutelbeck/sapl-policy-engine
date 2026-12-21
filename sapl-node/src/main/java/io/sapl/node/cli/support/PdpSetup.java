@@ -238,6 +238,23 @@ public record PdpSetup(
         return url.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length());
     }
 
+    /**
+     * Selects the verification policy for a local bundle source.
+     *
+     * @param resolved the bundle source selected for a local PDP
+     * @return the verification policy selected by the user
+     * @throws IllegalStateException if neither a key nor an explicit opt-out was supplied
+     */
+    public static BundleSecurityPolicy bundleSecurityPolicy(ResolvedPolicy resolved) {
+        if (resolved.publicKey() != null) {
+            return BundleSecurityPolicy.builder(resolved.publicKey()).build();
+        }
+        if (resolved.allowUnsigned()) {
+            return BundleSecurityPolicy.builder().disableSignatureVerification().build();
+        }
+        throw new IllegalStateException(ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED);
+    }
+
     private static PdpSetup openRemote(RemoteConnectionOptions remote) throws SSLException {
         if (remote.transport().usesRsocket()) {
             return openRsocket(remote);
@@ -347,24 +364,6 @@ public record PdpSetup(
         } catch (IOException | ParseException e) {
             throw new IllegalArgumentException(ERROR_KEY_UNREADABLE.formatted(keyFile, e.getMessage()), e);
         }
-    }
-
-    /**
-     * @param resolved the bundle source selected for a local PDP
-     * @return the verification policy selected by the user
-     * @throws IllegalStateException if neither a key nor an explicit opt-out was supplied
-     */
-    public static BundleSecurityPolicy bundleSecurityPolicy(ResolvedPolicy resolved) {
-        if (resolved.publicKey() != null) {
-            return BundleSecurityPolicy.builder(resolved.publicKey()).build();
-        }
-        if (resolved.allowUnsigned()) {
-            return BundleSecurityPolicy.builder().disableSignatureVerification().build();
-        }
-        // Unreachable for a policy from PolicySourceResolver, which already fails closed
-        // when neither a key nor an explicit opt-in is present. Guard so a future caller
-        // cannot silently load unverified bundles.
-        throw new IllegalStateException(ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED);
     }
 
     private static void configureRsocketAuth(RSocketRemotePolicyDecisionPoint.Builder builder,

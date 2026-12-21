@@ -17,6 +17,8 @@
  */
 package io.sapl.node.cli.commands;
 
+import static java.lang.Float.isFinite;
+
 import io.sapl.test.coverage.AggregatedCoverageData;
 import io.sapl.test.coverage.CoverageMetric;
 import io.sapl.test.coverage.CoverageWriter;
@@ -131,46 +133,46 @@ public class TestCommand implements Callable<Integer> {
     private static final String  ANSI_RESET      = ANSI_ON ? "\u001B[0m" : "";
 
     @Spec
-    CommandSpec spec;
+    private CommandSpec spec;
 
     @Option(names = "--dir", defaultValue = ".", description = "Directory containing .sapl policy files")
-    Path dir;
+    private Path dir;
 
     @Option(names = "--testdir", description = "Directory containing .sapltest test files (default: same as --dir)")
-    Path testdir;
+    private Path testdir;
 
     @Option(names = "--output", defaultValue = "./sapl-coverage", description = "Output directory for coverage data and reports")
-    Path output;
+    private Path output;
 
     @Option(names = "--html", negatable = true, defaultValue = "true", fallbackValue = "true", description = "Generate HTML coverage report")
-    boolean html;
+    private boolean html;
 
     @Option(names = "--sonar", negatable = true, defaultValue = "false", fallbackValue = "true", description = "Generate SonarQube coverage report")
-    boolean sonar;
+    private boolean sonar;
 
     @Option(names = "--document-hit-ratio", defaultValue = "0", description = "Required document hit ratio, 0-100 (0 = disabled)")
-    float documentHitRatio;
+    private float documentHitRatio;
 
     @Option(names = "--overall-coverage-ratio", defaultValue = "0", description = "Required overall coverage ratio, 0-100 (0 = disabled)")
-    float overallCoverageRatio;
+    private float overallCoverageRatio;
 
     @Option(names = "--schema-coverage-ratio", defaultValue = "0", description = "Required schema coverage ratio, 0-100 (0 = disabled)")
-    float schemaCoverageRatio;
+    private float schemaCoverageRatio;
 
     @Option(names = "--condition-coverage-ratio", defaultValue = "0", description = "Required condition coverage ratio, 0-100 (0 = disabled)")
-    float conditionCoverageRatio;
+    private float conditionCoverageRatio;
 
     @Option(names = "--for-expression-coverage-ratio", defaultValue = "0", description = "Required for-expression coverage ratio, 0-100 (0 = disabled)")
-    float forExpressionCoverageRatio;
+    private float forExpressionCoverageRatio;
 
     @Option(names = "--policy-coverage-ratio", defaultValue = "0", description = "Required policy coverage ratio, 0-100 (0 = disabled)")
-    float policyCoverageRatio;
+    private float policyCoverageRatio;
 
     @Option(names = "--policy-set-coverage-ratio", defaultValue = "0", description = "Required policy set coverage ratio, 0-100 (0 = disabled)")
-    float policySetCoverageRatio;
+    private float policySetCoverageRatio;
 
     @Option(names = "--branch-coverage-ratio", defaultValue = "0", description = "Required branch coverage ratio, 0-100 (0 = disabled)")
-    float branchCoverageRatio;
+    private float branchCoverageRatio;
 
     @Override
     public Integer call() {
@@ -253,7 +255,7 @@ public class TestCommand implements Callable<Integer> {
     }
 
     private static boolean validateThreshold(String name, float value, PrintWriter err) {
-        if (!Float.isFinite(value) || value < 0 || value > 100) {
+        if (!isFinite(value) || value < 0 || value > 100) {
             err.println(ERROR_INVALID_THRESHOLD.formatted(name, value));
             return false;
         }

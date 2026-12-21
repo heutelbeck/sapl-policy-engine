@@ -19,11 +19,11 @@ package io.sapl.node.cli.commands;
 
 import static io.sapl.node.cli.support.ShellQuoting.posix;
 import static io.sapl.node.cli.support.ShellQuoting.powerShell;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
@@ -43,22 +43,6 @@ class GenerateCredentialsCommandTests {
     private static final Pattern PASSWORD_LINE = Pattern.compile("Password: (.+)\\R");
     private static final Pattern USERNAME_LINE = Pattern.compile("Username: (.+)\\R");
 
-    private static String group(Pattern pattern, String haystack) {
-        val matcher = pattern.matcher(haystack);
-        assertThat(matcher.find()).isTrue();
-        return matcher.group(1);
-    }
-
-    private static String generate(String... args) {
-        val out = new StringWriter();
-        val cmd = new CommandLine(new GenerateCredentialsCommand());
-        cmd.setOut(new PrintWriter(out));
-        cmd.setErr(new PrintWriter(new StringWriter()));
-        val exitCode = cmd.execute(args);
-        assertThat(exitCode).isZero();
-        return out.toString();
-    }
-
     @ValueSource(strings = { "basic", "apikey" })
     @ParameterizedTest(name = "{0} preserves both IDs")
     @DisplayName("The application.yml snippet preserves quotes, backslashes and line breaks in IDs")
@@ -69,7 +53,7 @@ class GenerateCredentialsCommandTests {
         val start  = output.indexOf("io.sapl.node:");
         val yaml   = output.substring(start, output.indexOf(System.lineSeparator().repeat(2), start));
         val loader = new YamlPropertiesFactoryBean();
-        loader.setResources(new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8)));
+        loader.setResources(new ByteArrayResource(yaml.getBytes(UTF_8)));
         assertThat(loader.getObject()).containsEntry("io.sapl.node.users[0].id", user)
                 .containsEntry("io.sapl.node.users[0].pdpId", pdp);
     }
@@ -92,4 +76,21 @@ class GenerateCredentialsCommandTests {
         assertThat(output).contains("bash/POSIX", "PowerShell").contains("curl").contains(posix(credential))
                 .contains(powerShell(credential));
     }
+
+    private static String group(Pattern pattern, String haystack) {
+        val matcher = pattern.matcher(haystack);
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private static String generate(String... args) {
+        val out = new StringWriter();
+        val cmd = new CommandLine(new GenerateCredentialsCommand());
+        cmd.setOut(new PrintWriter(out));
+        cmd.setErr(new PrintWriter(new StringWriter()));
+        val exitCode = cmd.execute(args);
+        assertThat(exitCode).isZero();
+        return out.toString();
+    }
+
 }

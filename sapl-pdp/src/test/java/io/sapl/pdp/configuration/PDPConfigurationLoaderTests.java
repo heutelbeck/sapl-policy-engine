@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration;
 
+import static io.sapl.pdp.configuration.ConfigurationLoadingPath.withInputs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -28,7 +29,6 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,7 +71,7 @@ class PDPConfigurationLoaderTests {
     }
 
     static Stream<Arguments> unpairedSurrogates() {
-        return Arrays.stream(ConfigurationLoadingPath.values()).flatMap(path -> Stream.of("""
+        return withInputs("""
                 {"attributeRepository":"\\uD800"}""", """
                 {"attributeRepository":"a\\uDC00b"}""", """
                 {"requiredExtensions":["\\uD800"]}""", """
@@ -79,12 +79,12 @@ class PDPConfigurationLoaderTests {
                 {"requiredEngineVersion":"\\uD800"}""", """
                 {"variables":{"\\uDC00":1}}""", """
                 {"variables":{"x":[{"key":"\\uD800"}]}}""", """
-                {"\\uDC00":1}""").map(json -> arguments(path, json)));
+                {"\\uDC00":1}""");
     }
 
     @EnumSource(ConfigurationLoadingPath.class)
-    @ParameterizedTest(name = "{0} preserves supplementary characters and literal escapes")
     @DisplayName("Only decoded JSON strings are checked for unpaired surrogates")
+    @ParameterizedTest(name = "{0} preserves supplementary characters and literal escapes")
     void whenSurrogatesArePairedThenPreserveTheText(ConfigurationLoadingPath path) throws IOException {
         val configuration = path.load(tempDir, """
                 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"PROPAGATE"},
@@ -559,6 +559,8 @@ class PDPConfigurationLoaderTests {
                         PDPConfigurationLoader.ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM.formatted(1)));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a bundle whose pdp.json holds an invalid compiler option is not loaded")
     @ValueSource(strings = { """
             { "maxPolicyDocuments": 0 }""", """
             { "maxPolicyDocuments": 2.9 }""", """
@@ -566,8 +568,6 @@ class PDPConfigurationLoaderTests {
             { "indexing": "BOGUS" }""", """
             { "lowLatencyMode": "yes" }""", """
             { "indexng": "AUTO" }""" })
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("a bundle whose pdp.json holds an invalid compiler option is not loaded")
     void whenCompilerOptionIsInvalidThenBundleIsRejected(String compilerOptions) {
         val pdpJson       = """
                 { "compilerOptions": %s }""".formatted(compilerOptions);
@@ -753,7 +753,7 @@ class PDPConfigurationLoaderTests {
 
     @Nested
     @DisplayName("legacy configurationId rejection")
-    class LegacyConfigurationIdRejection {
+    class LegacyConfigurationIdRejectionTests {
 
         private static final String LEGACY_PDP_JSON = """
                 { "configurationId": "legacy-v1" }""";
@@ -771,7 +771,7 @@ class PDPConfigurationLoaderTests {
 
     @Nested
     @DisplayName("derived directory ids")
-    class DerivedDirectoryIds {
+    class DerivedDirectoryIdsTests {
 
         @Test
         @DisplayName("the directory id uses the directory name, not the path")

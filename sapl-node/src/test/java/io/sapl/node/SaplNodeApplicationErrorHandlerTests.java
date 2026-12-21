@@ -23,6 +23,8 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 
 import io.sapl.node.cli.SaplNodeCli;
@@ -46,34 +48,22 @@ class SaplNodeApplicationErrorHandlerTests {
         assertThat(captured.toString()).containsOnlyOnce(SaplNodeApplication.ERROR_PREFIX);
     }
 
-    @Test
-    @DisplayName("an uncaught exception is reported as a single Error line without a stack trace")
-    void whenNotVerboseThenCleanErrorWithoutStackTrace() throws Exception {
+    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "Verbose output enabled = {0}")
+    @DisplayName("An uncaught exception includes its stack trace only in verbose mode")
+    void whenReportingAnExceptionThenVerbosityControlsTheStackTrace(boolean verbose) throws Exception {
         val captured = new StringWriter();
         val cli      = new SaplNodeCli();
-        val cmd      = new CommandLine(cli);
-        cmd.setErr(new PrintWriter(captured, true));
+        val cmd      = new CommandLine(cli).setErr(new PrintWriter(captured));
+        if (verbose) {
+            cmd.parseArgs("-v");
+        }
+        val failure = new IllegalStateException("Something broke.");
+        val exit    = SaplNodeApplication.cleanErrorHandler(cli).handleExecutionException(failure, cmd, null);
 
-        val exitCode = SaplNodeApplication.cleanErrorHandler(cli)
-                .handleExecutionException(new IllegalStateException("something broke"), cmd, null);
-
-        assertThat(exitCode).isNotZero();
-        assertThat(captured.toString()).contains("Error: something broke").doesNotContain("\tat ");
-    }
-
-    @Test
-    @DisplayName("verbose mode appends the full stack trace")
-    void whenVerboseThenIncludesStackTrace() throws Exception {
-        val captured = new StringWriter();
-        val cli      = new SaplNodeCli();
-        val cmd      = new CommandLine(cli);
-        cmd.parseArgs("-v");
-        cmd.setErr(new PrintWriter(captured, true));
-
-        SaplNodeApplication.cleanErrorHandler(cli).handleExecutionException(new IllegalStateException("boom"), cmd,
-                null);
-
-        assertThat(captured.toString()).contains("Error: boom").contains("\tat ");
+        assertThat(exit).isNotZero();
+        assertThat(captured.toString()).startsWith(SaplNodeApplication.ERROR_PREFIX + failure.getMessage())
+                .satisfies(output -> assertThat(output.contains("\tat ")).isEqualTo(verbose));
     }
 
 }

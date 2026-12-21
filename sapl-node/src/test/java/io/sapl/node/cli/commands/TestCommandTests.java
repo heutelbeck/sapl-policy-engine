@@ -21,6 +21,7 @@ import static io.sapl.node.cli.commands.TestCommand.ERROR_INVALID_THRESHOLD;
 import static io.sapl.node.cli.commands.TestCommand.ERROR_NO_POLICIES_FOUND;
 import static io.sapl.node.cli.commands.TestCommand.ERROR_NO_TESTS_FOUND;
 import static io.sapl.node.cli.commands.TestCommand.ERROR_QUALITY_GATE_FAILED;
+import static java.util.Arrays.stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -28,7 +29,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -116,8 +116,8 @@ class TestCommandTests {
             val exitCode = cmd.execute("--help");
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).contains("test", "--dir", "--testdir", "--output", "--sonar").contains(
-                    Arrays.stream(CoverageMetric.values()).map(metric -> "--" + metric.optionName()).toList());
+            assertThat(out.toString()).contains("test", "--dir", "--testdir", "--output", "--sonar")
+                    .contains(stream(CoverageMetric.values()).map(metric -> "--" + metric.optionName()).toList());
         }
 
     }
@@ -318,16 +318,18 @@ class TestCommandTests {
             assertThat(exitCode).isEqualTo(3);
         }
 
-        @Test
-        @DisplayName("an invalid command line returns exit code 2, which no test result uses")
-        void whenOptionUnknownThenExitCode2(@TempDir Path tempDir) {
-            val cmd = newCommand(new StringWriter(), new StringWriter());
-
-            assertThat(cmd.execute("--dir", tempDir.toString(), "--no-such-option")).isEqualTo(2);
+        @ParameterizedTest(name = "Reject {0}")
+        @DisplayName("Unknown and retired options return usage status 2")
+        @ValueSource(strings = { "--no-such-option", "--condition-hit-ratio 50" })
+        void whenOptionUnknownThenExitCode2(String options, @TempDir Path tempDir) {
+            val cmd  = newCommand(new StringWriter(), new StringWriter());
+            val args = Stream.concat(Stream.of("--dir", tempDir.toString()), stream(options.split(" ")))
+                    .toArray(String[]::new);
+            assertThat(cmd.execute(args)).isEqualTo(CommandLine.ExitCode.USAGE);
         }
 
-        @EnumSource(CoverageMetric.class)
         @ParameterizedTest(name = "{0}")
+        @EnumSource(CoverageMetric.class)
         @DisplayName("every metric has a threshold that fails the gate when it is not met")
         void whenAMetricIsBelowItsThresholdThenExitCode4(CoverageMetric metric, @TempDir Path tempDir)
                 throws Exception {
@@ -346,9 +348,8 @@ class TestCommandTests {
         }
 
         static Stream<Arguments> invalidThresholds() {
-            return Arrays.stream(CoverageMetric.values())
-                    .flatMap(metric -> Stream
-                            .of(101.0f, -1.0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+            return stream(CoverageMetric.values()).flatMap(
+                    metric -> Stream.of(101.0f, -1.0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
                             .map(value -> arguments(metric, value)));
         }
 
@@ -365,16 +366,6 @@ class TestCommandTests {
             assertThat(exitCode).isEqualTo(1);
             assertThat(err.toString()).contains(ERROR_INVALID_THRESHOLD.formatted(option, threshold));
         }
-
-        @ValueSource(strings = { "--condition-hit-ratio" })
-        @ParameterizedTest(name = "{0}")
-        @DisplayName("the replaced ratio options are unknown")
-        void whenAReplacedRatioOptionIsGivenThenExitCode2(String option, @TempDir Path tempDir) {
-            val cmd = newCommand(new StringWriter(), new StringWriter());
-
-            assertThat(cmd.execute("--dir", tempDir.toString(), option, "50")).isEqualTo(2);
-        }
-
     }
 
     @Nested

@@ -78,6 +78,8 @@ public class HttpLoadGenerator {
      * @param insecure whether to skip TLS certificate verification
      * @param out writer for progress output
      * @return the benchmark result with throughput and latency distribution
+     * @throws IllegalArgumentException if the target is not a valid HTTP URL
+     * @throws IllegalStateException if the requested insecure TLS context cannot be initialized
      */
     public static LoadtestOutcome run(String baseUrl, byte[] body, int concurrency, @Nullable Integer warmupSeconds,
             int measureSeconds, int targetRate, boolean insecure, PrintWriter out) {

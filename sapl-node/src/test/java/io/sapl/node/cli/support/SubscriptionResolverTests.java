@@ -35,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -81,9 +82,9 @@ class SubscriptionResolverTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("a number in a JSON value is kept exactly as written")
         @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
                 "123456789012345678901234567890", "1E+30" })
-        @DisplayName("a number in a JSON value is kept exactly as written")
         void whenJsonValueHoldsNumberThenValueIsExact(String literal) {
             val input        = inputWithNamed("-s", "{\"clearance\":%s}".formatted(literal), "-a", "\"read\"", "-r",
                     "\"doc\"", "--secrets", "{\"pin\":%s}".formatted(literal));
@@ -149,7 +150,8 @@ class SubscriptionResolverTests {
     }
 
     @Nested
-    @DisplayName("file subscription")
+    @ResourceLock("java.lang.System.in")
+    @DisplayName("File and standard input subscriptions")
     class FileSubscriptionTests {
 
         @Test
@@ -187,25 +189,25 @@ class SubscriptionResolverTests {
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
-        @ParameterizedTest(name = "content: {0}")
-        @ValueSource(strings = { "null", " null\n" })
-        @DisplayName("a JSON null in the file is rejected as a subscription")
-        void whenFileHoldsNullThenThrowsIllegalArgument(String content, @TempDir Path tempDir) throws IOException {
-            val file = tempDir.resolve("subscription.json");
-            Files.writeString(file, content);
-            val input = inputWithFile(file);
-            assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(SubscriptionResolver.ERROR_SUBSCRIPTION_NULL);
+        static Stream<Arguments> nullSubscriptions() {
+            return Stream.of(arguments("file", "null"), arguments("file", " null\n"), arguments("stdin", "null"));
         }
 
-        @Test
-        @DisplayName("-f - with a JSON null from stdin is rejected as a subscription")
-        void whenStdinHoldsNullThenThrowsIllegalArgument() {
+        @MethodSource("nullSubscriptions")
+        @ParameterizedTest(name = "JSON null from {0} with content [{1}]")
+        @DisplayName("A JSON null is not a subscription, even with surrounding whitespace")
+        void whenInputHoldsNullThenRejectSubscription(String source, String content, @TempDir Path tempDir)
+                throws IOException {
             val originalIn = System.in;
             try {
-                System.setIn(new ByteArrayInputStream("null".getBytes(StandardCharsets.UTF_8)));
-                val input = inputWithFile(Path.of("-"));
+                final Path file;
+                if ("stdin".equals(source)) {
+                    System.setIn(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+                    file = Path.of("-");
+                } else {
+                    file = Files.writeString(tempDir.resolve("subscription.json"), content);
+                }
+                val input = inputWithFile(file);
                 assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessage(SubscriptionResolver.ERROR_SUBSCRIPTION_NULL);

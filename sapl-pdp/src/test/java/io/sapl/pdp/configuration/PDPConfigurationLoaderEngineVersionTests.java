@@ -17,13 +17,15 @@
  */
 package io.sapl.pdp.configuration;
 
+import static io.sapl.pdp.configuration.ConfigurationLoadingPath.nonStringValues;
+import static io.sapl.pdp.configuration.ConfigurationLoadingPath.withInputs;
+import static java.util.Arrays.stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,23 +55,13 @@ class PDPConfigurationLoaderEngineVersionTests {
     Path directory;
 
     @MethodSource("acceptedRequirements")
+    @ParameterizedTest(name = "{0} reads {1} as requirement {2}")
     @DisplayName("Every loading path preserves a declared requirement or its absence")
-    @ParameterizedTest(name = "{0} preserves requirement {1}, with null representing a missing field")
-    void whenConfigurationIsLoadedThenEngineRequirementIsPreserved(ConfigurationLoadingPath path, String requirement)
-            throws IOException {
-        val configuration = path.load(directory, jsonWithRequirement(requirement));
+    void whenConfigurationIsLoadedThenEngineRequirementIsPreserved(ConfigurationLoadingPath path, String json,
+            String requirement) throws IOException {
+        val configuration = path.load(directory, json);
 
         assertThat(configuration.requiredEngineVersion()).isEqualTo(requirement);
-    }
-
-    @EnumSource(ConfigurationLoadingPath.class)
-    @ParameterizedTest(name = "{0} accepts an explicit null requirement")
-    @DisplayName("An explicit null requirement is undeclared in every loading path")
-    void whenRequirementIsExplicitlyNullThenLoadingLeavesItUndeclared(ConfigurationLoadingPath path)
-            throws IOException {
-        val configuration = path.load(directory, jsonWithLiteral("null"));
-
-        assertThat(configuration.requiredEngineVersion()).isNull();
     }
 
     @MethodSource("invalidRanges")
@@ -116,20 +107,18 @@ class PDPConfigurationLoaderEngineVersionTests {
     }
 
     static Stream<Arguments> acceptedRequirements() {
-        return cases(null, ">=5.0.0", "^5.0.0", ">=5.0.0-0", ">=5.0.0 ||");
+        return stream(ConfigurationLoadingPath.values()).flatMap(path -> Stream.concat(
+                Stream.of(arguments(path, "{}", null), arguments(path, jsonWithLiteral("null"), null)),
+                Stream.of(">=5.0.0", "^5.0.0", ">=5.0.0-0", ">=5.0.0 ||")
+                        .map(requirement -> arguments(path, jsonWithRequirement(requirement), requirement))));
     }
 
     static Stream<Arguments> invalidRanges() {
-        return cases("", "5.0.01", ">=5.0.0 garbage", ">=5.0.0 || garbage");
+        return withInputs("", "5.0.01", ">=5.0.0 garbage", ">=5.0.0 || garbage");
     }
 
     static Stream<Arguments> invalidJsonTypes() {
-        return cases("42", "true", "[]", "{}");
-    }
-
-    private static Stream<Arguments> cases(String... values) {
-        return Arrays.stream(ConfigurationLoadingPath.values())
-                .flatMap(path -> Arrays.stream(values).map(value -> arguments(path, value)));
+        return nonStringValues();
     }
 
     private static String jsonWithRequirement(String requirement) {
