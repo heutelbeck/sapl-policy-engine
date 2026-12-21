@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -58,5 +59,16 @@ class ScalarConfigurationTests {
                 .run(context -> assertThat(
                         context.getBean(ScalarWebMvcController.class).getDocs(new MockHttpServletRequest()).getBody())
                         .contains("https://pdp.example.com"));
+    }
+
+    @Test
+    @DisplayName("the packaged configuration offers neither the AI assistant nor links to third-party AI applications")
+    void whenPackagedConfigurationIsUsedThenPageOffersNoAiAssistantAndNoLinksToAiApplications() {
+        new ApplicationContextRunner().withUserConfiguration(ScalarConfiguration.class)
+                .withPropertyValues("spring.config.location=file:./src/main/resources/application.yml")
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .run(context -> assertThat(
+                        context.getBean(ScalarWebMvcController.class).getDocs(new MockHttpServletRequest()).getBody())
+                        .contains("\"agent\":{\"disabled\":true}", "\"hideOpenInAiLinks\":true"));
     }
 }

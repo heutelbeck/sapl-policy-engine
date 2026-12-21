@@ -344,6 +344,8 @@ scalar:
   # disable Ask AI in scalar
   agent:
     disabled: true
+  # hide the menu that opens an operation in third-party AI applications
+  hide-open-in-ai-links: true
   telemetry: false
 
 # --- OAuth2 Resource Server ---
