@@ -58,6 +58,7 @@ import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMod
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMode.MULTI;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.isHttpUri;
 import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.origin;
+import static io.sapl.pdp.configuration.source.SourceSubscriptions.warnSubscriberThrew;
 import static java.lang.String.format;
 
 /**
@@ -115,7 +116,6 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     static final String WARN_REDIRECTS_DISABLED_FOR_CREDENTIAL = "Disabling redirect following for bundle source '{}' because a custom auth header is configured. A redirect would replay the credential to a cross-origin target. Point at the final URL to keep redirects.";
     static final String WARN_STALE_BUNDLE_REJECTED             = "Rejected bundle for pdpId '{}': its signing time {} is older than the currently loaded bundle's {}. Keeping the current configuration.";
     static final String WARN_STALE_NO_CONTACT                  = "Remote bundle for pdpId '{}' had no successful contact for over {}. Keeping the last-good configuration and marking it stale.";
-    static final String WARN_SUBSCRIBER_THREW                  = "A subscriber threw while handling a configuration event: {}";
 
     private static final String CONTENT_TYPE_BUNDLE = "application/octet-stream";
     private static final String CONTENT_TYPE_INDEX  = "application/jose";
@@ -267,7 +267,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
                 // Isolate subscribers: a throwing one must not skip the others,
                 // and its failure must not read as a transport error in the
                 // fetch loop.
-                log.warn(WARN_SUBSCRIBER_THREW, e.getMessage());
+                warnSubscriberThrew(log, event, e);
             }
         }
     }

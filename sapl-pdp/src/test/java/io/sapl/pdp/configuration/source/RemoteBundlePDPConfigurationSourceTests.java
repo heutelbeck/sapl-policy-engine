@@ -346,13 +346,25 @@ class RemoteBundlePDPConfigurationSourceTests {
         @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
         @DisplayName("a subscriber that throws does not prevent other subscribers from receiving events")
         void whenSubscriberThrowsThenOtherSubscribersStillReceiveEvents(ThrowingSubscriber hostile) {
+            val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+            logger.clearAll();
             putEntry("orders", "orders@1");
+            pin("orders", "orders@1");
             source = new RemoteBundlePDPConfigurationSource(multiConfig());
             source.subscribe(hostile);
             val capture = new CapturingSubscriber();
             source.subscribe(capture);
             await().atMost(Duration.ofSeconds(3)).untilAsserted(
                     () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("orders"));
+
+            entries.remove("orders");
+            publish();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+                assertThat(capture.removedPdpIds()).containsExactly("orders");
+                assertThat(logger.getAllLoggingEvents()).filteredOn(event -> event.getLevel() == Level.WARN)
+                        .containsExactly(hostile.warning("orders", "NewConfiguration"),
+                                hostile.warning("orders", "ConfigurationRemoved"));
+            });
         }
 
         @Test
@@ -1762,6 +1774,8 @@ class RemoteBundlePDPConfigurationSourceTests {
         @Test
         @DisplayName("no successful contact past the configured fail-closed threshold escalates to an expiry event")
         void whenNoContactPastFailClosedThresholdThenExpired() {
+            val logger = getTestLogger(RemoteBundlePDPConfigurationSource.class);
+            logger.clearAll();
             server.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
@@ -1772,7 +1786,9 @@ class RemoteBundlePDPConfigurationSourceTests {
             source = new RemoteBundlePDPConfigurationSource(
                     stalenessConfig(Duration.ofSeconds(30), Duration.ofSeconds(90)), clock);
             val capture = new CapturingSubscriber();
+            val hostile = new ThrowingSubscriber(new IllegalStateException());
             source.subscribe(capture);
+            source.subscribe(hostile);
 
             await().atMost(Duration.ofSeconds(3))
                     .untilAsserted(() -> assertThat(server.getRequestCount()).isGreaterThanOrEqualTo(1));
@@ -1783,8 +1799,12 @@ class RemoteBundlePDPConfigurationSourceTests {
             assertThat(capture.expirations()).isEmpty();
 
             clock.advance(Duration.ofSeconds(60));
-            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(capture.expirations())
-                    .extracting(ConfigurationEvent.ConfigurationExpired::pdpId).contains(PDP_ID));
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+                assertThat(capture.expirations()).extracting(ConfigurationEvent.ConfigurationExpired::pdpId)
+                        .contains(PDP_ID);
+                assertThat(logger.getAllLoggingEvents()).containsOnlyOnce(hostile.warning(PDP_ID, "ConfigurationError"),
+                        hostile.warning(PDP_ID, "ConfigurationExpired"));
+            });
         }
     }
 

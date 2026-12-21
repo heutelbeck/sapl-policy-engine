@@ -22,10 +22,15 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import org.slf4j.Logger;
+
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent;
+import lombok.val;
 
 /** Serializes registration and close without holding a lock during delivery or initial loading. */
 final class SourceSubscriptions implements Iterable<Consumer<ConfigurationEvent>> {
+
+    static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber for PDP '{}' threw on {} and was isolated: {}";
 
     private final Set<Consumer<ConfigurationEvent>> listeners = ConcurrentHashMap.newKeySet();
     private boolean                                 activated;
@@ -63,6 +68,16 @@ final class SourceSubscriptions implements Iterable<Consumer<ConfigurationEvent>
 
     boolean isClosed() {
         return closed;
+    }
+
+    static void warnSubscriberThrew(Logger logger, ConfigurationEvent event, Throwable failure) {
+        val pdpId = switch (event) {
+        case ConfigurationEvent.NewConfiguration(var configuration)       -> configuration.pdpId();
+        case ConfigurationEvent.ConfigurationRemoved(var id)              -> id;
+        case ConfigurationEvent.ConfigurationError(var id, var ignored)   -> id;
+        case ConfigurationEvent.ConfigurationExpired(var id, var ignored) -> id;
+        };
+        logger.warn(WARN_SUBSCRIBER_THREW, pdpId, event.getClass().getSimpleName(), failure.getMessage());
     }
 
     @Override

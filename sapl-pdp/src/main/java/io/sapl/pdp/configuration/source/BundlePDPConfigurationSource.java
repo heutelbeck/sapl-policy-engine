@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static io.sapl.pdp.configuration.source.SourceSubscriptions.warnSubscriberThrew;
+
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.bundle.BundleParser;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
@@ -101,7 +103,6 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle \
             Signature verification is disabled. \
             For production, enable signing with: sapl-node bundle keygen -o signing""";
-    static final String WARN_SUBSCRIBER_THREW        = "Configuration subscriber threw on event {}: {}";
 
     private final Path                 directoryPath;
     private final BundleSecurityPolicy securityPolicy;
@@ -171,7 +172,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
                 // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // One misbehaving subscriber must not abort delivery to the
                 // others or kill the file-watch thread driving hot reload.
-                log.warn(WARN_SUBSCRIBER_THREW, event, e.getMessage());
+                warnSubscriberThrew(log, event, e);
             }
         }
     }

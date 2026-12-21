@@ -193,6 +193,7 @@
 
 ## Fixes and improvements
 
+- When a configuration subscriber fails, the warning now includes the PDP id, event kind and failure message without logging the configuration.
 - The PDP and `sapl bundle` accept ZIP and ZIP64 bundles with up to 1000 files, 1 GiB uncompressed and a compression ratio of at most 100:1 based on the actual archive length. Both reject invalid archives, unsafe names, symbolic links, invalid UTF-8 and mixed plaintext and sealed secrets before loading, displaying or extracting files.
 - `sapl loadtest --warmup-seconds` runs for the requested duration on HTTP and RSocket. `--warmup-until-converged` selects the adaptive warmup. Reports show the selected warmup.
 - `sapl benchmark` rejects unknown methods. Its multithreaded example uses `--threads`, and `--latency` enables latency measurement. Use `--latency=false` to skip it.

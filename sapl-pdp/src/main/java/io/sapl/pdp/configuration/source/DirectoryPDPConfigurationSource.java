@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static io.sapl.pdp.configuration.source.SourceSubscriptions.warnSubscriberThrew;
+
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.pdp.configuration.ExtensionFiles;
 import io.sapl.pdp.configuration.PDPConfigurationException;
@@ -85,8 +87,6 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
     static final String ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION = "The configuration for PDP '{}' could not be loaded: {}. Every decision is INDETERMINATE until a valid configuration is in place. Decisions resume automatically once it is corrected.";
     static final String ERROR_FAILED_TO_RELOAD_CONFIGURATION       = "Failed to reload configuration for PDP '{}': {}";
     static final String ERROR_PATH_IS_NOT_DIRECTORY                = "Configuration path is not a directory: '%s'.";
-
-    static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber for PDP '{}' threw and was isolated. Other subscribers and hot-reload are unaffected: {}";
 
     private final Path                directoryPath;
     private final String              pdpId;
@@ -212,7 +212,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
                 // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate subscribers: a throwing one must not skip the others or
                 // escape onto the file-monitor thread.
-                log.warn(WARN_SUBSCRIBER_THREW, pdpId, e.getMessage());
+                warnSubscriberThrew(log, event, e);
             }
         }
     }

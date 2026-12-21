@@ -17,6 +17,9 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static com.github.valfirst.slf4jtest.LoggingEvent.warn;
+
+import com.github.valfirst.slf4jtest.LoggingEvent;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent;
 import lombok.SneakyThrows;
 
@@ -40,6 +43,10 @@ record ThrowingSubscriber(Throwable failure) implements Consumer<ConfigurationEv
     @SneakyThrows
     public void accept(ConfigurationEvent event) {
         throw failure;
+    }
+
+    LoggingEvent warning(String pdpId, String eventKind) {
+        return warn(SourceSubscriptions.WARN_SUBSCRIBER_THREW, pdpId, eventKind, failure.getMessage());
     }
 
     @SneakyThrows

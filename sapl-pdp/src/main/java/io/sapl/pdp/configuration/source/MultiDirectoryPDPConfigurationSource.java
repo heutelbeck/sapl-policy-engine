@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static io.sapl.pdp.configuration.source.SourceSubscriptions.warnSubscriberThrew;
+
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import lombok.NonNull;
@@ -81,7 +83,6 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     static final String WARN_DUPLICATE_PDP_ID                        = "Skipping the duplicate PDP ID '{}'.";
     static final String WARN_SUBDIRECTORY_INVALID_NAME               = "Skipping subdirectory with invalid name: {}.";
     static final String WARN_SUBDIRECTORY_WITHOUT_NAME               = "Skipping subdirectory with no name: {}.";
-    static final String WARN_SUBSCRIBER_THREW                        = "Configuration subscriber threw on event {}: {}";
 
     private final Path                                         directoryPath;
     private final boolean                                      includeRootFiles;
@@ -159,7 +160,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             } catch (Exception | Error e) {
                 // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate a failing subscriber so delivery to others continues.
-                log.warn(WARN_SUBSCRIBER_THREW, event, e.getMessage());
+                warnSubscriberThrew(log, event, e);
             }
         }
     }

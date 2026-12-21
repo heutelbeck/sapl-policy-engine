@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration.source;
 
+import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.event.Level;
 
 import io.sapl.pdp.configuration.bundle.BundleBuilder;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
@@ -78,6 +80,26 @@ class DirectoryLifecycleTests {
                     BundleSecurityPolicy.builder().disableSignatureVerification().build());
         }
         };
+    }
+
+    @EnumSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A failed initial delivery logs one warning without the configuration")
+    void whenSubscriberThrowsThenWarningIdentifiesOnlyThePdpEventKindAndFailure(Layout layout) throws Exception {
+        val pdpId = switch (layout) {
+        case SINGLE, ROOT      -> "default";
+        case MULTIPLE, BUNDLES -> "tenant";
+        };
+        try (val source = prepare(layout)) {
+            val logger = getTestLogger(source.getClass());
+            logger.clear();
+            val subscriber = new ThrowingSubscriber(new IllegalStateException("Rejected."));
+
+            source.subscribe(subscriber);
+
+            assertThat(logger.getLoggingEvents()).filteredOn(event -> event.getLevel() == Level.WARN)
+                    .containsExactly(subscriber.warning(pdpId, "NewConfiguration"));
+        }
     }
 
     @EnumSource
