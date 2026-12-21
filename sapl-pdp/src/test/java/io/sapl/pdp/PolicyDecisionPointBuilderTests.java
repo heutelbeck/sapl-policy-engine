@@ -35,8 +35,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -58,10 +60,16 @@ import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 
 import io.sapl.api.functions.Function;
+import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.functions.ResolvedFunction;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.DecisionInterceptor;
+import io.sapl.api.pdp.SubscriptionLifecycleListener;
+import io.sapl.api.pdp.TracedDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -82,6 +90,8 @@ import io.sapl.pdp.configuration.PdpStatus;
 import io.sapl.pdp.configuration.bundle.BundleBuilder;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource;
+import io.sapl.functions.DefaultFunctionBroker;
+import io.sapl.pdp.plugins.MutablePluginsSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.pdp.plugins.PluginsSource;
 import io.sapl.secrets.SecretSealing;
@@ -212,6 +222,35 @@ class PolicyDecisionPointBuilderTests {
         components.close();
 
         assertThat(pluginsSource.isClosed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("decision interceptors and lifecycle listeners given to the builder are closed by PDPComponents.close()")
+    void whenBuilderOwnedPluginsSourceThenItsObserversAreClosedOnClose() {
+        val observer   = new CloseableObserver();
+        val components = PolicyDecisionPointBuilder.withDefaults().withDecisionInterceptor(observer)
+                .withSubscriptionLifecycleListener(observer).build();
+
+        components.close();
+
+        assertThat(observer.closings).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("the plugins of a caller-supplied plugins source are not owned and are left open by PDPComponents.close()")
+    void whenCallerOwnedPluginsSourceThenItsPluginsAreLeftOpenOnClose() {
+        val broker     = new CloseableFunctionBroker();
+        val observer   = new CloseableObserver();
+        val plugins    = new MutablePluginsSource(new PluginsBundle(broker, List.of(observer), List.of(observer)));
+        val components = PolicyDecisionPointBuilder.withDefaults().withPluginsSource(plugins).build();
+
+        components.close();
+
+        assertThat(components).returns(broker, PDPComponents::functionBroker)
+                .returns(List.of(observer), PDPComponents::decisionInterceptors)
+                .returns(List.of(observer), PDPComponents::lifecycleListeners);
+        assertThat(List.of(broker.closings.get(), observer.closings.get(), plugins.isClosed())).containsExactly(0, 0,
+                false);
     }
 
     @Test
@@ -534,6 +573,59 @@ class PolicyDecisionPointBuilderTests {
         public Value same(Value value) {
             computations.incrementAndGet();
             return value;
+        }
+    }
+
+    private static final class CloseableObserver
+            implements DecisionInterceptor, SubscriptionLifecycleListener, AutoCloseable {
+
+        private final AtomicInteger closings = new AtomicInteger();
+
+        @Override
+        public void onDecision(TracedDecision decision, Instant timestamp, String subscriptionId,
+                AuthorizationSubscription subscription) {
+            // Observes nothing.
+        }
+
+        @Override
+        public void onSubscribe(String subscriptionId, AuthorizationSubscription subscription, String pdpId) {
+            // Observes nothing.
+        }
+
+        @Override
+        public void onUnsubscribe(String subscriptionId) {
+            // Observes nothing.
+        }
+
+        @Override
+        public void close() {
+            closings.incrementAndGet();
+        }
+    }
+
+    private static final class CloseableFunctionBroker implements FunctionBroker, AutoCloseable {
+
+        private final FunctionBroker delegate = new DefaultFunctionBroker();
+        private final AtomicInteger  closings = new AtomicInteger();
+
+        @Override
+        public void load(Object libraryInstance) {
+            delegate.load(libraryInstance);
+        }
+
+        @Override
+        public Optional<ResolvedFunction> resolve(FullyQualifiedName functionName, int argumentCount) {
+            return delegate.resolve(functionName, argumentCount);
+        }
+
+        @Override
+        public List<Class<?>> getRegisteredLibraries() {
+            return delegate.getRegisteredLibraries();
+        }
+
+        @Override
+        public void close() {
+            closings.incrementAndGet();
         }
     }
 

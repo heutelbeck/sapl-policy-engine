@@ -45,6 +45,11 @@ import lombok.val;
  * in {@code sapl-reactive-pdp}) without forcing a Reactor dependency on
  * the core engine.
  * <p>
+ * The function broker, decision interceptors and lifecycle listeners are
+ * those of the plugins the PDP was built with. A plugins source set with
+ * {@link PolicyDecisionPointBuilder#withPluginsSource} may deliver other
+ * plugins later, which {@link PdpVoterSource#getPlugins()} returns.
+ * <p>
  * Implements {@link AutoCloseable} so the whole bundle can be released
  * in one call (or via a try-with-resources block) when the embedding
  * application shuts down. {@link #close()} is idempotent: each held
@@ -68,7 +73,10 @@ public record PDPComponents(
     static final String WARN_ERROR_CLOSING_RESOURCE = "Error closing {}: {}";
 
     /**
-     * Closes every held component. Resources that are not
+     * Closes every held component the builder created or was given directly.
+     * A plugins source set with
+     * {@link PolicyDecisionPointBuilder#withPluginsSource} and its plugins stay
+     * open. Resources that are not
      * {@link AutoCloseable} are skipped silently. Exceptions thrown by
      * individual components are logged and otherwise ignored so a
      * single failure cannot prevent the rest of the cleanup.
@@ -80,10 +88,11 @@ public record PDPComponents(
         if (ownsTimestampSource) {
             closeQuietly(timestampSource);
         }
-        closeAll(source, pdpVoterSource, attributeBroker, functionBroker, decisionInterceptors, lifecycleListeners);
-        // Builder-owned only. A withPluginsSource source stays caller-owned.
+        closeAll(source, pdpVoterSource, attributeBroker);
+        // Builder-owned only. A withPluginsSource source stays caller-owned, and so do the
+        // function broker, decision interceptors and lifecycle listeners of its plugins.
         if (ownsPluginsSource) {
-            closeQuietly(pluginsSource);
+            closeAll(functionBroker, decisionInterceptors, lifecycleListeners, pluginsSource);
         }
         // Builder-created registry only. A withAttributeRepositoryRegistry registry and the
         // repositories of a withAttributeBroker broker stay caller-owned (the field is null
