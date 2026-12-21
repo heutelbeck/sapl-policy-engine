@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +43,6 @@ public class CheckController {
             @RequestParam(defaultValue = "doc") String resource) {
         val subscription = AuthorizationSubscription.of(subject, action, resource);
         val decision     = pdp.decideOnce(subscription);
-        return decision == null ? AuthorizationDecision.INDETERMINATE.getDecision().toString()
-                : decision.getDecision().toString();
+        return decision.decision().toString();
     }
 }
