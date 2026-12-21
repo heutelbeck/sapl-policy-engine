@@ -46,7 +46,7 @@ The SAPL BOM also manages the TOML and CSV data formats of Jackson in the versio
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-dependencies</artifactId>
-            <version>4.2.0</version>
+            <version>4.2.1</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
