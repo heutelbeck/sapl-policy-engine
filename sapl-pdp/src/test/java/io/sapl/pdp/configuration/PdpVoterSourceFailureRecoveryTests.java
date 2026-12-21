@@ -432,11 +432,12 @@ class PdpVoterSourceFailureRecoveryTests {
         }
     }
 
-    @Test
-    @DisplayName("A configuration source error takes the place of a failed extension commit in the status")
-    void whenSourceFailsAfterFailedExtensionCommitThenStatusNamesTheSourceError() {
+    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "Extension commit fails first: {0}")
+    @DisplayName("A configuration source error is the last error of the status when the extension commit fails before or after it")
+    void whenExtensionCommitFailsBeforeOrAfterTheSourceErrorThenStatusNamesTheSourceError(boolean commitFailsFirst) {
         when(clock.instant()).thenReturn(NOW);
-        val events      = new MutablePluginsSource(plugins());
+        val events      = commitFailsFirst ? new MutablePluginsSource(plugins()) : new MutablePluginsSource();
         val sourceError = new ConfigurationError(PDP_ID, "The configuration source is unreachable.");
         try (val source = source(events)) {
             val active = configuration("active", false);
@@ -449,25 +450,6 @@ class PdpVoterSourceFailureRecoveryTests {
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state)
                     .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastFailedLoad)
                     .returns(sourceError.reason(), PdpStatus::lastError);
-        }
-    }
-
-    @Test
-    @DisplayName("A configuration source error stays named when the extension commit of a configuration going live fails")
-    void whenExtensionCommitFailsWhileTheSourceReportsAnErrorThenStatusNamesTheSourceError() {
-        when(clock.instant()).thenReturn(NOW);
-        val events      = new MutablePluginsSource();
-        val sourceError = new ConfigurationError(PDP_ID, "The configuration source is unreachable.");
-        val waiting     = configuration("waiting", false);
-        try (val source = source(events)) {
-            doThrow(new IllegalStateException("The upstream cannot be reached.")).when(host).commit(PDP_ID, waiting);
-            source.loadConfiguration(waiting);
-            source.handle(sourceError);
-
-            events.publish(plugins());
-
-            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state)
-                    .returns("waiting", PdpStatus::configurationId).returns(sourceError.reason(), PdpStatus::lastError);
         }
     }
 
