@@ -27,6 +27,13 @@ package io.sapl.api.pdp;
  * {@link #onUnsubscribe(String)} call when the stream ends (normally,
  * via error, or via consumer cancellation).
  * <p>
+ * A listener belongs to the plugins a PDP was compiled with. When a stream
+ * is open and its PDP is replaced by one of other plugins, the stream ends
+ * for the listeners of the previous plugins and begins for the listeners of
+ * the new ones. A listener that is part of both gets no call at the change.
+ * Each listener thus still gets one {@code onSubscribe} call and one
+ * {@code onUnsubscribe} call for a stream.
+ * <p>
  * Listeners are observability concerns: misbehaving listeners must not
  * affect authorization correctness. The PDP catches and logs exceptions
  * thrown from these methods.

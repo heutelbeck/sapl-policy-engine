@@ -25,6 +25,10 @@ import java.time.Instant;
  * logs any exception thrown from {@link #onDecision}. Misbehaving
  * interceptors must not affect authorization correctness.
  * <p>
+ * An interceptor belongs to the plugins a PDP was compiled with and observes
+ * the decisions of that PDP only. A decision made while the PDP id has no
+ * configuration is observed by the interceptors of the current plugins.
+ * <p>
  * Observe-only by design. Decisions cannot be mutated through this surface,
  * and it offers no way to transform a decision before or after evaluation.
  *

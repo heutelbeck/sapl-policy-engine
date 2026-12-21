@@ -74,6 +74,7 @@ import io.sapl.compiler.pdp.CompiledPdp;
 import io.sapl.compiler.pdp.PdpVoterMetadata;
 import io.sapl.pdp.configuration.PdpUpdateEvent;
 import io.sapl.pdp.configuration.PdpVoterSource;
+import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.util.RateLimitedLogger;
 
 import io.sapl.compiler.document.VoteResultWithCoverage;
@@ -91,11 +92,16 @@ import org.jspecify.annotations.Nullable;
  * decisions through the SAPL {@link Stream} primitive. Consumers block on each
  * {@link Stream#awaitNext()} call.
  * <p>
- * Registered {@link DecisionInterceptor}s observe each decision the PDP
- * publishes. Registered
- * {@link SubscriptionLifecycleListener}s receive one {@code onSubscribe} call
- * when each subscription stream begins and
- * one {@code onUnsubscribe} call when it ends.
+ * The {@link DecisionInterceptor}s and {@link SubscriptionLifecycleListener}s
+ * that observe a request are those of the plugins the deciding PDP was compiled
+ * with. A decision is handed to the interceptors in the stream of the PDP that
+ * made it, so an interceptor never observes the decision of a PDP of other
+ * plugins. A listener sees one {@code onSubscribe} call and one
+ * {@code onUnsubscribe} call for an authorization subscription. When an open
+ * stream follows a PDP with other plugins, the listeners of the previous
+ * plugins see the end and the listeners of the new plugins see the begin. A
+ * PDP id without configuration has no PDP. Its decisions are observed by the
+ * plugins the voter source holds at that moment.
  */
 @Slf4j
 public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingPolicyDecisionPoint {
@@ -157,43 +163,142 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         this.timestampSource        = timestampSource;
     }
 
-    private List<DecisionInterceptor> decisionInterceptors() {
-        val plugins = pdpConfigurationSource.getPlugins();
+    /**
+     * The plugins whose interceptors and listeners observe the decisions of a
+     * PDP. A PDP id without configuration has no PDP, so the plugins the voter
+     * source holds at that moment observe its decisions.
+     *
+     * @return the plugins, or null before the first plugins arrived
+     */
+    private @Nullable PluginsBundle observingPlugins(Optional<CompiledPdp> maybePdp) {
+        return maybePdp.isPresent() ? maybePdp.get().plugins() : pdpConfigurationSource.getPlugins();
+    }
+
+    private List<DecisionInterceptor> decisionInterceptorsOf(Optional<CompiledPdp> maybePdp) {
+        val plugins = observingPlugins(maybePdp);
         return plugins == null ? List.of() : plugins.decisionInterceptors();
     }
 
-    private List<SubscriptionLifecycleListener> lifecycleListeners() {
-        val plugins = pdpConfigurationSource.getPlugins();
+    private List<SubscriptionLifecycleListener> lifecycleListenersOf(Optional<CompiledPdp> maybePdp) {
+        val plugins = observingPlugins(maybePdp);
         return plugins == null ? List.of() : plugins.lifecycleListeners();
     }
 
-    private boolean hasDecisionInterceptors() {
-        return !decisionInterceptors().isEmpty();
+    /**
+     * The PDP a request starts with. A lookup that fails is answered like a
+     * PDP id without configuration, so the request fails closed.
+     */
+    private Optional<CompiledPdp> startingPdp(String pdpId) {
+        try {
+            return pdpConfigurationSource.getCurrentConfiguration(pdpId);
+        } catch (RuntimeException e) {
+            log.warn(ERROR_UNEXPECTED_EVALUATION, e);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Announces the begin of the authorization subscriptions of a request to
+     * the listeners of the PDP the request starts with.
+     */
+    private SubscriptionLifecycleAnnouncement announce(String pdpId,
+            List<IdentifiableAuthorizationSubscription> subscriptions) {
+        val announcement = new SubscriptionLifecycleAnnouncement(pdpId, subscriptions, List.of());
+        announcement.follow(lifecycleListenersOf(startingPdp(pdpId)));
+        return announcement;
+    }
+
+    /**
+     * Lets the announcement follow each PDP before the stream of that PDP
+     * starts, so its listeners know of the authorization subscriptions before
+     * its interceptors observe a decision.
+     */
+    private <T> Function<Optional<CompiledPdp>, Stream<? extends T>> following(
+            SubscriptionLifecycleAnnouncement announcement,
+            Function<Optional<CompiledPdp>, Stream<? extends T>> innerFactory) {
+        return maybePdp -> {
+            announcement.follow(lifecycleListenersOf(maybePdp));
+            return innerFactory.apply(maybePdp);
+        };
     }
 
     @Override
     public AuthorizationDecision decideOnce(AuthorizationSubscription sub, String pdpId) {
         val subscriptionId = idFactory.newRandom();
-        notifyOnSubscribe(lifecycleListeners(), subscriptionId, sub, pdpId);
+        val maybePdp       = startingPdp(pdpId);
+        val listeners      = lifecycleListenersOf(maybePdp);
+        notifyOnSubscribe(listeners, subscriptionId, sub, pdpId);
+        var settled = AuthorizationDecision.INDETERMINATE;
         try {
-            val result       = this.<TracedDecision>firstResult(pdpId,
-                    pdp -> voteWithoutAttributeDependencies(pdp, sub, subscriptionId),
-                    maybePdp -> hasDecisionInterceptors() ? evaluateTracedVotes(maybePdp, sub, subscriptionId, pdpId)
-                            : evaluateVotes(maybePdp, sub, subscriptionId, pdpId),
-                    () -> noConfigurationVote(pdpId), pdp -> errorVote(pdp, ERROR_INTERRUPTED));
-            val interceptors = decisionInterceptors();
-            if (interceptors.isEmpty()) {
-                return result.authorizationDecision();
+            settled = decisionWithoutWaiting(maybePdp, sub, subscriptionId, pdpId);
+        } catch (RuntimeException e) {
+            log.warn(ERROR_UNEXPECTED_EVALUATION, e);
+        } finally {
+            if (settled != null) {
+                notifyOnUnsubscribe(listeners, subscriptionId);
             }
-            val timestamp = result instanceof TracedVote traced ? traced.timestamp() : timestampSource.instant();
-            val decision  = result instanceof Vote vote ? TracedVote.of(vote, timestamp) : result;
-            return dispatchDecisionObservers(interceptors, decision, timestamp, subscriptionId, sub);
+        }
+        if (settled != null) {
+            return settled;
+        }
+        return firstFollowedDecision(maybePdp.orElseThrow(), listeners, sub, subscriptionId);
+    }
+
+    /**
+     * The decision of a one-time request if the PDP it starts with settles it
+     * at once, observed by the interceptors of that PDP.
+     *
+     * @return the decision, or null if the PDP has to wait for attributes
+     */
+    private @Nullable AuthorizationDecision decisionWithoutWaiting(Optional<CompiledPdp> maybePdp,
+            AuthorizationSubscription sub, String subscriptionId, String pdpId) {
+        val interceptors = decisionInterceptorsOf(maybePdp);
+        if (maybePdp.isEmpty()) {
+            return observed(interceptors, noConfigurationVote(pdpId), subscriptionId, sub);
+        }
+        val vote = voteWithoutAttributeDependencies(maybePdp.get(), sub, subscriptionId);
+        return vote == null ? null : observed(interceptors, vote, subscriptionId, sub);
+    }
+
+    /**
+     * The first decision of the stream a streaming request gets, for a
+     * one-time request that has to wait for attributes. It follows a change of
+     * the PDP configuration in the same way.
+     *
+     * @param pdp the PDP the request started with
+     * @param announced the listeners that have seen the begin of the request
+     */
+    private AuthorizationDecision firstFollowedDecision(CompiledPdp pdp, List<SubscriptionLifecycleListener> announced,
+            AuthorizationSubscription sub, String subscriptionId) {
+        val pdpId        = pdp.metadata().pdpId();
+        val announcement = new SubscriptionLifecycleAnnouncement(pdpId,
+                List.of(new IdentifiableAuthorizationSubscription(subscriptionId, sub)), announced);
+        try (val following = rewireOnConfigChange(pdpId,
+                following(announcement, maybePdp -> decisionsOf(maybePdp, sub, subscriptionId, pdpId)))) {
+            val first = following.awaitNext();
+            return first == null ? interrupted(pdp, sub, subscriptionId) : first;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return interrupted(pdp, sub, subscriptionId);
         } catch (RuntimeException e) {
             log.warn(ERROR_UNEXPECTED_EVALUATION, e);
             return AuthorizationDecision.INDETERMINATE;
         } finally {
-            notifyOnUnsubscribe(lifecycleListeners(), subscriptionId);
+            announcement.end();
         }
+    }
+
+    private AuthorizationDecision interrupted(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
+        return observed(pdp.plugins().decisionInterceptors(), errorVote(pdp, ERROR_INTERRUPTED), subscriptionId, sub);
+    }
+
+    private AuthorizationDecision observed(List<DecisionInterceptor> interceptors, Vote vote, String subscriptionId,
+            AuthorizationSubscription sub) {
+        if (interceptors.isEmpty()) {
+            return vote.authorizationDecision();
+        }
+        val timestamp = timestampSource.instant();
+        return dispatchDecisionObservers(interceptors, TracedVote.of(vote, timestamp), timestamp, subscriptionId, sub);
     }
 
     /**
@@ -260,31 +365,30 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     @Override
     public Stream<AuthorizationDecision> decide(AuthorizationSubscription sub, String pdpId) {
         val subscriptionId = idFactory.newRandom();
-        notifyOnSubscribe(lifecycleListeners(), subscriptionId, sub, pdpId);
-        val source = rewireOnConfigChange(pdpId,
-                maybePdp -> hasDecisionInterceptors() ? evaluateDecisionsTraced(maybePdp, sub, subscriptionId, pdpId)
-                        : evaluateDecisions(maybePdp, sub, subscriptionId, pdpId));
-        return Streams.distinctUntilChanged(withUnsubscribeNotification(source, subscriptionId),
+        val announcement   = announce(pdpId, List.of(new IdentifiableAuthorizationSubscription(subscriptionId, sub)));
+        val source         = rewireOnConfigChange(pdpId,
+                following(announcement, maybePdp -> decisionsOf(maybePdp, sub, subscriptionId, pdpId)));
+        return Streams.distinctUntilChanged(withUnsubscribeNotification(source, announcement),
                 failure -> decisionStreamFailed(subscriptionId, failure, AuthorizationDecision.INDETERMINATE));
     }
 
-    private Stream<AuthorizationDecision> evaluateDecisions(Optional<CompiledPdp> maybePdp,
-            AuthorizationSubscription sub, String subscriptionId, String pdpId) {
+    /**
+     * The decisions of one PDP for an authorization subscription, each already
+     * observed by the interceptors of that PDP. The interceptors are taken once
+     * from the PDP that makes the decisions, so a decision and its interceptors
+     * always belong to the same plugins.
+     */
+    private Stream<AuthorizationDecision> decisionsOf(Optional<CompiledPdp> maybePdp, AuthorizationSubscription sub,
+            String subscriptionId, String pdpId) {
         try {
-            return mapStream(evaluateVotes(maybePdp, sub, subscriptionId, pdpId), Vote::authorizationDecision);
-        } catch (RuntimeException e) {
-            log.warn(ERROR_UNEXPECTED_EVALUATION, e);
-            return singleton(AuthorizationDecision.INDETERMINATE);
-        }
-    }
-
-    private Stream<AuthorizationDecision> evaluateDecisionsTraced(Optional<CompiledPdp> maybePdp,
-            AuthorizationSubscription sub, String subscriptionId, String pdpId) {
-        try {
+            val interceptors = decisionInterceptorsOf(maybePdp);
+            if (interceptors.isEmpty()) {
+                return mapStream(evaluateVotes(maybePdp, sub, subscriptionId, pdpId), Vote::authorizationDecision);
+            }
             val tracedSource = maybePdp.map(pdp -> tracedVoteStream(pdp, sub, subscriptionId))
                     .orElseGet(() -> singleton(tracedNoConfiguration(pdpId, timestampSource)));
             return mapStream(tracedSource,
-                    tv -> dispatchDecisionObservers(decisionInterceptors(), tv, tv.timestamp(), subscriptionId, sub));
+                    tv -> dispatchDecisionObservers(interceptors, tv, tv.timestamp(), subscriptionId, sub));
         } catch (RuntimeException e) {
             log.warn(ERROR_UNEXPECTED_EVALUATION, e);
             return singleton(AuthorizationDecision.INDETERMINATE);
@@ -323,40 +427,39 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
             return singleton(MultiAuthorizationDecision.indeterminate());
         }
         val subscriptionId = idFactory.newRandom();
-        val elements       = notifyOnSubscribePerElement(multiSubscription, pdpId);
+        val elements       = elementsOf(multiSubscription);
+        val announcement   = announce(pdpId,
+                elements.stream().map(element -> new IdentifiableAuthorizationSubscription(element.internalId(),
+                        element.item().subscription())).toList());
         val raw            = rewireOnConfigChange(pdpId,
-                maybePdp -> evaluateMulti(maybePdp, elements, subscriptionId, pdpId));
-        val elementIds     = elements.stream().map(MultiSubscriptionElement::internalId).toList();
-        return Streams.distinctUntilChanged(withUnsubscribeNotification(raw, elementIds),
-                failure -> decisionStreamFailed(subscriptionId, failure,
-                        indeterminateFor(elements, streamFailureVote(pdpId))));
+                following(announcement, maybePdp -> evaluateMulti(maybePdp, elements, subscriptionId, pdpId)));
+        return Streams.distinctUntilChanged(withUnsubscribeNotification(raw, announcement),
+                failure -> decisionStreamFailed(subscriptionId, failure, indeterminateFor(elements,
+                        streamFailureVote(pdpId), decisionInterceptorsOf(Optional.empty()))));
     }
 
     private record MultiSubscriptionElement(IdentifiableAuthorizationSubscription item, String internalId) {}
 
-    private List<MultiSubscriptionElement> notifyOnSubscribePerElement(MultiAuthorizationSubscription multiSubscription,
-            String pdpId) {
-        val listeners = lifecycleListeners();
-        val elements  = new ArrayList<MultiSubscriptionElement>(multiSubscription.size());
+    private List<MultiSubscriptionElement> elementsOf(MultiAuthorizationSubscription multiSubscription) {
+        val elements = new ArrayList<MultiSubscriptionElement>(multiSubscription.size());
         for (val item : multiSubscription) {
-            val internalId = idFactory.newRandom();
-            elements.add(new MultiSubscriptionElement(item, internalId));
-            notifyOnSubscribe(listeners, internalId, item.subscription(), pdpId);
+            elements.add(new MultiSubscriptionElement(item, idFactory.newRandom()));
         }
         return elements;
     }
 
     private Stream<MultiAuthorizationDecision> evaluateMulti(Optional<CompiledPdp> maybePdp,
             List<MultiSubscriptionElement> elements, String subscriptionId, String pdpId) {
+        val interceptors = decisionInterceptorsOf(maybePdp);
         if (maybePdp.isEmpty()) {
-            return singleton(indeterminateFor(elements, noConfigurationVote(pdpId)));
+            return singleton(indeterminateFor(elements, noConfigurationVote(pdpId), interceptors));
         }
         val pdp = maybePdp.get();
         try {
-            return multiVoteStream(elements, pdp, subscriptionId);
+            return multiVoteStream(elements, pdp, subscriptionId, interceptors);
         } catch (RuntimeException e) {
             log.warn(ERROR_UNEXPECTED_EVALUATION, e);
-            return singleton(indeterminateFor(elements, errorVote(pdp, ERROR_EVALUATOR_THREW)));
+            return singleton(indeterminateFor(elements, errorVote(pdp, ERROR_EVALUATOR_THREW), interceptors));
         }
     }
 
@@ -731,21 +834,23 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     }
 
     private Stream<MultiAuthorizationDecision> multiVoteStream(List<MultiSubscriptionElement> elements, CompiledPdp pdp,
-            String subscriptionId) {
-        val out = new LatestSlotStream<MultiAuthorizationDecision>();
+            String subscriptionId, List<DecisionInterceptor> interceptors) {
+        val out      = new LatestSlotStream<MultiAuthorizationDecision>();
+        val observer = perElementObserver(interceptors);
         // Every contained authorization subscription has captured head values of its own. The ids
         // of the head attribute finders are the same for all of them, because they evaluate the
         // same compiled policies.
         val capturedHeadValues = new HashMap<String, CapturedHeadValues>();
         val loop               = EvaluationLoop.start(attributeBroker, subscriptionId,
                 attributeBindings -> evaluateElements(elements, pdp, attributeBindings, capturedHeadValues,
-                        timestampSource, hasDecisionInterceptors() ? this::observePerSubTrace : null),
+                        timestampSource, observer),
                 MultiEvaluation::attributeDependencies, (evaluation, attributeBindings) -> {
                                            if (evaluation.decision() != null) {
                                                out.put(evaluation.decision());
                                            }
                                        },
-                failure -> out.put(indeterminateFor(elements, errorVote(pdp, ERROR_EVALUATOR_THREW))), out::complete);
+                failure -> out.put(indeterminateFor(elements, errorVote(pdp, ERROR_EVALUATOR_THREW), interceptors)),
+                out::complete);
         out.onClose(loop::close);
         return out;
     }
@@ -890,12 +995,13 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         return Vote.error(new ErrorValue(ERROR_DECISION_STREAM_FAILED), metadata);
     }
 
-    private MultiAuthorizationDecision indeterminateFor(List<MultiSubscriptionElement> elements, Vote error) {
+    private MultiAuthorizationDecision indeterminateFor(List<MultiSubscriptionElement> elements, Vote error,
+            List<DecisionInterceptor> interceptors) {
         val multiDecision = new MultiAuthorizationDecision();
-        val trace         = hasDecisionInterceptors() ? TracedVote.of(error, timestampSource.instant()) : null;
+        val trace         = interceptors.isEmpty() ? null : TracedVote.of(error, timestampSource.instant());
         for (val element : elements) {
             if (trace != null) {
-                observePerSubTrace(trace, element);
+                observePerSubTrace(interceptors, trace, element);
             }
             multiDecision.setDecision(element.item().subscriptionId(), AuthorizationDecision.INDETERMINATE);
         }
@@ -934,11 +1040,8 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         return out;
     }
 
-    private <T> Stream<T> withUnsubscribeNotification(Stream<T> source, String subscriptionId) {
-        return withUnsubscribeNotification(source, List.of(subscriptionId));
-    }
-
-    private <T> Stream<T> withUnsubscribeNotification(Stream<T> source, List<String> subscriptionIds) {
+    private static <T> Stream<T> withUnsubscribeNotification(Stream<T> source,
+            SubscriptionLifecycleAnnouncement announcement) {
         val out  = new LatestSlotStream<T>();
         val pump = EngineThreads.startVirtual(() -> {
                      try {
@@ -954,10 +1057,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
                      } finally {
                          out.complete();
                          source.close();
-                         val listeners = lifecycleListeners();
-                         for (val subscriptionId : subscriptionIds) {
-                             notifyOnUnsubscribe(listeners, subscriptionId);
-                         }
+                         announcement.end();
                      }
                  });
         out.onClose(() -> {
@@ -982,9 +1082,18 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         return EvaluationContext.of(pdp.metadata().pdpId(), pdp.metadata().configurationId(), subscriptionId, sub);
     }
 
-    private AuthorizationDecision observePerSubTrace(TracedVote perSubTraced, MultiSubscriptionElement element) {
-        return dispatchDecisionObservers(decisionInterceptors(), perSubTraced, perSubTraced.timestamp(),
-                element.internalId(), element.item().subscription());
+    private static @Nullable BiFunction<TracedVote, MultiSubscriptionElement, AuthorizationDecision> perElementObserver(
+            List<DecisionInterceptor> interceptors) {
+        if (interceptors.isEmpty()) {
+            return null;
+        }
+        return (trace, element) -> observePerSubTrace(interceptors, trace, element);
+    }
+
+    private static AuthorizationDecision observePerSubTrace(List<DecisionInterceptor> interceptors,
+            TracedVote perSubTraced, MultiSubscriptionElement element) {
+        return dispatchDecisionObservers(interceptors, perSubTraced, perSubTraced.timestamp(), element.internalId(),
+                element.item().subscription());
     }
 
     /**
