@@ -17,11 +17,13 @@
  */
 package io.sapl.pdp.configuration;
 
+import static com.github.valfirst.slf4jtest.LoggingEvent.warn;
 import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,7 +44,9 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,7 +54,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -299,6 +305,42 @@ class PdpVoterSourceFailureRecoveryTests {
             assertThat(received).singleElement().isInstanceOf(PdpUpdateEvent.Voter.class);
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state);
             assertOriginalCause(failure, "listener", "active", PDP_ID, failure.getClass().getSimpleName());
+        }
+    }
+
+    static Stream<Arguments> pluginSubscriptionFailures() {
+        val message = "The plugins source failed during removal.";
+        return Stream.of(arguments(new IllegalStateException(), null),
+                arguments(new AssertionError(), new IllegalStateException(message)),
+                arguments(new IllegalStateException(), new AssertionError(message)),
+                arguments(new IllegalStateException(), new LinkageError(message)));
+    }
+
+    @MethodSource("pluginSubscriptionFailures")
+    @ParameterizedTest(name = "Subscription failure {0}, removal failure {1}")
+    @DisplayName("A failed plugin subscription leaves no listener and reports the original failure")
+    void whenPluginSubscriptionFailsThenListenerIsRemovedAndOriginalFailureRethrown(Throwable failure,
+            @Nullable Throwable removalFailure) {
+        val registered = new ArrayList<Consumer<PluginsBundle>>();
+        doAnswer(invocation -> {
+            registered.add(invocation.getArgument(0));
+            throw failure;
+        }).when(pluginSource).subscribe(any());
+        doAnswer(invocation -> {
+            registered.remove(invocation.<Consumer<PluginsBundle>>getArgument(0));
+            if (removalFailure != null) {
+                throw removalFailure;
+            }
+            return null;
+        }).when(pluginSource).unsubscribe(any());
+
+        assertThatThrownBy(() -> new PdpVoterSource(pluginSource, clock, null)).isSameAs(failure);
+
+        assertThat(registered).isEmpty();
+        if (removalFailure != null) {
+            val detail = removalFailure.getClass().getSimpleName() + ": " + removalFailure.getMessage();
+            assertThat(getTestLogger(PdpVoterSource.class).getLoggingEvents())
+                    .containsExactly(warn(removalFailure, PdpVoterSource.WARN_PLUGIN_UNSUBSCRIBE_FAILED, detail));
         }
     }
 

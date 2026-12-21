@@ -178,7 +178,21 @@ public class PdpVoterSource implements AutoCloseable {
         this.pluginsSource               = pluginsSource;
         this.extensionsProcessor         = extensionsProcessor;
         this.attributeRepositoryRegistry = attributeRepositoryRegistry;
-        pluginsSource.subscribe(pluginListener);
+        try {
+            pluginsSource.subscribe(pluginListener);
+        } catch (RuntimeException | Error failure) {
+            cancelFailedSubscription();
+            throw failure;
+        }
+    }
+
+    private void cancelFailedSubscription() {
+        closed = true;
+        try {
+            pluginsSource.unsubscribe(pluginListener);
+        } catch (RuntimeException | Error failure) {
+            log.warn(WARN_PLUGIN_UNSUBSCRIBE_FAILED, exceptionDetail(failure), failure);
+        }
     }
 
     /**
