@@ -527,6 +527,8 @@ class RepositoryUpdateTests {
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(registryOf(repository));
                 val beta = broker.open("beta", Set.of(ofBeta), recordingInto(ofBeta, betaValues))) {
+            // A change put before the first value is delivered takes its place.
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(betaValues).containsExactly(Value.UNDEFINED));
             broker.open("alpha", Set.of(ofAlpha), inputs -> Set.of(ofAlpha)).close();
             repository.put("alpha", address, STORED);
             repository.put("beta", address, NEWER);
