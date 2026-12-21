@@ -283,7 +283,7 @@ class PdpVoterSourceFailureRecoveryTests {
 
             assertThatCode(() -> events.publish(replacement)).doesNotThrowAnyException();
 
-            val detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            val detail = detailOf(failure);
             val reason = PdpVoterSource.ERROR_CONFIGURATION_REJECTED.formatted("active", failingPdpId,
                     PdpVoterSource.ERROR_UNEXPECTED_CONFIGURATION_FAILURE.formatted(detail));
             assertSoftly(softly -> {
@@ -395,7 +395,7 @@ class PdpVoterSourceFailureRecoveryTests {
 
             source.loadConfiguration(active);
 
-            val detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            val detail = detailOf(failure);
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
                     .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastSuccessfulLoad)
                     .returns(NOW, PdpStatus::lastFailedLoad)
@@ -418,7 +418,7 @@ class PdpVoterSourceFailureRecoveryTests {
 
             events.publish(plugins());
 
-            val detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            val detail = detailOf(failure);
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
                     .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastFailedLoad)
                     .returns(PdpVoterSource.ERROR_EXTENSION_COMMIT_FAILED.formatted("active", PDP_ID, detail),
@@ -513,7 +513,7 @@ class PdpVoterSourceFailureRecoveryTests {
 
         assertThat(registered).isEmpty();
         if (removalFailure != null) {
-            val detail = removalFailure.getClass().getSimpleName() + ": " + removalFailure.getMessage();
+            val detail = detailOf(removalFailure);
             assertThat(getTestLogger(PdpVoterSource.class).getLoggingEvents())
                     .containsExactly(warn(removalFailure, PdpVoterSource.WARN_PLUGIN_UNSUBSCRIBE_FAILED, detail));
         }
@@ -591,6 +591,10 @@ class PdpVoterSourceFailureRecoveryTests {
         val pdp = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
                 new ThreadLocalRandomIdFactory());
         return pdp.decideOnce(AuthorizationSubscription.of("alice", "read", "archive"), pdpId).decision();
+    }
+
+    private static String detailOf(Throwable failure) {
+        return failure.getClass().getSimpleName() + ": " + failure.getMessage();
     }
 
     private static void assertOriginalCause(Throwable failure, String... details) {
