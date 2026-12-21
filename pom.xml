@@ -109,7 +109,7 @@
 		<antlr.version>4.13.2</antlr.version>
 		<pf4j.version>3.16.1</pf4j.version>
 		<okhttp.version>5.5.1</okhttp.version>
-		<scalar.version>0.13.2</scalar.version>
+		<scalar.version>0.14.0</scalar.version>
 		<vaadin.version>25.4.0</vaadin.version>
 		<picocli.version>4.7.7</picocli.version>
 		<lombok.version>1.18.48</lombok.version>
@@ -391,20 +391,10 @@
 			</dependency>
 			<dependency>
 				<groupId>org.springdoc</groupId>
-				<artifactId>springdoc-openapi-starter-webflux-api</artifactId>
-				<version>${springdoc.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.springdoc</groupId>
 				<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
 				<version>${springdoc.version}</version>
 			</dependency>
 			<!-- Scalar API Reference renderer -->
-			<dependency>
-				<groupId>com.scalar.maven</groupId>
-				<artifactId>scalar-webflux</artifactId>
-				<version>${scalar.version}</version>
-			</dependency>
 			<dependency>
 				<groupId>com.scalar.maven</groupId>
 				<artifactId>scalar-webmvc</artifactId>
