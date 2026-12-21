@@ -123,7 +123,7 @@ class MultiplexingBlockingPolicyDecisionPointPluginChangeTests {
         start(new PluginsBundle(functionBroker, List.of(), List.of(listener("previous"))));
         source.loadConfiguration(configuration(ORDERS, "permit"));
         val contained = multi ? 2 : 1;
-        try (val decisions = open(multi ? Request.DECIDE_ALL : Request.DECIDE, ORDERS)) {
+        try (val decisions = open(multi)) {
             decisions.awaitNext(LIMIT);
             plugins.publish(new PluginsBundle(functionBroker, List.of(), List.of(listener("replacement"))));
             await().atMost(LIMIT).until(() -> Collections.frequency(lifecycle, "replacement begin") == contained);
@@ -206,25 +206,22 @@ class MultiplexingBlockingPolicyDecisionPointPluginChangeTests {
                 new ThreadLocalRandomIdFactory());
     }
 
-    private Stream<?> open(Request request, String pdpId) {
-        val multi = new MultiAuthorizationSubscription().addSubscription("a", SUB).addSubscription("b", SUB);
-        return switch (request) {
-        case DECIDE      -> pdp.decide(SUB, pdpId);
-        case DECIDE_EACH -> pdp.decide(multi, pdpId);
-        case DECIDE_ALL  -> pdp.decideAll(multi, pdpId);
-        // TODO: implement DECIDE_ONCE case
-        case DECIDE_ONCE -> throw new UnsupportedOperationException("open DECIDE_ONCE case not yet implemented");
-        };
+    private Stream<?> open(boolean multi) {
+        if (multi) {
+            return pdp.decideAll(twoSubscriptions(), ORDERS);
+        }
+        return pdp.decide(SUB, ORDERS);
     }
 
     private List<String> observersOfFirstDecision(Request request, String pdpId) {
         observers.clear();
-        if (request == Request.DECIDE_ONCE) {
-            pdp.decideOnce(SUB, pdpId);
-            return List.copyOf(observers);
-        }
-        try (val decisions = open(request, pdpId)) {
-            decisions.awaitNext(LIMIT);
+        try {
+            switch (request) {
+            case DECIDE_ONCE -> pdp.decideOnce(SUB, pdpId);
+            case DECIDE      -> awaitFirst(pdp.decide(SUB, pdpId));
+            case DECIDE_EACH -> awaitFirst(pdp.decide(twoSubscriptions(), pdpId));
+            case DECIDE_ALL  -> awaitFirst(pdp.decideAll(twoSubscriptions(), pdpId));
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return List.of("interrupted");
@@ -232,6 +229,16 @@ class MultiplexingBlockingPolicyDecisionPointPluginChangeTests {
             return List.of("no decision in time");
         }
         return List.copyOf(observers);
+    }
+
+    private static void awaitFirst(Stream<?> decisions) throws InterruptedException, TimeoutException {
+        try (decisions) {
+            decisions.awaitNext(LIMIT);
+        }
+    }
+
+    private static MultiAuthorizationSubscription twoSubscriptions() {
+        return new MultiAuthorizationSubscription().addSubscription("a", SUB).addSubscription("b", SUB);
     }
 
     private DecisionInterceptor interceptor(String name) {
