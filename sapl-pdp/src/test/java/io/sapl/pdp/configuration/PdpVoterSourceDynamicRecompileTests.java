@@ -198,8 +198,8 @@ class PdpVoterSourceDynamicRecompileTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static int configCacheSize(PdpVoterSource source) throws Exception {
-        val field = PdpVoterSource.class.getDeclaredField("configCache");
+    private static int servedEntryCount(PdpVoterSource source) throws Exception {
+        val field = PdpVoterSource.class.getDeclaredField("served");
         field.setAccessible(true);
         return ((Map<String, ?>) field.get(source)).size();
     }
@@ -212,9 +212,9 @@ class PdpVoterSourceDynamicRecompileTests {
             assertThat(voterSource.getCurrentConfiguration("never-loaded-1")).isEmpty();
             assertThat(voterSource.getCurrentConfiguration("never-loaded-2")).isEmpty();
 
-            // A read for an unknown pdpId must not grow the cache. Otherwise configCache
-            // leaks one entry per distinct pdpId ever read over the PDP's lifetime.
-            assertThat(configCacheSize(voterSource)).isZero();
+            // A read for an unknown pdpId must not create an entry. Otherwise one entry
+            // leaks per distinct pdpId ever read over the PDP's lifetime.
+            assertThat(servedEntryCount(voterSource)).isZero();
         }
     }
 
@@ -234,7 +234,7 @@ class PdpVoterSourceDynamicRecompileTests {
 
             assertThat(received).hasSize(100).hasOnlyElementsOfType(PdpUpdateEvent.Removed.class);
             assertThat(source.getAllPdpStatuses()).isEmpty();
-            assertThat(configCacheSize(source)).isZero();
+            assertThat(servedEntryCount(source)).isZero();
         }
     }
 

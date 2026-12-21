@@ -24,13 +24,16 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -54,11 +57,12 @@ import lombok.val;
 @DisplayName("PDP status and served policies remain consistent during plugin migration")
 class PdpVoterSourceConsistencyTests {
 
-    private static final String  PDP_ID        = "orders";
-    private static final Instant NOW           = Instant.parse("2026-10-31T12:00:00Z");
-    private static final String  PERMIT_POLICY = """
+    private static final String   PDP_ID        = "orders";
+    private static final Instant  NOW           = Instant.parse("2026-10-31T12:00:00Z");
+    private static final Duration OBSERVATION   = Duration.ofSeconds(1);
+    private static final String   PERMIT_POLICY = """
             policy "access" permit""";
-    private static final String  DENY_POLICY   = """
+    private static final String   DENY_POLICY   = """
             policy "access" deny""";
 
     @Mock
@@ -128,6 +132,40 @@ class PdpVoterSourceConsistencyTests {
             assertThat(decision.decision()).isEqualTo(Decision.DENY);
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
                     .returns(served.metadata().configurationId(), PdpStatus::configurationId);
+        }
+    }
+
+    @Test
+    @Timeout(20)
+    @DisplayName("A reader never sees a status that names another configuration than the served PDP")
+    void whenConfigurationsAlternateThenStatusAndServedPdpAgree() throws InterruptedException {
+        val disagreements = new ArrayList<String>();
+        val stop          = new AtomicBoolean();
+        try (val source = new PdpVoterSource(new MutablePluginsSource(plugins()), Clock.fixed(NOW, ZoneOffset.UTC),
+                null)) {
+            source.loadConfiguration(configuration("first", PERMIT_POLICY));
+            val writer   = Thread.ofPlatform().start(() -> {
+                             var second = true;
+                             while (!stop.get()) {
+                                 source.loadConfiguration(configuration(second ? "second" : "first", PERMIT_POLICY));
+                                 second = !second;
+                             }
+                         });
+            val deadline = System.nanoTime() + OBSERVATION.toNanos();
+            while (disagreements.isEmpty() && System.nanoTime() < deadline) {
+                val before = source.getPdpStatus(PDP_ID).orElseThrow();
+                val served = source.getCurrentConfiguration(PDP_ID).orElseThrow().metadata().configurationId();
+                val after  = source.getPdpStatus(PDP_ID).orElseThrow();
+                // The same status instance before and after proves that no load completed in between.
+                if (before == after && !served.equals(before.configurationId())) {
+                    disagreements
+                            .add("Status names '%s', served PDP is '%s'.".formatted(before.configurationId(), served));
+                }
+            }
+            stop.set(true);
+            writer.join();
+
+            assertThat(disagreements).isEmpty();
         }
     }
 

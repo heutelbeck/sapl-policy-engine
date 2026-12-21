@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -69,7 +68,7 @@ import lombok.val;
  * source has delivered at least one snapshot.
  * <p>
  * Snapshot reads on {@link #getCurrentConfiguration(String)} stay
- * lock-free via per-pdpId {@link AtomicReference} caches.
+ * lock-free. The PDP of a pdpId and its status are published as one value.
  */
 @Slf4j
 public class PdpVoterSource implements AutoCloseable {
@@ -140,20 +139,17 @@ public class PdpVoterSource implements AutoCloseable {
     private final Map<String, SourceFailure> sourceFailures = new HashMap<>();
 
     /**
-     * Per-PDP configuration cache. Lock-free volatile reads via
-     * {@link AtomicReference} for snapshot consumers.
+     * Per pdpId, the served PDP together with its status. A transition replaces
+     * the value as a whole, so a reader never sees the status of one transition
+     * with the PDP of another. Written only under {@link #stateLock}, read without
+     * a lock.
      */
-    private final Map<String, AtomicReference<Optional<CompiledPdp>>> configCache = new ConcurrentHashMap<>();
+    private final Map<String, Served> served = new ConcurrentHashMap<>();
 
     /**
      * Per-PDP update listeners.
      */
     private final Map<String, Set<Consumer<PdpUpdateEvent>>> updateListeners = new ConcurrentHashMap<>();
-
-    /**
-     * Per-PDP status tracking for health reporting.
-     */
-    private final Map<String, AtomicReference<PdpStatus>> statusCache = new ConcurrentHashMap<>();
 
     /**
      * @param pluginsSource the source of the plugins a configuration is
@@ -322,7 +318,7 @@ public class PdpVoterSource implements AutoCloseable {
         sourceFailures.remove(pdpId);
         val plugins = currentPlugins;
         if (plugins == null) {
-            getStatusRef(pdpId).set(new PdpStatus(PdpState.AWAITING_PLUGINS, pdpConfiguration.configurationId(),
+            replaceStatus(pdpId, new PdpStatus(PdpState.AWAITING_PLUGINS, pdpConfiguration.configurationId(),
                     pdpConfiguration.combiningAlgorithm(), pdpConfiguration.saplDocuments().size(), null, null, null));
             log.warn(WARN_DEFERRED_CONFIGURATION, pdpId);
             return;
@@ -361,18 +357,21 @@ public class PdpVoterSource implements AutoCloseable {
     // A pending configuration can reuse the id of the one still serving.
     private record RetainedConfiguration(PDPConfiguration configuration, boolean activated) {}
 
-    private record ServedState(Optional<CompiledPdp> configuration, PdpStatus status, @Nullable Long generation) {}
+    private record Served(Optional<CompiledPdp> pdp, PdpStatus status) {
+
+        static final Served NOTHING = new Served(Optional.empty(), PdpStatus.initial());
+    }
 
     private record SourceFailure(String reason, @Nullable Instant reportedAt) {}
 
     /** Call under {@link #stateLock}. */
     private void loadConfigurationLocked(RetainedConfiguration retained, OnCompileError onCompileError,
             PluginsBundle plugins) {
-        val pdpConfiguration = retained.configuration();
-        val pdpId            = pdpConfiguration.pdpId();
-        val previous         = new ServedState(getCurrentConfiguration(pdpId), getStatusRef(pdpId).get(),
-                servedGeneration.get(pdpId));
-        val alreadyServing   = retained.activated() && hasLastGood(previous.status().state());
+        val pdpConfiguration   = retained.configuration();
+        val pdpId              = pdpConfiguration.pdpId();
+        val previous           = servedFor(pdpId);
+        val previousGeneration = servedGeneration.get(pdpId);
+        val alreadyServing     = retained.activated() && hasLastGood(previous.status().state());
         try {
             val compiled = compileConfigurationLocked(retained, onCompileError, plugins);
             if (compiled && !alreadyServing) {
@@ -380,7 +379,7 @@ public class PdpVoterSource implements AutoCloseable {
                 retainedConfigurations.put(pdpId, new RetainedConfiguration(pdpConfiguration, true));
             }
         } catch (RuntimeException | Error failure) {
-            recordUnexpectedFailure(pdpConfiguration, onCompileError, plugins, previous, failure);
+            recordUnexpectedFailure(pdpConfiguration, onCompileError, plugins, previous, previousGeneration, failure);
             if (onCompileError == OnCompileError.RETAIN_LAST_GOOD) {
                 throw failure;
             }
@@ -419,8 +418,7 @@ public class PdpVoterSource implements AutoCloseable {
             return false;
         }
 
-        getStatusRef(pdpConfiguration.pdpId()).set(servedStatus(retained));
-        publishVoter(pdpConfiguration.pdpId(), newConfiguration);
+        publishVoter(pdpConfiguration.pdpId(), newConfiguration, servedStatus(retained));
         return true;
     }
 
@@ -439,7 +437,7 @@ public class PdpVoterSource implements AutoCloseable {
             return new PdpStatus(PdpState.LOADED, configuration.configurationId(), configuration.combiningAlgorithm(),
                     configuration.saplDocuments().size(), statusTimestamp(pdpId), null, null);
         }
-        val previous = getStatusRef(pdpId).get().lastSuccessfulLoad();
+        val previous = servedFor(pdpId).status().lastSuccessfulLoad();
         val loaded   = retained.activated() ? previous : statusTimestamp(pdpId);
         return new PdpStatus(PdpState.STALE, configuration.configurationId(), configuration.combiningAlgorithm(),
                 configuration.saplDocuments().size(), loaded, sourceFailure.reportedAt(), sourceFailure.reason());
@@ -447,32 +445,30 @@ public class PdpVoterSource implements AutoCloseable {
 
     /** Call under {@link #stateLock}. */
     private void recordUnexpectedFailure(PDPConfiguration configuration, OnCompileError onCompileError,
-            PluginsBundle plugins, ServedState previous, Throwable failure) {
+            PluginsBundle plugins, Served previous, @Nullable Long previousGeneration, Throwable failure) {
         val pdpId    = configuration.pdpId();
         val reason   = ERROR_CONFIGURATION_REJECTED.formatted(configuration.configurationId(), pdpId,
                 ERROR_UNEXPECTED_CONFIGURATION_FAILURE.formatted(exceptionDetail(failure)));
-        val lastGood = previous.configuration().orElse(null);
+        val lastGood = previous.pdp().orElse(null);
         val now      = failureTimestamp(pdpId);
         if (failure instanceof RuntimeException && onCompileError == OnCompileError.RETAIN_LAST_GOOD
                 && hasLastGood(previous.status().state()) && lastGood != null && lastGood.plugins() == plugins) {
             val voterChanged = getCurrentConfiguration(pdpId).orElse(null) != lastGood;
-            getConfigRef(pdpId).set(previous.configuration());
-            val status = previous.status();
-            getStatusRef(pdpId).set(new PdpStatus(PdpState.STALE, status.configurationId(), status.combiningAlgorithm(),
-                    status.documentCount(), status.lastSuccessfulLoad(), now, reason));
-            if (previous.generation() == null) {
+            val status       = previous.status();
+            served.put(pdpId, new Served(previous.pdp(), new PdpStatus(PdpState.STALE, status.configurationId(),
+                    status.combiningAlgorithm(), status.documentCount(), status.lastSuccessfulLoad(), now, reason)));
+            if (previousGeneration == null) {
                 servedGeneration.remove(pdpId);
             } else {
-                servedGeneration.put(pdpId, previous.generation());
+                servedGeneration.put(pdpId, previousGeneration);
             }
             if (voterChanged) {
                 notifyListeners(pdpId, new PdpUpdateEvent.Voter(pdpId, lastGood));
             }
         } else {
-            getStatusRef(pdpId).set(
-                    new PdpStatus(PdpState.ERROR, null, null, 0, previous.status().lastSuccessfulLoad(), now, reason));
             val error = new SaplCompilerException(reason, failure);
-            publishVoter(pdpId, PdpCompiler.createErrorVoter(configuration, error, plugins));
+            publishVoter(pdpId, PdpCompiler.createErrorVoter(configuration, error, plugins),
+                    new PdpStatus(PdpState.ERROR, null, null, 0, previous.status().lastSuccessfulLoad(), now, reason));
         }
         if (failure instanceof Error) {
             log.error("{}", reason, failure);
@@ -495,18 +491,22 @@ public class PdpVoterSource implements AutoCloseable {
         // Keep serving the last-good voter (STALE) only on a config update, where that
         // voter is still bound to the live runtime. A plugin swap (FAIL_CLOSED) must
         // fail closed instead: the last-good voter is bound to the retired bundle.
-        if (onCompileError == OnCompileError.RETAIN_LAST_GOOD && hasLastGood(getStatusRef(pdpId).get().state())
-                && getCurrentConfiguration(pdpId).filter(voter -> voter.plugins() == plugins).isPresent()) {
-            markStale(pdpId, now, formattedError);
+        val current = servedFor(pdpId);
+        if (onCompileError == OnCompileError.RETAIN_LAST_GOOD && hasLastGood(current.status().state())
+                && current.pdp().filter(voter -> voter.plugins() == plugins).isPresent()) {
+            replaceStatus(pdpId, stale(current.status(), now, formattedError));
         } else {
             val errorVoter = PdpCompiler.createErrorVoter(pdpConfiguration, compilerException, plugins);
-            markError(pdpId, now, formattedError);
-            publishVoter(pdpId, errorVoter);
+            publishVoter(pdpId, errorVoter, error(current.status(), now, formattedError));
         }
     }
 
-    private void publishVoter(String pdpId, CompiledPdp voter) {
-        getConfigRef(pdpId).set(Optional.of(voter));
+    /**
+     * Publishes a PDP and its status as one value and tells the update listeners.
+     * Call under {@link #stateLock}.
+     */
+    private void publishVoter(String pdpId, CompiledPdp voter, PdpStatus status) {
+        served.put(pdpId, new Served(Optional.of(voter), status));
         servedGeneration.put(pdpId, pluginGeneration);
         notifyListeners(pdpId, new PdpUpdateEvent.Voter(pdpId, voter));
     }
@@ -551,10 +551,11 @@ public class PdpVoterSource implements AutoCloseable {
     private void reportConfigurationErrorLocked(String pdpId, String reason) {
         val now = statusTimestamp(pdpId);
         sourceFailures.put(pdpId, new SourceFailure(reason, now));
-        if (hasLastGood(getStatusRef(pdpId).get().state())) {
-            markStale(pdpId, now, reason);
+        val status = servedFor(pdpId).status();
+        if (hasLastGood(status.state())) {
+            replaceStatus(pdpId, stale(status, now, reason));
         } else {
-            markError(pdpId, now, reason);
+            replaceStatus(pdpId, error(status, now, reason));
         }
         log.warn(WARN_CONFIGURATION_REJECTED, reason);
     }
@@ -600,11 +601,12 @@ public class PdpVoterSource implements AutoCloseable {
         try {
             extensionsProcessor.commit(pdpId, configuration);
         } catch (RuntimeException | AssertionError e) {
-            val reason = ERROR_EXTENSION_COMMIT_FAILED.formatted(configuration.configurationId(), pdpId,
+            val reason  = ERROR_EXTENSION_COMMIT_FAILED.formatted(configuration.configurationId(), pdpId,
                     exceptionDetail(e));
-            val now    = statusTimestamp(pdpId);
-            getStatusRef(pdpId).updateAndGet(current -> new PdpStatus(current.state(), current.configurationId(),
-                    current.combiningAlgorithm(), current.documentCount(), current.lastSuccessfulLoad(), now, reason));
+            val now     = statusTimestamp(pdpId);
+            val current = servedFor(pdpId).status();
+            replaceStatus(pdpId, new PdpStatus(current.state(), current.configurationId(), current.combiningAlgorithm(),
+                    current.documentCount(), current.lastSuccessfulLoad(), now, reason));
             log.warn("{}", reason, e);
         }
     }
@@ -638,8 +640,7 @@ public class PdpVoterSource implements AutoCloseable {
         retainedConfigurations.remove(pdpId);
         sourceFailures.remove(pdpId);
         servedGeneration.remove(pdpId);
-        getConfigRef(pdpId).set(Optional.empty());
-        markError(pdpId, now, reason);
+        served.put(pdpId, new Served(Optional.empty(), error(servedFor(pdpId).status(), now, reason)));
         notifyListeners(pdpId, new PdpUpdateEvent.Removed(pdpId));
         removeExtensions(pdpId);
         log.warn(WARN_CONFIGURATION_EXPIRED, reason);
@@ -649,16 +650,25 @@ public class PdpVoterSource implements AutoCloseable {
         return state == PdpState.LOADED || state == PdpState.STALE;
     }
 
-    /** Keeps serving the last-good voter and records the failure reason. Call under {@link #stateLock}. */
-    private void markStale(String pdpId, @Nullable Instant now, String reason) {
-        getStatusRef(pdpId).updateAndGet(current -> new PdpStatus(PdpState.STALE, current.configurationId(),
-                current.combiningAlgorithm(), current.documentCount(), current.lastSuccessfulLoad(), now, reason));
+    /** The status of a last-good voter that keeps serving after a failure. */
+    private static PdpStatus stale(PdpStatus current, @Nullable Instant now, String reason) {
+        return new PdpStatus(PdpState.STALE, current.configurationId(), current.combiningAlgorithm(),
+                current.documentCount(), current.lastSuccessfulLoad(), now, reason);
     }
 
-    /** No servable configuration: fail closed and record the failure reason. Call under {@link #stateLock}. */
-    private void markError(String pdpId, @Nullable Instant now, String reason) {
-        getStatusRef(pdpId).updateAndGet(
-                current -> new PdpStatus(PdpState.ERROR, null, null, 0, current.lastSuccessfulLoad(), now, reason));
+    /** The status of a pdpId that has no servable configuration and fails closed. */
+    private static PdpStatus error(PdpStatus current, @Nullable Instant now, String reason) {
+        return new PdpStatus(PdpState.ERROR, null, null, 0, current.lastSuccessfulLoad(), now, reason);
+    }
+
+    /** What is served for the pdpId. A read creates no entry. */
+    private Served servedFor(String pdpId) {
+        return served.getOrDefault(pdpId, Served.NOTHING);
+    }
+
+    /** Replaces the status and keeps the served PDP. Call under {@link #stateLock}. */
+    private void replaceStatus(String pdpId, PdpStatus status) {
+        served.put(pdpId, new Served(servedFor(pdpId).pdp(), status));
     }
 
     private @Nullable Instant statusTimestamp(String pdpId) {
@@ -699,28 +709,19 @@ public class PdpVoterSource implements AutoCloseable {
         retainedConfigurations.remove(pdpId);
         sourceFailures.remove(pdpId);
         servedGeneration.remove(pdpId);
-        getConfigRef(pdpId).set(Optional.empty());
-        statusCache.remove(pdpId);
-        configCache.remove(pdpId);
+        served.remove(pdpId);
         notifyListeners(pdpId, new PdpUpdateEvent.Removed(pdpId));
         removeExtensions(pdpId);
     }
 
     /**
-     * Returns the current configuration synchronously. Lock-free volatile
-     * read from {@link AtomicReference}.
+     * Returns the current configuration synchronously without taking a lock.
      *
      * @param pdpId the PDP identifier
      * @return the current configuration, or empty if none is loaded
      */
     public Optional<CompiledPdp> getCurrentConfiguration(String pdpId) {
-        // Non-inserting read: a query for an unknown pdpId must not create a cache
-        // entry,
-        // otherwise configCache grows without bound as distinct pdpIds are read over
-        // the
-        // PDP's lifetime (tenant churn, removed or transient pdpIds).
-        val ref = configCache.get(pdpId);
-        return ref != null ? ref.get() : Optional.empty();
+        return servedFor(pdpId).pdp();
     }
 
     /**
@@ -795,9 +796,9 @@ public class PdpVoterSource implements AutoCloseable {
      * @return an unmodifiable map of PDP ID to status
      */
     public Map<String, PdpStatus> getAllPdpStatuses() {
-        val result = new ConcurrentHashMap<String, PdpStatus>();
-        for (val entry : statusCache.entrySet()) {
-            result.put(entry.getKey(), entry.getValue().get());
+        val result = new HashMap<String, PdpStatus>();
+        for (val entry : served.entrySet()) {
+            result.put(entry.getKey(), entry.getValue().status());
         }
         return Map.copyOf(result);
     }
@@ -809,8 +810,7 @@ public class PdpVoterSource implements AutoCloseable {
      * @return the current status, or empty if the PDP is unknown
      */
     public Optional<PdpStatus> getPdpStatus(String pdpId) {
-        val ref = statusCache.get(pdpId);
-        return ref != null ? Optional.of(ref.get()) : Optional.empty();
+        return Optional.ofNullable(served.get(pdpId)).map(Served::status);
     }
 
     /**
@@ -839,8 +839,7 @@ public class PdpVoterSource implements AutoCloseable {
             }
         } finally {
             updateListeners.clear();
-            configCache.clear();
-            statusCache.clear();
+            served.clear();
             retainedConfigurations.clear();
             sourceFailures.clear();
             servedGeneration.clear();
@@ -883,14 +882,6 @@ public class PdpVoterSource implements AutoCloseable {
         val message = failure.getMessage();
         return failure.getClass().getSimpleName() + ": "
                 + (message == null || message.isBlank() ? ERROR_EXCEPTION_MESSAGE_MISSING : message);
-    }
-
-    private AtomicReference<Optional<CompiledPdp>> getConfigRef(String pdpId) {
-        return configCache.computeIfAbsent(pdpId, id -> new AtomicReference<>(Optional.empty()));
-    }
-
-    private AtomicReference<PdpStatus> getStatusRef(String pdpId) {
-        return statusCache.computeIfAbsent(pdpId, id -> new AtomicReference<>(PdpStatus.initial()));
     }
 
 }
