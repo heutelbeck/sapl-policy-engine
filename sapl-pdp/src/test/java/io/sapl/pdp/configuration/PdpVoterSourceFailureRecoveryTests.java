@@ -209,6 +209,59 @@ class PdpVoterSourceFailureRecoveryTests {
         }
     }
 
+    @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "Source error before the failed plugin change: {0}")
+    @DisplayName("A configuration source error stays visible when a plugin change fails and a later one succeeds")
+    void whenPluginChangeFailsAndLaterSucceedsThenSourceErrorStaysVisible(boolean sourceErrorFirst) {
+        when(clock.instant()).thenReturn(NOW);
+        val events      = new MutablePluginsSource(plugins());
+        val sourceError = new ConfigurationError(PDP_ID, "The configuration source is unreachable.");
+        try (val source = source(events)) {
+            val active = spy(configuration("active", false));
+            source.loadConfiguration(active);
+            if (sourceErrorFirst) {
+                source.handle(sourceError);
+            }
+            doThrow(new IllegalStateException("Configuration data is unavailable.")).doCallRealMethod().when(active)
+                    .data();
+            events.publish(plugins());
+            if (!sourceErrorFirst) {
+                source.handle(sourceError);
+            }
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.ERROR, PdpStatus::state);
+
+            events.publish(plugins());
+
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state)
+                    .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastFailedLoad)
+                    .returns(sourceError.reason(), PdpStatus::lastError);
+            assertThat(decision(source)).isEqualTo(Decision.PERMIT);
+            source.loadConfiguration(configuration("delivered again", true));
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
+                    .returns("delivered again", PdpStatus::configurationId).returns(null, PdpStatus::lastError);
+        }
+    }
+
+    @Test
+    @DisplayName("A configuration that goes live after a source error is served as stale and its extensions are committed")
+    void whenFirstPluginsArriveAfterSourceErrorThenConfigurationIsServedAsStale() {
+        when(clock.instant()).thenReturn(NOW);
+        val events      = new MutablePluginsSource();
+        val sourceError = new ConfigurationError(PDP_ID, "The configuration source is unreachable.");
+        val waiting     = configuration("waiting", false);
+        try (val source = source(events)) {
+            source.loadConfiguration(waiting);
+            source.handle(sourceError);
+
+            events.publish(plugins());
+
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state)
+                    .returns("waiting", PdpStatus::configurationId).returns(sourceError.reason(), PdpStatus::lastError);
+            assertThat(decision(source)).isEqualTo(Decision.PERMIT);
+            verify(host).commit(PDP_ID, waiting);
+        }
+    }
+
     static Stream<String> pdpIds() {
         return PDP_IDS.stream();
     }

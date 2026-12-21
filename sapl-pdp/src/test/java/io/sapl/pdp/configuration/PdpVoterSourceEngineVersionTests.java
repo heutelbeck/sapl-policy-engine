@@ -167,7 +167,7 @@ class PdpVoterSourceEngineVersionTests {
             source.loadConfiguration(configuration("rejected", ">" + version(), DENY_POLICY));
             plugins.publish(plugins());
 
-            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state).returns("accepted",
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state).returns("accepted",
                     PdpStatus::configurationId);
         }
     }

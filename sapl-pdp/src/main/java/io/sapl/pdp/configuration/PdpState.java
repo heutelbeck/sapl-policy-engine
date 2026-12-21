@@ -43,7 +43,10 @@ public enum PdpState {
 
     /**
      * A hot-reload failed, but the PDP is still serving the previous valid
-     * configuration. Authorization decisions are based on stale policies.
+     * configuration. Authorization decisions are based on stale policies. While
+     * the configuration source cannot deliver a usable configuration, the state
+     * returns to STALE after every successful compilation, also one that follows
+     * a change of plugins.
      */
     STALE
 
