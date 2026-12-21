@@ -136,7 +136,15 @@ public class PdpVoterSource implements AutoCloseable {
      * or removes the pdpId, so that the PDP stays STALE for as long as it serves a
      * configuration the source no longer confirms. Guarded by {@link #stateLock}.
      */
-    private final Map<String, SourceFailure> sourceFailures = new HashMap<>();
+    private final Map<String, ReportedFailure> sourceFailures = new HashMap<>();
+
+    /**
+     * Per pdpId, why the extensions processor could not commit the configuration
+     * in effect. Kept until the source delivers the next configuration, expires or
+     * removes the pdpId, so that a later plugin change does not make the status
+     * look as if the extension data were deployed. Guarded by {@link #stateLock}.
+     */
+    private final Map<String, ReportedFailure> commitFailures = new HashMap<>();
 
     /**
      * Per pdpId, the served PDP together with its status. A transition replaces
@@ -316,6 +324,7 @@ public class PdpVoterSource implements AutoCloseable {
         val retained = new RetainedConfiguration(pdpConfiguration, false);
         retainedConfigurations.put(pdpId, retained);
         sourceFailures.remove(pdpId);
+        commitFailures.remove(pdpId);
         val plugins = currentPlugins;
         if (plugins == null) {
             replaceStatus(pdpId, new PdpStatus(PdpState.AWAITING_PLUGINS, pdpConfiguration.configurationId(),
@@ -362,7 +371,7 @@ public class PdpVoterSource implements AutoCloseable {
         static final Served NOTHING = new Served(Optional.empty(), PdpStatus.initial());
     }
 
-    private record SourceFailure(String reason, @Nullable Instant reportedAt) {}
+    private record ReportedFailure(String reason, @Nullable Instant reportedAt) {}
 
     /** Call under {@link #stateLock}. */
     private void loadConfigurationLocked(RetainedConfiguration retained, OnCompileError onCompileError,
@@ -426,16 +435,20 @@ public class PdpVoterSource implements AutoCloseable {
      * The status of a configuration that compiled. It is STALE with the reason of
      * the configuration source for as long as that source cannot deliver a usable
      * configuration for the pdpId. A stale configuration that served before keeps
-     * the time of its load, so that its age stays visible. Call under
-     * {@link #stateLock}.
+     * the time of its load, so that its age stays visible. A configuration the
+     * source confirms is LOADED and names a failed extension commit for as long as
+     * it is in effect. Call under {@link #stateLock}.
      */
     private PdpStatus servedStatus(RetainedConfiguration retained) {
         val configuration = retained.configuration();
         val pdpId         = configuration.pdpId();
         val sourceFailure = sourceFailures.get(pdpId);
         if (sourceFailure == null) {
+            val commitFailure = commitFailures.get(pdpId);
+            val failedAt      = commitFailure == null ? null : commitFailure.reportedAt();
+            val failure       = commitFailure == null ? null : commitFailure.reason();
             return new PdpStatus(PdpState.LOADED, configuration.configurationId(), configuration.combiningAlgorithm(),
-                    configuration.saplDocuments().size(), statusTimestamp(pdpId), null, null);
+                    configuration.saplDocuments().size(), statusTimestamp(pdpId), failedAt, failure);
         }
         val previous = servedFor(pdpId).status().lastSuccessfulLoad();
         val loaded   = retained.activated() ? previous : statusTimestamp(pdpId);
@@ -548,7 +561,7 @@ public class PdpVoterSource implements AutoCloseable {
     /** Keeps the last-good voter (STALE) or fails closed (ERROR) with a reason. Call under {@link #stateLock}. */
     private void reportConfigurationErrorLocked(String pdpId, String reason) {
         val now = statusTimestamp(pdpId);
-        sourceFailures.put(pdpId, new SourceFailure(reason, now));
+        sourceFailures.put(pdpId, new ReportedFailure(reason, now));
         val status = servedFor(pdpId).status();
         if (hasLastGood(status.state())) {
             replaceStatus(pdpId, stale(status, now, reason));
@@ -599,12 +612,17 @@ public class PdpVoterSource implements AutoCloseable {
         try {
             extensionsProcessor.commit(pdpId, configuration);
         } catch (RuntimeException | AssertionError e) {
-            val reason  = ERROR_EXTENSION_COMMIT_FAILED.formatted(configuration.configurationId(), pdpId,
+            val reason = ERROR_EXTENSION_COMMIT_FAILED.formatted(configuration.configurationId(), pdpId,
                     exceptionDetail(e));
-            val now     = statusTimestamp(pdpId);
-            val current = servedFor(pdpId).status();
-            replaceStatus(pdpId, new PdpStatus(current.state(), current.configurationId(), current.combiningAlgorithm(),
-                    current.documentCount(), current.lastSuccessfulLoad(), now, reason));
+            val now    = statusTimestamp(pdpId);
+            commitFailures.put(pdpId, new ReportedFailure(reason, now));
+            // An error of the configuration source stays the last error of the status.
+            if (!sourceFailures.containsKey(pdpId)) {
+                val current = servedFor(pdpId).status();
+                replaceStatus(pdpId,
+                        new PdpStatus(current.state(), current.configurationId(), current.combiningAlgorithm(),
+                                current.documentCount(), current.lastSuccessfulLoad(), now, reason));
+            }
             log.warn("{}", reason, e);
         }
     }
@@ -637,6 +655,7 @@ public class PdpVoterSource implements AutoCloseable {
         val now = statusTimestamp(pdpId);
         retainedConfigurations.remove(pdpId);
         sourceFailures.remove(pdpId);
+        commitFailures.remove(pdpId);
         servedGeneration.remove(pdpId);
         served.put(pdpId, new Served(Optional.empty(), error(servedFor(pdpId).status(), now, reason)));
         notifyListeners(pdpId, new PdpUpdateEvent.Removed(pdpId));
@@ -706,6 +725,7 @@ public class PdpVoterSource implements AutoCloseable {
         }
         retainedConfigurations.remove(pdpId);
         sourceFailures.remove(pdpId);
+        commitFailures.remove(pdpId);
         servedGeneration.remove(pdpId);
         served.remove(pdpId);
         notifyListeners(pdpId, new PdpUpdateEvent.Removed(pdpId));
@@ -840,6 +860,7 @@ public class PdpVoterSource implements AutoCloseable {
             served.clear();
             retainedConfigurations.clear();
             sourceFailures.clear();
+            commitFailures.clear();
             servedGeneration.clear();
         }
     }

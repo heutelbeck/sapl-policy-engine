@@ -78,7 +78,8 @@ public interface ExtensionsProcessor {
      * not throw, a load failure is the host's own state, surfaced at evaluation as
      * an error value. A commit that throws nevertheless leaves the policies in
      * effect, is not called again for this configuration, and is named as the
-     * last error in the status of the pdpId.
+     * last error in the status of the pdpId until the next configuration for the
+     * pdpId.
      *
      * @param pdpId the identity of the configuration
      * @param configuration the configuration whose extension data to deploy

@@ -405,6 +405,72 @@ class PdpVoterSourceFailureRecoveryTests {
         }
     }
 
+    @Test
+    @DisplayName("A failed extension commit stays named in the status across plugin changes until the next configuration")
+    void whenPluginsChangeAfterFailedExtensionCommitThenStatusNamesTheFailureUntilTheNextConfiguration() {
+        when(clock.instant()).thenReturn(NOW);
+        val events  = new MutablePluginsSource(plugins());
+        val failure = new IllegalStateException("The upstream cannot be reached.");
+        try (val source = source(events)) {
+            val active = configuration("active", false);
+            doThrow(failure).when(host).commit(PDP_ID, active);
+            source.loadConfiguration(active);
+
+            events.publish(plugins());
+
+            val detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
+                    .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastFailedLoad)
+                    .returns(PdpVoterSource.ERROR_EXTENSION_COMMIT_FAILED.formatted("active", PDP_ID, detail),
+                            PdpStatus::lastError);
+
+            source.loadConfiguration(configuration("next", true));
+
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
+                    .returns("next", PdpStatus::configurationId).returns(null, PdpStatus::lastFailedLoad)
+                    .returns(null, PdpStatus::lastError);
+        }
+    }
+
+    @Test
+    @DisplayName("A configuration source error takes the place of a failed extension commit in the status")
+    void whenSourceFailsAfterFailedExtensionCommitThenStatusNamesTheSourceError() {
+        when(clock.instant()).thenReturn(NOW);
+        val events      = new MutablePluginsSource(plugins());
+        val sourceError = new ConfigurationError(PDP_ID, "The configuration source is unreachable.");
+        try (val source = source(events)) {
+            val active = configuration("active", false);
+            doThrow(new IllegalStateException("The upstream cannot be reached.")).when(host).commit(PDP_ID, active);
+            source.loadConfiguration(active);
+            source.handle(sourceError);
+
+            events.publish(plugins());
+
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state)
+                    .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastFailedLoad)
+                    .returns(sourceError.reason(), PdpStatus::lastError);
+        }
+    }
+
+    @Test
+    @DisplayName("A configuration source error stays named when the extension commit of a configuration going live fails")
+    void whenExtensionCommitFailsWhileTheSourceReportsAnErrorThenStatusNamesTheSourceError() {
+        when(clock.instant()).thenReturn(NOW);
+        val events      = new MutablePluginsSource();
+        val sourceError = new ConfigurationError(PDP_ID, "The configuration source is unreachable.");
+        val waiting     = configuration("waiting", false);
+        try (val source = source(events)) {
+            doThrow(new IllegalStateException("The upstream cannot be reached.")).when(host).commit(PDP_ID, waiting);
+            source.loadConfiguration(waiting);
+            source.handle(sourceError);
+
+            events.publish(plugins());
+
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.STALE, PdpStatus::state)
+                    .returns("waiting", PdpStatus::configurationId).returns(sourceError.reason(), PdpStatus::lastError);
+        }
+    }
+
     @ValueSource(booleans = { false, true })
     @ParameterizedTest(name = "Assertion failure: {0}")
     @DisplayName("A broken listener cannot prevent activation and its diagnostic retains the failure")
