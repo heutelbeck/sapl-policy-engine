@@ -83,6 +83,7 @@ public class PdpVoterSource implements AutoCloseable {
     static final String ERROR_EXCEPTION_MESSAGE_MISSING             = "No exception message was provided.";
     static final String ERROR_EXTENSIONS_PREPARATION_FAILED         = "Extension preparation failed with %s: %s";
     static final String ERROR_EXTENSIONS_PREPARATION_RESULT_MISSING = "The extension processor for pdpId '%s' returned no preparation result.";
+    static final String ERROR_EXTENSION_COMMIT_FAILED               = "Extension commit for configuration '%s' of pdpId '%s' failed with %s";
     static final String ERROR_NO_ATTRIBUTE_REPOSITORIES             = "The configuration names the attribute repository instance %s, but this PDP has no attribute repository instances.";
     static final String ERROR_RECOMPILE_FAILED                      = "Recompilation failed: %s";
     static final String ERROR_UNEXPECTED_CONFIGURATION_FAILURE      = "Configuration update failed with %s";
@@ -90,7 +91,6 @@ public class PdpVoterSource implements AutoCloseable {
     static final String WARN_CONFIGURATION_REJECTED                 = "Configuration rejected:\n{}";
     static final String WARN_CONFIGURATION_SOURCE_CLOSED            = "Ignoring {} because the PDP configuration source is closed.";
     static final String WARN_DEFERRED_CONFIGURATION                 = "Configuration for pdpId '{}' arrived before plugins source delivered an initial snapshot. Retained and will compile when plugins are available.";
-    static final String WARN_EXTENSION_COMMIT_FAILED                = "Extension commit for configuration '{}' of pdpId '{}' failed with {}";
     static final String WARN_EXTENSION_REMOVAL_FAILED               = "Extension remove for pdpId '{}' failed with {}";
     static final String WARN_LISTENER_FAILED                        = "Update listener for pdpId '{}' failed while processing {} with {}";
     static final String WARN_PLUGIN_UNSUBSCRIBE_FAILED              = "Plugin unsubscribe failed with {}. Closing the remaining PDP resources.";
@@ -600,7 +600,12 @@ public class PdpVoterSource implements AutoCloseable {
         try {
             extensionsProcessor.commit(pdpId, configuration);
         } catch (RuntimeException | AssertionError e) {
-            log.warn(WARN_EXTENSION_COMMIT_FAILED, configuration.configurationId(), pdpId, exceptionDetail(e), e);
+            val reason = ERROR_EXTENSION_COMMIT_FAILED.formatted(configuration.configurationId(), pdpId,
+                    exceptionDetail(e));
+            val now    = statusTimestamp(pdpId);
+            getStatusRef(pdpId).updateAndGet(current -> new PdpStatus(current.state(), current.configurationId(),
+                    current.combiningAlgorithm(), current.documentCount(), current.lastSuccessfulLoad(), now, reason));
+            log.warn("{}", reason, e);
         }
     }
 

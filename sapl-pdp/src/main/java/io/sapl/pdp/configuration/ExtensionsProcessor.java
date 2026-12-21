@@ -76,7 +76,9 @@ public interface ExtensionsProcessor {
      * the policies compiled and {@link #prepare} accepted. The host reconciles its
      * capabilities internally and owns their runtime lifecycle. Implementations do
      * not throw, a load failure is the host's own state, surfaced at evaluation as
-     * an error value.
+     * an error value. A commit that throws nevertheless leaves the policies in
+     * effect, is not called again for this configuration, and is named as the
+     * last error in the status of the pdpId.
      *
      * @param pdpId the identity of the configuration
      * @param configuration the configuration whose extension data to deploy

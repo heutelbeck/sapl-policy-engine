@@ -383,6 +383,28 @@ class PdpVoterSourceFailureRecoveryTests {
         }
     }
 
+    @Test
+    @DisplayName("A failed extension commit leaves the policies in effect and is named in the status")
+    void whenExtensionCommitThrowsThenPoliciesStayInEffectAndStatusNamesTheFailure() {
+        when(clock.instant()).thenReturn(NOW);
+        val events  = new MutablePluginsSource(plugins());
+        val failure = new IllegalStateException("The upstream cannot be reached.");
+        try (val source = source(events)) {
+            val active = configuration("active", false);
+            doThrow(failure).when(host).commit(PDP_ID, active);
+
+            source.loadConfiguration(active);
+
+            val detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.LOADED, PdpStatus::state)
+                    .returns("active", PdpStatus::configurationId).returns(NOW, PdpStatus::lastSuccessfulLoad)
+                    .returns(NOW, PdpStatus::lastFailedLoad)
+                    .returns(PdpVoterSource.ERROR_EXTENSION_COMMIT_FAILED.formatted("active", PDP_ID, detail),
+                            PdpStatus::lastError);
+            assertThat(decision(source)).isEqualTo(Decision.PERMIT);
+        }
+    }
+
     @ValueSource(booleans = { false, true })
     @ParameterizedTest(name = "Assertion failure: {0}")
     @DisplayName("A broken listener cannot prevent activation and its diagnostic retains the failure")
