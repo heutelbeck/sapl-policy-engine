@@ -199,6 +199,7 @@
 - `sapl benchmark` verifies bundles with the selected public key unless `--no-verify` is given.
 - When the RSocket port is set to zero, the startup banner shows the port assigned by the operating system.
 - `/api/pdp/decide-once` returns HTTP 400 for a JSON `null` body.
+- `sapl check`, `decide-once` and `decide` reject a JSON `null` subscription from a file or standard input with a clear error instead of an internal failure.
 - `sapl test` rejects `NaN` as a coverage threshold.
 - Attribute commands report malformed Basic credentials with a single error prefix.
 - Local decisions write requested traces and reports to standard error, including in quiet mode.

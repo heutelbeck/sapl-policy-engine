@@ -43,6 +43,7 @@ public class SubscriptionResolver {
     static final String ERROR_READING_SUBSCRIPTION_FILE   = "Error: Failed to read subscription file: %s";
     static final String ERROR_SUBSCRIPTION_FILE_NOT_FOUND = "Error: Subscription file not found: %s.";
     static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s";
+    static final String ERROR_SUBSCRIPTION_NULL           = "Error: The subscription is null. Provide a JSON object with subject, action and resource.";
     static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
 
     /**
@@ -99,7 +100,11 @@ public class SubscriptionResolver {
 
     private static AuthorizationSubscription deserializeSubscription(JsonMapper mapper, String json) {
         try {
-            return mapper.readValue(json, AuthorizationSubscription.class);
+            val subscription = mapper.readValue(json, AuthorizationSubscription.class);
+            if (subscription == null) {
+                throw new IllegalArgumentException(ERROR_SUBSCRIPTION_NULL);
+            }
+            return subscription;
         } catch (JacksonException e) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_INVALID_JSON.formatted(e.getMessage()), e);
         }
