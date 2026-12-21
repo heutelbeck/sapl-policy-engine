@@ -197,16 +197,9 @@ class PdpVoterSourceDynamicRecompileTests {
         return ((Map<String, ?>) field.get(source)).containsKey(pdpId);
     }
 
-    @SuppressWarnings("unchecked")
-    private static int servedEntryCount(PdpVoterSource source) throws Exception {
-        val field = PdpVoterSource.class.getDeclaredField("served");
-        field.setAccessible(true);
-        return ((Map<String, ?>) field.get(source)).size();
-    }
-
     @Test
     @DisplayName("reading the configuration for an unknown pdpId does not create a cache entry")
-    void whenReadingUnknownPdpIdThenNoCacheEntryCreated() throws Exception {
+    void whenReadingUnknownPdpIdThenNoCacheEntryCreated() {
         val pluginsSource = new MutablePluginsSource(pluginsOf(brokerWithStandard()));
         try (val voterSource = new PdpVoterSource(pluginsSource, CLOCK, null)) {
             assertThat(voterSource.getCurrentConfiguration("never-loaded-1")).isEmpty();
@@ -214,7 +207,7 @@ class PdpVoterSourceDynamicRecompileTests {
 
             // A read for an unknown pdpId must not create an entry. Otherwise one entry
             // leaks per distinct pdpId ever read over the PDP's lifetime.
-            assertThat(servedEntryCount(voterSource)).isZero();
+            assertThat(voterSource.getAllPdpStatuses()).isEmpty();
         }
     }
 
@@ -234,7 +227,6 @@ class PdpVoterSourceDynamicRecompileTests {
 
             assertThat(received).hasSize(100).hasOnlyElementsOfType(PdpUpdateEvent.Removed.class);
             assertThat(source.getAllPdpStatuses()).isEmpty();
-            assertThat(servedEntryCount(source)).isZero();
         }
     }
 

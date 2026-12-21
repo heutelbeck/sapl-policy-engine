@@ -454,9 +454,7 @@ public class PdpVoterSource implements AutoCloseable {
         if (failure instanceof RuntimeException && onCompileError == OnCompileError.RETAIN_LAST_GOOD
                 && hasLastGood(previous.status().state()) && lastGood != null && lastGood.plugins() == plugins) {
             val voterChanged = getCurrentConfiguration(pdpId).orElse(null) != lastGood;
-            val status       = previous.status();
-            served.put(pdpId, new Served(previous.pdp(), new PdpStatus(PdpState.STALE, status.configurationId(),
-                    status.combiningAlgorithm(), status.documentCount(), status.lastSuccessfulLoad(), now, reason)));
+            served.put(pdpId, new Served(previous.pdp(), stale(previous.status(), now, reason)));
             if (previousGeneration == null) {
                 servedGeneration.remove(pdpId);
             } else {
@@ -468,7 +466,7 @@ public class PdpVoterSource implements AutoCloseable {
         } else {
             val error = new SaplCompilerException(reason, failure);
             publishVoter(pdpId, PdpCompiler.createErrorVoter(configuration, error, plugins),
-                    new PdpStatus(PdpState.ERROR, null, null, 0, previous.status().lastSuccessfulLoad(), now, reason));
+                    error(previous.status(), now, reason));
         }
         if (failure instanceof Error) {
             log.error("{}", reason, failure);

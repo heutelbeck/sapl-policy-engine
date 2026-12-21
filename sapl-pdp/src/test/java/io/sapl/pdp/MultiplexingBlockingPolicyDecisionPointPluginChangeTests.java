@@ -151,7 +151,7 @@ class MultiplexingBlockingPolicyDecisionPointPluginChangeTests {
         try (val decisions = pdp.decide(SUB, ORDERS)) {
             decisions.awaitNext(LIMIT);
             plugins.publish(new PluginsBundle(functionBroker, List.of(), List.of(kept, listener("added"))));
-            await().atMost(LIMIT).until(() -> lifecycle.contains("added begin"));
+            await().atMost(LIMIT).until(() -> Collections.frequency(lifecycle, "added begin") == 1);
         }
         await().atMost(LIMIT).until(() -> lifecycle.size() == 4);
 
