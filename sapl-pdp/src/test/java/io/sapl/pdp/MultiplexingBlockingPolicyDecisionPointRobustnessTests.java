@@ -30,18 +30,22 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -50,6 +54,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -87,6 +92,7 @@ import io.sapl.compiler.pdp.PdpVoterMetadata;
 import io.sapl.pdp.configuration.PdpUpdateEvent;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import io.sapl.pdp.interceptors.VoteReport;
+import io.sapl.pdp.plugins.MutablePluginsSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.util.ManualAttributeBroker;
 import lombok.SneakyThrows;
@@ -100,6 +106,66 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
 
     @Mock
     private FunctionBroker functionBroker;
+
+    @Nested
+    @Timeout(10)
+    @DisplayName("Decisions before the first plugins bundle")
+    class AwaitingPluginsTests {
+
+        private final MutablePluginsSource                    plugins = new MutablePluginsSource();
+        private final PdpVoterSource                          source  = new PdpVoterSource(plugins, Clock.systemUTC(),
+                null);
+        private final MultiplexingBlockingPolicyDecisionPoint pdp     = new MultiplexingBlockingPolicyDecisionPoint(
+                source, new ManualAttributeBroker(), new ThreadLocalRandomIdFactory());
+
+        @AfterEach
+        void closeSources() {
+            source.close();
+            plugins.close();
+        }
+
+        @Test
+        @DisplayName("A one-time decision is indeterminate")
+        void whenPluginsArePendingThenDecideOnceIsIndeterminate() {
+            assertThat(pdp.decideOnce(SUB)).isEqualTo(AuthorizationDecision.INDETERMINATE);
+        }
+
+        @Test
+        @DisplayName("An open stream follows the retained policy when the first plugins arrive")
+        void whenFirstPluginsArriveThenOpenStreamFollowsThePolicy() throws InterruptedException {
+            try (val decisions = pdp.decide(SUB)) {
+                assertThat(decisions.awaitNext()).isEqualTo(AuthorizationDecision.INDETERMINATE);
+                source.loadConfiguration(configuration("policy \"allow\" permit"));
+                val recording = new RecordingListener();
+                plugins.publish(new PluginsBundle(functionBroker, List.of(recording), List.of()));
+
+                assertThat(decisions.awaitNext()).isEqualTo(AuthorizationDecision.PERMIT);
+                assertThat(recording.reports).extracting(VoteReport::decision).containsExactly(Decision.PERMIT);
+            }
+        }
+
+        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "Combined decisions: {0}")
+        @DisplayName("Multi-subscriptions receive an indeterminate decision for each subscription id")
+        void whenPluginsArePendingThenEachSubscriptionIsIndeterminate(boolean combined) throws InterruptedException {
+            val                                               multi = new MultiAuthorizationSubscription()
+                    .addSubscription("a", SUB).addSubscription("b", SUB);
+            final Iterable<IdentifiableAuthorizationDecision> initial;
+            if (combined) {
+                try (val decisions = pdp.decideAll(multi)) {
+                    initial = decisions.awaitNext();
+                }
+            } else {
+                try (val decisions = pdp.decide(multi)) {
+                    initial = List.of(decisions.awaitNext(), decisions.awaitNext());
+                }
+            }
+
+            assertThat(initial).containsExactlyInAnyOrder(
+                    new IdentifiableAuthorizationDecision("a", AuthorizationDecision.INDETERMINATE),
+                    new IdentifiableAuthorizationDecision("b", AuthorizationDecision.INDETERMINATE));
+        }
+    }
 
     @Nested
     @DisplayName("listener isolation")
@@ -263,6 +329,31 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
     @Nested
     @DisplayName("fail-closed boundary")
     class FailClosedBoundaryTests {
+
+        @Test
+        @Timeout(10)
+        @DisplayName("Closing a stream before the first plugins arrive completes the unsubscribe notification safely")
+        void whenStreamClosesWithoutPluginsThenUnsubscribeCompletes(@Mock PdpVoterSource source) throws Exception {
+            doAnswer(invocation -> {
+                invocation.<Consumer<PdpUpdateEvent>>getArgument(1).accept(new PdpUpdateEvent.Removed("orders"));
+                return null;
+            }).when(source).subscribeToUpdates(eq("orders"), any());
+            val pdp         = new MultiplexingBlockingPolicyDecisionPoint(source, new ManualAttributeBroker(),
+                    new ThreadLocalRandomIdFactory());
+            val unsubscribe = new CompletableFuture<Thread>();
+            val failures    = new ArrayList<Throwable>();
+            try (val decisions = pdp.decide(SUB, "orders")) {
+                assertThat(decisions.awaitNext()).isEqualTo(AuthorizationDecision.INDETERMINATE);
+                when(source.getPlugins()).thenAnswer(ignored -> {
+                    val thread = Thread.currentThread();
+                    thread.setUncaughtExceptionHandler((caller, failure) -> failures.add(failure));
+                    unsubscribe.complete(thread);
+                    return null;
+                });
+            }
+            assertThat(unsubscribe.get(5, TimeUnit.SECONDS).join(Duration.ofSeconds(5))).isTrue();
+            assertThat(failures).isEmpty();
+        }
 
         @Test
         @DisplayName("decideOnce degrades to INDETERMINATE when configuration lookup throws")

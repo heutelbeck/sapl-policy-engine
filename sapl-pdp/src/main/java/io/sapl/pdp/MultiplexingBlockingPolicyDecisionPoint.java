@@ -158,11 +158,13 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     }
 
     private List<DecisionInterceptor> decisionInterceptors() {
-        return pdpConfigurationSource.getPlugins().decisionInterceptors();
+        val plugins = pdpConfigurationSource.getPlugins();
+        return plugins == null ? List.of() : plugins.decisionInterceptors();
     }
 
     private List<SubscriptionLifecycleListener> lifecycleListeners() {
-        return pdpConfigurationSource.getPlugins().lifecycleListeners();
+        val plugins = pdpConfigurationSource.getPlugins();
+        return plugins == null ? List.of() : plugins.lifecycleListeners();
     }
 
     private boolean hasDecisionInterceptors() {
