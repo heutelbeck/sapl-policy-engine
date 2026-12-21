@@ -76,8 +76,13 @@ import org.slf4j.event.Level;
 @DisplayName("Deeply nested values from a PIP or a function")
 class DeeplyNestedValueContainmentTests {
 
-    /** Deep enough that toString, equals and hashCode overflow the stack. */
-    private static final int BEYOND_EVERY_WALK = 20_000;
+    /**
+     * Deep enough that toString, equals and hashCode overflow the stack. The
+     * depth from which a walk overflows moves with what the just-in-time
+     * compiler has compiled so far and was measured between 10,000 and 20,000
+     * levels, so this depth is far beyond it.
+     */
+    private static final int BEYOND_EVERY_WALK = 100_000;
 
     private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(5);
 
@@ -130,6 +135,11 @@ class DeeplyNestedValueContainmentTests {
         @Function
         public static Value object(NumberValue depth) {
             return deepObject(depth.value().intValue());
+        }
+
+        @Function
+        public static Value isObject(Value value) {
+            return Value.of(value instanceof ObjectValue);
         }
     }
 
@@ -257,6 +267,26 @@ class DeeplyNestedValueContainmentTests {
     }
 
     /**
+     * Reads decisions until one is a PERMIT with exactly this obligation.
+     *
+     * @return the decision, or null if the stream ended or none came in time
+     */
+    private static @Nullable AuthorizationDecision awaitPermitWith(Stream<AuthorizationDecision> stream,
+            Value obligation) throws InterruptedException {
+        return awaitFirst(stream, decision -> decision.decision() == Decision.PERMIT
+                && decision.obligations().size() == 1 && obligation.equals(decision.obligations().getFirst()));
+    }
+
+    /**
+     * Whether a decision was made with the deep value, in a policy whose only
+     * obligation tells whether the value is an object. Either the obligation
+     * says so, or the deep value made the decision INDETERMINATE.
+     */
+    private static boolean isOfTheDeepValue(AuthorizationDecision decision) {
+        return decision.decision() == Decision.INDETERMINATE || decision.obligations().contains(Value.TRUE);
+    }
+
+    /**
      * Reads decisions until one is wanted.
      *
      * @return the wanted decision, or null if the stream ended or none came in
@@ -332,27 +362,27 @@ class DeeplyNestedValueContainmentTests {
         void whenTwoDeepObligationsFollowEachOtherThenTheStreamGoesOnAndRecovers() throws Exception {
             val pip    = new TestPip();
             val policy = """
-                    policy "obligation" permit action == "obligation"; obligation <test.value> obligation <test.marker>
+                    policy "obligation" permit action == "obligation"; obligation <test.value>
                     """;
             try (val components = pdpWith(pip, null, policy);
                     val stream = components.pdp().decide(subscription("obligation"))) {
-                val initial = awaitMarker(stream, 0);
+                val initial = awaitPermitWith(stream, Value.of(0));
                 pip.value.emit(() -> deepObject(BEYOND_EVERY_WALK));
-                pip.marker.emit(1);
-                val firstDeep = awaitMarker(stream, 1);
+                // The second deep value must find the first one delivered. Decided together with it,
+                // it would be compared with the sound decision before, which any stack can do.
+                val firstDeep = awaitFirst(stream,
+                        decision -> decision.obligations().stream().anyMatch(ObjectValue.class::isInstance));
                 // The decision stream keeps only its latest decision. A further change before the
                 // INDETERMINATE is taken would replace it, so the next change waits for it.
                 pip.value.emit(() -> deepObject(BEYOND_EVERY_WALK));
                 val uncomparable = awaitDecision(stream, Decision.INDETERMINATE);
                 pip.value.emit(2);
-                pip.marker.emit(3);
-                val recovered = awaitMarker(stream, 3);
+                val recovered = awaitPermitWith(stream, Value.of(2));
 
                 assertThat(Arrays.asList(initial, firstDeep)).doesNotContainNull();
                 assertThat(uncomparable).as("decision when two decisions cannot be compared")
                         .isEqualTo(AuthorizationDecision.INDETERMINATE);
-                assertThat(recovered).as("decision for the sound value after two deep ones").isNotNull()
-                        .extracting(AuthorizationDecision::decision).isEqualTo(Decision.PERMIT);
+                assertThat(recovered).as("PERMIT with the sound value after two deep ones").isNotNull();
             }
         }
     }
@@ -409,20 +439,19 @@ class DeeplyNestedValueContainmentTests {
                 ReportingDecisionInterceptor interceptor) throws Exception {
             val pip    = new TestPip();
             val policy = """
-                    policy "read" permit action == "read"; <test.value> != undefined; obligation <test.marker>
+                    policy "read" permit action == "read"; <test.value> != undefined; obligation deep.isObject(<test.value>)
                     """;
             try (val components = pdpWith(pip, interceptor, policy);
                     val stream = components.pdp().decide(subscription("read"))) {
-                val initial = awaitMarker(stream, 0);
+                val initial = awaitPermitWith(stream, Value.FALSE);
                 pip.value.emit(() -> deepObject(BEYOND_EVERY_WALK));
-                pip.marker.emit(1);
-                awaitMarker(stream, 1);
+                val deep = awaitFirst(stream, DeeplyNestedValueContainmentTests::isOfTheDeepValue);
                 pip.value.emit(2);
-                pip.marker.emit(2);
-                val recovered = awaitMarker(stream, 2);
+                val recovered = awaitPermitWith(stream, Value.FALSE);
 
                 assertThat(initial).isNotNull();
-                assertThat(recovered).as("decision for the sound value after the deep one").isNotNull();
+                assertThat(deep).as("decision made with the deep value").isNotNull();
+                assertThat(recovered).as("PERMIT for the sound value after the deep one").isNotNull();
             }
         }
     }
@@ -446,22 +475,22 @@ class DeeplyNestedValueContainmentTests {
         void whenTwoSubscriptionsBindEqualDeepEntitiesThenBothRecover(int depth) throws Exception {
             val pip    = new TestPip();
             val policy = """
-                    policy "entity" permit action == "entity"; <test.value[{fresh: true}]>.<test.echo> == 1; obligation <test.marker>
+                    policy "entity" permit action == "entity"; var entity = <test.value[{fresh: true}]>; entity.<test.echo> == 1; obligation deep.isObject(entity)
                     """;
             try (val components = pdpWith(pip, null, policy);
                     val first = components.pdp().decide(subscription("entity"));
                     val second = components.pdp().decide(subscription("entity"))) {
-                val initial = Arrays.asList(awaitMarker(first, 0), awaitMarker(second, 0));
+                val initial = Arrays.asList(awaitPermitWith(first, Value.FALSE), awaitPermitWith(second, Value.FALSE));
                 pip.value.emit(() -> hashedOnALargeStack(deepObject(depth)));
-                pip.marker.emit(1);
-                awaitMarker(first, 1);
-                awaitMarker(second, 1);
+                val deep = Arrays.asList(awaitFirst(first, DeeplyNestedValueContainmentTests::isOfTheDeepValue),
+                        awaitFirst(second, DeeplyNestedValueContainmentTests::isOfTheDeepValue));
                 pip.value.emit(2);
-                pip.marker.emit(2);
-                val recovered = Arrays.asList(awaitMarker(first, 2), awaitMarker(second, 2));
+                val recovered = Arrays.asList(awaitPermitWith(first, Value.FALSE),
+                        awaitPermitWith(second, Value.FALSE));
 
                 assertThat(initial).doesNotContainNull();
-                assertThat(recovered).as("decisions of both subscriptions for the sound value").doesNotContainNull();
+                assertThat(deep).as("decisions of both subscriptions made with the deep entity").doesNotContainNull();
+                assertThat(recovered).as("PERMIT of both subscriptions for the sound value").doesNotContainNull();
                 assertThat(UNCAUGHT).isEmpty();
             }
         }
